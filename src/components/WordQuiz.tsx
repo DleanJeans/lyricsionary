@@ -63,6 +63,12 @@ interface WordQuizProps {
   missedNote?: string;
   /** Asked from the word's recording, to tell Hear the word from the others in its history */
   listenQuiz?: boolean;
+  /**
+   * Where the quiz keeps its state for the question at `restoreKey`, so a remount (e.g. its dialog hidden
+   * while a Look Up page is open) brings back the same question and its answer instead of a new one
+   */
+  restoreRef?: React.MutableRefObject<{ key: string; state: any } | null>;
+  restoreKey?: string;
 }
 
 /**
@@ -72,7 +78,8 @@ interface WordQuizProps {
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
+  const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const recordActivity = useStore((s) => s.recordActivity);
@@ -80,19 +87,20 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   // answer on screen. A word quizzed in the last few hours isn't asked again, e.g. when the chorus
   // repeats it.
   const [quiz] = useState(() =>
+    saved ? saved.quiz :
     practice || force ? build() :
     alreadyAnswered || quizKindFor(entry.masteryLevel) !== kind || isCoolingDown(entry.quiz, Date.now()) ? null : build()
   );
   // The word before the answer, where the level track starts
-  const [unanswered] = useState(entry);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const [before, setBefore] = useState<WordEntry | null>(null);
+  const [unanswered] = useState(saved ? saved.unanswered : entry);
+  const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
+  const [before, setBefore] = useState<WordEntry | null>(saved ? saved.before : null);
   // The word as the answer will leave it, shown right away since saving can take a few seconds
-  const [predicted, setPredicted] = useState<WordEntry | null>(null);
-  const [undone, setUndone] = useState(false);
+  const [predicted, setPredicted] = useState<WordEntry | null>(saved ? saved.predicted : null);
+  const [undone, setUndone] = useState(saved ? saved.undone : false);
   // A Recalled word is typed instead of picked
   const [typed] = useState(() => spoken || typedProp || isTypedQuiz(entry.masteryLevel, kind));
-  const [typedText, setTypedText] = useState('');
+  const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
   const [listening, setListening] = useState(false);
   // What the speech recognizer made of the last try, when it wasn't the word
   const [speechNote, setSpeechNote] = useState<string | null>(null);
@@ -100,7 +108,8 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const [heardTry, setHeardTry] = useState<ReturnType<typeof alignSpoken> | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
-  const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(null);
+  const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult } };
   const stored = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
   // Until the answer is saved, what it will save; after that (and on Undo) the saved word
   const current = predicted && !before && !undone ? predicted : stored;

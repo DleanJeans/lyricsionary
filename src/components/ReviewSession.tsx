@@ -218,6 +218,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
   const lookUpRef = useRef<(() => void) | null>(null);
   // Hidden, not closed, while a Look Up page is open, so Back finds the quiz as it was
   const [hidden, setHidden] = useState(false);
+  // The quiz's state, kept while it's hidden, since hiding the dialog unmounts it
+  const quizState = useRef<{ key: string; state: any } | null>(null);
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
   const show = useRef(() => setHidden(false)).current;
   const stepAside = (reason: ReviewAside = 'lookup') => {
@@ -652,6 +654,8 @@ function ReviewQuestion({
           )
         }
         build={() => item.quiz}
+        restoreRef={quizState}
+        restoreKey={`${entry.id}-${practice ? "r" : "f"}`}
         onAnswered={onAnswered}
         isWide={isWide}
         practice={practice}

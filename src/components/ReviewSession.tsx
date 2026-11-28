@@ -8,7 +8,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { isTypedQuiz, recordAnswer, type Quiz } from '../utils/wordQuiz';
-import { findDefinitionHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
@@ -535,8 +535,9 @@ function ReviewQuestion({
   const hintRanges = useMemo(() => {
     if (!hintable || !translation) return null;
     const definitions = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
-    return definitions.length ? findDefinitionHighlight(translation, withWordForms(definitions)) : null;
-  }, [hintable, translation, context?.definition, item.target?.answer, unsaved?.definition, meaning]);
+    if (!definitions.length) return null;
+    return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
+  }, [hintable, translation, context, item.target?.answer, unsaved?.definition, meaning]);
   const revealed = translationHidden && hints >= 1;
   const highlighted = hints >= (translationHidden ? 2 : 1);
   // Saying a word without its audio: a hint plays it

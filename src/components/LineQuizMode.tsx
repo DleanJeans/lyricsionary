@@ -6,7 +6,7 @@ import { isRomanized } from '../constants/languages';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
-import { findDefinitionHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
 import type { ReviewWay } from '../utils/reviewQuiz';
@@ -252,9 +252,12 @@ function LineQuestion({
           : undefined;
 
   // The word's meaning in the translation, in bold like the word in its line
+  // (exactly where it was picked, when the word's saved context for this line remembers it)
+  const picked = entry.contexts?.find((c) => c.definition === meaning && c.definitionAt !== undefined && c.context.trim() === line.trim());
   const hintRanges =
     hint && hint === translation && meaning
-      ? findDefinitionHighlight(
+      ? findPickedHighlight(hint, picked) ??
+        findDefinitionHighlight(
           hint,
           withWordForms([meaning, ...meaning.split(/[,;/]+/).map((m) => m.replace(/\([^)]*\)/g, '').trim()).filter(Boolean)])
         )

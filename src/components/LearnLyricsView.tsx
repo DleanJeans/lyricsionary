@@ -4,7 +4,7 @@ import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-nat
 import { getFlagForLanguage, isRomanized } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
-import { findDefinitionHighlights } from '../utils/definitionHighlight';
+import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
 import { getScrollPosition, setScrollPosition } from '../services/scrollPositions';
@@ -44,6 +44,9 @@ interface LearnLyricsViewProps {
   highlightDefinitions?: string[][];
   // Which occurrence of the word in its line is selected (1-based), to highlight the same one in the translation
   highlightOccurrence?: number;
+  // Where the selected word's meaning was picked in the translation, so a meaning that's there twice
+  // ("to ... to") highlights the one picked
+  highlightPick?: { definition: string; at: number };
   // Box and label the song's sections, like the verses and chorus
   showSections?: boolean;
   /** Translations show and each original line is blurred until tapped, to recall it from the meaning */
@@ -84,6 +87,8 @@ function TranslationLine({
   onPress,
   highlightDefinitions,
   highlightOccurrence,
+  highlightPick,
+  pickStart = 0,
 }: {
   text: string;
   /** Shown at the start of the line with several translations: the site's icon, else the language's flag */
@@ -94,11 +99,14 @@ function TranslationLine({
   onPress: () => void;
   highlightDefinitions?: string[][];
   highlightOccurrence?: number;
+  highlightPick?: { definition: string; at: number };
+  /** Where this translation starts among the line's translations joined by newlines */
+  pickStart?: number;
 }) {
   if (!text) return null;
 
   const highlights = !isBlurred && highlightDefinitions?.length
-    ? findDefinitionHighlights(text, highlightDefinitions, highlightOccurrence)
+    ? findPickedHighlight(text, highlightPick, pickStart) ?? findDefinitionHighlights(text, highlightDefinitions, highlightOccurrence)
     : null;
 
   return (
@@ -152,6 +160,7 @@ export function LearnLyricsLine({
   highlightLineIndex,
   highlightDefinitions,
   highlightOccurrence,
+  highlightPick,
   reverse = false,
   revealedOriginals,
   onRevealOriginal,
@@ -177,6 +186,14 @@ export function LearnLyricsLine({
     shown.some((translation) => !isRomanized(translation.language) && translation.text.trim())) ||
     lineIndex === dictationLineIndex;
   const note = getLineNote(lineNotes, line.original);
+  // Where each translation starts in the line's translations joined by newlines, as a picked meaning counts it
+  const pickStarts: number[] = [];
+  let joined = 0;
+  line.translations.forEach((translation, i) => {
+    if (isRomanized(translation.language) || !translation.text.trim()) return;
+    pickStarts[i] = joined;
+    joined += translation.text.length + 1;
+  });
   // With several translations on, each starts with its site's icon or its language's flag
   const several = shown.filter((translation) => !isRomanized(translation.language) && translation.text.trim()).length > 1;
   return (
@@ -213,6 +230,8 @@ export function LearnLyricsLine({
               onPress={() => onTranslationPress(lineIndex, translationIndex)}
               highlightDefinitions={lineIndex === highlightLineIndex ? highlightDefinitions : undefined}
               highlightOccurrence={lineIndex === highlightLineIndex ? highlightOccurrence : undefined}
+              highlightPick={lineIndex === highlightLineIndex ? highlightPick : undefined}
+              pickStart={pickStarts[line.translations.indexOf(translation)] ?? 0}
             />
           );
         })}
@@ -242,6 +261,9 @@ function sameLine(prev: LineProps, next: LineProps): boolean {
         break;
       case 'highlightOccurrence':
         if (next.highlightLineIndex === i && prev.highlightOccurrence !== next.highlightOccurrence) return false;
+        break;
+      case 'highlightPick':
+        if (next.highlightLineIndex === i && JSON.stringify(prev.highlightPick) !== JSON.stringify(next.highlightPick)) return false;
         break;
       case 'highlightDefinitions':
         if (next.highlightLineIndex === i && JSON.stringify(prev.highlightDefinitions) !== JSON.stringify(next.highlightDefinitions)) return false;

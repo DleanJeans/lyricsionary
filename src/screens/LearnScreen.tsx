@@ -295,6 +295,8 @@ export default function LearnScreen() {
     ipa: string | undefined;
     definition: string | undefined;
     partOfSpeech?: PartOfSpeech;
+    /** Where the definition was picked in the line's translation; only for this line's own context */
+    definitionAt?: number;
   } | null => {
     if (!wordEntry.contexts || wordEntry.contexts.length === 0) return null;
     const occ = occurrence || 1;
@@ -303,14 +305,14 @@ export default function LearnScreen() {
       c.songId === song?.id && c.context === line && (c.occurrence || 1) === occ
     );
     if (bySongLineOcc) {
-      return { emoji: bySongLineOcc.emoji, ipa: bySongLineOcc.ipa, definition: bySongLineOcc.definition, partOfSpeech: bySongLineOcc.partOfSpeech };
+      return { emoji: bySongLineOcc.emoji, ipa: bySongLineOcc.ipa, definition: bySongLineOcc.definition, partOfSpeech: bySongLineOcc.partOfSpeech, definitionAt: bySongLineOcc.definitionAt };
     }
     // Try matching by songId + context line (no occurrence)
     const bySongAndLine = wordEntry.contexts.find(c =>
       c.songId === song?.id && c.context === line && !c.occurrence
     );
     if (bySongAndLine) {
-      return { emoji: bySongAndLine.emoji, ipa: bySongAndLine.ipa, definition: bySongAndLine.definition, partOfSpeech: bySongAndLine.partOfSpeech };
+      return { emoji: bySongAndLine.emoji, ipa: bySongAndLine.ipa, definition: bySongAndLine.definition, partOfSpeech: bySongAndLine.partOfSpeech, definitionAt: bySongAndLine.definitionAt };
     }
     // Try matching by songId only
     const bySong = wordEntry.contexts.find(c => c.songId === song?.id);
@@ -2025,6 +2027,12 @@ export default function LearnScreen() {
       ? [definitionsOf(selectedWordEntry, selectedLine, selectedOccurrence)]
       : (selectedCompoundEntries ?? []).map((entry) => definitionsOf(entry, selectedLine));
 
+  // Where the selected word's meaning was picked in the translation (not saved before: highlights the first match)
+  const pickedContext = selectedLine !== null && selectedWordEntry ? findWordContext(selectedWordEntry, selectedLine, selectedOccurrence) : null;
+  const selectedPick = pickedContext?.definition && pickedContext.definitionAt !== undefined
+    ? { definition: pickedContext.definition, at: pickedContext.definitionAt }
+    : undefined;
+
   // The selected line's translations, as LearnLyricsView keys them
   const selectedLineTranslationCount =
     selectedLineIndex !== null && lines[selectedLineIndex]
@@ -2495,6 +2503,7 @@ export default function LearnScreen() {
         highlightLineIndex={selectedLineIndex}
         highlightDefinitions={selectedDefinitions}
         highlightOccurrence={selectedWordEntry ? selectedOccurrence : undefined}
+        highlightPick={selectedPick}
         showSections={showSections}
         onVisibleRange={setVisibleRange}
         preloadedLines={preloadedLines}

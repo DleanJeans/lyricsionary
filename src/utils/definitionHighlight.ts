@@ -148,6 +148,18 @@ export function findDefinitionHighlightAt(text: string, definition: string, at: 
   return indexOfWhole(normalize(text), needle, at) === at ? [[at, at + needle.length]] : null;
 }
 
+// The meaning the user picked in the translation, where they picked it (WordContext.definitionAt, an
+// offset into the line's translations joined by newlines); `start` is where the text sits in that
+// join. Falls back to the first match for old data without a place, or when the text has changed.
+export function findPickedHighlight(
+  text: string,
+  pick: { definition?: string; at?: number } | null | undefined,
+  start = 0
+): Array<[number, number]> | null {
+  if (!pick?.definition || pick.at === undefined) return null;
+  return findDefinitionHighlightAt(text, pick.definition, pick.at - start);
+}
+
 // Highlights for several words at once, like the parts of a split compound: each word's first
 // matching definition, with overlaps merged and ranges only spaces apart joined into one,
 // e.g. Liebe "love" + Brief "letter" -> one highlight over "love letter".

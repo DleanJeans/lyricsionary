@@ -17,7 +17,7 @@ type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts'>;
  * How many songs and distinct sentences the word or phrase is in (a repeated sentence, like a chorus,
  * counts once). Tapping it lists them with their translations, in Learn's colors, each word opening its page.
  */
-export default function WordFrequency({ entry, onLookUpWord, pill = false }: { entry: Entry; onLookUpWord?: () => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean }) {
+export default function WordFrequency({ entry, onLookUpWord, pill = false }: { entry: Entry; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean }) {
   const songs = useStore((s) => s.songs);
   const words = useStore((s) => s.words);
   const [open, setOpen] = useState(false);
@@ -60,7 +60,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
                           hitSlop={8}
                           onPress={() => {
                             setOpen(false);
-                            onLookUpWord?.();
+                            onLookUpWord?.('song');
                             openSongAtLine(main.id, { word: entry.word, line: sentence.line });
                           }}
                           accessibilityRole="button"

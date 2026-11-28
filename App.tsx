@@ -20,6 +20,7 @@ import { useIsWide } from './src/hooks/useLayout';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
 import ReviewSession from './src/components/ReviewSession';
+import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, canReview, dueWords, type ReviewItem } from './src/utils/reviewQuiz';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
@@ -237,6 +238,7 @@ function AppContent() {
           <AppNavigator />
         </NavigationContainer>
         </View>
+        <BackToQuizPill />
         {launchReview && <ReviewSession dueItems={launchReview} dueTotals={launchTotals} buildForLanguage={launchTotals ? buildLaunchFor : undefined} onClose={() => { setLaunchReview(null); setLaunchTotals(undefined); }} isWide={isWide} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>

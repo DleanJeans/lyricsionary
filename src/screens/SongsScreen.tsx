@@ -34,6 +34,7 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
 import ReviewSession from '../components/ReviewSession';
 import { buildReviewItems, canReview, dueWords, type ReviewItem } from '../utils/reviewQuiz';
+import { resumeReview } from '../navigation/reviewResume';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords } from '../utils/wordFrequency';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
@@ -516,6 +517,7 @@ export default function SongsScreen() {
               <TouchableOpacity
                 style={styles.actionButton}
                 onPress={() => {
+                  if (resumeReview()) return;
                   const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
                   if (items.length) setReviewing(items);
                 }}

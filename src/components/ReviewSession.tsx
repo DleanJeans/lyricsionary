@@ -13,7 +13,7 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { openSongAtLine, openWordLookup } from '../navigation/navigationRef';
-import { setReviewResume } from '../navigation/reviewResume';
+import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton from './PlayLineButton';
 import PronunciationAudio from './PronunciationAudio';
 import SwitchQuizButton from './SwitchQuizButton';
@@ -220,11 +220,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
   const lookUpRef = useRef<(() => void) | null>(null);
   // Hidden, not closed, while a Look Up page is open, so Back finds the quiz as it was
   const [hidden, setHidden] = useState(false);
-  const stepAside = () => {
-    setReviewResume(() => setHidden(false));
+  // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
+  const show = useRef(() => setHidden(false)).current;
+  const stepAside = (reason: ReviewAside = 'lookup') => {
+    setReviewResume(show, reason);
     setHidden(true);
   };
-  useEffect(() => () => setReviewResume(null), []);
+  useEffect(() => () => clearReviewResume(show), [show]);
   const isRetry = index >= firstTries.length;
   // A first try's quiz is built again when it's shown, so a word answered right earlier today, also
   // in this session, isn't one of its wrong options. A retry keeps the options it was missed with.
@@ -449,8 +451,8 @@ function ReviewQuestion({
   // Filled with what the Look up button beside Next opens
   lookUpRef: React.MutableRefObject<(() => void) | null>;
   onLookUp: (entry: ReviewItem['entry'], line?: string | null, songId?: string, songName?: string) => void;
-  /** Closes the review, before a word in the sentences list opens its page */
-  onCloseReview: () => void;
+  /** Steps the review aside, before a word's page or ('song') the line's song opens */
+  onCloseReview: (reason?: ReviewAside) => void;
   item: ReviewItem;
   answered: boolean;
   onAnswered: (correct: boolean) => void;
@@ -584,7 +586,7 @@ function ReviewQuestion({
             <TouchableOpacity
               hitSlop={10}
               onPress={() => {
-                onCloseReview();
+                onCloseReview('song');
                 openSongAtLine(songId, { word: entry.word, line, occurrence: context?.occurrence });
               }}
               accessibilityRole="button"
@@ -703,7 +705,7 @@ function ReviewQuestion({
                       hitSlop={6}
                       style={styles.iconButton}
                       onPress={() => {
-                        onCloseReview();
+                        onCloseReview('song');
                         openSongAtLine(songId, { word: entry.word, line, occurrence: context?.occurrence });
                       }}
                       accessibilityRole="button"

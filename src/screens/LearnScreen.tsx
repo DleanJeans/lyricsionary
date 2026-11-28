@@ -46,6 +46,7 @@ import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/rus
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords, type ReviewItem } from '../utils/reviewQuiz';
+import { resumeReview } from '../navigation/reviewResume';
 import ReviewSession from '../components/ReviewSession';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -2444,6 +2445,7 @@ export default function LearnScreen() {
           sync={spotify}
           dueCount={songReviewCount}
           onReview={quizMode ? undefined : () => {
+            if (resumeReview()) return;
             const items = buildSongReview(song.id, words, songs);
             if (items.length) setSongReview(items);
           }}

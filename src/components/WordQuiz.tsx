@@ -51,7 +51,7 @@ interface WordQuizProps {
   /** Shows the word's recordings once answered; off where they already show, e.g. in a listening quiz */
   audio?: boolean;
   /** Called before a word in the songs-and-sentences list opens its page, e.g. to close the dialog the quiz is in */
-  onLookUpWord?: () => void;
+  onLookUpWord?: (reason?: 'lookup' | 'song') => void;
   /**
    * Once answered, shows a one-line verdict in place of the prompt, answer and result, then what this
    * returns (e.g. the word and line cards), then the songs-and-sentences pill and the level track

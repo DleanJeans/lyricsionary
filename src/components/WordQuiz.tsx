@@ -213,7 +213,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
               </>
             ) : correct ? (
               <>
-                Right, <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
+                <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
               </>
             ) : (
               <>

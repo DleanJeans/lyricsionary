@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { buildTypeItems, LAUNCH_REVIEW_SIZE, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { isTypedQuiz, recordAnswer, type Quiz } from '../utils/wordQuiz';
 import { findDefinitionHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -85,18 +85,16 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [language, setLanguage] = useState<string | null>(languages.length > 1 ? null : (languages[0] ?? ''));
   const insets = useSafeAreaInsets();
   if (language === RANDOM && byLanguage) {
-    // Each language's own launch review, a word from each in turn, asked as one review of the usual size
+    // Each language's own launch review, a word from each in turn; asks how many like any pick
     const items = built ?? [];
-    return <LanguageReview {...props} dueItems={items} startSize={Math.min(items.length, Math.max(props.dueItems.length, LAUNCH_REVIEW_SIZE))} />;
+    return <LanguageReview {...props} dueItems={items} startSize={undefined} />;
   }
   if (language !== null && byLanguage && languages.length > 1) {
     const items = built ?? [];
-    return <LanguageReview {...props} dueItems={items} startSize={items.length} />;
+    return <LanguageReview {...props} dueItems={items} startSize={undefined} />;
   }
   if (language === RANDOM) {
-    // Starts 10 right away like the launch review, without asking how many; the rest is for more
-    const items = interleaveLanguages(props.dueItems, languages);
-    return <LanguageReview {...props} dueItems={items} startSize={Math.min(items.length, props.startSize || LAUNCH_REVIEW_SIZE)} />;
+    return <LanguageReview {...props} dueItems={interleaveLanguages(props.dueItems, languages)} startSize={undefined} />;
   }
   if (language !== null) {
     const items = languages.length > 1 ? props.dueItems.filter((i) => i.entry.language === language) : props.dueItems;

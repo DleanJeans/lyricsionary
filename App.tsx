@@ -20,7 +20,9 @@ import { useIsWide } from './src/hooks/useLayout';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
 import ReviewSession from './src/components/ReviewSession';
-import { buildLaunchReview, buildSongReview, canReview, dueWords, type ReviewItem } from './src/utils/reviewQuiz';
+import { buildLaunchReview, buildSongReview, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
+// The launch review asks how many, so it builds enough for the biggest size
+const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
@@ -79,7 +81,7 @@ function AppContent() {
   // With several languages due, the launch review of 10 is built for the one picked
   const buildLaunchFor = (language: string) => {
     const { songs, words } = useStore.getState();
-    return buildLaunchReview(songs, words.filter((w) => w.language === language));
+    return buildLaunchReview(songs, words.filter((w) => w.language === language), Date.now(), LAUNCH_PICK_SIZE);
   };
   const isWide = useIsWide();
   useUsageTracker();
@@ -125,7 +127,7 @@ function AppContent() {
       if (resume) setOtaResume(resume);
       else {
         const { excludedLanguages } = useStore.getState();
-        const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)));
+        const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
         if (review.length) {
           const totals: Record<string, number> = {};
           for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;

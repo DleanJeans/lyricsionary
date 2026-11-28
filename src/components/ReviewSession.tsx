@@ -94,7 +94,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
     return <LanguageReview {...props} dueItems={items} startSize={items.length} />;
   }
   if (language === RANDOM) {
-    return <LanguageReview {...props} dueItems={interleaveLanguages(props.dueItems, languages)} startSize={undefined} />;
+    // Starts 10 right away like the launch review, without asking how many; the rest is for more
+    const items = interleaveLanguages(props.dueItems, languages);
+    return <LanguageReview {...props} dueItems={items} startSize={Math.min(items.length, props.startSize || LAUNCH_REVIEW_SIZE)} />;
   }
   if (language !== null) {
     const items = languages.length > 1 ? props.dueItems.filter((i) => i.entry.language === language) : props.dueItems;

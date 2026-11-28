@@ -54,11 +54,18 @@ import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS'
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
+// English Wiktionary splits a single letter's page into subpages by language name: A–L and M–Z
+const wiktionaryPagePath = (word: string, language: string) => {
+  if ([...word].length !== 1 || !/^\p{L}$/u.test(word)) return encodeURIComponent(word);
+  const first = getWiktionaryLanguage(language).trim().charAt(0).toUpperCase();
+  return `${encodeURIComponent(word)}/languages_${first >= 'A' && first <= 'L' ? 'A_to_L' : 'M_to_Z'}`;
+};
 // The mobile site, as the in-app browser gets anyway, in its night theme
-const wiktionaryPageUrl = (word: string) => `https://en.m.wiktionary.org/wiki/${encodeURIComponent(word)}?minervanightmode=1`;
-// The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
+const wiktionaryPageUrl = (word: string, language: string) =>
+  `https://en.m.wiktionary.org/wiki/${wiktionaryPagePath(word, language)}?minervanightmode=1`;
 // The tabs above the browser and the handle over them, peeking under the details
 const SHEET_PEEK_HEIGHT = 72;
+// The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
 const wiktionarySectionId = (language: string) => getWiktionaryLanguage(language).replace(/ /g, '_');
 // Google's AI overview usually gives the IPA for "<language> IPA: <word>", e.g. "Deutsch IPA: Herz"
 const googleIpaUrl = (word: string, language: string) =>
@@ -418,7 +425,7 @@ export default function WordLookupScreen() {
   // Choosing another language scrolls the open Wiktionary page to that language's section
   useEffect(() => {
     if (!wiktionaryWord) return;
-    const pageUrl = wiktionaryPageUrl(wiktionaryWord);
+    const pageUrl = wiktionaryPageUrl(wiktionaryWord, language);
     setCurrentUrl((url) => (url.split('#')[0] === pageUrl ? `${pageUrl}#${wiktionarySectionId(language)}` : url));
   }, [language]);
 
@@ -430,7 +437,7 @@ export default function WordLookupScreen() {
       const url = source === 'google'
         ? (isNumberWord(displayWord) ? googleNumberUrl(displayWord, languageRef.current)
           : ipaSearchRef.current ? googleIpaUrl(displayWord, languageRef.current) : googleDefineUrl(displayWord, languageRef.current))
-        : `${wiktionaryPageUrl(wiktionaryWord!)}#${wiktionarySectionId(languageRef.current)}`;
+        : `${wiktionaryPageUrl(wiktionaryWord!, languageRef.current)}#${wiktionarySectionId(languageRef.current)}`;
       setCurrentUrl(url);
       setScrapedIpaResults([]);
     };

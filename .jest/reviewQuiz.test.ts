@@ -206,6 +206,16 @@ describe('buildLaunchReview', () => {
     expect(picked.some((w) => w.startsWith('archived'))).toBe(false);
   });
 
+  it('tops up with due words in no listed song, never ones from archived songs', () => {
+    const words = [
+      inSong('last0', 'last'),
+      ...Array.from({ length: 3 }, (_, i) => inSong(`gone${i}`, 'deleted-song')),
+      ...Array.from({ length: 3 }, (_, i) => inSong(`archived${i}`, 'archived')),
+    ];
+    const picked = buildLaunchReview(songs, words, now, 10).map((item) => item.entry.word);
+    expect(picked.sort()).toEqual(['gone0', 'gone1', 'gone2', 'last0']);
+  });
+
   it('draws from every song opened in the last 7 days, then tops up from older ones', () => {
     const day = 24 * 60 * 60 * 1000;
     const recent = [

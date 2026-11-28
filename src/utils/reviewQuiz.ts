@@ -546,6 +546,16 @@ export function buildLaunchReview(
       take(item);
     }
   }
+  // Still short (e.g. words saved from Look Up, or whose song was deleted): due words in no song
+  // asked yet, leaving out ones from archived songs
+  if (picked.length < size) {
+    const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
+    const rest = due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)));
+    for (const item of rest.length ? buildReviewItems(rest, words, random, new Map(counts), songs) : []) {
+      if (picked.length >= size) break;
+      take(item);
+    }
+  }
   return picked;
 }
 

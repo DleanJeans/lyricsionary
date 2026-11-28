@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildTypeItems, LAUNCH_REVIEW_SIZE, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { isTypedQuiz, recordAnswer, type Quiz } from '../utils/wordQuiz';
 import { findDefinitionHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -84,6 +84,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l)])), [languages, allWords]);
   const [language, setLanguage] = useState<string | null>(languages.length > 1 ? null : (languages[0] ?? ''));
   const insets = useSafeAreaInsets();
+  if (language === RANDOM && byLanguage) {
+    // Each language's own launch review, a word from each in turn, asked as one review of the usual size
+    const items = built ?? [];
+    return <LanguageReview {...props} dueItems={items} startSize={Math.min(items.length, Math.max(props.dueItems.length, LAUNCH_REVIEW_SIZE))} />;
+  }
   if (language !== null && byLanguage && languages.length > 1) {
     const items = built ?? [];
     return <LanguageReview {...props} dueItems={items} startSize={items.length} />;
@@ -108,7 +113,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
           <ScrollView style={styles.languageScroll} contentContainerStyle={[styles.languages, { paddingBottom: 16 + insets.bottom }]}>
             <TouchableOpacity
               style={styles.languageRow}
-              onPress={() => setLanguage(RANDOM)}
+              onPress={() => {
+                if (byLanguage) setBuilt(interleaveLanguages(languages.flatMap((l) => props.buildForLanguage!(l)), languages));
+                setLanguage(RANDOM);
+              }}
               accessibilityRole="button"
               accessibilityLabel={`Review a random mix of ${languages.length} languages`}
             >

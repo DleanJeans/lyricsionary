@@ -23,9 +23,9 @@ import PullUpSheet from '../components/PullUpSheet';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
-import { getChineseSeeTarget, getWiktionaryDefinitions, getWiktionaryLanguage, hasWiktionaryEntry, type WiktionaryDefinition } from '../utils/wiktionary';
+import { getChineseSeeTarget, getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, type WiktionaryDefinition } from '../utils/wiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
-import { findPartOfSpeech } from '../utils/partOfSpeech';
+import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
 import WordTransformButtons from '../components/WordTransformButtons';
 import MasteryLevelSelector from '../components/MasteryLevelSelector';
 import PronunciationAudio from '../components/PronunciationAudio';
@@ -1084,6 +1084,24 @@ export default function WordLookupScreen() {
                 entry={existingWord}
                 words={words}
                 onLink={(ids, baseId) => void linkForms(ids, baseId)}
+                onCreateBase={async (baseWord) => {
+                  const lang = existingWord.language;
+                  await addOrUpdateWord(baseWord, lang, undefined, [], 'Seen');
+                  const created = findSavedWord(useStore.getState().words, baseWord, lang);
+                  if (!created) return;
+                  await linkForms([existingWord.id], created.id);
+                  // Meaning and IPA load in the background, as for other new words
+                  void Promise.all([getWiktionaryDefinitions(baseWord, lang), getWiktionaryPronunciation(baseWord, lang)])
+                    .then(([definitions, pronunciation]) => {
+                      const first = definitions?.[0];
+                      const changes: Partial<WordEntry> = {};
+                      if (first) changes.contexts = [{ context: '', definition: first.text, partOfSpeech: normalizePartOfSpeech(first.partOfSpeech) }];
+                      if (pronunciation?.ipa[0]) changes.pronunciation = pronunciation.ipa[0];
+                      if (Object.keys(changes).length) void updateWordEntry(created.id, changes);
+                      if (pronunciation?.audio?.length) void useStore.getState().setWordAudio(created.id, pronunciation.audio);
+                    })
+                    .catch(() => {});
+                }}
                 onSplit={(form) => {
                   filledLookupRef.current = undefined;
                   void unmergeForm(existingWord.id, form);

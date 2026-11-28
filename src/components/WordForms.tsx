@@ -17,6 +17,8 @@ interface WordFormsProps {
   words: WordEntry[];
   /** Links words as forms of a base, or unlinks them when baseId is undefined */
   onLink: (ids: string[], baseId: string | undefined) => void;
+  /** Saves a word not saved yet and links this one as its form */
+  onCreateBase: (word: string) => void;
   /** Splits a form merged in earlier out as its own word, linked to this one */
   onSplit: (form: string) => void;
   /** Opens another saved word's page */
@@ -33,7 +35,7 @@ type Mode = 'base' | 'forms' | null;
  * On a saved word's page: the word it is a form of, the saved words that are its forms, and a search to pick either.
  * Each form stays a saved word of its own, with its own IPA, audio, level and contexts.
  */
-export default function WordForms({ entry, words, onLink, onSplit, onOpen, onOpenSpelling }: WordFormsProps) {
+export default function WordForms({ entry, words, onLink, onCreateBase, onSplit, onOpen, onOpenSpelling }: WordFormsProps) {
   const [mode, setMode] = useState<Mode>(null);
   const [query, setQuery] = useState('');
   const base = baseOf(words, entry);
@@ -53,6 +55,11 @@ export default function WordForms({ entry, words, onLink, onSplit, onOpen, onOpe
     .filter((w) => !lower || w.word.toLowerCase().includes(lower));
   // Before anything is typed, the words that look like this one come first instead of the alphabet's start
   const shown = (lower ? eligible : similarWords(eligible, entry.word)).slice(0, MAX_SHOWN);
+
+  const typed = query.trim();
+  const canCreate =
+    mode === 'base' && !!typed && typed.toLowerCase() !== entry.word.toLowerCase() &&
+    !candidates.some((w) => w.word.toLowerCase() === typed.toLowerCase());
 
   const close = () => {
     setMode(null);
@@ -138,7 +145,21 @@ export default function WordForms({ entry, words, onLink, onSplit, onOpen, onOpe
               <Ionicons name="close" size={20} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          {shown.length === 0 ? (
+          {canCreate && (
+            <TouchableOpacity
+              onPress={() => {
+                onCreateBase(typed);
+                close();
+              }}
+              style={styles.candidate}
+              accessibilityRole="button"
+              accessibilityLabel={`Save ${typed} as base form`}
+            >
+              <Ionicons name="add-circle-outline" size={20} color={Colors.primaryLight} />
+              <Text style={styles.candidateWord}>Save “{typed}” as base form</Text>
+            </TouchableOpacity>
+          )}
+          {shown.length === 0 && canCreate ? null : shown.length === 0 ? (
             <Text style={styles.empty}>No other {entry.language} words saved</Text>
           ) : (
             shown.map((w) => {

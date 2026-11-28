@@ -45,6 +45,12 @@ export function getWordTransforms(word: string, language?: string): string[] {
     }
   }
 
+  // A clipped word stays whole, with its split offered to look up too, e.g. "d'jà" -> "d'", "jà"
+  if (isClippedWord(word)) {
+    const at = word.indexOf("'");
+    if (at > 0 && at < word.length - 1) transforms.push(word.slice(0, at + 1).toLowerCase(), word.slice(at + 1));
+  }
+
   // Handle hyphenated words with hyphens (e.g., "senti-mentale" -> "sentimentale")
   // Don't do this if word has an apostrophe (e.g., "qu'est-ce" should NOT become "qu'estce")
   if (hasHyphenInMiddle(word) && !word.includes("'")) {

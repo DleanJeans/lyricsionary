@@ -38,8 +38,7 @@ import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { pickDefinition } from '../utils/definitionHighlight';
-import { isGermanLanguage } from '../utils/compoundWords';
-import { germanFullForms, getGermanExpandedForm } from '../utils/wordTransform';
+import { clippedFullForms, getGermanExpandedForm } from '../utils/wordTransform';
 import { emojiData } from '../utils/emojiData';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { getScrapeIpaJS } from '../utils/scrapeIpaJS';
@@ -353,8 +352,8 @@ export default function WordLookupScreen() {
         return;
       }
       // A German word with its ending dropped, e.g. lieg for liege, suggests its full form's meanings
-      if (isGermanLanguage([language])) {
-        for (const candidate of germanFullForms(wiktionaryWord)) {
+      {
+        for (const candidate of clippedFullForms(wiktionaryWord, language)) {
           const full = await getWiktionaryDefinitions(candidate, language);
           if (cancelled) return;
           if (full && full.length > 0) {
@@ -466,7 +465,7 @@ export default function WordLookupScreen() {
         if (exists === false) {
           const expanded = getGermanExpandedForm(displayWord, languageRef.current);
           // A German word with its ending dropped and no apostrophe, e.g. lieg, shows its full form's page (liege)
-          const dropped = !expanded && isGermanLanguage([languageRef.current]) ? germanFullForms(displayWord) : [];
+          const dropped = !expanded ? clippedFullForms(displayWord, languageRef.current) : [];
           const candidates = expanded ? [...new Set([expanded.toLowerCase(), expanded])] : dropped;
           for (const candidate of candidates) {
             if (await hasWiktionaryEntry(candidate)) {

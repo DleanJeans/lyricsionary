@@ -55,7 +55,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa, getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
-import { elisionDisplayParts, germanFullForms, getGermanExpandedForm, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
+import { clippedFullForms, elisionDisplayParts, getGermanExpandedForm, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
@@ -1657,13 +1657,13 @@ export default function LearnScreen() {
       }
       // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde, is saved
       // as written with the meaning of its full form and that form's IPA without the ending
-      if (isGermanLanguage([wordLanguage]) && !found.definitions?.length) {
-        for (const candidate of germanFullForms(selectedWord)) {
+      if (!found.definitions?.length) {
+        for (const candidate of clippedFullForms(selectedWord, wordLanguage)) {
           if (job.cancelled) break;
           const full = await lookUp(candidate);
           if (!full.definitions?.length) continue;
           const ipa = [full.pronunciation?.ipa[0], ...(full.pronunciation?.ipa.slice(1) ?? [])]
-            .map((i) => (i ? clippedFormIpa(selectedWord, i) : undefined)).find(Boolean);
+            .map((i) => (i ? (isGermanLanguage([wordLanguage]) ? clippedFormIpa(selectedWord, i) : i) : undefined)).find(Boolean);
           found = {
             word: selectedWord,
             definitions: full.definitions,
@@ -1825,10 +1825,10 @@ export default function LearnScreen() {
       ]);
       let ipa = direct;
       // The slower guesses only when no language had the word as written
-      if (fallbacks && !ipa && isGermanLanguage([wordLanguage])) {
-        for (const full of germanFullForms(word)) {
+      if (fallbacks && !ipa) {
+        for (const full of clippedFullForms(word, wordLanguage)) {
           const fullIpa = await first(full);
-          const elided = fullIpa ? clippedFormIpa(word, fullIpa) : undefined;
+          const elided = fullIpa ? (isGermanLanguage([wordLanguage]) ? clippedFormIpa(word, fullIpa) : fullIpa) : undefined;
           if (elided) { ipa = elided; break; }
         }
       }
@@ -1920,10 +1920,10 @@ export default function LearnScreen() {
       const first = async (word: string) => (await getWiktionaryPronunciation(word, lookupLanguage))?.ipa.find(Boolean);
       let ipa = await first(entry.word);
       // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde
-      if (!ipa && lookupLanguage.toLowerCase().startsWith('german')) {
-        for (const candidate of germanFullForms(entry.word)) {
+      if (!ipa) {
+        for (const candidate of clippedFullForms(entry.word, lookupLanguage)) {
           const full = await first(candidate);
-          const elided = full ? clippedFormIpa(entry.word, full) : undefined;
+          const elided = full ? (isGermanLanguage([lookupLanguage]) ? clippedFormIpa(entry.word, full) : full) : undefined;
           if (elided) { ipa = elided; break; }
         }
       }

@@ -78,9 +78,43 @@ export function isCapitalized(word: string): boolean {
 // French words whose apostrophe is part of the word rather than an elision
 const APOSTROPHE_WORDS = new Set(["aujourd'hui", "prud'homme", "presqu'île", "presqu'ile", "entr'acte"]);
 
+// Colloquial French words written with an apostrophe where a vowel is dropped, not an elision of a short word
+// before another one: d'jà is déjà, so it stays whole, saved as written and looked up as its full form
+const FRENCH_CLIPPED_WORDS: Record<string, string[]> = {
+  "d'jà": ['déjà'],
+  "d'puis": ['depuis'],
+  "d'vant": ['devant'],
+  "d'main": ['demain'],
+  "d'mande": ['demande'],
+  "d'mander": ['demander'],
+  "p'tit": ['petit'],
+  "p'tite": ['petite'],
+  "p'tits": ['petits'],
+  "p'tites": ['petites'],
+  "p'têtre": ['peut-être'],
+  "p't'être": ['peut-être'],
+  "s'maine": ['semaine'],
+};
+
+const normalizeClipped = (word: string) => word.toLowerCase().replace(/[\u2018\u2019\u2032\u02BC`\u00B4]/g, "'");
+
 export function hasContractedPrefix(word: string): boolean {
   if (!word || word.length < 2) return false;
-  return contractedPrefixRegex.test(word) && !APOSTROPHE_WORDS.has(word.toLowerCase());
+  const lower = normalizeClipped(word);
+  return contractedPrefixRegex.test(word) && !APOSTROPHE_WORDS.has(lower) && !FRENCH_CLIPPED_WORDS[lower];
+}
+
+/** Full forms to look a clipped French word like d'jà up as when Wiktionary has no page for it, e.g. déjà; else empty */
+export function frenchFullForms(word: string): string[] {
+  return FRENCH_CLIPPED_WORDS[normalizeClipped(word)] ?? [];
+}
+
+/** The full forms of a clipped word in German (kauf' -> kaufe) or French (d'jà -> déjà); empty for any other language */
+export function clippedFullForms(word: string, language?: string): string[] {
+  if (!language) return [];
+  if (isGermanLanguage([language])) return germanFullForms(word);
+  if (['french', 'fr'].includes(language.toLowerCase())) return frenchFullForms(word);
+  return [];
 }
 
 export function hasHyphenatedPrefix(word: string): boolean {

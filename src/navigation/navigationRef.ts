@@ -19,3 +19,35 @@ export function openSongAtLine(songId: string, focus: { word?: string; line: str
   if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: 'Learn', params: { songId, focus } });
   else nav.navigate('Learn', { songId, focus });
 }
+
+/** The name of the screen shown now, e.g. Words, to come back to later with returnToScreen */
+export const currentScreenName = (): string | undefined =>
+  navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
+
+/**
+ * Goes back to a tab, if another is shown, and calls `then` once it's shown and settled. A review's
+ * dialog lives in the tab that opened it, and one shown while that tab is hidden behind another never
+ * appears yet still takes every touch.
+ */
+export function returnToScreen(name: string | undefined, then: () => void) {
+  if (!name || !navigationRef.isReady() || currentScreenName() === name) {
+    then();
+    return;
+  }
+  const nav = navigationRef as any;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    unsubscribe?.();
+    clearTimeout(fallback);
+    // Give the tab a moment to come to the front before the dialog opens over it
+    setTimeout(then, 250);
+  };
+  const unsubscribe: (() => void) | undefined = navigationRef.addListener('state', () => {
+    if (currentScreenName() === name) finish();
+  });
+  const fallback = setTimeout(finish, 1500);
+  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: name });
+  else nav.navigate(name);
+}

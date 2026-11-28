@@ -12,7 +12,7 @@ import { findDefinitionHighlight, withWordForms } from '../utils/definitionHighl
 import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
-import { openSongAtLine, openWordLookup } from '../navigation/navigationRef';
+import { currentScreenName, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
 import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton from './PlayLineButton';
 import PronunciationAudio from './PronunciationAudio';
@@ -220,9 +220,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
   const [hidden, setHidden] = useState(false);
   // The quiz's state, kept while it's hidden, since hiding the dialog unmounts it
   const quizState = useRef<{ key: string; state: any } | null>(null);
+  // The screen the review was opened on, which it goes back to before showing again (returnToScreen)
+  const homeScreen = useRef<string | undefined>(undefined);
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
-  const show = useRef(() => setHidden(false)).current;
+  const show = useRef(() => returnToScreen(homeScreen.current, () => setHidden(false))).current;
   const stepAside = (reason: ReviewAside = 'lookup') => {
+    homeScreen.current = currentScreenName();
     setReviewResume(show, reason);
     setHidden(true);
   };

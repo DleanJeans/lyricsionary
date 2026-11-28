@@ -32,6 +32,8 @@ export interface ReviewItem {
   forced?: boolean;
   /** Asked without the line's translation or meaning to go by, until answered */
   noTranslation?: boolean;
+  /** Asked with no audio button, until a hint shows it (say the word) */
+  blindAudio?: boolean;
   /** How the word is asked (reviewWays) */
   way?: ReviewWay;
   /** What the quiz was built from, to build it again when it's shown (rebuildReviewQuiz) */
@@ -584,6 +586,8 @@ export interface QuizType {
   needsLine?: boolean;
   /** Asked without the translation shown, which earns more */
   noTranslation?: boolean;
+  /** Asked without the word's audio to hear, which earns more; a hint shows it and halves the points */
+  blindAudio?: boolean;
 }
 
 const ALL_QUIZ_TYPES: QuizType[] = [
@@ -591,6 +595,7 @@ const ALL_QUIZ_TYPES: QuizType[] = [
   { id: 'meaning-ipa', label: 'Meaning from IPA', description: 'See only the IPA, pick the meaning', icon: 'text-outline', way: 'meaning-ipa', kind: 'meaning' },
   { id: 'meaning-listen', label: 'Meaning from audio', description: 'Hear the word, pick the meaning', icon: 'ear-outline', way: 'meaning-listen', kind: 'meaning' },
   { id: 'say-word', label: 'Say the word', description: 'See the word and say it out loud (3 points)', icon: 'mic-outline', way: 'speak', kind: 'meaning' },
+  { id: 'say-word-blind', label: 'Say the word: no audio', description: 'The same, without the recording to hear; Hint plays it for half the points (4 points)', icon: 'mic-off-outline', way: 'speak', kind: 'meaning', blindAudio: true },
   { id: 'lyric', label: 'Fill in the blank: pick', description: 'A lyric line with the word blanked out, pick it from options', icon: 'ellipsis-horizontal', way: 'lyric', kind: 'lyric', levels: ['Seen', 'Recognized'], needsLine: true },
   { id: 'lyric-blind', label: 'Fill in the blank: no translation', description: 'The same, without the translation to go by (2 points)', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', levels: ['Seen', 'Recognized'], needsLine: true, noTranslation: true },
   { id: 'lyric-typed-blind', label: 'Fill in the blank: type, no translation', description: 'Typed, without the translation to go by (3 points)', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', levels: ['Recalled'], needsLine: true, noTranslation: true },
@@ -640,14 +645,14 @@ export function buildTypeItems(type: QuizType, language: string, words: WordEntr
   const items: ReviewItem[] = [];
   const chunk = Math.max(size * 2, 4);
   for (let i = 0; i < shuffled.length && items.length < size; i += chunk) {
-    items.push(...buildReviewItems(shuffled.slice(i, i + chunk), words, Math.random, counts, songs, force).map((it) => ({ ...it, forced: true, noTranslation: type.noTranslation })));
+    items.push(...buildReviewItems(shuffled.slice(i, i + chunk), words, Math.random, counts, songs, force).map((it) => ({ ...it, forced: true, noTranslation: type.noTranslation, blindAudio: type.blindAudio })));
   }
   return items.slice(0, size);
 }
 
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
 export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
-  if (o.spoken) return o.kind === 'meaning' ? 'say-word' : o.blind ? 'say-gap-blind' : 'say-gap';
+  if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';
   if (o.ipa) return o.kind === 'meaning' ? 'meaning-ipa' : 'lyric-ipa';
   if (o.listen) return o.kind === 'meaning' ? 'meaning-listen' : 'lyric-listen';
   if (o.kind === 'meaning') return 'meaning';

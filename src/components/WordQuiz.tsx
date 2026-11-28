@@ -36,6 +36,8 @@ interface WordQuizProps {
   noHint?: boolean;
   /** Hints taken: each halves what a right answer is worth, down to half a point, and it can't level the word up */
   hints?: number;
+  /** Said without the recording to hear, so worth 4 points instead of 3 */
+  noAudio?: boolean;
   /** Told whether the quiz is showing and not answered yet, e.g. to hide what would give the answer away */
   onPendingChange?: (pending: boolean) => void;
   /** Shows when the word's next quiz counts at the end of the result row, e.g. "Next quiz in 4 hours" */
@@ -70,7 +72,7 @@ interface WordQuizProps {
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false }: WordQuizProps) {
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const recordActivity = useStore((s) => s.recordActivity);
@@ -123,9 +125,9 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
     answered && !undone && (current.masteryLevel ?? 'Seen') !== (unanswered.masteryLevel ?? 'Seen') ? current.masteryLevel ?? null : null;
 
   /** Shows the answer's level change before it's saved */
-  const points = ipaShown || typedProp ? 1 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
+  const points = ipaShown || typedProp ? 1 : spoken && kind === 'meaning' && noAudio ? 4 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
   const hinted = hints > 0;
-  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, blind: noHint });
+  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, blind: noHint || (noAudio && kind === 'meaning') });
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   const predict = (right: boolean) =>
     setPredicted({ ...stored, ...recordAnswer(stored.masteryLevel, stored.quiz, kind, right, Date.now(), hintedPoints(points), hinted) });

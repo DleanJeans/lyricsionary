@@ -531,12 +531,14 @@ function ReviewQuestion({
   }, [hintable, translation, context?.definition, item.target?.answer, unsaved?.definition, meaning]);
   const revealed = translationHidden && hints >= 1;
   const highlighted = hints >= (translationHidden ? 2 : 1);
-  const nextHint: 'reveal' | 'highlight' | null =
-    !hintable || answered || practice ? null : translationHidden && hints === 0 ? 'reveal' : !highlighted && hintRanges ? 'highlight' : null;
+  // Saying a word without its audio: a hint plays it
+  const audioHidden = !!item.blindAudio && speak && kind === 'meaning' && !answered && hints < 1;
+  const nextHint: 'reveal' | 'highlight' | 'audio' | null =
+    audioHidden ? 'audio' : !hintable || answered || practice ? null : translationHidden && hints === 0 ? 'reveal' : !highlighted && hintRanges ? 'highlight' : null;
   // A hint stops a word that would level up from doing it
   const hintCostsLevel = nextHint !== null && hints === 0 && (() => {
     const before = entry.masteryLevel ?? 'Seen';
-    return recordAnswer(before, entry.quiz, kind, true, Date.now(), isTypedQuiz(before, kind) ? 2 : 1).masteryLevel !== before;
+    return recordAnswer(before, entry.quiz, kind, true, Date.now(), speak ? 3 : isTypedQuiz(before, kind) ? 2 : 1).masteryLevel !== before;
   })();
   const hintedTranslation = (text: string) => {
     if (!highlighted || !hintRanges) return text;
@@ -596,7 +598,7 @@ function ReviewQuestion({
         </View>
       ) : null}
       {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay />}
-      {speak && kind === 'meaning' && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} />}
+      {speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} />}
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={styles.hint}>{hintedTranslation(hintText!)}</Text> : null}
@@ -606,11 +608,11 @@ function ReviewQuestion({
           hitSlop={8}
           style={styles.hintButton}
           accessibilityRole="button"
-          accessibilityLabel={`${nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? '. This answer can no longer level the word up' : ''}`}
+          accessibilityLabel={`${nextHint === 'audio' ? 'Hint: hear the word' : nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? '. This answer can no longer level the word up' : ''}`}
         >
-          <Ionicons name={nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
+          <Ionicons name={nextHint === 'audio' ? 'volume-high-outline' : nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
           <Text style={styles.hintButtonText}>
-            {hints > 0 ? 'More hint · highlight meaning' : nextHint === 'reveal' ? 'Hint · show translation' : 'Hint · highlight meaning'}
+            {nextHint === 'audio' ? 'Hint · hear it' : hints > 0 ? 'More hint · highlight meaning' : nextHint === 'reveal' ? 'Hint · show translation' : 'Hint · highlight meaning'}
             {hintCostsLevel ? ' · no level up' : ''}
           </Text>
         </TouchableOpacity>
@@ -658,6 +660,7 @@ function ReviewQuestion({
         force={item.forced}
         noHint={item.noTranslation}
         hints={hints}
+        noAudio={!!item.blindAudio}
         ipaShown={!!speakIpa || !!ipa}
         audio={!listen}
         listenQuiz={!!listen}

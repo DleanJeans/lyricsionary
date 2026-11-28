@@ -661,7 +661,7 @@ export default function WordsScreen() {
                     // The quizzes of the words needed first are built now so the dialog opens at once; the
                     // rest are built right after it shows, since building them all took seconds
                     const songs = useStore.getState().songs;
-                    const ordered = orderDueWords(due, songs);
+                    const ordered = orderDueWords(due, songs, words);
                     const FIRST = Math.max(60, (dailyGoal ?? 0) * 3);
                     const totals: Record<string, number> = {};
                     for (const w of due) totals[w.language] = (totals[w.language] ?? 0) + 1;

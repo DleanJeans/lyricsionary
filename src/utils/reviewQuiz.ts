@@ -6,6 +6,7 @@ import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
+import { isLineInLanguage } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, quizKindFor, type QuizTarget } from './wordQuiz';
 
 export interface ReviewItem {
@@ -44,7 +45,7 @@ export interface ReviewItem {
 
 /** What the review reads from a song: its lyrics to find a word's other lines in, and its name */
 export type ReviewSong = Pick<Song, 'id'> &
-  Partial<Pick<Song, 'songName' | 'artistName' | 'originalLyrics' | 'originalLanguages' | 'translations' | 'archivedAt' | 'lastOpenedAt'>>;
+  Partial<Pick<Song, 'songName' | 'artistName' | 'originalLyrics' | 'originalLanguages' | 'lineLanguages' | 'translations' | 'archivedAt' | 'lastOpenedAt'>>;
 
 /** The line's words, also split at apostrophes, e.g. amour in l'amour */
 export const lineWords = (line: string) =>
@@ -89,17 +90,20 @@ function lineIndex(songs: ReviewSong[]): Map<string, Map<string, IndexedLine[]>>
   if (kept) return kept;
   const index = new Map<string, Map<string, IndexedLine[]>>();
   for (const song of songs) {
-    const language = song.originalLanguages?.[0];
-    if (song.archivedAt || !language || !song.originalLyrics) continue;
-    const key = languageKey(language);
-    let byWord = index.get(key);
-    if (!byWord) index.set(key, (byWord = new Map()));
+    // A song in several languages has its lines under each of them (and under any a line was set to);
+    // which one a line is in is told apart from the saved words when it's looked up (isLineInLanguage)
+    const languages = new Set([...(song.originalLanguages ?? []), ...Object.values(song.lineLanguages ?? {})].map(languageKey));
+    if (song.archivedAt || !languages.size || !song.originalLyrics) continue;
     const lines = new Set(song.originalLyrics.split('\n').map((l) => l.trim()).filter(Boolean));
-    for (const line of lines) {
-      for (const token of new Set(lineWords(line).map((w) => w.toLowerCase()))) {
-        let list = byWord.get(token);
-        if (!list) byWord.set(token, (list = []));
-        list.push({ song, line });
+    for (const key of languages) {
+      let byWord = index.get(key);
+      if (!byWord) index.set(key, (byWord = new Map()));
+      for (const line of lines) {
+        for (const token of new Set(lineWords(line).map((w) => w.toLowerCase()))) {
+          let list = byWord.get(token);
+          if (!list) byWord.set(token, (list = []));
+          list.push({ song, line });
+        }
       }
     }
   }
@@ -109,10 +113,10 @@ function lineIndex(songs: ReviewSong[]): Map<string, Map<string, IndexedLine[]>>
 
 /**
  * The word's lines in songs of its language it wasn't saved from, one line per lyric (a line two
- * songs share comes once). Archived songs are skipped. Words written without spaces aren't looked for,
+ * songs share comes once), in the word's language when the song has several. Archived songs are skipped. Words written without spaces aren't looked for,
  * as their lines can't be split into words.
  */
-export function otherSongLines(entry: WordEntry, songs: ReviewSong[]): IndexedLine[] {
+export function otherSongLines(entry: WordEntry, songs: ReviewSong[], words?: WordEntry[]): IndexedLine[] {
   if (!songs.length || !entry.language || isCjkWord(entry.word)) return [];
   const first = lineWords(entry.word)[0]?.toLowerCase();
   if (!first) return [];
@@ -122,6 +126,7 @@ export function otherSongLines(entry: WordEntry, songs: ReviewSong[]): IndexedLi
   for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
     const lower = spot.line.toLowerCase();
     if (savedSongs.has(spot.song.id) || savedLines.has(lower) || !findWordInLine(spot.line, entry.word)) continue;
+    if (!isLineInLanguage(spot.song, spot.line, entry.language, words)) continue;
     savedLines.add(lower);
     found.push(spot);
   }
@@ -140,7 +145,7 @@ export interface WordSentence {
 }
 
 /** The distinct sentences the word is in (see wordFrequency), each with the songs it's in */
-export function wordSentences(entry: Pick<WordEntry, 'word' | 'language' | 'contexts'>, songs: ReviewSong[]): WordSentence[] {
+export function wordSentences(entry: Pick<WordEntry, 'word' | 'language' | 'contexts'>, songs: ReviewSong[], words?: WordEntry[]): WordSentence[] {
   const key = (line: string) => lineWords(line).join(' ').toLowerCase();
   const found = new Map<string, WordSentence>();
   const add = (line: string, id: string, name: string, song?: ReviewSong, artist?: string, saved?: string) => {
@@ -160,20 +165,20 @@ export function wordSentences(entry: Pick<WordEntry, 'word' | 'language' | 'cont
   const first = entry.language && !isCjkWord(entry.word) ? lineWords(entry.word)[0]?.toLowerCase() : undefined;
   if (first && songs.length) {
     for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
-      if (findWordInLine(spot.line, entry.word)) add(spot.line, spot.song.id, spot.song.songName || 'Untitled', spot.song);
+      if (findWordInLine(spot.line, entry.word) && isLineInLanguage(spot.song, spot.line, entry.language, words)) add(spot.line, spot.song.id, spot.song.songName || 'Untitled', spot.song);
     }
   }
   return [...found.values()];
 }
 
-export function wordFrequency(entry: WordEntry, songs: ReviewSong[]): { lines: number; songs: number } {
-  const sentences = wordSentences(entry, songs);
+export function wordFrequency(entry: WordEntry, songs: ReviewSong[], words?: WordEntry[]): { lines: number; songs: number } {
+  const sentences = wordSentences(entry, songs, words);
   return { lines: sentences.length, songs: new Set(sentences.flatMap((x) => x.songs.map((y) => y.id).filter(Boolean))).size };
 }
 
 /** Words in more distinct sentences and songs rank higher; steps of doubling, so waiting longest still breaks ties */
-export function frequencyTier(entry: WordEntry, songs: ReviewSong[]): number {
-  const { lines, songs: n } = wordFrequency(entry, songs);
+export function frequencyTier(entry: WordEntry, songs: ReviewSong[], words?: WordEntry[]): number {
+  const { lines, songs: n } = wordFrequency(entry, songs, words);
   return Math.floor(Math.log2(1 + lines + 2 * n));
 }
 
@@ -188,7 +193,8 @@ const pickOne = <T,>(items: T[], random: () => number): T =>
 function pickLine(
   entry: WordEntry,
   songs: ReviewSong[],
-  random: () => number
+  random: () => number,
+  words?: WordEntry[]
 ): { context: WordContext; song?: undefined } | { context?: undefined; song: ReviewSong; line: string; match: WordContext } | null {
   type Choice = { context: WordContext } | { song: ReviewSong; line: string; match: WordContext };
   const bySong = new Map<string, Choice[]>();
@@ -199,6 +205,10 @@ function pickLine(
   };
   (entry.contexts ?? []).forEach((context, i) => {
     if (context.definition?.trim() && context.context?.trim() && findWordInLine(context.context, entry.word)) {
+      // A line saved from a song in several languages that's in another language than the word's isn't
+      // asked, e.g. a French line for the Portuguese de
+      const song = context.songId ? songs.find((x) => x.id === context.songId) : undefined;
+      if (song && !isLineInLanguage(song, context.context.trim(), entry.language, words)) return;
       add(context.songId ?? `context ${i}`, { context });
     }
   });
@@ -218,7 +228,7 @@ function pickLine(
     const lower = translation.toLowerCase();
     return (entry.contexts ?? []).find((c) => meaningsOf(c).some((m) => lower.includes(m)));
   };
-  for (const spot of otherSongLines(entry, songs)) {
+  for (const spot of otherSongLines(entry, songs, words)) {
     const match = fits(spot.song, spot.line);
     if (match) add(spot.song.id, { ...spot, match });
   }
@@ -310,9 +320,9 @@ export function rebuildReviewQuiz(item: ReviewItem, words: WordEntry[], random =
 export const canReview = (entry: WordEntry) => !!quizKindFor(entry.masteryLevel) && !!answerFor(entry, pickContext(entry));
 
 /** Due words in the order they're asked: tricky ones first, then the ones not quizzed for longest */
-export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = []): WordEntry[] {
+export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], words?: WordEntry[]): WordEntry[] {
   const now = Date.now();
-  const tier = new Map(dueWords.map((w) => [w.id, frequencyTier(w, songs)]));
+  const tier = new Map(dueWords.map((w) => [w.id, frequencyTier(w, songs, words)]));
   return [...dueWords].sort(
     (a, b) =>
       Number(isTricky(b.quiz, now)) - Number(isTricky(a.quiz, now)) ||
@@ -337,18 +347,19 @@ export function buildReviewItems(
 ): ReviewItem[] {
   const items: ReviewItem[] = [];
   const now = Date.now();
-  const ordered = orderDueWords(dueWords, songs);
+  const ordered = orderDueWords(dueWords, songs, words);
   for (const entry of ordered) {
     const kind = force?.kind ?? quizKindFor(entry.masteryLevel);
     if (!kind) continue;
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
-    const picked = pickLine(entry, songs, random);
+    const picked = pickLine(entry, songs, random, words);
     const context = picked?.context ?? picked?.match ?? pickContext(entry);
     const answer = answerFor(entry, context);
     if (!answer) continue;
     const other = picked?.song;
-    let line = (other ? picked.line : context?.context?.trim()) || undefined;
+    // With no line picked, the saved ones are in another language than the word's, so none is shown
+    let line = (other ? picked.line : picked ? context?.context?.trim() : undefined) || undefined;
     const wordAt = line ? findWordInLine(line, entry.word) ?? undefined : undefined;
     // A clipped piece like the n of Frau'n isn't in its line as a word, so the line isn't shown for it
     if (line && !wordAt && lineWords(entry.word).join('').length <= 2) line = undefined;

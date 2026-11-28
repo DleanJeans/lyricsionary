@@ -586,7 +586,6 @@ function ReviewQuestion({
             {artistName ? `${songName} · ${artistName}` : songName}
             {unsaved && !savedLine ? ' · not saved here yet' : ''}
           </Text>
-          {line ? <PlayLineButton song={song} line={line} size={18} /> : null}
           {songId && line ? (
             <TouchableOpacity
               hitSlop={10}

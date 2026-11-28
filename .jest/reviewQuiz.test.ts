@@ -294,6 +294,29 @@ describe('lines from other songs', () => {
     expect(otherSongLines(amour, songs).map((l) => [l.song.id, l.line])).toEqual([['s2', "C'est l'amour"]]);
   });
 
+  it('skips lines of a song in several languages that are in another language than the word', () => {
+    const pt = (w: string) => word(w, `meaning of ${w}`, { language: 'pt' });
+    const fr = (w: string) => word(w, `meaning of ${w}`, { language: 'fr' });
+    const de = word('de', 'of', { language: 'pt' }, 'Saudade de ti');
+    const words = [de, pt('amor'), pt('coração'), fr('de'), fr('vie'), fr('rose')];
+    const songs = [song('s2', 'O amor de coração\nLa vie de rose', { originalLanguages: ['pt', 'fr'] })];
+    expect(otherSongLines(de, songs, words).map((l) => l.line)).toEqual(['O amor de coração']);
+    // A French word finds the French line of the same song
+    const frDe = words[3];
+    expect(otherSongLines(frDe, songs, words).map((l) => l.line)).toEqual(['La vie de rose']);
+    // A line set to French from its hold dialog is French whatever its words are saved in
+    const set = [song('s2', 'O amor de coração', { originalLanguages: ['pt', 'fr'], lineLanguages: { 'O amor de coração': 'fr' } })];
+    expect(otherSongLines(de, set, words)).toEqual([]);
+  });
+
+  it('does not ask a saved line that is in another language than the word', () => {
+    const de = word('de', 'of', { language: 'pt', masteryLevel: 'Recognized' }, 'La vie de rose');
+    const words = [de, ...['amor', 'coração', 'saudade', 'mar'].map((w) => word(w, `meaning of ${w}`, { language: 'pt' })), word('vie', 'life'), word('rose', 'pink')];
+    const songs = [song('s1', 'O amor de coração\nLa vie de rose', { originalLanguages: ['pt', 'fr'] })];
+    const [item] = buildReviewItems([de], words, () => 0, new Map(), songs);
+    expect(item.line).not.toBe('La vie de rose');
+  });
+
   it('asks a line from another song, with that song and its translation', () => {
     const amour = word('amour', 'love', { masteryLevel: 'Recognized' }, 'Mon amour');
     const songs = [song('s1', 'Mon amour'), song('s2', "C'est l'amour")];

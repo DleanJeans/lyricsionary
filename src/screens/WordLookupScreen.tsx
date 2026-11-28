@@ -77,7 +77,7 @@ export default function WordLookupScreen() {
   const route = useRoute<WordLookupRouteProp>();
   const isFocused = useIsFocused();
   // A review that stepped aside for this page comes back once it's left
-  useEffect(() => (isFocused ? resumeReview : undefined), [isFocused]);
+  useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
   const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages, source, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
   // A line's translation with each translation on its own line, and the icons of their sites
   const senseTranslation = (sId: string | undefined, context: string | undefined, fallback?: string) => {

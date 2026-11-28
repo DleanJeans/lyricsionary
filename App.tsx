@@ -20,6 +20,7 @@ import { useIsWide } from './src/hooks/useLayout';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
 import ReviewSession from './src/components/ReviewSession';
+import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
 const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
@@ -239,6 +240,7 @@ function AppContent() {
           <AppNavigator />
         </NavigationContainer>
         </View>
+        <BackToQuizPill />
         {launchReview && <ReviewSession dueItems={launchReview} dueTotals={launchTotals} buildForLanguage={launchTotals ? buildLaunchFor : undefined} onClose={() => { setLaunchReview(null); setLaunchTotals(undefined); }} isWide={isWide} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>

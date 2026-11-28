@@ -30,6 +30,7 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
+import { lineLanguagesOf as lineLanguagesFor } from '../utils/lineLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
@@ -45,6 +46,7 @@ import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/rus
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords, type ReviewItem } from '../utils/reviewQuiz';
+import { resumeReview } from '../navigation/reviewResume';
 import ReviewSession from '../components/ReviewSession';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -169,47 +171,10 @@ export default function LearnScreen() {
     },
     [langCtxCache, words]
   );
-  // The languages a line's words are looked up, saved and ignored in, first one first. A line set to a language
-  // from its hold dialog has just that one. In a song in several languages, a line is in the one most of its
-  // words are saved in, e.g. French in a German and French song; with none saved it goes by the song's order
+  // The languages a line's words are looked up, saved and ignored in (lineLanguagesOf)
   const lineLanguagesOf = useCallback(
-    (line?: string | null): string[] | undefined => {
-      const override = line ? song?.lineLanguages?.[lineIgnoreKey(line)] : undefined;
-      if (override) return [override];
-      const songLanguages = song?.originalLanguages;
-      if (!line || !songLanguages || songLanguages.length < 2) return songLanguages;
-      if (langCtxCache.lines.has(line)) return langCtxCache.lines.get(line);
-      // Each saved word votes for the language it's saved in; one saved in several (que in French and
-      // Portuguese) shares its vote, so words only one language has decide
-      const voteOf = (text: string): number[] | null => {
-        const votes = songLanguages.map(() => 0);
-        for (const token of splitLyricTokens(text)) {
-          const word = cleanLyricWord(token);
-          if (!word) continue;
-          const matches = songLanguages.map((language) => !!ctxFor([language]).findWordEntry(word));
-          const count = matches.filter(Boolean).length;
-          if (count) matches.forEach((match, i) => { if (match) votes[i] += 1 / count; });
-        }
-        return votes.some((v) => v > 0) ? votes : null;
-      };
-      let votes = voteOf(line);
-      // A line with no saved words is in the language of the nearest line that has some
-      if (!votes) {
-        const all = song?.originalLyrics.split('\n') ?? [];
-        const at = all.findIndex((l) => lineIgnoreKey(l) === lineIgnoreKey(line));
-        for (let distance = 1; at >= 0 && !votes && distance < all.length; distance++) {
-          for (const neighbor of [all[at - distance], all[at + distance]]) {
-            if (neighbor && !votes) votes = voteOf(neighbor);
-          }
-        }
-      }
-      let best = 0;
-      votes?.forEach((v, i) => { if (v > votes![best] + 1e-9) best = i; });
-      const languages = best === 0 ? songLanguages : [songLanguages[best], ...songLanguages.filter((_, i) => i !== best)];
-      langCtxCache.lines.set(line, languages);
-      return languages;
-    },
-    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, langCtxCache, ctxFor]
+    (line?: string | null): string[] | undefined => lineLanguagesFor(song, line, words, ctxFor, langCtxCache.lines),
+    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, langCtxCache, ctxFor, words]
   );
   const baseCtx = ctxFor(song?.originalLanguages);
   const { wordEntryIndex } = baseCtx;
@@ -2480,6 +2445,7 @@ export default function LearnScreen() {
           sync={spotify}
           dueCount={songReviewCount}
           onReview={quizMode ? undefined : () => {
+            if (resumeReview()) return;
             const items = buildSongReview(song.id, words, songs);
             if (items.length) setSongReview(items);
           }}

@@ -41,9 +41,10 @@ export default function UnsavedContextCards({
   onSave: (line: UnsavedLine) => void;
 }) {
   const songs = useStore((s) => s.songs);
+  const words = useStore((s) => s.words);
   const lines = useMemo(
-    () => otherSongLines({ word, language, contexts: savedContexts } as unknown as WordEntry, songs),
-    [word, language, savedContexts, songs]
+    () => otherSongLines({ word, language, contexts: savedContexts } as unknown as WordEntry, songs, words),
+    [word, language, savedContexts, songs, words]
   );
   if (!lines.length) return null;
   return (

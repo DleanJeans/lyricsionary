@@ -33,6 +33,7 @@ import BulkEditBar from '../components/BulkEditBar';
 import ReviewSession from '../components/ReviewSession';
 import SongFilter from '../components/SongFilter';
 import { buildReviewItems, canReview, dueWords, MORE_REVIEW_SIZE, orderDueWords, pickDailyBatch, ReviewItem } from '../utils/reviewQuiz';
+import { resumeReview } from '../navigation/reviewResume';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa } from '../utils/preloadedIpa';
@@ -658,10 +659,12 @@ export default function WordsScreen() {
                 <TouchableOpacity
                   style={[styles.reviewButton, !!dailyGoal && answeredToday >= dailyGoal && styles.reviewButtonDone]}
                   onPress={() => {
+                    // A review stepped aside (e.g. for the quizzed line's song) comes back instead of a new one
+                    if (resumeReview()) return;
                     // The quizzes of the words needed first are built now so the dialog opens at once; the
                     // rest are built right after it shows, since building them all took seconds
                     const songs = useStore.getState().songs;
-                    const ordered = orderDueWords(due, songs);
+                    const ordered = orderDueWords(due, songs, words);
                     const FIRST = Math.max(60, (dailyGoal ?? 0) * 3);
                     const totals: Record<string, number> = {};
                     for (const w of due) totals[w.language] = (totals[w.language] ?? 0) + 1;

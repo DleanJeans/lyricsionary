@@ -114,7 +114,7 @@ export default function NewWordCard({
             {word}
             {wiktionary.ipa.length > 0 && <RNText style={styles.ipaInline}>{`  ${wiktionary.ipa.join(', ')}`}</RNText>}
           </Text>
-          <LanguagePill language={language} />
+          <LanguagePill language={language} languages={originalLanguages} />
           {wiktionary.derivedFrom && (
             <Text style={styles.derivedText} accessibilityLabel={`IPA guessed from ${wiktionary.derivedFrom.join(' and ')}`}>
               ≈ {wiktionary.derivedFrom.join(' + ')}

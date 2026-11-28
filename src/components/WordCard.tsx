@@ -197,7 +197,7 @@ export default function WordCard({
                   {item.word}
                   {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
                 </Text>
-                <LanguagePill language={item.language} />
+                <LanguagePill language={item.language} languages={originalLanguages} />
                 {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />}
                 {justSaved && <SavedPill />}
               </View>

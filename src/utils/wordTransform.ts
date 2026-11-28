@@ -3,6 +3,7 @@ import { isGermanLanguage } from './compoundWords';
 import { getKoreanStem, isKoreanLanguage } from './koreanWords';
 import { getRomanceBaseWord } from './romanceClitics';
 import {
+  accentedAlphabet,
   contractedPrefixRegex,
   germanCliticEsRegex,
   germanShortenedSuffixRegex,
@@ -98,15 +99,36 @@ const FRENCH_CLIPPED_WORDS: Record<string, string[]> = {
 
 const normalizeClipped = (word: string) => word.toLowerCase().replace(/[\u2018\u2019\u2032\u02BC`\u00B4]/g, "'");
 
+// Short words that elide before another word, so they can have a consonant after the apostrophe: m'veut, j'te
+const ELIDING_CLITICS = new Set(['j', 't', 'm', 's', 'n', 'c', 'l', 'd', 'qu', 'jusqu', 'lorsqu', 'puisqu', 'quoiqu']);
+
+/**
+ * A word with one apostrophe where a mute vowel was dropped inside the word, not an elision before another word:
+ * lend'main (lendemain), r'garde (regarde), d'jà (déjà). An elision is followed by a vowel or h (l'amour), and
+ * a short clitic can take a consonant word (m'veut, j'te), so neither is clipped.
+ */
+export function isClippedWord(word: string): boolean {
+  if (!word) return false;
+  const lower = normalizeClipped(word);
+  if (FRENCH_CLIPPED_WORDS[lower]) return true;
+  const match = lower.match(new RegExp(`^([${accentedAlphabet}]+)'([${accentedAlphabet}]+)$`));
+  if (!match || ELIDING_CLITICS.has(match[1])) return false;
+  return !/^[aeiouyàâäéèêëîïôöùûüœæh]/.test(match[2]);
+}
+
 export function hasContractedPrefix(word: string): boolean {
   if (!word || word.length < 2) return false;
   const lower = normalizeClipped(word);
-  return contractedPrefixRegex.test(word) && !APOSTROPHE_WORDS.has(lower) && !FRENCH_CLIPPED_WORDS[lower];
+  return contractedPrefixRegex.test(word) && !APOSTROPHE_WORDS.has(lower) && !isClippedWord(word);
 }
 
 /** Full forms to look a clipped French word like d'jà up as when Wiktionary has no page for it, e.g. déjà; else empty */
 export function frenchFullForms(word: string): string[] {
-  return FRENCH_CLIPPED_WORDS[normalizeClipped(word)] ?? [];
+  const lower = normalizeClipped(word);
+  if (FRENCH_CLIPPED_WORDS[lower]) return FRENCH_CLIPPED_WORDS[lower];
+  if (!isClippedWord(word)) return [];
+  // The apostrophe stands for a dropped e: lend'main -> lendemain, r'garde -> regarde, d'jà -> déjà
+  return ['e', 'é', 'è'].map((vowel) => lower.replace("'", vowel));
 }
 
 /** The full forms of a clipped word in German (kauf' -> kaufe) or French (d'jà -> déjà); empty for any other language */

@@ -2451,6 +2451,12 @@ export default function LearnScreen() {
     </FoldAway>
   );
 
+  const startSongReview = () => {
+    if (resumeReview()) return;
+    const items = buildSongReview(song.id, words, songs);
+    if (items.length) setSongReview(items);
+  };
+
   const lyricsView = (
     <>
       {spotifyConnected && !barGone && (
@@ -2459,12 +2465,6 @@ export default function LearnScreen() {
           onHiddenChange={setSpotifyBarHidden}
           hideStatus={noSyncHidden && spotify.timings === 'none'}
           sync={spotify}
-          dueCount={songReviewCount}
-          onReview={quizMode ? undefined : () => {
-            if (resumeReview()) return;
-            const items = buildSongReview(song.id, words, songs);
-            if (items.length) setSongReview(items);
-          }}
           selectedLineIndex={selectedLineIndex}
           follow={followSpotify}
           onToggleFollow={() => setFollowSpotify(!followSpotify)}
@@ -2567,6 +2567,20 @@ export default function LearnScreen() {
           >
             <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
           </TouchableOpacity>
+          {!quizMode && songReviewCount > 0 && (
+            <TouchableOpacity
+              style={styles.headerBtn}
+              hitSlop={4}
+              onPress={startSongReview}
+              accessibilityRole="button"
+              accessibilityLabel={`Review ${songReviewCount} due words from this song`}
+            >
+              <Ionicons name="flash-outline" size={22} color={Colors.primary} />
+              <View style={styles.reviewBadge}>
+                <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
+              </View>
+            </TouchableOpacity>
+          )}
           {!quizMode && !lyricQuiz && (
             <TouchableOpacity
               style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
@@ -2871,6 +2885,19 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
   },
+  reviewBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   headerRight: {
     flexDirection: 'row',
     gap: 8,

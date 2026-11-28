@@ -1,4 +1,4 @@
-import { isRtlLanguage } from '../constants/languages';
+import { isRtlLanguage, isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { isGermanLanguage } from './compoundWords';
 import { getKoreanStem, isKoreanLanguage } from './koreanWords';
@@ -18,7 +18,15 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
   const wordEntryIndex = songWordIndex(words, languages?.slice(0, 1));
   // Saved phrases whose words sit apart in a line, e.g. hört … auf for aufhören
   const savedSplitPhrases = [...new Set(wordEntryIndex.values())].flatMap((entry) => spellingsOf(entry).filter(isSplitPhrase));
-  const findWordEntry = (candidate: string) => wordEntryIndex.get(candidate.toLowerCase());
+  // German keeps nouns apart from the verbs and other words spelled like them: Leben and leben are two entries
+  const exactEntries = new Map<string, WordEntry>();
+  if (languages?.[0] && isGermanLanguage([languages[0]])) {
+    const inLanguage = words.filter((w) => isSameLanguage(w.language, languages[0]));
+    for (const entry of inLanguage) if (!exactEntries.has(entry.word)) exactEntries.set(entry.word, entry);
+    // A word saved on its own comes before the same spelling merged into another word as a form
+    for (const entry of inLanguage) for (const form of entry.forms ?? []) if (!exactEntries.has(form)) exactEntries.set(form, entry);
+  }
+  const findWordEntry = (candidate: string) => exactEntries.get(candidate) ?? wordEntryIndex.get(candidate.toLowerCase());
   const songLanguages = (languages ?? []).map((language) => language.toLowerCase());
   const hasFrenchLanguage = songLanguages.some((language) => language === 'french' || language === 'fr');
   const hasItalianLanguage = songLanguages.some((language) => language === 'italian' || language === 'it');

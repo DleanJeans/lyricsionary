@@ -62,7 +62,7 @@ import LemmaMergeHint from '../components/LemmaMergeHint';
 import WordSheet from '../components/WordSheet';
 import Dictation from '../components/Dictation';
 import SplitPhraseHint from '../components/SplitPhraseHint';
-import { findSavedWord, formIpa, spellingsOf } from '../utils/wordForms';
+import { findSavedWord, formIpa, hasExactSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
 import { firstIpa } from '../utils/ipaList';
 import { withPreferredVariant } from '../utils/portugueseIpa';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
@@ -1555,7 +1555,15 @@ export default function LearnScreen() {
   const songLanguage = activeLanguages?.[0];
   // Words are ignored per song language, like on the new word card
   const ignoreLanguage = songLanguage || 'unknown';
-  const selectedWordSaved = !!selectedWord && !!findSavedEntry(selectedWord);
+  // A German noun tapped inside a line is its own word, even when a lowercase word spelled like it is saved,
+  // e.g. Leben apart from leben; at the start of a line it may only be capitalized by the line
+  const selectedOpensLine = !!selectedWord && !!selectedLine && selectedOccurrence === 1 &&
+    selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord);
+  const findSelectedEntry = (word: string) => {
+    const entry = findSavedEntry(word);
+    return entry && isGermanSong && isCapitalizedWord(word) && !selectedOpensLine && !hasExactSpelling(entry, word) ? undefined : entry;
+  };
+  const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
   const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
   // The tapped word whose meaning and IPA are still being fetched, so its card shows them loading
   const [fetchingWord, setFetchingWord] = useState<string | null>(null);
@@ -1887,7 +1895,7 @@ export default function LearnScreen() {
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled
-  const selectedWordEntry0 = selectedWord ? findSavedEntry(selectedWord) : null;
+  const selectedWordEntry0 = selectedWord ? findSelectedEntry(selectedWord) ?? null : null;
   const savedNeedsIpa = !!selectedWordEntry0 && !selectedWordEntry0.pronunciation?.trim() &&
     !selectedWordEntry0.contexts?.some((c) => c.ipa?.trim());
   const savedNeedsIpaId = savedNeedsIpa ? selectedWordEntry0!.id : null;
@@ -1989,7 +1997,7 @@ export default function LearnScreen() {
 
   /* ─── Word panel ──────────────────────────────────────── */
   const selectedWordEntry = selectedWord
-    ? findSavedEntry(selectedWord)
+    ? findSelectedEntry(selectedWord) ?? null
     : null;
 
   // Definitions of the selected word to look for in its line's translation

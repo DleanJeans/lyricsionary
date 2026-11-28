@@ -141,3 +141,19 @@ describe('similarWords', () => {
     expect(found).not.toContain('haus');
   });
 });
+
+describe('German nouns apart from verbs', () => {
+  const leben = entry({ word: 'leben', language: 'German' });
+  const noun = entry({ word: 'Leben', language: 'German', id: 'noun' });
+  it('does not match a capitalized word to a saved lowercase one', () => {
+    expect(findSavedWord([leben], 'Leben', 'German')).toBeUndefined();
+    expect(findSavedWord([leben], 'leben', 'German')).toBe(leben);
+  });
+  it('keeps both entries apart once both are saved', () => {
+    expect(findSavedWord([noun, leben], 'leben', 'German')).toBe(leben);
+    expect(findSavedWord([leben, noun], 'Leben', 'German')).toBe(noun);
+  });
+  it('still matches case-insensitively in other languages', () => {
+    expect(findSavedWord([entry({ word: 'amour' })], 'Amour', 'French')?.word).toBe('amour');
+  });
+});

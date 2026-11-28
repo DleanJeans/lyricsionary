@@ -3,6 +3,7 @@ import type { QuizStats } from './wordQuiz';
 import { mergeHistories } from './wordHistory';
 import { findWordSpots } from './wordLines';
 import { isSameLanguage } from '../constants/languages';
+import { isGermanLanguage } from './compoundWords';
 
 /** How a saved word is written: as saved, then the forms merged into it, e.g. vouloir, veux, voulez */
 export const spellingsOf = (entry: WordEntry): string[] => [entry.word, ...(entry.forms ?? [])];
@@ -23,11 +24,27 @@ export const formIpa = (entry: WordEntry, spelling: string | undefined): string 
   return key ? entry.formIpas[key] || undefined : undefined;
 };
 
+/** A word starting with a capital letter that isn't all capitals, e.g. Leben but not RER */
+export const isCapitalizedWord = (word: string): boolean => {
+  const first = word.charAt(0);
+  return first !== first.toLowerCase() && word !== word.toUpperCase();
+};
+
+/** Whether a word is spelled exactly as a saved word or one of its forms, capitals included */
+export const hasExactSpelling = (entry: WordEntry, word: string): boolean => spellingsOf(entry).includes(word);
+
 /** The saved word in a language that a word is, as saved or as a merged form; the saved spelling wins */
 export const findSavedWord = (words: WordEntry[], word: string | undefined, language: string): WordEntry | undefined => {
   if (!word) return undefined;
   const lower = word.toLowerCase();
   const inLanguage = words.filter((w) => isSameLanguage(w.language, language));
+  // A German noun is its own word, apart from the verb it's spelled like: Leben isn't the saved leben, and
+  // leben prefers the lowercase entry when both are saved
+  if (isGermanLanguage([language])) {
+    const exact = inLanguage.find((w) => w.word === word) ?? inLanguage.find((w) => (w.forms ?? []).includes(word));
+    if (exact) return exact;
+    if (isCapitalizedWord(word)) return undefined;
+  }
   return inLanguage.find((w) => w.word.toLowerCase() === lower) ?? inLanguage.find((w) => hasSpelling(w, word));
 };
 

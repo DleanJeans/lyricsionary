@@ -401,6 +401,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
                 isWide={isWide}
                 practice={isRetry}
                 lookUpRef={lookUpRef}
+                quizState={quizState}
                 onCloseReview={stepAside}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
@@ -445,9 +446,11 @@ function ReviewQuestion({
   isWide,
   practice,
   lookUpRef,
+  quizState,
   onLookUp,
   onCloseReview,
 }: {
+  quizState: React.MutableRefObject<{ key: string; state: any } | null>;
   // Filled with what the Look up button beside Next opens
   lookUpRef: React.MutableRefObject<(() => void) | null>;
   onLookUp: (entry: ReviewItem['entry'], line?: string | null, songId?: string, songName?: string) => void;

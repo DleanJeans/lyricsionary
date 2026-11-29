@@ -400,6 +400,9 @@ const ACCENTED_SCRIPTS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\
 const typedForm = (text: string) =>
   text
     .normalize('NFC')
+    // Invisible characters (zero-width spaces, soft hyphens, direction marks) that lyrics sites leave in words
+    .replace(/[\p{Cf}\u00AD]/gu, '')
+    .replace(/[\u00A0\u2000-\u200A\u202F]/g, ' ')
     .trim()
     .toLowerCase()
     .replace(/[’‘`´]/g, "'")
@@ -415,9 +418,17 @@ const withoutAccents = (text: string) => text.normalize('NFD').replace(/\p{M}/gu
  * "corazon" for corazón), or wrong. Case and edge punctuation don't matter. Accents only fold in
  * Latin, Cyrillic and Greek words, since a kana's dakuten or a Hangul syllable isn't an accent.
  */
+const LOOKALIKES: Record<string, string> = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', х: 'x', у: 'y', і: 'i', ј: 'j', ѕ: 's', ԁ: 'd', ɡ: 'g', ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ρ: 'p', υ: 'u' };
+/** Cyrillic/Greek letters that look like Latin ones, so a word with one pasted in still matches what's typed */
+const foldLookalikes = (text: string) => (/\p{Script=Latin}/u.test(text) ? text.replace(/[а-яіјѕԁɡο-ωα]/gu, (c) => LOOKALIKES[c] ?? c) : text);
+
 export function checkTypedAnswer(typed: string, answer: string, mustCapitalize = false): 'right' | 'accents' | 'capital' | 'wrong' {
-  const a = typedForm(typed);
-  const b = typedForm(answer);
+  let a = typedForm(typed);
+  let b = typedForm(answer);
+  if (a !== b && foldLookalikes(a) === foldLookalikes(b)) {
+    a = foldLookalikes(a);
+    b = foldLookalikes(b);
+  }
   if (!a) return 'wrong';
   const close = a === b || (ACCENTED_SCRIPTS.test(b) && withoutAccents(a) === withoutAccents(b));
   // A German noun is written with a capital, so a lowercase try is wrong even when the letters match

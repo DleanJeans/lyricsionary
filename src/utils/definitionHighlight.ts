@@ -160,6 +160,16 @@ export function findPickedHighlight(
   return findDefinitionHighlightAt(text, pick.definition, pick.at - start);
 }
 
+// Every place the whole definition appears in the translation, for stepping a pick to its next match.
+export function findDefinitionOccurrences(text: string, definition: string): number[] {
+  const needle = normalize(definition.trim());
+  if (!needle) return [];
+  const haystack = normalize(text);
+  const found: number[] = [];
+  for (let at = indexOfWhole(haystack, needle); at >= 0; at = indexOfWhole(haystack, needle, at + 1)) found.push(at);
+  return found;
+}
+
 // Highlights for several words at once, like the parts of a split compound: each word's first
 // matching definition, with overlaps merged and ranges only spaces apart joined into one,
 // e.g. Liebe "love" + Brief "letter" -> one highlight over "love letter".

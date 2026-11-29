@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, StyleProp, TextStyle } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, StyleProp, TextStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
-import { findDefinitionHighlight, findDefinitionHighlightAt, withWordForms } from '../utils/definitionHighlight';
+import { findDefinitionHighlight, findDefinitionHighlightAt, findDefinitionOccurrences, withWordForms } from '../utils/definitionHighlight';
 import { splitDashedWords } from '../utils/cleanLyrics';
 
 interface SelectableTranslationProps {
@@ -110,6 +111,15 @@ export default function SelectableTranslation({ translation, onSelect, value, va
       : null;
   const flatStyle = StyleSheet.flatten([styles.text, style]);
 
+  // A pick that appears more than once (the 's of "It's" and "there's") can move to its next match
+  const occurrences = value && !dragging ? findDefinitionOccurrences(translation, value) : [];
+  const currentStart = highlights && !dragging ? highlights[0][0] : -1;
+  const matchNext = () => {
+    if (!value || occurrences.length < 2) return;
+    const next = occurrences.find((at) => at > currentStart) ?? occurrences[0];
+    onSelect(value, next);
+  };
+
   return (
     <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View style={styles.container} accessibilityHint="Tap or drag across words to use them as the definition">
@@ -149,6 +159,18 @@ export default function SelectableTranslation({ translation, onSelect, value, va
             </View>
           );
         })}
+        {occurrences.length > 1 ? (
+          <TouchableOpacity
+            style={styles.matchNext}
+            onPress={matchNext}
+            accessibilityRole="button"
+            accessibilityLabel={`Match the other "${value}" in the translation`}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="swap-horizontal" size={14} color={Colors.textSecondary} />
+            <Text style={styles.matchNextText}>{(occurrences.indexOf(currentStart) + 1) || 1}/{occurrences.length}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </GestureDetector>
   );
@@ -173,6 +195,21 @@ const styles = StyleSheet.create({
   wordSelectedEnd: {
     borderTopRightRadius: 4,
     borderBottomRightRadius: 4,
+  },
+  matchNext: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginLeft: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.textMuted,
+  },
+  matchNextText: {
+    fontSize: 11,
+    color: Colors.textSecondary,
   },
   text: {
     fontSize: 13,

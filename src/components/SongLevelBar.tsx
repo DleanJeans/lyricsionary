@@ -1,17 +1,17 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, MasteryLevel } from '../types';
 import { Text } from './Text';
 
 /** The song's saved words by level, as a bar, and how many are Recalled or Known (unless `full`, a full-width bar alone) */
-export default function SongLevelBar({ counts, full }: { counts: Partial<Record<MasteryLevel, number>>; full?: boolean }) {
+export default function SongLevelBar({ counts, full, style }: { counts: Partial<Record<MasteryLevel, number>>; full?: boolean; style?: StyleProp<ViewStyle> }) {
   const total = MASTERY_LEVELS.reduce((sum, level) => sum + (counts[level] ?? 0), 0);
   if (total === 0) return null;
   const mastered = (counts.Recalled ?? 0) + (counts.Known ?? 0);
   return (
     <View
-      style={[styles.container, full && styles.containerFull]}
+      style={[styles.container, full && styles.containerFull, style]}
       accessible
       accessibilityLabel={`${mastered} of ${total} saved words Recalled or Known`}
     >

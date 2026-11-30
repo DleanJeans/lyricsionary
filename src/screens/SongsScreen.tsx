@@ -436,40 +436,43 @@ export default function SongsScreen() {
               <ActivityIndicator size="small" color={Colors.primary} />
             </View>
           ) : wordProgress.get(item.id) && wordProgress.get(item.id)!.total > 0 ? (
-            <ProgressRing percent={wordProgress.get(item.id)!.percent} />
+            <View>
+              <ProgressRing percent={wordProgress.get(item.id)!.percent} />
+              {(() => {
+                // Every word saved (or ignored): complete; and every saved word at Known: mastered
+                const progress = wordProgress.get(item.id)!;
+                if (progress.newWords > 0) return null;
+                const levels = songLevels.get(item.id) ?? {};
+                const mastered = Object.entries(levels).every(([level, count]) => level === 'Known' || !count);
+                return (
+                  <View style={styles.completeBadge} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
+                    <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={mastered ? 14 : 18} color={mastered ? Colors.warning : Colors.success} />
+                  </View>
+                );
+              })()}
+            </View>
           ) : statsSongs === NO_SONGS ? (
             // Keeps the ring's place while the progress is counted
             <View style={styles.ringSlot} />
           ) : null}
           <View style={styles.cardInfo}>
-            <View style={styles.songNameRow}>
-              <HighlightedText
-                text={item.songName}
-                query={searchInLyrics ? '' : searchQuery}
-                style={styles.songName}
-                numberOfLines={1}
-              />
-              {(() => {
-                // Every word saved (or ignored): complete; and every saved word at Known: mastered
-                const progress = wordProgress.get(item.id);
-                if (!progress || progress.total === 0 || progress.newWords > 0) return null;
-                const levels = songLevels.get(item.id) ?? {};
-                const mastered = Object.entries(levels).every(([level, count]) => level === 'Known' || !count);
-                return (
-                  <View style={[styles.completeBadge, mastered && styles.masteredBadge]} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
-                    <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={12} color={mastered ? Colors.warning : Colors.success} />
-                    <Text style={[styles.completeText, mastered && styles.masteredText]}>{mastered ? 'Mastered' : 'Complete'}</Text>
-                  </View>
-                );
-              })()}
-            </View>
-            <View style={styles.artistRow}>
-              <HighlightedText
-                text={item.artistName || 'Unknown Artist'}
-                query={searchInLyrics ? '' : searchQuery}
-                style={styles.artistName}
-                numberOfLines={1}
-              />
+            {/* Title and artist get the whole width, so long names show (more of) themselves */}
+            <HighlightedText
+              text={item.songName}
+              query={searchInLyrics ? '' : searchQuery}
+              style={styles.songName}
+              numberOfLines={2}
+            />
+            <HighlightedText
+              text={item.artistName || 'Unknown Artist'}
+              query={searchInLyrics ? '' : searchQuery}
+              style={styles.artistName}
+              numberOfLines={2}
+            />
+            <View style={styles.meta}>
+              {getFaviconUrl(item.sourceUrl ?? '') && (
+                <Image source={{ uri: getFaviconUrl(item.sourceUrl ?? '')! }} style={styles.sourceFavicon} />
+              )}
               <View style={styles.languages}>
                 {(item.originalLanguages ?? []).map((lang) => (
                   <Text key={`orig-${lang}`} style={styles.flag}>
@@ -483,11 +486,6 @@ export default function SongsScreen() {
                   </Text>
                 ))}
               </View>
-            </View>
-            <View style={styles.meta}>
-              {getFaviconUrl(item.sourceUrl ?? '') && (
-                <Image source={{ uri: getFaviconUrl(item.sourceUrl ?? '')! }} style={styles.sourceFavicon} />
-              )}
               <Text style={styles.metaText} numberOfLines={1}>
                 {(() => {
                   const progress = wordProgress.get(item.id);
@@ -505,17 +503,15 @@ export default function SongsScreen() {
             </View>
           </View>
         </View>
-        {songLevels.get(item.id) && <SongLevelBar counts={songLevels.get(item.id)!} full />}
-        {matchedLine && (
-          <View style={styles.matchedLineContainer}>
-            <HighlightedText text={matchedLine} query={searchQuery} style={styles.matchedLine} numberOfLines={1} />
-          </View>
-        )}
-        {(!!songDue.get(item.id)?.length || !!songGaps.get(item.id)) && (
-          <View style={styles.actions}>
+        {/* The level bar, with small Review and Fill in chips at its end, centered on one another */}
+        {(!!songLevels.get(item.id) || !!songDue.get(item.id)?.length || !!songGaps.get(item.id)) && (
+          <View style={styles.barRow}>
+            <View style={styles.barSlot}>
+              {songLevels.get(item.id) && <SongLevelBar counts={songLevels.get(item.id)!} full style={styles.inlineBar} />}
+            </View>
             {!!songDue.get(item.id)?.length && (
               <TouchableOpacity
-                style={styles.actionButton}
+                style={styles.actionChip}
                 onPress={() => {
                   if (resumeReview()) return;
                   const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
@@ -525,22 +521,27 @@ export default function SongsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Review ${songDue.get(item.id)!.length} due words from this song`}
               >
-                <Ionicons name="flash-outline" size={16} color={Colors.primary} />
-                <Text style={styles.actionText}>Review {songDue.get(item.id)!.length}</Text>
+                <Ionicons name="flash-outline" size={14} color={Colors.primaryLight} />
+                <Text style={styles.actionText}>{songDue.get(item.id)!.length}</Text>
               </TouchableOpacity>
             )}
             {!!songGaps.get(item.id) && (
               <TouchableOpacity
-                style={styles.actionButton}
+                style={styles.actionChip}
                 onPress={() => handlePressSong(item, true)}
                 disabled={isAnySongLoading}
                 accessibilityRole="button"
                 accessibilityLabel={`Fill in the lyrics, ${songGaps.get(item.id)} words`}
               >
-                <Ionicons name="create-outline" size={16} color={Colors.primary} />
-                <Text style={styles.actionText}>Fill in {songGaps.get(item.id)}</Text>
+                <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
+                <Text style={styles.actionText}>{songGaps.get(item.id)}</Text>
               </TouchableOpacity>
             )}
+          </View>
+        )}
+        {matchedLine && (
+          <View style={styles.matchedLineContainer}>
+            <HighlightedText text={matchedLine} query={searchQuery} style={styles.matchedLine} numberOfLines={1} />
           </View>
         )}
       </TouchableOpacity>
@@ -818,66 +819,46 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  artistRow: {
+  barRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 2,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
     marginTop: 12,
-    marginHorizontal: -16,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
   },
-  actionButton: {
+  barSlot: {
     flex: 1,
+  },
+  inlineBar: {
+    marginTop: 0,
+  },
+  actionChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: Colors.surfaceLight,
   },
   actionText: {
     color: Colors.primaryLight,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  // Sits on the ring's lower right edge, cut out from the card
   completeBadge: {
-    flexDirection: 'row',
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0, 184, 148, 0.15)',
-  },
-  masteredBadge: {
-    backgroundColor: 'rgba(253, 203, 110, 0.15)',
-  },
-  completeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.success,
-  },
-  masteredText: {
-    color: Colors.warning,
-  },
-  songNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
   },
   songName: {
-    flexShrink: 1,
     fontSize: 17,
     fontWeight: '600',
     color: Colors.text,
@@ -889,12 +870,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   artistName: {
-    flexShrink: 1,
     fontSize: 14,
     color: Colors.textSecondary,
+    marginTop: 2,
   },
   meta: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginTop: 4,
     gap: 6,

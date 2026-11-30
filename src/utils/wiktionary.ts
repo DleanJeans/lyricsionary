@@ -260,6 +260,22 @@ export function getFormOfLemma(html: string): string | undefined {
   return stripDefinitionHtml(title ?? link[2]) || undefined;
 }
 
+
+// A definition that only says the word is another spelling of a word, e.g. wieviel's "Formerly standard
+// spelling of wie viel which was deprecated in the spelling reform of 1996", so that word's meanings are the meanings
+const SPELLING_OF_START =
+  /^(?:\([^)]*\)\s*|\[[^\]]*\]\s*)?(?:[\p{L}.-]+\s+){0,4}?(?:spelling|orthography|writing|variant|form|romanization)\s+of\s+/iu;
+
+export function getSpellingOfLemma(html: string): string | undefined {
+  const text = stripDefinitionHtml(html).trim();
+  const start = text.match(SPELLING_OF_START);
+  if (!start || /^(?:a|an|the|any|some|one)\s/i.test(start[0]) || !/spelling|orthography|writing|variant|(?:alternative|alt\.?|obsolete|dated|archaic|nonstandard|non-standard|superseded|rare|uncommon|older|former|formerly)\s+(?:standard\s+)?form/i.test(start[0])) return undefined;
+  const mention = html.match(/<i\b[^>]*class="[^"]*\bmention\b[^"]*"[^>]*>\s*<a\b[^>]*\btitle="([^"]+)"/i)?.[1];
+  const title = getFormOfLemma(html) ?? (mention && stripDefinitionHtml(mention));
+  if (title) return title;
+  return text.slice(start[0].length).match(/^[\p{L}'’-]+(?:\s[\p{L}'’-]+)*?(?=\s+(?:which|that|who|used|in|from|and)\b|[,.;:(]|$)/u)?.[0];
+}
+
 /** The parts of the REST API response for one language, e.g. "German" */
 export function parseEntry(response: unknown, language: string): WiktionaryEntry {
   const entry: WiktionaryEntry = { glosses: [], definitions: [], lemmas: [], lemmasWithoutGloss: [] };
@@ -275,6 +291,12 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
       const partOfSpeech = section.partOfSpeech ?? '';
       for (const { definition } of section.definitions ?? []) {
         if (!definition) continue;
+        const spellingOf = getSpellingOfLemma(definition);
+        if (spellingOf) {
+          if (!entry.lemmas.includes(spellingOf)) entry.lemmas.push(spellingOf);
+          if (!entry.lemmasWithoutGloss.includes(spellingOf)) entry.lemmasWithoutGloss.push(spellingOf);
+          continue;
+        }
         if (isFormOf(definition)) {
           const formOfGloss = getFormOfGloss(definition);
           const lemma = getFormOfLemma(definition);

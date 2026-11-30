@@ -8,6 +8,7 @@ import {
   isMissingPage,
   parseDefinitions,
   parseEntry,
+  getSpellingOfLemma,
   soundAlikeForms,
   stripDefinitionHtml,
 } from '../src/utils/wiktionary';
@@ -254,6 +255,35 @@ describe('languages under another name on Wiktionary', () => {
     const response = { sh: [section('Serbo-Croatian', 'Noun', ['<a href="/wiki/love" title="love">love</a>'])] };
     expect(texts(response, 'Croatian')).toEqual(['love']);
     expect(texts(response, 'Serbo-Croatian')).toEqual(['love']);
+  });
+});
+
+describe('alternative spellings', () => {
+  const WIEVIEL = [
+    '<span class="form-of-definition use-with-mention">Formerly <a rel="mw:WikiLink" href="/wiki/Appendix:Glossary#standard" title="Appendix:Glossary">standard</a> spelling of <span class="form-of-definition-link"><i class="Latn mention" lang="de"><a rel="mw:WikiLink" href="/wiki/wie_viel#German" title="wie viel">wie viel</a></i></span></span> which was deprecated in the spelling reform (<i>Rechtschreibreform</i>) of 1996.',
+    'Formerly standard spelling of <i class="Latn mention" lang="de"><a href="/wiki/wie_viel#German" title="wie viel">wie viel</a></i> which was deprecated in the spelling reform (Rechtschreibreform) of 1996.',
+    'Formerly standard spelling of wie viel which was deprecated in the spelling reform (Rechtschreibreform) of 1996.',
+  ];
+  it('follows wieviel to wie viel instead of suggesting the note', () => {
+    for (const definition of WIEVIEL) {
+      expect(getSpellingOfLemma(definition)).toBe('wie viel');
+      expect(parseEntry({ de: [section('German', 'Adverb', [definition])] }, 'German')).toEqual({
+        glosses: [],
+        definitions: [],
+        lemmas: ['wie viel'],
+        lemmasWithoutGloss: ['wie viel'],
+      });
+    }
+  });
+  it('follows other alternative and obsolete spellings', () => {
+    expect(getSpellingOfLemma('<i>Obsolete spelling of</i> <i class="mention"><a title="Fluss">Fluss</a></i>')).toBe('Fluss');
+    expect(getSpellingOfLemma('Alternative form of <i class="mention"><a title="heute">heute</a></i>')).toBe('heute');
+    expect(getSpellingOfLemma('dated spelling of daß')).toBe('daß');
+  });
+  it('leaves ordinary definitions alone', () => {
+    expect(getSpellingOfLemma('the spelling of a word')).toBeUndefined();
+    expect(getSpellingOfLemma('a form of government')).toBeUndefined();
+    expect(getSpellingOfLemma('plural of Bein')).toBeUndefined();
   });
 });
 

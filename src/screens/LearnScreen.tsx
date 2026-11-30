@@ -1976,11 +1976,18 @@ export default function LearnScreen() {
   const songReviewCount = useMemo(() => (song ? Math.min(songDueWords(song.id, words).length, SONG_REVIEW_SIZE) : 0), [song, words]);
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
+  // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names
+  const [headerCompact, setHeaderCompact] = usePersistedState('@lyricsionary_learn_header_compact', false, (v): v is boolean => typeof v === 'boolean');
   const revealMore = () => {
-    if (actionBarCollapsed) setActionBarCollapsed(false);
+    if (headerCompact) setHeaderCompact(false);
+    else if (actionBarCollapsed) setActionBarCollapsed(false);
     else if (spotifyBarHidden) setSpotifyBarHidden(false);
   };
-  const headerSwipe = useSwipe(() => {}, revealMore);
+  const collapseMore = () => {
+    if (!actionBarCollapsed) setActionBarCollapsed(true);
+    else setHeaderCompact(true);
+  };
+  const headerSwipe = useSwipe(collapseMore, revealMore);
   const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
   if (!song) {
@@ -2547,75 +2554,99 @@ export default function LearnScreen() {
     </>
   );
 
+  const headerButtons = (
+    <View style={styles.headerRight}>
+      <TouchableOpacity
+        style={[styles.headerBtn, searchOpen && { backgroundColor: Colors.primary }]}
+        hitSlop={4}
+        onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
+      >
+        <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
+      </TouchableOpacity>
+      {!quizMode && songReviewCount > 0 && (
+        <TouchableOpacity
+          style={styles.headerBtn}
+          hitSlop={4}
+          onPress={startSongReview}
+          accessibilityRole="button"
+          accessibilityLabel={`Review ${songReviewCount} due words from this song`}
+        >
+          <Ionicons name="flash-outline" size={22} color={Colors.primary} />
+          <View style={styles.reviewBadge}>
+            <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
+          </View>
+        </TouchableOpacity>
+      )}
+      {!quizMode && !lyricQuiz && (
+        <TouchableOpacity
+          style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
+          hitSlop={4}
+          onPress={markMode ? exitMarkMode : startMarkMode}
+          accessibilityRole="button"
+          accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+        >
+          <Ionicons name="checkmark-done-outline" size={22} color={markMode ? '#fff' : Colors.primary} />
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity
+        style={styles.headerBtn}
+        hitSlop={4}
+        onPress={() => setShowDropdown(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Learn settings"
+      >
+        <Ionicons name="settings-outline" size={22} color={Colors.primary} />
+      </TouchableOpacity>
+    </View>
+  );
+  const headerInfo = (
+    <View style={styles.headerInfo}>
+      {(song.originalLanguages ?? []).map((lang) => (
+        <Text key={lang} style={styles.headerFlag}>
+          {getFlagForLanguage(lang)}
+        </Text>
+      ))}
+      {wordProgress && (
+        <Text style={styles.headerWords} numberOfLines={1}>
+          {`${wordProgress.known}/${wordProgress.total} words`}
+        </Text>
+      )}
+    </View>
+  );
+
   return (
     <ScreenWrapper noPadding>
       <View style={styles.header} {...headerSwipe.panHandlers}>
-        {/* The names get the full width, so long ones show in full; the buttons sit under them */}
-        <SongMetadataHeader
-          songName={song.songName}
-          artistName={song.artistName}
-          originalLanguages={song.originalLanguages ?? []}
-          fullNames
-        />
-        <View style={styles.headerButtonRow}>
-          <View style={styles.headerRight}>
-            <TouchableOpacity
-              style={[styles.headerBtn, searchOpen && { backgroundColor: Colors.primary }]}
-              hitSlop={4}
-              onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
-            >
-              <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
-            </TouchableOpacity>
-            {!quizMode && songReviewCount > 0 && (
-              <TouchableOpacity
-                style={styles.headerBtn}
-                hitSlop={4}
-                onPress={startSongReview}
-                accessibilityRole="button"
-                accessibilityLabel={`Review ${songReviewCount} due words from this song`}
-              >
-                <Ionicons name="flash-outline" size={22} color={Colors.primary} />
-                <View style={styles.reviewBadge}>
-                  <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
-                </View>
-              </TouchableOpacity>
-            )}
-            {!quizMode && !lyricQuiz && (
-              <TouchableOpacity
-                style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
-                hitSlop={4}
-                onPress={markMode ? exitMarkMode : startMarkMode}
-                accessibilityRole="button"
-                accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
-              >
-                <Ionicons name="checkmark-done-outline" size={22} color={markMode ? '#fff' : Colors.primary} />
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.headerBtn}
-              hitSlop={4}
-              onPress={() => setShowDropdown(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Learn settings"
-            >
-              <Ionicons name="settings-outline" size={22} color={Colors.primary} />
-            </TouchableOpacity>
+        {headerCompact ? (
+          // Swiped up once more: the buttons sit beside the names, which still wrap to show in full
+          <View style={styles.headerCompactRow}>
+            <View style={styles.headerNames}>
+              <SongMetadataHeader
+                songName={song.songName}
+                artistName={song.artistName}
+                originalLanguages={song.originalLanguages ?? []}
+                fullNames
+              />
+            </View>
+            {headerButtons}
           </View>
-          <View style={styles.headerInfo}>
-            {(song.originalLanguages ?? []).map((lang) => (
-              <Text key={lang} style={styles.headerFlag}>
-                {getFlagForLanguage(lang)}
-              </Text>
-            ))}
-            {wordProgress && (
-              <Text style={styles.headerWords} numberOfLines={1}>
-                {`${wordProgress.known}/${wordProgress.total} words`}
-              </Text>
-            )}
-          </View>
-        </View>
+        ) : (
+          <>
+            {/* The names get the full width, so long ones show in full; the flags, word count and buttons sit under them */}
+            <SongMetadataHeader
+              songName={song.songName}
+              artistName={song.artistName}
+              originalLanguages={song.originalLanguages ?? []}
+              fullNames
+            />
+            <View style={styles.headerButtonRow}>
+              {headerInfo}
+              {headerButtons}
+            </View>
+          </>
+        )}
       </View>
 
       {searchOpen && (
@@ -2901,16 +2932,24 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
     gap: 4,
-    marginLeft: 12,
+    marginRight: 12,
+  },
+  headerCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  headerNames: {
+    flex: 1,
+    minWidth: 0,
   },
   headerFlag: {
     fontSize: 14,
   },
   headerWords: {
     flexShrink: 1,
-    marginLeft: 4,
+    marginLeft: 2,
     fontSize: 14,
     color: Colors.textSecondary,
     fontVariant: ['tabular-nums'],
@@ -2929,7 +2968,10 @@ const styles = StyleSheet.create({
   },
   reviewBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   headerRight: {
+    flexShrink: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
     gap: 8,
   },
   markBarWrap: { zIndex: 20, elevation: 20 },

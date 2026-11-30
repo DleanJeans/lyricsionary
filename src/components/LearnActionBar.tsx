@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { WordProgress } from '../hooks/useWordProgress';
 import { Text } from './Text';
@@ -253,27 +252,6 @@ export default function LearnActionBar({
         {(onToggleLineByLine || onToggleQuizMode) && !onShowAllLyrics ? '' : `${lineCount} lines`}
       </Text>
       )}
-      {wordProgress && (
-        <View
-          style={styles.progressTrack}
-          accessibilityRole="progressbar"
-          accessibilityLabel="Known words"
-          accessibilityValue={{ min: 0, max: wordProgress.total, now: wordProgress.known }}
-        >
-          {/* Slides to the new width as words are saved or ignored */}
-          <Animated.View
-            style={[
-              styles.progressFill,
-              {
-                width: `${wordProgress.percent}%`,
-                transitionProperty: 'width',
-                transitionDuration: 400,
-                transitionTimingFunction: 'ease-out',
-              },
-            ]}
-          />
-        </View>
-      )}
     </View>
   );
 }
@@ -417,19 +395,6 @@ const styles = StyleSheet.create({
     minWidth: 18,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
-  },
-  // Sits on the bar's bottom border so it takes no extra height
-  progressTrack: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -1,
-    height: 3,
-    backgroundColor: Colors.border,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
   },
   lineCounter: {
     flexShrink: 1,

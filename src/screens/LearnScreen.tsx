@@ -3,7 +3,12 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ActivityIndicator, I18nManager, LayoutChangeEvent, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Toast from '../components/Toast';
+import SongLevelBar from '../components/SongLevelBar';
+import WrapAroundNames from '../components/WrapAroundNames';
+import { countKnownWords } from '../utils/wordFrequency';
+import { lyricsToLearn } from '../utils/ignoredLines';
 import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
@@ -1974,6 +1979,24 @@ export default function LearnScreen() {
   // Hooks below stay above the no-song return, so deleting the open song doesn't change their count
   const [songReview, setSongReview] = useState<ReviewItem[] | null>(null);
   const songReviewCount = useMemo(() => (song ? Math.min(songDueWords(song.id, words).length, SONG_REVIEW_SIZE) : 0), [song, words]);
+  // The song's saved words by level (the ones in its lyrics and the ones saved from it), for the level bar
+  const songLevelCounts = useMemo(() => {
+    const counts: Partial<Record<MasteryLevel, number>> = {};
+    if (!song) return counts;
+    const findSaved = ctxFor(song.originalLanguages).findSavedEntry;
+    const found = new Map<string, WordEntry>();
+    countKnownWords(lyricsToLearn(song), (word) => {
+      const entry = findSaved(word);
+      if (entry) found.set(entry.id, entry);
+      return !!entry;
+    }, song.originalLanguages);
+    for (const entry of words) if (entry.contexts?.some((c) => c.songId === song.id)) found.set(entry.id, entry);
+    for (const entry of found.values()) {
+      const level = entry.masteryLevel ?? 'Seen';
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    return counts;
+  }, [song, ctxFor, words]);
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
   // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names
@@ -1983,6 +2006,7 @@ export default function LearnScreen() {
     else if (actionBarCollapsed) setActionBarCollapsed(false);
     else if (spotifyBarHidden) setSpotifyBarHidden(false);
   };
+  const [headerButtonsSize, setHeaderButtonsSize] = useState<{ width: number; height: number } | null>(null);
   const collapseMore = () => {
     if (!actionBarCollapsed) setActionBarCollapsed(true);
     else setHeaderCompact(true);
@@ -2457,6 +2481,10 @@ export default function LearnScreen() {
     />
     </FoldAway>
   );
+  // Stays at every collapse level: the song's words by level, with the words not saved yet left empty
+  const levelBar = wordProgress ? (
+    <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
+  ) : null;
 
   const startSongReview = () => {
     if (resumeReview()) return;
@@ -2554,6 +2582,7 @@ export default function LearnScreen() {
     </>
   );
 
+  const headerMove = LinearTransition.duration(250);
   const headerButtons = (
     <View style={styles.headerRight}>
       <TouchableOpacity
@@ -2619,34 +2648,44 @@ export default function LearnScreen() {
   return (
     <ScreenWrapper noPadding>
       <View style={styles.header} {...headerSwipe.panHandlers}>
-        {headerCompact ? (
-          // Swiped up once more: the buttons sit beside the names, which still wrap to show in full
-          <View style={styles.headerCompactRow}>
-            <View style={styles.headerNames}>
+        {/* One tree for both levels, so the buttons slide between them: under the names beside the
+            flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
+        <Animated.View style={styles.headerFlow} layout={headerMove}>
+          <Animated.View style={styles.headerNamesFull} layout={headerMove}>
+            {headerCompact && headerButtonsSize ? (
+              // The names flow around the buttons: beside them first, then under them at the whole width
+              <WrapAroundNames
+                songName={song.songName}
+                artistName={song.artistName}
+                clear={{ width: headerButtonsSize.width + 12, height: headerButtonsSize.height }}
+                titleStyle={styles.headerTitle}
+                artistStyle={styles.headerArtist}
+              />
+            ) : (
               <SongMetadataHeader
                 songName={song.songName}
                 artistName={song.artistName}
                 originalLanguages={song.originalLanguages ?? []}
                 fullNames
               />
-            </View>
-            {headerButtons}
-          </View>
-        ) : (
-          <>
-            {/* The names get the full width, so long ones show in full; the flags, word count and buttons sit under them */}
-            <SongMetadataHeader
-              songName={song.songName}
-              artistName={song.artistName}
-              originalLanguages={song.originalLanguages ?? []}
-              fullNames
-            />
-            <View style={styles.headerButtonRow}>
+            )}
+          </Animated.View>
+          {!headerCompact && (
+            <Animated.View style={styles.headerInfoSlot} entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)}>
               {headerInfo}
-              {headerButtons}
-            </View>
-          </>
-        )}
+            </Animated.View>
+          )}
+          <Animated.View
+            style={headerCompact ? styles.headerButtonsAside : styles.headerButtonsBelow}
+            layout={headerMove}
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              if (width !== headerButtonsSize?.width || height !== headerButtonsSize?.height) setHeaderButtonsSize({ width, height });
+            }}
+          >
+            {headerButtons}
+          </Animated.View>
+        </Animated.View>
       </View>
 
       {searchOpen && (
@@ -2745,6 +2784,7 @@ export default function LearnScreen() {
         <View style={styles.wideMain}>
           <View style={styles.wideLeft}>
             {markMode ? markBar : actionBar}
+            {levelBar}
             {lyricsView}
           </View>
           <View style={styles.wideRightDivider} />
@@ -2761,6 +2801,7 @@ export default function LearnScreen() {
         /* ── Narrow: stacked ── */
         <View style={styles.narrowMain}>
           {markMode ? markBar : actionBar}
+          {levelBar}
           {lyricsView}
           {/* The word opens in a sheet sliding over the bottom of the lyrics, so nothing above them moves */}
           {wordPanel && (
@@ -2923,9 +2964,29 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     marginBottom: 8,
   },
-  headerButtonRow: {
+  levelBar: {
+    marginTop: 0,
+  },
+  // Edge to edge and thin, like the bar it took over from under the action bar
+  levelBarTrack: {
+    height: 3,
+    borderRadius: 0,
+  },
+  headerFlow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    columnGap: 12,
+  },
+  headerNamesFull: {
+    width: '100%',
+  },
+  headerInfoSlot: {
+    flex: 1,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  headerButtonsBelow: {
     marginTop: 10,
   },
   headerInfo: {
@@ -2933,16 +2994,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginRight: 12,
   },
-  headerCompactRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+  headerButtonsAside: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
   },
-  headerNames: {
-    flex: 1,
-    minWidth: 0,
+  // Like SongMetadataHeader's names
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  headerArtist: {
+    fontSize: 15,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
   headerFlag: {
     fontSize: 14,

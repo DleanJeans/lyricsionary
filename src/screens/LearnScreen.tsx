@@ -2981,16 +2981,18 @@ const styles = StyleSheet.create({
   headerNamesFull: {
     width: '100%',
   },
+  // As tall as the buttons beside it, with its content centered, so the two line up
   headerInfoSlot: {
     flex: 1,
-    alignSelf: 'center',
+    height: 40,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
     marginTop: 10,
   },
   headerButtonsBelow: {
     marginTop: 10,
   },
   headerInfo: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

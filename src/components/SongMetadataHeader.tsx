@@ -17,6 +17,8 @@ interface SongMetadataHeaderProps {
   onArtistNameChange?: (text: string) => void;
   onLanguagesChange?: (languages: string[]) => void;
   showLanguageSelect?: boolean;
+  /** Names wrap to show in full, and the flags are left to the screen to show elsewhere */
+  fullNames?: boolean;
 }
 
 export default function SongMetadataHeader({
@@ -29,6 +31,7 @@ export default function SongMetadataHeader({
   onArtistNameChange,
   onLanguagesChange,
   showLanguageSelect = false,
+  fullNames = false,
 }: SongMetadataHeaderProps) {
   if (isEditing) {
     return (
@@ -71,16 +74,16 @@ export default function SongMetadataHeader({
     <TouchableOpacity onPress={onPress} activeOpacity={onPress ? 0.7 : 1}>
       <View style={styles.displayContainer}>
         <View style={styles.songNameRow}>
-          <Text style={styles.songName} numberOfLines={1}>
+          <Text style={styles.songName} numberOfLines={fullNames ? undefined : 1}>
             {songName}
           </Text>
-          <View style={styles.headerFlags}>
+          {!fullNames && <View style={styles.headerFlags}>
             {(originalLanguages ?? []).map((lang) => (
               <Text key={`orig-${lang}`} style={styles.flag}>
                 {getFlagForLanguage(lang)}
               </Text>
             ))}
-          </View>
+          </View>}
         </View>
         <Text style={styles.artistName}>{artistName}</Text>
       </View>

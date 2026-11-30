@@ -2550,57 +2550,71 @@ export default function LearnScreen() {
   return (
     <ScreenWrapper noPadding>
       <View style={styles.header} {...headerSwipe.panHandlers}>
-        <View style={styles.headerLeft}>
-          <SongMetadataHeader
-            songName={song.songName}
-            artistName={song.artistName}
-            originalLanguages={song.originalLanguages ?? []}
-          />
-        </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            style={[styles.headerBtn, searchOpen && { backgroundColor: Colors.primary }]}
-            hitSlop={4}
-            onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
-          >
-            <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
-          </TouchableOpacity>
-          {!quizMode && songReviewCount > 0 && (
+        {/* The names get the full width, so long ones show in full; the buttons sit under them */}
+        <SongMetadataHeader
+          songName={song.songName}
+          artistName={song.artistName}
+          originalLanguages={song.originalLanguages ?? []}
+          fullNames
+        />
+        <View style={styles.headerButtonRow}>
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={[styles.headerBtn, searchOpen && { backgroundColor: Colors.primary }]}
+              hitSlop={4}
+              onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
+            >
+              <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
+            </TouchableOpacity>
+            {!quizMode && songReviewCount > 0 && (
+              <TouchableOpacity
+                style={styles.headerBtn}
+                hitSlop={4}
+                onPress={startSongReview}
+                accessibilityRole="button"
+                accessibilityLabel={`Review ${songReviewCount} due words from this song`}
+              >
+                <Ionicons name="flash-outline" size={22} color={Colors.primary} />
+                <View style={styles.reviewBadge}>
+                  <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+            {!quizMode && !lyricQuiz && (
+              <TouchableOpacity
+                style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
+                hitSlop={4}
+                onPress={markMode ? exitMarkMode : startMarkMode}
+                accessibilityRole="button"
+                accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+              >
+                <Ionicons name="checkmark-done-outline" size={22} color={markMode ? '#fff' : Colors.primary} />
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.headerBtn}
               hitSlop={4}
-              onPress={startSongReview}
+              onPress={() => setShowDropdown(true)}
               accessibilityRole="button"
-              accessibilityLabel={`Review ${songReviewCount} due words from this song`}
+              accessibilityLabel="Learn settings"
             >
-              <Ionicons name="flash-outline" size={22} color={Colors.primary} />
-              <View style={styles.reviewBadge}>
-                <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
-              </View>
+              <Ionicons name="settings-outline" size={22} color={Colors.primary} />
             </TouchableOpacity>
-          )}
-          {!quizMode && !lyricQuiz && (
-            <TouchableOpacity
-              style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
-              hitSlop={4}
-              onPress={markMode ? exitMarkMode : startMarkMode}
-              accessibilityRole="button"
-              accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
-            >
-              <Ionicons name="checkmark-done-outline" size={22} color={markMode ? '#fff' : Colors.primary} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={styles.headerBtn}
-            hitSlop={4}
-            onPress={() => setShowDropdown(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Learn settings"
-          >
-            <Ionicons name="settings-outline" size={22} color={Colors.primary} />
-          </TouchableOpacity>
+          </View>
+          <View style={styles.headerInfo}>
+            {(song.originalLanguages ?? []).map((lang) => (
+              <Text key={lang} style={styles.headerFlag}>
+                {getFlagForLanguage(lang)}
+              </Text>
+            ))}
+            {wordProgress && (
+              <Text style={styles.headerWords} numberOfLines={1}>
+                {`${wordProgress.known}/${wordProgress.total} words`}
+              </Text>
+            )}
+          </View>
         </View>
       </View>
 
@@ -2874,16 +2888,32 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
     paddingHorizontal: 16,
     paddingTop: 4,
     marginBottom: 8,
   },
-  headerLeft: {
+  headerButtonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  headerInfo: {
     flex: 1,
-    marginRight: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginLeft: 12,
+  },
+  headerFlag: {
+    fontSize: 14,
+  },
+  headerWords: {
+    flexShrink: 1,
+    marginLeft: 4,
+    fontSize: 14,
+    color: Colors.textSecondary,
+    fontVariant: ['tabular-nums'],
   },
   reviewBadge: {
     position: 'absolute',

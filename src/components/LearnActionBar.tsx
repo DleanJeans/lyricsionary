@@ -249,13 +249,8 @@ export default function LearnActionBar({
       /* Beside the Show all button there's no room for one line, so the line count goes under the words */
       <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
         {/* With the line by line button there's no room for the line count beside the words; line by line counts the lines */}
-        {wordProgress
-          ? (onToggleLineByLine || onToggleQuizMode) && !onShowAllLyrics
-            ? (onNextLine || onToggleQuizMode) && !fontOpen
-              ? `${wordProgress.known}/${wordProgress.total} words`
-              : wordProgress.label
-            : `${wordProgress.label}${onShowAllLyrics ? '\n' : ' · '}${lineCount} lines`
-          : `${lineCount} lines`}
+        {/* The word count sits in the header, beside the flags */}
+        {(onToggleLineByLine || onToggleQuizMode) && !onShowAllLyrics ? '' : `${lineCount} lines`}
       </Text>
       )}
       {wordProgress && (

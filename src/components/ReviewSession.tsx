@@ -536,6 +536,26 @@ function ReviewQuestion({
     if (!definitions.length) return null;
     return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
   }, [hintable, translation, context, item.target?.answer, unsaved?.definition, meaning]);
+  // Once answered, the card's translation highlights the meaning whatever the quiz type
+  const answeredRanges = useMemo(() => {
+    if (!translation) return null;
+    const definitions = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
+    if (!definitions.length) return null;
+    return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
+  }, [translation, context, item.target?.answer, unsaved?.definition, meaning]);
+  const answeredTranslation = (text: string) => {
+    if (!answeredRanges) return text;
+    const font = { fontSize: styles.cardTranslation.fontSize };
+    const parts: React.ReactNode[] = [];
+    let at = 0;
+    answeredRanges.forEach(([start, end], i) => {
+      parts.push(text.slice(at, start));
+      parts.push(<Text key={i} style={[font, styles.hintMatch]}>{text.slice(start, end)}</Text>);
+      at = end;
+    });
+    parts.push(text.slice(at));
+    return parts;
+  };
   const revealed = translationHidden && hints >= 1;
   const highlighted = hints >= (translationHidden ? 2 : 1);
   // Saying a word without its audio: a hint plays it
@@ -690,7 +710,7 @@ function ReviewQuestion({
                     line
                   )}
                 </Text>
-                {translation ? <Text style={styles.cardTranslation}>{translation}</Text> : null}
+                {translation ? <Text style={styles.cardTranslation}>{answeredTranslation(translation)}</Text> : null}
                 <View style={styles.songRow}>
                   <Text style={[styles.songName, { flex: 1 }]} numberOfLines={2}>
                     {songName ? (artistName ? `${songName} · ${artistName}` : songName) : ''}

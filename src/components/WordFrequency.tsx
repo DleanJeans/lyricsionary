@@ -6,12 +6,13 @@ import { Colors } from '../constants/theme';
 import { openSongAtLine, openWordLookup } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
+import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { findSavedWord } from '../utils/wordForms';
 import { wordSentences } from '../utils/reviewQuiz';
 import ContextLyricLine from './ContextLyricLine';
 import { Text } from './Text';
 
-type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts'>;
+type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts' | 'definitions'>;
 
 /**
  * How many songs and distinct sentences the word or phrase is in (a repeated sentence, like a chorus,
@@ -49,6 +50,23 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
               {sentences.map((sentence) => {
                 const main = sentence.songs[0];
                 const translation = sentence.songs.find((x) => x.translation)?.translation;
+                // The meaning in the translation: the one picked for this line, else any saved meaning of the word
+                const ownContext = entry.contexts.find((c) => c.context === sentence.line);
+                const meanings = [ownContext?.definition, ...entry.contexts.map((c) => c.definition), ...(entry.definitions ?? []).map((d) => d.text)].filter((d): d is string => !!d?.trim());
+                const ranges = translation && meanings.length ? findPickedHighlight(translation, ownContext) ?? findDefinitionHighlight(translation, withWordForms(meanings)) : null;
+                const translationParts = (text: string) => {
+                  if (!ranges) return text;
+                  const font = { fontSize: styles.translation.fontSize };
+                  const parts: React.ReactNode[] = [];
+                  let at = 0;
+                  ranges.forEach(([a, b], i) => {
+                    parts.push(text.slice(at, a));
+                    parts.push(<Text key={i} style={[font, styles.translationMatch]}>{text.slice(a, b)}</Text>);
+                    at = b;
+                  });
+                  parts.push(text.slice(at));
+                  return parts;
+                };
                 return (
                   <View key={sentence.line} style={styles.card}>
                     <View style={styles.cardHeader}>
@@ -94,7 +112,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
                           });
                         }}
                       />
-                      {translation ? <Text style={styles.translation}>{translation}</Text> : null}
+                      {translation ? <Text style={styles.translation}>{translationParts(translation)}</Text> : null}
                     </View>
                   </View>
                 );
@@ -123,4 +141,5 @@ const styles = StyleSheet.create({
   more: { marginLeft: 'auto', fontSize: 12, color: Colors.textMuted },
   body: { padding: 12, gap: 6 },
   translation: { fontSize: 14, fontStyle: 'italic', color: Colors.textSecondary },
+  translationMatch: { fontWeight: '700', fontStyle: 'normal', color: Colors.text },
 });

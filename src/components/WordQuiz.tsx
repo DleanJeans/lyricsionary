@@ -8,7 +8,7 @@ import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { moveField } from '../utils/activity';
 import { quizTypeId } from '../utils/reviewQuiz';
-import { alignSpoken, closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, levelProgress, progressHint, progressLabel, Quiz, QuizKind, quizKindFor, recordAnswer } from '../utils/wordQuiz';
+import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, levelProgress, progressHint, progressLabel, Quiz, QuizKind, quizKindFor, recordAnswer } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import DueLabel from './DueLabel';
@@ -104,8 +104,8 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const [listening, setListening] = useState(false);
   // What the speech recognizer made of the last try, when it wasn't the word
   const [speechNote, setSpeechNote] = useState<string | null>(null);
-  // The closest thing the recognizer heard on a wrong try, lined up with the word letter by letter
-  const [heardTry, setHeardTry] = useState<ReturnType<typeof alignSpoken> | null>(null);
+  // The closest thing the recognizer heard on a wrong try, shown as plain text: coloring it against the word, or showing the word, would give the answer away
+  const [heardTry, setHeardTry] = useState<string | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
@@ -178,7 +178,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
       if (checkSpokenAnswer(outcome.alternatives, entry.word)) void submitTyped(false, 'right');
       else {
         setSpeechNote('Not quite. Tap the mic and try again.');
-        setHeardTry(alignSpoken(closestHeard(outcome.alternatives, entry.word), entry.word));
+        setHeardTry(closestHeard(outcome.alternatives, entry.word));
       }
     });
   };
@@ -279,17 +279,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
           {!answered && !listening && heardTry && (
             <View style={styles.heardBox}>
               <Text style={styles.heardLabel}>Heard</Text>
-              <Text style={styles.heardText}>
-                {heardTry.heard.map((c, i) => (
-                  <Text key={i} style={[styles.heardText, { color: c.hit ? Colors.success : Colors.danger }]}>{c.char}</Text>
-                ))}
-              </Text>
-              <Text style={styles.heardLabel}>Word</Text>
-              <Text style={styles.heardText}>
-                {heardTry.word.map((c, i) => (
-                  <Text key={i} style={[styles.heardText, { color: c.hit ? Colors.success : Colors.danger }]}>{c.char}</Text>
-                ))}
-              </Text>
+              <Text style={[styles.heardText, { color: Colors.text }]}>{heardTry}</Text>
             </View>
           )}
         </View>

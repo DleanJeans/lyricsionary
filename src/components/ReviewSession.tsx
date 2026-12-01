@@ -8,6 +8,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { isTypedQuiz, recordAnswer, type Quiz } from '../utils/wordQuiz';
+import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
@@ -696,7 +697,7 @@ function ReviewQuestion({
         missedNote="Again at the end"
         renderAnswered={(current, correct) => (
           <>
-            <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} autoPlay={correct} />
+            <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} />
             {line ? (
               <View style={styles.lineCard}>
                 <Text style={styles.cardLine}>
@@ -756,7 +757,7 @@ function ReviewQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, autoPlay = false }: { entry: WordEntry; ipa?: string; meaning?: string; autoPlay?: boolean }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false }: { entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean }) {
   const level = entry.masteryLevel ?? 'Seen';
   return (
     <View style={styles.wordCard}>
@@ -772,7 +773,7 @@ function AnsweredWordCard({ entry, ipa, meaning, autoPlay = false }: { entry: Wo
         <Text style={styles.cardWord}>{entry.word}</Text>
         {ipa ? <Text style={styles.cardIpa}>{formatIpa(ipa, true)}</Text> : null}
       </View>
-      {meaning ? <Text style={styles.cardMeaning}>{meaning}</Text> : null}
+      {meaning ? <Text style={styles.cardMeaning}>{shownDefinition(meaning, partOfSpeech)}</Text> : null}
     </View>
   );
 }

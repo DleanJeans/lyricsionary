@@ -415,17 +415,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
           </ScrollView>
           {session && !finished && answered && !typePicker && (
             <View style={styles.actions}>
-              {!isRetry && (
-                <TouchableOpacity
-                  style={[styles.button, styles.outlineButton]}
-                  onPress={() => lookUpRef.current?.()}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Look up ${item.entry.word} to edit it`}
-                >
-                  <Ionicons name="search" size={16} color={Colors.primary} />
-                  <Text style={styles.outlineText}>Look up</Text>
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                style={[styles.button, styles.outlineButton]}
+                onPress={() => lookUpRef.current?.()}
+                accessibilityRole="button"
+                accessibilityLabel={`Look up ${item.entry.word} to edit it`}
+              >
+                <Ionicons name="search" size={16} color={Colors.primary} />
+                <Text style={styles.outlineText}>Look up</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.button, styles.nextButton]}
                 onPress={() => setIndex((i) => i + 1)}

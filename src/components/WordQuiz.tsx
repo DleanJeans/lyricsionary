@@ -8,7 +8,7 @@ import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { moveField } from '../utils/activity';
 import { quizTypeId } from '../utils/reviewQuiz';
-import { wordScore } from '../utils/skills';
+import { SKILL_ICONS, SKILL_NAMES, SKILLS, skillScores, wordScore } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
@@ -469,7 +469,12 @@ function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
   const { shown, delays } = track;
   const level = shown.masteryLevel ?? 'Seen';
   const { fills, levelIndex } = trackFills(shown);
-  const hint = null as string | null;
+  // What the answer moved: each skill's points and the score, e.g. Writing +25 · 44% → 50%
+  const before = skillScores(from);
+  const after = skillScores(entry);
+  const moved = SKILLS.map((skill) => ({ skill, by: (after[skill] ?? 0) - (before[skill] ?? 0) })).filter((m) => m.by !== 0);
+  const scoreBefore = wordScore(from);
+  const scoreAfter = wordScore(entry);
   return (
     <View accessible accessibilityLabel={`${entry.word} is at ${wordScore(entry)}%`}>
       <View style={styles.track}>
@@ -510,17 +515,29 @@ function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
                 ]}
               />
               <Text style={[styles.trackLabel, i === levelIndex && { color, fontWeight: '700' }]} numberOfLines={1}>
-                {name}
+                {TRACK_LABELS[i]}
               </Text>
             </View>
           );
         })}
       </View>
-      {hint && <Text style={styles.trackHint}>{hint}</Text>}
+      {(moved.length > 0 || scoreBefore !== scoreAfter) && (
+        <View style={styles.gains}>
+          {moved.map(({ skill, by }) => (
+            <View key={skill} style={styles.gain}>
+              <Ionicons name={SKILL_ICONS[skill] as any} size={13} color={by > 0 ? Colors.success : Colors.danger} />
+              <Text style={[styles.trackHint, { marginTop: 0, color: by > 0 ? Colors.success : Colors.danger }]}>{`${SKILL_NAMES[skill]} ${by > 0 ? '+' : '−'}${Math.abs(by)}`}</Text>
+            </View>
+          ))}
+          {scoreBefore !== scoreAfter && <Text style={[styles.trackHint, { marginTop: 0 }]}>{`${scoreBefore}% → ${scoreAfter}%`}</Text>}
+        </View>
+      )}
     </View>
   );
 }
 
+/** The score each dot stands for: the bands of the old levels (skills.ts scoreLevel) */
+const TRACK_LABELS = ['0%', '25%', '50%', '100%'];
 const TRACK_DOT = 10;
 const TRACK_MS = 300;
 
@@ -684,6 +701,20 @@ const styles = StyleSheet.create({
   trackLabel: {
     fontSize: 11,
     color: Colors.textMuted,
+  },
+  gains: {
+    marginTop: 6,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 4,
+  },
+  gain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   trackHint: {
     marginTop: 4,

@@ -8,7 +8,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
-import { isRefreshDue } from '../utils/skills';
+import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -309,7 +309,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
             <Text style={styles.title}>
               {!session
                 ? `${dueItems.length} words due`
-                : finished
+                : preview
+                  ? 'Preview, not saved'
+                  : finished
                   ? 'Review done'
                   : isRetry
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
@@ -622,8 +624,20 @@ function ReviewQuestion({
   };
   const hintText = revealed && !answered ? translation : shownHint;
   const hintShown = (showHint || (revealed && !!translation)) && !answered;
+  // The quiz type's name and whether it's the Easy or Hard version; a refresh is always Hard
+  const quizTypeInfo = skillType(item.typeId);
+  const quizTypeName = (QUIZ_TYPES.find((t) => t.id === item.typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
   return (
     <View style={styles.question}>
+      {quizTypeInfo && quizTypeName ? (
+        <View style={styles.typeTagRow}>
+          <Text style={styles.typeTagName} numberOfLines={1}>{quizTypeName}</Text>
+          <Text style={[styles.typeTag, { color: quizTypeInfo.version === 'hard' ? Colors.danger : Colors.success }]}>
+            {quizTypeInfo.version === 'hard' ? 'Hard' : 'Easy'}
+          </Text>
+          {refreshing ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+        </View>
+      ) : null}
       {showLine && !answered && (
         <Text style={styles.line}>
           {lineWord && wordAt ? (
@@ -802,7 +816,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false 
     <View style={styles.wordCard}>
       <View style={styles.wordCardTop}>
         <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(level) }]}>
-          <Text style={styles.levelChipText}>{level.toUpperCase()}</Text>
+          <Text style={styles.levelChipText}>{`${wordScore(entry)}%`}</Text>
         </View>
         <View style={{ marginLeft: 'auto' }}>
           <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />
@@ -877,6 +891,20 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: 8,
+  },
+  typeTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  typeTagName: {
+    flexShrink: 1,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  typeTag: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   question: {
     gap: 6,

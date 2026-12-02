@@ -12,6 +12,7 @@ import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm }
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
+import { afterTypeAnswer } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -559,7 +560,7 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
-    const after = recordAnswer(before.masteryLevel, before.quiz, kind, correct, now, points, hinted);
+    const after = { ...recordAnswer(before.masteryLevel, before.quiz, kind, correct, now, points, hinted), ...afterTypeAnswer(before, quizType, correct, hinted, now) };
     const changed = after.masteryLevel !== (before.masteryLevel ?? 'Seen');
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}), ...(changed ? { level: after.masteryLevel } : {}) });
     await get().updateWordEntry(id, { ...after, history });

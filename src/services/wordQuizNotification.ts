@@ -191,7 +191,7 @@ export function useWordQuizResponse(ready: boolean, onOpen: () => void): void {
         correct = index === data.answerIndex;
         shownAnswer = data.options[data.answerIndex];
       }
-      await store.recordQuizAnswer(entry.id, data.kind, correct);
+      await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.kind === 'meaning' ? 'meaning' : isTyped ? 'lyric-typed' : 'lyric');
       try {
         await ensureChannel();
         await Notifications.scheduleNotificationAsync({

@@ -654,7 +654,7 @@ export function buildTypeItems(type: QuizType, language: string, words: WordEntr
 export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';
   if (o.ipa) return o.kind === 'meaning' ? 'meaning-ipa' : 'lyric-ipa';
-  if (o.listen) return o.kind === 'meaning' ? 'meaning-listen' : 'lyric-listen';
+  if (o.listen) return o.kind === 'meaning' ? 'meaning-listen' : o.typed ? 'lyric-listen-typed' : 'lyric-listen';
   if (o.kind === 'meaning') return 'meaning';
   if (o.typed) return o.blind ? 'lyric-typed-blind' : 'lyric-typed';
   return o.blind ? 'lyric-blind' : 'lyric';

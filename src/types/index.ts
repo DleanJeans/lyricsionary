@@ -1,3 +1,4 @@
+import type { Refresh, SkillCarry, TypeResult } from '../utils/skills';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import type { QuizStats } from '../utils/wordQuiz';
@@ -132,6 +133,12 @@ export interface WordEntry {
   audio?: WiktionaryAudio[];
   /** Recordings flagged as wrong, so fetching again skips them */
   removedAudio?: string[];
+  /** Each quiz type's last result (skills.ts): right ticks it off, wrong has it asked again */
+  quizTypes?: Record<string, TypeResult>;
+  /** Credit carried over from the level the word had before skills */
+  skillCarry?: SkillCarry;
+  /** When the word, once at 100%, is next asked one of its hard types again */
+  refresh?: Refresh;
 }
 
 export type RootTabParamList = {

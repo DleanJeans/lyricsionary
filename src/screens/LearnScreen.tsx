@@ -2586,47 +2586,45 @@ export default function LearnScreen() {
   const headerButtons = (
     <View style={styles.headerRight}>
       <TouchableOpacity
-        style={[styles.headerBtn, searchOpen && { backgroundColor: Colors.primary }]}
-        hitSlop={4}
+        style={[styles.headerBtn, searchOpen && styles.headerBtnOn]}
+        hitSlop={6}
         onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
       >
-        <Ionicons name="search-outline" size={22} color={searchOpen ? '#fff' : Colors.primary} />
+        <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.primaryLight} />
       </TouchableOpacity>
       {!quizMode && songReviewCount > 0 && (
         <TouchableOpacity
           style={styles.headerBtn}
-          hitSlop={4}
+          hitSlop={6}
           onPress={startSongReview}
           accessibilityRole="button"
           accessibilityLabel={`Review ${songReviewCount} due words from this song`}
         >
-          <Ionicons name="flash-outline" size={22} color={Colors.primary} />
-          <View style={styles.reviewBadge}>
-            <Text style={styles.reviewBadgeText}>{songReviewCount}</Text>
-          </View>
+          <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.headerBtnText}>{songReviewCount}</Text>
         </TouchableOpacity>
       )}
       {!quizMode && !lyricQuiz && (
         <TouchableOpacity
-          style={[styles.headerBtn, markMode && { backgroundColor: Colors.primary }]}
-          hitSlop={4}
+          style={[styles.headerBtn, markMode && styles.headerBtnOn]}
+          hitSlop={6}
           onPress={markMode ? exitMarkMode : startMarkMode}
           accessibilityRole="button"
           accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
         >
-          <Ionicons name="checkmark-done-outline" size={22} color={markMode ? '#fff' : Colors.primary} />
+          <Ionicons name="checkmark-done-outline" size={16} color={markMode ? '#fff' : Colors.primaryLight} />
         </TouchableOpacity>
       )}
       <TouchableOpacity
         style={styles.headerBtn}
-        hitSlop={4}
+        hitSlop={6}
         onPress={() => setShowDropdown(true)}
         accessibilityRole="button"
         accessibilityLabel="Learn settings"
       >
-        <Ionicons name="settings-outline" size={22} color={Colors.primary} />
+        <Ionicons name="settings-outline" size={16} color={Colors.primaryLight} />
       </TouchableOpacity>
     </View>
   );
@@ -2962,7 +2960,6 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 4,
-    marginBottom: 8,
   },
   levelBar: {
     marginTop: 0,
@@ -2984,13 +2981,13 @@ const styles = StyleSheet.create({
   // As tall as the buttons beside it, with its content centered, so the two line up
   headerInfoSlot: {
     flex: 1,
-    height: 40,
+    height: 32,
     alignSelf: 'flex-start',
     justifyContent: 'center',
-    marginTop: 10,
+    marginTop: 8,
   },
   headerButtonsBelow: {
-    marginTop: 10,
+    marginTop: 8,
   },
   headerInfo: {
     flexDirection: 'row',
@@ -3023,19 +3020,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontVariant: ['tabular-nums'],
   },
-  reviewBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   headerRight: {
     flexShrink: 1,
     flexDirection: 'row',
@@ -3097,14 +3081,27 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, paddingVertical: 8, color: Colors.text, fontSize: 15 },
   searchCount: { color: Colors.textMuted, fontSize: 13, minWidth: 28, textAlign: 'right' },
   searchBtn: { padding: 8 },
-  // Square buttons, all the same size
+  // Pills like the Aa / 1 by 1 / Quiz row below, so the two rows look alike
   headerBtn: {
-    width: 40,
-    height: 40,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 4,
+    gap: 4,
+    height: 32,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  headerBtnOn: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  headerBtnText: {
+    color: Colors.primaryLight,
+    fontSize: 13,
+    fontWeight: '600',
   },
   toastStack: {
     position: 'absolute',

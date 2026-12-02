@@ -3,7 +3,7 @@ import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -48,6 +48,10 @@ import WordForms from '../components/WordForms';
 import UnsavedContextCards from '../components/UnsavedContextCards';
 import WordFrequency from '../components/WordFrequency';
 import AnswerHistory from '../components/AnswerHistory';
+import ReviewSession from '../components/ReviewSession';
+import WordSkills from '../components/WordSkills';
+import { useIsWide } from '../hooks/useLayout';
+import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
 
@@ -759,6 +763,18 @@ export default function WordLookupScreen() {
 
   const existingWord = findExistingWord();
 
+  // A quiz type tapped in the Skills table, asked once with this word as practice
+  const isWide = useIsWide();
+  const [preview, setPreview] = useState<ReviewItem[] | null>(null);
+  const [previewNote, setPreviewNote] = useState<string | null>(null);
+  const previewType = (typeId: string) => {
+    if (!existingWord) return;
+    const item = buildPreviewItem(typeId, existingWord, words, useStore.getState().songs);
+    setPreviewNote(item ? null : 'This word can\'t be asked that way yet: it needs a line, a recording or more saved words to pick from');
+    if (item) setPreview([item]);
+  };
+  const closePreview = useCallback(() => setPreview(null), []);
+
   const sourceTab = (source: 'wiktionary' | 'google', label: string, icon: 'book-outline' | 'logo-google') => {
     const active = lookupSource === source;
     return (
@@ -1026,6 +1042,14 @@ export default function WordLookupScreen() {
             )}
             <PronunciationAudio audio={pronunciationAudio} wordId={savedWord?.id} />
           </View>
+
+          {existingWord && (
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Skills</Text>
+              <WordSkills entry={existingWord} onPreview={previewType} />
+              {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
+            </View>
+          )}
 
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Level</Text>
@@ -1311,6 +1335,7 @@ export default function WordLookupScreen() {
         destructive
         loading={isDeleting}
       />
+      {preview && <ReviewSession dueItems={preview} startSize={1} preview onClose={closePreview} isWide={isWide} />}
       </View>
     </KeyboardAvoidingView>
   );
@@ -1391,6 +1416,10 @@ const styles = StyleSheet.create({
   },
   field: {
     gap: 6,
+  },
+  previewNote: {
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   fieldLabel: {
     fontSize: 14,

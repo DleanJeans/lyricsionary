@@ -36,6 +36,8 @@ interface ReviewSessionProps {
   dueTotals?: Record<string, number>;
   /** With dueTotals: the review of one language, built when it's picked (the launch review) */
   buildForLanguage?: (language: string) => ReviewItem[];
+  /** A look at a quiz type from the word page: every answer is practice, nothing is saved, and it closes when done */
+  preview?: boolean;
 }
 
 const GAP = '_____';
@@ -168,7 +170,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: ReviewSessionProps) {
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
@@ -269,6 +271,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
   );
   const answered = answers.length > index;
   const finished = !!session && index >= items.length;
+  useEffect(() => {
+    if (preview && finished) onClose();
+  }, [preview, finished, onClose]);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
   const levelChanges = useMemo(() => {
@@ -293,7 +298,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
     if (answeredItem.current === item) return;
     answeredItem.current = item;
     setAnswers((prev) => [...prev, correct]);
-    if (!correct && !isRetry && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
+    if (!correct && !isRetry && !preview && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
   };
 
   return (
@@ -438,7 +443,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
                 answered={answered}
                 onAnswered={onAnswered}
                 isWide={isWide}
-                practice={isRetry}
+                practice={isRetry || !!preview}
                 lookUpRef={lookUpRef}
                 quizState={quizState}
                 onCloseReview={stepAside}

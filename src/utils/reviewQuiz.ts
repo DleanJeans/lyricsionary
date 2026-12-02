@@ -701,6 +701,14 @@ export function buildTypeItems(type: QuizType, language: string, words: WordEntr
   return items.slice(0, size);
 }
 
+/** One word asked as the given quiz type, to preview it; null when the word can't take it */
+export function buildPreviewItem(typeId: string, entry: WordEntry, words: WordEntry[], songs: ReviewSong[]): ReviewItem | null {
+  const type = ALL_QUIZ_TYPES.find((t) => t.id === typeId);
+  if (!type) return null;
+  const item = buildReviewItems([entry], words, Math.random, new Map(), songs, planOf(type))[0];
+  return item ? { ...item, forced: true } : null;
+}
+
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
 export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';

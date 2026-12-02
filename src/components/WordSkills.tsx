@@ -1,0 +1,186 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Colors, getMasteryLevelColor } from '../constants/theme';
+import type { WordEntry } from '../types';
+import {
+  availableTypes,
+  countsSkill,
+  isUnlocked,
+  scoreLevel,
+  SKILL_ICONS,
+  SKILL_NAMES,
+  SKILL_TYPE_ROWS,
+  SKILLS,
+  skillPoints,
+  wordScore,
+  type Skill,
+} from '../utils/skills';
+import { Text } from './Text';
+
+const RING = 52;
+const RING_WIDTH = 5;
+
+/** The score as a ring filled a quarter per 25 points, in the color of its band */
+export function ScoreRing({ score, size = RING }: { score: number; size?: number }) {
+  const color = getMasteryLevelColor(scoreLevel(score));
+  const quarters = Math.floor(score / 25);
+  const side = (i: number) => (i < quarters ? color : Colors.surfaceLight);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Score ${score}%`}>
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            borderRadius: size / 2,
+            borderWidth: RING_WIDTH,
+            borderTopColor: side(0),
+            borderRightColor: side(1),
+            borderBottomColor: side(2),
+            borderLeftColor: side(3),
+            transform: [{ rotate: '45deg' }],
+          },
+        ]}
+      />
+      <Text style={{ fontSize: size > 40 ? 14 : 11, fontWeight: '700', color: Colors.text }}>{`${score}%`}</Text>
+    </View>
+  );
+}
+
+/** A skill's bar in two halves: easy types fill the first, hard ones either */
+function SkillRow({ entry, skill }: { entry: WordEntry; skill: Skill }) {
+  const counted = countsSkill(entry, skill);
+  const points = counted ? skillPoints(entry, skill) : null;
+  const locked = counted && !isUnlocked(entry, skill);
+  const value = points ?? 0;
+  // A locked skill still shows what it carried over from the old levels
+  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? 'After Meaning' : null;
+  return (
+    <View style={[styles.skillRow, !counted && styles.faded]}>
+      <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
+      <Text style={styles.skillName}>{SKILL_NAMES[skill]}</Text>
+      {note ? (
+        <Text style={styles.skillNote}>{note}</Text>
+      ) : (
+        <View style={styles.bar}>
+          <View style={styles.half}>
+            <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%` }]} />
+          </View>
+          <View style={styles.half}>
+            <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%` }]} />
+          </View>
+        </View>
+      )}
+      {locked && !note ? (
+        <View style={styles.skillValue} accessibilityLabel="Unlocks when Meaning is 100">
+          <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
+        </View>
+      ) : (
+        <Text style={styles.skillValue}>{note ? '' : String(value)}</Text>
+      )}
+    </View>
+  );
+}
+
+function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: string; onPreview?: (typeId: string) => void }) {
+  if (!typeId) return <View style={styles.cell}><View style={styles.dash} /></View>;
+  const result = entry.quizTypes?.[typeId];
+  const possible = availableTypes(entry).some((t) => t.id === typeId);
+  const icon = !result
+    ? <Ionicons name="ellipse-outline" size={20} color={Colors.textMuted} />
+    : result.correct
+      ? <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+      : <Ionicons name="close-circle" size={20} color={Colors.danger} />;
+  const label = !result ? 'not asked yet' : result.correct ? 'right' : 'wrong';
+  return (
+    <TouchableOpacity
+      style={[styles.cell, !possible && styles.faded]}
+      onPress={onPreview && possible ? () => onPreview(typeId) : undefined}
+      disabled={!onPreview || !possible}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={`${typeId}: ${label}${possible ? ', tap to preview' : ', not possible for this word'}`}
+    >
+      {icon}
+    </TouchableOpacity>
+  );
+}
+
+/**
+ * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
+ * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
+ */
+export default function WordSkills({ entry, onPreview }: { entry: WordEntry; onPreview?: (typeId: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const score = wordScore(entry);
+  const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
+  const right = typeIds.filter((id) => entry.quizTypes?.[id]?.correct).length;
+  const refreshAt = entry.refresh?.next;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.top}>
+        <View style={styles.skills}>
+          {SKILLS.map((skill) => <SkillRow key={skill} entry={entry} skill={skill} />)}
+        </View>
+        <ScoreRing score={score} />
+      </View>
+      {score >= 100 && refreshAt ? (
+        <Text style={styles.refresh}>{`Refresh quiz on ${new Date(refreshAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</Text>
+      ) : null}
+      <TouchableOpacity style={styles.typesHeader} onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={styles.typesTitle}>Quiz types</Text>
+        <Text style={styles.typesCount}>{`${right} of ${typeIds.length} right`}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textSecondary} style={styles.chevron} />
+      </TouchableOpacity>
+      {open && (
+        <View>
+          <View style={styles.typeRow}>
+            <View style={styles.typeName} />
+            <View style={styles.typeSkills} />
+            <Text style={[styles.cell, styles.colHead, { color: Colors.success }]}>Easy</Text>
+            <Text style={[styles.cell, styles.colHead, { color: Colors.danger }]}>Hard</Text>
+          </View>
+          {SKILL_TYPE_ROWS.map((row) => (
+            <View key={row.name} style={[styles.typeRow, styles.typeRowLine]}>
+              <Text style={styles.typeName} numberOfLines={2}>{row.name}</Text>
+              <View style={styles.typeSkills}>
+                {row.skills.map((s) => <Ionicons key={s} name={SKILL_ICONS[s] as any} size={14} color={Colors.textSecondary} />)}
+              </View>
+              <ResultIcon entry={entry} typeId={row.easy} onPreview={onPreview} />
+              <ResultIcon entry={entry} typeId={row.hard} onPreview={onPreview} />
+            </View>
+          ))}
+          <Text style={styles.footnote}>Tap a result to preview that quiz with this word; the answer isn't saved. A dash means the type has no Easy or Hard version.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { backgroundColor: Colors.surface, borderRadius: 12, padding: 12, gap: 8 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  skills: { flex: 1, gap: 8 },
+  skillRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skillName: { width: 70, fontSize: 13, color: Colors.text },
+  skillNote: { flex: 1, fontSize: 12, color: Colors.textMuted },
+  skillValue: { width: 26, fontSize: 12, color: Colors.textSecondary, textAlign: 'right' },
+  bar: { flex: 1, flexDirection: 'row', gap: 3 },
+  half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
+  faded: { opacity: 0.45 },
+  refresh: { fontSize: 12, color: Colors.textSecondary },
+  typesHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
+  typesTitle: { fontSize: 13, fontWeight: '600', color: Colors.text },
+  typesCount: { fontSize: 12, color: Colors.textSecondary },
+  chevron: { marginLeft: 'auto' },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34 },
+  typeRowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
+  typeName: { flex: 1, fontSize: 13, color: Colors.text },
+  typeSkills: { width: 38, flexDirection: 'row', gap: 3 },
+  cell: { width: 44, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
+  colHead: { fontSize: 11.5, fontWeight: '700' },
+  dash: { width: 12, height: 2, borderRadius: 1, backgroundColor: Colors.textMuted },
+  footnote: { fontSize: 11.5, color: Colors.textMuted, paddingTop: 6 },
+});

@@ -14,6 +14,7 @@ import { getFlagForLanguage } from '../constants/languages';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import WordFrequency from './WordFrequency';
+import WordStanding from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 
 interface WordQuizProps {
@@ -250,6 +251,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
         <View style={{ alignItems: 'flex-start' }}>
           <WordFrequency entry={current} onLookUpWord={onLookUpWord} pill />
         </View>
+        <WordStanding entry={current} />
         {!practice && <LevelTrack from={unanswered} entry={current} />}
       </View>
     );

@@ -383,7 +383,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
                     </TouchableOpacity>
                   ))}
                 </View>
-                <Text style={styles.sizeHint}>The words waiting longest come first</Text>
+                <Text style={styles.sizeHint}>Words you missed and the ones you see most come first</Text>
               </View>
             ) : finished ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>

@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { CEFR_LEVELS, LEVEL_WEIGHTS, PRE_A1, type CefrProgress } from '../utils/cefr';
-import { MASTERY_LEVELS } from '../types';
+import { useStore } from '../store/useStore';
+import { CEFR_LEVELS, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import ProgressRing from './ProgressRing';
 import { Text } from './Text';
 
@@ -158,17 +159,30 @@ export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPres
 export function CefrSheet({ progress, onClose }: { progress: CefrProgress | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   if (!progress) return null;
+  return <CefrSheetBody progress={progress} onClose={onClose} bottom={insets.bottom} />;
+}
+
+const PART_COLORS: Record<CefrPart, string> = { whole: getMasteryLevelColor('Known'), half: getMasteryLevelColor('Recalled') };
+const PART_LABELS: Record<CefrPart, string> = { whole: '100 points', half: '50 points or more' };
+
+function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; onClose: () => void; bottom: number }) {
+  const words = useStore((s) => s.words);
+  const speakingOff = useStore((s) => s.speakingOff);
+  const setSpeakingOn = useStore((s) => s.setSpeakingOn);
+  const speaking = isSpeakingOn(progress.language);
+  // Each skill's level and their average, Speaking only when it's practiced in the language
+  const bySkill = React.useMemo(() => cefrSkills(words, progress.language), [words, progress.language, speakingOff]);
   const { scale, mastered, parts } = progress;
   const top = scale.words[scale.words.length - 1];
   const barEnd = Math.max(progress.next ? progress.to : top, mastered, 1);
-  // Each level's share of the bar, the surest words first
-  const shown = [...MASTERY_LEVELS].reverse().filter((l) => parts[l] > 0);
+  // Whole and half words' share of the bar, whole ones first
+  const shown = (['whole', 'half'] as CefrPart[]).filter((l) => parts[l] > 0);
   const filled = shown.reduce((sum, l) => sum + parts[l], 0) / barEnd;
   const reachedIndex = CEFR_LEVELS.indexOf(progress.level as never);
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 48) + 16 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { paddingBottom: Math.max(bottom, 48) + 16 }]} onPress={() => {}}>
           <View style={styles.grab} />
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>
@@ -182,25 +196,45 @@ export function CefrSheet({ progress, onClose }: { progress: CefrProgress | null
             <View style={styles.big}>
               <Text style={styles.bigLevel}>{progress.level}</Text>
               <Text style={styles.bigText}>
-                <Text style={styles.cardStrong}>{n(mastered)}</Text> words known{'\n'}
+                <Text style={styles.cardStrong}>{n(mastered)}</Text> words known by meaning{'\n'}
                 {progress.next ? `${n(progress.to - mastered)} more to reach ${progress.next}` : 'The top level'}
               </Text>
             </View>
             <View style={styles.sheetBar}>
               {shown.map((l) => (
-                <View key={l} style={{ flex: parts[l] / barEnd, backgroundColor: getMasteryLevelColor(l) }} />
+                <View key={l} style={{ flex: parts[l] / barEnd, backgroundColor: PART_COLORS[l] }} />
               ))}
               <View style={{ flex: Math.max(0, 1 - filled) }} />
             </View>
             <View style={styles.legend}>
-              {[...MASTERY_LEVELS].reverse().map((l) => (
+              {(['whole', 'half'] as CefrPart[]).map((l) => (
                 <View key={l} style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: getMasteryLevelColor(l) }]} />
-                  <Text style={styles.legendText}>{l}</Text>
-                  <Text style={styles.legendWeight}>×{LEVEL_WEIGHTS[l]}</Text>
+                  <View style={[styles.legendDot, { backgroundColor: PART_COLORS[l] }]} />
+                  <Text style={styles.legendText}>{PART_LABELS[l]}</Text>
+                  <Text style={styles.legendWeight}>×{SKILL_WEIGHTS[l]}</Text>
                 </View>
               ))}
             </View>
+            <Text style={styles.skillsTitle}>Skills</Text>
+            {[...bySkill.skills, bySkill.average].map((p) => (
+              <View key={p.skill} style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
+                <Ionicons name={(p.skill === 'average' ? 'stats-chart-outline' : SKILL_ICONS[p.skill]) as any} size={16} color={Colors.primaryLight} />
+                <Text style={[styles.skillName, p.skill === 'average' && { fontWeight: '700' }]}>{p.skill === 'average' ? 'Average' : SKILL_NAMES[p.skill]}</Text>
+                <CefrPill level={p.level} small />
+                <Text style={styles.skillWords}>{`${n(p.mastered)} ${p.mastered === 1 ? "word" : "words"}`}</Text>
+              </View>
+            ))}
+            <View style={styles.speakRow}>
+              <Text style={styles.speakText}>{`Practice speaking in ${languageName(progress.language)}`}</Text>
+              <Switch
+                value={speaking}
+                onValueChange={(on) => void setSpeakingOn(progress.language, on)}
+                trackColor={{ true: Colors.primary, false: Colors.surfaceLight }}
+                thumbColor={Colors.white}
+                accessibilityLabel={`Practice speaking in ${languageName(progress.language)}`}
+              />
+            </View>
+            <Text style={styles.speakHint}>Off leaves Speaking out of word scores and levels, and skips speaking quizzes.</Text>
             {CEFR_LEVELS.map((level, i) => {
               const reached = i <= reachedIndex;
               const current = i === reachedIndex + 1;
@@ -220,8 +254,9 @@ export function CefrSheet({ progress, onClose }: { progress: CefrProgress | null
             <View style={styles.note}>
               <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
               <Text style={styles.noteText}>
-                A rough estimate from vocabulary only, not grammar, listening or speaking. Each word counts by its level's
-                weight above; forms count once with their word, and phrases and ignored words don't count. {scale.source}.
+                A rough estimate from vocabulary only, not grammar. Each skill counts a word as whole at 100 points and as half
+                from 50; forms count once with their word, a phrase counts as one word, and ignored words don't count. Listening
+                counts only words with a recording. {scale.source}.
               </Text>
             </View>
           </ScrollView>
@@ -323,6 +358,14 @@ const styles = StyleSheet.create({
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendWeight: { fontSize: 12, color: Colors.textMuted },
   legendText: { fontSize: 12, color: Colors.textSecondary },
+  skillsTitle: { fontSize: 13, fontWeight: '700', color: Colors.text, marginTop: 6, marginBottom: 2 },
+  skillRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  skillAverage: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 2, paddingTop: 8 },
+  skillName: { flex: 1, fontSize: 13, color: Colors.text },
+  skillWords: { width: 80, textAlign: 'right', fontSize: 12, color: Colors.textSecondary },
+  speakRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  speakText: { flex: 1, fontSize: 13, color: Colors.text },
+  speakHint: { fontSize: 12, color: Colors.textMuted, marginBottom: 8 },
   rung: {
     flexDirection: 'row',
     alignItems: 'center',

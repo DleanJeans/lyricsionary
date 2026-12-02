@@ -1,5 +1,6 @@
 import { languageKey } from '../constants/languages';
-import { MASTERY_LEVELS, type MasteryLevel, type WordEntry } from '../types';
+import type { WordEntry } from '../types';
+import { countsSkill, isSpeakingOn, SKILLS, skillPoints, type Skill } from './skills';
 
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
@@ -80,20 +81,25 @@ export function cefrScale(language: string): CefrScale {
   return SCALES[languageKey(language)] ?? DEFAULT_SCALE;
 }
 
-/**
- * How much a word at each level counts toward the level. The studies' numbers come from tests of
- * knowing a word's meaning, which Recognized words have shown and Recalled words have more than shown.
- */
-export const LEVEL_WEIGHTS: Record<MasteryLevel, number> = { Seen: 0.1, Recognized: 0.5, Recalled: 0.9, Known: 1 };
-/** A saved phrase like "auf jeden Fall" isn't a word of its own for the level */
-const isSingleWord = (w: WordEntry) => !/\s/.test(w.word.trim());
+/** How much a word counts toward a skill's level: a whole word at 100 points, half a word from 50 */
+export const SKILL_WEIGHTS = { whole: 1, half: 0.5 } as const;
+export type CefrPart = keyof typeof SKILL_WEIGHTS;
+
+/** What a word adds to a skill's level; nothing when the skill isn't one the word is scored on */
+export function skillWeight(word: WordEntry, skill: Skill): number {
+  if (!countsSkill(word, skill)) return 0;
+  const points = skillPoints(word, skill) ?? 0;
+  return points >= 100 ? SKILL_WEIGHTS.whole : points >= 50 ? SKILL_WEIGHTS.half : 0;
+}
 
 export interface CefrProgress {
   language: string;
-  /** The words known, each level weighted (LEVEL_WEIGHTS) and rounded; merged forms count once with their word */
+  /** The skill it's for, or 'average' for the mean of the skills */
+  skill: Skill | 'average';
+  /** The words known, weighted (SKILL_WEIGHTS) and rounded; merged forms count once with their word */
   mastered: number;
-  /** What each level adds to `mastered`, before rounding */
-  parts: Record<MasteryLevel, number>;
+  /** What whole and half words add to `mastered`, before rounding */
+  parts: Record<CefrPart, number>;
   /** The level reached, or Pre-A1 */
   level: CefrLevel | typeof PRE_A1;
   /** The next level, or null at C2 */
@@ -106,24 +112,8 @@ export interface CefrProgress {
   scale: CefrScale;
 }
 
-/** The CEFR level the known words of a language reach, and how far it is to the next one */
-export function cefrProgress(words: WordEntry[], language: string): CefrProgress {
-  const key = languageKey(language);
-  const parts: Record<MasteryLevel, number> = { Seen: 0, Recognized: 0, Recalled: 0, Known: 0 };
-  // A base word and the forms linked to it count once, at the highest level among them
-  const ids = new Set(words.map((w) => w.id));
-  const best = new Map<string, number>();
-  for (const w of words) {
-    const root = w.baseId && ids.has(w.baseId) ? w.baseId : w.id;
-    best.set(root, Math.max(best.get(root) ?? 0, MASTERY_LEVELS.indexOf(w.masteryLevel ?? 'Seen')));
-  }
-  for (const w of words) {
-    if (!isSingleWord(w) || languageKey(w.language) !== key) continue;
-    if (w.baseId && ids.has(w.baseId)) continue;
-    const level = MASTERY_LEVELS[best.get(w.id) ?? 0];
-    parts[level] += LEVEL_WEIGHTS[level];
-  }
-  const mastered = Math.round(MASTERY_LEVELS.reduce((sum, l) => sum + parts[l], 0));
+function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>): CefrProgress {
+  const mastered = Math.round(parts.whole + parts.half);
   const scale = cefrScale(language);
   const reached = scale.words.filter((n) => mastered >= n).length;
   const level = reached ? CEFR_LEVELS[reached - 1] : PRE_A1;
@@ -131,7 +121,36 @@ export function cefrProgress(words: WordEntry[], language: string): CefrProgress
   const from = reached ? scale.words[reached - 1] : 0;
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
-  return { language, mastered, parts, level, next, from, to, fraction, scale };
+  return { language, skill, mastered, parts, level, next, from, to, fraction, scale };
+}
+
+/**
+ * The CEFR level one skill of a language's words reaches (Meaning unless said), and how far it is to
+ * the next one. A saved phrase counts as one word.
+ */
+export function cefrProgress(words: WordEntry[], language: string, skill: Skill = 'meaning'): CefrProgress {
+  const key = languageKey(language);
+  const parts: Record<CefrPart, number> = { whole: 0, half: 0 };
+  // A base word and the forms linked to it count once, at the best among them
+  const ids = new Set(words.map((w) => w.id));
+  const best = new Map<string, number>();
+  for (const w of words) {
+    if (languageKey(w.language) !== key) continue;
+    const root = w.baseId && ids.has(w.baseId) ? w.baseId : w.id;
+    best.set(root, Math.max(best.get(root) ?? 0, skillWeight(w, skill)));
+  }
+  for (const weight of best.values()) {
+    if (weight >= SKILL_WEIGHTS.whole) parts.whole += weight;
+    else parts.half += weight;
+  }
+  return levelFor(language, skill, parts);
+}
+
+/** Each skill's level for a language, Speaking only when it's practiced there, and their average */
+export function cefrSkills(words: WordEntry[], language: string): { skills: CefrProgress[]; average: CefrProgress } {
+  const skills = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language)).map((s) => cefrProgress(words, language, s));
+  const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
+  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }) };
 }
 
 /** Every language with saved words, the one with the most mastered words first */

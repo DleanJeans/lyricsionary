@@ -187,7 +187,7 @@ export function getPlainFormOfLemma(html: string): string | undefined {
 }
 
 const ANNOTATION_SPAN =
-  /<span\b[^>]*class="(?:[^"]*\s)?(?:mention-gloss[\w-]*|gloss-[\w-]+|qualifier[\w-]*|ib-[\w-]+|ann-pos|usage-label-sense)(?:\s[^"]*)?"[^>]*>/i;
+  /<span\b[^>]*class="(?:[^"]*\s)?(?:mention-gloss[\w-]*|gloss-[\w-]+|qualifier[\w-]*|ib-[\w-]+|ann-pos|usage-label-sense|use-with-mention)(?:\s[^"]*)?"[^>]*>/i;
 
 /**
  * Remove gloss and qualifier spans, e.g. the "(he who rents, lets)" of 'landlord (he who rents, lets)',
@@ -207,6 +207,9 @@ function removeAnnotationSpans(html: string): string {
  * Bracketed glosses, qualifiers and parentheticals are dropped, and long explanations are skipped.
  */
 export function getShortGlosses(html: string): string[] {
+  // 'translated with to feel like, to be in the mood for' is prose around the translations, which are
+  // only the linked words ("feel like", "in the mood")
+  if (/<span\b[^>]*\buse-with-mention\b[^>]*>\s*translated with\b/i.test(html)) return getLinkedGlosses(html);
   let text = stripDefinitionHtml(removeAnnotationSpans(html));
   let previous: string;
   do {
@@ -217,12 +220,24 @@ export function getShortGlosses(html: string): string[] {
   return splitShortGlosses(text);
 }
 
+/** The linked words of each comma-separated part, e.g. "feel like" and "in the mood" for 'to feel like, to be in the mood for' */
+function getLinkedGlosses(html: string): string[] {
+  const body = removeAnnotationSpans(html)
+    // The usage note that follows, e.g. '[with dative ‘someone’ and adjective ‘in some way’]'
+    .replace(/<span\b[^>]*>\[[\s\S]*$/i, '')
+    .replace(/<\/?(?:style|link)\b[^>]*>/gi, '');
+  return body
+    .split(/,(?![^<]*>)/)
+    .map((part) => [...part.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripDefinitionHtml(m[1])).join(' '))
+    .filter((gloss) => gloss && gloss.split(/\s+/).length <= MAX_GLOSS_WORDS);
+}
+
 // "leg of a person" says what kind of leg, it isn't another word for it: "of" plus a generic owner
 const GENERIC_OWNER_TAIL = /\s+of\s+(?:a|an|the|any)?\s*(?:person|people|human|humans|man|woman|animal|animals|someone|somebody|something|one|thing|things|individual)(?:\s+or\s+(?:a|an|the)?\s*(?:person|animal|human|thing))?$/i;
 
 /** "always, ever; very often" -> ["always", "ever", "very often"]; parts of a long explanation are dropped */
 function splitShortGlosses(text: string): string[] {
-  const isShort = (part: string) => part.split(/\s+/).length <= MAX_GLOSS_WORDS;
+  const isShort = (part: string) => part.replace(/^to\s+/i, '').split(/\s+/).length <= MAX_GLOSS_WORDS;
   // Semicolons separate synonyms; commas and spaced slashes only do when every part is short
   // ("always, ever", "tax adviser / tax advisor"), otherwise they're part of an explanation
   // ("used to emphasize ..., which itself is stressed")
@@ -322,7 +337,9 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           continue;
         }
         for (const gloss of getShortGlosses(definition)) add(entry.glosses, partOfSpeech, gloss);
-        add(entry.definitions, partOfSpeech, stripDefinitionHtml(definition));
+        // A heading for the sub-senses that follow, e.g. 'As a copulative verb:', isn't a meaning
+        const fullText = stripDefinitionHtml(definition);
+        if (!fullText.endsWith(':')) add(entry.definitions, partOfSpeech, fullText);
       }
     }
   }

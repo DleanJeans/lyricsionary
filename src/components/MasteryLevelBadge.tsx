@@ -7,6 +7,8 @@ import { Text } from './Text';
 
 interface MasteryLevelBadgeProps {
   level?: MasteryLevel;
+  /** The saved word's score out of 100 (skills.ts), shown instead of the level's name */
+  score?: number;
   /** An unsaved word, whose picker saves it at the level picked */
   isNew?: boolean;
   /** Whether the level picker it opens is showing */
@@ -16,17 +18,17 @@ interface MasteryLevelBadgeProps {
 }
 
 /** A saved word's level in its color, tapped to show or hide a level picker in the card */
-export default function MasteryLevelBadge({ level = 'Seen', isNew = false, open, onPress, style }: MasteryLevelBadgeProps) {
+export default function MasteryLevelBadge({ level = 'Seen', score, isNew = false, open, onPress, style }: MasteryLevelBadgeProps) {
   return (
     <TouchableOpacity
       style={[styles.badge, { backgroundColor: isNew ? Colors.success : getMasteryLevelColor(level) }, style]}
       onPress={onPress}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={isNew ? 'New word: save at a level' : `Level: ${level}`}
+      accessibilityLabel={isNew ? 'New word: save at a level' : score !== undefined ? `Score ${score}%` : `Level: ${level}`}
       accessibilityState={{ expanded: open }}
     >
-      <Text style={[styles.text, isNew && styles.newText]}>{isNew ? 'NEW' : level.toUpperCase()}</Text>
+      <Text style={[styles.text, isNew && styles.newText]}>{isNew ? 'NEW' : score !== undefined ? `${score}%` : level.toUpperCase()}</Text>
       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={10} color={isNew ? Colors.white : Colors.background} />
     </TouchableOpacity>
   );

@@ -28,6 +28,7 @@ import HighlightedText from './HighlightedText';
 import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { Text } from './Text';
+import { wordScore } from '../utils/skills';
 
 interface WordCardProps {
   item: WordEntry;
@@ -191,7 +192,7 @@ export default function WordCard({
             <View style={styles.header}>
               {/* Level, word and IPA share a row; a long word wraps and its IPA follows it */}
               <View style={styles.title}>
-                <MasteryLevelBadge level={item.masteryLevel} open={choosingLevel} onPress={() => setChoosingLevel((v) => !v)} />
+                <MasteryLevelBadge level={item.masteryLevel} score={wordScore(item)} open={choosingLevel} onPress={() => setChoosingLevel((v) => !v)} />
                 {/* The IPA sits inside the word's text so they share a baseline */}
                 <Text style={styles.titleWordText}>
                   {item.word}
@@ -362,7 +363,7 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
       <View style={styles.wordsMeaningRow}>
         <View style={styles.levelPill}>
           <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(level) }]} />
-          <Text style={styles.levelPillText}>{level}</Text>
+          <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
         {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
         {!!partOfSpeech && <Text style={styles.wordsPos}>{partOfSpeech}</Text>}

@@ -178,6 +178,32 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
   );
   const insets = useSafeAreaInsets();
   const words = useStore((s) => s.words);
+  // The quizzes of a picked count are made a few at a time, so the dialog can show how far it is
+  const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const startSession = async (size: number) => {
+    if (building) return;
+    const picked = pickReviewItems(dueItems, size);
+    setBuilding({ done: 0, total: picked.length });
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await tick();
+    const current = useStore.getState().words;
+    const out: ReviewItem[] = [];
+    while (out.length < picked.length && mounted.current) {
+      const sliceEnd = Date.now() + 12;
+      do {
+        const it = picked[out.length];
+        out.push({ ...it, quiz: rebuildReviewQuiz(it, current) });
+      } while (out.length < picked.length && Date.now() < sliceEnd);
+      if (!mounted.current) return;
+      setBuilding({ done: out.length, total: picked.length });
+      await tick();
+    }
+    if (!mounted.current) return;
+    setBuilding(null);
+    setSession(out);
+  };
   useEffect(() => setStudyLanguage(dueItems[0]?.entry.language), [dueItems]);
   // Trying one quiz type: a round of 5 words that counts like any review
   const [typePicker, setTypePicker] = useState(false);
@@ -284,12 +310,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
                     : `Review ${index + 1} of ${firstTries.length}`}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              {!!language && !typePicker && (
+              {!!language && !typePicker && !building && (
                 <TouchableOpacity onPress={() => setTypePicker(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Try a quiz type">
                   <Ionicons name="apps-outline" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+              <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -333,7 +359,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
             </View>
           )}
           <ScrollView style={typePicker ? { display: 'none' } : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-            {!session ? (
+            {!session && building ? (
+              <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
+                <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
+                <Text style={styles.summaryText}>{`Building ${building.done}/${building.total} quizzes...`}</Text>
+                <View style={[styles.progressBar, { alignSelf: 'stretch' }]}>
+                  <View style={[styles.progressFill, { width: `${(building.done / Math.max(1, building.total)) * 100}%` }]} />
+                </View>
+              </View>
+            ) : !session ? (
               <View style={styles.summary}>
                 <Text style={styles.summaryText}>How many do you want to review?</Text>
                 <View style={styles.sizes}>
@@ -341,7 +375,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize }: ReviewSessionP
                     <TouchableOpacity
                       key={size}
                       style={styles.sizeButton}
-                      onPress={() => setSession(pickReviewItems(dueItems, size))}
+                      onPress={() => startSession(size)}
                       accessibilityRole="button"
                       accessibilityLabel={size === dueItems.length ? `Review all ${size}` : `Review ${size}`}
                     >

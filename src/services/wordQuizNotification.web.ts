@@ -16,7 +16,13 @@ export async function allowWordQuizzes(): Promise<boolean> {
   return false;
 }
 
-export async function scheduleWordQuiz(_words: WordEntry[], _settings: QuizNotificationSettings, _now?: number): Promise<void> {}
+export async function scheduleWordQuiz(_words: WordEntry[], _settings: QuizNotificationSettings, _now?: number, _test?: boolean): Promise<boolean> {
+  return false;
+}
+
+export async function sendTestWordQuiz(_words: WordEntry[], _settings: QuizNotificationSettings): Promise<boolean> {
+  return false;
+}
 
 export function useWordQuizSchedule(_words: WordEntry[], _settings: QuizNotificationSettings, _ready: boolean): void {}
 

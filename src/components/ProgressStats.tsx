@@ -5,7 +5,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { allowReviewReminders } from '../services/reviewReminder';
-import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES } from '../services/wordQuizNotification';
+import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES, sendTestWordQuiz } from '../services/wordQuizNotification';
 import { answersToday, dayStreak, nextDailyGoal, weekDays, weekTotals } from '../utils/activity';
 import { useDailyGoal } from '../hooks/useDailyGoal';
 import { REMINDER_HOUR, STREAK_SAVER_HOUR } from '../utils/reviewReminder';
@@ -129,6 +129,12 @@ export default function ProgressStats() {
     if (on && !(await allowWordQuizzes())) return;
     await setQuizNotification({ on });
   };
+  const [testStatus, setTestStatus] = React.useState<string | null>(null);
+  const sendTest = async () => {
+    if (!(await allowWordQuizzes())) return setTestStatus('Allow notifications first');
+    const sent = await sendTestWordQuiz(useStore.getState().words, quizNotification);
+    setTestStatus(sent ? 'Sent, check your notifications' : 'No due word fits a notification');
+  };
   const clock = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
   const reminderTime = clock(REMINDER_HOUR);
   const now = Date.now();
@@ -209,6 +215,15 @@ export default function ProgressStats() {
               <Text style={[styles.frequencyText, quizNotification.everyHours === hours && styles.frequencyTextOn]}>{hours}h</Text>
             </TouchableOpacity>
           ))}
+        </View>
+      )}
+      {Platform.OS !== 'web' && (
+        <View style={styles.reminderRow}>
+          <Ionicons name="paper-plane-outline" size={18} color={Colors.textSecondary} />
+          <Text style={styles.reminderText}>{testStatus ?? 'Send a test quiz now. Your answer counts.'}</Text>
+          <TouchableOpacity onPress={() => void sendTest()} style={styles.frequencyChip} accessibilityLabel="Send a test quiz notification">
+            <Text style={styles.frequencyText}>Send</Text>
+          </TouchableOpacity>
         </View>
       )}
     </View>

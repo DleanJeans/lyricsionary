@@ -88,17 +88,18 @@ async function ensureChannel(): Promise<void> {
 }
 
 /** Replaces the scheduled quiz with one for the next time, or none when it's off or nothing's due */
-export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotificationSettings, now = Date.now()): Promise<void> {
+export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotificationSettings, now = Date.now(), test = false): Promise<boolean> {
   try {
-    if (!settings.on) {
+    if (!settings.on && !test) {
       await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
-      return;
+      return false;
     }
-    const time = nextQuizTime(now, settings.everyHours);
+    // A test goes out in a couple of seconds instead of at the next quiz time
+    const time = test ? now + 2000 : nextQuizTime(now, settings.everyHours);
     const item = pickItem(words, time);
     if (!item) {
-      await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
-      return;
+      if (!test) await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
+      return false;
     }
     const typed = isTypedQuiz(item.entry.masteryLevel, item.kind);
     const shown = typed ? { options: [], answerIndex: 0 } : threeOptions(item.quiz.options, item.quiz.answerIndex);
@@ -116,11 +117,20 @@ export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotific
     await Notifications.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: { title: 'Quick word', body: questionFor(item, typed), categoryIdentifier: category, data: data as unknown as Record<string, unknown> },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: time, channelId: CHANNEL_ID },
+      trigger: test
+        ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: CHANNEL_ID }
+        : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: time, channelId: CHANNEL_ID },
     });
+    return true;
   } catch (error) {
     console.error('Failed to schedule the word quiz:', error);
+    return false;
   }
+}
+
+/** Sends a quiz in a couple of seconds, whether or not the notification is on. False when no due word fits. Its answer counts like any other. */
+export async function sendTestWordQuiz(words: WordEntry[], settings: QuizNotificationSettings): Promise<boolean> {
+  return scheduleWordQuiz(words, settings, Date.now(), true);
 }
 
 /** Keeps one quiz scheduled: it's only chosen when none is, so a word doesn't change on every save */

@@ -13,7 +13,8 @@ import { allowReviewReminders } from './reviewReminder';
  * shown. Android and iOS only, see wordQuizNotification.web.ts.
  */
 
-const CHANNEL_ID = 'word-quiz';
+// Importance can't change on an existing Android channel, so the pop-up version has its own id
+const CHANNEL_ID = 'word-quiz-popup';
 const NOTIFICATION_ID = 'word-quiz';
 const RESULT_ID = 'word-quiz-result';
 const TYPE_ACTION = 'type';
@@ -83,7 +84,7 @@ function threeOptions(options: string[], answerIndex: number): { options: string
 async function ensureChannel(): Promise<void> {
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Word quiz',
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: Notifications.AndroidImportance.HIGH,
   });
 }
 

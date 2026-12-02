@@ -48,6 +48,8 @@ interface WordSenseListProps {
   onEmojiPress: (index: number) => void;
   onRemoveWordSense: (index: number) => void;
   onUndoRemove: () => void;
+  /** False when opened from the Words screen: no context is open until one is tapped */
+  openByDefault?: boolean;
 }
 
 type SenseListItem =
@@ -77,6 +79,7 @@ export default function WordSenseList({
   onEmojiPress,
   onRemoveWordSense,
   onUndoRemove,
+  openByDefault = true,
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
@@ -93,7 +96,9 @@ export default function WordSenseList({
   const [openUid, setOpenUid] = useState<number | null>(null);
   const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
     ? openUid
-    : (wordSenses.find((b) => b.isNew) ?? wordSenses[0])?.uid;
+    : openByDefault
+      ? (wordSenses.find((b) => b.isNew) ?? wordSenses[0])?.uid
+      : undefined;
   // Open a context as soon as it's added
   const previousCount = useRef(wordSenses.length);
   useEffect(() => {
@@ -198,8 +203,8 @@ export default function WordSenseList({
               {...songOf(block)}
               language={language}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
-              expanded={wordSenses.length === 1 || block.uid === shownOpenUid}
-              onExpand={wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}
+              expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
+              onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}
             />
           </View>
         );

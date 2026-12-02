@@ -1166,6 +1166,7 @@ export default function WordLookupScreen() {
             onEmojiPress={setEmojiPickerIndex}
             onRemoveWordSense={removeWordSense}
             onUndoRemove={undoRemoveWordSense}
+            openByDefault={!(source === 'Words' && !songId)}
           />
 
           {existingWord && (

@@ -1,4 +1,4 @@
-import { afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
+import { afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = new Date(2026, 11, 3, 10).getTime();
@@ -91,5 +91,29 @@ describe('skills', () => {
   it('lists 9 rows of quiz types, pairs on one row', () => {
     expect(SKILL_TYPE_ROWS).toHaveLength(9);
     expect(SKILL_TYPE_ROWS.find((r) => r.name === 'Type in the blank')).toMatchObject({ easy: 'lyric-typed', hard: 'lyric-typed-blind' });
+  });
+});
+
+describe('skillsForSetting', () => {
+  const word: SkillWord = {
+    language: 'German',
+    pronunciation: 'hɛʁts',
+    contexts: [{ context: 'Mein Herz brennt' }],
+    quizTypes: { meaning: { correct: true, at: 1 }, 'lyric-blind': { correct: true, at: 1 } },
+  } as SkillWord;
+
+  it('sets a skill to 0, 50 or 100 points', () => {
+    for (const value of [0, 50, 100] as const) {
+      expect(skillPoints({ ...word, ...skillsForSetting(word, 'meaning', value, 0) }, 'meaning')).toBe(value);
+      expect(skillPoints({ ...word, ...skillsForSetting(word, 'writing', value, 0) }, 'writing')).toBe(value);
+    }
+  });
+
+  it('starts refreshes once the word is full', () => {
+    let w = word;
+    for (const s of ['meaning', 'listening', 'writing', 'speaking'] as const) w = { ...w, ...skillsForSetting(w, s, 100, 0) };
+    expect(wordScore(w)).toBe(100);
+    expect(w.refresh).toBeDefined();
+    expect(skillsForSetting(w, 'meaning', 50, 0).refresh).toBeUndefined();
   });
 });

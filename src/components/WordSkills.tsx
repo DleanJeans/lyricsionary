@@ -11,10 +11,12 @@ import {
   SKILL_ICONS,
   SKILL_NAMES,
   SKILL_TYPE_ROWS,
+  SKILL_SETTINGS,
   SKILLS,
   skillPoints,
   wordScore,
   type Skill,
+  type SkillSetting,
 } from '../utils/skills';
 import { Text } from './Text';
 
@@ -48,19 +50,22 @@ export function ScoreRing({ score, size = RING }: { score: number; size?: number
 }
 
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
-function SkillRow({ entry, skill }: { entry: WordEntry; skill: Skill }) {
+function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
   const counted = countsSkill(entry, skill);
   const points = counted ? skillPoints(entry, skill) : null;
   const locked = counted && !isUnlocked(entry, skill);
   const value = points ?? 0;
   // A locked skill still shows what it carried over from the old levels
-  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? 'After Meaning' : null;
-  return (
+  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? 'Meaning 100% to unlock' : null;
+  const row = (
     <View style={[styles.skillRow, !counted && styles.faded]}>
       <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
       <Text style={styles.skillName}>{SKILL_NAMES[skill]}</Text>
       {note ? (
-        <Text style={styles.skillNote}>{note}</Text>
+        <View style={styles.noteRow}>
+          {locked && <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />}
+          <Text style={styles.skillNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{note}</Text>
+        </View>
       ) : (
         <View style={styles.bar}>
           <View style={styles.half}>
@@ -71,12 +76,40 @@ function SkillRow({ entry, skill }: { entry: WordEntry; skill: Skill }) {
           </View>
         </View>
       )}
-      {locked && !note ? (
+      {note ? null : locked ? (
         <View style={styles.skillValue} accessibilityLabel="Unlocks when Meaning is 100">
           <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
         </View>
       ) : (
-        <Text style={styles.skillValue}>{note ? '' : String(value)}</Text>
+        <Text style={styles.skillValue}>{String(value)}</Text>
+      )}
+    </View>
+  );
+  if (!onEdit || !counted) return row;
+  return (
+    <View>
+      <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={`${SKILL_NAMES[skill]} ${value} points. Tap to set it`}>
+        {row}
+      </TouchableOpacity>
+      {editing && onSet && (
+        <View style={styles.setRow}>
+          <Text style={styles.setLabel}>Set to</Text>
+          {SKILL_SETTINGS.map((v) => {
+            const current = v === value;
+            return (
+              <TouchableOpacity
+                key={v}
+                style={[styles.setChip, current && styles.setChipOn]}
+                onPress={() => onSet(v)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: current }}
+                accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}
+              >
+                <Text style={[styles.setChipText, current && styles.setChipTextOn]}>{`${v}%`}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       )}
     </View>
   );
@@ -110,8 +143,10 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
  * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
  * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
  */
-export default function WordSkills({ entry, onPreview }: { entry: WordEntry; onPreview?: (typeId: string) => void }) {
+export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting) => void }) {
   const [open, setOpen] = useState(false);
+  // The skill whose 0 / 50 / 100% buttons are showing, after tapping its row
+  const [editing, setEditing] = useState<Skill | null>(null);
   const score = wordScore(entry);
   const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
   const right = typeIds.filter((id) => entry.quizTypes?.[id]?.correct).length;
@@ -121,7 +156,17 @@ export default function WordSkills({ entry, onPreview }: { entry: WordEntry; onP
     <View style={styles.container}>
       <View style={styles.top}>
         <View style={styles.skills}>
-          {SKILLS.map((skill) => <SkillRow key={skill} entry={entry} skill={skill} />)}
+          {SKILLS.map((skill) => (
+            <SkillRow
+              key={skill}
+              entry={entry}
+              skill={skill}
+              editing={editing === skill}
+              onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
+              onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
+            />
+          ))}
+          {onSetSkill && !editing && <Text style={styles.setHint}>Tap a skill to set it</Text>}
         </View>
         <ScoreRing score={score} />
       </View>
@@ -164,12 +209,20 @@ const styles = StyleSheet.create({
   skills: { flex: 1, gap: 8 },
   skillRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   skillName: { width: 70, fontSize: 13, color: Colors.text },
-  skillNote: { flex: 1, fontSize: 12, color: Colors.textMuted },
+  noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  skillNote: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
   skillValue: { width: 26, fontSize: 12, color: Colors.textSecondary, textAlign: 'right' },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
   faded: { opacity: 0.45 },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 26, paddingTop: 6 },
+  setLabel: { fontSize: 12, color: Colors.textSecondary },
+  setChip: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
+  setChipOn: { backgroundColor: Colors.primary },
+  setChipText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  setChipTextOn: { color: Colors.white },
+  setHint: { fontSize: 11, color: Colors.textMuted },
   refresh: { fontSize: 12, color: Colors.textSecondary },
   typesHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
   typesTitle: { fontSize: 13, fontWeight: '600', color: Colors.text },

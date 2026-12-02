@@ -27,7 +27,6 @@ import { getChineseSeeTarget, getWiktionaryDefinitions, getWiktionaryLanguage, g
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
 import WordTransformButtons from '../components/WordTransformButtons';
-import MasteryLevelSelector from '../components/MasteryLevelSelector';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../utils/portugueseIpa';
@@ -103,6 +102,7 @@ export default function WordLookupScreen() {
   const lowercaseWord = useStore((s) => s.lowercaseWord);
   const unmergeForm = useStore((s) => s.unmergeForm);
   const deleteWord = useStore((s) => s.deleteWord);
+  const setWordSkill = useStore((s) => s.setWordSkill);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const toggleKeepIpa = useStore((s) => s.toggleKeepIpa);
@@ -318,7 +318,6 @@ export default function WordLookupScreen() {
     if (language !== existing.language) return true;
     if (pronunciation !== existing.pronunciation) return true;
     if (isPortuguese && pronunciationPT !== (existing.pronunciationPT ?? '')) return true;
-    if (masteryLevel !== (existing.masteryLevel || 'Seen')) return true;
     if (note.trim() !== (existing.note ?? '')) return true;
     const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}`;
     const currentNormalized = wordSenses
@@ -619,7 +618,8 @@ export default function WordLookupScreen() {
       relanguageRef.current = null;
       if (moved && isSameLanguage(moved.language, language)) await updateWordEntry(moved.id, { language });
       await addOrUpdateWord(
-        displayWord, language, pronunciation, contexts, masteryLevel,
+        // The level follows the skills, set on the Skills card, so a saved word keeps the one it has
+        displayWord, language, pronunciation, contexts, findExistingWord()?.masteryLevel ?? masteryLevel,
         wiktionaryPronunciation.loaded ? pronunciationAudio : undefined,
         isPortuguese ? pronunciationPT : undefined
       );
@@ -1046,15 +1046,10 @@ export default function WordLookupScreen() {
           {existingWord && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={existingWord} onPreview={previewType} />
+              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value) => void setWordSkill(existingWord.id, skill, value)} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}
-
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>Level</Text>
-            <MasteryLevelSelector value={masteryLevel} onChange={setMasteryLevel} />
-          </View>
 
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Note</Text>

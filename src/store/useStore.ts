@@ -12,7 +12,7 @@ import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm }
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
-import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, wordScore } from '../utils/skills';
+import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -181,6 +181,8 @@ interface AppState {
   /** Bulk edit in Words: many words at once */
   deleteWords: (ids: string[]) => Promise<void>;
   setWordsLevel: (ids: string[], level: MasteryLevel) => Promise<void>;
+  /** One skill of a word set by hand to 0, 50 or 100 points (skillsForSetting) */
+  setWordSkill: (id: string, skill: Skill, value: SkillSetting) => Promise<void>;
   /**
    * Picked words in Learn at a level all at once: saved ones move to it, the others are saved at it, and none
    * stay ignored. One change and one write, however many words, so the lyrics redraw once
@@ -667,6 +669,13 @@ export const useStore = create<AppState>((set, get) => ({
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (savedToday) await get().recordActivity({ saved: -savedToday });
+  },
+
+  setWordSkill: async (id, skill, value) => {
+    const now = Date.now();
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now) }) : w));
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
   setWordsLevel: async (ids, level) => {

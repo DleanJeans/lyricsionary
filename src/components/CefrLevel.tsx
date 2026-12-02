@@ -181,8 +181,10 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
   const reachedIndex = CEFR_LEVELS.indexOf(progress.level as never);
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { paddingBottom: Math.max(bottom, 48) + 16 }]} onPress={() => {}}>
+      {/* The backdrop is a sibling, not a parent, so it doesn't take the sheet's touches and the list scrolls */}
+      <View style={styles.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <View style={styles.grab} />
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>
@@ -192,7 +194,7 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
               <Ionicons name="close" size={22} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: Math.max(bottom, 48) + 16 }} showsVerticalScrollIndicator={false}>
             <View style={styles.big}>
               <Text style={styles.bigLevel}>{progress.level}</Text>
               <Text style={styles.bigText}>
@@ -260,8 +262,8 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
               </Text>
             </View>
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

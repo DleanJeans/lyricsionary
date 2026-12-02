@@ -315,6 +315,28 @@ export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number
   };
 }
 
+/** What a skill can be set to by hand on the word page */
+export type SkillSetting = 0 | 50 | 100;
+export const SKILL_SETTINGS: SkillSetting[] = [0, 50, 100];
+
+/**
+ * One skill set by hand to empty, half (Easy) or full: its carried credit is set to that, and the
+ * quiz types counting toward it that would put it above lose their tick, so they're asked again
+ */
+export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSetting, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  const skillCarry: SkillCarry = { ...word.skillCarry, [skill]: value === 100 ? { easy: 2, hard: 2 } : value === 50 ? { easy: 2, hard: 0 } : { easy: 0, hard: 0 } };
+  const quizTypes = Object.fromEntries(
+    Object.entries(word.quizTypes ?? {}).filter(([id]) => {
+      const type = skillType(id);
+      if (value === 100 || !type?.skills.includes(skill)) return true;
+      return value === 50 && type.version === 'easy';
+    })
+  );
+  const next = { ...word, quizTypes, skillCarry };
+  const full = wordScore(next) >= 100;
+  return { quizTypes, skillCarry, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
+}
+
 /**
  * A word saved before skills, moved over once: its old level carried over (carryFromLevel), its
  * answers since quiz types were saved (2026-11-27) replayed, and a word at 100% given a refresh,

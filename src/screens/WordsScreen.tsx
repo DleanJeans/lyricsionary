@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -61,6 +62,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function WordsScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const words = useStoreWhileShown((s) => s.words);
   const deleteWord = useStore((s) => s.deleteWord);
   const deleteWords = useStore((s) => s.deleteWords);
@@ -243,24 +245,23 @@ export default function WordsScreen() {
       >
         <Text style={styles.frequencyRank}>{index + 1}</Text>
         <View style={styles.frequencyWordColumn}>
-          <Text
-            style={[styles.frequencyWord, savedWord?.masteryLevel && { color: getMasteryLevelColor(savedWord.masteryLevel) }]}
-            numberOfLines={1}
-          >
-            {item.word}
-          </Text>
+          <View style={styles.frequencyWordLine}>
+            <Text
+              style={[styles.frequencyWord, savedWord?.masteryLevel && { color: getMasteryLevelColor(savedWord.masteryLevel) }]}
+            >
+              {item.word}
+            </Text>
+            {!savedWord && !!getPreloadedIpa(item.language, item.word) && (
+              <Text style={styles.frequencyIpa}>
+                {formatIpa(getPreloadedIpa(item.language, item.word)!, showIpaBrackets)}
+              </Text>
+            )}
+          </View>
           {!savedWord && !!getPreloadedWord(item.language, item.word)?.definition && (
-            <Text style={styles.frequencyMeaning} numberOfLines={1}>
+            <Text style={styles.frequencyMeaning} numberOfLines={2}>
               {getPreloadedWord(item.language, item.word)!.definition}
             </Text>
           )}
-        </View>
-        {!savedWord && !!getPreloadedIpa(item.language, item.word) && (
-          <Text style={styles.frequencyIpa} numberOfLines={1}>
-            {formatIpa(getPreloadedIpa(item.language, item.word)!, showIpaBrackets)}
-          </Text>
-        )}
-        <View style={styles.frequencyStats}>
           <Text style={styles.frequencySongs}>
             {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
           </Text>
@@ -726,7 +727,7 @@ export default function WordsScreen() {
             data={rankedFrequencies}
             keyExtractor={(item) => `${item.language}-${item.word}`}
             renderItem={renderFrequencyItem}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
             showsVerticalScrollIndicator={false}
             initialNumToRender={30}
           />
@@ -1052,13 +1053,20 @@ const styles = StyleSheet.create({
   },
   frequencyWordColumn: {
     flex: 1,
+    gap: 2,
+  },
+  frequencyWordLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 8,
   },
   frequencyMeaning: {
     fontSize: 13,
     color: Colors.textSecondary,
   },
   frequencyIpa: {
-    maxWidth: 140,
+    flexShrink: 1,
     fontSize: 13,
     color: Colors.textMuted,
   },

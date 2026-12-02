@@ -646,7 +646,10 @@ export function parseAudio(html: string, language: string): WiktionaryAudio[] {
       .trim();
     audio.push({ title, url: audioUrl(source.src), label });
   }
-  return audio;
+  // Standard German first: Germany recordings (De-...) before Austrian (De-at-...) and Swiss ones
+  const rank = (a: WiktionaryAudio) =>
+    /^(File:|Datei:)?De-(at|ch)-/i.test(a.title) || /\b(Austria|Switzerland)\b/i.test(a.label) ? 1 : 0;
+  return audio.map((a, i) => ({ a, i })).sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i).map(({ a }) => a);
 }
 
 /**

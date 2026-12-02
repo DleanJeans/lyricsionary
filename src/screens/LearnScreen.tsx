@@ -2471,6 +2471,8 @@ export default function LearnScreen() {
       onEditLine={lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined}
       quizMode={!!quizMode}
       onToggleQuizMode={canQuizSong || quizMode ? toggleQuizMode : undefined}
+      reviewCount={songReviewCount}
+      onReview={!quizMode ? () => startSongReview() : undefined}
       onShowAllLyrics={lyricQuiz ? () => navigation.setParams({ fillIn: false }) : undefined}
       trickyLinesOnly={trickyLinesOnly}
       onToggleTrickyLines={lyricQuiz && (trickyLines.size > 0 || trickyLinesOnly) ? () => setTrickyLinesOnly(!trickyLinesOnly) : undefined}
@@ -2594,18 +2596,6 @@ export default function LearnScreen() {
       >
         <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.primaryLight} />
       </TouchableOpacity>
-      {!quizMode && songReviewCount > 0 && (
-        <TouchableOpacity
-          style={styles.headerBtn}
-          hitSlop={6}
-          onPress={startSongReview}
-          accessibilityRole="button"
-          accessibilityLabel={`Review ${songReviewCount} due words from this song`}
-        >
-          <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.headerBtnText}>{songReviewCount}</Text>
-        </TouchableOpacity>
-      )}
       {!quizMode && !lyricQuiz && (
         <TouchableOpacity
           style={[styles.headerBtn, markMode && styles.headerBtnOn]}
@@ -3097,11 +3087,6 @@ const styles = StyleSheet.create({
   headerBtnOn: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
-  },
-  headerBtnText: {
-    color: Colors.primaryLight,
-    fontSize: 13,
-    fontWeight: '600',
   },
   toastStack: {
     position: 'absolute',

@@ -29,6 +29,9 @@ interface LearnActionBarProps {
   /** Quiz mode, for a song whose words are all saved: a quiz on each line in turn */
   quizMode?: boolean;
   onToggleQuizMode?: () => void;
+  /** Reviews the song's due words, shown beside Quiz with how many are due */
+  reviewCount?: number;
+  onReview?: () => void;
 }
 
 function SmallStepButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove'; label: string; onPress: () => void; disabled: boolean }) {
@@ -113,6 +116,8 @@ export default function LearnActionBar({
   onEditLine,
   quizMode = false,
   onToggleQuizMode,
+  reviewCount = 0,
+  onReview,
 }: LearnActionBarProps) {
   const canDecrease = fontSize > 12;
   const canIncrease = fontSize < 32;
@@ -187,6 +192,12 @@ export default function LearnActionBar({
           >
             <Ionicons name="school-outline" size={14} color={quizMode ? Colors.white : Colors.primaryLight} />
             <Text style={[styles.chipText, quizMode && styles.chipTextOn]}>Quiz</Text>
+          </HoldTipButton>
+        )}
+        {!fontOpen && onReview && reviewCount > 0 && (
+          <HoldTipButton tip={`Review ${reviewCount} due ${reviewCount === 1 ? 'word' : 'words'} from this song`} onPress={onReview} style={styles.chip}>
+            <Ionicons name="flash-outline" size={14} color={Colors.primaryLight} />
+            <Text style={styles.chipText}>{`Review ${reviewCount}`}</Text>
           </HoldTipButton>
         )}
         {!fontOpen && onToggleTrickyLines && (

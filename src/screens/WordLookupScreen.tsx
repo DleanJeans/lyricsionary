@@ -1051,6 +1051,13 @@ export default function WordLookupScreen() {
             </View>
           )}
 
+          {existingWord?.history && existingWord.history.length > 0 && (
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>History</Text>
+              <AnswerHistory history={existingWord.history} />
+            </View>
+          )}
+
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Note</Text>
             <TextInput
@@ -1139,13 +1146,6 @@ export default function WordLookupScreen() {
           {existingWord && (
             <View style={styles.field}>
               <WordFrequency entry={existingWord} />
-            </View>
-          )}
-
-          {existingWord?.history && existingWord.history.length > 0 && (
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>History</Text>
-              <AnswerHistory history={existingWord.history} />
             </View>
           )}
 

@@ -7,7 +7,8 @@ import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/langua
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
-import { isTypedQuiz, recordAnswer, type Quiz } from '../utils/wordQuiz';
+import { type Quiz } from '../utils/wordQuiz';
+import { isRefreshDue } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -597,11 +598,9 @@ function ReviewQuestion({
   const audioHidden = !!item.blindAudio && speak && kind === 'meaning' && !answered && hints < 1;
   const nextHint: 'reveal' | 'highlight' | 'audio' | null =
     audioHidden ? 'audio' : !hintable || answered || practice ? null : translationHidden && hints === 0 ? 'reveal' : !highlighted && hintRanges ? 'highlight' : null;
-  // A hint stops a word that would level up from doing it
-  const hintCostsLevel = nextHint !== null && hints === 0 && (() => {
-    const before = entry.masteryLevel ?? 'Seen';
-    return recordAnswer(before, entry.quiz, kind, true, Date.now(), speak ? 3 : isTypedQuiz(before, kind) ? 2 : 1).masteryLevel !== before;
-  })();
+  // A hinted answer doesn't tick its quiz type off, and on a refresh it takes the tick away (skills.ts)
+  const [refreshing] = useState(() => !practice && isRefreshDue(entry, Date.now()));
+  const hintCostsLevel = nextHint !== null && hints === 0 && !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
   const hintedTranslation = (text: string) => {
     if (!highlighted || !hintRanges) return text;
     // Text sets its own font size on nested Text, so the parts are given this one
@@ -669,12 +668,12 @@ function ReviewQuestion({
           hitSlop={8}
           style={styles.hintButton}
           accessibilityRole="button"
-          accessibilityLabel={`${nextHint === 'audio' ? 'Hint: hear the word' : nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? '. This answer can no longer level the word up' : ''}`}
+          accessibilityLabel={`${nextHint === 'audio' ? 'Hint: hear the word' : nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? (refreshing ? '. Costs this quiz type its 25 points' : ". This answer won't count") : ''}`}
         >
           <Ionicons name={nextHint === 'audio' ? 'volume-high-outline' : nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
           <Text style={styles.hintButtonText}>
             {nextHint === 'audio' ? 'Hint · hear it' : hints > 0 ? 'More hint · highlight meaning' : nextHint === 'reveal' ? 'Hint · show translation' : 'Hint · highlight meaning'}
-            {hintCostsLevel ? ' · no level up' : ''}
+            {hintCostsLevel ? (refreshing ? ' · −25 points' : " · won't count") : ''}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -718,9 +717,10 @@ function ReviewQuestion({
         onAnswered={onAnswered}
         isWide={isWide}
         practice={practice}
-        typed={!!ipa && kind === 'lyric'}
+        typed={(!!ipa && kind === 'lyric') || !!item.typed}
+        fixedType={!!item.typeId}
         spoken={speak}
-        force={item.forced}
+        force={item.forced || !!item.typeId}
         noHint={item.noTranslation}
         hints={hints}
         noAudio={!!item.blindAudio}

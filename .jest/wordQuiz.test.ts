@@ -1,4 +1,5 @@
 import type { WordEntry } from '../src/types';
+import { carryFromLevel } from '../src/utils/skills';
 import type { PartOfSpeech } from '../src/utils/partOfSpeech';
 import { buildLyricQuiz, checkTypedAnswer, compareMostMissed, dueLabel, isTricky, nextDueAt, buildMeaningQuiz, isCoolingDown, levelProgress, lookAlikeScore, meaningsOverlap, progressHint, QUIZ_RULES, quizKindFor, recordAnswer } from '../src/utils/wordQuiz';
 
@@ -258,21 +259,18 @@ describe('nextDueAt and dueLabel', () => {
   const hour = 60 * 60 * 1000;
   const day = 24 * hour;
   const now = new Date(2026, 9, 31, 15).getTime();
-  it('is now for a due word and null for a Known one', () => {
-    expect(nextDueAt({ masteryLevel: 'Seen' }, now)).toBe(now);
-    expect(nextDueAt({ masteryLevel: 'Known' }, now)).toBeNull();
+  const fresh = (extra: Partial<WordEntry> = {}): WordEntry => ({ ...word('Herz', 'heart'), ...extra });
+  it('is now for a due word and null for one at 100% with no refresh', () => {
+    expect(nextDueAt(fresh(), now)).toBe(now);
+    expect(nextDueAt(fresh({ skillCarry: carryFromLevel('Known') }), now)).toBeNull();
   });
   it('waits out the cooldown after an answer', () => {
-    const at = nextDueAt({ masteryLevel: 'Seen', quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - hour } }, now);
+    const at = nextDueAt(fresh({ quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - hour } }), now);
     expect(at).toBe(now + 3 * hour);
     expect(dueLabel(at!, now)).toBe('Next quiz in 3 hours');
   });
-  it('waits until tomorrow for a Recognized word counted today', () => {
-    const at = nextDueAt({ masteryLevel: 'Recognized', quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - 5 * hour, lastCountedDay: '2026-10-31' } }, now);
-    expect(at).toBe(new Date(2026, 10, 1).getTime());
-  });
-  it('waits 14 days for a Recalled word', () => {
-    const at = nextDueAt({ masteryLevel: 'Recalled', quiz: { streak: 0, correct: 3, wrong: 0, lastAnsweredAt: now - 2 * day } }, now);
+  it('waits for the refresh of a word at 100%', () => {
+    const at = nextDueAt(fresh({ skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + 12 * day } }), now);
     expect(dueLabel(at!, now)).toBe('Next quiz in 12 days');
     expect(dueLabel(now + day, now)).toBe('Next quiz tomorrow');
     expect(dueLabel(now, now)).toBe('Due for a quiz now');

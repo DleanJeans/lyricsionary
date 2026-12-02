@@ -8,7 +8,8 @@ import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { moveField } from '../utils/activity';
 import { quizTypeId } from '../utils/reviewQuiz';
-import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, levelProgress, progressHint, progressLabel, Quiz, QuizKind, quizKindFor, recordAnswer } from '../utils/wordQuiz';
+import { wordScore } from '../utils/skills';
+import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import DueLabel from './DueLabel';
@@ -47,6 +48,8 @@ interface WordQuizProps {
   onAnsweredChange?: (answered: boolean) => void;
   /** Typed instead of picked whatever the word's level, e.g. spelling a word from its IPA */
   typed?: boolean;
+  /** Asked as a set quiz type (Review), so typed or picked comes from `typed`, not the word's level */
+  fixedType?: boolean;
   /** Said out loud instead of picked: the speech recognizer listens and what it hears is checked like a typed answer */
   spoken?: boolean;
   /** The IPA was shown as a hint, so a typed or spoken answer is worth a point like a picked one */
@@ -79,7 +82,7 @@ interface WordQuizProps {
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
@@ -100,7 +103,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const [predicted, setPredicted] = useState<WordEntry | null>(saved ? saved.predicted : null);
   const [undone, setUndone] = useState(saved ? saved.undone : false);
   // A Recalled word is typed instead of picked
-  const [typed] = useState(() => spoken || typedProp || isTypedQuiz(entry.masteryLevel, kind));
+  const [typed] = useState(() => spoken || typedProp || (!fixedType && isTypedQuiz(entry.masteryLevel, kind)));
   const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
   const [listening, setListening] = useState(false);
   // What the speech recognizer made of the last try, when it wasn't the word
@@ -140,7 +143,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, blind: noHint || (noAudio && kind === 'meaning') });
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   const predict = (right: boolean) =>
-    setPredicted({ ...stored, ...recordAnswer(stored.masteryLevel, stored.quiz, kind, right, Date.now(), hintedPoints(points), hinted) });
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, Date.now(), hintedPoints(points), hinted, quizType) });
 
   const choose = async (index: number) => {
     if (answered) return;
@@ -187,7 +190,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const undo = () => {
     if (!before) return;
     setUndone(true);
-    void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history });
+    void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });
     // Undo is only offered for a level up
     const field = moveField(current.masteryLevel ?? 'Seen');
     void recordActivity({ levelUps: -1, ...(field ? { [field]: -1 } : {}) });
@@ -434,8 +437,10 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
 function trackFills(entry: WordEntry) {
   const level = entry.masteryLevel ?? 'Seen';
   const levelIndex = MASTERY_LEVELS.indexOf(level);
-  const progress = levelProgress(level, entry.quiz);
-  const fills = MASTERY_LEVELS.slice(1).map((_, i) => (i < levelIndex ? 1 : i === levelIndex ? progress : 0));
+  // The score's bands: Seen under 25, Recognized under 50, Recalled under 100, Known 100 (skills.ts)
+  const score = wordScore(entry);
+  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+  const fills = [clamp(score / 25), clamp((score - 25) / 25), clamp((score - 50) / 50)];
   return { fills, levelIndex };
 }
 
@@ -464,9 +469,9 @@ function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
   const { shown, delays } = track;
   const level = shown.masteryLevel ?? 'Seen';
   const { fills, levelIndex } = trackFills(shown);
-  const hint = progressHint(level, entry.quiz, Date.now());
+  const hint = null as string | null;
   return (
-    <View accessible accessibilityLabel={progressLabel(level, entry.quiz) ?? `${entry.word} is ${level}`}>
+    <View accessible accessibilityLabel={`${entry.word} is at ${wordScore(entry)}%`}>
       <View style={styles.track}>
         {/* Runs between the first and last dot's centers, a quarter of the width per gap */}
         <View style={styles.trackBars}>

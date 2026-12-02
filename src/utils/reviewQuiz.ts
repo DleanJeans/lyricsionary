@@ -7,7 +7,8 @@ import { contextTranslation, lineTranslation } from './wordOfTheDay';
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
-import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, quizKindFor, type QuizTarget } from './wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, type QuizTarget } from './wordQuiz';
+import { askableTypes } from './skills';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -34,6 +35,10 @@ export interface ReviewItem {
   noTranslation?: boolean;
   /** Asked with no audio button, until a hint shows it (say the word) */
   blindAudio?: boolean;
+  /** The quiz type it's asked as (QUIZ_TYPES), which its answer ticks off */
+  typeId?: string;
+  /** The word is typed instead of picked from options */
+  typed?: boolean;
   /** How the word is asked (reviewWays) */
   way?: ReviewWay;
   /** What the quiz was built from, to build it again when it's shown (rebuildReviewQuiz) */
@@ -319,7 +324,7 @@ export function rebuildReviewQuiz(item: ReviewItem, words: WordEntry[], random =
  * Whether a due word can be reviewed: its level has a quiz and it has a meaning to ask for. Cheap,
  * for counting a song's due words without building their quizzes, which compare every saved word.
  */
-export const canReview = (entry: WordEntry) => !!quizKindFor(entry.masteryLevel) && !!answerFor(entry, pickContext(entry));
+export const canReview = (entry: WordEntry) => !!answerFor(entry, pickContext(entry));
 
 /** Due words in the order they're asked: tricky ones first, then the ones not quizzed for longest */
 export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], words?: WordEntry[]): WordEntry[] {
@@ -345,14 +350,20 @@ export function buildReviewItems(
   random = Math.random,
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
-  force?: { way: ReviewWay; kind: QuizKind; needsLine?: boolean }
+  force?: QuizPlan
 ): ReviewItem[] {
   const items: ReviewItem[] = [];
   const now = Date.now();
   const ordered = orderDueWords(dueWords, songs, words);
   for (const entry of ordered) {
-    const kind = force?.kind ?? quizKindFor(entry.masteryLevel);
-    if (!kind) continue;
+    // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
+    const plans: QuizPlan[] = force
+      ? [force]
+      : askableTypes(entry, now).flatMap((t) => {
+          const type = ALL_QUIZ_TYPES.find((q) => q.id === t.id);
+          return type ? [planOf(type)] : [];
+        });
+    if (!plans.length) continue;
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
     const picked = pickLine(entry, songs, random, words);
@@ -365,7 +376,7 @@ export function buildReviewItems(
     const wordAt = line ? findWordInLine(line, entry.word) ?? undefined : undefined;
     // A clipped piece like the n of Frau'n isn't in its line as a word, so the line isn't shown for it
     if (line && !wordAt && lineWords(entry.word).join('').length <= 2) line = undefined;
-    const target: QuizTarget = {
+    const targetFor = (kind: QuizKind): QuizTarget => ({
       entry,
       answer,
       partOfSpeech: context?.partOfSpeech,
@@ -373,18 +384,29 @@ export function buildReviewItems(
       // Words the line shows can't be what's missing from it
       excludeWords:
         kind === 'lyric' && wordAt && line ? [...line.split(/\s+/).map(removeSpecialChars), ...lineWords(line)] : undefined,
-    };
-    // How the word is asked, balanced over the session: the way asked least so far among the ones
-    // the word has (reviewWays)
+    });
     const ipaText = reviewIpa(entry, context);
-    const built = buildQuiz(kind, target, words, random, now);
-    const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: !!entry.audio?.length, hasIpa: !!ipaText, canSpeak: hasSpeechModule() && !!built && !speakingPaused() });
-    if (!ways.length) continue;
-    if (force && (!ways.includes(force.way) || (force.needsLine && !wordAt))) continue;
-    const fewest = Math.min(...ways.map((w) => counts.get(w) ?? 0));
-    const least = ways.filter((w) => (counts.get(w) ?? 0) === fewest);
-    const way = force ? force.way : least[Math.min(least.length - 1, Math.floor(random() * least.length))];
-    counts.set(way, fewest + 1);
+    // Each kind's quiz is built once, since it compares every saved word
+    const builtFor = new Map<QuizKind, { target: QuizTarget; built: Quiz | null; ways: ReviewWay[] }>();
+    const prepared = (kind: QuizKind) => {
+      let ready = builtFor.get(kind);
+      if (!ready) {
+        const target = targetFor(kind);
+        const built = buildQuiz(kind, target, words, random, now);
+        const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: !!entry.audio?.length, hasIpa: !!ipaText, canSpeak: hasSpeechModule() && !!built && !speakingPaused() });
+        builtFor.set(kind, (ready = { target, built, ways }));
+      }
+      return ready;
+    };
+    // The first plan the word can be asked: its way is one it has, with the line it needs
+    const plan = plans.find((p) => {
+      const { ways } = prepared(p.kind);
+      return ways.includes(p.way) && (!p.needsLine || !!wordAt);
+    });
+    if (!plan) continue;
+    const { kind, way } = plan;
+    const { target, built } = prepared(kind);
+    counts.set(way, (counts.get(way) ?? 0) + 1);
     const ipa = way.endsWith('ipa') ? ipaText : undefined;
     const speak = way === 'speak';
     const listen = way.endsWith('listen');
@@ -402,6 +424,10 @@ export function buildReviewItems(
       quiz,
       line,
       wordAt,
+      typeId: plan.id,
+      typed: plan.typed,
+      noTranslation: plan.noTranslation,
+      blindAudio: plan.blindAudio,
       hint: kind === 'lyric' ? (wordAt && (other ? otherTranslation : context?.translation?.trim())) || answer : undefined,
       target,
       unsaved: other
@@ -588,22 +614,46 @@ export interface QuizType {
   noTranslation?: boolean;
   /** Asked without the word's audio to hear, which earns more; a hint shows it and halves the points */
   blindAudio?: boolean;
+  /** The word is typed instead of picked from options */
+  typed?: boolean;
 }
+
+/** How a quiz type is asked, for building it */
+export interface QuizPlan {
+  id?: string;
+  way: ReviewWay;
+  kind: QuizKind;
+  needsLine?: boolean;
+  typed?: boolean;
+  noTranslation?: boolean;
+  blindAudio?: boolean;
+}
+
+const planOf = (type: QuizType): QuizPlan => ({
+  id: type.id,
+  way: type.way,
+  kind: type.kind,
+  needsLine: type.needsLine,
+  typed: type.typed,
+  noTranslation: type.noTranslation,
+  blindAudio: type.blindAudio,
+});
 
 const ALL_QUIZ_TYPES: QuizType[] = [
   { id: 'meaning', label: 'Pick the meaning', description: 'See the word, pick what it means', icon: 'list-outline', way: 'meaning', kind: 'meaning' },
   { id: 'meaning-ipa', label: 'Meaning from IPA', description: 'See only the IPA, pick the meaning', icon: 'text-outline', way: 'meaning-ipa', kind: 'meaning' },
   { id: 'meaning-listen', label: 'Meaning from audio', description: 'Hear the word, pick the meaning', icon: 'ear-outline', way: 'meaning-listen', kind: 'meaning' },
-  { id: 'say-word', label: 'Say the word', description: 'See the word and say it out loud (3 points)', icon: 'mic-outline', way: 'speak', kind: 'meaning' },
-  { id: 'say-word-blind', label: 'Say the word: no audio', description: 'The same, without the recording to hear; Hint plays it for half the points (4 points)', icon: 'mic-off-outline', way: 'speak', kind: 'meaning', blindAudio: true },
-  { id: 'lyric', label: 'Fill in the blank: pick', description: 'A lyric line with the word blanked out, pick it from options', icon: 'ellipsis-horizontal', way: 'lyric', kind: 'lyric', levels: ['Seen', 'Recognized'], needsLine: true },
-  { id: 'lyric-blind', label: 'Fill in the blank: no translation', description: 'The same, without the translation to go by (2 points)', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', levels: ['Seen', 'Recognized'], needsLine: true, noTranslation: true },
-  { id: 'lyric-typed-blind', label: 'Fill in the blank: type, no translation', description: 'Typed, without the translation to go by (3 points)', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', levels: ['Recalled'], needsLine: true, noTranslation: true },
-  { id: 'lyric-typed', label: 'Fill in the blank: type', description: 'The same, typed (2 points)', icon: 'create-outline', way: 'lyric', kind: 'lyric', levels: ['Recalled'], needsLine: true },
-  { id: 'lyric-listen', label: 'Hear the word', description: 'Hear the word, pick it from options', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric', levels: ['Seen', 'Recognized'] },
+  { id: 'say-word', label: 'Say the word', description: 'See the word and say it out loud', icon: 'mic-outline', way: 'speak', kind: 'meaning' },
+  { id: 'say-word-blind', label: 'Say the word: no audio', description: 'The same, without the recording to hear; Hint plays it', icon: 'mic-off-outline', way: 'speak', kind: 'meaning', blindAudio: true },
+  { id: 'lyric', label: 'Fill in the blank: pick', description: 'A lyric line with the word blanked out, pick it from options', icon: 'ellipsis-horizontal', way: 'lyric', kind: 'lyric', needsLine: true },
+  { id: 'lyric-blind', label: 'Fill in the blank: no translation', description: 'The same, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true },
+  { id: 'lyric-typed-blind', label: 'Type in the blank: no translation', description: 'Typed, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true, typed: true },
+  { id: 'lyric-typed', label: 'Type in the blank', description: 'The same, typed', icon: 'create-outline', way: 'lyric', kind: 'lyric', needsLine: true, typed: true },
+  { id: 'lyric-listen', label: 'Hear the word', description: 'Hear the word, pick it from options', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric' },
+  { id: 'lyric-listen-typed', label: 'Type what you hear', description: 'Hear the word and type it', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric', typed: true },
   { id: 'lyric-ipa', label: 'Spell from IPA', description: 'See the IPA and type the word', icon: 'text-outline', way: 'lyric-ipa', kind: 'lyric' },
-  { id: 'say-gap', label: 'Say the missing word', description: 'A line with a gap and its translation, say the word that fits (1 point)', icon: 'mic-outline', way: 'speak', kind: 'lyric', needsLine: true },
-  { id: 'say-gap-blind', label: 'Say the missing word: no translation', description: 'The same, without the translation to go by (2 points)', icon: 'mic-off-outline', way: 'speak', kind: 'lyric', needsLine: true, noTranslation: true },
+  { id: 'say-gap', label: 'Say the missing word', description: 'A line with a gap and its translation, say the word that fits', icon: 'mic-outline', way: 'speak', kind: 'lyric', needsLine: true },
+  { id: 'say-gap-blind', label: 'Say the missing word: no translation', description: 'The same, without the translation to go by', icon: 'mic-off-outline', way: 'speak', kind: 'lyric', needsLine: true, noTranslation: true },
 ];
 
 /**
@@ -616,6 +666,7 @@ export const QUIZ_TYPE_ORDER: string[] = [
   'lyric', // line with a gap and its translation, pick the word
   'meaning-listen', // only the sound, but picking the meaning from options
   'lyric-listen', // only the sound, pick the spelling from options
+  'lyric-listen-typed', // only the sound, type the word
   'meaning-ipa', // only the IPA, pick the meaning from options
   'say-word', // word shown, say it: no options, but it's read aloud
   'lyric-blind', // gap line without the translation, pick the word
@@ -640,12 +691,12 @@ export function buildTypeItems(type: QuizType, language: string, words: WordEntr
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
   // Built a few words at a time, since every quiz is compared with all the saved words and building
   // them all is slow; most words suit a type, so the first few are enough
-  const force = { way: type.way, kind: type.kind, needsLine: type.needsLine };
+  const force = planOf(type);
   const counts = new Map<ReviewWay, number>();
   const items: ReviewItem[] = [];
   const chunk = Math.max(size * 2, 4);
   for (let i = 0; i < shuffled.length && items.length < size; i += chunk) {
-    items.push(...buildReviewItems(shuffled.slice(i, i + chunk), words, Math.random, counts, songs, force).map((it) => ({ ...it, forced: true, noTranslation: type.noTranslation, blindAudio: type.blindAudio })));
+    items.push(...buildReviewItems(shuffled.slice(i, i + chunk), words, Math.random, counts, songs, force).map((it) => ({ ...it, forced: true })));
   }
   return items.slice(0, size);
 }

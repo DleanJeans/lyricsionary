@@ -6,16 +6,24 @@ import { persist } from '../services/storageWrites';
 import { replaceEmDashes } from '../utils/deeplTranslation';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
-import { localDay, QuizKind, recordAnswer } from '../utils/wordQuiz';
+import { answerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity, moveField } from '../utils/activity';
 import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
-import { afterTypeAnswer } from '../utils/skills';
+import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, wordScore } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
+const SKILLS_MIGRATED_KEY = '@lyricsionary_skills_migrated';
+const SPEAKING_OFF_KEY = '@lyricsionary_speaking_off';
+
+/** The word with the level its score stands for (skills.ts) */
+const withScoreLevel = (w: WordEntry): WordEntry => {
+  const masteryLevel = scoreLevel(wordScore(w));
+  return masteryLevel === w.masteryLevel ? w : { ...w, masteryLevel };
+};
 const IGNORED_WORDS_KEY = '@lyricsionary_ignored_words';
 const EXCLUDED_LANGUAGES_KEY = '@lyricsionary_excluded_languages';
 const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
@@ -152,6 +160,9 @@ interface AppState {
 
   // Word actions
   loadWords: () => Promise<void>;
+  /** Languages (languageKey) Speaking is switched off for: its quizzes aren't asked and it's left out of scores */
+  speakingOff: string[];
+  setSpeakingOn: (language: string, on: boolean) => Promise<void>;
   addOrUpdateWord: (
     word: string,
     language: string,
@@ -431,7 +442,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (json) {
         const loadedWords: WordEntry[] = JSON.parse(json);
         // Migrate old words that don't have definitions array or masteryLevel, or have an old level
-        const migratedWords = loadedWords.map(w => {
+        let migratedWords = loadedWords.map(w => {
           const contexts = w.contexts || [];
           const needsMigration = contexts.length === 0 && (w.definitions || []).length > 0;
           let migratedContexts = contexts;
@@ -470,6 +481,16 @@ export const useStore = create<AppState>((set, get) => ({
             masteryLevel: toMasteryLevel(w.masteryLevel),
           };
         });
+        const speakingOff: string[] = JSON.parse((await AsyncStorage.getItem(SPEAKING_OFF_KEY)) ?? '[]');
+        setSpeakingOff(speakingOff);
+        set({ speakingOff });
+        // Words saved before skills move over once, keeping their level's color
+        if (!(await AsyncStorage.getItem(SKILLS_MIGRATED_KEY))) {
+          const now = Date.now();
+          migratedWords = migratedWords.map((w, i) => migrateToSkills(w, now, (i % 30) / 30));
+          await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
+          await AsyncStorage.setItem(SKILLS_MIGRATED_KEY, '1');
+        }
         set({ words: migratedWords });
         if (JSON.stringify(migratedWords) !== JSON.stringify(loadedWords)) {
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
@@ -498,6 +519,7 @@ export const useStore = create<AppState>((set, get) => ({
                 ? contexts.filter(c => c.context || c.emoji || c.ipa || c.definition)
                 : w.contexts,
               masteryLevel: masteryLevel !== undefined ? masteryLevel : w.masteryLevel,
+              ...(levelChange && masteryLevel ? skillsForLevel(w, masteryLevel, Date.now()) : {}),
               history: levelChange ? addWordEvent(w.history, levelChange) : w.history,
               audio: audio ?? w.audio,
             }
@@ -514,6 +536,7 @@ export const useStore = create<AppState>((set, get) => ({
         lastLookedUp: Date.now(),
         savedAt: Date.now(),
         masteryLevel: masteryLevel || 'Seen',
+        ...(masteryLevel && masteryLevel !== 'Seen' ? { skillCarry: carryFromLevel(masteryLevel) } : {}),
         history: [{ at: Date.now(), level: masteryLevel || 'Seen', saved: true }],
         audio,
       };
@@ -524,8 +547,20 @@ export const useStore = create<AppState>((set, get) => ({
     if (!existing) await get().recordActivity({ saved: 1 });
   },
 
+  speakingOff: [],
+
+  setSpeakingOn: async (language, on) => {
+    const key = languageKey(language);
+    const speakingOff = on ? get().speakingOff.filter((l) => l !== key) : [...new Set([...get().speakingOff, key])];
+    setSpeakingOff(speakingOff);
+    // Scores leave Speaking out when it's off, so the words' levels change
+    const words = get().words.map((w) => (languageKey(w.language) === key ? { ...w, masteryLevel: scoreLevel(wordScore(w)) } : w));
+    set({ speakingOff, words });
+    await Promise.all([persist(SPEAKING_OFF_KEY, () => JSON.stringify(speakingOff)), persist(WORDS_KEY, () => JSON.stringify(words))]);
+  },
+
   setWordAudio: async (id, audio) => {
-    const words = get().words.map((w) => (w.id === id ? { ...w, audio: audio.filter((a) => !w.removedAudio?.includes(a.url)) } : w));
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, audio: audio.filter((a) => !w.removedAudio?.includes(a.url)) }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
@@ -551,7 +586,8 @@ export const useStore = create<AppState>((set, get) => ({
 
   updateWordEntry: async (id, changes) => {
     if (!get().words.some((w) => w.id === id)) return;
-    const words = get().words.map((w) => (w.id === id ? { ...w, ...changes } : w));
+    // A new IPA, line or recording changes which quiz types the word can take, so its score
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...changes }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
@@ -560,12 +596,12 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
-    const after = { ...recordAnswer(before.masteryLevel, before.quiz, kind, correct, now, points, hinted), ...afterTypeAnswer(before, quizType, correct, hinted, now) };
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType);
     const changed = after.masteryLevel !== (before.masteryLevel ?? 'Seen');
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}), ...(changed ? { level: after.masteryLevel } : {}) });
     await get().updateWordEntry(id, { ...after, history });
-    const levelUp = MASTERY_LEVELS.indexOf(after.masteryLevel) > MASTERY_LEVELS.indexOf(before.masteryLevel ?? 'Seen');
-    const field = levelUp ? moveField(after.masteryLevel) : null;
+    const levelUp = MASTERY_LEVELS.indexOf(after.masteryLevel ?? 'Seen') > MASTERY_LEVELS.indexOf(before.masteryLevel ?? 'Seen');
+    const field = levelUp ? moveField(after.masteryLevel ?? 'Seen') : null;
     await get().recordActivity(levelUp ? { answers: 1, levelUps: 1, ...(field ? { [field]: 1 } : {}) } : { answers: 1 });
     return before;
   },
@@ -639,7 +675,7 @@ export const useStore = create<AppState>((set, get) => ({
     const words = get().words.map((w) => {
       if (!change.has(w.id)) return w;
       const event = levelChangeEvent(w.masteryLevel, level, now);
-      return event ? { ...w, masteryLevel: level, history: addWordEvent(w.history, event) } : w;
+      return event ? { ...w, ...skillsForLevel(w, level, now), masteryLevel: level, history: addWordEvent(w.history, event) } : w;
     });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
@@ -666,13 +702,14 @@ export const useStore = create<AppState>((set, get) => ({
         lastLookedUp: now,
         savedAt: now,
         masteryLevel: level,
+        skillCarry: carryFromLevel(level),
         history: [{ at: now, level, saved: true }],
       });
     }
     words = words.map((w) => {
       if (!byId.has(w.id)) return w;
       const event = levelChangeEvent(w.masteryLevel, level, now);
-      return event ? { ...w, masteryLevel: level, history: addWordEvent(w.history, event) } : w;
+      return event ? { ...w, ...skillsForLevel(w, level, now), masteryLevel: level, history: addWordEvent(w.history, event) } : w;
     });
     if (added.length) words = [...words, ...added];
     // A word given a level is no longer ignored

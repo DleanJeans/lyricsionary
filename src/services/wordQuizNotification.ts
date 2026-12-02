@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz';
-import { checkTypedAnswer, isTypedQuiz, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
+import { checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
 import { allowReviewReminders } from './reviewReminder';
 
 /**
@@ -38,6 +38,8 @@ interface QuizData {
   wordId: string;
   kind: QuizKind;
   typed: boolean;
+  /** The quiz type it was asked as, which the answer ticks off */
+  typeId?: string;
   options: string[];
   answerIndex: number;
 }
@@ -70,7 +72,8 @@ function pickItem(words: WordEntry[], now: number): ReviewItem | null {
   // Shuffle so the same words don't come first every time
   const shuffled = [...due].sort(() => Math.random() - 0.5).slice(0, 40);
   const items = buildReviewItems(shuffled, words, Math.random, new Map(), songs);
-  return items.find((i) => !i.listen && !i.ipa && i.way !== 'speak' && (i.quiz.options.length >= 2 || isTypedQuiz(i.entry.masteryLevel, i.kind))) ?? null;
+  // A notification shows the line's translation, so quiz types asked without it aren't sent
+  return items.find((i) => !i.listen && !i.ipa && i.way !== 'speak' && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
 }
 
 /** The 3 options to show: the right one and two others, in random order */
@@ -102,7 +105,7 @@ export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotific
       if (!test) await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
       return false;
     }
-    const typed = isTypedQuiz(item.entry.masteryLevel, item.kind);
+    const typed = !!item.typed;
     const shown = typed ? { options: [], answerIndex: 0 } : threeOptions(item.quiz.options, item.quiz.answerIndex);
     // Each quiz has its own category, since a category holds the button titles
     const category = `word-quiz-${item.entry.id}`;
@@ -113,7 +116,7 @@ export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotific
         : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
     );
     await ensureChannel();
-    const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, ...shown };
+    const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown };
     await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
     await Notifications.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
@@ -191,7 +194,7 @@ export function useWordQuizResponse(ready: boolean, onOpen: () => void): void {
         correct = index === data.answerIndex;
         shownAnswer = data.options[data.answerIndex];
       }
-      await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.kind === 'meaning' ? 'meaning' : isTyped ? 'lyric-typed' : 'lyric');
+      await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : isTyped ? 'lyric-typed' : 'lyric'));
       try {
         await ensureChannel();
         await Notifications.scheduleNotificationAsync({

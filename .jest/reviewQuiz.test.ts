@@ -1,3 +1,4 @@
+import { carryFromLevel } from '../src/utils/skills';
 import type { WordEntry } from '../src/types';
 import { buildLaunchReview, buildReviewItems, dueWords, findWordInLine, lineWords, otherSongLines, pickReviewItems, rebuildReviewQuiz, reviewWays } from '../src/utils/reviewQuiz';
 import { isDue } from '../src/utils/wordQuiz';
@@ -18,27 +19,21 @@ const word = (text: string, definition: string, extra: Partial<WordEntry> = {}, 
   ...extra,
 });
 
+
+const ticked = (...ids: string[]): Partial<WordEntry> => ({ quizTypes: Object.fromEntries(ids.map((id) => [id, { correct: true, at: now - 2 * DAY }])) });
+
 describe('isDue', () => {
-  it('is due for a new word, and not for a Known one', () => {
-    expect(isDue({}, now)).toBe(true);
-    expect(isDue({ masteryLevel: 'Known' }, now)).toBe(false);
+  const entry = (extra: Partial<WordEntry> = {}) => word('amour', 'love', extra, 'Mon amour');
+  it('is due for a new word, and not for one at 100% before its refresh', () => {
+    expect(isDue(entry(), now)).toBe(true);
+    const known = entry({ skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + DAY } });
+    expect(isDue(known, now)).toBe(false);
+    expect(isDue(known, now + 2 * DAY)).toBe(true);
   });
 
   it('waits out the cooldown', () => {
-    expect(isDue({ quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - HOUR } }, now)).toBe(false);
-    expect(isDue({ quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - 5 * HOUR } }, now)).toBe(true);
-  });
-
-  it('asks a Recognized word once a day', () => {
-    const quiz = { streak: 1, correct: 4, wrong: 0, lastAnsweredAt: now - 5 * HOUR };
-    expect(isDue({ masteryLevel: 'Recognized', quiz: { ...quiz, lastCountedDay: today } }, now)).toBe(false);
-    expect(isDue({ masteryLevel: 'Recognized', quiz: { ...quiz, lastCountedDay: '2026-10-30' } }, now)).toBe(true);
-  });
-
-  it('asks a Recalled word after 14 days', () => {
-    const quiz = { streak: 0, correct: 6, wrong: 0 };
-    expect(isDue({ masteryLevel: 'Recalled', quiz: { ...quiz, lastAnsweredAt: now - 3 * DAY } }, now)).toBe(false);
-    expect(isDue({ masteryLevel: 'Recalled', quiz: { ...quiz, lastAnsweredAt: now - 15 * DAY } }, now)).toBe(true);
+    expect(isDue(entry({ quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - HOUR } }), now)).toBe(false);
+    expect(isDue(entry({ quiz: { streak: 1, correct: 1, wrong: 0, lastAnsweredAt: now - 5 * HOUR } }), now)).toBe(true);
   });
 });
 
@@ -57,20 +52,13 @@ describe('findWordInLine', () => {
 describe('buildReviewItems', () => {
   const others = [word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house')];
 
-  it('asks a Seen word its meaning and blanks a Recognized word out of its line', () => {
-    const seen = word('amour', 'love', {}, 'Mon amour');
-    const recognized = word('cœur', 'heart', { masteryLevel: 'Recognized' }, 'Mon cœur bat');
-    const items = buildReviewItems([seen, recognized], [seen, recognized, ...others]);
-    expect(items.map((i) => [i.entry.word, i.kind])).toEqual([['amour', 'meaning'], ['cœur', 'lyric']]);
-    expect(items[1]).toMatchObject({ line: 'Mon cœur bat', wordAt: { start: 4, end: 8 }, hint: 'translated cœur' });
+  it('asks a new word its meaning, then blanks it out of its line once that is ticked off', () => {
+    const fresh = word('amour', 'love', {}, 'Mon amour');
+    const next = word('cœur', 'heart', ticked('meaning'), 'Mon cœur bat');
+    const items = buildReviewItems([fresh, next], [fresh, next, ...others]);
+    expect(items.map((i) => [i.entry.word, i.typeId])).toEqual([['amour', 'meaning'], ['cœur', 'lyric']]);
+    expect(items[1]).toMatchObject({ kind: 'lyric', line: 'Mon cœur bat', wordAt: { start: 4, end: 8 }, hint: 'translated cœur' });
     expect(items[1].quiz.options).toContain('cœur');
-  });
-
-  it('hints a lyric quiz with the meaning when the line lacks the word', () => {
-    const recognized = word('cœur', 'heart', { masteryLevel: 'Recognized' }, 'Mon cœurs');
-    const [item] = buildReviewItems([recognized], [recognized, ...others]);
-    expect(item.wordAt).toBeUndefined();
-    expect(item.hint).toBe('heart');
   });
 
   it('leaves out a word with no meaning or too few other words to quiz with', () => {
@@ -80,7 +68,7 @@ describe('buildReviewItems', () => {
   });
 
   it('only picks due words', () => {
-    const known = word('oui', 'yes', { masteryLevel: 'Known' });
+    const known = word('oui', 'yes', { skillCarry: carryFromLevel('Known') });
     expect(dueWords([known, ...others], now)).toEqual(others);
   });
 });
@@ -104,78 +92,56 @@ describe('listening quiz', () => {
   const others = [word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house')];
   const audio = [{ title: 'Fr-cœur.ogg', url: 'https://x/Fr-cœur.ogg', label: '' }];
 
-  it('can ask a word with a recording by ear', () => {
-    const recognized = word('cœur', 'heart', { masteryLevel: 'Recognized', audio }, 'Mon cœur bat');
-    expect(buildReviewItems([recognized], [recognized, ...others], () => 0.9)[0].listen).toBe(true);
-    expect(buildReviewItems([recognized], [recognized, ...others], () => 0)[0].listen).toBe(false);
+  it("asks a word's meaning from its recording once Meaning's other easy types are ticked off", () => {
+    const heard = word('cœur', 'heart', { audio, ...ticked('meaning', 'lyric', 'lyric-blind') }, 'Mon cœur bat');
+    const item = buildReviewItems([heard], [heard, ...others])[0];
+    expect(item).toMatchObject({ typeId: 'meaning-listen', kind: 'meaning', listen: true });
   });
 
-  it('always asks by ear when the line lacks the word', () => {
-    const lineless = word('cœur', 'heart', { masteryLevel: 'Recognized', audio });
-    expect(buildReviewItems([lineless], [lineless, ...others], () => 0)[0].listen).toBe(true);
-  });
-
-  it("can have a Seen word's meaning picked from its recording", () => {
-    const seen = word('cœur', 'heart', { audio }, 'Mon cœur bat');
-    const heard = buildReviewItems([seen], [seen, ...others], () => 0.9)[0];
-    expect(heard.kind).toBe('meaning');
-    expect(heard.listen).toBe(true);
-    expect(buildReviewItems([seen], [seen, ...others], () => 0)[0].listen).toBe(false);
+  it('types what is heard for the hard Listening type', () => {
+    const heard = word('cœur', 'heart', { audio, ...ticked('meaning', 'lyric', 'lyric-blind', 'meaning-listen', 'lyric-listen') }, 'Mon cœur bat');
+    const item = buildReviewItems([heard], [heard, ...others])[0];
+    expect(item).toMatchObject({ typeId: 'lyric-listen-typed', listen: true, typed: true });
   });
 });
 
 describe('IPA quiz', () => {
   const others = [word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house')];
+  const meaningDone = ticked('meaning', 'lyric', 'lyric-blind', 'meaning-ipa');
 
-  it('can have a word with IPA spelled from it, without its slashes', () => {
-    const recognized = word('cœur', 'heart', { masteryLevel: 'Recognized', pronunciation: '/kœʁ/' }, 'Mon cœur bat');
-    const spelled = buildReviewItems([recognized], [recognized, ...others], () => 0.9)[0];
-    expect(spelled.ipa).toBe('kœʁ');
-    expect(spelled.listen).toBe(false);
-    expect(buildReviewItems([recognized], [recognized, ...others], () => 0)[0].ipa).toBeUndefined();
+  it('spells a word from its IPA, without its slashes, once Writing is unlocked', () => {
+    const w = word('cœur', 'heart', { pronunciation: '/kœʁ/', ...meaningDone, ...{ quizTypes: { ...meaningDone.quizTypes, 'lyric-typed': { correct: true, at: now - 2 * DAY } } } }, 'Mon cœur bat');
+    const item = buildReviewItems([w], [w, ...others])[0];
+    expect(item).toMatchObject({ typeId: 'lyric-ipa', ipa: 'kœʁ', listen: false });
   });
 
-  it("takes the line's IPA when the word has none, and skips words with no IPA", () => {
-    const fromLine = word('cœur', 'heart', { masteryLevel: 'Recalled' }, 'Mon cœur bat');
-    fromLine.contexts[0].ipa = '[kœʁ]';
-    expect(buildReviewItems([fromLine], [fromLine, ...others], () => 0.9)[0].ipa).toBe('kœʁ');
-    const none = word('cœur', 'heart', { masteryLevel: 'Recalled' }, 'Mon cœur bat');
-    expect(buildReviewItems([none], [none, ...others], () => 0.9)[0].ipa).toBeUndefined();
-  });
-
-  it("can have a Seen word's meaning picked from its IPA", () => {
-    const seen = word('cœur', 'heart', { pronunciation: '/kœʁ/' }, 'Mon cœur bat');
-    const item = buildReviewItems([seen], [seen, ...others], () => 0.9)[0];
-    expect(item.kind).toBe('meaning');
-    expect(item.ipa).toBe('kœʁ');
+  it("can have a word's meaning picked from its IPA", () => {
+    const w = word('cœur', 'heart', { pronunciation: '/kœʁ/', ...ticked('meaning', 'lyric', 'lyric-blind') }, 'Mon cœur bat');
+    const item = buildReviewItems([w], [w, ...others])[0];
+    expect(item).toMatchObject({ typeId: 'meaning-ipa', kind: 'meaning', ipa: 'kœʁ' });
     expect(item.quiz.options).toContain('heart');
   });
 
   it('spells a word even with too few other words for options', () => {
-    const alone = word('cœur', 'heart', { masteryLevel: 'Recognized', pronunciation: 'kœʁ' }, 'Mon cœur bat');
+    const quizTypes = { ...meaningDone.quizTypes, 'lyric-typed': { correct: true, at: now - 2 * DAY } };
+    const alone = word('cœur', 'heart', { pronunciation: 'kœʁ', quizTypes }, 'Mon cœur bat');
     expect(buildReviewItems([alone], [alone], () => 0)[0].ipa).toBe('kœʁ');
-    const noIpa = word('cœur', 'heart', { masteryLevel: 'Recognized' }, 'Mon cœur bat');
-    expect(buildReviewItems([noIpa], [noIpa], () => 0)).toEqual([]);
   });
 });
 
-describe('balancing the ways words are asked', () => {
+describe('quiz types by skill', () => {
   const others = [word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house')];
-  const audio = [{ title: 'x.ogg', url: 'https://x/x.ogg', label: '' }];
 
-  it('asks each way about as often, even with random always picking the first', () => {
-    const seen = ['un', 'deux', 'trois', 'quatre', 'cinq', 'six'].map((w) =>
-      word(w, `${w}-meaning`, { pronunciation: `/${w}/`, audio }, `le ${w} ici`)
-    );
-    const items = buildReviewItems(seen, [...seen, ...others], () => 0);
-    const counts: Record<string, number> = {};
-    for (const item of items) counts[item.way!] = (counts[item.way!] ?? 0) + 1;
-    expect(counts).toEqual({ meaning: 2, 'meaning-listen': 2, 'meaning-ipa': 2 });
+  it('asks a word the next type its skills need, and asks a type answered wrong again', () => {
+    const wrong = word('un', 'one', { quizTypes: { meaning: { correct: false, at: now - 2 * DAY } } }, 'le un ici');
+    expect(buildReviewItems([wrong], [wrong, ...others])[0].typeId).toBe('meaning');
   });
 
-  it('gives a word only the ways it has', () => {
-    const plain = ['un', 'deux', 'trois'].map((w) => word(w, `${w}-meaning`, { masteryLevel: 'Recognized' }, `le ${w} ici`));
-    expect(buildReviewItems(plain, [...plain, ...others], () => 0).map((i) => i.way)).toEqual(['lyric', 'lyric', 'lyric']);
+  it('types the blank, without the translation, for the hard Writing type', () => {
+    const quizTypes = Object.fromEntries(['meaning', 'lyric', 'lyric-blind', 'lyric-typed'].map((id) => [id, { correct: true, at: now - 2 * DAY }]));
+    const w = word('un', 'one', { quizTypes }, 'le un ici');
+    // No IPA, so Meaning is full without Meaning from IPA, and Writing's next one is hard
+    expect(buildReviewItems([w], [w, ...others])[0]).toMatchObject({ typeId: 'lyric-typed-blind', typed: true, noTranslation: true });
   });
 });
 
@@ -234,7 +200,7 @@ describe('buildLaunchReview', () => {
   });
 
   it('skips to an older song when the last one has nothing due, and is empty when none has', () => {
-    const known = { ...inSong('known', 'last'), masteryLevel: 'Known' as const };
+    const known = { ...inSong('known', 'last'), skillCarry: carryFromLevel('Known') };
     const words = [known, ...Array.from({ length: 4 }, (_, i) => inSong(`old${i}`, 'old'))];
     expect(buildLaunchReview(songs, words, now, 10).map((item) => item.entry.word).sort()).toEqual([
       'old0',
@@ -318,7 +284,7 @@ describe('lines from other songs', () => {
   });
 
   it('asks a line from another song, with that song and its translation', () => {
-    const amour = word('amour', 'love', { masteryLevel: 'Recognized' }, 'Mon amour');
+    const amour = word('amour', 'love', ticked('meaning'), 'Mon amour');
     const songs = [song('s1', 'Mon amour'), song('s2', "C'est l'amour")];
     // The second song, then its only line
     const [item] = buildReviewItems([amour], [amour, ...others], () => 0.99, new Map(), songs);

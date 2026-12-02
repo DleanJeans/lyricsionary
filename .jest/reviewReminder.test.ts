@@ -1,6 +1,7 @@
 import type { WordEntry } from '../src/types';
 import { dueCountAt, nextReminderTime, reminderBody, streakSaverBody, streakSaverTime } from '../src/utils/reviewReminder';
 import { localDay } from '../src/utils/wordQuiz';
+import { carryFromLevel } from '../src/utils/skills';
 
 const at = (day: number, hour: number) => new Date(2026, 9, day, hour).getTime();
 
@@ -12,7 +13,7 @@ describe('review reminder', () => {
 
   it('counts the words due then, including ones cooling down now', () => {
     const word = (quiz?: WordEntry['quiz']): WordEntry => ({ id: '1', word: 'a', language: 'fr', pronunciation: '', contexts: [], lastLookedUp: 0, quiz });
-    const words = [word(), word({ streak: 1, correct: 1, wrong: 0, lastAnsweredAt: at(31, 17) }), { ...word(), masteryLevel: 'Known' as const }];
+    const words = [word(), word({ streak: 1, correct: 1, wrong: 0, lastAnsweredAt: at(31, 17) }), { ...word(), skillCarry: carryFromLevel('Known') }];
     expect(dueCountAt(words, at(31, 18))).toBe(1);
     expect(dueCountAt(words, at(31, 19) + 2 * 3600e3)).toBe(2);
   });

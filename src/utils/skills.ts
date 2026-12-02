@@ -148,7 +148,8 @@ export function skillPoints(word: SkillWord, skill: Skill): number | null {
   }
   const carried = unitPoints(carryEasy, carryHard);
   const earned = unitPoints(carryEasy + easy, carryHard + hard);
-  const types = availableTypes(word).filter((t) => t.skills.includes(skill));
+  // Full marks come from the skill's own types; shared types it also gets count toward it as a faster route
+  const types = availableTypes(word).filter((t) => t.skills[0] === skill);
   const possible = unitPoints(types.filter((t) => t.version === 'easy').length, types.filter((t) => t.version === 'hard').length);
   if (possible === 0) return earned > 0 ? earned : null;
   // Every type the word can take is right: full, however few there are
@@ -283,8 +284,9 @@ export function afterTypeAnswer(
 }
 
 /**
- * Credit for a word saved before skills, from its old level and streak, so no word goes down:
- * Recognized has Meaning half full, Recalled every skill half full, Known every skill full.
+ * Credit for a word saved before skills, or set to a level by hand, from its old level and streak,
+ * so it keeps its level's color: Recognized has every skill a quarter full (25%), Recalled every skill
+ * half full (50%), Known every skill full (100%).
  */
 export function carryFromLevel(level: MasteryLevel | undefined, streak = 0): SkillCarry {
   const all = (easy: number, hard: number): SkillCarry => Object.fromEntries(SKILLS.map((s) => [s, { easy, hard }]));
@@ -294,8 +296,43 @@ export function carryFromLevel(level: MasteryLevel | undefined, streak = 0): Ski
     case 'Recalled':
       return all(2, 0);
     case 'Recognized':
-      return { meaning: { easy: 2, hard: 0 } };
+      return all(1, 0);
     default:
       return streak >= 1 ? { meaning: { easy: 1, hard: 0 } } : {};
   }
+}
+
+/**
+ * A word set to a level by hand: Seen starts it over, the others carry that level's credit over
+ * (carryFromLevel), Known also starting its refreshes
+ */
+export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  if (level === 'Seen') return { quizTypes: undefined, skillCarry: undefined, refresh: undefined };
+  return {
+    quizTypes: word.quizTypes,
+    skillCarry: carryFromLevel(level),
+    refresh: level === 'Known' ? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined,
+  };
+}
+
+/**
+ * A word saved before skills, moved over once: its old level carried over (carryFromLevel), its
+ * answers since quiz types were saved (2026-11-27) replayed, and a word at 100% given a refresh,
+ * spread over the next month (`spread`, 0 to 1) so they don't all come back on the same day
+ */
+export function migrateToSkills<W extends SkillWord & { masteryLevel?: MasteryLevel; quiz?: { streak?: number; lastAnsweredAt?: number }; history?: { at: number; type?: string; correct?: boolean; hinted?: boolean }[] }>(
+  word: W,
+  now: number,
+  spread: number
+): W {
+  let w: W = { ...word, skillCarry: carryFromLevel(word.masteryLevel, word.quiz?.streak ?? 0) };
+  for (const event of word.history ?? []) {
+    if (!event.type || event.correct === undefined) continue;
+    w = { ...w, ...afterTypeAnswer(w, event.type, event.correct, !!event.hinted, event.at) };
+  }
+  if (wordScore(w) >= 100) {
+    const last = word.quiz?.lastAnsweredAt ?? now;
+    w = { ...w, refresh: { step: 0, next: Math.max(last + REFRESH_DAYS * DAY_MS, now + Math.round(spread * REFRESH_DAYS) * DAY_MS) } };
+  } else w = { ...w, refresh: undefined };
+  return { ...w, masteryLevel: scoreLevel(wordScore(w)) };
 }

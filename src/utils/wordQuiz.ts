@@ -2,6 +2,7 @@ import { languageKey } from '../constants/languages';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from './compoundWords';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
+import { afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -46,19 +47,9 @@ export const localDay = (time: number) => {
 export const isCoolingDown = (quiz: QuizStats | undefined, now: number) =>
   !!quiz?.lastAnsweredAt && now - quiz.lastAnsweredAt < QUIZ_RULES.cooldownMs;
 
-/**
- * Whether a quiz now would count toward the word's next level: not quizzed in the last few hours,
- * a Recognized word not counted yet today, and a Recalled word not quizzed for 14 days
- */
-export function isDue(entry: { masteryLevel?: MasteryLevel; quiz?: QuizStats }, now: number): boolean {
-  const level = entry.masteryLevel ?? 'Seen';
-  if (!quizKindFor(level) || isCoolingDown(entry.quiz, now)) return false;
-  if (level === 'Recognized') return entry.quiz?.lastCountedDay !== localDay(now);
-  if (level === 'Recalled') {
-    const last = entry.quiz?.lastAnsweredAt;
-    return last === undefined || now - last >= QUIZ_RULES.knownAfterDays * DAY_MS;
-  }
-  return true;
+/** Whether Review can ask the word now: not quizzed in the last few hours, and one of its skills can count (skills.ts) */
+export function isDue(entry: WordEntry, now: number): boolean {
+  return !isCoolingDown(entry.quiz, now) && askableTypes(entry, now).length > 0;
 }
 
 /** Days a wrong answer keeps a word on the Tricky list */
@@ -81,20 +72,12 @@ export function compareMostMissed(a: QuizStats | undefined, b: QuizStats | undef
   return share(b) - share(a) || (b?.wrong ?? 0) - (a?.wrong ?? 0);
 }
 
-/** When a quiz will next count toward the word's next level: now when due, null for a Known word */
-export function nextDueAt(entry: { masteryLevel?: MasteryLevel; quiz?: QuizStats }, now: number): number | null {
-  const level = entry.masteryLevel ?? 'Seen';
-  if (!quizKindFor(level)) return null;
-  if (isDue(entry, now)) return now;
-  const last = entry.quiz?.lastAnsweredAt ?? now;
-  let at = last + QUIZ_RULES.cooldownMs;
-  if (level === 'Recognized' && entry.quiz?.lastCountedDay === localDay(now)) {
-    const tomorrow = new Date(now);
-    tomorrow.setHours(24, 0, 0, 0);
-    at = Math.max(at, tomorrow.getTime());
-  }
-  if (level === 'Recalled') at = Math.max(at, last + QUIZ_RULES.knownAfterDays * DAY_MS);
-  return Math.max(at, now);
+/** When a quiz will next count toward the word's skills: now when due, null for a word at 100% with no refresh */
+export function nextDueAt(entry: WordEntry, now: number): number | null {
+  const askable = nextAskableAt(entry, now);
+  if (askable === null) return null;
+  const cooled = entry.quiz?.lastAnsweredAt !== undefined ? entry.quiz.lastAnsweredAt + QUIZ_RULES.cooldownMs : now;
+  return Math.max(askable, cooled, now);
 }
 
 /** "Due now", "Due in 3 hours", "Due tomorrow" or "Due in 12 days", for the word card */
@@ -195,6 +178,24 @@ export function recordAnswer(
   }
   // Practice that doesn't count toward a level, e.g. a lyric quiz on a Recalled word answered too soon
   return { masteryLevel: current, quiz: right };
+}
+
+/**
+ * Everything an answer changes on a word: its quiz stats (cooldown, Tricky), its quiz type results
+ * and refresh (skills.ts), and the level its score stands for
+ */
+export function answerChanges(
+  word: WordEntry,
+  kind: QuizKind,
+  correct: boolean,
+  now: number,
+  points = 1,
+  hinted = false,
+  quizType?: string
+): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'masteryLevel'> {
+  const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
+  const skills = afterTypeAnswer(word, quizType, correct, hinted, now);
+  return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
 // Small words two meanings can share without meaning the same, e.g. "to" in "to go" and "to run"

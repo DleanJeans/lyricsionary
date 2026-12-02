@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { languageKey } from '../constants/languages';
+import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { countWordOccurrences, type WordFrequency } from '../utils/wordFrequency';
@@ -41,8 +41,8 @@ export default function WordStanding({ entry }: { entry: Pick<WordEntry, 'word' 
     <View style={styles.row}>
       {rank !== null && (
         <View style={styles.item}>
-          <Ionicons name="trophy-outline" size={13} color={Colors.textSecondary} />
-          <Text style={styles.text}>Top #{rank}</Text>
+          <Ionicons name="stats-chart-outline" size={13} color={Colors.textSecondary} />
+          <Text style={styles.text}>Top #{rank} {getFlagForLanguage(entry.language)} word</Text>
         </View>
       )}
       {wrongNote && (

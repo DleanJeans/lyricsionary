@@ -63,6 +63,9 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export default function WordsScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const [cefrExpanded, setCefrExpanded] = useState(false);
+  const [cefrWraps, setCefrWraps] = useState(false);
+  const [cefrRowH, setCefrRowH] = useState(0);
   const words = useStoreWhileShown((s) => s.words);
   const deleteWord = useStore((s) => s.deleteWord);
   const deleteWords = useStore((s) => s.deleteWords);
@@ -627,11 +630,18 @@ export default function WordsScreen() {
               <CefrCard progress={cefrSelected} onOpen={() => setCefrSheet(cefrSelected)} />
             ) : (
               !selectedLanguage && cefrLevels.length > 0 && (
-                <View style={styles.cefrChips}>
-                  {cefrLevels.map((p) => (
+                <View
+                  style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 44 }]}
+                >
+                  {cefrLevels.map((p, i) => (
                     <TouchableOpacity
                       key={p.language}
                       style={styles.cefrChip}
+                      onLayout={(e) => {
+                        const { y, height } = e.nativeEvent.layout;
+                        if (i === 0) setCefrRowH(height);
+                        else if (y > 1) setCefrWraps(true);
+                      }}
                       onPress={() => setCefrSheet(p)}
                       accessibilityRole="button"
                       accessibilityLabel={`${p.language} vocabulary level ${p.level}`}
@@ -640,6 +650,26 @@ export default function WordsScreen() {
                       <CefrPill level={p.level} small />
                     </TouchableOpacity>
                   ))}
+                  {cefrWraps && cefrExpanded && (
+                    <TouchableOpacity
+                      style={[styles.cefrChip, styles.cefrToggle]}
+                      onPress={() => setCefrExpanded(false)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Show fewer languages"
+                    >
+                      <Ionicons name="chevron-up" size={18} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
+                  {cefrWraps && !cefrExpanded && (
+                    <TouchableOpacity
+                      style={[styles.cefrChip, styles.cefrToggle, { position: 'absolute', right: 0, top: 0, height: cefrRowH || undefined }]}
+                      onPress={() => setCefrExpanded(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Show all languages"
+                    >
+                      <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
                 </View>
               )
             )}
@@ -922,6 +952,10 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 4,
     marginBottom: 10,
+  },
+  cefrToggle: {
+    paddingHorizontal: 10,
+    justifyContent: 'center',
   },
   cefrChip: {
     flexDirection: 'row',

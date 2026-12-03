@@ -3,7 +3,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ActivityIndicator, I18nManager, LayoutChangeEvent, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import SongLevelBar from '../components/SongLevelBar';
 import WrapAroundNames from '../components/WrapAroundNames';
@@ -2613,12 +2613,27 @@ export default function LearnScreen() {
       )}
     </View>
   );
+  const headerInfo = namesHidden ? null : (
+    <View style={styles.headerInfo}>
+      {(song?.originalLanguages ?? []).map((lang) => (
+        <Text key={lang} style={styles.headerFlag}>
+          {getFlagForLanguage(lang)}
+        </Text>
+      ))}
+      {wordProgress && (
+        <Text style={styles.headerWords} numberOfLines={1}>
+          {`${wordProgress.known}/${wordProgress.total} words`}
+        </Text>
+      )}
+    </View>
+  );
   const actionBar = (
     <FoldAway collapsed={actionBarCollapsed} onSwipeUp={() => setActionBarCollapsed(true)} onSwipeDown={revealMore}>
     <LearnActionBar
       fontSize={storedFontSize}
       lineCount={lineCount}
       wordProgress={wordProgress}
+      info={headerInfo}
       onDecreaseFontSize={() => setFontSize(storedFontSize - 1)}
       onIncreaseFontSize={() => setFontSize(storedFontSize + 1)}
       lineByLine={lineByLine !== null}
@@ -2815,26 +2830,12 @@ export default function LearnScreen() {
     </View>
   );
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
-  const headerInfo = namesHidden ? null : (
-    <View style={styles.headerInfo}>
-      {(song.originalLanguages ?? []).map((lang) => (
-        <Text key={lang} style={styles.headerFlag}>
-          {getFlagForLanguage(lang)}
-        </Text>
-      ))}
-      {wordProgress && (
-        <Text style={styles.headerWords} numberOfLines={1}>
-          {`${wordProgress.known}/${wordProgress.total} words`}
-        </Text>
-      )}
-    </View>
-  );
 
   return (
     <ScreenWrapper noPadding>
       {/* No song selected when a review starts: no header until a quiz is asked */}
       {!namesHidden && (
-      <View style={[styles.header, (headerCompact || inQuiz) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
+      <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
@@ -2862,11 +2863,6 @@ export default function LearnScreen() {
               />
             )}
           </Animated.View>
-          {!headerCompact && !inQuiz && (
-            <Animated.View style={styles.headerInfoSlot} entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)}>
-              {headerInfo}
-            </Animated.View>
-          )}
           {!inQuiz && (
           <Animated.View
             style={headerCompact || showSwitch ? styles.headerButtonsAside : styles.headerButtonsBelow}

@@ -10,6 +10,8 @@ interface LearnActionBarProps {
   lineCount: number;
   /** Known (saved or ignored) words out of the song's words, shown as text and a bar */
   wordProgress?: WordProgress;
+  /** The song's flags and word count, on the right of the buttons */
+  info?: React.ReactNode;
   onDecreaseFontSize: () => void;
   onIncreaseFontSize: () => void;
   /** While saved words to recall are blanked out in the lyrics: ends that and shows the full lyrics */
@@ -128,6 +130,7 @@ export default function LearnActionBar({
   fontSize,
   lineCount,
   wordProgress,
+  info,
   onDecreaseFontSize,
   onIncreaseFontSize,
   onShowAllLyrics,
@@ -259,6 +262,8 @@ export default function LearnActionBar({
             <Ionicons name="chevron-forward" size={18} color={Colors.text} />
           </TouchableOpacity>
         </View>
+      ) : info && onToggleLineByLine && !onShowAllLyrics ? (
+        <View style={styles.infoSlot}>{info}</View>
       ) : (
       /* Beside the Show all button there's no room for one line, so the line count goes under the words */
       <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
@@ -440,6 +445,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontVariant: ['tabular-nums'],
   },
+  infoSlot: { flexShrink: 1, marginLeft: 8, alignItems: 'flex-end' },
   lineStep: {
     flexDirection: 'row',
     alignItems: 'center',

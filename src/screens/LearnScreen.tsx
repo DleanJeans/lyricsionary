@@ -637,6 +637,11 @@ export default function LearnScreen() {
   const stepSearch = (by: number) => {
     if (searchMatches.length) setSearchPos((searchPos + by + searchMatches.length) % searchMatches.length);
   };
+  // Quiz mode has no lyrics to search
+  useEffect(() => {
+    if (inQuiz && searchOpen) closeSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inQuiz]);
   const closeSearch = () => {
     setSearchOpen(false);
     setSearchText('');
@@ -2730,6 +2735,7 @@ export default function LearnScreen() {
   const headerMove = LinearTransition.duration(250);
   const headerButtons = (
     <View style={styles.headerRight}>
+      {!inQuiz && (
       <TouchableOpacity
         style={[styles.headerBtn, searchOpen && styles.headerBtnOn]}
         hitSlop={6}
@@ -2739,6 +2745,7 @@ export default function LearnScreen() {
       >
         <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.primaryLight} />
       </TouchableOpacity>
+      )}
       {!inQuiz && !lyricQuiz && (
         <TouchableOpacity
           style={[styles.headerBtn, markMode && styles.headerBtnOn]}

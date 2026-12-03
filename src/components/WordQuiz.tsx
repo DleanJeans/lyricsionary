@@ -251,10 +251,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
           ) : null}
         </View>
         {renderAnswered(current, correct)}
-        <View style={{ alignItems: 'flex-start' }}>
-          <WordFrequency entry={current} onLookUpWord={onLookUpWord} pill />
-        </View>
-        <WordStanding entry={current} />
+        <WordFacts entry={current} onLookUpWord={onLookUpWord} />
         {!practice && <LevelTrack from={unanswered} entry={current} />}
       </View>
     );
@@ -398,7 +395,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
           <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>
         </TouchableOpacity>
       )}
-      {answered && <WordFrequency entry={current} onLookUpWord={onLookUpWord} />}
+      {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
       {answered && !practice && <LevelTrack from={unanswered} entry={current} />}
     </View>
   );
@@ -460,6 +457,21 @@ function trackDelays(before: WordEntry, after: WordEntry) {
     // Dot i sits after gap i - 1
     dots: MASTERY_LEVELS.map((_, i) => (forward ? changedUpTo(i - 1) : changedFrom(i)) * TRACK_MS),
   };
+}
+
+/**
+ * Below an answered quiz, in Review and in Learn alike: the songs-and-sentences pill, then the word's
+ * Top #n rank and wrong answers (keep the two places the same)
+ */
+function WordFacts({ entry, onLookUpWord }: { entry: WordEntry; onLookUpWord?: WordQuizProps['onLookUpWord'] }) {
+  return (
+    <>
+      <View style={{ alignItems: 'flex-start' }}>
+        <WordFrequency entry={entry} onLookUpWord={onLookUpWord} pill />
+      </View>
+      <WordStanding entry={entry} />
+    </>
+  );
 }
 
 function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
@@ -526,7 +538,7 @@ function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
           {moved.map(({ skill, by }) => (
             <View key={skill} style={styles.gain}>
               <Ionicons name={SKILL_ICONS[skill] as any} size={13} color={by > 0 ? Colors.success : Colors.danger} />
-              <Text style={[styles.trackHint, { marginTop: 0, color: by > 0 ? Colors.success : Colors.danger }]}>{`${SKILL_NAMES[skill]} ${by > 0 ? '+' : '−'}${Math.abs(by)}`}</Text>
+              <Text style={[styles.trackHint, { marginTop: 0, color: by > 0 ? Colors.success : Colors.danger }]}>{`${SKILL_NAMES[skill]} ${before[skill] ?? 0} → ${after[skill] ?? 0}/100 (${by > 0 ? '+' : '−'}${Math.abs(by)})`}</Text>
             </View>
           ))}
           {scoreBefore !== scoreAfter && <Text style={[styles.trackHint, { marginTop: 0 }]}>{`${scoreBefore}% → ${scoreAfter}%`}</Text>}

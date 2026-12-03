@@ -133,7 +133,11 @@ export default function WordsScreen() {
   }, [words, sort]);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
+  const [selectedLanguages, setSelectedLanguages] = usePersistedState<string[]>(
+    '@lyricsionary_words_languages',
+    [],
+    (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+  );
   const [selectedLevel, setSelectedLevel] = useState<MasteryLevel | null>(null);
   // Only the words saved from this song
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
@@ -586,8 +590,6 @@ export default function WordsScreen() {
     if (next === view) return;
     setShowFrequency(next === 'top');
     setShowUnsaved(next === 'unsaved');
-    // The same empty list when no language is picked, so the lists kept for the other views stay as they are
-    setSelectedLanguages((prev) => (prev.length === 0 ? prev : []));
   };
 
   const viewSwitch = (

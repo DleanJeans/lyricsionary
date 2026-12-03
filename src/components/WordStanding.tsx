@@ -5,17 +5,10 @@ import { Colors } from '../constants/theme';
 import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import { countWordOccurrences, type WordFrequency } from '../utils/wordFrequency';
+import { rankSavedWords } from '../utils/wordFrequency';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
-
-// The ranking covers every saved song, so it's kept until the songs or ignored words change
-let cache: { songs: unknown; ignored: unknown; list: WordFrequency[] } | null = null;
-function frequencies(songs: ReturnType<typeof useStore.getState>['songs'], ignored: ReturnType<typeof useStore.getState>['ignoredWords']) {
-  if (cache?.songs !== songs || cache.ignored !== ignored) cache = { songs, ignored, list: countWordOccurrences(songs, makeIgnoredWordChecker(ignored)) };
-  return cache.list;
-}
 
 /**
  * Where the word stands among its language's words by appearances in the saved lyrics ("Top #12"),
@@ -28,7 +21,7 @@ export default function WordStanding({ entry, before }: { entry: Pick<WordEntry,
   const rank = useMemo(() => {
     const language = languageKey(entry.language);
     const spellings = new Set([entry.word, ...(entry.forms ?? [])].map((w) => w.toLowerCase()));
-    const inLanguage = frequencies(songs, ignoredWords).filter((w) => languageKey(w.language) === language);
+    const inLanguage = rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker).filter((w) => languageKey(w.language) === language);
     const at = inLanguage.findIndex((w) => spellings.has(w.word.toLowerCase()));
     return at < 0 ? null : at + 1;
   }, [songs, ignoredWords, entry.word, entry.language, entry.forms]);

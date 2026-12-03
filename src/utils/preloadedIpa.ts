@@ -24,6 +24,9 @@ export interface PreloadedWord {
 }
 const cache = new Map<string, PreloadedWord>();
 let loading: Promise<void> | undefined;
+// Goes up as words are added, so a list of them redraws only when there's something new
+let version = 0;
+export const preloadedIpaVersion = (): number => version;
 
 export const preloadedIpaKey = (language: string | undefined, word: string) => `${languageKey(language ?? '')}\u0000${word}`;
 
@@ -38,6 +41,7 @@ export function loadPreloadedIpa(): Promise<void> {
         const value = Array.isArray(entry) ? (entry[1] as Partial<PreloadedWord> | undefined) : undefined;
         if (typeof entry?.[0] === 'string' && typeof value?.ipa === 'string' && !cache.has(entry[0])) {
           if (Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.language, value.definitions);
+          version++;
           cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, definitions: Array.isArray(value.definitions) ? value.definitions : undefined });
         }
       }
@@ -60,6 +64,7 @@ export const hasPreloadedIpa = (key: string): boolean => cache.has(key);
 export function setPreloadedWord(key: string, word: PreloadedWord): void {
   cache.delete(key);
   cache.set(key, word);
+  version++;
   if (!word.ipa && !word.definition) return;
   void persist(STORAGE_KEY, () => JSON.stringify([...cache].filter(([, value]) => value.ipa || value.definition).slice(-MAX_ENTRIES)));
 }

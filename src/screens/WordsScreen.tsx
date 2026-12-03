@@ -25,7 +25,7 @@ import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 import Dropdown, { MenuDivider, MenuHeader, MenuItem, MenuSwitch } from '../components/Dropdown';
 import EmptyState from '../components/EmptyState';
 import IconButton from '../components/IconButton';
-import { countWordOccurrences, WordFrequency } from '../utils/wordFrequency';
+import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
 import { matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useDailyGoal } from '../hooks/useDailyGoal';
@@ -37,7 +37,8 @@ import { buildReviewItems, canReview, dueWords, MORE_REVIEW_SIZE, orderDueWords,
 import { resumeReview } from '../navigation/reviewResume';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa } from '../utils/preloadedIpa';
+import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
+import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
 
 interface PendingDeletion {
@@ -95,15 +96,22 @@ export default function WordsScreen() {
   const [showUnsaved, setShowUnsaved] = usePersistedState('@lyricsionary_words_unsaved_view', false, isBoolean);
   const showIpaBrackets = useStore((s) => s.showIpaBrackets);
   const [ipaCacheLoaded, setIpaCacheLoaded] = useState(false);
-  const [, setCacheTick] = useState(0);
+  const [preloadedVersion, setPreloadedVersion] = useState(preloadedIpaVersion);
   React.useEffect(() => {
-    void loadPreloadedIpa().then(() => setIpaCacheLoaded(true));
+    void loadPreloadedIpa().then(() => {
+      setIpaCacheLoaded(true);
+      setPreloadedVersion(preloadedIpaVersion());
+    });
     // Words Learn preloaded meanwhile are listed when coming back to this screen
-    return navigation.addListener('focus', () => setCacheTick((n) => n + 1));
+    return navigation.addListener('focus', () => setPreloadedVersion(preloadedIpaVersion()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Top and Unsaved both list the lyrics' words by how often they come up
   const listsFrequencies = showFrequency || showUnsaved;
+  const view: 'saved' | 'top' | 'unsaved' = showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved';
+  // Views opened since the screen came up stay drawn, hidden, so switching back to one is instant
+  const openedViews = useRef(new Set<string>()).current;
+  openedViews.add(view);
   const isWide = useIsWide();
   useBackToQuit();
   const numColumns = isWide ? 2 : 1;
@@ -140,10 +148,31 @@ export default function WordsScreen() {
   const deleteTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   // Words in saved lyrics sorted by occurrences, excluding ignored words
+  const needsFrequencies = openedViews.has('top') || openedViews.has('unsaved');
   const wordFrequencies = React.useMemo(
-    () => (listsFrequencies ? countWordOccurrences(songs, makeIgnoredWordChecker(ignoredWords)) : []),
-    [listsFrequencies, songs, ignoredWords],
+    () => (needsFrequencies ? rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker) : []),
+    [needsFrequencies, songs, ignoredWords],
   );
+  // While Saved shows, the songs' words are counted a few songs at a time, so opening Top or Unsaved
+  // needn't read every song's lyrics at once (that took seconds with many songs)
+  React.useEffect(() => {
+    if (needsFrequencies || areSongWordsCounted(songs)) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let next = 0;
+    const step = () => {
+      if (cancelled) return;
+      precountSongWords(songs.slice(next, next + 4));
+      next += 4;
+      if (next < songs.length) timer = setTimeout(step, 16);
+      else timer = setTimeout(() => !cancelled && rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), 16);
+    };
+    timer = setTimeout(step, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [needsFrequencies, songs, ignoredWords]);
 
   // Get all unique languages from words and count occurrences
   const { availableLanguages, languageCounts } = React.useMemo(() => {
@@ -168,40 +197,42 @@ export default function WordsScreen() {
       ...reversed.map((w) => [key(w, w.word), w] as const),
     ]);
   }, [words]);
-  const isSavedFrequency = (w: WordFrequency) => savedWordIndex.has(`${languageKey(w.language)}\u0000${w.word.toLowerCase()}`);
-
-  const languageFrequencies = wordFrequencies.filter(
-    (w) => selectedLanguages.length === 0 || selectedLanguages.includes(w.language),
-  );
-  const unsavedFrequencyCount = languageFrequencies.filter((w) => !isSavedFrequency(w)).length;
   const topLevelOf = (w: WordFrequency): MasteryLevel | 'Unsaved' => {
     const saved = savedWordIndex.get(`${languageKey(w.language)}\u0000${w.word.toLowerCase()}`);
     return saved ? saved.masteryLevel || 'Seen' : 'Unsaved';
   };
-  const topLevelCounts: Partial<Record<MasteryLevel | 'Unsaved', number>> = {};
-  if (showFrequency) for (const w of languageFrequencies) {
-    const level = topLevelOf(w);
-    topLevelCounts[level] = (topLevelCounts[level] ?? 0) + 1;
-  }
-  const searchedFrequencies = languageFrequencies.filter((w) =>
-    (showUnsaved
-      ? !isSavedFrequency(w) && !!getPreloadedWord(w.language, w.word)
-      : !hideSavedInTop || !isSavedFrequency(w)) && matchesSearch(w.word, searchQuery) &&
-      (!showFrequency || !hiddenTopLevels.includes(topLevelOf(w))),
-  );
-  const rankedFrequencies = (() => {
-    if (!showFrequency) return searchedFrequencies;
-    const levelRank = (w: WordFrequency) => TOP_LEVELS.indexOf(topLevelOf(w));
+
+  // Top and Unsaved's lists, both kept so switching between them redraws nothing
+  const { unsavedFrequencyCount, topLevelCounts, topFrequencies, unsavedFrequencies } = React.useMemo(() => {
+    const languageFrequencies = wordFrequencies.filter(
+      (w) => selectedLanguages.length === 0 || selectedLanguages.includes(w.language),
+    );
+    const levelOf = new Map<WordFrequency, MasteryLevel | 'Unsaved'>();
+    const counts: Partial<Record<MasteryLevel | 'Unsaved', number>> = {};
+    for (const w of languageFrequencies) {
+      const level = topLevelOf(w);
+      levelOf.set(w, level);
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    const searched = searchQuery.trim() ? languageFrequencies.filter((w) => matchesSearch(w.word, searchQuery)) : languageFrequencies;
+    const top = searched.filter((w) => (!hideSavedInTop || levelOf.get(w) === 'Unsaved') && !hiddenTopLevels.includes(levelOf.get(w)!));
+    const levelRank = (w: WordFrequency) => TOP_LEVELS.indexOf(levelOf.get(w)!);
     const by = {
       songs: (a: WordFrequency, b: WordFrequency) => b.songCount - a.songCount || b.sentenceCount - a.sentenceCount,
       sentences: (a: WordFrequency, b: WordFrequency) => b.sentenceCount - a.sentenceCount || b.songCount - a.songCount,
-      appearances: () => 0,
+      appearances: null,
       level: (a: WordFrequency, b: WordFrequency) => levelRank(a) - levelRank(b),
     }[topSort];
-    // Ties keep the order of appearances (searchedFrequencies is already sorted by them)
-    return [...searchedFrequencies].sort((a, b) => by(a, b) || b.count - a.count);
-  })();
-
+    return {
+      unsavedFrequencyCount: counts.Unsaved ?? 0,
+      topLevelCounts: counts,
+      // Ties keep the order of appearances (the list is already sorted by them)
+      topFrequencies: by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top,
+      unsavedFrequencies: searched.filter((w) => levelOf.get(w) === 'Unsaved' && !!getPreloadedWord(w.language, w.word)),
+    };
+    // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wordFrequencies, selectedLanguages, savedWordIndex, searchQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
   const ignoreFrequencyWord = (item: WordFrequency) => {
     void toggleIgnoredWord(item.word, item.language);
@@ -368,7 +399,7 @@ export default function WordsScreen() {
     setShowSearch((v) => !v);
   };
 
-  const handleDelete = (item: WordEntry, closeSwipeable: () => void) => {
+  const handleDelete = React.useCallback((item: WordEntry, closeSwipeable: () => void) => {
     if (deleteTimeoutsRef.current[item.id]) return;
     setPendingDeletions(prev => [...prev, { id: item.id, item }]);
     closeSwipeable();
@@ -377,7 +408,9 @@ export default function WordsScreen() {
       setPendingDeletions(prev => prev.filter(d => d.id !== item.id));
       delete deleteTimeoutsRef.current[item.id];
     }, 5000);
-  };
+    // deleteWord is the store's, the same every time
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUndo = (itemId: string) => {
     if (deleteTimeoutsRef.current[itemId]) {
@@ -549,11 +582,12 @@ export default function WordsScreen() {
     />
   );
 
-  const selectView = (view: 'saved' | 'top' | 'unsaved') => {
-    if (view === (showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved')) return;
-    setShowFrequency(view === 'top');
-    setShowUnsaved(view === 'unsaved');
-    setSelectedLanguages([]);
+  const selectView = (next: 'saved' | 'top' | 'unsaved') => {
+    if (next === view) return;
+    setShowFrequency(next === 'top');
+    setShowUnsaved(next === 'unsaved');
+    // The same empty list when no language is picked, so the lists kept for the other views stay as they are
+    setSelectedLanguages((prev) => (prev.length === 0 ? prev : []));
   };
 
   const viewSwitch = (
@@ -579,6 +613,111 @@ export default function WordsScreen() {
       })}
     </View>
   );
+
+  const stableSearchedWords = useStableArray(searchedWords);
+  // Each view's list, drawn again only when what it shows changes, so switching views is quick
+  const frequencyList = (data: WordFrequency[], unsaved: boolean) =>
+    data.length === 0 ? (
+      <EmptyState
+        icon={unsaved ? 'bookmark-outline' : 'stats-chart-outline'}
+        title={unsaved && ipaCacheLoaded && wordFrequencies.length > 0 ? 'No unsaved words yet' : wordFrequencies.length === 0 ? 'No lyrics yet' : 'No words found'}
+        message={unsaved && wordFrequencies.length > 0
+          ? 'Open a song in Learn: words you haven\'t saved show their IPA as they scroll into view and are kept here.'
+          : wordFrequencies.length === 0 ? 'Save a song with lyrics to see its most frequent words.' : 'Try a different search or clear the active filters.'}
+      />
+    ) : (
+      <FlatList
+        data={data}
+        keyExtractor={(item) => `${item.language}-${item.word}`}
+        renderItem={renderFrequencyItem}
+        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={14}
+      />
+    );
+  const frequencyDeps = [savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion];
+  // renderFrequencyItem draws from these
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const topList = React.useMemo(() => frequencyList(topFrequencies, false), [topFrequencies, ...frequencyDeps]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const unsavedList = React.useMemo(() => frequencyList(unsavedFrequencies, true), [unsavedFrequencies, ...frequencyDeps]);
+  const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
+    words.length === 0 ? (
+      <EmptyState
+        icon="book-outline"
+        title="Build your word bank"
+        message="Tap a word in Learn to save its pronunciation and meaning."
+        actionLabel="Open Learn"
+        onAction={() => navigation.navigate('Learn')}
+      />
+    ) : (
+      <EmptyState
+        icon="search-outline"
+        title="No words found"
+        message="Try a different search or clear the active filters."
+        actionLabel="Clear filters"
+        onAction={() => {
+          setSearchQuery('');
+          setSelectedLanguages([]);
+          setSelectedLevel(null);
+          setTrickyOnly(false);
+          setThisWeekOnly(false);
+          setSelectedSongId(null);
+        }}
+      />
+    )
+  ) : (
+    <FlatList
+      key={numColumns}
+      numColumns={numColumns}
+      data={stableSearchedWords}
+      keyExtractor={(item) => item.id}
+      extraData={selecting ? selectedIds : showLyricLines}
+      renderItem={({ item }) => {
+        const card = (
+          <WordCard
+            item={item}
+            isWide={isWide}
+            searchQuery={searchQuery}
+            showDelete={!selecting}
+            showClose={false}
+            onDelete={handleDelete}
+            source="Words"
+            showLyricLine={showLyricLines}
+          />
+        );
+        if (!selecting) return card;
+        const checked = selectedIds.has(item.id);
+        // The card under a cover that takes the taps, to select it instead of opening it
+        return (
+          <View style={[styles.selectable, isWide && styles.selectableWide]}>
+            {card}
+            <TouchableOpacity
+              style={[styles.selectCover, checked && styles.selectCoverChecked]}
+              onPress={() =>
+                setSelectedIds((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(item.id)) next.delete(item.id);
+                  else next.add(item.id);
+                  return next;
+                })
+              }
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked }}
+              accessibilityLabel={`Select ${item.word}`}
+            >
+              <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        );
+      }}
+      columnWrapperStyle={isWide ? styles.row : undefined}
+      contentContainerStyle={styles.list}
+      showsVerticalScrollIndicator={false}
+    />
+    // The empty state's buttons only set state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [stableSearchedWords, words.length === 0, numColumns, isWide, searchQuery, selecting, selectedIds, showLyricLines, handleDelete]);
 
   return (
     <ScreenWrapper>
@@ -743,100 +882,9 @@ export default function WordsScreen() {
         />
       )}
       {reviewing && <ReviewSession dueItems={reviewing.items} dueTotals={reviewing.totals} startSize={reviewing.startSize} onClose={() => setReviewing(null)} isWide={isWide} />}
-      {listsFrequencies ? (
-        searchedFrequencies.length === 0 ? (
-          <EmptyState
-            icon={showUnsaved ? 'bookmark-outline' : 'stats-chart-outline'}
-            title={showUnsaved && ipaCacheLoaded && wordFrequencies.length > 0 ? 'No unsaved words yet' : wordFrequencies.length === 0 ? 'No lyrics yet' : 'No words found'}
-            message={showUnsaved && wordFrequencies.length > 0
-              ? 'Open a song in Learn: words you haven\'t saved show their IPA as they scroll into view and are kept here.'
-              : wordFrequencies.length === 0 ? 'Save a song with lyrics to see its most frequent words.' : 'Try a different search or clear the active filters.'}
-          />
-        ) : (
-          <FlatList
-            data={rankedFrequencies}
-            keyExtractor={(item) => `${item.language}-${item.word}`}
-            renderItem={renderFrequencyItem}
-            contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
-            showsVerticalScrollIndicator={false}
-            initialNumToRender={30}
-          />
-        )
-      ) : searchedWords.length === 0 ? (
-        words.length === 0 ? (
-          <EmptyState
-            icon="book-outline"
-            title="Build your word bank"
-            message="Tap a word in Learn to save its pronunciation and meaning."
-            actionLabel="Open Learn"
-            onAction={() => navigation.navigate('Learn')}
-          />
-        ) : (
-          <EmptyState
-            icon="search-outline"
-            title="No words found"
-            message="Try a different search or clear the active filters."
-            actionLabel="Clear filters"
-            onAction={() => {
-              setSearchQuery('');
-              setSelectedLanguages([]);
-              setSelectedLevel(null);
-              setTrickyOnly(false);
-              setThisWeekOnly(false);
-              setSelectedSongId(null);
-            }}
-          />
-        )
-      ) : (
-        <FlatList
-          key={numColumns}
-          numColumns={numColumns}
-          data={searchedWords}
-          keyExtractor={(item) => item.id}
-          extraData={selecting ? selectedIds : showLyricLines}
-          renderItem={({ item }) => {
-            const card = (
-              <WordCard
-                item={item}
-                isWide={isWide}
-                searchQuery={searchQuery}
-                showDelete={!selecting}
-                showClose={false}
-                onDelete={handleDelete}
-                source="Words"
-                showLyricLine={showLyricLines}
-              />
-            );
-            if (!selecting) return card;
-            const checked = selectedIds.has(item.id);
-            // The card under a cover that takes the taps, to select it instead of opening it
-            return (
-              <View style={[styles.selectable, isWide && styles.selectableWide]}>
-                {card}
-                <TouchableOpacity
-                  style={[styles.selectCover, checked && styles.selectCoverChecked]}
-                  onPress={() =>
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(item.id)) next.delete(item.id);
-                      else next.add(item.id);
-                      return next;
-                    })
-                  }
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  accessibilityLabel={`Select ${item.word}`}
-                >
-                  <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-            );
-          }}
-          columnWrapperStyle={isWide ? styles.row : undefined}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      {openedViews.has('saved') && <View style={[styles.viewPane, view !== 'saved' && styles.hiddenPane]}>{savedList}</View>}
+      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{topList}</View>}
+      {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}
       <View style={styles.toastStack} pointerEvents="box-none">
         {justIgnored.map((item) => (
           <Toast
@@ -880,6 +928,12 @@ export default function WordsScreen() {
 }
 
 const styles = StyleSheet.create({
+  viewPane: {
+    flex: 1,
+  },
+  hiddenPane: {
+    display: 'none',
+  },
   lookUpRow: {
     flexDirection: 'row',
     alignItems: 'center',

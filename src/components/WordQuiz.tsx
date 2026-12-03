@@ -409,114 +409,88 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
   );
 }
 
-/** The four levels with the gap after the word's level filling up toward the next one */
-/** How full each gap between levels is, left to right, and the index of the word's level */
-function trackFills(entry: WordEntry) {
-  const level = entry.masteryLevel ?? 'Seen';
-  const levelIndex = MASTERY_LEVELS.indexOf(level);
-  // The score's bands: Seen under 25, Recognized under 50, Recalled under 100, Known 100 (skills.ts)
-  const score = wordScore(entry);
+/** A skill's 0-100 points as 4 steps of 25: the part it had stays dim, what this answer added (green) or took (red) is bright */
+function StepBar({ before, after }: { before: number; after: number }) {
+  const gain = after >= before;
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
-  const fills = [clamp(score / 25), clamp((score - 25) / 25), clamp((score - 50) / 50)];
-  return { fills, levelIndex };
-}
-
-/**
- * When each gap and dot starts moving, so a jump of several levels fills the gaps one after another
- * from the left, each dot lighting up once the gap before it is full, and empties them from the right
- */
-function trackDelays(before: WordEntry, after: WordEntry) {
-  const a = trackFills(before).fills;
-  const b = trackFills(after).fills;
-  const changed = b.map((fill, i) => fill !== a[i]);
-  const forward = b.some((fill, i) => fill > a[i]);
-  const changedUpTo = (i: number) => changed.slice(0, i + 1).filter(Boolean).length;
-  const changedFrom = (i: number) => changed.slice(i).filter(Boolean).length;
-  return {
-    bars: b.map((_, i) => (forward ? changedUpTo(i) - 1 : changedFrom(i) - 1) * TRACK_MS),
-    // Dot i sits after gap i - 1
-    dots: MASTERY_LEVELS.map((_, i) => (forward ? changedUpTo(i - 1) : changedFrom(i)) * TRACK_MS),
-  };
-}
-
-function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
-  // Starts where the word was before the answer, then slides to where it is now, also back on Undo
-  const [track, setTrack] = useState(() => ({ shown: from, delays: trackDelays(from, from) }));
-  useEffect(() => setTrack((prev) => ({ shown: entry, delays: trackDelays(prev.shown, entry) })), [entry]);
-  const { shown, delays } = track;
-  const level = shown.masteryLevel ?? 'Seen';
-  const { fills, levelIndex } = trackFills(shown);
-  // What the answer moved: each skill's points and the score, e.g. Writing +25 · 44% → 50%
-  const before = skillScores(from);
-  const after = skillScores(entry);
-  const moved = SKILLS.map((skill) => ({ skill, by: (after[skill] ?? 0) - (before[skill] ?? 0) })).filter((m) => m.by !== 0);
-  const scoreBefore = wordScore(from);
-  const scoreAfter = wordScore(entry);
   return (
-    <View accessible accessibilityLabel={`${entry.word} is at ${wordScore(entry)}%`}>
-      <View style={styles.track}>
-        {/* Runs between the first and last dot's centers, a quarter of the width per gap */}
-        <View style={styles.trackBars}>
-          {MASTERY_LEVELS.slice(1).map((next, i) => {
-            const fill = fills[i];
-            const from = getMasteryLevelColor(MASTERY_LEVELS[i]);
-            const to = getMasteryLevelColor(next);
-            return (
-              <View key={next} style={styles.trackBar}>
-                <Animated.View
-                  style={[
-                    styles.trackFill,
-                    {
-                      transitionProperty: 'width',
-                      transitionDuration: TRACK_MS,
-                      transitionDelay: Math.max(0, delays.bars[i]),
-                      transitionTimingFunction: 'ease-out',
-                    },
-                    { width: `${fill * 100}%`, backgroundColor: to, experimental_backgroundImage: `linear-gradient(to right, ${from}, ${to})` },
-                  ]}
-                />
-              </View>
-            );
-          })}
-        </View>
-        {MASTERY_LEVELS.map((name, i) => {
-          const color = getMasteryLevelColor(name);
-          return (
-            <View key={name} style={styles.trackStop}>
-              <Animated.View
-                style={[
-                  styles.trackDot,
-                  { transitionProperty: ['backgroundColor', 'borderColor', 'transform'], transitionDuration: 250, transitionDelay: delays.dots[i] },
-                  i <= levelIndex && { backgroundColor: color, borderColor: color },
-                  i === levelIndex && styles.trackDotCurrent,
-                ]}
-              />
-              <Text style={[styles.trackLabel, i === levelIndex && { color, fontWeight: '700' }]} numberOfLines={1}>
-                {TRACK_LABELS[i]}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-      {(moved.length > 0 || scoreBefore !== scoreAfter) && (
-        <View style={styles.gains}>
-          {moved.map(({ skill, by }) => (
-            <View key={skill} style={styles.gain}>
-              <Ionicons name={SKILL_ICONS[skill] as any} size={13} color={by > 0 ? Colors.success : Colors.danger} />
-              <Text style={[styles.trackHint, { marginTop: 0, color: by > 0 ? Colors.success : Colors.danger }]}>{`${SKILL_NAMES[skill]} ${before[skill] ?? 0} → ${after[skill] ?? 0}/100 (${by > 0 ? '+' : '−'}${Math.abs(by)})`}</Text>
-            </View>
-          ))}
-          {scoreBefore !== scoreAfter && <Text style={[styles.trackHint, { marginTop: 0 }]}>{`${scoreBefore}% → ${scoreAfter}%`}</Text>}
-        </View>
-      )}
+    <View style={styles.steps}>
+      {[0, 1, 2, 3].map((k) => {
+        const was = clamp((before - k * 25) / 25);
+        const now = clamp((after - k * 25) / 25);
+        const low = Math.min(was, now);
+        return (
+          <View key={k} style={styles.step}>
+            <View style={[styles.stepFill, { width: `${low * 100}%`, backgroundColor: STEP_KEPT }]} />
+            <View style={[styles.stepFill, { left: `${low * 100}%`, width: `${Math.abs(now - was) * 100}%`, backgroundColor: gain ? Colors.success : Colors.danger }]} />
+          </View>
+        );
+      })}
     </View>
   );
 }
 
-/** The score each dot stands for: the bands of the old levels (skills.ts scoreLevel) */
-const TRACK_LABELS = ['0%', '25%', '50%', '100%'];
-const TRACK_DOT = 10;
-const TRACK_MS = 300;
+/** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */
+function ScoreBar({ from, to }: { from: number; to: number }) {
+  const [shown, setShown] = useState(from);
+  useEffect(() => setShown(to), [to]);
+  return (
+    <View style={styles.scoreBar}>
+      <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: SCORE_GRADIENT }]} />
+      {/* Covers the gradient from the right, so the colors stay where the score's bands are */}
+      <Animated.View
+        style={[
+          styles.scoreCover,
+          { transitionProperty: 'width', transitionDuration: 500, transitionTimingFunction: 'ease-out' },
+          { width: `${100 - Math.max(0, Math.min(100, shown))}%` },
+        ]}
+      />
+    </View>
+  );
+}
+
+const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
+
+/** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
+function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
+  const before = skillScores(from);
+  const after = skillScores(entry);
+  const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was);
+  const scoreBefore = wordScore(from);
+  const scoreAfter = wordScore(entry);
+  const changes = [
+    ...moved.map(({ skill, was, now }) => `${SKILL_NAMES[skill]} ${was} → ${now}/100`),
+    scoreBefore !== scoreAfter ? `${scoreBefore}% → ${scoreAfter}%` : `${scoreAfter}%`,
+  ].join(' · ');
+  return (
+    <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${changes}`}>
+      {moved.map(({ skill, was, now }) => {
+        const color = now > was ? Colors.success : Colors.danger;
+        return (
+          <View key={skill} style={styles.gainRow}>
+            <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
+            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
+            <StepBar before={was} after={now} />
+            <Text style={[styles.gainChip, { color, backgroundColor: now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{signed(now - was)}</Text>
+          </View>
+        );
+      })}
+      {moved.length > 0 && <View style={styles.gainDivider} />}
+      <View style={styles.gainRow}>
+        <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
+        <Text style={[styles.gainName, { color: Colors.textSecondary }]}>Score</Text>
+        <ScoreBar from={scoreBefore} to={scoreAfter} />
+        <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : `${scoreAfter}%`}</Text>
+      </View>
+      <Text style={styles.gainSummary}>{changes}</Text>
+    </View>
+  );
+}
+
+/** The level colors from 0% to 100% at the score's bands: under 25, under 50, under 100, 100 (skills.ts scoreLevel) */
+const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Colors.masteryRecognized} 25%, ${Colors.masteryRecalled} 50%, ${Colors.masteryKnown} 100%)`;
+/** The green of points a skill already had, dimmer than what the answer just added */
+const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
   container: {
@@ -640,64 +614,72 @@ const styles = StyleSheet.create({
   levelText: {
     fontWeight: '700',
   },
-  track: {
-    flexDirection: 'row',
+  gains: {
+    marginTop: 4,
+    gap: 10,
   },
-  trackBars: {
-    position: 'absolute',
-    top: TRACK_DOT / 2 - 2,
-    left: '12.5%',
-    right: '12.5%',
+  gainRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  trackBar: {
+  gainName: {
+    width: 76,
+    fontSize: 14,
+  },
+  steps: {
     flex: 1,
-    height: 4,
-    backgroundColor: Colors.border,
+    flexDirection: 'row',
+    gap: 3,
+  },
+  step: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.surfaceLight,
     overflow: 'hidden',
   },
-  trackFill: {
-    height: '100%',
+  stepFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
   },
-  trackStop: {
+  scoreBar: {
     flex: 1,
-    alignItems: 'center',
-    gap: 4,
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
-  trackDot: {
-    width: TRACK_DOT,
-    height: TRACK_DOT,
-    borderRadius: TRACK_DOT / 2,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+  scoreCover: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    backgroundColor: Colors.surfaceLight,
   },
-  trackDotCurrent: {
-    transform: [{ scale: 1.4 }],
-  },
-  trackLabel: {
-    fontSize: 11,
-    color: Colors.textMuted,
-  },
-  gains: {
-    marginTop: 6,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    columnGap: 12,
-    rowGap: 4,
-  },
-  gain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  trackHint: {
-    marginTop: 4,
+  gainChip: {
+    minWidth: 44,
     fontSize: 12,
-    color: Colors.textSecondary,
+    fontWeight: '700',
     textAlign: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  scoreChip: {
+    color: Colors.textSecondary,
+    backgroundColor: 'rgba(160, 160, 184, 0.12)',
+  },
+  gainDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.border,
+  },
+  gainSummary: {
+    marginTop: -4,
+    fontSize: 12,
+    color: Colors.textMuted,
+    textAlign: 'right',
   },
   speakBox: {
     alignItems: 'center',

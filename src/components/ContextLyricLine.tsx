@@ -12,6 +12,7 @@ import { firstIpa } from '../utils/ipaList';
 import { getPreloadedIpa, loadPreloadedIpa } from '../utils/preloadedIpa';
 import { elisionDisplayParts, isElidingLanguage } from '../utils/wordTransform';
 import { removeStressMarks } from '../utils/russianStress';
+import { makeKnownListChecker } from '../utils/knownList';
 
 interface ContextLyricLineProps {
   line: string;
@@ -49,6 +50,8 @@ export default function ContextLyricLine({
   const wideWordSpacing = useStore((s) => s.wideWordSpacing);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const isIgnored = useMemo(() => makeIgnoredWordChecker(ignoredWords), [ignoredWords]);
+  const knownLists = useStore((s) => s.knownLists);
+  const isListed = useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const index = useMemo(() => songWordIndex(words, languages), [words, languages]);
   // The IPA preloaded for words not saved is read from the cache, which is read from storage once
   const [, setCacheLoaded] = useState(false);
@@ -95,12 +98,14 @@ export default function ContextLyricLine({
         const isSameWord = !isCurrent && !!word && key === word.toLowerCase();
         const pressable = !isCurrent && !!cleaned && isTappableLyric(cleaned) && (!!onWordPress || (isSameWord && !!onOccurrencePress));
 
+        // A word on the known list (marked known in bulk, not saved) shows as Known, like in Learn
+        const listed = !entry && !!cleaned && !!language && !cleaned.includes(' ') && isListed(cleaned, language);
         const ipaSource = entry && !(quietKnownWords && entry.masteryLevel === 'Known' && !isCurrent)
           ? entry.contexts?.find((c) => c.context === line && c.ipa)?.ipa || entry.pronunciation
           : undefined;
         const ipa = showIpa
           ? firstIpa(ipaSource) ? formatIpa(ipaSource!, showIpaBrackets)
-            : !entry && cleaned && !cleaned.includes(' ') && getPreloadedIpa(language, cleaned)
+            : !entry && !(listed && quietKnownWords && !isCurrent) && cleaned && !cleaned.includes(' ') && getPreloadedIpa(language, cleaned)
               ? formatIpa(getPreloadedIpa(language, cleaned)!, showIpaBrackets)
               : ''
           : '';
@@ -110,13 +115,19 @@ export default function ContextLyricLine({
             ? Colors.textMuted
           : showMasteryLevelColors && entry?.masteryLevel
             ? getMasteryLevelColor(entry.masteryLevel)
+          : showMasteryLevelColors && listed
+            ? getMasteryLevelColor('Known')
             : Colors.text;
         // An elided word not saved whole, e.g. n'passe, colors each part by its own level like Learn
         const elision = !entry && !isCurrent && isElidingLanguage(language) ? elisionDisplayParts(cleaned, core) : null;
         const partNodes = elision
           ? elision.parts.map((part, pi) => {
               const partEntry = part ? entryOf(part) : undefined;
-              const partColor = showMasteryLevelColors && partEntry?.masteryLevel ? getMasteryLevelColor(partEntry.masteryLevel) : color;
+              const partColor = showMasteryLevelColors && partEntry?.masteryLevel
+                ? getMasteryLevelColor(partEntry.masteryLevel)
+                : showMasteryLevelColors && part && !partEntry && !!language && isListed(part, language)
+                  ? getMasteryLevelColor('Known')
+                  : color;
               return <Text key={pi} style={{ color: partColor, fontSize, lineHeight: fontSize * 1.6 }}>{elision.display[pi]}</Text>;
             })
           : null;

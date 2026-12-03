@@ -78,7 +78,8 @@ export default function WordsScreen() {
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
   const excludedLanguages = useStoreWhileShown((s) => s.excludedLanguages);
   const toggleExcludedLanguage = useStore((s) => s.toggleExcludedLanguage);
-  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language))), [words, excludedLanguages]);
+  const knownLists = useStore((s) => s.knownLists);
+  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l)), [words, excludedLanguages, knownLists]);
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   // Top words just ignored with a long press, each with an Undo for a few seconds

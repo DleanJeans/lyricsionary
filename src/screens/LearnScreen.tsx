@@ -30,6 +30,7 @@ import { findWordIndex, type WordRect } from '../components/SelectableTranslatio
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
 import { isWordIgnored, makeIgnoredWordChecker, useStore } from '../store/useStore';
+import { makeKnownListChecker } from '../utils/knownList';
 import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
@@ -106,6 +107,7 @@ export default function LearnScreen() {
   const ignoreWords = useStore((s) => s.ignoreWords);
   const restoreWord = useStore((s) => s.restoreWord);
   const ignoredWords = useStore((s) => s.ignoredWords);
+  const knownLists = useStore((s) => s.knownLists);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const compoundSplits = useStore((s) => s.compoundSplits);
   const currentSongId = useStore((s) => s.currentSongId);
@@ -168,6 +170,8 @@ export default function LearnScreen() {
     setSelectedWord(null);
   };
   const isIgnoredWord = useMemo(() => makeIgnoredWordChecker(ignoredWords), [ignoredWords]);
+  // Known at 100% without being saved, e.g. marked known from a vocabulary test
+  const isListedWord = useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const langCtxCache = useMemo(() => ({ ctxs: new Map<string, LangCtx>(), lines: new Map<string, string[] | undefined>() }), [words]);
   const ctxFor = useCallback(
     (languages?: string[]): LangCtx => {
@@ -989,6 +993,7 @@ export default function LearnScreen() {
         saved: ctx.findSavedEntry,
         entry: ctx.findWordEntry,
         ignored: (word) => isIgnoredWord(word, language),
+        listed: (word) => isListedWord(word, language),
         picked: (word) => markMode && marked.has(word),
         gap: gapEntry,
         compound: (word) => getCompoundParts(word, compoundSplits, knownGermanWords),
@@ -997,7 +1002,7 @@ export default function LearnScreen() {
       cache.set(key, made);
       return made;
     };
-  }, [ctxFor, isIgnoredWord, markMode, marked, gapEntry, compoundSplits, knownGermanWords]);
+  }, [ctxFor, isIgnoredWord, isListedWord, markMode, marked, gapEntry, compoundSplits, knownGermanWords]);
   // Anything else the lines show from: a change to it redraws every line
   const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, selectedWord, selectedLineIndex, selectedOccurrence, showIpa, showIpaBrackets, showEmoji, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, dragRange, loadingWords, markMode, lines, ignoredLineSet]);
   const renderPressableText = useCallback((text: string, lineIndex: number) => {
@@ -1015,6 +1020,7 @@ export default function LearnScreen() {
     const findSavedEntry = looked.saved as (word: string) => WordEntry | undefined;
     const findWordEntry = looked.entry as (word: string) => WordEntry | undefined;
     const isIgnoredWord = (word: string, _language: string) => looked.ignored(word);
+    const isListed = looked.listed;
     const isPicked = looked.picked;
     const gapEntry = looked.gap as (word: string) => WordEntry | undefined;
     const compoundPartsOf = looked.compound as (word: string) => ReturnType<typeof getCompoundParts>;
@@ -1267,9 +1273,11 @@ export default function LearnScreen() {
                       : isElisionIgnored
                       ? Colors.textMuted
                       : highlightNewWords
-                      ? (partEntry ? Colors.textMuted : Colors.text)
+                      ? (partEntry || isListed(part) ? Colors.textMuted : Colors.text)
                       : (showMasteryLevelColors && partEntry?.masteryLevel)
                         ? getMasteryLevelColor(partEntry.masteryLevel)
+                        : showMasteryLevelColors && !partEntry && isListed(part)
+                        ? getMasteryLevelColor('Known')
                         : Colors.text;
                     const displayPart = displayParts[pi] || part;
                     return (
@@ -1334,6 +1342,8 @@ export default function LearnScreen() {
           const isIgnored = !!cleanedWord && isIgnoredWord(cleanedWord, lineLanguages?.[0] || 'unknown');
           // Ignored words show their IPA too, so the lyrics read the same all through
           const ipaKept = isIgnored;
+          // A word on the known list reads like a saved Known word: its color, and no IPA when known words go quiet
+          const listed = !wordEntry && !isIgnored && !!cleanedWord && !isPhrase && isListed(cleanedWord);
 
           const compoundParts = !wordEntry && !isIgnored && isGermanSong && cleanedWord && !isPhrase
             ? compoundPartsOf(cleanedWord)
@@ -1365,7 +1375,7 @@ export default function LearnScreen() {
           }
 
           // A new word shows the IPA preloaded for it, in white like any word not saved, without saving it
-          if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase && cleanedWord) {
+          if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !(listed && quietKnownWords && !isActiveOccurrence) && !split && !isPhrase && cleanedWord) {
             const preloaded = getPreloadedIpa(lineLanguages?.[0], cleanedWord);
             if (preloaded) displayContent = formatIpa(preloaded, showIpaBrackets);
           }
@@ -1405,9 +1415,11 @@ export default function LearnScreen() {
               ? Colors.textMuted
               : highlightNewWords
               // Only the words left to learn stand out
-              ? (wordEntry ? Colors.textMuted : Colors.text)
+              ? (wordEntry || listed ? Colors.textMuted : Colors.text)
               : (showMasteryLevelColors && wordEntry?.masteryLevel)
               ? getMasteryLevelColor(wordEntry.masteryLevel)
+              : showMasteryLevelColors && listed
+              ? getMasteryLevelColor('Known')
               : Colors.text;
 
           // A phrase written apart, e.g. viel zu viel, with no IPA of its own shows each of its words' own IPA
@@ -1799,7 +1811,15 @@ export default function LearnScreen() {
         void updateWordEntry(saved.id, { contexts: [...saved.contexts, context] }).then(addForm).then(() => stillSelected() && setJustSavedWord(savedWord));
         return;
       }
-      void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], 'Seen', pronunciation?.audio)
+      // A word on the known list, e.g. marked known from a vocabulary test, is saved at 100% and leaves the list
+      const isListed = makeKnownListChecker(useStore.getState().knownLists);
+      const listed = isListed(job.word, songLanguage) || isListed(savedWord, wordLanguage);
+      void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], listed ? 'Known' : 'Seen', pronunciation?.audio)
+        .then(async () => {
+          if (!listed) return;
+          await useStore.getState().unlistKnownWords(wordLanguage, [job.word, savedWord]);
+          if (!isSameLanguage(wordLanguage, songLanguage)) await useStore.getState().unlistKnownWords(songLanguage, [job.word]);
+        })
         .then(addForm)
         .then(() => stillSelected() && setJustSavedWord(savedWord));
     }, doneLoading);
@@ -1863,6 +1883,8 @@ export default function LearnScreen() {
         // Elided words, e.g. l'essence, show their parts' IPA instead
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
         if (lineCtx.findSavedEntry(word)) continue;
+        // A known-list word shows no IPA while known words go quiet, so it needn't be looked up
+        if (quietKnownWords && isListedWord(word, lineLanguage)) continue;
         const key = preloadKey(lineLanguage, word);
         if (hasPreloadedIpa(key) || preloadRequestedRef.current.has(key)) continue;
         const known = candidates.get(key);
@@ -1969,7 +1991,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preloadCacheLoaded, visibleRange, lines, showIpa, preloadSongLanguage, ignoredWords, words, song?.lineLanguages]);
+  }, [preloadCacheLoaded, visibleRange, lines, showIpa, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled
@@ -2055,9 +2077,13 @@ export default function LearnScreen() {
     if (!song) return counts;
     const findSaved = ctxFor(song.originalLanguages).findSavedEntry;
     const found = new Map<string, WordEntry>();
+    // Words on the known list count as Known
+    const listed = new Set<string>();
+    const language = song.originalLanguages?.[0] || 'unknown';
     countKnownWords(lyricsToLearn(song), (word) => {
       const entry = findSaved(word);
       if (entry) found.set(entry.id, entry);
+      else if (isListedWord(word, language)) listed.add(word.toLowerCase());
       return !!entry;
     }, song.originalLanguages);
     for (const entry of words) if (entry.contexts?.some((c) => c.songId === song.id)) found.set(entry.id, entry);
@@ -2065,8 +2091,9 @@ export default function LearnScreen() {
       const level = entry.masteryLevel ?? 'Seen';
       counts[level] = (counts[level] ?? 0) + 1;
     }
+    if (listed.size) counts.Known = (counts.Known ?? 0) + listed.size;
     return counts;
-  }, [song, ctxFor, words]);
+  }, [song, ctxFor, words, isListedWord]);
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
   // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names

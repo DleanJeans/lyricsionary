@@ -37,6 +37,7 @@ import { resumeReview } from '../navigation/reviewResume';
 import { resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords } from '../utils/wordFrequency';
+import { makeKnownListChecker } from '../utils/knownList';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
@@ -301,7 +302,26 @@ export default function SongsScreen() {
     return bySong;
   }, [statsSongs, words, knownWords, knownIndexFor, songWordIdsCache]);
 
-  // Each song's saved words by level
+  // Each song's words on the known list (known at 100% without being saved), counted only when the list changes
+  const knownLists = useStore((s) => s.knownLists);
+  const songListed = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!Object.keys(knownLists).length) return counts;
+    const isListed = makeKnownListChecker(knownLists);
+    for (const song of statsSongs) {
+      const language = song.originalLanguages?.[0] || 'unknown';
+      const found = new Set<string>();
+      // A listed word isn't saved too: tapping one in Learn saves it and takes it off the list
+      countKnownWords(lyricsToLearn(song), (word) => {
+        if (isListed(word, language)) found.add(word.toLowerCase());
+        return false;
+      }, song.originalLanguages);
+      if (found.size) counts.set(song.id, found.size);
+    }
+    return counts;
+  }, [statsSongs, knownLists]);
+
+  // Each song's saved words by level, with its known-list words as Known
   const songLevels = useMemo(() => {
     const levels = new Map<string, Partial<Record<MasteryLevel, number>>>();
     for (const [songId, entries] of songWords) {
@@ -310,10 +330,12 @@ export default function SongsScreen() {
         const level = entry.masteryLevel ?? 'Seen';
         counts[level] = (counts[level] ?? 0) + 1;
       }
+      const listed = songListed.get(songId);
+      if (listed) counts.Known = (counts.Known ?? 0) + listed;
       levels.set(songId, counts);
     }
     return levels;
-  }, [songWords]);
+  }, [songWords, songListed]);
 
   // Each song's words a quiz now would move toward their next level, to review from its card. Their
   // quizzes are built when Review is tapped: building them all here took seconds with many saved words.

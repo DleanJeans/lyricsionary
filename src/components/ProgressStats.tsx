@@ -147,7 +147,8 @@ export default function ProgressStats() {
     return c;
   }, [words]);
   const excludedLanguages = useStore((s) => s.excludedLanguages);
-  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language))), [words, excludedLanguages]);
+  const knownLists = useStore((s) => s.knownLists);
+  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l)), [words, excludedLanguages, knownLists]);
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
   return (
     <View style={styles.container}>

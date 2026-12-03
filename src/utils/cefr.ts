@@ -1,5 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
+import { knownListCount, type KnownLists } from './knownList';
 import { countsSkill, isSpeakingOn, SKILLS, skillPoints, type Skill } from './skills';
 
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
@@ -126,11 +127,12 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
 
 /**
  * The CEFR level one skill of a language's words reaches (Meaning unless said), and how far it is to
- * the next one. A saved phrase counts as one word.
+ * the next one. A saved phrase counts as one word, and each word on the known list (knownList.ts) as a
+ * whole word in every skill.
  */
-export function cefrProgress(words: WordEntry[], language: string, skill: Skill = 'meaning'): CefrProgress {
+export function cefrProgress(words: WordEntry[], language: string, skill: Skill = 'meaning', lists?: KnownLists): CefrProgress {
   const key = languageKey(language);
-  const parts: Record<CefrPart, number> = { whole: 0, half: 0 };
+  const parts: Record<CefrPart, number> = { whole: lists ? knownListCount(lists, language) : 0, half: 0 };
   // A base word and the forms linked to it count once, at the best among them
   const ids = new Set(words.map((w) => w.id));
   const best = new Map<string, number>();
@@ -147,15 +149,16 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
 }
 
 /** Each skill's level for a language, Speaking only when it's practiced there, and their average */
-export function cefrSkills(words: WordEntry[], language: string): { skills: CefrProgress[]; average: CefrProgress } {
-  const skills = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language)).map((s) => cefrProgress(words, language, s));
+export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLists): { skills: CefrProgress[]; average: CefrProgress } {
+  const skills = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language)).map((s) => cefrProgress(words, language, s, lists));
   const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
   return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }) };
 }
 
-/** Every language with saved words, the one with the most mastered words first */
-export function cefrByLanguage(words: WordEntry[]): CefrProgress[] {
+/** Every language with saved words (or a known list), the one with the most mastered words first */
+export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLanguage?: (language: string) => boolean): CefrProgress[] {
   const names = new Map<string, string>();
   for (const w of words) if (!names.has(languageKey(w.language))) names.set(languageKey(w.language), w.language);
-  return [...names.values()].map((l) => cefrProgress(words, l)).sort((a, b) => b.mastered - a.mastered);
+  for (const key of Object.keys(lists ?? {})) if (!names.has(key) && lists![key].length) names.set(key, key.charAt(0).toUpperCase() + key.slice(1));
+  return [...names.values()].filter((l) => !skipLanguage?.(l)).map((l) => cefrProgress(words, l, 'meaning', lists)).sort((a, b) => b.mastered - a.mastered);
 }

@@ -56,6 +56,7 @@ function AppContent() {
   const loadSongs = useStore((s) => s.loadSongs);
   const loadWords = useStore((s) => s.loadWords);
   const loadIgnoredWords = useStore((s) => s.loadIgnoredWords);
+  const loadKnownLists = useStore((s) => s.loadKnownLists);
   const loadExcludedLanguages = useStore((s) => s.loadExcludedLanguages);
   const loadCompoundSplits = useStore((s) => s.loadCompoundSplits);
   const loadLearnSettings = useStore((s) => s.loadLearnSettings);
@@ -126,8 +127,9 @@ function AppContent() {
 
     let mounted = true;
     async function initialize() {
-      await Promise.all([loadSongs(), loadWords(), loadIgnoredWords(), loadExcludedLanguages(), loadCompoundSplits(), loadLearnSettings(), loadActivity()]);
+      await Promise.all([loadSongs(), loadWords(), loadIgnoredWords(), loadKnownLists(), loadExcludedLanguages(), loadCompoundSplits(), loadLearnSettings(), loadActivity()]);
       if (!mounted) return;
+      await useStore.getState().moveBareKnownWords();
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await takeOtaResume();
@@ -150,7 +152,7 @@ function AppContent() {
     return () => {
       mounted = false;
     };
-  }, [loadSongs, loadWords, loadIgnoredWords, loadExcludedLanguages, loadCompoundSplits, loadLearnSettings, loadActivity]);
+  }, [loadSongs, loadWords, loadIgnoredWords, loadKnownLists, loadExcludedLanguages, loadCompoundSplits, loadLearnSettings, loadActivity]);
 
   // Tapping the now playing notification opens the saved song in Learn,
   // or starts the automatic lyrics + translation flow in Editor

@@ -9,6 +9,8 @@ export type WordLookups = {
   /** The saved word spelled exactly so */
   entry: (word: string) => unknown;
   ignored: (word: string) => boolean;
+  /** On the known list: known at 100% without being a saved word (knownList.ts) */
+  listed: (word: string) => boolean;
   /** Picked to mark in pick mode */
   picked: (word: string) => boolean;
   /** The saved word a fill-in-the-lyrics gap hides */
@@ -34,6 +36,7 @@ export function noteLookups(lookups: WordLookups, notes: LineLookupNotes): WordL
     saved: noted('saved'),
     entry: noted('entry'),
     ignored: noted('ignored') as (word: string) => boolean,
+    listed: noted('listed') as (word: string) => boolean,
     picked: noted('picked') as (word: string) => boolean,
     gap: noted('gap'),
     compound: noted('compound'),

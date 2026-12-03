@@ -8,6 +8,7 @@ import { phraseStartsOf } from '../utils/cjkWords';
 import { spellingsOf } from '../utils/wordForms';
 import { isLineIgnored, lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords, countWords } from '../utils/wordFrequency';
+import { makeKnownListChecker, type KnownLists } from '../utils/knownList';
 import { changedSpellings, SongWordCache } from '../utils/songWordCache';
 import { useStoreWhileShown } from './useStoreWhileShown';
 
@@ -62,14 +63,15 @@ function useKnownWordChecker(): KnownWordChecker {
   const words = useKnownWords();
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
   const compoundSplits = useStoreWhileShown((s) => s.compoundSplits);
-  return useMemo(() => knownWordChecker(words, ignoredWords, compoundSplits), [words, ignoredWords, compoundSplits]);
+  const knownLists = useStoreWhileShown((s) => s.knownLists);
+  return useMemo(() => knownWordChecker(words, ignoredWords, compoundSplits, knownLists), [words, ignoredWords, compoundSplits, knownLists]);
 }
 
 // The last few checkers made, so hooks reading the same words share one
-let checkers: { words: WordEntry[]; ignoredWords: IgnoredWord[]; compoundSplits: Record<string, string[]>; checker: KnownWordChecker }[] = [];
+let checkers: { words: WordEntry[]; ignoredWords: IgnoredWord[]; compoundSplits: Record<string, string[]>; knownLists: KnownLists; checker: KnownWordChecker }[] = [];
 
-function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compoundSplits: Record<string, string[]>): KnownWordChecker {
-  const made = checkers.find((c) => c.words === words && c.ignoredWords === ignoredWords && c.compoundSplits === compoundSplits);
+function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compoundSplits: Record<string, string[]>, knownLists: KnownLists): KnownWordChecker {
+  const made = checkers.find((c) => c.words === words && c.ignoredWords === ignoredWords && c.compoundSplits === compoundSplits && c.knownLists === knownLists);
   if (made) return made.checker;
 
   // Saved words keyed by "language\u0000word", with language names normalized like LearnScreen, and
@@ -102,6 +104,8 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
   };
 
   const isIgnored = makeIgnoredWordChecker(ignoredWords);
+  // Words on the known list (marked known from a vocabulary test) are known without being saved
+  const isListed = makeKnownListChecker(knownLists);
   const phraseStarts = phraseStartsOf([...savedWordsAnyLanguage, ...ignoredWords.map((w) => w.word)]);
   const check = (song: Song) => {
     const languages = (song.originalLanguages ?? []).map((l) => (getLanguageNameFromCode(l) ?? l).toLowerCase());
@@ -114,6 +118,7 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
           ? savedWordsAnyLanguage.has(lower)
           : languages.some((language) => savedWordKeys.has(`${language}\u0000${lower}`))) ||
         isIgnored(word, ignoreLanguage) ||
+        isListed(word, ignoreLanguage) ||
         (isGermanSong && isKnownCompound(word))
       );
     };
@@ -121,8 +126,9 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
   // Every spelling known in any language, to tell which words a change made known or not
   const knownSpellings = new Set(savedWordsAnyLanguage);
   for (const ignored of ignoredWords) knownSpellings.add(ignored.word.toLowerCase());
+  for (const list of Object.values(knownLists)) for (const word of list) knownSpellings.add(word);
   const checker = Object.assign(check, { phraseStarts, knownSpellings, compoundSplits });
-  checkers = [{ words, ignoredWords, compoundSplits, checker }, ...checkers].slice(0, 3);
+  checkers = [{ words, ignoredWords, compoundSplits, knownLists, checker }, ...checkers].slice(0, 3);
   return checker;
 }
 

@@ -171,7 +171,8 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
   const setSpeakingOn = useStore((s) => s.setSpeakingOn);
   const speaking = isSpeakingOn(progress.language);
   // Each skill's level and their average, Speaking only when it's practiced in the language
-  const bySkill = React.useMemo(() => cefrSkills(words, progress.language), [words, progress.language, speakingOff]);
+  const knownLists = useStore((s) => s.knownLists);
+  const bySkill = React.useMemo(() => cefrSkills(words, progress.language, knownLists), [words, progress.language, speakingOff, knownLists]);
   const { scale, mastered, parts } = progress;
   const top = scale.words[scale.words.length - 1];
   const barEnd = Math.max(progress.next ? progress.to : top, mastered, 1);

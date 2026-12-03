@@ -123,7 +123,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [built, setBuilt] = useState<ReviewItem[] | null>(null);
   // Each language's CEFR level, shown beside its due count
   const allWords = useStore((s) => s.words);
-  const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l)])), [languages, allWords]);
+  const knownLists = useStore((s) => s.knownLists);
+  const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])), [languages, allWords, knownLists]);
   const [language, setLanguage] = useState<string | null>(languages.length > 1 ? null : (languages[0] ?? ''));
   const insets = useSafeAreaInsets();
   if (language === RANDOM && byLanguage) {

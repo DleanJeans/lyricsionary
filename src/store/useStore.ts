@@ -13,6 +13,7 @@ import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
 import { setLineTypingEnv } from '../utils/lineTyping';
+import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
@@ -26,6 +27,9 @@ const withScoreLevel = (w: WordEntry): WordEntry => {
   return masteryLevel === w.masteryLevel ? w : { ...w, masteryLevel };
 };
 const IGNORED_WORDS_KEY = '@lyricsionary_ignored_words';
+const KNOWN_LISTS_KEY = '@lyricsionary_known_lists';
+const KNOWN_BATCHES_KEY = '@lyricsionary_known_batches';
+const BARE_KNOWN_MOVED_KEY = '@lyricsionary_bare_known_moved';
 const EXCLUDED_LANGUAGES_KEY = '@lyricsionary_excluded_languages';
 const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
 const LEARN_SETTINGS_KEY = '@lyricsionary_learn_settings';
@@ -74,6 +78,10 @@ interface AppState {
   songs: Song[];
   words: WordEntry[];
   ignoredWords: IgnoredWord[];
+  /** Words known at 100% kept as plain spellings per language, not saved words (knownList.ts) */
+  knownLists: KnownLists;
+  /** The words added to the known lists together, newest last, to take back together */
+  knownBatches: KnownBatch[];
   excludedLanguages: string[];  // languageKey of the languages left out of Review and CEFR levels
   compoundSplits: Record<string, string[]>;  // Manual compound word splits, keyed by lowercase word
   currentSongId: string | null;
@@ -231,6 +239,17 @@ interface AppState {
   ignoreWords: (words: string[], language: string) => Promise<void>;
   toggleKeepIpa: (word: string, language: string) => Promise<void>;
 
+  // Known list actions
+  loadKnownLists: () => Promise<void>;
+  /** Adds words to a language's known list as one batch; returns it, or null when every word was there */
+  addKnownWords: (language: string, words: string[], source: string) => Promise<KnownBatch | null>;
+  /** Takes a batch's words off the known list (the ones still on it) */
+  removeKnownBatch: (id: string) => Promise<void>;
+  /** Takes words off a language's known list, e.g. one tapped in Learn and saved as a real word */
+  unlistKnownWords: (language: string, words: string[]) => Promise<void>;
+  /** Once: saved words at 100% with nothing of their own (isBareKnownWord) move to the known lists */
+  moveBareKnownWords: () => Promise<void>;
+
   // Compound word actions
   loadCompoundSplits: () => Promise<void>;
   setCompoundSplit: (word: string, parts: string[] | null) => Promise<void>;
@@ -251,6 +270,8 @@ export const useStore = create<AppState>((set, get) => ({
   songs: [],
   words: [],
   ignoredWords: [],
+  knownLists: {},
+  knownBatches: [],
   excludedLanguages: [],
   compoundSplits: {},
   currentSongId: null,
@@ -797,6 +818,82 @@ export const useStore = create<AppState>((set, get) => ({
       if (json) set({ ignoredWords: JSON.parse(json) });
     } catch (e) {
       console.error('Failed to load ignored words', e);
+    }
+  },
+
+  loadKnownLists: async () => {
+    try {
+      const [lists, batches] = await Promise.all([AsyncStorage.getItem(KNOWN_LISTS_KEY), AsyncStorage.getItem(KNOWN_BATCHES_KEY)]);
+      set({ knownLists: lists ? JSON.parse(lists) : {}, knownBatches: batches ? JSON.parse(batches) : [] });
+    } catch (e) {
+      console.error('Failed to load known lists', e);
+    }
+  },
+
+  addKnownWords: async (language, words, source) => {
+    const before = get().knownLists;
+    const knownLists = addToKnownList(before, language, words);
+    const key = languageKey(language);
+    const had = new Set(before[key] ?? []);
+    const added = (knownLists[key] ?? []).filter((w) => !had.has(w));
+    if (!added.length) return null;
+    const batch: KnownBatch = { id: uuidv4(), language: key, at: Date.now(), words: added, source };
+    const knownBatches = [...get().knownBatches, batch];
+    set({ knownLists, knownBatches });
+    await Promise.all([
+      persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)),
+      persist(KNOWN_BATCHES_KEY, () => JSON.stringify(knownBatches)),
+    ]);
+    return batch;
+  },
+
+  removeKnownBatch: async (id) => {
+    const batch = get().knownBatches.find((b) => b.id === id);
+    if (!batch) return;
+    const knownLists = removeFromKnownList(get().knownLists, batch.language, batch.words);
+    const knownBatches = get().knownBatches.filter((b) => b.id !== id);
+    set({ knownLists, knownBatches });
+    await Promise.all([
+      persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)),
+      persist(KNOWN_BATCHES_KEY, () => JSON.stringify(knownBatches)),
+    ]);
+  },
+
+  unlistKnownWords: async (language, words) => {
+    const knownLists = removeFromKnownList(get().knownLists, language, words);
+    if (knownLists === get().knownLists) return;
+    set({ knownLists });
+    await persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists));
+  },
+
+  moveBareKnownWords: async () => {
+    try {
+      if (await AsyncStorage.getItem(BARE_KNOWN_MOVED_KEY)) return;
+      const all = get().words;
+      const bare = all.filter((w) => isBareKnownWord(w, all));
+      if (bare.length) {
+        const byLanguage = new Map<string, string[]>();
+        for (const w of bare) byLanguage.set(w.language, [...(byLanguage.get(w.language) ?? []), w.word]);
+        let knownLists = get().knownLists;
+        const knownBatches = [...get().knownBatches];
+        for (const [language, list] of byLanguage) {
+          const had = new Set(knownLists[languageKey(language)] ?? []);
+          knownLists = addToKnownList(knownLists, language, list);
+          const added = (knownLists[languageKey(language)] ?? []).filter((w) => !had.has(w));
+          if (added.length) knownBatches.push({ id: uuidv4(), language: languageKey(language), at: Date.now(), words: added, source: 'Saved words at 100% with nothing else to them' });
+        }
+        const drop = new Set(bare.map((w) => w.id));
+        const words = all.filter((w) => !drop.has(w.id));
+        set({ words, knownLists, knownBatches });
+        await Promise.all([
+          persist(WORDS_KEY, () => JSON.stringify(words)),
+          persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)),
+          persist(KNOWN_BATCHES_KEY, () => JSON.stringify(knownBatches)),
+        ]);
+      }
+      await AsyncStorage.setItem(BARE_KNOWN_MOVED_KEY, String(Date.now()));
+    } catch (e) {
+      console.error('Failed to move bare known words', e);
     }
   },
 

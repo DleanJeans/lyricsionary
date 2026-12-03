@@ -55,6 +55,7 @@ import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import { LearnModeSwitch } from '../components/LearnActionBar';
 import { endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -2589,9 +2590,6 @@ export default function LearnScreen() {
       onToggleLineByLine={contentLines.length > 0 && !inQuiz ? toggleLineByLine : undefined}
       lineStep={lineByLine !== null && lineStep >= 0 ? { index: lineStep, count: contentLines.length, onStep: stepLine } : undefined}
       onEditLine={lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined}
-      quizMode={inQuiz}
-      onModeChange={!lyricQuiz && (contentLines.length > 0 || hostedReview) ? (next) => (next === 'quiz' ? showQuiz() : showSong()) : undefined}
-      quizBadge={quizBadge}
       onShowAllLyrics={lyricQuiz ? () => navigation.setParams({ fillIn: false }) : undefined}
       trickyLinesOnly={trickyLinesOnly}
       onToggleTrickyLines={lyricQuiz && (trickyLines.size > 0 || trickyLinesOnly) ? () => setTrickyLinesOnly(!trickyLinesOnly) : undefined}
@@ -2803,7 +2801,7 @@ export default function LearnScreen() {
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
-            {headerCompact && headerButtonsSize ? (
+            {headerCompact && !inQuiz && headerButtonsSize ? (
               // The names flow around the buttons: beside them first, then under them at the whole width
               <WrapAroundNames
                 songName={song.songName}
@@ -2821,11 +2819,17 @@ export default function LearnScreen() {
               />
             )}
           </Animated.View>
-          {!headerCompact && (
+          {!lyricQuiz && (contentLines.length > 0 || hostedReview) && (
+            <Animated.View style={styles.headerSwitch} layout={headerMove}>
+              <LearnModeSwitch quizMode={inQuiz} quizBadge={quizBadge} onModeChange={(next) => (next === 'quiz' ? showQuiz() : showSong())} />
+            </Animated.View>
+          )}
+          {!headerCompact && !inQuiz && (
             <Animated.View style={styles.headerInfoSlot} entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)}>
               {headerInfo}
             </Animated.View>
           )}
+          {!inQuiz && (
           <Animated.View
             style={headerCompact ? styles.headerButtonsAside : styles.headerButtonsBelow}
             layout={headerMove}
@@ -2836,6 +2840,7 @@ export default function LearnScreen() {
           >
             {headerButtons}
           </Animated.View>
+          )}
         </Animated.View>
       </View>
 
@@ -2934,7 +2939,7 @@ export default function LearnScreen() {
         /* ── Wide: left lyrics panel + right word/controls panel ── */
         <View style={styles.wideMain}>
           <View style={styles.wideLeft}>
-            {markMode ? markBar : actionBar}
+            {inQuiz ? null : markMode ? markBar : actionBar}
             {levelBar}
             {lyricsView}
           </View>
@@ -2951,7 +2956,7 @@ export default function LearnScreen() {
       ) : (
         /* ── Narrow: stacked ── */
         <View style={styles.narrowMain}>
-          {markMode ? markBar : actionBar}
+          {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
           {lyricsView}
           {/* The word opens in a sheet sliding over the bottom of the lyrics, so nothing above them moves */}
@@ -3157,6 +3162,11 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     justifyContent: 'center',
     marginTop: 8,
+  },
+  headerSwitch: {
+    width: '100%',
+    marginTop: 8,
+    alignItems: 'flex-start',
   },
   headerButtonsBelow: {
     marginTop: 8,

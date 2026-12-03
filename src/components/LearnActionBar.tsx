@@ -26,12 +26,6 @@ interface LearnActionBarProps {
   lineStep?: { index: number; count: number; onStep: (delta: 1 | -1) => void };
   /** Line by line: opens the line shown in Editor, to fix its lyrics or translations */
   onEditLine?: () => void;
-  /** Quiz mode: the review open in Learn, else the song's due words, then a quiz on each line in turn */
-  quizMode?: boolean;
-  /** The Song | Quiz switch */
-  onModeChange?: (mode: 'song' | 'quiz') => void;
-  /** Words left to review, shown on Quiz */
-  quizBadge?: number;
 }
 
 function SmallStepButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove'; label: string; onPress: () => void; disabled: boolean }) {
@@ -100,6 +94,36 @@ function HoldTipButton({
   );
 }
 
+/** The Song | Quiz switch, under the song's names */
+export function LearnModeSwitch({ quizMode, onModeChange, quizBadge = 0 }: { quizMode: boolean; onModeChange: (mode: 'song' | 'quiz') => void; quizBadge?: number }) {
+  return (
+    <View style={styles.modeSwitch} accessibilityRole="tablist">
+      {(['song', 'quiz'] as const).map((m) => {
+        const on = (m === 'quiz') === quizMode;
+        return (
+          <TouchableOpacity
+            key={m}
+            style={[styles.modeOption, on && styles.modeOptionOn]}
+            onPress={() => onModeChange(m)}
+            hitSlop={4}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={m === 'song' ? 'Song mode' : quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : 'Quiz mode'}
+          >
+            <Ionicons name={m === 'song' ? 'musical-notes-outline' : 'school-outline'} size={14} color={on ? Colors.white : Colors.textSecondary} />
+            <Text style={[styles.modeText, on && styles.modeTextOn]}>{m === 'song' ? 'Song' : 'Quiz'}</Text>
+            {m === 'quiz' && quizBadge > 0 ? (
+              <View style={[styles.modeBadge, on && styles.modeBadgeOn]}>
+                <Text style={[styles.modeBadgeText, on && styles.modeTextOn]}>{quizBadge}</Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function LearnActionBar({
   fontSize,
   lineCount,
@@ -114,9 +138,6 @@ export default function LearnActionBar({
   onToggleLineByLine,
   lineStep,
   onEditLine,
-  quizMode = false,
-  onModeChange,
-  quizBadge = 0,
 }: LearnActionBarProps) {
   const canDecrease = fontSize > 12;
   const canIncrease = fontSize < 32;
@@ -147,34 +168,7 @@ export default function LearnActionBar({
   return (
     <View style={styles.actionBar}>
       <View style={styles.fontSizeControl}>
-        {!fontOpen && onModeChange && (
-          <View style={styles.modeSwitch} accessibilityRole="tablist">
-            {(['song', 'quiz'] as const).map((m) => {
-              const on = (m === 'quiz') === quizMode;
-              return (
-                <TouchableOpacity
-                  key={m}
-                  style={[styles.modeOption, on && styles.modeOptionOn]}
-                  onPress={() => onModeChange(m)}
-                  hitSlop={4}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={m === 'song' ? 'Song mode' : quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : 'Quiz mode'}
-                >
-                  <Ionicons name={m === 'song' ? 'musical-notes-outline' : 'school-outline'} size={14} color={on ? Colors.white : Colors.textSecondary} />
-                  <Text style={[styles.modeText, on && styles.modeTextOn]}>{m === 'song' ? 'Song' : 'Quiz'}</Text>
-                  {m === 'quiz' && quizBadge > 0 ? (
-                    <View style={[styles.modeBadge, on && styles.modeBadgeOn]}>
-                      <Text style={[styles.modeBadgeText, on && styles.modeTextOn]}>{quizBadge}</Text>
-                    </View>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-        {/* Font size rests as a small Aa pill; tapping it shows −/+ for a few seconds; the quiz has no lyrics to size */}
-        {!quizMode && (
+        {/* Font size rests as a small Aa pill; tapping it shows −/+ for a few seconds */}
         <View style={[styles.fontPill, fontOpen && styles.fontPillOpen]}>
           <TouchableOpacity
             onPress={toggleFont}
@@ -194,7 +188,6 @@ export default function LearnActionBar({
             </>
           )}
         </View>
-        )}
         {!fontOpen && onNextLine && (
           <HoldTipButton tip="Jump to the next line to learn" onPress={onNextLine} style={styles.chip}>
             <Ionicons name="flag-outline" size={14} color={Colors.primaryLight} />
@@ -271,7 +264,7 @@ export default function LearnActionBar({
       <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
         {/* With the line by line button there's no room for the line count beside the words; line by line counts the lines */}
         {/* The word count sits in the header, beside the flags */}
-        {(onToggleLineByLine || onModeChange) && !onShowAllLyrics ? '' : `${lineCount} lines`}
+        {onToggleLineByLine && !onShowAllLyrics ? '' : `${lineCount} lines`}
       </Text>
       )}
     </View>

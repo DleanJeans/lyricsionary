@@ -48,7 +48,8 @@ export default function WrapAroundNames({
       artistBeside = '';
       artistBelow = artistName;
     } else {
-      const artistKept = besideCount(artistLines, artistTop);
+      // The artist's first line always stays right under the title, so the gap between them never changes
+      const artistKept = Math.max(1, besideCount(artistLines, artistTop));
       if (artistKept < artistLines.length) {
         artistBeside = artistLines.slice(0, artistKept).map((l) => l.text).join('').trimEnd();
         artistBelow = artistLines.slice(artistKept).map((l) => l.text).join('').trimStart();

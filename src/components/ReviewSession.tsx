@@ -146,11 +146,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
           <View style={styles.header}>
             <Text style={styles.title}>Choose a language to review</Text>
-            <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
-              <Ionicons name="close" size={22} color={Colors.textSecondary} />
-            </TouchableOpacity>
+            {!props.inline && (
+              <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            )}
           </View>
-          <ScrollView style={styles.languageScroll} contentContainerStyle={[styles.languages, { paddingBottom: 16 + insets.bottom }]}>
+          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={[styles.languages, { paddingBottom: 16 + insets.bottom }]}>
             <TouchableOpacity
               style={styles.languageRow}
               onPress={() => {
@@ -372,9 +374,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   <Ionicons name="apps-outline" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
-                <Ionicons name="close" size={22} color={Colors.textSecondary} />
-              </TouchableOpacity>
+              {!inline && (
+                <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              )}
             </View>
           </View>
           {typePicker && (
@@ -1020,15 +1024,11 @@ const styles = StyleSheet.create({
   cardWide: {
     maxWidth: 640,
   },
-  // In Learn's Quiz mode, filling the space under the header
+  // In Learn's Quiz mode, filling the space under the header. No frame: it's part of the screen, not a dialog over it
   inlineCard: {
     flex: 1,
-    margin: 12,
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     gap: 10,
   },
   inlineBody: {

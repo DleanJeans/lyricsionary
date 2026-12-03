@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
@@ -35,6 +35,13 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState(20);
   const usedFakes = useRef(new Set<string>());
+  // The same function on every render, so a tap redraws only the box it changes
+  const togglePicked = useCallback((i: number) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    return next;
+  }), []);
   // Pages answered, kept to step back to
   const pages = useRef<Page[]>([]);
   if (!list) return null;
@@ -118,27 +125,9 @@ export default function VocabTest({ language, onClose }: { language: string; onC
                 }}
               >
                 <View style={styles.grid}>
-                  {page.words.map((w, i) => {
-                    const on = picked.has(i);
-                    return (
-                      <TouchableOpacity
-                        key={`${page.band}-${i}`}
-                        style={[styles.word, on && styles.wordOn]}
-                        onPress={() => setPicked((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(i)) next.delete(i);
-                          else next.add(i);
-                          return next;
-                        })}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={w.word}
-                      >
-                        <Text style={styles.wordText} numberOfLines={1}>{w.word}</Text>
-                        {on && <Ionicons name="checkmark" size={18} color={Colors.success} />}
-                      </TouchableOpacity>
-                    );
-                  })}
+                  {page.words.map((w, i) => (
+                    <WordBox key={`${page.band}-${i}`} index={i} word={w.word} on={picked.has(i)} onToggle={togglePicked} />
+                  ))}
                 </View>
               </View>
               <Text style={[styles.muted, { textAlign: 'center' }]}>{`${picked.size} of ${page.words.length} picked`}</Text>
@@ -161,6 +150,25 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     </Modal>
   );
 }
+
+/**
+ * One word on a test page. It toggles as the finger comes down, not on release, with no fade, and only
+ * the box tapped redraws
+ */
+const WordBox = memo(function WordBox({ index, word, on, onToggle }: { index: number; word: string; on: boolean; onToggle: (i: number) => void }) {
+  return (
+    <Pressable
+      style={[styles.word, on && styles.wordOn]}
+      onPressIn={() => onToggle(index)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={word}
+    >
+      <Text style={styles.wordText} numberOfLines={1}>{word}</Text>
+      {on && <Ionicons name="checkmark" size={18} color={Colors.success} />}
+    </Pressable>
+  );
+});
 
 function Intro({ name, list, onStart }: { name: string; list: VocabList; onStart: () => void }) {
   return (

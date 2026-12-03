@@ -31,6 +31,13 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
   const restoreWordAudio = useStore((s) => s.restoreWordAudio);
   // The saved recordings, so a fix shows at once even where the word was passed in as a snapshot
   const audio = word?.audio ?? audioProp;
+  // Recordings shown from a fetch (Look Up, word cards) but not saved on the word yet: save them, so the
+  // Listening skill and the listening quizzes see them too
+  const wordId2 = word?.id;
+  const hasSaved = !!word?.audio?.length;
+  useEffect(() => {
+    if (wordId2 && !hasSaved && audioProp.length > 0) void setWordAudio(wordId2, audioProp);
+  }, [wordId2, hasSaved, audioProp, setWordAudio]);
   const [fixing, setFixing] = useState(false);
   const [reloading, setReloading] = useState(false);
   // Set when a fetch came back without any (more) recordings

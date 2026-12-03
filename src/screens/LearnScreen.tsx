@@ -52,7 +52,8 @@ import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
-import { findSavedSong } from '../utils/nowPlaying';
+import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
+import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
@@ -575,7 +576,7 @@ export default function LearnScreen() {
         void getSpotifyPlayback()
           .then((playing) => {
             if (!playing?.isPlaying || getHostedReview()?.key !== hostedReview.key) return;
-            const match = findSavedSong(useStore.getState().songs, playing.trackName, playing.artists);
+            const match = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', playing.trackName, playing.artists));
             if (!match) return;
             setPlaceholderSong(null);
             navigation.setParams({ songId: match.id } as any);
@@ -2608,6 +2609,18 @@ export default function LearnScreen() {
 
   const lyricsView = (
     <>
+      {namesHidden && spotifyConnected && (
+        // No song selected: what Spotify plays that isn't saved, as in Songs, with its lyrics to get
+        <View style={styles.nowPlayingWrap}>
+          <SpotifyNowPlaying
+            onOpen={(opened) => {
+              setPlaceholderSong(null);
+              navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false } as any);
+            }}
+            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
+          />
+        </View>
+      )}
       {spotifyConnected && !barGone && !namesHidden && (
         <SpotifyBar
           hidden={spotifyBarHidden}
@@ -3096,6 +3109,7 @@ const styles = StyleSheet.create({
   reviewStripText: { flex: 1, fontSize: 13, color: Colors.primaryLight },
   reviewStripStrong: { flex: 0, fontWeight: '700', color: Colors.text },
   quizPane: { flex: 1 },
+  nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },

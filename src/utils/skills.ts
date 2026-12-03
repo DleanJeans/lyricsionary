@@ -47,6 +47,8 @@ export const SKILL_TYPES: SkillType[] = [
   { id: 'say-gap', name: 'Say the missing word', version: 'easy', skills: ['speaking', 'meaning'], needs: ['line', 'speak'] },
   { id: 'say-gap-blind', name: 'Say the missing word', version: 'hard', skills: ['speaking', 'meaning'], needs: ['line', 'speak'] },
   { id: 'lyric-ipa', name: 'Spell from IPA', version: 'easy', skills: ['writing'], needs: ['ipa'] },
+  // Learn's Rebuild the line: each saved word put in place without a slip
+  { id: 'rebuild', name: 'Rebuild the line', version: 'easy', skills: ['meaning'], needs: ['line'], bonus: true },
   { id: 'dictate', name: 'Dictate', version: 'hard', skills: ['listening', 'writing'], needs: ['line'], bonus: true },
 ];
 

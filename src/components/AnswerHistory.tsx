@@ -41,7 +41,7 @@ export default function AnswerHistory({ history }: { history: WordEvent[] }) {
           <EventIcon event={event} />
           {quizType && <Ionicons name={quizType.icon as any} size={15} color={Colors.textMuted} />}
           <Text style={[styles.text, event.level && { color: getMasteryLevelColor(event.level) }]} numberOfLines={1}>
-            {describeWordEvent(event, quizType?.label)}
+            {describeWordEvent(event, quizType?.label ?? (event.type === 'rebuild' ? 'Rebuild the line' : undefined))}
           </Text>
           <Text style={styles.day}>{formatEventDay(event.at, now)}</Text>
         </View>

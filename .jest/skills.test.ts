@@ -117,3 +117,13 @@ describe('skillsForSetting', () => {
     expect(skillsForSetting(w, 'meaning', 50, 0).refresh).toBeUndefined();
   });
 });
+
+describe('Rebuild the line', () => {
+  it('adds to Meaning like any easy Meaning type, for a word put in place without a slip', () => {
+    const word = { language: 'German', contexts: [{ context: 'Mein Herz brennt' }] } as SkillWord;
+    const after = { ...word, ...afterTypeAnswer(word, 'rebuild', true, false, 0) };
+    const picked = { ...word, ...afterTypeAnswer(word, 'meaning', true, false, 0) };
+    expect(skillPoints(after, 'meaning')).toBeGreaterThan(0);
+    expect(skillPoints(after, 'meaning')).toBe(skillPoints(picked, 'meaning'));
+  });
+});

@@ -7,6 +7,7 @@ import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { removeSpecialChars } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
 import type { ReviewWay } from '../utils/reviewQuiz';
@@ -104,6 +105,20 @@ export default function LineQuizMode({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedLine, answered, answeredAtLine]);
 
+  // A rebuilt line counts once for each saved word put in place without a slip (skills.ts 'rebuild')
+  const creditRebuilt = (pieces: string[], slips: number[]) => {
+    const right = new Map<string, WordEntry>();
+    const slipped = new Set<string>();
+    pieces.forEach((piece, i) => {
+      const entry = findEntry(removeSpecialChars(piece));
+      if (!entry) return;
+      if (slips[i] > 0) slipped.add(entry.id);
+      else right.set(entry.id, entry);
+    });
+    const { recordQuizAnswer } = useStore.getState();
+    for (const id of right.keys()) if (!slipped.has(id)) void recordQuizAnswer(id, 'lyric', true, 1, false, 'rebuild');
+  };
+
   const markAnswered = () => {
     setAnswered(true);
     setAnsweredAtLine(syncedLine);
@@ -155,6 +170,7 @@ export default function LineQuizMode({
             translation={translation}
             answered={answered}
             onAnswered={markAnswered}
+            onRebuilt={creditRebuilt}
             onPlayLine={() => void spotify.playLine(lineIndex)}
             onSkip={() => step(1)}
             isWide={isWide}
@@ -196,10 +212,13 @@ function LineQuestion({
   translation,
   answered,
   onAnswered,
+  onRebuilt,
   onPlayLine,
   onSkip,
   isWide,
 }: {
+  /** A rebuilt line's pieces and the wrong taps before each */
+  onRebuilt: (pieces: string[], slips: number[]) => void;
   item: LineQuizItem;
   line: string;
   translation?: string;
@@ -219,7 +238,15 @@ function LineQuestion({
     return (
       <>
         <Text style={styles.prompt}>Rebuild the line</Text>
-        <LineDrill line={line} hint={translation} onDone={onAnswered} />
+        <LineDrill
+          line={line}
+          hint={translation}
+          onDone={(pieces, slips) => {
+            // Only the first time through counts; Again is practice
+            if (!answered) onRebuilt(pieces, slips);
+            onAnswered();
+          }}
+        />
       </>
     );
   }

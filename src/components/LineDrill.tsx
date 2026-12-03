@@ -6,16 +6,27 @@ import { lineDrillPieces, shufflePieces } from '../utils/lineDrill';
 import { Text } from './Text';
 
 /** Rebuild a lyric line by tapping its shuffled words in order */
-export default function LineDrill({ line, hint, onDone }: { line: string; hint?: string; /** Told once the line is rebuilt */ onDone?: () => void }) {
+export default function LineDrill({
+  line,
+  hint,
+  onDone,
+}: {
+  line: string;
+  hint?: string;
+  /** Told once the line is rebuilt, with its pieces and how many wrong taps came before each one */
+  onDone?: (pieces: string[], slips: number[]) => void;
+}) {
   const [pieces] = useState(() => lineDrillPieces(line));
   // Indexes into pieces, in the shuffled order shown
   const [order, setOrder] = useState(() => shufflePieces(pieces));
   const [placed, setPlaced] = useState<number[]>([]);
   const [wrongIndex, setWrongIndex] = useState<number | null>(null);
   const [mistakes, setMistakes] = useState(0);
+  // Wrong taps while each piece was the one to place next
+  const [slips, setSlips] = useState<number[]>(() => pieces.map(() => 0));
   const done = placed.length === pieces.length;
   useEffect(() => {
-    if (done) onDone?.();
+    if (done) onDone?.(pieces, slips);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
@@ -27,6 +38,7 @@ export default function LineDrill({ line, hint, onDone }: { line: string; hint?:
     } else {
       setWrongIndex(index);
       setMistakes((m) => m + 1);
+      setSlips((prev) => prev.map((n, i) => (i === placed.length ? n + 1 : n)));
     }
   };
 
@@ -35,6 +47,7 @@ export default function LineDrill({ line, hint, onDone }: { line: string; hint?:
     setPlaced([]);
     setWrongIndex(null);
     setMistakes(0);
+    setSlips(pieces.map(() => 0));
   };
 
   return (
@@ -44,7 +57,15 @@ export default function LineDrill({ line, hint, onDone }: { line: string; hint?:
         {placed.length === 0 ? (
           <Text style={styles.placeholder}>Tap the words in order</Text>
         ) : (
-          <Text style={[styles.builtText, done && styles.builtDone]}>{placed.map((i) => pieces[i]).join(' ')}</Text>
+          <Text style={[styles.builtText, done && styles.builtDone]}>
+            {/* A piece slipped on once is yellow, more than once red */}
+            {placed.map((i, at) => (
+              <Text key={at} style={[styles.builtText, done && styles.builtDone, slips[at] === 1 && styles.slipOnce, slips[at] > 1 && styles.slipMore]}>
+                {at > 0 ? ' ' : ''}
+                {pieces[i]}
+              </Text>
+            ))}
+          </Text>
         )}
       </View>
       <View style={styles.pieces}>
@@ -114,6 +135,12 @@ const styles = StyleSheet.create({
   builtDone: {
     color: Colors.success,
     fontWeight: '600',
+  },
+  slipOnce: {
+    color: Colors.warning,
+  },
+  slipMore: {
+    color: Colors.danger,
   },
   pieces: {
     flexDirection: 'row',

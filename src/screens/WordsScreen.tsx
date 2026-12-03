@@ -772,7 +772,7 @@ export default function WordsScreen() {
             ) : (
               !selectedLanguage && cefrLevels.length > 0 && (
                 <View
-                  style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 44 }]}
+                  style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 38 }]}
                 >
                   {cefrLevels.map((p, i) => (
                     <TouchableOpacity
@@ -1005,19 +1005,19 @@ const styles = StyleSheet.create({
   cefrChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
     marginHorizontal: 4,
     marginBottom: 10,
   },
   cefrToggle: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     justifyContent: 'center',
   },
   cefrChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
+    gap: 4,
+    paddingHorizontal: 5,
     paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,

@@ -9,6 +9,8 @@ import { cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { makeKnownListChecker } from '../utils/knownList';
 import { wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
+import { isGermanLanguage } from '../utils/compoundWords';
+import { songWordIndex } from '../utils/lyricGaps';
 import {
   BAND_SIZE, bandCount, isTestDone, knownShare, makePage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
@@ -34,6 +36,15 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   const [page, setPage] = useState<Page | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState(20);
+  // Working out the result takes a moment, so the button shows it's busy first
+  const [finishing, setFinishing] = useState(false);
+  const finish = () => {
+    setFinishing(true);
+    requestAnimationFrame(() => setTimeout(() => {
+      setPhase('result');
+      setFinishing(false);
+    }, 0));
+  };
   const usedFakes = useRef(new Set<string>());
   // The same function on every render, so a tap redraws only the box it changes
   const togglePicked = useCallback((i: number) => setPicked((prev) => {
@@ -69,7 +80,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     });
     const next = [...answers.filter((a) => a.band < page.band), answer];
     setAnswers(next);
-    if (isTestDone(next, list)) setPhase('result');
+    if (isTestDone(next, list)) finish();
     else startPage(page.band + 1);
   };
   const back = () => {
@@ -90,7 +101,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
           <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>
           <Text style={styles.title} numberOfLines={1}>{phase === 'result' || phase === 'done' ? `Your ${name} vocabulary` : 'Vocabulary test'}</Text>
           {phase === 'test' && answers.length > 0 && (
-            <TouchableOpacity onPress={() => setPhase('result')} style={styles.finish} accessibilityRole="button" accessibilityLabel="Finish the test now">
+            <TouchableOpacity onPress={finish} disabled={finishing} style={styles.finish} accessibilityRole="button" accessibilityLabel="Finish the test now">
               <Text style={styles.finishText}>Finish</Text>
             </TouchableOpacity>
           )}
@@ -136,12 +147,17 @@ export default function VocabTest({ language, onClose }: { language: string; onC
               <Text style={[styles.muted, { textAlign: 'center' }]}>{`${picked.size} of ${page.words.length} picked`}</Text>
             </View>
             <View style={styles.buttons}>
-              <TouchableOpacity style={[styles.button, styles.ghost]} onPress={back} accessibilityRole="button">
+              <TouchableOpacity style={[styles.button, styles.ghost]} onPress={back} disabled={finishing} accessibilityRole="button">
                 <Ionicons name="chevron-back" size={16} color={Colors.textSecondary} />
                 <Text style={styles.ghostText}>Back</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.button, styles.primary, { flex: 2 }]} onPress={answerPage} accessibilityRole="button">
-                <Text style={styles.primaryText}>Next</Text>
+              <TouchableOpacity style={[styles.button, styles.primary, { flex: 2 }]} onPress={answerPage} disabled={finishing} accessibilityRole="button">
+                {finishing ? (
+                  <>
+                    <ActivityIndicator color={Colors.white} />
+                    <Text style={styles.primaryText}>Working out your result…</Text>
+                  </>
+                ) : <Text style={styles.primaryText}>Next</Text>}
               </TouchableOpacity>
             </View>
           </>
@@ -284,11 +300,14 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
   const plan = useMemo(() => {
     const all = wordsToMark(result, list);
     const isListed = makeKnownListChecker(knownLists);
+    // Saved words looked up by spelling once, not the whole word list searched for each of thousands of words
+    const index = isGermanLanguage([language]) ? null : songWordIndex(words, [language]);
+    const savedAs = (word: string) => (index ? index.get(word.toLowerCase()) : findSavedWord(words, word, language));
     const add: string[] = [];
     const saved: string[] = [];
     let listed = 0;
     for (const word of all) {
-      const entry = findSavedWord(words, word, language);
+      const entry = savedAs(word);
       if (entry) {
         if (wordScore(entry) < 100) saved.push(entry.id);
       } else if (isListed(word, language)) listed++;

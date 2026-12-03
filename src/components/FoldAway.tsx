@@ -7,10 +7,16 @@ export function useSwipe(onUp: () => void, onDown: () => void) {
   latest.current = { onUp, onDown };
   return useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+      // Capture, so a swipe that starts on a pill or button still counts; a tap still reaches the button
+      onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: (_e, g) => {
-        if (g.dy < -20) latest.current.onUp();
-        else if (g.dy > 20) latest.current.onDown();
+        // A short flick counts as much as a long drag
+        const up = g.dy < -14 || (g.dy < -6 && g.vy < -0.3);
+        const down = g.dy > 14 || (g.dy > 6 && g.vy > 0.3);
+        if (up) latest.current.onUp();
+        else if (down) latest.current.onDown();
       },
     })
   ).current;

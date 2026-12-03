@@ -2869,7 +2869,7 @@ export default function LearnScreen() {
           )}
           {!inQuiz && (
           <Animated.View
-            style={headerCompact ? styles.headerButtonsAside : styles.headerButtonsBelow}
+            style={headerCompact || showSwitch ? styles.headerButtonsAside : styles.headerButtonsBelow}
             layout={headerMove}
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout;

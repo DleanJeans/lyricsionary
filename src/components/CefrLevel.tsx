@@ -20,7 +20,7 @@ const languageName = (language: string) => getLanguageNameFromCode(language) ?? 
 /** "860 to B2", or "C2" when there's no next level */
 export const toNextLabel = (p: CefrProgress) => (p.next ? `${n(p.to - p.mastered)} to ${p.next}` : 'Top level');
 
-/** The level as a small outlined pill, greyed for Pre-A1 */
+/** The level as a small outlined pill, greyed for A0 */
 export function CefrPill({ level, small }: { level: string; small?: boolean }) {
   const pre = level === PRE_A1;
   return (
@@ -53,7 +53,7 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
       <View style={styles.badge}>
-        <Text style={styles.badgeText}>{progress.level === PRE_A1 ? 'A0' : progress.level}</Text>
+        <Text style={styles.badgeText}>{progress.level}</Text>
       </View>
     </View>
   );

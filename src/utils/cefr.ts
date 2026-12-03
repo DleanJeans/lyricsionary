@@ -6,7 +6,7 @@ import { countsSkill, isSpeakingOn, SKILLS, skillPoints, type Skill } from './sk
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
 /** Below A1 */
-export const PRE_A1 = 'Pre-A1';
+export const PRE_A1 = 'A0';
 
 /** How many known words reach each level, A1 to C2, and where the numbers come from */
 export interface CefrScale {
@@ -101,11 +101,11 @@ export interface CefrProgress {
   mastered: number;
   /** What whole and half words add to `mastered`, before rounding */
   parts: Record<CefrPart, number>;
-  /** The level reached, or Pre-A1 */
+  /** The level reached, or A0 */
   level: CefrLevel | typeof PRE_A1;
   /** The next level, or null at C2 */
   next: CefrLevel | null;
-  /** Words the level reached needs (0 for Pre-A1) and the next one needs */
+  /** Words the level reached needs (0 for A0) and the next one needs */
   from: number;
   to: number;
   /** How far from the level reached to the next one, 0 to 1 (1 at C2) */

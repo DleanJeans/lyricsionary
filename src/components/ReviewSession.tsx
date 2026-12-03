@@ -40,6 +40,42 @@ interface ReviewSessionProps {
   buildForLanguage?: (language: string) => ReviewItem[];
   /** A look at a quiz type from the word page: every answer is practice, nothing is saved, and it closes when done */
   preview?: boolean;
+  /** Shown in place of Learn's lyrics (Quiz mode) instead of in a dialog */
+  inline?: boolean;
+  /** Inline: where the review is, so Learn can show the quizzed word's song */
+  onStatus?: (status: ReviewStatus) => void;
+  /** Inline: once done, carries on with the open song's line by line quiz */
+  onLineByLine?: () => void;
+}
+
+export interface ReviewStatus {
+  /** The quiz shown now, none while picking or once done */
+  item?: ReviewItem;
+  index: number;
+  total: number;
+  finished: boolean;
+  /** Where the review is, as its header says it, e.g. Review 3 of 20 */
+  label: string;
+}
+
+/** The song a review quiz's line is from */
+export function reviewItemSongId(item: ReviewItem): string | undefined {
+  if (item.lineTyping) return item.lineTyping.songId;
+  if (item.unsaved) return item.unsaved.songId;
+  const line = item.line?.trim();
+  return (line ? item.entry.contexts?.find((c) => c.context?.trim() === line)?.songId : undefined) ?? item.entry.contexts?.find((c) => c.songId)?.songId;
+}
+
+/** A dialog over the screen, or (inline) a card filling the space it's given */
+function Shell({ inline, visible = true, onRequestClose, isWide, children }: { inline?: boolean; visible?: boolean; onRequestClose: () => void; isWide?: boolean; children: React.ReactNode }) {
+  if (inline) return <View style={[styles.inlineCard, !visible && { display: 'none' }]}>{children}</View>;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
+      <View style={styles.overlay}>
+        <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
+      </View>
+    </Modal>
+  );
 }
 
 const GAP = '_____';
@@ -107,9 +143,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     return <LanguageReview {...props} dueItems={items} startSize={languages.length > 1 ? undefined : props.startSize} />;
   }
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={props.onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, props.isWide && styles.cardWide]}>
+    <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
           <View style={styles.header}>
             <Text style={styles.title}>Choose a language to review</Text>
             <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
@@ -165,14 +199,12 @@ export default function ReviewSession(props: ReviewSessionProps) {
               );
             })}
           </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    </Shell>
   );
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine }: ReviewSessionProps) {
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
@@ -257,9 +289,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
   const show = useRef(() => returnToScreen(homeScreen.current, () => setHidden(false))).current;
   const stepAside = (reason: ReviewAside = 'lookup') => {
+    // Inline in Learn, the review stays where it is: the line's song opens in Song mode, with Quiz to come back
+    if (inline && reason === 'song') return;
     homeScreen.current = currentScreenName();
     setReviewResume(show, reason);
-    setHidden(true);
+    if (!inline) setHidden(true);
   };
   useEffect(() => () => clearReviewResume(show), [show]);
   const isRetry = index >= firstTries.length;
@@ -276,6 +310,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
   useEffect(() => {
     if (preview && finished) onClose();
   }, [preview, finished, onClose]);
+  useEffect(() => {
+    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${firstTries.length}`;
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: items.length, finished, label });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item, index, items.length, finished, !!session, typePicker]);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
   const levelChanges = useMemo(() => {
@@ -314,9 +353,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
   };
 
   return (
-    <Modal visible={!hidden} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, isWide && styles.cardWide]}>
+    <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           <View style={styles.header}>
             <Text style={styles.title}>
               {!session
@@ -341,7 +378,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
             </View>
           </View>
           {typePicker && (
-            <ScrollView contentContainerStyle={[styles.body, { paddingBottom: 16 + insets.bottom }]}>
+            <ScrollView style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, { paddingBottom: 16 + insets.bottom }]}>
               <Text style={styles.summaryText}>Try a quiz type</Text>
               <Text style={[styles.sizeHint, { textAlign: 'center' }]}>{`${getFlagForLanguage(language!)} ${getLanguageNameFromCode(language!) ?? language}`}</Text>
               <View style={{ flexDirection: 'row', alignSelf: 'center', borderWidth: 1, borderColor: Colors.primary, borderRadius: 10, overflow: 'hidden' }}>
@@ -378,7 +415,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
               <View style={[styles.progressFill, { width: `${(answers.length / items.length) * 100}%` }]} />
             </View>
           )}
-          <ScrollView style={typePicker ? { display: 'none' } : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -441,13 +478,25 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
                     <Text style={styles.buttonText}>{`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}</Text>
                   </TouchableOpacity>
                 )}
+                {onLineByLine && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
+                    onPress={onLineByLine}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quiz this song line by line"
+                  >
+                    <Ionicons name="school-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
+                    <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Line by line</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
-                  style={remaining.length > 0 ? [styles.button, styles.outlineButton] : styles.button}
+                  style={[styles.button, styles.moreButton, (remaining.length > 0 || !!onLineByLine) && styles.outlineButton]}
                   onPress={onClose}
                   accessibilityRole="button"
-                  accessibilityLabel="Done"
+                  accessibilityLabel={inline ? 'Back to the song' : 'Done'}
                 >
-                  <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Done</Text>
+                  {inline && <Ionicons name="musical-notes-outline" size={18} color={remaining.length > 0 || onLineByLine ? Colors.primary : Colors.white} />}
+                  <Text style={remaining.length > 0 || onLineByLine ? styles.outlineText : styles.buttonText}>{inline ? 'Back to song' : 'Done'}</Text>
                 </TouchableOpacity>
               </View>
             ) : item.lineTyping ? (
@@ -502,9 +551,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
               </TouchableOpacity>
             </View>
           )}
-        </View>
-      </View>
-    </Modal>
+    </Shell>
   );
 }
 
@@ -972,6 +1019,20 @@ const styles = StyleSheet.create({
   },
   cardWide: {
     maxWidth: 640,
+  },
+  // In Learn's Quiz mode, filling the space under the header
+  inlineCard: {
+    flex: 1,
+    margin: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 16,
+    gap: 10,
+  },
+  inlineBody: {
+    flex: 1,
   },
   header: {
     flexDirection: 'row',

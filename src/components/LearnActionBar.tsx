@@ -26,12 +26,12 @@ interface LearnActionBarProps {
   lineStep?: { index: number; count: number; onStep: (delta: 1 | -1) => void };
   /** Line by line: opens the line shown in Editor, to fix its lyrics or translations */
   onEditLine?: () => void;
-  /** Quiz mode, for a song whose words are all saved: a quiz on each line in turn */
+  /** Quiz mode: the review open in Learn, else the song's due words, then a quiz on each line in turn */
   quizMode?: boolean;
-  onToggleQuizMode?: () => void;
-  /** Reviews the song's due words, shown beside Quiz with how many are due */
-  reviewCount?: number;
-  onReview?: () => void;
+  /** The Song | Quiz switch */
+  onModeChange?: (mode: 'song' | 'quiz') => void;
+  /** Words left to review, shown on Quiz */
+  quizBadge?: number;
 }
 
 function SmallStepButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove'; label: string; onPress: () => void; disabled: boolean }) {
@@ -115,9 +115,8 @@ export default function LearnActionBar({
   lineStep,
   onEditLine,
   quizMode = false,
-  onToggleQuizMode,
-  reviewCount = 0,
-  onReview,
+  onModeChange,
+  quizBadge = 0,
 }: LearnActionBarProps) {
   const canDecrease = fontSize > 12;
   const canIncrease = fontSize < 32;
@@ -148,7 +147,34 @@ export default function LearnActionBar({
   return (
     <View style={styles.actionBar}>
       <View style={styles.fontSizeControl}>
-        {/* Font size rests as a small Aa pill; tapping it shows −/+ for a few seconds */}
+        {!fontOpen && onModeChange && (
+          <View style={styles.modeSwitch} accessibilityRole="tablist">
+            {(['song', 'quiz'] as const).map((m) => {
+              const on = (m === 'quiz') === quizMode;
+              return (
+                <TouchableOpacity
+                  key={m}
+                  style={[styles.modeOption, on && styles.modeOptionOn]}
+                  onPress={() => onModeChange(m)}
+                  hitSlop={4}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={m === 'song' ? 'Song mode' : quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : 'Quiz mode'}
+                >
+                  <Ionicons name={m === 'song' ? 'musical-notes-outline' : 'school-outline'} size={14} color={on ? Colors.white : Colors.textSecondary} />
+                  <Text style={[styles.modeText, on && styles.modeTextOn]}>{m === 'song' ? 'Song' : 'Quiz'}</Text>
+                  {m === 'quiz' && quizBadge > 0 ? (
+                    <View style={[styles.modeBadge, on && styles.modeBadgeOn]}>
+                      <Text style={[styles.modeBadgeText, on && styles.modeTextOn]}>{quizBadge}</Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+        {/* Font size rests as a small Aa pill; tapping it shows −/+ for a few seconds; the quiz has no lyrics to size */}
+        {!quizMode && (
         <View style={[styles.fontPill, fontOpen && styles.fontPillOpen]}>
           <TouchableOpacity
             onPress={toggleFont}
@@ -168,6 +194,7 @@ export default function LearnActionBar({
             </>
           )}
         </View>
+        )}
         {!fontOpen && onNextLine && (
           <HoldTipButton tip="Jump to the next line to learn" onPress={onNextLine} style={styles.chip}>
             <Ionicons name="flag-outline" size={14} color={Colors.primaryLight} />
@@ -182,22 +209,6 @@ export default function LearnActionBar({
           >
             <Ionicons name="reader-outline" size={14} color={lineByLine ? Colors.white : Colors.primaryLight} />
             <Text style={[styles.chipText, lineByLine && styles.chipTextOn]}>1 by 1</Text>
-          </HoldTipButton>
-        )}
-        {!fontOpen && onToggleQuizMode && (
-          <HoldTipButton
-            tip={quizMode ? 'Back to the lyrics' : 'A quiz on each line in turn'}
-            onPress={onToggleQuizMode}
-            style={[styles.chip, quizMode && styles.chipOn]}
-          >
-            <Ionicons name="school-outline" size={14} color={quizMode ? Colors.white : Colors.primaryLight} />
-            <Text style={[styles.chipText, quizMode && styles.chipTextOn]}>Quiz</Text>
-          </HoldTipButton>
-        )}
-        {!fontOpen && onReview && reviewCount > 0 && (
-          <HoldTipButton tip={`Review ${reviewCount} due ${reviewCount === 1 ? 'word' : 'words'} from this song`} onPress={onReview} style={styles.chip}>
-            <Ionicons name="flash-outline" size={14} color={Colors.primaryLight} />
-            <Text style={styles.chipText}>{`Review ${reviewCount}`}</Text>
           </HoldTipButton>
         )}
         {!fontOpen && onToggleTrickyLines && (
@@ -260,7 +271,7 @@ export default function LearnActionBar({
       <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
         {/* With the line by line button there's no room for the line count beside the words; line by line counts the lines */}
         {/* The word count sits in the header, beside the flags */}
-        {(onToggleLineByLine || onToggleQuizMode) && !onShowAllLyrics ? '' : `${lineCount} lines`}
+        {(onToggleLineByLine || onModeChange) && !onShowAllLyrics ? '' : `${lineCount} lines`}
       </Text>
       )}
     </View>
@@ -268,6 +279,28 @@ export default function LearnActionBar({
 }
 
 const styles = StyleSheet.create({
+  modeSwitch: {
+    flexDirection: 'row',
+    height: 30,
+    padding: 2,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  modeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    borderRadius: 13,
+  },
+  modeOptionOn: { backgroundColor: Colors.primary },
+  modeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  modeTextOn: { color: Colors.white },
+  modeBadge: { minWidth: 18, paddingHorizontal: 4, borderRadius: 8, backgroundColor: 'rgba(162,155,254,0.18)', alignItems: 'center' },
+  modeBadgeOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  modeBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   trickyOn: {
     backgroundColor: Colors.warning,
     borderColor: Colors.warning,

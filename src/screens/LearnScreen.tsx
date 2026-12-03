@@ -50,9 +50,9 @@ import { getRomanceBaseWord } from '../utils/romanceClitics';
 import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/russianStress';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords, type ReviewItem } from '../utils/reviewQuiz';
-import { resumeReview } from '../navigation/reviewResume';
-import ReviewSession from '../components/ReviewSession';
+import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
+import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import { endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -534,12 +534,56 @@ export default function LearnScreen() {
   const [dictation, setDictation] = useState<{ lineIndex: number; checked: boolean } | null>(null);
   useEffect(() => setDictation(null), [song?.id]);
   // Quiz mode: one quiz on each line in turn, or on the line Spotify plays, in place of the lyrics
+  // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
+  // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
+  const hostedReview = useHostedReview();
+  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() ? 'quiz' : 'song'));
+  const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
-  useEffect(() => setQuizMode(null), [song?.id, lyricQuiz]);
+  const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
+  useEffect(() => {
+    // A review going from song to song keeps Quiz mode
+    if (getHostedReview()) return;
+    setQuizMode(null);
+    setMode('song');
+  }, [song?.id, lyricQuiz]);
+  // A review started (or come back to) shows in Quiz mode
+  useEffect(() => {
+    if (!hostedReview) {
+      setReviewStatus(null);
+      return;
+    }
+    setMode('quiz');
+    setSelectedWord(null);
+    // With no song open, the first quizzed word's song (or the last one opened) opens now, so the
+    // review isn't started over when Learn shows a song
+    if (!activeSongId) {
+      const { songs: all } = useStore.getState();
+      const first = hostedReview.dueItems[0] ? reviewItemSongId(hostedReview.dueItems[0]) : undefined;
+      const songId = (first && all.some((s) => s.id === first) ? first : undefined)
+        ?? [...all].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
+      if (songId) navigation.setParams({ songId } as any);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostedReview?.key, hostedReview?.shown]);
+  // The song the quizzed word is from shows in Learn while it's asked
+  const activeSongRef = useRef(activeSongId);
+  activeSongRef.current = activeSongId;
+  const onReviewStatus = useCallback((status: ReviewStatus) => {
+    setReviewStatus(status);
+    const songId = status.item ? reviewItemSongId(status.item) : undefined;
+    if (songId && songId !== activeSongRef.current && useStore.getState().songs.some((s) => s.id === songId)) {
+      navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+    }
+  }, [navigation]);
   useEffect(() => {
     if (followSpotify && spotify.currentLine !== null) setScrollToLine({ index: spotify.currentLine, key: Date.now() });
   }, [followSpotify, spotify.currentLine]);
   const focus = route.params?.focus;
+  // A line opened from a quiz shows in Song mode, with Quiz to go back
+  useEffect(() => {
+    if (focus) setMode('song');
+  }, [focus]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);
   useEffect(() => {
@@ -1977,7 +2021,6 @@ export default function LearnScreen() {
   }, [contentLines, lines, isIgnoredWord, ignoredLineSet, lineLanguagesOf]);
 
   // Hooks below stay above the no-song return, so deleting the open song doesn't change their count
-  const [songReview, setSongReview] = useState<ReviewItem[] | null>(null);
   const songReviewCount = useMemo(() => (song ? Math.min(songDueWords(song.id, words).length, SONG_REVIEW_SIZE) : 0), [song, words]);
   // The song's saved words by level (the ones in its lyrics and the ones saved from it), for the level bar
   const songLevelCounts = useMemo(() => {
@@ -2015,6 +2058,24 @@ export default function LearnScreen() {
   const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
   if (!song) {
+    // A review needs no song open
+    if (hostedReview) {
+      return (
+        <ScreenWrapper noPadding>
+          <ReviewSession
+            key={hostedReview.key}
+            inline
+            dueItems={hostedReview.dueItems}
+            startSize={hostedReview.startSize}
+            dueTotals={hostedReview.dueTotals}
+            buildForLanguage={hostedReview.buildForLanguage}
+            onClose={endReview}
+            onStatus={onReviewStatus}
+            isWide={isWide}
+          />
+        </ScreenWrapper>
+      );
+    }
     return (
       <ScreenWrapper>
         <EmptyState
@@ -2345,7 +2406,7 @@ export default function LearnScreen() {
     ? <SplitPhraseHint suggestion={separableVerb ?? undefined} trim={phraseTrim} />
     : null;
 
-  const wordPanel = quizMode ? null : dictationPanel ?? gapPanel ?? (wordCardPanel && (wordSpots.length > 1 || selectedWordEntry || selectedLine?.trim()) ? (
+  const wordPanel = inQuiz ? null : dictationPanel ?? gapPanel ?? (wordCardPanel && (wordSpots.length > 1 || selectedWordEntry || selectedLine?.trim()) ? (
     <View>
       {isWide ? (
         <>
@@ -2377,20 +2438,51 @@ export default function LearnScreen() {
     </View>
   ) : wordCardPanel);
 
-  const canQuizSong = !lyricQuiz && contentLines.length > 0 && !!wordProgress && wordProgress.total > 0 && wordProgress.newWords === 0;
-  const toggleQuizMode = () => {
-    if (quizMode) {
-      setQuizMode(null);
-      return;
-    }
-    // Starts where Learn was: the tapped word's line, the line shown 1 by 1, or the found line
+  // A quiz on each line in turn, starting where Learn was: the tapped word's line, the line shown 1 by 1, or the found line
+  const startLineQuiz = () => {
     const start = [selectedLineIndex, lineByLine, foundLine].find((i) => i !== null && quizLines.includes(i));
+    setQuizMode({ startLine: start ?? quizLines[0] ?? contentLines[0] });
+  };
+  const showQuiz = () => {
+    if (inQuiz) return;
     setSelectedWord(null);
     setDictation(null);
     autoLineByLine.current = false;
     setLineByLine(null);
-    setQuizMode({ startLine: start ?? quizLines[0] ?? contentLines[0] });
+    setMode('quiz');
+    if (hostedReview) {
+      // Back to the quizzed word's song, if another was opened meanwhile
+      const songId = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
+      if (songId && songId !== song.id && songs.some((s) => s.id === songId)) navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+      return;
+    }
+    if (quizMode) return;
+    // The song's due words first, then line by line
+    const items = buildSongReview(song.id, words, songs);
+    if (items.length) startReview({ dueItems: items });
+    else startLineQuiz();
   };
+  const showSong = () => {
+    if (!inQuiz) return;
+    setMode('song');
+    // Mid-review, the song opens at the quizzed line
+    const line = reviewStatus?.item?.line?.trim();
+    const at = line ? lines.findIndex((l) => l.original.trim() === line) : -1;
+    if (at >= 0) {
+      setFoundLine(at);
+      setScrollToLine({ index: at, key: Date.now() });
+    }
+  };
+  const closeReview = () => {
+    endReview();
+    setMode('song');
+  };
+  const reviewToLineQuiz = () => {
+    endReview();
+    startLineQuiz();
+  };
+  const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
+  const quizBadge = hostedReview ? reviewLeft : songReviewCount;
 
   // The song's due words, to review from the Spotify bar while it plays
   const lineStep = lineByLine !== null ? contentLines.indexOf(lineByLine) : -1;
@@ -2466,17 +2558,16 @@ export default function LearnScreen() {
       onDecreaseFontSize={() => setFontSize(storedFontSize - 1)}
       onIncreaseFontSize={() => setFontSize(storedFontSize + 1)}
       lineByLine={lineByLine !== null}
-      onToggleLineByLine={contentLines.length > 0 && !quizMode ? toggleLineByLine : undefined}
+      onToggleLineByLine={contentLines.length > 0 && !inQuiz ? toggleLineByLine : undefined}
       lineStep={lineByLine !== null && lineStep >= 0 ? { index: lineStep, count: contentLines.length, onStep: stepLine } : undefined}
       onEditLine={lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined}
-      quizMode={!!quizMode}
-      onToggleQuizMode={canQuizSong || quizMode ? toggleQuizMode : undefined}
-      reviewCount={songReviewCount}
-      onReview={!quizMode ? () => startSongReview() : undefined}
+      quizMode={inQuiz}
+      onModeChange={!lyricQuiz && (contentLines.length > 0 || hostedReview) ? (next) => (next === 'quiz' ? showQuiz() : showSong()) : undefined}
+      quizBadge={quizBadge}
       onShowAllLyrics={lyricQuiz ? () => navigation.setParams({ fillIn: false }) : undefined}
       trickyLinesOnly={trickyLinesOnly}
       onToggleTrickyLines={lyricQuiz && (trickyLines.size > 0 || trickyLinesOnly) ? () => setTrickyLinesOnly(!trickyLinesOnly) : undefined}
-      onNextLine={nextLine !== null && !lyricQuiz && !quizMode ? () => {
+      onNextLine={nextLine !== null && !lyricQuiz && !inQuiz ? () => {
         setFoundLine(nextLine);
         setScrollToLine({ index: nextLine, key: Date.now() });
       } : undefined}
@@ -2487,12 +2578,6 @@ export default function LearnScreen() {
   const levelBar = wordProgress ? (
     <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
   ) : null;
-
-  const startSongReview = () => {
-    if (resumeReview()) return;
-    const items = buildSongReview(song.id, words, songs);
-    if (items.length) setSongReview(items);
-  };
 
   const lyricsView = (
     <>
@@ -2505,7 +2590,7 @@ export default function LearnScreen() {
           selectedLineIndex={selectedLineIndex}
           follow={followSpotify}
           onToggleFollow={() => setFollowSpotify(!followSpotify)}
-          onDictation={quizMode ? undefined : (lineIndex) => {
+          onDictation={inQuiz ? undefined : (lineIndex) => {
             setSelectedWord(null);
             setDictation({ lineIndex, checked: false });
             void spotify.playLine(lineIndex);
@@ -2514,7 +2599,43 @@ export default function LearnScreen() {
           onDismiss={song && spotify.timings === 'none' ? () => (noSyncHidden ? setPlayingNoteClosed([...playingNoteClosed, song.id]) : setNoSyncHiddenSongs([...noSyncHiddenSongs, song.id])) : undefined}
         />
       )}
-      {quizMode ? (
+      {hostedReview && !inQuiz && (
+        <TouchableOpacity style={styles.reviewStrip} onPress={showQuiz} accessibilityRole="button" accessibilityLabel="Back to the review">
+          <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.reviewStripText} numberOfLines={1}>
+            <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>
+              {reviewStatus?.label ?? 'Review'}
+            </Text>
+            {' · Quiz to go back'}
+          </Text>
+          <TouchableOpacity onPress={closeReview} hitSlop={10} accessibilityRole="button" accessibilityLabel="End the review">
+            <Ionicons name="close" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </TouchableOpacity>
+      )}
+      {hostedReview && (
+        // Kept while the song shows, so Quiz comes back to the quiz as it was
+        <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
+          <ReviewSession
+            key={hostedReview.key}
+            inline
+            dueItems={hostedReview.dueItems}
+            startSize={hostedReview.startSize}
+            dueTotals={hostedReview.dueTotals}
+            buildForLanguage={hostedReview.buildForLanguage}
+            onClose={closeReview}
+            onStatus={onReviewStatus}
+            onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
+            isWide={isWide}
+          />
+        </View>
+      )}
+      {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (
+        <View style={styles.quizEmpty}>
+          <Ionicons name="school-outline" size={36} color={Colors.textMuted} />
+          <Text style={styles.quizEmptyText}>Nothing to quiz in this song yet. Save some of its words first.</Text>
+        </View>
+      ) : inQuiz && quizMode ? (
         <LineQuizMode
           key={song.id}
           song={song}
@@ -2596,7 +2717,7 @@ export default function LearnScreen() {
       >
         <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.primaryLight} />
       </TouchableOpacity>
-      {!quizMode && !lyricQuiz && (
+      {!inQuiz && !lyricQuiz && (
         <TouchableOpacity
           style={[styles.headerBtn, markMode && styles.headerBtnOn]}
           hitSlop={6}
@@ -2704,7 +2825,7 @@ export default function LearnScreen() {
       )}
 
       {/* Loading overlay - positioned below header */}
-      {(isLoadingSong || isRendering) && (
+      {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.loadingText}>Loading song...</Text>
@@ -2805,7 +2926,6 @@ export default function LearnScreen() {
           )}
         </View>
       )}
-      {songReview && <ReviewSession dueItems={songReview} onClose={() => setSongReview(null)} isWide={isWide} />}
       {markedToast && (
         <View style={styles.toastStack} pointerEvents="box-none">
           <Toast message={markedToast} />
@@ -2931,6 +3051,25 @@ const styles = StyleSheet.create({
     flex: 2,
     padding: 16,
   },
+  reviewStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 12,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(108,92,231,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(108,92,231,0.35)',
+  },
+  reviewStripText: { flex: 1, fontSize: 13, color: Colors.primaryLight },
+  reviewStripStrong: { flex: 0, fontWeight: '700', color: Colors.text },
+  quizPane: { flex: 1 },
+  hiddenPane: { display: 'none' },
+  quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
+  quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },
   narrowMain: {
     flex: 1,
     // The word sheet starts below, out of sight, and slides up

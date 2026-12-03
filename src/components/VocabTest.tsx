@@ -59,12 +59,18 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   // Pages being made: each word is looked up on Wiktionary first, so the next page is made while this one is answered
   const upcoming = useRef(new Map<number, { size: number; page: Promise<Page> }>());
   const [loading, setLoading] = useState(false);
+  // Words looked up on Wiktionary so far, out of about a test's worth (15 pages of 20)
+  const [checked, setChecked] = useState(0);
   const showing = useRef(0);
   const prepare = useCallback((band: number, size: number) => {
     if (!list || band >= bandCount(list)) return;
     const made = upcoming.current.get(band);
     if (made && (made.size === size || pages.current[band])) return made.page;
-    const page = makeCheckedPage(list, band, size, usedFakes.current, (words) => checkWiktionaryWords(words, name));
+    const page = makeCheckedPage(list, band, size, usedFakes.current, async (words) => {
+      const found = await checkWiktionaryWords(words, name);
+      setChecked((n) => n + words.length);
+      return found;
+    });
     upcoming.current.set(band, { size, page });
     return page;
   }, [list, name]);
@@ -139,6 +145,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
               usedFakes.current = new Set();
               pages.current = [];
               upcoming.current = new Map();
+              setChecked(0);
               setPage(null);
               setPhase('test');
               void startPage(0, []);
@@ -147,8 +154,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
         )}
         {phase === 'test' && !page && (
           <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', gap: 10 }]}>
-            <ActivityIndicator color={Colors.primaryLight} />
-            <Text style={styles.muted}>Checking the words on Wiktionary…</Text>
+            <CheckProgress checked={checked} total={bandCount(list) * 20} />
           </View>
         )}
         {phase === 'test' && page && (
@@ -187,7 +193,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
                 {finishing || loading ? (
                   <>
                     <ActivityIndicator color={Colors.white} />
-                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : 'Checking words…'}</Text>
+                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : `Checking words ${Math.min(checked, bandCount(list) * 20)}/${bandCount(list) * 20}`}</Text>
                   </>
                 ) : <Text style={styles.primaryText}>Next</Text>}
               </TouchableOpacity>
@@ -313,6 +319,20 @@ function Row({ label, value, strong, last, color }: { label: string; value: stri
     <View style={[styles.row, last && { borderBottomWidth: 0 }]}>
       <Text style={[styles.rowLabel, strong && { color: Colors.text }]}>{label}</Text>
       <Text style={[styles.rowValue, color ? { color } : null]}>{value}</Text>
+    </View>
+  );
+}
+
+/** A bar of how many words Wiktionary has been asked about, out of about a whole test's worth */
+function CheckProgress({ checked, total }: { checked: number; total: number }) {
+  const done = Math.min(checked, total);
+  return (
+    <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24 }}>
+      <Text style={styles.muted}>Checking the words on Wiktionary…</Text>
+      <View style={styles.track}>
+        <View style={[styles.trackFill, { width: `${(done / total) * 100}%` }]} />
+      </View>
+      <Text style={styles.muted}>{`${done}/${total}`}</Text>
     </View>
   );
 }

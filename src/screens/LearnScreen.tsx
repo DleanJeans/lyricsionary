@@ -51,6 +51,8 @@ import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/rus
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
+import { getSpotifyPlayback } from '../services/spotify';
+import { findSavedSong } from '../utils/nowPlaying';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
@@ -537,6 +539,8 @@ export default function LearnScreen() {
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
   const hostedReview = useHostedReview();
+  // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
+  const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
   const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() ? 'quiz' : 'song'));
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
@@ -555,14 +559,29 @@ export default function LearnScreen() {
     }
     setMode('quiz');
     setSelectedWord(null);
-    // With no song open, the first quizzed word's song (or the last one opened) opens now, so the
-    // review isn't started over when Learn shows a song
+    // With no song selected, the song Spotify is playing opens. Otherwise one opens only to hold the
+    // screen (so the review isn't started over when Learn shows a song), and shows no names until a
+    // quiz is asked (placeholderSong)
     if (!activeSongId) {
       const { songs: all } = useStore.getState();
       const first = hostedReview.dueItems[0] ? reviewItemSongId(hostedReview.dueItems[0]) : undefined;
-      const songId = (first && all.some((s) => s.id === first) ? first : undefined)
+      const holder = (first && all.some((s) => s.id === first) ? first : undefined)
         ?? [...all].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
-      if (songId) navigation.setParams({ songId } as any);
+      if (holder) {
+        setPlaceholderSong(holder);
+        navigation.setParams({ songId: holder } as any);
+      }
+      if (useStore.getState().spotifyConnected) {
+        void getSpotifyPlayback()
+          .then((playing) => {
+            if (!playing?.isPlaying || getHostedReview()?.key !== hostedReview.key) return;
+            const match = findSavedSong(useStore.getState().songs, playing.trackName, playing.artists);
+            if (!match) return;
+            setPlaceholderSong(null);
+            navigation.setParams({ songId: match.id } as any);
+          })
+          .catch(() => {});
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostedReview?.key, hostedReview?.shown]);
@@ -571,6 +590,7 @@ export default function LearnScreen() {
   activeSongRef.current = activeSongId;
   const onReviewStatus = useCallback((status: ReviewStatus) => {
     setReviewStatus(status);
+    if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     if (songId && songId !== activeSongRef.current && useStore.getState().songs.some((s) => s.id === songId)) {
       navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
@@ -2481,6 +2501,8 @@ export default function LearnScreen() {
     endReview();
     startLineQuiz();
   };
+  // No song was selected when the review started: until a quiz is asked, the song holding the screen shows no names
+  const namesHidden = !!hostedReview && placeholderSong === song?.id && !reviewStatus?.item;
   const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
   const quizBadge = hostedReview ? reviewLeft : songReviewCount;
 
@@ -2575,13 +2597,13 @@ export default function LearnScreen() {
     </FoldAway>
   );
   // Stays at every collapse level: the song's words by level, with the words not saved yet left empty
-  const levelBar = wordProgress ? (
+  const levelBar = wordProgress && !namesHidden ? (
     <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
   ) : null;
 
   const lyricsView = (
     <>
-      {spotifyConnected && !barGone && (
+      {spotifyConnected && !barGone && !namesHidden && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}
@@ -2739,7 +2761,7 @@ export default function LearnScreen() {
       </TouchableOpacity>
     </View>
   );
-  const headerInfo = (
+  const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
       {(song.originalLanguages ?? []).map((lang) => (
         <Text key={lang} style={styles.headerFlag}>
@@ -2772,8 +2794,8 @@ export default function LearnScreen() {
               />
             ) : (
               <SongMetadataHeader
-                songName={song.songName}
-                artistName={song.artistName}
+                songName={namesHidden ? '' : song.songName}
+                artistName={namesHidden ? '' : song.artistName}
                 originalLanguages={song.originalLanguages ?? []}
                 fullNames
               />

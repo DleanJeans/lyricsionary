@@ -8,6 +8,7 @@ import type { WordEntry } from '../types';
 import { countWordOccurrences, type WordFrequency } from '../utils/wordFrequency';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
+import WordFrequencyPill from './WordFrequency';
 
 // The ranking covers every saved song, so it's kept until the songs or ignored words change
 let cache: { songs: unknown; ignored: unknown; list: WordFrequency[] } | null = null;
@@ -21,7 +22,7 @@ function frequencies(songs: ReturnType<typeof useStore.getState>['songs'], ignor
  * and how often and when it was answered wrong ("Wrong 3 times · yesterday"), the two things that
  * decide when Review asks it
  */
-export default function WordStanding({ entry }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'> }) {
+export default function WordStanding({ entry, before }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode }) {
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const rank = useMemo(() => {
@@ -36,11 +37,13 @@ export default function WordStanding({ entry }: { entry: Pick<WordEntry, 'word' 
     wrong > 0
       ? `Wrong ${wrong === 1 ? 'once' : `${wrong} times`}${entry.quiz?.lastWrongAt ? ` · ${formatEventDay(entry.quiz.lastWrongAt, Date.now()).toLowerCase()}` : ''}`
       : null;
-  if (rank === null && !wrongNote) return null;
+  if (rank === null && !wrongNote && !before) return null;
   return (
     <View style={styles.row}>
+      {before}
       {rank !== null && (
-        <View style={styles.item}>
+        // A pill like the songs-and-sentences one beside it
+        <View style={[styles.item, styles.pill]}>
           <Ionicons name="stats-chart-outline" size={13} color={Colors.textSecondary} />
           <Text style={styles.text}>Top #{rank} {getFlagForLanguage(entry.language)} word</Text>
         </View>
@@ -56,7 +59,16 @@ export default function WordStanding({ entry }: { entry: Pick<WordEntry, 'word' 
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   text: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
 });
+
+/**
+ * The songs-and-sentences pill, the Top #n pill and the wrong answers in one row: below an answered
+ * quiz in Review and in Learn, and on a word's page. Keep these places the same.
+ */
+export function WordFacts({ entry, onLookUpWord }: { entry: WordEntry; onLookUpWord?: (reason?: 'lookup' | 'song') => void }) {
+  return <WordStanding entry={entry} before={<WordFrequencyPill entry={entry} onLookUpWord={onLookUpWord} pill />} />;
+}

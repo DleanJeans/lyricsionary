@@ -14,8 +14,7 @@ import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
-import WordFrequency from './WordFrequency';
-import WordStanding from './WordStanding';
+import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 
 interface WordQuizProps {
@@ -457,21 +456,6 @@ function trackDelays(before: WordEntry, after: WordEntry) {
     // Dot i sits after gap i - 1
     dots: MASTERY_LEVELS.map((_, i) => (forward ? changedUpTo(i - 1) : changedFrom(i)) * TRACK_MS),
   };
-}
-
-/**
- * Below an answered quiz, in Review and in Learn alike: the songs-and-sentences pill, then the word's
- * Top #n rank and wrong answers (keep the two places the same)
- */
-function WordFacts({ entry, onLookUpWord }: { entry: WordEntry; onLookUpWord?: WordQuizProps['onLookUpWord'] }) {
-  return (
-    <>
-      <View style={{ alignItems: 'flex-start' }}>
-        <WordFrequency entry={entry} onLookUpWord={onLookUpWord} pill />
-      </View>
-      <WordStanding entry={entry} />
-    </>
-  );
 }
 
 function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {

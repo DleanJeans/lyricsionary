@@ -45,7 +45,7 @@ import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS } from '../utils/scrapeGo
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms from '../components/WordForms';
 import UnsavedContextCards from '../components/UnsavedContextCards';
-import WordFrequency from '../components/WordFrequency';
+import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
@@ -1145,7 +1145,7 @@ export default function WordLookupScreen() {
 
           {existingWord && (
             <View style={styles.field}>
-              <WordFrequency entry={existingWord} />
+              <WordFacts entry={existingWord} />
             </View>
           )}
 

@@ -6,7 +6,6 @@ import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
-import { moveField } from '../utils/activity';
 import { quizTypeId } from '../utils/reviewQuiz';
 import { SKILL_ICONS, SKILL_NAMES, SKILLS, skillScores, wordScore } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
@@ -133,8 +132,8 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   const answered = chosen !== null || typedResult !== null;
   const due = showDue && !practice ? <DueLabel entry={current} inline /> : null;
   const correct = typed ? typedResult === 'right' || typedResult === 'accents' : chosen === quiz.answerIndex;
-  const levelUp: MasteryLevel | null =
-    answered && !undone && (current.masteryLevel ?? 'Seen') !== (unanswered.masteryLevel ?? 'Seen') ? current.masteryLevel ?? null : null;
+  // Undo is offered for a saved answer, until it's undone
+  const canUndo = answered && !undone && !!before && !practice;
 
   /** Shows the answer's level change before it's saved */
   const points = ipaShown || typedProp ? 1 : spoken && kind === 'meaning' && noAudio ? 4 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
@@ -190,14 +189,11 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
     if (!before) return;
     setUndone(true);
     void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });
-    // Undo is only offered for a level up
-    const field = moveField(current.masteryLevel ?? 'Seen');
-    void recordActivity({ levelUps: -1, ...(field ? { [field]: -1 } : {}) });
+    void recordActivity({ answers: -1 });
   };
 
 
   if (answered && renderAnswered) {
-    const levelDown = !!levelUp && MASTERY_LEVELS.indexOf(levelUp) < MASTERY_LEVELS.indexOf(unanswered.masteryLevel ?? 'Seen');
     // What was picked, typed or said, struck through when it was wrong
     const given = typed ? typedText.trim() : quiz.options[chosen ?? -1];
     const answer = typed ? entry.word : quiz.options[quiz.answerIndex];
@@ -232,15 +228,11 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
               </>
             )}
           </Text>
-          {levelUp ? (
+          {canUndo ? (
             <View style={styles.verdictSide}>
-              <Ionicons name={levelDown ? 'arrow-down' : 'arrow-up'} size={13} color={getMasteryLevelColor(levelUp)} />
-              <Text style={[styles.verdictNote, { color: getMasteryLevelColor(levelUp) }]}>{levelUp}</Text>
-              {before && (
-                <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo level change">
-                  <Text style={styles.undoText}>Undo</Text>
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
+                <Text style={styles.undoText}>Undo</Text>
+              </TouchableOpacity>
             </View>
           ) : !correct && missedNote && !practice ? (
             <View style={styles.verdictSide}>
@@ -349,22 +341,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
       )}
       {answered && (
         <View style={styles.resultRow}>
-          {levelUp ? (
-            <>
-              <Text style={styles.resultText}>
-                {entry.word} is now{' '}
-                <Text style={[styles.resultText, styles.levelText, { color: getMasteryLevelColor(levelUp) }]}>{levelUp}</Text>
-              </Text>
-              {due}
-              {/* Offered once the answer is saved, so Undo has the level to go back to */}
-              {before && (
-                <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo level change">
-                  <Text style={styles.undoText}>Undo</Text>
-                </TouchableOpacity>
-              )}
-            </>
-          ) : (
-            <Text style={styles.resultText}>
+          <Text style={styles.resultText}>
               {typedResult === 'accents' ? (
                 <>
                   Right! Mind the accents: <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
@@ -382,9 +359,13 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
               ) : (
                 'Not quite.'
               )}
-            </Text>
+          </Text>
+          {due}
+          {canUndo && (
+            <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
+              <Text style={styles.undoText}>Undo</Text>
+            </TouchableOpacity>
           )}
-          {!levelUp && due}
         </View>
       )}
       {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}

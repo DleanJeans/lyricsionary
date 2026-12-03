@@ -180,6 +180,11 @@ export function wordScore(word: SkillWord): number {
 }
 
 /** The old level a score stands for, so its colors and filters keep working: under 25, under 50, under 100, 100 */
+/** The score range each band covers: the words that used to be Seen, Recognized, Recalled and Known */
+export const LEVEL_RANGES: Record<MasteryLevel, string> = { Seen: '0–24%', Recognized: '25–49%', Recalled: '50–99%', Known: '100%' };
+/** The score a hand-set level stands for, in history lines */
+export const LEVEL_SCORE: Record<MasteryLevel, string> = { Seen: '0%', Recognized: '25%', Recalled: '50%', Known: '100%' };
+
 export const scoreLevel = (score: number): MasteryLevel =>
   score >= 100 ? 'Known' : score >= 50 ? 'Recalled' : score >= 25 ? 'Recognized' : 'Seen';
 

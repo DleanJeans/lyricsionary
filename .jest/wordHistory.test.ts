@@ -20,10 +20,10 @@ describe('word history', () => {
   });
 
   it('describes each kind of event', () => {
-    expect(describeWordEvent({ at: 0, saved: true, level: 'Seen' })).toBe('Saved as Seen');
+    expect(describeWordEvent({ at: 0, saved: true, level: 'Seen' })).toBe('Saved at 0%');
     expect(describeWordEvent({ at: 0, kind: 'lyric', correct: false })).toBe('Lyric quiz: wrong');
-    expect(describeWordEvent({ at: 0, kind: 'meaning', correct: true, level: 'Recognized' })).toBe('Meaning quiz: right, now Recognized');
-    expect(describeWordEvent({ at: 0, level: 'Known' })).toBe('Set to Known');
+    expect(describeWordEvent({ at: 0, kind: 'meaning', correct: true, level: 'Recognized' })).toBe('Meaning quiz: right, now 25%');
+    expect(describeWordEvent({ at: 0, level: 'Known' })).toBe('Set to 100%');
   });
 
   it('says how long ago a day was', () => {

@@ -5,7 +5,7 @@ import { MASTERY_LEVELS, MasteryLevel } from '../types';
 import { Text } from './Text';
 
 /**
- * The song's saved words by level, as a bar, and how many are Recalled or Known (unless `full`, a
+ * The song's saved words by level, as a bar, and how many are at 50% or more (unless `full`, a
  * full-width bar alone). `rest`, the words not saved yet, leaves that much of the bar empty at its end.
  */
 export default function SongLevelBar({ counts, full, style, barStyle, rest = 0 }: {
@@ -22,7 +22,7 @@ export default function SongLevelBar({ counts, full, style, barStyle, rest = 0 }
     <View
       style={[styles.container, full && styles.containerFull, style]}
       accessible
-      accessibilityLabel={`${mastered} of ${total} saved words Recalled or Known`}
+      accessibilityLabel={`${mastered} of ${total} saved words at 50% or more`}
     >
       <View style={[styles.bar, full && styles.barFull, barStyle]}>
         {MASTERY_LEVELS.map((level) =>
@@ -34,7 +34,7 @@ export default function SongLevelBar({ counts, full, style, barStyle, rest = 0 }
       </View>
       {!full && (
         <Text style={styles.label}>
-          {mastered}/{total} recalled
+          {mastered}/{total} at 50%+
         </Text>
       )}
     </View>

@@ -20,22 +20,22 @@ const levels: {
 }[] = [
   {
     value: 'Seen',
-    label: 'Seen',
+    label: '0%',
     color: Colors.masterySeen,
   },
   {
     value: 'Recognized',
-    label: 'Recognized',
+    label: '25%',
     color: Colors.masteryRecognized,
   },
   {
     value: 'Recalled',
-    label: 'Recalled',
+    label: '50%',
     color: Colors.masteryRecalled,
   },
   {
     value: 'Known',
-    label: 'Known',
+    label: '100%',
     color: Colors.masteryKnown,
   },
 ];
@@ -58,7 +58,7 @@ function MasteryOption({ level, active, onPress, first }: MasteryOptionProps & {
       ]}
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityLabel={level.label + ' mastery level'}
+      accessibilityLabel={`Set to ${level.label}`}
       accessibilityState={{ selected: active }}
     >
       <Text

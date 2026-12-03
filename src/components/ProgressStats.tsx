@@ -11,6 +11,7 @@ import { useDailyGoal } from '../hooks/useDailyGoal';
 import { REMINDER_HOUR, STREAK_SAVER_HOUR } from '../utils/reviewReminder';
 import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
+import { LEVEL_RANGES } from '../utils/skills';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 
 function Stat({ icon, color, value, label }: { icon: keyof typeof Ionicons.glyphMap; color: string; value: number; label: string }) {
@@ -55,19 +56,19 @@ function DailyGoal({ answers }: { answers: number }) {
   );
 }
 
-/** All saved words as one bar split by level, each level with its count and how many moved into it this week */
-function LevelBar({ counts, moved }: { counts: Record<MasteryLevel, number>; moved: Record<MasteryLevel, number> }) {
+/** All saved words as one bar split by score range, each range with its count */
+function LevelBar({ counts }: { counts: Record<MasteryLevel, number> }) {
   const total = MASTERY_LEVELS.reduce((sum, level) => sum + counts[level], 0);
   if (!total) return null;
   return (
     <View
       style={styles.levels}
       accessible
-      accessibilityLabel={`${total} words: ${MASTERY_LEVELS.map((l) => `${counts[l]} ${l}, ${moved[l]} more this week`).join('; ')}`}
+      accessibilityLabel={`${total} words: ${MASTERY_LEVELS.map((l) => `${counts[l]} at ${LEVEL_RANGES[l]}`).join('; ')}`}
     >
       <View style={styles.levelsHeader}>
         <Ionicons name="stats-chart" size={16} color={Colors.textSecondary} />
-        <Text style={styles.goalText}>{total} words, how they're moving</Text>
+        <Text style={styles.goalText}>{total} words by score</Text>
       </View>
       <View style={styles.levelBar}>
         {MASTERY_LEVELS.filter((l) => counts[l] > 0).map((l) => (
@@ -78,8 +79,7 @@ function LevelBar({ counts, moved }: { counts: Record<MasteryLevel, number>; mov
         {MASTERY_LEVELS.map((l) => (
           <View key={l} style={styles.levelItem}>
             <Text style={styles.levelCount}>{counts[l]}</Text>
-            <Text style={styles.levelName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{l}</Text>
-            <Text style={[styles.levelMoved, !moved[l] && styles.levelMovedNone]}>{moved[l] ? `+${moved[l]} this week` : '-'}</Text>
+            <Text style={styles.levelName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{LEVEL_RANGES[l]}</Text>
           </View>
         ))}
       </View>
@@ -149,16 +149,15 @@ export default function ProgressStats() {
   const excludedLanguages = useStore((s) => s.excludedLanguages);
   const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language))), [words, excludedLanguages]);
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
-  const moved: Record<MasteryLevel, number> = { Seen: week.saved, Recognized: week.toRecognized, Recalled: week.toRecalled, Known: week.toKnown };
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Your progress</Text>
       <View style={styles.stats}>
         <Stat icon="flame" color={Colors.warning} value={streak} label="day streak" />
         <Stat icon="bookmark" color={Colors.primaryLight} value={week.saved} label={'words saved\nthis week'} />
-        <Stat icon="trending-up" color={Colors.success} value={week.levelUps} label="level ups this week" />
+        <Stat icon="checkmark-done" color={Colors.success} value={week.answers} label={'quiz answers\nthis week'} />
       </View>
-      <LevelBar counts={counts} moved={moved} />
+      <LevelBar counts={counts} />
       {cefrLevels.length > 0 && (
         <View style={styles.cefr}>
           <View style={styles.levelsHeader}>
@@ -369,13 +368,6 @@ const styles = StyleSheet.create({
   levelName: {
     fontSize: 11,
     color: Colors.textSecondary,
-  },
-  levelMoved: {
-    fontSize: 11,
-    color: Colors.success,
-  },
-  levelMovedNone: {
-    color: Colors.textMuted,
   },
   chart: {
     flexDirection: 'row',

@@ -7,7 +7,7 @@ import { replaceEmDashes } from '../utils/deeplTranslation';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, localDay, QuizKind } from '../utils/wordQuiz';
-import { ActivityLog, addActivity, DayActivity, moveField } from '../utils/activity';
+import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
@@ -599,12 +599,9 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before) return undefined;
     const now = Date.now();
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType);
-    const changed = after.masteryLevel !== (before.masteryLevel ?? 'Seen');
-    const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}), ...(changed ? { level: after.masteryLevel } : {}) });
+    const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
     await get().updateWordEntry(id, { ...after, history });
-    const levelUp = MASTERY_LEVELS.indexOf(after.masteryLevel ?? 'Seen') > MASTERY_LEVELS.indexOf(before.masteryLevel ?? 'Seen');
-    const field = levelUp ? moveField(after.masteryLevel ?? 'Seen') : null;
-    await get().recordActivity(levelUp ? { answers: 1, levelUps: 1, ...(field ? { [field]: 1 } : {}) } : { answers: 1 });
+    await get().recordActivity({ answers: 1 });
     return before;
   },
 

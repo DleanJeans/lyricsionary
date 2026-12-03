@@ -317,7 +317,7 @@ export default function WordCard({
 /** "Due", "5h", "tomorrow" or "in 3 days" for a word's next quiz; "Known" once it has none */
 function shortDue(item: WordEntry, now: number): { text: string; due: boolean } | null {
   const dueAt = nextDueAt(item, now);
-  if (dueAt === null) return item.masteryLevel === 'Known' ? { text: 'Known', due: false } : null;
+  if (dueAt === null) return item.masteryLevel === 'Known' ? { text: '100%', due: false } : null;
   if (dueAt <= now) return { text: 'Due', due: true };
   const hours = Math.ceil((dueAt - now) / (60 * 60 * 1000));
   if (hours < 12) return { text: `in ${hours}h`, due: false };

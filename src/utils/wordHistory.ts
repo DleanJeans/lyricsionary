@@ -1,4 +1,5 @@
 import type { MasteryLevel, WordEvent } from '../types';
+import { LEVEL_SCORE } from './skills';
 
 /** A word keeps its most recent events, enough for its page without growing the saved words without end */
 export const MAX_HISTORY = 100;
@@ -17,7 +18,7 @@ export const levelChangeEvent = (before: MasteryLevel | undefined, after: Master
   after && after !== (before ?? 'Seen') ? { at, level: after } : null;
 
 export function describeWordEvent(event: WordEvent, quizLabel?: string): string {
-  if (event.saved) return `Saved as ${event.level ?? 'Seen'}`;
+  if (event.saved) return `Saved at ${LEVEL_SCORE[event.level ?? 'Seen']}`;
   if (event.kind) {
     const result = event.correct ? 'right' : 'wrong';
     const hint = event.hinted ? ', with a hint' : '';
@@ -25,9 +26,9 @@ export function describeWordEvent(event: WordEvent, quizLabel?: string): string 
     const answer = quizLabel
       ? `${quizLabel}: ${result}${hint}`
       : `${event.kind === 'meaning' ? 'Meaning quiz' : 'Lyric quiz'}: ${result}${hint}`;
-    return event.level ? `${answer}, now ${event.level}` : answer;
+    return event.level ? `${answer}, now ${LEVEL_SCORE[event.level]}` : answer;
   }
-  return `Set to ${event.level}`;
+  return `Set to ${event.level ? LEVEL_SCORE[event.level] : '0%'}`;
 }
 
 /** "Today", "Yesterday", "3 days ago" or the date, for the history list */

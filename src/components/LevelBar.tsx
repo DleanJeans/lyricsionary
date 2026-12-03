@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, MasteryLevel } from '../types';
+import { LEVEL_RANGES } from '../utils/skills';
 import { Text } from './Text';
 
 interface LevelBarProps {
@@ -34,7 +35,7 @@ export default function LevelBar({ levelCounts, selectedLevel, onLevelChange }: 
               faded(level) && styles.faded,
             ]}
             accessibilityRole="button"
-            accessibilityLabel={`${level} words filter`}
+            accessibilityLabel={`${LEVEL_RANGES[level]} words filter`}
             accessibilityState={{ selected: selectedLevel === level }}
           />
         ))}
@@ -49,12 +50,12 @@ export default function LevelBar({ levelCounts, selectedLevel, onLevelChange }: 
               hitSlop={6}
               style={[styles.label, selected && styles.labelSelected]}
               accessibilityRole="button"
-              accessibilityLabel={`${level}, ${levelCounts[level] ?? 0} words`}
+              accessibilityLabel={`${LEVEL_RANGES[level]}, ${levelCounts[level] ?? 0} words`}
               accessibilityState={{ selected }}
             >
               <View style={[styles.dot, { backgroundColor: getMasteryLevelColor(level) }, faded(level) && styles.faded]} />
               <Text style={[styles.name, faded(level) && styles.nameFaded]} numberOfLines={1}>
-                {level} <Text style={[styles.count, faded(level) && styles.nameFaded]}>{levelCounts[level] ?? 0}</Text>
+                {LEVEL_RANGES[level]} <Text style={[styles.count, faded(level) && styles.nameFaded]}>{levelCounts[level] ?? 0}</Text>
               </Text>
             </Pressable>
           );

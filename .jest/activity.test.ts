@@ -11,7 +11,7 @@ describe('activity', () => {
   });
 
   it('never goes below zero, e.g. undoing a level up', () => {
-    expect(addActivity({}, { levelUps: -1 }, now)['2026-10-31']).toEqual({ levelUps: 0 });
+    expect(addActivity({}, { answers: -1 }, now)['2026-10-31']).toEqual({ answers: 0 });
   });
 
   it('counts days in a row, still alive in the morning before anything is done', () => {
@@ -24,14 +24,14 @@ describe('activity', () => {
   });
 
   it("doesn't count a day with only a level up undone", () => {
-    expect(dayStreak({ '2026-10-31': { levelUps: 0 } }, now)).toBe(0);
+    expect(dayStreak({ '2026-10-31': { answers: 0 } }, now)).toBe(0);
   });
 
   it('sums the last 7 days', () => {
-    let log = addActivity({}, { saved: 2, levelUps: 1 }, now);
+    let log = addActivity({}, { saved: 2, answers: 1 }, now);
     log = addActivity(log, { saved: 3 }, now - 6 * DAY);
     log = addActivity(log, { saved: 10 }, now - 7 * DAY);
-    expect(weekTotals(log, now)).toEqual({ saved: 5, answers: 0, levelUps: 1, opened: 0 });
+    expect(weekTotals(log, now)).toEqual({ saved: 5, answers: 1, opened: 0 });
   });
 });
 

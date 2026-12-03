@@ -23,10 +23,11 @@ const MILTON_ENGLISH: CefrScale = {
   source: 'From learners tested at each level (Milton & Alexiou 2009) and the KELLY word list',
 };
 const MILTON_FRENCH: CefrScale = {
-  // Halfway between the mean X_Lex scores of French learners at each level and the one below (1,160,
-  // 1,650, 2,422, 2,630, 3,212, 3,525; Milton & Alexiou 2009), since the means are of learners already there
-  words: [580, 1400, 2040, 2530, 2920, 3370],
-  source: 'From French learners tested at each level (Milton & Alexiou 2009)',
+  // Words on Repeat's French chart (DJ picked it 2026-12-03). Milton & Alexiou's X_Lex stops at the 5,000
+  // most common words, so its French C2 (3,525) was a ceiling, not a vocabulary; Kilo Lingo counts active
+  // lemmas, which run low for the vocabulary test's recognized word forms
+  words: [500, 1200, 2500, 4000, 8000, 16000],
+  source: 'From the French word counts of Words on Repeat; the older study (Milton & Alexiou 2009) stops counting at 5,000 words',
 };
 
 const SCALES: Record<string, CefrScale> = {
@@ -34,9 +35,9 @@ const SCALES: Record<string, CefrScale> = {
   french: MILTON_FRENCH,
   // No study of their own was found; close to French, and an Italian B2 learner knows about 2,000 words
   // (Marello)
-  spanish: { ...MILTON_FRENCH, source: 'French learners\u2019 numbers (Milton & Alexiou 2009); no Spanish study was found' },
-  italian: { ...MILTON_FRENCH, source: 'French learners\u2019 numbers (Milton & Alexiou 2009); no Italian study was found' },
-  portuguese: { ...MILTON_FRENCH, source: 'French learners\u2019 numbers (Milton & Alexiou 2009); no Portuguese study was found' },
+  spanish: { ...MILTON_FRENCH, source: 'The French numbers; no Spanish study was found' },
+  italian: { ...MILTON_FRENCH, source: 'The French numbers; no Italian study was found' },
+  portuguese: { ...MILTON_FRENCH, source: 'The French numbers; no Portuguese study was found' },
   greek: {
     // Halfway between the mean scores of Greek learners at each level and the one below (1,486, 2,237,
     // 3,288, 3,956; Milton & Alexiou); C1 and C2 go on in the same steps

@@ -2796,6 +2796,8 @@ export default function LearnScreen() {
 
   return (
     <ScreenWrapper noPadding>
+      {/* No song selected when a review starts: no header until a quiz is asked */}
+      {!namesHidden && (
       <View style={styles.header} {...headerSwipe.panHandlers}>
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
@@ -2843,6 +2845,7 @@ export default function LearnScreen() {
           )}
         </Animated.View>
       </View>
+      )}
 
       {searchOpen && (
         <View style={styles.searchBar}>

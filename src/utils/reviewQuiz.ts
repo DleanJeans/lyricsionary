@@ -9,6 +9,8 @@ import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, type QuizTarget } from './wordQuiz';
 import { askableTypes } from './skills';
+import { buildLangCtx, type LangCtx } from './langCtx';
+import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -48,6 +50,11 @@ export interface ReviewItem {
    * no saved context: the session shows that song and its translation of the line, and offers to save it
    */
   unsaved?: { songId: string; songName: string; artistName?: string; translation?: string; definition: string; partOfSpeech?: WordContext['partOfSpeech'] };
+  /**
+   * The whole line is typed (lineTyping.ts), from hearing it or from its translation, and each saved
+   * word under 100% in it counts; `entry` is the due word it was picked for
+   */
+  lineTyping?: LineTypingSetup & { mode: LineTypingMode; songId: string; language: string; translation?: string };
 }
 
 /** What the review reads from a song: its lyrics to find a word's other lines in, and its name */
@@ -288,7 +295,7 @@ export function pauseSpeakingQuizzes(): void {
 
 export const speakingPaused = () => Date.now() < speakPausedUntil;
 
-export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'speak';
+export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'speak' | 'line-listen' | 'line-translate';
 
 /**
  * The ways a word can be asked: IPA ones need its IPA, listening ones a recording, and the others a
@@ -338,6 +345,69 @@ export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], w
   );
 }
 
+// Learn's word lookups for each language, made once for each list of saved words
+const langCtxs = new WeakMap<object, Map<string, LangCtx>>();
+function langCtxFor(words: WordEntry[], language: string): LangCtx {
+  let byLanguage = langCtxs.get(words);
+  if (!byLanguage) langCtxs.set(words, (byLanguage = new Map()));
+  let ctx = byLanguage.get(language);
+  if (!ctx) byLanguage.set(language, (ctx = buildLangCtx(words, [language])));
+  return ctx;
+}
+
+/** Lines typed whole move at least this many due words along at once */
+const LINE_MIN_DUE = 2;
+
+/**
+ * A whole-line typing quiz for the word (lineTyping.ts): one of its saved lines whose every word is
+ * saved (or ignored) and known well enough, with more than half its words under 100% and at least
+ * LINE_MIN_DUE of them due and not asked yet in this review. Heard from Spotify when it's signed in,
+ * typed from the translation when there is one, whichever has come up less.
+ */
+function lineTypingItem(
+  entry: WordEntry,
+  songs: ReviewSong[],
+  words: WordEntry[],
+  due: ReadonlySet<string>,
+  covered: ReadonlySet<string>,
+  counts: Map<ReviewWay, number>,
+  random: () => number
+): ReviewItem | null {
+  type Found = { song: ReviewSong; line: string; language: string; setup: LineTypingSetup; translation?: string; modes: LineTypingMode[] };
+  const found: Found[] = [];
+  for (const context of entry.contexts ?? []) {
+    const song = context.songId ? songs.find((x) => x.id === context.songId) : undefined;
+    const line = context.context?.trim();
+    if (!song || !line || song.archivedAt || found.some((f) => f.line === line && f.song.id === song.id)) continue;
+    if (!isLineInLanguage(song, line, entry.language, words)) continue;
+    const language = song.originalLanguages?.[0] ?? entry.language;
+    const setup = lineTypingSetup(line, langCtxFor(words, language).findSavedEntry, (w) => isIgnoredForLines(w, language));
+    if (!setup || !setup.graded.some((g) => g.entry.id === entry.id)) continue;
+    if (setup.graded.filter((g) => due.has(g.entry.id) && !covered.has(g.entry.id)).length < LINE_MIN_DUE) continue;
+    const translation = contextTranslation(song as Song, line, context.translation) || undefined;
+    const modes: LineTypingMode[] = [...(canListenToLines() ? (['listen'] as const) : []), ...(translation ? (['translate'] as const) : [])];
+    if (modes.length) found.push({ song, line, language, setup, translation, modes });
+  }
+  if (!found.length) return null;
+  const { song, line, language, setup, translation, modes } = pickOne(found, random);
+  const wayOf = (m: LineTypingMode): ReviewWay => (m === 'listen' ? 'line-listen' : 'line-translate');
+  const fewest = Math.min(...modes.map((m) => counts.get(wayOf(m)) ?? 0));
+  const least = modes.filter((m) => (counts.get(wayOf(m)) ?? 0) === fewest);
+  const mode = pickOne(least, random);
+  const way = wayOf(mode);
+  counts.set(way, fewest + 1);
+  return {
+    entry,
+    kind: 'lyric',
+    quiz: { options: [], answerIndex: 0 },
+    line,
+    way,
+    typeId: LINE_TYPE_IDS[mode],
+    typed: true,
+    lineTyping: { ...setup, mode, songId: song.id, language, translation },
+  };
+}
+
 /**
  * A quiz for each word that's due (isDue), tricky ones (isTricky) first, then the ones in more
  * distinct sentences and songs (frequencyTier), then the ones not quizzed for longest. Each word is asked the way asked least so far among the ones it has (reviewWays), so
@@ -350,12 +420,17 @@ export function buildReviewItems(
   random = Math.random,
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
-  force?: QuizPlan
+  force?: QuizPlan,
+  { lines = true }: { lines?: boolean } = {}
 ): ReviewItem[] {
   const items: ReviewItem[] = [];
   const now = Date.now();
   const ordered = orderDueWords(dueWords, songs, words);
+  // Whole-line quizzes ask several due words at once: the ones a line has asked aren't asked again
+  const due = new Set(dueWords.map((w) => w.id));
+  const covered = new Set<string>();
   for (const entry of ordered) {
+    if (covered.has(entry.id)) continue;
     // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
     const plans: QuizPlan[] = force
       ? [force]
@@ -364,6 +439,14 @@ export function buildReviewItems(
           return type ? [planOf(type)] : [];
         });
     if (!plans.length) continue;
+    if (lines && !force) {
+      const lineItem = lineTypingItem(entry, songs, words, due, covered, counts, random);
+      if (lineItem) {
+        items.push(lineItem);
+        lineItem.lineTyping!.graded.forEach((g) => covered.add(g.entry.id));
+        continue;
+      }
+    }
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
     const picked = pickLine(entry, songs, random, words);
@@ -566,9 +649,11 @@ export function buildLaunchReview(
   };
   const take = (item: ReviewItem) => {
     if (taken.has(item.entry.id)) return false;
+    if (item.lineTyping?.graded.some((g) => taken.has(g.entry.id))) return false;
     picked.push(item);
     if (item.way) counts.set(item.way, (counts.get(item.way) ?? 0) + 1);
     taken.add(item.entry.id);
+    item.lineTyping?.graded.forEach((g) => taken.add(g.entry.id));
     return true;
   };
   // Recent songs share the review a word at a time; older ones fill what is left one song at a time

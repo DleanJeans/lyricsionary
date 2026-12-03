@@ -452,7 +452,7 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
 const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
-function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
+export function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
   const before = skillScores(from);
   const after = skillScores(entry);
   const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was);

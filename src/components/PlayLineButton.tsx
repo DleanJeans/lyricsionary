@@ -9,16 +9,26 @@ import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/s
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Plays just this line of the song on Spotify, then pauses; shown only when the song has synced lyrics */
-export default function PlayLineButton({ song, line, size = 15, style }: { song?: Song; line: string; size?: number; style?: object }) {
+/**
+ * Plays just this line of the song on Spotify, then pauses. `ready` is null while the song's synced
+ * lyrics load, then whether the line has a time in them.
+ */
+export function useLinePlayback(song: Song | undefined, line: string) {
   const [lrc, setLrc] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [playing, setPlaying] = useState(false);
   const runRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
     setLrc(null);
-    if (song) void getSyncedLyrics(song).then((found) => !cancelled && setLrc(found));
+    setLoaded(false);
+    if (song)
+      void getSyncedLyrics(song).then((found) => {
+        if (cancelled) return;
+        setLrc(found);
+        setLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -35,9 +45,8 @@ export default function PlayLineButton({ song, line, size = 15, style }: { song?
 
   useEffect(() => () => void runRef.current++, []);
 
-  if (!song || !times) return null;
-
   const play = async () => {
+    if (!song || !times) return;
     const run = ++runRef.current;
     if (playing) {
       setPlaying(false);
@@ -81,7 +90,14 @@ export default function PlayLineButton({ song, line, size = 15, style }: { song?
     }
     if (runRef.current === run) setPlaying(false);
   };
+  const ready = !song ? false : lrc === null ? (loaded ? false : null) : !!times;
+  return { ready, playing, play };
+}
 
+/** Plays just this line of the song on Spotify, then pauses; shown only when the song has synced lyrics */
+export default function PlayLineButton({ song, line, size = 15, style }: { song?: Song; line: string; size?: number; style?: object }) {
+  const { ready, playing, play } = useLinePlayback(song, line);
+  if (!ready) return null;
   return (
     <TouchableOpacity hitSlop={6} style={style} onPress={() => void play()} accessibilityRole="button" accessibilityLabel={playing ? 'Stop playing this line' : 'Play this line'}>
       <Ionicons name={playing ? 'pause' : 'play'} size={size} color={Colors.primaryLight} />

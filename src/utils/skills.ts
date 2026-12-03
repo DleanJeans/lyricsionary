@@ -50,6 +50,9 @@ export const SKILL_TYPES: SkillType[] = [
   // Learn's Rebuild the line: each saved word put in place without a slip
   { id: 'rebuild', name: 'Rebuild the line', version: 'easy', skills: ['meaning'], needs: ['line'], bonus: true },
   { id: 'dictate', name: 'Dictate', version: 'hard', skills: ['listening', 'writing'], needs: ['line'], bonus: true },
+  // Whole-line typing (lineTyping.ts): each saved word in the line counts toward these skills on its own (afterLineAnswer)
+  { id: 'line-listen', name: 'Listen and type the line', version: 'hard', skills: ['writing', 'listening'], needs: ['line'], bonus: true },
+  { id: 'line-translate', name: 'Translate and type the line', version: 'hard', skills: ['writing', 'meaning'], needs: ['line'], bonus: true },
 ];
 
 export const skillType = (id: string | undefined) => (id ? SKILL_TYPES.find((t) => t.id === id) : undefined);
@@ -288,6 +291,59 @@ export function afterTypeAnswer(
   if (refreshing && right) refresh = { step: (refresh?.step ?? 0) + 1, next: now + REFRESH_DAYS * DAY_MS * 2 ** ((refresh?.step ?? 0) + 1) };
   else if (full && (!refresh || wordScore(word) < 100)) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
   return { quizTypes, skillCarry, refresh };
+}
+
+/**
+ * The quiz type a whole-line answer ticks off for the skill: the word's next one not ticked yet that
+ * counts toward it, its own types first, easy ones while the skill is under 50, and no hard one when
+ * the skill already had one today. Locked skills count too, since the line asks them anyway.
+ */
+function nextTypeFor(word: SkillWord, skill: Skill, now: number): SkillType | undefined {
+  const points = skillPoints(word, skill) ?? 0;
+  if (points >= 100) return undefined;
+  const doneToday = hardSkillsToday(word, now);
+  // Easy types add nothing once a skill is at 50
+  const open = availableTypes(word).filter(
+    (t) =>
+      t.skills.includes(skill) &&
+      !word.quizTypes?.[t.id]?.correct &&
+      (t.version === 'hard' ? !t.skills.some((s) => doneToday.has(s)) : points < 50)
+  );
+  const rank = (t: SkillType) =>
+    (t.skills[0] === skill ? 0 : 4) + ((points < 50 ? t.version === 'easy' : t.version === 'hard') ? 0 : 2) + (word.quizTypes?.[t.id] ? 0 : 1);
+  return open.sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** The type ticked off last that counts toward the skill, which a wrong whole-line answer takes away */
+function lastTickedFor(word: SkillWord, skill: Skill): string | undefined {
+  return Object.entries(word.quizTypes ?? {})
+    .filter(([id, r]) => r.correct && !!skillType(id)?.skills.includes(skill))
+    .sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+}
+
+/**
+ * A saved word's result in a whole-line typing quiz (line-listen, line-translate): right ticks off
+ * its next quiz type for each skill the line counts toward, as if it had been asked that one; wrong
+ * takes the last tick away from each (or a step of carried points), so the word loses points there
+ */
+export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: boolean, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  const type = skillType(lineTypeId);
+  let w: SkillWord = word;
+  const used: string[] = [];
+  for (const skill of type?.skills ?? []) {
+    // A type ticked off (or taken away) for one skill that counts toward this one too is its change
+    if (used.some((id) => skillType(id)?.skills.includes(skill))) continue;
+    const id = correct ? nextTypeFor(w, skill, now)?.id : lastTickedFor(w, skill);
+    if (id) used.push(id);
+    if (id) w = { ...w, ...afterTypeAnswer(w, id, correct, false, now) };
+    else if (!correct) {
+      // Nothing ticked off: the points carried over from its old level go down a step instead
+      const carry = w.skillCarry?.[skill];
+      if (carry?.hard) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, hard: carry.hard - 1 } } };
+      else if (carry?.easy) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, easy: carry.easy - 1 } } };
+    }
+  }
+  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh };
 }
 
 /**

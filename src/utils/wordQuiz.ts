@@ -2,7 +2,7 @@ import { languageKey } from '../constants/languages';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from './compoundWords';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
+import { afterLineAnswer, afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -160,6 +160,18 @@ export function answerChanges(
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
   const skills = afterTypeAnswer(word, quizType, correct, hinted, now);
+  return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
+}
+
+/** What a saved word's result in a whole-line typing quiz changes on it (skills.ts afterLineAnswer) */
+export function lineAnswerChanges(
+  word: WordEntry,
+  lineTypeId: string,
+  correct: boolean,
+  now: number
+): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'masteryLevel'> {
+  const { quiz } = recordAnswer(word.masteryLevel, word.quiz, 'lyric', correct, now);
+  const skills = afterLineAnswer(word, lineTypeId, correct, now);
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 

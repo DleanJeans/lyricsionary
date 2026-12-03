@@ -6,12 +6,13 @@ import { persist } from '../services/storageWrites';
 import { replaceEmDashes } from '../utils/deeplTranslation';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
-import { answerChanges, localDay, QuizKind } from '../utils/wordQuiz';
+import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
+import { setLineTypingEnv } from '../utils/lineTyping';
 import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
@@ -205,6 +206,8 @@ interface AppState {
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string) => Promise<WordEntry | undefined>;
+  /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
+  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[]) => Promise<void>;
   /** What was done each day, for the sidebar's progress card */
   activity: ActivityLog;
   loadActivity: () => Promise<void>;
@@ -605,6 +608,20 @@ export const useStore = create<AppState>((set, get) => ({
     return before;
   },
 
+  recordLineAnswer: async (lineTypeId, results) => {
+    const now = Date.now();
+    const byId = new Map(results.map((r) => [r.id, r.correct]));
+    const words = get().words.map((w) => {
+      const correct = byId.get(w.id);
+      if (correct === undefined) return w;
+      const history = addWordEvent(w.history, { at: now, kind: 'lyric', correct, type: lineTypeId });
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now), history });
+    });
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
+    await get().recordActivity({ answers: results.length });
+  },
+
   activity: {},
 
   loadActivity: async () => {
@@ -850,3 +867,19 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
 }));
+
+// Review's whole-line typing quizzes read the ignored words and whether Spotify can play a line
+let lineEnvIgnored: IgnoredWord[] | null = null;
+let lineEnvSpotify: boolean | null = null;
+const syncLineTypingEnv = (state: AppState) => {
+  if (state.ignoredWords !== lineEnvIgnored) {
+    lineEnvIgnored = state.ignoredWords;
+    setLineTypingEnv({ isIgnored: makeIgnoredWordChecker(state.ignoredWords) });
+  }
+  if (state.spotifyConnected !== lineEnvSpotify) {
+    lineEnvSpotify = state.spotifyConnected;
+    setLineTypingEnv({ spotifyConnected: state.spotifyConnected });
+  }
+};
+syncLineTypingEnv(useStore.getState());
+useStore.subscribe(syncLineTypingEnv);

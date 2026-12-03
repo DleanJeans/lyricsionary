@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, buildTypeItems, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -17,7 +17,8 @@ import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { currentScreenName, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
 import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
-import PlayLineButton from './PlayLineButton';
+import PlayLineButton, { useLinePlayback } from './PlayLineButton';
+import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio } from './WordQuiz';
@@ -301,6 +302,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
     setAnswers((prev) => [...prev, correct]);
     if (!correct && !isRetry && !preview && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
   };
+  // A whole line: right when every saved word in it was; each missed word comes back on its own at the end
+  const onLineAnswered = (verdicts: { id: string; correct: boolean }[]) => {
+    if (answeredItem.current === item) return;
+    answeredItem.current = item;
+    setAnswers((prev) => [...prev, verdicts.every((v) => v.correct)]);
+    if (isRetry || preview || !item) return;
+    const { words: current, songs } = useStore.getState();
+    const missed = verdicts.filter((v) => !v.correct).flatMap((v) => current.filter((w) => w.id === v.id));
+    if (missed.length) setRetries((prev) => [...prev, ...buildReviewItems(missed, current, Math.random, new Map(), songs, undefined, { lines: false })]);
+  };
 
   return (
     <Modal visible={!hidden} transparent animationType="fade" onRequestClose={onClose}>
@@ -439,6 +450,19 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview }: Revie
                   <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Done</Text>
                 </TouchableOpacity>
               </View>
+            ) : item.lineTyping ? (
+              <ReviewLineQuestion
+                key={`line-${item.entry.id}-${isRetry}`}
+                item={item}
+                practice={isRetry || !!preview}
+                lookUpRef={lookUpRef}
+                quizState={quizState}
+                onAnswered={onLineAnswered}
+                onLookUp={(entry, line, songId, songName) => {
+                  stepAside();
+                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words' });
+                }}
+              />
             ) : (
               <ReviewQuestion
                 key={`${item.entry.id}-${isRetry}`}
@@ -812,6 +836,81 @@ function ReviewQuestion({
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
       {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); setNoAudio(true); }} />}
+    </View>
+  );
+}
+
+/** A whole line typed from hearing it on Spotify or from its translation, each saved word in it scored */
+function ReviewLineQuestion({
+  item,
+  practice,
+  lookUpRef,
+  quizState,
+  onAnswered,
+  onLookUp,
+}: {
+  item: ReviewItem;
+  practice: boolean;
+  lookUpRef: React.MutableRefObject<(() => void) | null>;
+  quizState: React.MutableRefObject<{ key: string; state: any } | null>;
+  onAnswered: (verdicts: { id: string; correct: boolean }[]) => void;
+  onLookUp: (entry: WordEntry, line?: string | null, songId?: string, songName?: string) => void;
+}) {
+  const lt = item.lineTyping!;
+  const line = item.line ?? '';
+  const song = useStore((s) => s.songs.find((x) => x.id === lt.songId));
+  // Heard lines that can't be played are typed from the translation instead
+  const [mode, setMode] = useState(lt.mode);
+  const playback = useLinePlayback(mode === 'listen' ? song : undefined, line);
+  const [missed, setMissed] = useState<string[]>([]);
+  // Song mode plays the song for a line typed from its translation; a heard line plays on its own
+  useEffect(() => {
+    if (mode === 'translate' && song) void playQuizSong(song.songName, song.artistName ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+  // Look up opens the first word missed, else the word the line was picked for
+  const lookUpEntry = lt.graded.find((g) => missed.includes(g.entry.id))?.entry ?? item.entry;
+  lookUpRef.current = () => onLookUp(lookUpEntry, line, lt.songId, song?.songName);
+  const [done, setDone] = useState(() => quizState.current?.key.startsWith(`line-${item.entry.id}-`) && !!quizState.current.state?.result);
+  const cantPlay = () => {
+    if (done) return;
+    if (lt.translation) setMode('translate');
+    // Nothing else to ask it from: it's let go, saving nothing
+    else onAnswered([]);
+  };
+  // A line with no time in the synced lyrics (or none at all) is typed from its translation right away
+  useEffect(() => {
+    if (mode === 'listen' && playback.ready === false) cantPlay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, playback.ready]);
+  return (
+    <View style={styles.question}>
+      <View style={styles.typeTagRow}>
+        <Text style={styles.typeTagName} numberOfLines={1}>{skillType(`line-${mode}`)?.name ?? ''}</Text>
+        <Text style={[styles.typeTag, { color: Colors.danger }]}>Hard</Text>
+      </View>
+      <LineTypingQuiz
+        key={mode}
+        line={line}
+        mode={mode}
+        language={lt.language}
+        translation={lt.translation}
+        songLabel={song ? (song.artistName ? `${song.songName} · ${song.artistName}` : song.songName) : undefined}
+        setup={lt}
+        practice={practice}
+        canPlay={playback.ready}
+        playing={playback.playing}
+        onPlay={() => void playback.play()}
+        onCantPlay={cantPlay}
+        missedNote="Again at the end"
+        onAnswered={(verdicts) => {
+          setDone(true);
+          setMissed(verdicts.filter((v) => !v.correct).map((v) => v.id));
+          onAnswered(verdicts);
+        }}
+        restoreRef={quizState}
+        restoreKey={`line-${item.entry.id}-${practice ? 'r' : 'f'}-${mode}`}
+      />
     </View>
   );
 }

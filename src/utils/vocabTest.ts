@@ -60,6 +60,8 @@ export interface PageAnswer {
   picked: number[];
   fakesShown: number;
   fakesPicked: number;
+  /** The page as shown, in order, made-up words included, to look back over the answers */
+  items?: { word: string; fake: boolean; picked: boolean }[];
 }
 
 // A word to ask about: not an elided start like j', nor a single letter

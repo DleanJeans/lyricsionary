@@ -10,7 +10,7 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
 import {
-  BAND_SIZE, bandCount, isTestDone, makePage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
+  BAND_SIZE, bandCount, isTestDone, knownShare, makePage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
 } from '../utils/vocabTest';
 import { Text } from './Text';
@@ -54,7 +54,10 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   };
   const answerPage = () => {
     if (!page) return;
-    const answer: PageAnswer = { band: page.band, shown: [], picked: [], fakesShown: 0, fakesPicked: 0 };
+    const answer: PageAnswer = {
+      band: page.band, shown: [], picked: [], fakesShown: 0, fakesPicked: 0,
+      items: page.words.map((w, i) => ({ word: w.word, fake: w.rank === undefined, picked: picked.has(i) })),
+    };
     page.words.forEach((w, i) => {
       if (w.rank === undefined) {
         answer.fakesShown++;
@@ -74,7 +77,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     const previous = pages.current[page.band - 1];
     const answer = answers.find((a) => a.band === page.band - 1);
     setPage(previous);
-    setPicked(new Set(previous.words.map((w, i) => (answer && (w.rank === undefined ? false : answer.picked.includes(w.rank)) ? i : -1)).filter((i) => i >= 0)));
+    setPicked(new Set((answer?.items ?? []).map((item, i) => (item.picked ? i : -1)).filter((i) => i >= 0)));
   };
 
   return (
@@ -170,6 +173,67 @@ const WordBox = memo(function WordBox({ index, word, on, onToggle }: { index: nu
   );
 });
 
+/** Every page's words as answered: which picks were real words, which were made up, and the made-up ones left alone */
+function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]; falseAlarms: number; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to the result">
+            <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          </TouchableOpacity>
+          <Text style={styles.title}>Your answers</Text>
+        </View>
+        <View style={styles.legend}>
+          <Legend icon="checkmark" color={Colors.success} label="Picked, real" />
+          <Legend icon="close" color={Colors.danger} label="Picked, made up" />
+          <Legend icon="remove" color={Colors.textMuted} label="Made up, left" />
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, gap: 14, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
+          {answers.map((a) => (
+            <View key={a.band} style={{ gap: 7 }}>
+              <View style={styles.progressRow}>
+                <Text style={styles.reviewBand}>{`Words ${n(a.band * BAND_SIZE + 1)}\u2013${n((a.band + 1) * BAND_SIZE)}`}</Text>
+                <Text style={styles.muted}>{`${Math.round(knownShare(a, falseAlarms) * 100)}% known`}</Text>
+              </View>
+              <View style={styles.grid}>
+                {(a.items ?? []).map((item, i) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.word,
+                      item.picked && !item.fake && styles.wordOn,
+                      item.picked && item.fake && styles.wordFakePicked,
+                      !item.picked && item.fake && styles.wordFake,
+                    ]}
+                  >
+                    <Text style={[styles.wordText, !item.picked && !item.fake && { color: Colors.textSecondary, fontWeight: '400' }, item.fake && { fontStyle: 'italic' }]} numberOfLines={1}>
+                      {item.word}
+                    </Text>
+                    {item.picked && !item.fake && <Ionicons name="checkmark" size={18} color={Colors.success} />}
+                    {item.picked && item.fake && <Ionicons name="close" size={18} color={Colors.danger} />}
+                    {!item.picked && item.fake && <Text style={styles.fakeTag}>made up</Text>}
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function Legend({ icon, color, label }: { icon: string; color: string; label: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <Ionicons name={icon as any} size={14} color={color} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
 function Intro({ name, list, onStart }: { name: string; list: VocabList; onStart: () => void }) {
   return (
     <>
@@ -212,6 +276,7 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
   const knownLists = useStore((s) => s.knownLists);
   const [raise, setRaise] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [batchId, setBatchId] = useState<string | null>(null);
   const [marked, setMarked] = useState(0);
   const result = useMemo(() => testResult(answers, list), [answers, list]);
@@ -292,6 +357,12 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
             </View>
           </View>
         )}
+        <TouchableOpacity style={styles.reviewButton} onPress={() => setReviewing(true)} accessibilityRole="button">
+          <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.reviewButtonText}>Check my answers</Text>
+          <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
+        </TouchableOpacity>
+        {reviewing && <AnswerReview answers={answers} falseAlarms={result.falseAlarms} onClose={() => setReviewing(false)} />}
         {result.falseAlarms > 0 && (
           <View style={styles.warn}>
             <Ionicons name="warning-outline" size={16} color={Colors.warning} />
@@ -361,6 +432,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface,
   },
   wordOn: { borderColor: Colors.success, backgroundColor: 'rgba(0,184,148,0.12)' },
+  wordFakePicked: { borderColor: Colors.danger, backgroundColor: 'rgba(255,107,107,0.12)' },
+  wordFake: { borderStyle: 'dashed', borderColor: Colors.textMuted, backgroundColor: 'transparent' },
+  fakeTag: { fontSize: 11, color: Colors.textMuted },
+  reviewButton: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  reviewButtonText: { flex: 1, fontSize: 14, fontWeight: '700', color: Colors.text },
+  reviewBand: { fontSize: 14, fontWeight: '700', color: Colors.text },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingBottom: 12 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendText: { fontSize: 12, color: Colors.textSecondary },
   wordText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: Colors.text },
   buttons: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12 },
   button: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 14, paddingVertical: 15 },

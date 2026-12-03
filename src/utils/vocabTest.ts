@@ -79,21 +79,70 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 /** How many bands the list has */
 export const bandCount = (list: VocabList) => Math.ceil(list.words.length / BAND_SIZE);
 
+// About 15% made up: 2 to 4 on a page of 20
+const fakeCountFor = (size: number, random: () => number) => Math.max(1, Math.round(size * 0.15) + Math.floor(random() * 3) - 1);
+// A band's askable words, in a random order
+const bandRanks = (list: VocabList, band: number, random: () => number) => {
+  const start = band * BAND_SIZE;
+  return shuffle(list.words.slice(start, start + BAND_SIZE).map((_, i) => start + i).filter((r) => askable(list.words[r])), random);
+};
+const pageOf = (list: VocabList, band: number, ranks: number[], fakes: string[], random: () => number): Page => ({
+  band,
+  words: shuffle([...ranks.map((rank) => ({ word: list.words[rank], rank })), ...fakes.map((word) => ({ word }))], random),
+});
+
 /**
  * A page of `size` words from a band: about 15% made up (2 to 4 on a page of 20), the rest drawn at
  * random from the band, all mixed together
  */
 export function makePage(list: VocabList, band: number, size: number, usedFakes: Set<string>, random: () => number = Math.random): Page {
-  const fakeCount = Math.max(1, Math.round(size * 0.15) + Math.floor(random() * 3) - 1);
-  const start = band * BAND_SIZE;
-  const ranks = shuffle(
-    list.words.slice(start, start + BAND_SIZE).map((_, i) => start + i).filter((r) => askable(list.words[r])),
-    random
-  ).slice(0, size - fakeCount);
+  const fakeCount = fakeCountFor(size, random);
+  const ranks = bandRanks(list, band, random).slice(0, size - fakeCount);
   const fakes = shuffle(list.fakes.filter((f) => !usedFakes.has(f)), random).slice(0, fakeCount);
   for (const f of fakes) usedFakes.add(f);
-  const words: PageWord[] = [...ranks.map((rank) => ({ word: list.words[rank], rank })), ...fakes.map((word) => ({ word }))];
-  return { band, words: shuffle(words, random) };
+  return pageOf(list, band, ranks, fakes, random);
+}
+
+/** What a dictionary says of words: whether each has any page, and whether it's a word of the language (not a name) */
+export type WordChecker = (words: string[]) => Promise<Map<string, { page: boolean; word: boolean }> | null>;
+
+/**
+ * makePage, with every word looked up first: a real word needs a dictionary entry as a word of the
+ * language (names and other languages' words are swapped for the next in the band), and a made-up word
+ * must have no page at all. If the lookup fails (offline), the rest of the page goes unchecked.
+ */
+export async function makeCheckedPage(
+  list: VocabList, band: number, size: number, usedFakes: Set<string>, check: WordChecker, random: () => number = Math.random
+): Promise<Page> {
+  const fakeCount = fakeCountFor(size, random);
+  const realCount = size - fakeCount;
+  const rankPool = bandRanks(list, band, random);
+  const fakePool = shuffle(list.fakes.filter((f) => !usedFakes.has(f)), random);
+  const ranks: number[] = [];
+  const fakes: string[] = [];
+  let r = 0;
+  let f = 0;
+  let checking = true;
+  // A few spare words each round, as about 1 in 10 fail
+  for (let round = 0; round < 6 && (ranks.length < realCount || fakes.length < fakeCount); round++) {
+    const rankTry = rankPool.slice(r, r + (realCount - ranks.length ? realCount - ranks.length + 3 : 0));
+    const fakeTry = fakePool.slice(f, f + (fakeCount - fakes.length ? fakeCount - fakes.length + 1 : 0));
+    r += rankTry.length;
+    f += fakeTry.length;
+    if (!rankTry.length && !fakeTry.length) break;
+    const found = await check([...rankTry.map((rank) => list.words[rank]), ...fakeTry]);
+    if (!found) {
+      checking = false;
+      break;
+    }
+    for (const rank of rankTry) if (ranks.length < realCount && found.get(list.words[rank])?.word) ranks.push(rank);
+    for (const fake of fakeTry) if (fakes.length < fakeCount && found.get(fake) && !found.get(fake)!.page) fakes.push(fake);
+  }
+  // Offline, or the band ran out of checked words: fill up unchecked
+  if (!checking || ranks.length < realCount) for (; r < rankPool.length && ranks.length < realCount; r++) ranks.push(rankPool[r]);
+  if (!checking || fakes.length < fakeCount) for (; f < fakePool.length && fakes.length < fakeCount; f++) fakes.push(fakePool[f]);
+  for (const fake of fakes) usedFakes.add(fake);
+  return pageOf(list, band, ranks, fakes, random);
 }
 
 /** The share of made-up words picked so far, over the whole test */

@@ -53,6 +53,73 @@ export function hasWiktionaryEntry(word: string): Promise<boolean | null> {
   return check;
 }
 
+/** What Wiktionary has for a word: any page at all, and an entry in the language as a word, not a name */
+export interface WiktionaryWordCheck {
+  page: boolean;
+  word: boolean;
+}
+
+// Parts of speech whose category marks a real entry, e.g. "French nouns", "French verb forms"
+const WORD_CATEGORY = /(nouns|verbs|adjectives|adverbs|pronouns|prepositions|conjunctions|interjections|determiners|articles|numerals|particles|contractions|forms|participles|phrases)$/;
+const NAME_CATEGORY = /proper noun|given name|surname|place name/;
+
+/**
+ * Whether a page's categories in a language make it a word there: a lemma or a form whose part of speech
+ * isn't a name, so "Paris" (proper noun) and an English word with no French section don't count
+ */
+export function isWiktionaryWord(categories: string[], language: string): boolean {
+  const prefix = `Category:${getWiktionaryLanguage(language)} `;
+  const own = categories.filter((c) => c.startsWith(prefix)).map((c) => c.slice(prefix.length));
+  if (!own.includes('lemmas') && !own.includes('non-lemma forms')) return false;
+  return own.some((c) => WORD_CATEGORY.test(c) && !NAME_CATEGORY.test(c) && !c.startsWith('terms '));
+}
+
+const wordChecks = new Map<string, WiktionaryWordCheck>();
+const WORD_CHECK_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*'
+  + '&prop=categories&cllimit=max&clshow=!hidden';
+
+/**
+ * Looks words up on Wiktionary in one go (50 to a request), remembered for the session. Resolves null when
+ * the lookup fails, e.g. offline.
+ */
+export async function checkWiktionaryWords(words: string[], language: string): Promise<Map<string, WiktionaryWordCheck> | null> {
+  const key = (word: string) => `${language.toLowerCase()}\u0000${word}`;
+  const todo = [...new Set(words)].filter((w) => !wordChecks.has(key(w)));
+  try {
+    const ua = await getUserAgent();
+    for (let i = 0; i < todo.length; i += 50) {
+      const batch = todo.slice(i, i + 50);
+      const categories = new Map<string, string[] | null>();
+      const normalized = new Map<string, string>();
+      let next: Record<string, string> = {};
+      for (let request = 0; request < 30; request++) {
+        const query = new URLSearchParams({ titles: batch.join('|'), ...next }).toString();
+        const res = await fetch(`${WORD_CHECK_URL}&${query}`, ua ? { headers: { 'User-Agent': ua } } : undefined);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json() as {
+          continue?: Record<string, string>;
+          query?: { normalized?: { from: string; to: string }[]; pages?: { title: string; missing?: boolean; invalid?: boolean; categories?: { title: string }[] }[] };
+        };
+        for (const n of json.query?.normalized ?? []) normalized.set(n.from, n.to);
+        for (const page of json.query?.pages ?? []) {
+          if (page.missing || page.invalid) categories.set(page.title, null);
+          else categories.set(page.title, [...(categories.get(page.title) ?? []), ...(page.categories ?? []).map((c) => c.title)]);
+        }
+        if (!json.continue) break;
+        next = json.continue;
+      }
+      for (const word of batch) {
+        const found = categories.get(normalized.get(word) ?? word);
+        wordChecks.set(key(word), { page: found != null, word: !!found && isWiktionaryWord(found, language) });
+      }
+    }
+  } catch (error) {
+    console.warn('Wiktionary word check failed:', error);
+    return null;
+  }
+  return new Map(words.map((w) => [w, wordChecks.get(key(w))!]));
+}
+
 // Languages Wiktionary files under another name
 const WIKTIONARY_LANGUAGES: Record<string, string> = {
   serbian: 'Serbo-Croatian',

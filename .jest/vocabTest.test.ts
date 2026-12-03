@@ -1,4 +1,4 @@
-import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, makePage, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
+import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, makeCheckedPage, makePage, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
 
 const list = vocabList('French')!;
 // A steady random, so pages come out the same each run
@@ -25,6 +25,27 @@ describe('vocabulary test', () => {
       expect(w.rank).toBeLessThan(4 * BAND_SIZE);
       expect(w.word.endsWith("'")).toBe(false);
     }
+  });
+
+  it('swaps words Wiktionary has no word entry for, and made-up words it has a page for', async () => {
+    const asked: string[][] = [];
+    // Every third real word is a "name"; every other made-up word "exists"
+    const check = async (words: string[]) => {
+      asked.push(words);
+      return new Map(words.map((w, i) => [w, list.fakes.includes(w) ? { page: i % 2 === 0, word: false } : { page: true, word: i % 3 !== 0 }]));
+    };
+    const used = new Set<string>();
+    const page = await makeCheckedPage(list, 2, 20, used, check, seeded(9));
+    expect(page.words).toHaveLength(20);
+    const verdicts = new Map<string, boolean>();
+    for (const batch of asked) for (const [i, w] of batch.entries()) verdicts.set(w, list.fakes.includes(w) ? i % 2 !== 0 : i % 3 !== 0);
+    for (const w of page.words) expect(verdicts.get(w.word)).toBe(true);
+    expect(used.size).toBe(page.words.filter((w) => w.rank === undefined).length);
+  });
+
+  it('fills a page unchecked when the lookup fails', async () => {
+    const page = await makeCheckedPage(list, 1, 20, new Set(), async () => null, seeded(3));
+    expect(page.words).toHaveLength(20);
   });
 
   const answer = (band: number, known: number, of = 17, fakesPicked = 0): PageAnswer => ({

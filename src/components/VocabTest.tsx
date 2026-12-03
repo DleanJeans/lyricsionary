@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
@@ -11,8 +11,9 @@ import { wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
 import { isGermanLanguage } from '../utils/compoundWords';
 import { songWordIndex } from '../utils/lyricGaps';
+import { checkWiktionaryWords } from '../utils/wiktionary';
 import {
-  BAND_SIZE, bandCount, isTestDone, knownShare, makePage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
+  BAND_SIZE, bandCount, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
 } from '../utils/vocabTest';
 import { Text } from './Text';
@@ -55,13 +56,34 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   }), []);
   // Pages answered, kept to step back to
   const pages = useRef<Page[]>([]);
+  // Pages being made: each word is looked up on Wiktionary first, so the next page is made while this one is answered
+  const upcoming = useRef(new Map<number, { size: number; page: Promise<Page> }>());
+  const [loading, setLoading] = useState(false);
+  const showing = useRef(0);
+  const prepare = useCallback((band: number, size: number) => {
+    if (!list || band >= bandCount(list)) return;
+    const made = upcoming.current.get(band);
+    if (made && (made.size === size || pages.current[band])) return made.page;
+    const page = makeCheckedPage(list, band, size, usedFakes.current, (words) => checkWiktionaryWords(words, name));
+    upcoming.current.set(band, { size, page });
+    return page;
+  }, [list, name]);
+  useEffect(() => {
+    if (phase === 'test' && page) void prepare(page.band + 1, pageSize);
+  }, [phase, page, pageSize, prepare]);
   if (!list) return null;
 
-  const startPage = (band: number) => {
-    const next = makePage(list, band, pageSize, usedFakes.current);
+  const startPage = async (band: number, pastAnswers: PageAnswer[]) => {
+    const ticket = ++showing.current;
+    setLoading(true);
+    const next = pages.current[band] ?? await prepare(band, pageSize)!;
+    if (ticket !== showing.current) return;
     pages.current[band] = next;
     setPage(next);
-    setPicked(new Set());
+    // A page come back to keeps its picks
+    const answer = pastAnswers.find((a) => a.band === band);
+    setPicked(new Set((answer?.items ?? []).map((item, i) => (item.picked ? i : -1)).filter((i) => i >= 0)));
+    setLoading(false);
   };
   const answerPage = () => {
     if (!page) return;
@@ -81,10 +103,12 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     const next = [...answers.filter((a) => a.band < page.band), answer];
     setAnswers(next);
     if (isTestDone(next, list)) finish();
-    else startPage(page.band + 1);
+    else void startPage(page.band + 1, answers);
   };
   const back = () => {
     if (!page || page.band === 0) return setPhase('intro');
+    showing.current++;
+    setLoading(false);
     const previous = pages.current[page.band - 1];
     const answer = answers.find((a) => a.band === page.band - 1);
     setPage(previous);
@@ -114,10 +138,18 @@ export default function VocabTest({ language, onClose }: { language: string; onC
               setAnswers([]);
               usedFakes.current = new Set();
               pages.current = [];
+              upcoming.current = new Map();
+              setPage(null);
               setPhase('test');
-              startPage(0);
+              void startPage(0, []);
             }}
           />
+        )}
+        {phase === 'test' && !page && (
+          <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', gap: 10 }]}>
+            <ActivityIndicator color={Colors.primaryLight} />
+            <Text style={styles.muted}>Checking the words on Wiktionary…</Text>
+          </View>
         )}
         {phase === 'test' && page && (
           <>
@@ -151,11 +183,11 @@ export default function VocabTest({ language, onClose }: { language: string; onC
                 <Ionicons name="chevron-back" size={16} color={Colors.textSecondary} />
                 <Text style={styles.ghostText}>Back</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.button, styles.primary, { flex: 2 }]} onPress={answerPage} disabled={finishing} accessibilityRole="button">
-                {finishing ? (
+              <TouchableOpacity style={[styles.button, styles.primary, { flex: 2 }]} onPress={answerPage} disabled={finishing || loading} accessibilityRole="button">
+                {finishing || loading ? (
                   <>
                     <ActivityIndicator color={Colors.white} />
-                    <Text style={styles.primaryText}>Working out your result…</Text>
+                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : 'Checking words…'}</Text>
                   </>
                 ) : <Text style={styles.primaryText}>Next</Text>}
               </TouchableOpacity>

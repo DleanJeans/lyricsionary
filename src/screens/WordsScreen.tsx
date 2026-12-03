@@ -31,10 +31,10 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { useDailyGoal } from '../hooks/useDailyGoal';
 import { answersToday } from '../utils/activity';
 import BulkEditBar from '../components/BulkEditBar';
-import ReviewSession from '../components/ReviewSession';
 import SongFilter from '../components/SongFilter';
 import { buildReviewItems, canReview, dueWords, MORE_REVIEW_SIZE, orderDueWords, pickDailyBatch, ReviewItem } from '../utils/reviewQuiz';
 import { resumeReview } from '../navigation/reviewResume';
+import { resumeHostedReview, startReview, updateReview } from '../navigation/reviewHost';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
@@ -144,7 +144,6 @@ export default function WordsScreen() {
   // Only words answered wrong lately
   const [trickyOnly, setTrickyOnly] = useState(false);
   const [thisWeekOnly, setThisWeekOnly] = useState(false);
-  const [reviewing, setReviewing] = useState<{ items: ReviewItem[]; startSize?: number; totals?: Record<string, number> } | null>(null);
   const [dailyGoal] = useDailyGoal();
   const answeredToday = useStore((s) => answersToday(s.activity, Date.now()));
 
@@ -832,7 +831,7 @@ export default function WordsScreen() {
                   style={[styles.reviewButton, !!dailyGoal && answeredToday >= dailyGoal && styles.reviewButtonDone]}
                   onPress={() => {
                     // A review stepped aside (e.g. for the quizzed line's song) comes back instead of a new one
-                    if (resumeReview()) return;
+                    if (resumeReview() || resumeHostedReview()) return;
                     // The quizzes of the words needed first are built now so the dialog opens at once; the
                     // rest are built right after it shows, since building them all took seconds
                     const songs = useStore.getState().songs;
@@ -844,15 +843,15 @@ export default function WordsScreen() {
                     if (!first.length) return;
                     const restOf = (items: ReviewItem[]) => (ordered.length > FIRST ? [...items, ...buildReviewItems(ordered.slice(FIRST), words, undefined, undefined, songs)] : items);
                     if (!dailyGoal) {
-                      setReviewing({ items: first, totals });
-                      if (ordered.length > FIRST) setTimeout(() => setReviewing((r) => (r ? { ...r, items: restOf(r.items) } : r)), 600);
+                      const key = startReview({ dueItems: first, dueTotals: totals });
+                      if (ordered.length > FIRST) setTimeout(() => updateReview(key, (r) => ({ dueItems: restOf(r.dueItems) })), 600);
                       return;
                     }
                     // A daily batch first, then the rest of the due words for more sessions
                     const left = dailyGoal - answeredToday;
                     const { batch, rest } = pickDailyBatch(first, dailyGoal, left);
-                    setReviewing({ totals, items: [...batch, ...rest], startSize: batch.length || Math.min(MORE_REVIEW_SIZE, rest.length) });
-                    if (ordered.length > FIRST) setTimeout(() => setReviewing((r) => (r ? { ...r, items: restOf(r.items) } : r)), 600);
+                    const key = startReview({ dueTotals: totals, dueItems: [...batch, ...rest], startSize: batch.length || Math.min(MORE_REVIEW_SIZE, rest.length) });
+                    if (ordered.length > FIRST) setTimeout(() => updateReview(key, (r) => ({ dueItems: restOf(r.dueItems) })), 600);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={dailyGoal ? `Review today's batch, ${Math.min(answeredToday, dailyGoal)} of ${dailyGoal} done` : `Review ${due.length} due ${due.length === 1 ? 'word' : 'words'}`}
@@ -883,7 +882,6 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {reviewing && <ReviewSession dueItems={reviewing.items} dueTotals={reviewing.totals} startSize={reviewing.startSize} onClose={() => setReviewing(null)} isWide={isWide} />}
       {openedViews.has('saved') && <View style={[styles.viewPane, view !== 'saved' && styles.hiddenPane]}>{savedList}</View>}
       {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{topList}</View>}
       {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}

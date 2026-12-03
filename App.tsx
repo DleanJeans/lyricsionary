@@ -16,10 +16,9 @@ import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQui
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
 import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected } from './src/services/spotify';
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
-import { useIsWide } from './src/hooks/useLayout';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
-import ReviewSession from './src/components/ReviewSession';
+import { startReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
@@ -84,7 +83,14 @@ function AppContent() {
     const { songs, words } = useStore.getState();
     return buildLaunchReview(songs, words.filter((w) => w.language === language), Date.now(), LAUNCH_PICK_SIZE);
   };
-  const isWide = useIsWide();
+  // The launch review runs in Learn's Quiz mode, once the tabs are there to go to
+  useEffect(() => {
+    if (!navigationReady || !launchReview) return;
+    startReview({ dueItems: launchReview, dueTotals: launchTotals, buildForLanguage: launchTotals ? buildLaunchFor : undefined });
+    setLaunchReview(null);
+    setLaunchTotals(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigationReady, launchReview]);
   useUsageTracker();
   const [otaResume, setOtaResume] = useState<{ songId: string; screen: string } | null>(null);
   useEffect(() => {
@@ -163,7 +169,10 @@ function AppContent() {
         if (request.review) {
           const { words, songs: all } = useStore.getState();
           const items = buildSongReview(saved.id, words, all);
-          if (items.length) setLaunchReview(items);
+          if (items.length) {
+            setLaunchTotals(undefined);
+            setLaunchReview(items);
+          }
         }
       }
       const [screen, params] = saved ? ['Learn', undefined] : ['Editor', { autoFetchSong: request }];
@@ -241,7 +250,6 @@ function AppContent() {
         </NavigationContainer>
         </View>
         <BackToQuizPill />
-        {launchReview && <ReviewSession dueItems={launchReview} dueTotals={launchTotals} buildForLanguage={launchTotals ? buildLaunchFor : undefined} onClose={() => { setLaunchReview(null); setLaunchTotals(undefined); }} isWide={isWide} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

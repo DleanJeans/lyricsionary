@@ -32,9 +32,9 @@ import SongLevelBar from '../components/SongLevelBar';
 import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
-import ReviewSession from '../components/ReviewSession';
-import { buildReviewItems, canReview, dueWords, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, canReview, dueWords } from '../utils/reviewQuiz';
 import { resumeReview } from '../navigation/reviewResume';
+import { resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords } from '../utils/wordFrequency';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
@@ -321,7 +321,6 @@ export default function SongsScreen() {
     const now = Date.now();
     return new Map([...songWords].map(([songId, entries]) => [songId, dueWords(entries, now, words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))]));
   }, [songWords, excludedLanguages]);
-  const [reviewing, setReviewing] = useState<ReviewItem[] | null>(null);
 
   const archivedCount = songs.filter((s) => s.archivedAt).length;
   const listed = archivedCount && showArchived ? songs.filter((s) => s.archivedAt) : songs.filter((s) => !s.archivedAt);
@@ -513,9 +512,9 @@ export default function SongsScreen() {
               <TouchableOpacity
                 style={styles.actionChip}
                 onPress={() => {
-                  if (resumeReview()) return;
+                  if (resumeReview() || resumeHostedReview()) return;
                   const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
-                  if (items.length) setReviewing(items);
+                  if (items.length) startReview({ dueItems: items });
                 }}
                 disabled={isAnySongLoading}
                 accessibilityRole="button"
@@ -708,7 +707,6 @@ export default function SongsScreen() {
           isWide={isWide}
         />
       )}
-      {reviewing && <ReviewSession dueItems={reviewing} onClose={() => setReviewing(null)} isWide={isWide} />}
       <ConfirmDialog
         visible={songToDelete !== null}
         title={`Delete Song: ${songToDelete?.songName}`}

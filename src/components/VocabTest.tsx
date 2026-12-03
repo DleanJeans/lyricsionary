@@ -366,7 +366,7 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
         ) : (
           <View style={styles.card}>
             {wholeWords > 0 && <Row label={`Words 1–${n((lastWhole + 1) * BAND_SIZE)}, bands ${WHOLE_BAND_FROM * 100}%+ known`} value={n(wholeWords)} />}
-            <Row label="Words you picked past those" value={n(result.pickedWords.length)} />
+            {result.partWords.length > 0 && <Row label="Past those, each band's share known: the words you picked, then its most common" value={n(result.partWords.length)} />}
             {plan.skipped > 0 && <Row label="Already saved, left as they are" value={`−${n(plan.skipped)}`} />}
             {plan.listed > 0 && <Row label="Already marked known" value={`−${n(plan.listed)}`} />}
             <Row label="Mark as known (100%)" value={n(plan.add.length + (raise ? plan.saved.length : 0))} strong color={Colors.success} />

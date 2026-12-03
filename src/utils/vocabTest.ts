@@ -131,6 +131,11 @@ export interface TestResult {
   wholeBands: number[];
   /** Words picked in the other bands */
   pickedWords: string[];
+  /**
+   * The other bands' words to mark: each band's picked words, then its most common words not shown on the
+   * page, until the band has its share known marked; words shown and left unpicked never are
+   */
+  partWords: string[];
 }
 
 export function testResult(answers: PageAnswer[], list: VocabList): TestResult {
@@ -145,7 +150,17 @@ export function testResult(answers: PageAnswer[], list: VocabList): TestResult {
   }
   const wholeBands = bands.filter((b) => b.share >= WHOLE_BAND_FROM).map((b) => b.band);
   const whole = new Set(wholeBands);
-  const pickedWords = answers.filter((a) => !whole.has(a.band)).flatMap((a) => a.picked.map((rank) => list.words[rank]));
+  const partAnswers = answers.filter((a) => !whole.has(a.band));
+  const pickedWords = partAnswers.flatMap((a) => a.picked.map((rank) => list.words[rank]));
+  const partWords = partAnswers.flatMap((a) => {
+    const start = a.band * BAND_SIZE;
+    const end = Math.min(start + BAND_SIZE, list.words.length);
+    const target = Math.round(knownShare(a, falseAlarms) * (end - start));
+    const shown = new Set(a.shown);
+    const ranks = [...a.picked];
+    for (let rank = start; rank < end && ranks.length < target; rank++) if (!shown.has(rank)) ranks.push(rank);
+    return ranks.map((rank) => list.words[rank]);
+  });
   return {
     estimate: Math.round(estimate / 50) * 50,
     margin: Math.max(50, Math.round(Math.sqrt(variance) / 50) * 50),
@@ -154,11 +169,12 @@ export function testResult(answers: PageAnswer[], list: VocabList): TestResult {
     unreliable: falseAlarms > UNRELIABLE_FAKES,
     wholeBands,
     pickedWords,
+    partWords,
   };
 }
 
-/** Every word the result marks known: whole bands' words, then the ones picked past them */
+/** Every word the result marks known: whole bands' words, then each other band's share of its words */
 export function wordsToMark(result: TestResult, list: VocabList): string[] {
   const words = result.wholeBands.flatMap((band) => list.words.slice(band * BAND_SIZE, (band + 1) * BAND_SIZE));
-  return [...new Set([...words, ...result.pickedWords])];
+  return [...new Set([...words, ...result.partWords])];
 }

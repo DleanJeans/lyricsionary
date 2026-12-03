@@ -44,14 +44,20 @@ describe('vocabulary test', () => {
     expect(isTestDone(answers, list)).toBe(true);
   });
 
-  it('marks whole bands known 90%+ and only the words picked past them', () => {
+  it('marks whole bands known 90%+, then each other band up to its share known', () => {
     const answers = [answer(0, 17), answer(1, 16), answer(2, 12), answer(3, 5)];
     const result = testResult(answers, list);
     expect(result.wholeBands).toEqual([0, 1]);
     expect(result.pickedWords).toHaveLength(17);
     expect(result.estimate).toBeGreaterThan(1400);
+    const shares = result.bands.filter((b) => b.band >= 2).map((b) => Math.round(b.share * BAND_SIZE));
+    expect(result.partWords).toHaveLength(shares[0] + shares[1]);
+    // Words shown and left unpicked aren't marked
+    expect(result.partWords).not.toContain(list.words[2 * BAND_SIZE + 12]);
+    expect(result.partWords).toContain(list.words[2 * BAND_SIZE + 17]);
     const marked = wordsToMark(result, list);
-    expect(marked).toHaveLength(2 * BAND_SIZE + 17);
+    expect(marked.length).toBeGreaterThan(2 * BAND_SIZE + 17);
+    expect(Math.abs(marked.length - result.estimate)).toBeLessThan(60);
     expect(result.unreliable).toBe(false);
   });
 });

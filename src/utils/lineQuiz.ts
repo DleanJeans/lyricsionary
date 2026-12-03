@@ -4,6 +4,7 @@ import { cleanLyricWord, isLyricWord, removeSpecialChars, splitEdgePunctuation, 
 import { groupCjkTokens, groupSpacedWords } from './cjkWords';
 import { lineDrillPieces } from './lineDrill';
 import { lineWords, reviewIpa, reviewWays, type ReviewWay } from './reviewQuiz';
+import { lineTypingSetup, type LineTypingSetup } from './lineTyping';
 import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isTricky, type Quiz, type QuizKind, quizKindFor } from './wordQuiz';
 
 /**
@@ -13,14 +14,18 @@ import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isTricky, type Quiz, t
  * - spell: type the word from its IPA alone
  * - listen: pick the word heard from its recording, or its meaning for a meaning quiz
  * - drill: rebuild the line from its shuffled words
- * - dictation: write the line down from hearing it on Spotify
+ * - dictation: write the line down from hearing it on Spotify, for practice
+ * - line-listen / line-translate: type the whole line from hearing it on Spotify or from its
+ *   translation, each saved word in it scored (lineTyping.ts)
  */
-export type LineQuizMode = 'meaning' | 'gap' | 'spell' | 'listen' | 'drill' | 'dictation';
+export type LineQuizMode = 'meaning' | 'gap' | 'spell' | 'listen' | 'drill' | 'dictation' | 'line-listen' | 'line-translate';
 
 export interface LineQuizItem {
   lineIndex: number;
   mode: LineQuizMode;
-  /** The saved word asked about, for every mode but drill and dictation */
+  /** The line's scored words, for line-listen and line-translate */
+  lineTyping?: LineTypingSetup;
+  /** The saved word asked about, for every mode but drill, dictation and the whole-line typing ones */
   entry?: WordEntry;
   kind?: QuizKind;
   quiz?: Quiz;
@@ -67,6 +72,9 @@ export function lineWordsAt(line: string, isWord: (candidate: string) => boolean
   return found;
 }
 
+/** How often a line that can be typed whole is asked that way */
+const LINE_TYPING_SHARE = 0.5;
+
 const LEVEL_ORDER: Record<MasteryLevel, number> = { Seen: 3, Recognized: 2, Recalled: 1, Known: 0 };
 
 /** The context saved for this line of the song, else for the song, else any with a meaning */
@@ -94,6 +102,10 @@ export interface PickLineQuizOptions {
   asked?: ReadonlySet<string>;
   /** Spotify plays this song with the line's time known, so the line can be written down from hearing it */
   canDictate?: boolean;
+  /** The line has a translation to type it from */
+  hasTranslation?: boolean;
+  /** Whether a word is ignored, so a line of saved and ignored words can be typed whole (lineTyping.ts) */
+  isIgnored?: (word: string) => boolean;
   /**
    * How often each way of asking a word was used since quiz mode started, so each comes up about as
    * often, as in Review (buildReviewItems); updated with the way picked
@@ -119,6 +131,8 @@ export function pickLineQuiz({
   words,
   asked = new Set(),
   canDictate = false,
+  hasTranslation = false,
+  isIgnored,
   counts = new Map(),
   random = Math.random,
   now = Date.now(),
@@ -141,6 +155,17 @@ export function pickLineQuiz({
   const seen = new Set<string>();
   const unique = candidates.filter((c) => !seen.has(c.entry.id) && !!seen.add(c.entry.id));
   if (!unique.length) return wholeLine();
+
+  // A line of saved words known well enough is often typed whole, moving all of them along at once
+  const typing = isIgnored ? lineTypingSetup(line, findEntry, isIgnored) : null;
+  const typingWays: ReviewWay[] = typing ? [...(canDictate ? (['line-listen'] as const) : []), ...(hasTranslation ? (['line-translate'] as const) : [])] : [];
+  if (typing && typingWays.length && random() < LINE_TYPING_SHARE) {
+    const fewest = Math.min(...typingWays.map((w) => counts.get(w) ?? 0));
+    const least = typingWays.filter((w) => (counts.get(w) ?? 0) === fewest);
+    const way = least[Math.min(least.length - 1, Math.floor(random() * least.length))];
+    counts.set(way, fewest + 1);
+    return { lineIndex, mode: way as LineQuizMode, lineTyping: typing, practice: false };
+  }
 
   // Now and then the whole line, to hear or rebuild it
   if ((canDrill || canDictate) && random() < (canDictate ? 0.25 : 0.15)) {

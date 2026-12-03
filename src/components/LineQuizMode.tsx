@@ -13,6 +13,8 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
 import type { ReviewWay } from '../utils/reviewQuiz';
 import Dictation from './Dictation';
+import LineTypingQuiz from './LineTypingQuiz';
+import { makeIgnoredWordChecker } from '../store/useStore';
 import type { LearnLine } from './LearnLyricsView';
 import LineDrill from './LineDrill';
 import PronunciationAudio from './PronunciationAudio';
@@ -64,9 +66,17 @@ export default function LineQuizMode({
   // How often each way of asking a word came up, so each comes up about as often
   const wayCounts = useRef(new Map<ReviewWay, number>());
 
+  // The line's translation in the first of Learn's shown languages, its hint and what it's typed from
+  const translationOf = (lineIndex: number) =>
+    lines[lineIndex]?.translations.find(
+      (t) => t.show && t.text.trim() && !isRomanized(t.language) && translationLanguages.includes(t.key)
+    )?.text.trim() || undefined;
+
   /** Quizzes the line, or the next one with something to ask (unless it's the one Spotify plays) */
   const startAt = (target: number, step: 1 | -1 = 1, followingSpotify = false) => {
-    const words = useStore.getState().words;
+    const { words, ignoredWords } = useStore.getState();
+    const ignored = makeIgnoredWordChecker(ignoredWords);
+    const language = song.originalLanguages?.[0] ?? '';
     let at = target;
     let item: LineQuizItem | null = null;
     for (let tries = 0; tries < contentLines.length; tries++) {
@@ -79,6 +89,8 @@ export default function LineQuizMode({
         asked: asked.current,
         counts: wayCounts.current,
         canDictate: spotify.isThisSong && spotify.times[at] != null,
+        hasTranslation: !!translationOf(at),
+        isIgnored: (word) => ignored(word, language),
       });
       if (item || followingSpotify) break;
       at = stepQuizLine(contentLines, at, step) ?? at;
@@ -138,7 +150,7 @@ export default function LineQuizMode({
   const quizMode = quiz?.item?.mode;
   const quizRound = quiz?.round;
   useEffect(() => {
-    if (quizRound === undefined || quizMode === 'dictation') return;
+    if (quizRound === undefined || quizMode === 'dictation' || quizMode === 'line-listen') return;
     if (quizMode === 'listen') void pauseQuizSong();
     else void playQuizSong(song.songName, song.artistName ?? '', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,10 +159,7 @@ export default function LineQuizMode({
   if (!quiz) return null;
   const { item, lineIndex, round } = quiz;
   const line = lines[lineIndex]?.original ?? '';
-  const translation =
-    lines[lineIndex]?.translations.find(
-      (t) => t.show && t.text.trim() && !isRomanized(t.language) && translationLanguages.includes(t.key)
-    )?.text.trim() || undefined;
+  const translation = translationOf(lineIndex);
   const position = contentLines.indexOf(lineIndex) + 1;
 
   return (
@@ -184,6 +193,7 @@ export default function LineQuizMode({
             onRebuilt={creditRebuilt}
             onPlayLine={() => void spotify.playLine(lineIndex)}
             onSkip={() => step(1)}
+            language={song.originalLanguages?.[0] ?? ''}
             isWide={isWide}
           />
         ) : (
@@ -226,8 +236,10 @@ function LineQuestion({
   onRebuilt,
   onPlayLine,
   onSkip,
+  language,
   isWide,
 }: {
+  language: string;
   /** A rebuilt line's pieces and the wrong taps before each */
   onRebuilt: (pieces: string[], slips: number[]) => void;
   item: LineQuizItem;
@@ -259,6 +271,25 @@ function LineQuestion({
           }}
         />
       </>
+    );
+  }
+  if ((mode === 'line-listen' || mode === 'line-translate') && item.lineTyping) {
+    // A line that can't be heard is typed from its translation, else skipped
+    const typingMode = mode === 'line-listen' && !noAudio ? 'listen' : 'translate';
+    if (typingMode === 'translate' && !translation) return null;
+    return (
+      <LineTypingQuiz
+        key={typingMode}
+        line={line}
+        mode={typingMode}
+        language={language}
+        translation={translation}
+        setup={item.lineTyping}
+        canPlay
+        onPlay={onPlayLine}
+        onCantPlay={() => (translation ? setNoAudio(true) : onSkip())}
+        onAnswered={() => onAnswered()}
+      />
     );
   }
   if (mode === 'dictation') {

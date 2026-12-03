@@ -2814,6 +2814,7 @@ export default function LearnScreen() {
       </TouchableOpacity>
     </View>
   );
+  const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
   const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
       {(song.originalLanguages ?? []).map((lang) => (
@@ -2837,8 +2838,13 @@ export default function LearnScreen() {
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
+          {showSwitch && (
+            <Animated.View style={styles.headerSwitch} layout={headerMove}>
+              <LearnModeSwitch quizMode={inQuiz} quizBadge={quizBadge} onModeChange={(next) => (next === 'quiz' ? showQuiz() : showSong())} />
+            </Animated.View>
+          )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
-            {headerCompact && !inQuiz && headerButtonsSize ? (
+            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize ? (
               // The names flow around the buttons: beside them first, then under them at the whole width
               <WrapAroundNames
                 songName={song.songName}
@@ -2856,11 +2862,6 @@ export default function LearnScreen() {
               />
             )}
           </Animated.View>
-          {!lyricQuiz && (contentLines.length > 0 || hostedReview) && (
-            <Animated.View style={styles.headerSwitch} layout={headerMove}>
-              <LearnModeSwitch quizMode={inQuiz} quizBadge={quizBadge} onModeChange={(next) => (next === 'quiz' ? showQuiz() : showSong())} />
-            </Animated.View>
-          )}
           {!headerCompact && !inQuiz && (
             <Animated.View style={styles.headerInfoSlot} entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)}>
               {headerInfo}
@@ -3203,7 +3204,7 @@ const styles = StyleSheet.create({
   },
   headerSwitch: {
     width: '100%',
-    marginTop: 8,
+    marginBottom: 14,
     alignItems: 'flex-start',
   },
   headerButtonsBelow: {

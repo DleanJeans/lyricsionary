@@ -5,26 +5,24 @@ import { Colors } from '../constants/theme';
 import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import { rankSavedWords } from '../utils/wordFrequency';
+import { rankAmongSavedWords, rankSavedWords } from '../utils/wordFrequency';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
 
 /**
- * Where the word stands among its language's words by appearances in the saved lyrics ("Top #12"),
+ * Where the word stands among the user's saved words of its language by appearances in the saved lyrics ("Top #12"),
  * and how often and when it was answered wrong ("Wrong 3 times · yesterday"), the two things that
  * decide when Review asks it
  */
 export default function WordStanding({ entry, before }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode }) {
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
-  const rank = useMemo(() => {
-    const language = languageKey(entry.language);
-    const spellings = new Set([entry.word, ...(entry.forms ?? [])].map((w) => w.toLowerCase()));
-    const inLanguage = rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker).filter((w) => languageKey(w.language) === language);
-    const at = inLanguage.findIndex((w) => spellings.has(w.word.toLowerCase()));
-    return at < 0 ? null : at + 1;
-  }, [songs, ignoredWords, entry.word, entry.language, entry.forms]);
+  const saved = useStore((s) => s.words);
+  const rank = useMemo(
+    () => rankAmongSavedWords(entry, saved, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey),
+    [songs, ignoredWords, saved, entry.word, entry.language, entry.forms]
+  );
   const wrong = entry.quiz?.wrong ?? 0;
   const wrongNote =
     wrong > 0

@@ -169,6 +169,54 @@ export function rankSavedWords<I>(songs: SongLyrics[], ignored: I, makeChecker: 
   return lastRanking.list;
 }
 
+/** A saved word as Top #n needs it */
+interface RankedWord { word: string; language: string; forms?: string[] }
+
+const countsBySpelling = new WeakMap<WordFrequency[], Map<string, number>>();
+
+/**
+ * Where a saved word stands among the saved words of its language, by how often they appear in the
+ * saved lyrics (a merged form's appearances count for its word): 1 is the saved word seen most. Null
+ * when the word isn't in the lyrics (a phrase, say). `languageOf` makes "fr" and "French" one language.
+ */
+export function rankAmongSavedWords(
+  entry: RankedWord,
+  saved: RankedWord[],
+  frequencies: WordFrequency[],
+  languageOf: (language: string) => string
+): number | null {
+  let counts = countsBySpelling.get(frequencies);
+  if (!counts) {
+    counts = new Map();
+    for (const f of frequencies) {
+      const key = `${languageOf(f.language)}\u0000${f.word.toLowerCase()}`;
+      counts.set(key, (counts.get(key) ?? 0) + f.count);
+    }
+    countsBySpelling.set(frequencies, counts);
+  }
+  const language = languageOf(entry.language);
+  const countOf = (w: RankedWord) => {
+    let total = 0;
+    for (const spelling of new Set([w.word, ...(w.forms ?? [])].map((x) => x.toLowerCase()))) {
+      total += counts!.get(`${language}\u0000${spelling}`) ?? 0;
+    }
+    return total;
+  };
+  const own = countOf(entry);
+  if (own === 0) return null;
+  let ahead = 0;
+  const seen = new Set<string>([entry.word.toLowerCase()]);
+  for (const w of saved) {
+    if (languageOf(w.language) !== language) continue;
+    const key = w.word.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const count = countOf(w);
+    if (count > own || (count === own && w.word.localeCompare(entry.word) < 0)) ahead++;
+  }
+  return ahead + 1;
+}
+
 /**
  * The words in `lyrics` without punctuation, skipping tokens like "—", "...", "2" or the "x2" in "(x2)";
  * each Chinese, Japanese or Korean character is one, as Learn lets each be tapped

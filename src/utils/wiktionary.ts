@@ -186,6 +186,18 @@ export function getPlainFormOfLemma(html: string): string | undefined {
   return (title && stripDefinitionHtml(title)) || match[2];
 }
 
+/**
+ * A definition without the example quotation Wiktionary can put after it, e.g. liberty's
+ * 'liberty, freedom. 1688, Guy Miège, The Great French Dictionary. "Qu'y a-t-il de plus doux ..."'
+ */
+export function removeQuotations(html: string): string {
+  return html
+    // Citation blocks, by their markup
+    .replace(/<(div|dl|ul|ol|span|table)\b[^>]*class="[^"]*\b(?:citation-whole|cited-source|h-quotation|e-quotation|quotation|HQToggle)\b[^"]*"[^>]*>[\s\S]*$/i, '')
+    // Or a citation that starts with the year, right after the definition's full stop
+    .replace(/(\.)\s*(?:<[^>]+>\s*)*(?:1\d{3}|20\d{2})\b[\s\S]*$/, '$1');
+}
+
 const ANNOTATION_SPAN =
   /<span\b[^>]*class="(?:[^"]*\s)?(?:mention-gloss[\w-]*|gloss-[\w-]+|qualifier[\w-]*|ib-[\w-]+|ann-pos|usage-label-sense|use-with-mention)(?:\s[^"]*)?"[^>]*>/i;
 
@@ -304,8 +316,9 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
     for (const section of sections) {
       if (section.language?.toLowerCase() !== target) continue;
       const partOfSpeech = section.partOfSpeech ?? '';
-      for (const { definition } of section.definitions ?? []) {
-        if (!definition) continue;
+      for (const { definition: rawDefinition } of section.definitions ?? []) {
+        if (!rawDefinition) continue;
+        const definition = removeQuotations(rawDefinition);
         const spellingOf = getSpellingOfLemma(definition);
         if (spellingOf) {
           if (!entry.lemmas.includes(spellingOf)) entry.lemmas.push(spellingOf);

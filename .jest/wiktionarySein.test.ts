@@ -36,3 +36,17 @@ describe('sein', () => {
     expect(getShortGlosses(sein[7])).toEqual(['feel like', 'in the mood']);
   });
 });
+
+describe('quotations', () => {
+  it("suggests only liberté's meanings, not the quotation after them", () => {
+    const definition = `${link('liberty')}, ${link('freedom')}. 1688, Guy Miège, <i>The Great French Dictionary</i>. "Qu'y a-t-il de plus doux dans ce monde que la liberté? What is there sweeter in this world than liberty?"`;
+    const response = { fr: [{ partOfSpeech: 'Noun', language: 'French', definitions: [{ definition }] }] };
+    expect(parseDefinitions(response, 'French').map((d) => d.text)).toEqual(['liberty', 'freedom']);
+  });
+
+  it('cuts a quotation block by its markup', () => {
+    const definition = `${link('liberty')}, ${link('freedom')}<div class="citation-whole">Guy Miège, The Great French Dictionary</div>`;
+    const response = { fr: [{ partOfSpeech: 'Noun', language: 'French', definitions: [{ definition }] }] };
+    expect(parseDefinitions(response, 'French').map((d) => d.text)).toEqual(['liberty', 'freedom']);
+  });
+});

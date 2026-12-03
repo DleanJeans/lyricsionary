@@ -2834,7 +2834,7 @@ export default function LearnScreen() {
     <ScreenWrapper noPadding>
       {/* No song selected when a review starts: no header until a quiz is asked */}
       {!namesHidden && (
-      <View style={[styles.header, headerCompact && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
+      <View style={[styles.header, (headerCompact || inQuiz) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>

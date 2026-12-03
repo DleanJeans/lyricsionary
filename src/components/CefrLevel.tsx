@@ -2,13 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import { CEFR_LEVELS, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
+import { knownListCount } from '../utils/knownList';
+import { hasVocabTest } from '../utils/vocabTest';
 import ProgressRing from './ProgressRing';
+import VocabTest from './VocabTest';
 import { Text } from './Text';
 
 const n = (count: number) => count.toLocaleString('en-US');
@@ -165,14 +168,16 @@ export function CefrSheet({ progress, onClose }: { progress: CefrProgress | null
 const PART_COLORS: Record<CefrPart, string> = { whole: getMasteryLevelColor('Known'), half: getMasteryLevelColor('Recalled') };
 const PART_LABELS: Record<CefrPart, string> = { whole: '100 points', half: '50 points or more' };
 
-function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; onClose: () => void; bottom: number }) {
+function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrProgress; onClose: () => void; bottom: number }) {
   const words = useStore((s) => s.words);
   const speakingOff = useStore((s) => s.speakingOff);
   const setSpeakingOn = useStore((s) => s.setSpeakingOn);
-  const speaking = isSpeakingOn(progress.language);
+  const speaking = isSpeakingOn(opened.language);
   // Each skill's level and their average, Speaking only when it's practiced in the language
   const knownLists = useStore((s) => s.knownLists);
-  const bySkill = React.useMemo(() => cefrSkills(words, progress.language, knownLists), [words, progress.language, speakingOff, knownLists]);
+  const bySkill = React.useMemo(() => cefrSkills(words, opened.language, knownLists), [words, opened.language, speakingOff, knownLists]);
+  // The Meaning level as it is now, e.g. after a vocabulary test marked words known with the sheet open
+  const progress = bySkill.skills.find((p) => p.skill === 'meaning') ?? opened;
   const { scale, mastered, parts } = progress;
   const top = scale.words[scale.words.length - 1];
   const barEnd = Math.max(progress.next ? progress.to : top, mastered, 1);
@@ -218,6 +223,7 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
                 </View>
               ))}
             </View>
+            <KnownWordList language={progress.language} />
             <Text style={styles.skillsTitle}>Skills</Text>
             {[...bySkill.skills, bySkill.average].map((p) => (
               <View key={p.skill} style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
@@ -269,7 +275,61 @@ function CefrSheetBody({ progress, onClose, bottom }: { progress: CefrProgress; 
   );
 }
 
+/** A language's words marked known without being saved (knownList.ts): the test that adds them, and each batch to take back */
+function KnownWordList({ language }: { language: string }) {
+  const knownLists = useStore((s) => s.knownLists);
+  const allBatches = useStore((s) => s.knownBatches);
+  const removeKnownBatch = useStore((s) => s.removeKnownBatch);
+  const [testing, setTesting] = React.useState(false);
+  const [confirming, setConfirming] = React.useState<string | null>(null);
+  const key = languageKey(language);
+  const batches = allBatches.filter((b) => b.language === key);
+  const count = knownListCount(knownLists, language);
+  const canTest = hasVocabTest(language);
+  if (!canTest && !count) return null;
+  return (
+    <View style={styles.known}>
+      <View style={styles.knownHeader}>
+        <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
+        <Text style={styles.knownTitle}>Marked known</Text>
+        <Text style={styles.knownCount}>{`${n(count)} ${count === 1 ? 'word' : 'words'}`}</Text>
+      </View>
+      {batches.map((b) => (
+        <View key={b.id} style={styles.batchRow}>
+          <Text style={styles.batchText} numberOfLines={2}>{`${b.source} \u00b7 ${new Date(b.at).toLocaleDateString()} \u00b7 ${n(b.words.length)}`}</Text>
+          {confirming === b.id ? (
+            <TouchableOpacity onPress={() => { setConfirming(null); void removeKnownBatch(b.id); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Confirm removing these words">
+              <Text style={[styles.batchAction, { color: Colors.danger }]}>Remove them?</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={() => setConfirming(b.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove these words from the known list">
+              <Ionicons name="trash-outline" size={16} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+      ))}
+      {canTest && (
+        <TouchableOpacity style={styles.testButton} onPress={() => setTesting(true)} accessibilityRole="button">
+          <Ionicons name="checkbox-outline" size={16} color={Colors.white} />
+          <Text style={styles.testButtonText}>{count ? 'Test my vocabulary again' : 'Test my vocabulary'}</Text>
+        </TouchableOpacity>
+      )}
+      <Text style={styles.speakHint}>Words you already know, kept as a plain list: they show as known in Learn and stay out of Review. Tapping one in Learn saves it.</Text>
+      {testing && <VocabTest language={language} onClose={() => setTesting(false)} />}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  known: { marginTop: 14, gap: 8 },
+  knownHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  knownTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: Colors.text },
+  knownCount: { fontSize: 13, color: Colors.textSecondary },
+  batchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  batchText: { flex: 1, fontSize: 12.5, color: Colors.textSecondary },
+  batchAction: { fontSize: 12.5, fontWeight: '700' },
+  testButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 10 },
+  testButtonText: { fontSize: 14, fontWeight: '700', color: Colors.white },
   pill: {
     borderWidth: 1,
     borderColor: Colors.primary,

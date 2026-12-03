@@ -904,7 +904,7 @@ export default function WordsScreen() {
             message={
               <>
                 Marked
-                <Text style={{ fontWeight: 'bold' }}> {entry.item.word}</Text> set to 100%
+                <Text style={{ fontWeight: 'bold' }}> {entry.item.word}</Text> 100%
               </>
             }
             onUndo={() => void undoKnown(entry)}

@@ -304,11 +304,21 @@ export default function SongsScreen() {
 
   // Each song's words on the known list (known at 100% without being saved), counted only when the list changes
   const knownLists = useStore((s) => s.knownLists);
+  // Each song counted once per known list, so the progress counted a few songs at a time after launch
+  // doesn't count every song again at each step
+  const listedCache = useRef<{ lists: typeof knownLists; bySong: WeakMap<Song, number> } | null>(null);
   const songListed = useMemo(() => {
     const counts = new Map<string, number>();
     if (!Object.keys(knownLists).length) return counts;
+    if (listedCache.current?.lists !== knownLists) listedCache.current = { lists: knownLists, bySong: new WeakMap() };
+    const cache = listedCache.current.bySong;
     const isListed = makeKnownListChecker(knownLists);
     for (const song of statsSongs) {
+      const cached = cache.get(song);
+      if (cached !== undefined) {
+        if (cached) counts.set(song.id, cached);
+        continue;
+      }
       const language = song.originalLanguages?.[0] || 'unknown';
       const found = new Set<string>();
       // A listed word isn't saved too: tapping one in Learn saves it and takes it off the list
@@ -316,6 +326,7 @@ export default function SongsScreen() {
         if (isListed(word, language)) found.add(word.toLowerCase());
         return false;
       }, song.originalLanguages);
+      cache.set(song, found.size);
       if (found.size) counts.set(song.id, found.size);
     }
     return counts;

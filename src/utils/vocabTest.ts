@@ -1,9 +1,9 @@
 import { languageKey } from '../constants/languages';
 
 /**
- * A vocabulary size test: pages of words, each page 500 words further down a language's frequency list,
+ * A vocabulary size test: pages of words, each page 1,000 words further down a language's frequency list,
  * with a few made-up words mixed in. Tapping the known ones on each page gives how many of each band of
- * 500 are known, corrected for made-up words picked; the test stops once a page falls under half known.
+ * 1,000 are known, corrected for made-up words picked; the test stops once a page falls under half known.
  */
 
 /** A language's words from most to least common, and made-up words that look like them */
@@ -34,7 +34,7 @@ export function vocabList(language: string): VocabList | null {
   return loaded.get(key)!;
 }
 
-export const BAND_SIZE = 500;
+export const BAND_SIZE = 1000;
 /** Under this share known (after the made-up word correction), the test stops */
 export const STOP_BELOW = 0.5;
 /** A band known this well is marked known whole; past it only the words picked are */

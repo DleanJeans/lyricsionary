@@ -29,6 +29,7 @@ import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { Text } from './Text';
 import { wordScore } from '../utils/skills';
+import { hasCapitals } from '../utils/wordForms';
 
 interface WordCardProps {
   item: WordEntry;
@@ -52,6 +53,10 @@ interface WordCardProps {
   onRemove?: (item: WordEntry) => void;
   /** Learn: unsaves the word and ignores it, as the new word card's Ignore button does */
   onIgnore?: (item: WordEntry) => void;
+  /** Learn: lowercases the saved word and its meanings, as Look Up's Lowercase button does */
+  onLowercase?: (item: WordEntry) => void;
+  /** Learn sheet: the "1 of 3" stepper, shown on the card's top row beside its buttons */
+  stepper?: React.ReactNode;
   /** Learn: the word was just saved from a tap, so its card shows Saved for a moment */
   justSaved?: boolean;
   /** Learn: the word's quiz is waiting for an answer, so Also in hides its lines' translations */
@@ -84,6 +89,8 @@ export default function WordCard({
   quiz,
   onRemove,
   onIgnore,
+  onLowercase,
+  stepper,
   justSaved = false,
   quizPending = false,
   quizAnswered = false,
@@ -172,39 +179,24 @@ export default function WordCard({
     );
   };
 
-  return (
-    <Swipeable
-      ref={swipeableRef}
-      renderRightActions={renderDeleteActions}
-      overshootRight={false}
-    >
-      <TouchableOpacity
-        style={[styles.card, !showClose && styles.cardWords, isWide && styles.cardWide, inSheet && styles.cardInSheet]}
-        // Learn's card opens Look Up only from its Look up button, so a stray tap doesn't leave the song
-        onPress={showClose ? undefined : handleCardPress}
-        activeOpacity={1}
-        accessibilityRole={showClose ? undefined : 'button'}
-        accessibilityLabel={showClose ? undefined : `Open ${item.word}`}
-      >
-        {showClose ? (
-          // Learn screen: same layout as the new word card
-          <>
-            <View style={styles.header}>
-              {/* Level, word and IPA share a row; a long word wraps and its IPA follows it */}
-              <View style={styles.title}>
-                <MasteryLevelBadge level={item.masteryLevel} score={wordScore(item)} open={choosingLevel} onPress={() => setChoosingLevel((v) => !v)} />
-                {/* The IPA sits inside the word's text so they share a baseline */}
-                <Text style={styles.titleWordText}>
-                  {item.word}
-                  {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
-                </Text>
-                <LanguagePill language={item.language} languages={originalLanguages} />
-                {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />}
-                {justSaved && <SavedPill />}
-              </View>
-              <View style={styles.headerTools}>
+  const badgeEl = (
+    <MasteryLevelBadge level={item.masteryLevel} score={wordScore(item)} open={choosingLevel} onPress={() => setChoosingLevel((v) => !v)} />
+  );
+  const toolsEl = (
+    <View style={[styles.headerTools, inSheet && styles.headerToolsInBar]}>
                 {showClose && isGermanLanguage([item.language]) && !split.editing && (
                   <SplitButton style={styles.toolButton} onPress={split.start} />
+                )}
+                {onLowercase && hasCapitals(item) && (
+                  <TouchableOpacity
+                    onPress={() => onLowercase(item)}
+                    style={styles.toolButton}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lowercase word and meanings"
+                  >
+                    <Ionicons name="text-outline" size={20} color={Colors.textSecondary} />
+                  </TouchableOpacity>
                 )}
                 {onIgnore && (
                   <TouchableOpacity
@@ -227,6 +219,49 @@ export default function WordCard({
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               </View>
+  );
+
+  return (
+    <Swipeable
+      ref={swipeableRef}
+      renderRightActions={renderDeleteActions}
+      overshootRight={false}
+    >
+      <TouchableOpacity
+        style={[styles.card, !showClose && styles.cardWords, isWide && styles.cardWide, inSheet && styles.cardInSheet]}
+        // Learn's card opens Look Up only from its Look up button, so a stray tap doesn't leave the song
+        onPress={showClose ? undefined : handleCardPress}
+        activeOpacity={1}
+        accessibilityRole={showClose ? undefined : 'button'}
+        accessibilityLabel={showClose ? undefined : `Open ${item.word}`}
+      >
+        {showClose ? (
+          // Learn screen: same layout as the new word card
+          <>
+            {inSheet && (
+              // In the sheet the buttons don't fit beside the word, so they share the stepper's row, with the score at its left
+              <View style={styles.sheetBar}>
+                {badgeEl}
+                <View style={styles.sheetBarEnd}>
+                  {stepper}
+                  {toolsEl}
+                </View>
+              </View>
+            )}
+            <View style={styles.header}>
+              {/* Level, word and IPA share a row; a long word wraps and its IPA follows it */}
+              <View style={styles.title}>
+                {!inSheet && badgeEl}
+                {/* The IPA sits inside the word's text so they share a baseline */}
+                <Text style={styles.titleWordText}>
+                  {item.word}
+                  {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
+                </Text>
+                <LanguagePill language={item.language} languages={originalLanguages} />
+                {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />}
+                {justSaved && <SavedPill />}
+              </View>
+              {!inSheet && toolsEl}
             </View>
             {allIpas.length > 1 && (
               <View style={styles.ipaBoxes}>
@@ -280,7 +315,7 @@ export default function WordCard({
               </TouchableOpacity>
             )}
             {/* A split compound's parts to look up on their own, e.g. Falsch and parker */}
-            {!quizPending && !split.editing && (split.parts || /\s/.test(item.word.trim())) && (
+            {!quizPending && !split.editing && (split.parts || /[\s-]/.test(item.word.trim().replace(/^-+|-+$/g, ''))) && (
               <WordTransformButtons
                 word={item.word}
                 language={item.language}
@@ -562,6 +597,21 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: Colors.text,
+  },
+  sheetBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  sheetBarEnd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: -6,
+  },
+  headerToolsInBar: {
+    marginTop: 0,
+    marginRight: 0,
   },
   headerTools: {
     flexDirection: 'row',

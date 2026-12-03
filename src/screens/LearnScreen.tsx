@@ -109,6 +109,7 @@ export default function LearnScreen() {
   const ignoredWords = useStore((s) => s.ignoredWords);
   const knownLists = useStore((s) => s.knownLists);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
+  const lowercaseWord = useStore((s) => s.lowercaseWord);
   const compoundSplits = useStore((s) => s.compoundSplits);
   const currentSongId = useStore((s) => s.currentSongId);
   const storedFontSize = useStore((s) => s.fontSize);
@@ -2350,6 +2351,13 @@ export default function LearnScreen() {
             void toggleIgnoredWord(item.word, ignoreLanguage);
             void deleteWord(item.id);
           }}
+          onLowercase={async (item) => {
+            const kept = await lowercaseWord(item.id);
+            if (kept) setSelectedWord(kept.word);
+          }}
+          stepper={!isWide && wordSpots.length > 1 ? (
+            <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
+          ) : undefined}
           source="Learn"
           songId={song.id}
           songName={song.songName}
@@ -2477,7 +2485,7 @@ export default function LearnScreen() {
         // In the sheet, the merge hint and the song's other lines with the word share one row
         <View style={styles.sheetTopRow}>
           {selectedWordEntry && <LemmaMergeHint entry={selectedWordEntry} compact />}
-          {wordSpots.length > 1 && (
+          {wordSpots.length > 1 && !selectedWordEntry && (
             <WordSpotStepper
               count={wordSpots.length}
               index={wordSpotIndex}

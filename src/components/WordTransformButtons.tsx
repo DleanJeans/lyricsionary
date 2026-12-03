@@ -4,7 +4,7 @@ import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Colors } from '../constants/theme';
-import { getLowercaseVersion, getWordTransforms, isCapitalized } from '../utils/wordTransform';
+import { getLowercaseVersion, getWordTransforms, hasHyphenInMiddle, isCapitalized } from '../utils/wordTransform';
 import { getCachedWiktionaryEntry, hasWiktionaryEntry } from '../utils/wiktionary';
 
 interface WordTransformButtonsProps {
@@ -68,10 +68,15 @@ export default function WordTransformButtons({
     ? word.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
     : [];
   const isPhrase = phraseWords.length > 1;
+  // A hyphenated word's parts, e.g. Rappelle and toi in Rappelle-toi
+  const hyphenParts = !isPhrase && hasHyphenInMiddle(word)
+    ? word.split('-').map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
+    : [];
   const transforms = [
     ...new Set([
       ...(isPhrase ? [] : getWordTransforms(word, language || originalLanguages?.[0])),
       ...phraseWords,
+      ...hyphenParts,
       ...extraWords,
     ]),
   ].filter((w) => !hideLowercase || w !== lowercaseWord || extraWords.includes(w));

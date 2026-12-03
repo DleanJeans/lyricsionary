@@ -6,6 +6,7 @@ import {
   getCustomSpotifyClientId,
   setSpotifyClientId,
   SPOTIFY_AUTOPLAY_KEY,
+  SPOTIFY_SONG_MODE_KEY,
   signOutOfSpotify,
   spotifyErrorMessage,
   spotifyRedirectUri,
@@ -20,6 +21,7 @@ export default function SpotifyConnect() {
   const connected = useStore((s) => s.spotifyConnected);
   const setConnected = useStore((s) => s.setSpotifyConnected);
   const [autoplay, setAutoplay] = usePersistedState(SPOTIFY_AUTOPLAY_KEY, true, (v): v is boolean => typeof v === 'boolean');
+  const [songMode, setSongMode] = usePersistedState(SPOTIFY_SONG_MODE_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const [clientId, setClientId] = useState('');
   const [ownApp, setOwnApp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +69,17 @@ export default function SpotifyConnect() {
             <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
             <Text style={styles.text}>Autoplay a song when opening it from Songs</Text>
             <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={30} color={autoplay ? '#1DB954' : Colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => setSongMode(!songMode)}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: songMode }}
+            accessibilityLabel="Song mode for quizzes"
+          >
+            <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
+            <Text style={styles.text}>Song mode: play a quiz's song from the start (listening quizzes pause it)</Text>
+            <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={30} color={songMode ? '#1DB954' : Colors.textMuted} />
           </TouchableOpacity>
         </>
       ) : (

@@ -360,3 +360,34 @@ export async function autoPlaySpotifySong(songName: string, artistName: string):
     // No open Spotify, no Premium or no match: the Play button in Learn says why
   }
 }
+
+export const SPOTIFY_SONG_MODE_KEY = '@lyricsionary_quiz_song_mode';
+
+const songModeOn = async () => JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
+
+/**
+ * Song mode: plays a quiz's context song from the start. With `keepPlaying`, a song Spotify is already
+ * playing is left alone. Does nothing when the setting is off, Spotify isn't connected or has no match.
+ */
+export async function playQuizSong(songName: string, artistName: string, keepPlaying = false): Promise<void> {
+  try {
+    if (!songName || !(await songModeOn()) || !(await isSpotifyConnected())) return;
+    if (keepPlaying) {
+      const playback = await getSpotifyPlayback();
+      if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
+    }
+    await playSpotifyTrack(await findSpotifyTrackUri(songName, artistName));
+  } catch {
+    // No open Spotify, no Premium or no match: the quiz goes on without the song
+  }
+}
+
+/** Song mode: stops the song so it doesn't talk over a listening quiz's recording */
+export async function pauseQuizSong(): Promise<void> {
+  try {
+    if (!(await songModeOn()) || !(await isSpotifyConnected())) return;
+    if ((await getSpotifyPlayback())?.isPlaying) await pauseSpotify();
+  } catch {
+    // Nothing playing or no Spotify: nothing to pause
+  }
+}

@@ -1,6 +1,7 @@
 import { setStudyLanguage } from '../services/usageTime';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { pauseQuizSong, playQuizSong } from '../services/spotify';
 import { Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
@@ -525,6 +526,12 @@ function ReviewQuestion({
   const translation = line
     ? unsaved ? unsaved.translation || contextTranslation(song, line) : contextTranslation(song, line, context?.translation)
     : null;
+  // Song mode: the line's song plays from the start; a listening quiz pauses it for its own recording
+  useEffect(() => {
+    if (listen) void pauseQuizSong();
+    else if (songName) void playQuizSong(songName, artistName ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [savedLine, setSavedLine] = useState(false);
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list

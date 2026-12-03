@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { isRomanized } from '../constants/languages';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+import { pauseQuizSong, playQuizSong } from '../services/spotify';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -132,6 +133,16 @@ export default function LineQuizMode({
     // Following Spotify, the song goes there too
     if (synced && spotify.times[shown] != null) void spotify.seekToLine(shown);
   };
+
+  // Song mode: the song plays (unless it already is); a listening quiz pauses it for its own recording
+  const quizMode = quiz?.item?.mode;
+  const quizRound = quiz?.round;
+  useEffect(() => {
+    if (quizRound === undefined || quizMode === 'dictation') return;
+    if (quizMode === 'listen') void pauseQuizSong();
+    else void playQuizSong(song.songName, song.artistName ?? '', true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizRound]);
 
   if (!quiz) return null;
   const { item, lineIndex, round } = quiz;

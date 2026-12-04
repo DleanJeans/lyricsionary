@@ -32,9 +32,9 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
 
   return (
     <>
-      <TouchableOpacity style={[styles.row, pill && styles.pill]} onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
+      <TouchableOpacity style={[styles.row, pill && styles.pill, pill && { flexShrink: 1 }]} onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
         <Ionicons name="stats-chart-outline" size={14} color={Colors.primary} />
-        <Text style={styles.text}>{label}</Text>
+        <Text style={styles.text} numberOfLines={pill ? 1 : undefined}>{label}</Text>
         <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>

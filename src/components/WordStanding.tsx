@@ -31,14 +31,17 @@ export default function WordStanding({ entry, before }: { entry: Pick<WordEntry,
   if (rank === null && !wrongNote && !before) return null;
   return (
     <View style={styles.row}>
+      {/* The two pills stay on one line and shrink to fit, even at a large font size */}
+      <View style={styles.pills}>
       {before}
       {rank !== null && (
         // A pill like the songs-and-sentences one beside it
-        <View style={[styles.item, styles.pill]}>
+        <View style={[styles.item, styles.pill, { flexShrink: 1 }]}>
           <Ionicons name="stats-chart-outline" size={13} color={Colors.textSecondary} />
-          <Text style={styles.text}>Top #{rank} {getFlagForLanguage(entry.language)} word</Text>
+          <Text style={styles.text} numberOfLines={1}>Top #{rank} {getFlagForLanguage(entry.language)} word</Text>
         </View>
       )}
+      </View>
       {wrongNote && (
         <View style={styles.item}>
           <Ionicons name="close-circle-outline" size={13} color={Colors.textSecondary} />
@@ -51,6 +54,7 @@ export default function WordStanding({ entry, before }: { entry: Pick<WordEntry,
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   text: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },

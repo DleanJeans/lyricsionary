@@ -219,9 +219,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
             <Text style={[styles.sizeHint, { textAlign: 'center' }]}>Words you missed and the ones you see most come first</Text>
           </ScrollView>
-          <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 48) + 16 }}>
-            <TouchableOpacity style={styles.button} onPress={confirm} accessibilityRole="button" accessibilityLabel="Confirm review">
-              <Text style={styles.buttonText}>Confirm review</Text>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
+            <TouchableOpacity style={styles.button} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing">
+              <Text style={styles.buttonText}>Start reviewing</Text>
             </TouchableOpacity>
           </View>
     </Shell>

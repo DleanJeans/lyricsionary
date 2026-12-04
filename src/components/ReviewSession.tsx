@@ -128,6 +128,7 @@ const PER_LANGUAGE_PRESETS = [3, 5, 10, 20];
 /** A slider from 1 to max whose steps grow the further right it goes, so small counts are easy to hit */
 function LogSlider({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
   const width = useRef(1);
+  const startX = useRef(0);
   const maxRef = useRef(max);
   maxRef.current = max;
   const change = useRef(onChange);
@@ -141,8 +142,9 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => at(e.nativeEvent.locationX),
-      onPanResponderMove: (e) => at(e.nativeEvent.locationX),
+      // locationX is relative to whatever the finger is over, so follow the drag from where it started
+      onPanResponderGrant: (e) => { startX.current = e.nativeEvent.locationX; at(startX.current); },
+      onPanResponderMove: (_e, g) => at(startX.current + g.dx),
     })
   ).current;
   const t = max > 1 ? Math.log(Math.max(1, value)) / Math.log(max) : 0;

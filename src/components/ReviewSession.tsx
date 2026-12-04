@@ -289,7 +289,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 </View>
               ))}
             </View>
-            <Text style={[styles.sizeHint, { textAlign: 'center' }]}>Words you missed and the ones you see most come first</Text>
+            <Text style={[styles.sizeHint, { textAlign: 'center' }]} numberOfLines={1}>Missed and most-seen words come first</Text>
             <TouchableOpacity style={[styles.button, !picked.length && { opacity: 0.4 }]} disabled={!picked.length} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
               <Text style={styles.buttonText}>Start reviewing</Text>
             </TouchableOpacity>

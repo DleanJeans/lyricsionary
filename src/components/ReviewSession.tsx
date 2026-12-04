@@ -2,7 +2,7 @@ import { setStudyLanguage } from '../services/usageTime';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong } from '../services/spotify';
-import { Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -122,6 +122,47 @@ function languagesByRecency(codes: string[]): string[] {
 }
 
 
+const PER_LANGUAGE_PRESETS = [3, 5, 10];
+
+/** A slider from 1 to max whose steps grow the further right it goes, so small counts are easy to hit */
+function LogSlider({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+  const width = useRef(1);
+  const maxRef = useRef(max);
+  maxRef.current = max;
+  const change = useRef(onChange);
+  change.current = onChange;
+  const at = (x: number) => {
+    const t = Math.max(0, Math.min(1, x / width.current));
+    change.current(Math.max(1, Math.min(maxRef.current, Math.round(Math.exp(t * Math.log(maxRef.current))))));
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => at(e.nativeEvent.locationX),
+      onPanResponderMove: (e) => at(e.nativeEvent.locationX),
+    })
+  ).current;
+  const t = max > 1 ? Math.log(Math.max(1, value)) / Math.log(max) : 0;
+  return (
+    <View
+      style={{ alignSelf: 'stretch', height: 36, justifyContent: 'center' }}
+      onLayout={(e) => { width.current = Math.max(1, e.nativeEvent.layout.width); }}
+      {...pan.panHandlers}
+      accessibilityRole="adjustable"
+      accessibilityLabel="Words per language"
+      accessibilityValue={{ min: 1, max, now: value }}
+      pointerEvents="box-only"
+    >
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.border }} pointerEvents="none">
+        <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.primary, width: `${t * 100}%` }} />
+      </View>
+      <View pointerEvents="none" style={{ position: 'absolute', left: `${t * 100}%`, marginLeft: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.primary, borderWidth: 3, borderColor: Colors.white }} />
+    </View>
+  );
+}
+
 /** One word from each language in turn, so any first N words are an equal mix of the languages */
 function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewItem[] {
   const lists = languages.map((l) => items.filter((i) => i.entry.language === l));
@@ -146,6 +187,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // Languages ticked for this review; none to start with
   const [picked, setPicked] = useState<string[]>([]);
   const [sizePick, setSizePick] = useState<number>(10);
+  const [perLanguage, setPerLanguage] = useState<number>(5);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number } | null>(null);
   const insets = useSafeAreaInsets();
   if (languages.length <= 1) return <LanguageReview {...props} />;
@@ -155,14 +197,20 @@ export default function ReviewSession(props: ReviewSessionProps) {
     languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
   );
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
-  const sizes = total ? [...REVIEW_SIZES.filter((size) => size < total), total] : REVIEW_SIZES;
-  const size = Math.min(sizePick, total);
-  // An equal mix: one word from each language in turn
-  const share: Record<string, number> = Object.fromEntries(picked.map((l) => [l, 0]));
-  for (let left = size, progress = true; left > 0 && progress; ) {
-    progress = false;
-    for (const l of picked) {
-      if (left > 0 && share[l] < counts[l]) { share[l]++; left--; progress = true; }
+  // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
+  const multi = picked.length > 1;
+  const maxPer = Math.max(1, ...picked.map((l) => counts[l]));
+  const perEach = Math.min(perLanguage, maxPer);
+  const sizes = multi ? PER_LANGUAGE_PRESETS : total ? [...REVIEW_SIZES.filter((size) => size < total), total] : REVIEW_SIZES;
+  const shown = multi ? perEach : Math.min(sizePick, total);
+  const share: Record<string, number> = Object.fromEntries(picked.map((l) => [l, multi ? Math.min(perEach, counts[l]) : 0]));
+  const size = multi ? picked.reduce((sum, l) => sum + share[l], 0) : shown;
+  if (!multi) {
+    for (let left = size, progress = true; left > 0 && progress; ) {
+      progress = false;
+      for (const l of picked) {
+        if (left > 0 && share[l] < counts[l]) { share[l]++; left--; progress = true; }
+      }
     }
   }
   const toggle = (lang: string) => {
@@ -210,21 +258,27 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 </TouchableOpacity>
               );
             })}
-            <Text style={[styles.summaryText, { marginTop: 8 }]}>How many do you want to review?</Text>
+            <Text style={[styles.summaryText, { marginTop: 8 }]}>{multi ? 'How many of each language?' : 'How many do you want to review?'}</Text>
             <View style={styles.sizes}>
               {sizes.map((s) => (
                 <TouchableOpacity
                   key={s}
-                  style={[styles.sizeButton, s !== size && styles.sizeButtonOff]}
-                  onPress={() => setSizePick(s)}
+                  style={[styles.sizeButton, s !== shown && styles.sizeButtonOff]}
+                  onPress={() => (multi ? setPerLanguage(s) : setSizePick(s))}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: s === size }}
-                  accessibilityLabel={s === total ? `Review all ${s}` : `Review ${s}`}
+                  accessibilityState={{ selected: s === shown }}
+                  accessibilityLabel={multi ? `Review ${s} of each language` : s === total ? `Review all ${s}` : `Review ${s}`}
                 >
-                  <Text style={[styles.buttonText, s !== size && { color: Colors.primaryLight }]}>{s === total ? `All ${s}` : s}</Text>
+                  <Text style={[styles.buttonText, s !== shown && { color: Colors.primaryLight }]}>{!multi && s === total ? `All ${s}` : s}</Text>
                 </TouchableOpacity>
               ))}
             </View>
+            {multi && (
+              <>
+                <LogSlider value={perEach} max={maxPer} onChange={setPerLanguage} />
+                <Text style={[styles.sizeHint, { textAlign: 'center' }]}>{`${perEach} per language · ${size} words`}</Text>
+              </>
+            )}
             <View style={styles.mixChips}>
               {picked.map((l) => (
                 <View key={l} style={styles.mixChip}>

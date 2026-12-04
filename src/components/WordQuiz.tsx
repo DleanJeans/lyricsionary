@@ -96,6 +96,8 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   // The word before the answer, where the level track starts
   const [unanswered] = useState(saved ? saved.unanswered : entry);
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
+  // The option just tapped, filled at once, while the result screen is still being made
+  const [tapped, setTapped] = useState<number | null>(null);
   const [before, setBefore] = useState<WordEntry | null>(saved ? saved.before : null);
   // The word as the answer will leave it, shown right away since saving can take a few seconds
   const [predicted, setPredicted] = useState<WordEntry | null>(saved ? saved.predicted : null);
@@ -144,7 +146,9 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
     setPredicted({ ...stored, ...answerChanges(stored, kind, right, Date.now(), hintedPoints(points), hinted, quizType) });
 
   const choose = async (index: number) => {
-    if (answered) return;
+    if (answered || tapped !== null) return;
+    setTapped(index);
+    await afterPaint();
     setChosen(index);
     onAnswered?.(index === quiz.answerIndex);
     if (practice) return;
@@ -322,14 +326,15 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
                   isWide && styles.optionWide,
                   state === 'right' && styles.optionRight,
                   state === 'wrong' && styles.optionWrong,
+                  !answered && tapped === index && styles.optionTapped,
                 ]}
                 onPress={() => void choose(index)}
-                disabled={answered}
+                disabled={answered || tapped !== null}
                 accessibilityRole="button"
                 accessibilityLabel={option}
                 accessibilityState={{ disabled: answered, selected: index === chosen }}
               >
-                <Text style={[styles.optionText, state === 'right' && styles.optionTextRight]} numberOfLines={3}>
+                <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, !answered && tapped === index && styles.optionTextTapped]} numberOfLines={3}>
                   {option}
                 </Text>
                 {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
@@ -590,6 +595,14 @@ const styles = StyleSheet.create({
   optionWrong: {
     borderColor: Colors.danger,
     backgroundColor: 'rgba(255, 107, 107, 0.12)',
+  },
+  optionTapped: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  optionTextTapped: {
+    color: Colors.white,
+    fontWeight: '600',
   },
   optionText: {
     flexShrink: 1,

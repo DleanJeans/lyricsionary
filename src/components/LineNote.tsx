@@ -7,7 +7,7 @@ import type { Song } from '../types';
 import { useStore } from '../store/useStore';
 import { getLineNote, setLineNote } from '../utils/lineNotes';
 
-/** A song line's note on its context card in Look Up: a small "+ Note" pill that opens an input; shows the note as a pill when set */
+/** A song line's note on its context card in Look Up: a small "+ Line note" pill that opens an input; shows the note as a pill when set */
 export default function LineNote({ song, line, style }: { song: Song; line: string; style?: StyleProp<ViewStyle> }) {
   const updateSong = useStore((s) => s.updateSong);
   const note = getLineNote(song.lineNotes, line);
@@ -55,7 +55,7 @@ export default function LineNote({ song, line, style }: { song: Song; line: stri
         accessibilityLabel={note ? 'Edit line note' : 'Add note on this line'}
       >
         {note ? <Ionicons name="chatbox-ellipses-outline" size={12} color={Colors.primaryLight} /> : null}
-        <Text style={styles.pillText}>{note || '+ Note'}</Text>
+        <Text style={styles.pillText}>{note || '+ Line note'}</Text>
       </TouchableOpacity>
     </View>
   );

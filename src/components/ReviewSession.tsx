@@ -582,6 +582,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 lookUpRef={lookUpRef}
                 quizState={quizState}
                 onCloseReview={stepAside}
+                inline={inline}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
                   openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words' });
@@ -624,7 +625,10 @@ function ReviewQuestion({
   quizState,
   onLookUp,
   onCloseReview,
+  inline,
 }: {
+  /** Inline in Learn, the header already names the song */
+  inline?: boolean;
   quizState: React.MutableRefObject<{ key: string; state: any } | null>;
   // Filled with what the Look up button beside Next opens
   lookUpRef: React.MutableRefObject<(() => void) | null>;
@@ -792,7 +796,7 @@ function ReviewQuestion({
           )}
         </Text>
       )}
-      {showLine && songName && !answered ? (
+      {showLine && songName && !answered && !inline ? (
         <View style={styles.songRow}>
           <Text style={[styles.songName, { flexShrink: 1 }]}>
             {artistName ? `${songName} · ${artistName}` : songName}

@@ -11,6 +11,8 @@ export interface HostedReview {
   key: number;
   /** New each time the review is started or come back to, so Learn switches to Quiz mode */
   shown: number;
+  /** 'song': only the opened song's due words; Learn offers to widen it to every due word */
+  scope?: 'song';
   dueItems: ReviewItem[];
   startSize?: number;
   dueTotals?: Record<string, number>;

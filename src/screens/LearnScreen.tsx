@@ -51,13 +51,13 @@ import { getRomanceBaseWord } from '../utils/romanceClitics';
 import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/russianStress';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildSongReview, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
+import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch } from '../components/LearnActionBar';
-import { endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
+import { endReview, getHostedReview, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -2521,7 +2521,7 @@ export default function LearnScreen() {
     if (quizMode) return;
     // The song's due words first, then line by line
     const items = buildSongReview(song.id, words, songs);
-    if (items.length) startReview({ dueItems: items });
+    if (items.length) startReview({ dueItems: items, scope: 'song' });
     else startLineQuiz();
   };
   const showSong = () => {
@@ -2533,6 +2533,23 @@ export default function LearnScreen() {
     if (at >= 0) {
       setFoundLine(at);
       setScrollToLine({ index: at, key: Date.now() });
+    }
+  };
+  // Every due word, not just the opened song's (what the Words screen's review does)
+  const allDueCount = useMemo(
+    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w)).length : 0),
+    [hostedReview?.scope, words]
+  );
+  const reviewAllDue = () => {
+    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w)), songs, words);
+    const FIRST = 60;
+    const totals: Record<string, number> = {};
+    for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
+    const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
+    if (!first.length) return;
+    const key = startReview({ dueItems: first, dueTotals: totals });
+    if (ordered.length > FIRST) {
+      setTimeout(() => updateReview(key, (r) => ({ dueItems: [...r.dueItems, ...buildReviewItems(ordered.slice(FIRST), words, undefined, undefined, songs)] })), 600);
     }
   };
   const closeReview = () => {
@@ -2704,6 +2721,16 @@ export default function LearnScreen() {
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
         <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
+          {hostedReview.scope === 'song' && allDueCount > 0 && (
+            <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
+              <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
+              <Text style={styles.reviewStripText} numberOfLines={1}>
+                <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>Review all {allDueCount} due words</Text>
+                {' · not just this song'}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          )}
           <ReviewSession
             key={hostedReview.key}
             inline

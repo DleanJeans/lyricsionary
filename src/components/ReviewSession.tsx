@@ -122,7 +122,8 @@ function languagesByRecency(codes: string[]): string[] {
 }
 
 
-const PER_LANGUAGE_PRESETS = [3, 5, 10];
+const HANDLE = 22;
+const PER_LANGUAGE_PRESETS = [3, 5, 10, 20];
 
 /** A slider from 1 to max whose steps grow the further right it goes, so small counts are easy to hit */
 function LogSlider({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
@@ -132,7 +133,7 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
   const change = useRef(onChange);
   change.current = onChange;
   const at = (x: number) => {
-    const t = Math.max(0, Math.min(1, x / width.current));
+    const t = Math.max(0, Math.min(1, (x - HANDLE / 2) / Math.max(1, width.current - HANDLE)));
     change.current(Math.max(1, Math.min(maxRef.current, Math.round(Math.exp(t * Math.log(maxRef.current))))));
   };
   const pan = useRef(
@@ -155,10 +156,12 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
       accessibilityValue={{ min: 1, max, now: value }}
       pointerEvents="box-only"
     >
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.border }} pointerEvents="none">
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.primary, width: `${t * 100}%` }} />
+      <View style={{ marginHorizontal: HANDLE / 2, height: HANDLE, justifyContent: 'center' }} pointerEvents="none">
+        <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.border }}>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.primary, width: `${t * 100}%` }} />
+        </View>
+        <View style={{ position: 'absolute', left: `${t * 100}%`, marginLeft: -HANDLE / 2, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: Colors.primary, borderWidth: 3, borderColor: Colors.white }} />
       </View>
-      <View pointerEvents="none" style={{ position: 'absolute', left: `${t * 100}%`, marginLeft: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.primary, borderWidth: 3, borderColor: Colors.white }} />
     </View>
   );
 }
@@ -223,7 +226,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   };
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
-          <View style={styles.header}>
+          <View style={[styles.header, { marginBottom: -6 }]}>
             <Text style={styles.title}>Choose languages to review</Text>
             {!props.inline && (
               <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
@@ -231,7 +234,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               </TouchableOpacity>
             )}
           </View>
-          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={styles.languages}>
+          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={[styles.languages, { paddingTop: 0 }]}>
             {languages.map((lang) => {
               const on = picked.includes(lang);
               const name = getLanguageNameFromCode(lang) ?? lang;

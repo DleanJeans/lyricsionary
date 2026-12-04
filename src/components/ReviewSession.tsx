@@ -259,11 +259,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
               );
             })}
             <Text style={[styles.summaryText, { marginTop: 8 }]}>{multi ? 'How many of each language?' : 'How many do you want to review?'}</Text>
-            <View style={styles.sizes}>
+            <View style={[styles.sizes, { flexWrap: 'nowrap', gap: 8 }]}>
               {sizes.map((s) => (
                 <TouchableOpacity
                   key={s}
-                  style={[styles.sizeButton, s !== shown && styles.sizeButtonOff]}
+                  style={[styles.sizeButton, { flex: 1, minWidth: 0, paddingHorizontal: 4 }, s !== shown && styles.sizeButtonOff]}
                   onPress={() => (multi ? setPerLanguage(s) : setSizePick(s))}
                   accessibilityRole="button"
                   accessibilityState={{ selected: s === shown }}
@@ -279,6 +279,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 <Text style={[styles.sizeHint, { textAlign: 'center' }]}>{`${perEach} per language · ${size} words`}</Text>
               </>
             )}
+          </ScrollView>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
             <View style={styles.mixChips}>
               {picked.map((l) => (
                 <View key={l} style={styles.mixChip}>
@@ -288,8 +290,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
               ))}
             </View>
             <Text style={[styles.sizeHint, { textAlign: 'center' }]}>Words you missed and the ones you see most come first</Text>
-          </ScrollView>
-          <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
             <TouchableOpacity style={[styles.button, !picked.length && { opacity: 0.4 }]} disabled={!picked.length} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
               <Text style={styles.buttonText}>Start reviewing</Text>
             </TouchableOpacity>

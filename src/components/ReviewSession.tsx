@@ -24,7 +24,6 @@ import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
-import { usePersistedState } from '../hooks/usePersistedState';
 import { cefrProgress } from '../utils/cefr';
 import { CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 
@@ -124,20 +123,19 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const allWords = useStore((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
   const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])), [languages, allWords, knownLists]);
-  // Languages left out of the review, remembered between reviews
-  const [skipped, setSkipped] = usePersistedState<string[]>('@lyricsionary_random_skipped', [], (v): v is string[] => Array.isArray(v));
+  // Languages ticked for this review; none to start with
+  const [picked, setPicked] = useState<string[]>([]);
   const [sizePick, setSizePick] = useState<number>(10);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number } | null>(null);
   const insets = useSafeAreaInsets();
   if (languages.length <= 1) return <LanguageReview {...props} />;
   if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} />;
 
-  const picked = languages.filter((l) => !skipped.includes(l));
   const counts: Record<string, number> = Object.fromEntries(
     languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
   );
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
-  const sizes = [...REVIEW_SIZES.filter((size) => size < total), total];
+  const sizes = total ? [...REVIEW_SIZES.filter((size) => size < total), total] : REVIEW_SIZES;
   const size = Math.min(sizePick, total);
   // An equal mix: one word from each language in turn
   const share: Record<string, number> = Object.fromEntries(picked.map((l) => [l, 0]));
@@ -148,9 +146,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     }
   }
   const toggle = (lang: string) => {
-    if (!skipped.includes(lang)) {
-      if (picked.length > 1) setSkipped([...skipped, lang]);
-    } else setSkipped(skipped.filter((l) => l !== lang));
+    setPicked((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
   };
   const confirm = () => {
     if (!picked.length || !size) return;
@@ -199,13 +195,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
               {sizes.map((s) => (
                 <TouchableOpacity
                   key={s}
-                  style={[styles.sizeButton, s !== size && { opacity: 0.45 }]}
+                  style={[styles.sizeButton, s !== size && styles.sizeButtonOff]}
                   onPress={() => setSizePick(s)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: s === size }}
                   accessibilityLabel={s === total ? `Review all ${s}` : `Review ${s}`}
                 >
-                  <Text style={styles.buttonText}>{s === total ? `All ${s}` : s}</Text>
+                  <Text style={[styles.buttonText, s !== size && { color: Colors.primaryLight }]}>{s === total ? `All ${s}` : s}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -220,7 +216,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
             <Text style={[styles.sizeHint, { textAlign: 'center' }]}>Words you missed and the ones you see most come first</Text>
           </ScrollView>
           <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
-            <TouchableOpacity style={styles.button} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing">
+            <TouchableOpacity style={[styles.button, !picked.length && { opacity: 0.4 }]} disabled={!picked.length} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
               <Text style={styles.buttonText}>Start reviewing</Text>
             </TouchableOpacity>
           </View>
@@ -1185,6 +1181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
+  sizeButtonOff: { backgroundColor: 'transparent' },
   sizeButton: {
     minWidth: 72,
     backgroundColor: Colors.primary,
@@ -1192,6 +1189,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
   },
   // Many languages scroll inside the dialog instead of running off the screen
   languageScroll: { flexShrink: 1 },

@@ -906,9 +906,10 @@ function ReviewQuestion({
                   )}
                 </Text>
                 {translation ? <Text style={styles.cardTranslation}>{answeredTranslation(translation)}</Text> : null}
+                {inline && !(!practice && unsaved) ? null : (
                 <View style={styles.songRow}>
                   <Text style={[styles.songName, { flex: 1 }]} numberOfLines={2}>
-                    {songName ? (artistName ? `${songName} · ${artistName}` : songName) : ''}
+                    {inline ? '' : songName ? (artistName ? `${songName} · ${artistName}` : songName) : ''}
                   </Text>
                   {!practice && unsaved && (
                     <TouchableOpacity
@@ -923,8 +924,8 @@ function ReviewQuestion({
                       <Text style={[styles.iconButtonText, savedLine && { color: Colors.success }]}>{savedLine ? 'Saved' : 'Save'}</Text>
                     </TouchableOpacity>
                   )}
-                  <PlayLineButton song={song} line={line} style={styles.iconButton} />
-                  {songId ? (
+                  {inline ? null : <PlayLineButton song={song} line={line} style={styles.iconButton} />}
+                  {songId && !inline ? (
                     <TouchableOpacity
                       hitSlop={6}
                       style={styles.iconButton}
@@ -939,6 +940,7 @@ function ReviewQuestion({
                     </TouchableOpacity>
                   ) : null}
                 </View>
+                )}
               </View>
             ) : null}
           </>

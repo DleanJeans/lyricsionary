@@ -80,6 +80,26 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
 
 const GAP = '_____';
 
+const isWordChar = (ch: string | undefined) => !!ch && (ch.toLowerCase() !== ch.toUpperCase() || /\d/.test(ch));
+/** The text with every whole-word copy of the word gapped too, e.g. a "(Zimmer)" echo after the gap */
+function gapRepeats(text: string, word: string): string {
+  if (!word) return text;
+  const lower = text.toLowerCase();
+  const target = word.toLowerCase();
+  let out = '';
+  let at = 0;
+  for (let i = lower.indexOf(target); i !== -1; i = lower.indexOf(target, at)) {
+    const end = i + target.length;
+    if (isWordChar(text[i - 1]) || isWordChar(text[end])) {
+      out += text.slice(at, end);
+    } else {
+      out += text.slice(at, i) + GAP;
+    }
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
 /** The same options in another order, so a retried word isn't answered from where it was */
 function reshuffle(quiz: Quiz): Quiz {
   const order = quiz.options.map((_, i) => i);
@@ -759,13 +779,13 @@ function ReviewQuestion({
         <Text style={styles.line}>
           {lineWord && wordAt ? (
             <>
-              {line!.slice(0, wordAt.start)}
+              {kind === 'lyric' && !answered && !listen ? gapRepeats(line!.slice(0, wordAt.start), lineWord) : line!.slice(0, wordAt.start)}
               {kind === 'lyric' && !answered && !listen ? (
                 GAP
               ) : (
                 <Text style={[styles.line, styles.lineWord, kind === 'lyric' && styles.lineAnswer]}>{lineWord}</Text>
               )}
-              {line!.slice(wordAt.end)}
+              {kind === 'lyric' && !answered && !listen ? gapRepeats(line!.slice(wordAt.end), lineWord) : line!.slice(wordAt.end)}
             </>
           ) : (
             line

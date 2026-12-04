@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -432,19 +432,18 @@ function StepBar({ before, after }: { before: number; after: number }) {
 
 /** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */
 function ScoreBar({ from, to }: { from: number; to: number }) {
-  const [shown, setShown] = useState(from);
-  useEffect(() => setShown(to), [to]);
+  const clamp = (n: number) => Math.max(0, Math.min(100, n));
+  // The cover starts where the score was, then slides to where it is now after a short pause
+  const cover = useSharedValue(100 - clamp(from));
+  useEffect(() => {
+    cover.value = withDelay(250, withTiming(100 - clamp(to), { duration: 900, easing: Easing.out(Easing.cubic) }));
+  }, [to]);
+  const coverStyle = useAnimatedStyle(() => ({ width: `${cover.value}%` }));
   return (
     <View style={styles.scoreBar}>
       <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: SCORE_GRADIENT }]} />
       {/* Covers the gradient from the right, so the colors stay where the score's bands are */}
-      <Animated.View
-        style={[
-          styles.scoreCover,
-          { transitionProperty: 'width', transitionDuration: 500, transitionTimingFunction: 'ease-out' },
-          { width: `${100 - Math.max(0, Math.min(100, shown))}%` },
-        ]}
-      />
+      <Animated.View style={[styles.scoreCover, coverStyle]} />
     </View>
   );
 }

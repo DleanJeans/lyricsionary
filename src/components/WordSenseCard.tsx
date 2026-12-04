@@ -9,6 +9,9 @@ import MarqueeRow from './MarqueeRow';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
 import type { Song } from '../types';
+import { useStore } from '../store/useStore';
+import { GOOGLE_SEARCH_URL } from '../constants/urls';
+import { getLanguageNameFromCode } from '../constants/languages';
 import { getLineNote } from '../utils/lineNotes';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
@@ -128,6 +131,15 @@ export default function WordSenseCard({
   ];
 
   const navigation = useNavigation<any>();
+  const setWebUrl = useStore((st) => st.setWebUrl);
+  // Opens Google in the Web tab to ask AI what the word means in this line
+  const explainInGoogle = () => {
+    const code = lineLanguages?.[0];
+    const languageName = (code && (getLanguageNameFromCode(code) ?? code)) || '';
+    const query = `What does "${word}" mean in this ${languageName ? languageName + ' ' : ''}lyric line: "${context.trim()}"? Explain it in context.`;
+    setWebUrl(`${GOOGLE_SEARCH_URL}&q=${encodeURIComponent(query)}`);
+    navigation.navigate('Web');
+  };
   // Tapping the title opens the song in Learn, at this card's line
   const openSong =
     song?.id && songTitle && !isRemoved
@@ -425,6 +437,13 @@ export default function WordSenseCard({
             ))}
         </View>
       )}
+
+      {!isRemoved && word && context.trim() ? (
+        <TouchableOpacity style={styles.undoButton} onPress={explainInGoogle} accessibilityRole="button" accessibilityLabel="Explain in Google">
+          <Ionicons name="logo-google" size={16} color={Colors.primaryLight} />
+          <Text style={styles.undoButtonText}>Explain in Google</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {isRemoved && onUndoRemove && (
         <TouchableOpacity style={styles.undoButton} onPress={onUndoRemove}>

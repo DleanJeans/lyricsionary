@@ -102,7 +102,6 @@ function languagesByRecency(codes: string[]): string[] {
   return [...new Set(codes)].sort((a, b) => recency(b) - recency(a));
 }
 
-const RANDOM = '__random__';
 
 /** One word from each language in turn, so any first N words are an equal mix of the languages */
 function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewItem[] {
@@ -121,116 +120,110 @@ export default function ReviewSession(props: ReviewSessionProps) {
     () => languagesByRecency(byLanguage ? Object.keys(props.dueTotals!) : props.dueItems.map((i) => i.entry.language)),
     [props.dueItems, props.dueTotals, byLanguage]
   );
-  const [built, setBuilt] = useState<ReviewItem[] | null>(null);
   // Each language's CEFR level, shown beside its due count
   const allWords = useStore((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
   const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])), [languages, allWords, knownLists]);
-  const [language, setLanguage] = useState<string | null>(languages.length > 1 ? null : (languages[0] ?? ''));
-  // Languages left out of Random, remembered between reviews
+  // Languages left out of the review, remembered between reviews
   const [skipped, setSkipped] = usePersistedState<string[]>('@lyricsionary_random_skipped', [], (v): v is string[] => Array.isArray(v));
-  const mixed = languages.filter((l) => !skipped.includes(l));
-  const mix = mixed.length ? mixed : languages;
-  const toggleMix = (lang: string) => {
-    if (mixed.includes(lang)) {
-      if (mixed.length > 1) setSkipped([...skipped, lang]);
+  const [sizePick, setSizePick] = useState<number>(10);
+  const [started, setStarted] = useState<{ items: ReviewItem[]; size: number } | null>(null);
+  const insets = useSafeAreaInsets();
+  if (languages.length <= 1) return <LanguageReview {...props} />;
+  if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} />;
+
+  const picked = languages.filter((l) => !skipped.includes(l));
+  const counts: Record<string, number> = Object.fromEntries(
+    languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
+  );
+  const total = picked.reduce((sum, l) => sum + counts[l], 0);
+  const sizes = [...REVIEW_SIZES.filter((size) => size < total), total];
+  const size = Math.min(sizePick, total);
+  // An equal mix: one word from each language in turn
+  const share: Record<string, number> = Object.fromEntries(picked.map((l) => [l, 0]));
+  for (let left = size, progress = true; left > 0 && progress; ) {
+    progress = false;
+    for (const l of picked) {
+      if (left > 0 && share[l] < counts[l]) { share[l]++; left--; progress = true; }
+    }
+  }
+  const toggle = (lang: string) => {
+    if (!skipped.includes(lang)) {
+      if (picked.length > 1) setSkipped([...skipped, lang]);
     } else setSkipped(skipped.filter((l) => l !== lang));
   };
-  const insets = useSafeAreaInsets();
-  if (language === RANDOM && byLanguage) {
-    // Each language's own launch review, a word from each in turn; asks how many like any pick
-    const items = built ?? [];
-    return <LanguageReview {...props} dueItems={items} startSize={undefined} />;
-  }
-  if (language !== null && byLanguage && languages.length > 1) {
-    const items = built ?? [];
-    return <LanguageReview {...props} dueItems={items} startSize={undefined} />;
-  }
-  if (language === RANDOM) {
-    return <LanguageReview {...props} dueItems={interleaveLanguages(props.dueItems.filter((i) => mix.includes(i.entry.language)), mix)} startSize={undefined} />;
-  }
-  if (language !== null) {
-    const items = languages.length > 1 ? props.dueItems.filter((i) => i.entry.language === language) : props.dueItems;
-    return <LanguageReview {...props} dueItems={items} startSize={languages.length > 1 ? undefined : props.startSize} />;
-  }
+  const confirm = () => {
+    if (!picked.length || !size) return;
+    const items = byLanguage ? picked.flatMap((l) => props.buildForLanguage!(l)) : props.dueItems.filter((i) => picked.includes(i.entry.language));
+    setStarted({ items: interleaveLanguages(items, picked), size });
+  };
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
           <View style={styles.header}>
-            <Text style={styles.title}>Choose a language to review</Text>
+            <Text style={styles.title}>Choose languages to review</Text>
             {!props.inline && (
               <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </TouchableOpacity>
             )}
           </View>
-          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={[styles.languages, { paddingBottom: 16 + insets.bottom }]}>
-            <TouchableOpacity
-              style={styles.languageRow}
-              onPress={() => {
-                if (byLanguage) setBuilt(interleaveLanguages(mix.flatMap((l) => props.buildForLanguage!(l)), mix));
-                setLanguage(RANDOM);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Review a random mix of ${mix.length} languages`}
-            >
-              <Ionicons name="shuffle" size={24} color={Colors.primary} />
-              <View style={styles.languageInfo}>
-                <View style={styles.languageTop}>
-                  <Text style={styles.languageNameText} numberOfLines={1}>Random</Text>
-                  <Text style={styles.dueCount}>{`${mix.length} of ${languages.length} languages`}</Text>
-                </View>
-                <View style={styles.mixChips}>
-                  {languages.map((lang) => {
-                    const on = mixed.includes(lang);
-                    return (
-                      <TouchableOpacity
-                        key={lang}
-                        style={[styles.mixChip, on && styles.mixChipOn]}
-                        onPress={() => toggleMix(lang)}
-                        hitSlop={4}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang} in Random`}
-                      >
-                        <Text style={[styles.mixFlag, !on && { opacity: 0.35 }]}>{getFlagForLanguage(lang)}</Text>
-                        <Ionicons name={on ? 'checkmark' : 'close'} size={13} color={on ? Colors.primary : Colors.textMuted} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-                <Text style={styles.sizeHint}>An equal mix of the checked languages</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-            </TouchableOpacity>
+          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={styles.languages}>
             {languages.map((lang) => {
-              const count = props.dueTotals?.[lang] ?? props.dueItems.filter((i) => i.entry.language === lang).length;
+              const on = picked.includes(lang);
               const name = getLanguageNameFromCode(lang) ?? lang;
               return (
                 <TouchableOpacity
                   key={lang}
-                  style={styles.languageRow}
-                  onPress={() => {
-                    if (byLanguage) setBuilt(props.buildForLanguage!(lang));
-                    setLanguage(lang);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Review ${name}, ${count} due`}
+                  style={[styles.languageRow, !on && { opacity: 0.55 }]}
+                  onPress={() => toggle(lang)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${name}, ${counts[lang]} due`}
                 >
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primary : Colors.textMuted} />
                   <Text style={styles.languageFlag}>{getFlagForLanguage(lang)}</Text>
                   <View style={styles.languageInfo}>
                     <View style={styles.languageTop}>
                       <Text style={styles.languageNameText} numberOfLines={1}>{name}</Text>
                       <CefrPill level={levels[lang].level} small />
-                      <Text style={styles.dueCount}>{`${count} due`}</Text>
+                      <Text style={styles.dueCount}>{`${counts[lang]} due`}</Text>
                     </View>
                     <CefrMiniBar progress={levels[lang]} />
                     <Text style={styles.sizeHint}>{`${toNextLabel(levels[lang])} · ${levels[lang].mastered.toLocaleString('en-US')} words known`}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
                 </TouchableOpacity>
               );
             })}
+            <Text style={[styles.summaryText, { marginTop: 8 }]}>How many do you want to review?</Text>
+            <View style={styles.sizes}>
+              {sizes.map((s) => (
+                <TouchableOpacity
+                  key={s}
+                  style={[styles.sizeButton, s !== size && { opacity: 0.45 }]}
+                  onPress={() => setSizePick(s)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: s === size }}
+                  accessibilityLabel={s === total ? `Review all ${s}` : `Review ${s}`}
+                >
+                  <Text style={styles.buttonText}>{s === total ? `All ${s}` : s}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.mixChips}>
+              {picked.map((l) => (
+                <View key={l} style={styles.mixChip}>
+                  <Text style={styles.mixFlag}>{getFlagForLanguage(l)}</Text>
+                  <Text style={styles.dueCount}>{share[l]}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.sizeHint, { textAlign: 'center' }]}>Words you missed and the ones you see most come first</Text>
           </ScrollView>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 48) + 16 }}>
+            <TouchableOpacity style={styles.button} onPress={confirm} accessibilityRole="button" accessibilityLabel="Confirm review">
+              <Text style={styles.buttonText}>Confirm review</Text>
+            </TouchableOpacity>
+          </View>
     </Shell>
   );
 }
@@ -1218,7 +1211,7 @@ const styles = StyleSheet.create({
   languageTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   languageNameText: { fontSize: 16, color: Colors.text, flexShrink: 1 },
   dueCount: { marginLeft: 'auto', fontSize: 13, color: Colors.textSecondary },
-  mixChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  mixChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   mixChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
   mixChipOn: { borderColor: Colors.primary },
   mixFlag: { fontSize: 15 },

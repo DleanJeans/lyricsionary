@@ -373,9 +373,18 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     if (missed.length) setRetries((prev) => [...prev, ...buildReviewItems(missed, current, Math.random, new Map(), songs, undefined, { lines: false })]);
   };
 
+  // Each language's words answered so far out of the session's, when the session mixes languages
+  const langProgress: [string, number, number][] = [];
+  firstTries.forEach((it, n) => {
+    let row = langProgress.find((r) => r[0] === it.entry.language);
+    if (!row) langProgress.push((row = [it.entry.language, 0, 0]));
+    row[2]++;
+    if (n < answers.length) row[1]++;
+  });
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           <View style={styles.header}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' }}>
             <Text style={styles.title}>
               {!session
                 ? `${dueItems.length} words due`
@@ -387,6 +396,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
                     : `Review ${index + 1} of ${firstTries.length}`}
             </Text>
+            {!!session && !preview && !finished && !isRetry && langProgress.length > 1 && langProgress.map(([lang, done, all]) => (
+              <View key={lang} style={styles.langPill} accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang}, ${done} of ${all}`}>
+                <Text style={styles.langPillFlag}>{getFlagForLanguage(lang)}</Text>
+                <Text style={styles.langPillText}>{`${done}/${all}`}</Text>
+              </View>
+            ))}
+            </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               {!!language && !typePicker && !building && (
                 <TouchableOpacity onPress={() => setTypePicker(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Try a quiz type">
@@ -1065,6 +1081,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
+  langPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
+  langPillFlag: { fontSize: 13 },
+  langPillText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
   progressBar: {
     height: 4,
     borderRadius: 2,

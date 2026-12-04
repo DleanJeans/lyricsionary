@@ -263,7 +263,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 </TouchableOpacity>
               );
             })}
-            <Text style={[styles.summaryText, { marginTop: 8 }]}>{multi ? 'How many of each language?' : 'How many do you want to review?'}</Text>
+          </ScrollView>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
+            <Text style={[styles.summaryText, { marginTop: 4 }]}>{multi ? 'How many of each language?' : 'How many do you want to review?'}</Text>
             <View style={[styles.sizes, { flexWrap: 'nowrap', gap: 8 }]}>
               {sizes.map((s) => (
                 <TouchableOpacity
@@ -284,8 +286,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 <Text style={[styles.sizeHint, { textAlign: 'center' }]}>{`${perEach} per language · ${size} words`}</Text>
               </>
             )}
-          </ScrollView>
-          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
             <View style={styles.mixChips}>
               {picked.map((l) => (
                 <View key={l} style={styles.mixChip}>

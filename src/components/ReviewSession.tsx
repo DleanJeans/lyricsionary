@@ -24,6 +24,7 @@ import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { cefrProgress } from '../utils/cefr';
 import { CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 
@@ -126,6 +127,15 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const knownLists = useStore((s) => s.knownLists);
   const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])), [languages, allWords, knownLists]);
   const [language, setLanguage] = useState<string | null>(languages.length > 1 ? null : (languages[0] ?? ''));
+  // Languages left out of Random, remembered between reviews
+  const [skipped, setSkipped] = usePersistedState<string[]>('@lyricsionary_random_skipped', [], (v): v is string[] => Array.isArray(v));
+  const mixed = languages.filter((l) => !skipped.includes(l));
+  const mix = mixed.length ? mixed : languages;
+  const toggleMix = (lang: string) => {
+    if (mixed.includes(lang)) {
+      if (mixed.length > 1) setSkipped([...skipped, lang]);
+    } else setSkipped(skipped.filter((l) => l !== lang));
+  };
   const insets = useSafeAreaInsets();
   if (language === RANDOM && byLanguage) {
     // Each language's own launch review, a word from each in turn; asks how many like any pick
@@ -137,7 +147,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     return <LanguageReview {...props} dueItems={items} startSize={undefined} />;
   }
   if (language === RANDOM) {
-    return <LanguageReview {...props} dueItems={interleaveLanguages(props.dueItems, languages)} startSize={undefined} />;
+    return <LanguageReview {...props} dueItems={interleaveLanguages(props.dueItems.filter((i) => mix.includes(i.entry.language)), mix)} startSize={undefined} />;
   }
   if (language !== null) {
     const items = languages.length > 1 ? props.dueItems.filter((i) => i.entry.language === language) : props.dueItems;
@@ -157,19 +167,38 @@ export default function ReviewSession(props: ReviewSessionProps) {
             <TouchableOpacity
               style={styles.languageRow}
               onPress={() => {
-                if (byLanguage) setBuilt(interleaveLanguages(languages.flatMap((l) => props.buildForLanguage!(l)), languages));
+                if (byLanguage) setBuilt(interleaveLanguages(mix.flatMap((l) => props.buildForLanguage!(l)), mix));
                 setLanguage(RANDOM);
               }}
               accessibilityRole="button"
-              accessibilityLabel={`Review a random mix of ${languages.length} languages`}
+              accessibilityLabel={`Review a random mix of ${mix.length} languages`}
             >
               <Ionicons name="shuffle" size={24} color={Colors.primary} />
               <View style={styles.languageInfo}>
                 <View style={styles.languageTop}>
                   <Text style={styles.languageNameText} numberOfLines={1}>Random</Text>
-                  <Text style={styles.dueCount}>{`${languages.length} languages`}</Text>
+                  <Text style={styles.dueCount}>{`${mix.length} of ${languages.length} languages`}</Text>
                 </View>
-                <Text style={styles.sizeHint}>An equal mix of every language</Text>
+                <View style={styles.mixChips}>
+                  {languages.map((lang) => {
+                    const on = mixed.includes(lang);
+                    return (
+                      <TouchableOpacity
+                        key={lang}
+                        style={[styles.mixChip, on && styles.mixChipOn]}
+                        onPress={() => toggleMix(lang)}
+                        hitSlop={4}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang} in Random`}
+                      >
+                        <Text style={[styles.mixFlag, !on && { opacity: 0.35 }]}>{getFlagForLanguage(lang)}</Text>
+                        <Ionicons name={on ? 'checkmark' : 'close'} size={13} color={on ? Colors.primary : Colors.textMuted} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={styles.sizeHint}>An equal mix of the checked languages</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
             </TouchableOpacity>
@@ -1189,6 +1218,10 @@ const styles = StyleSheet.create({
   languageTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   languageNameText: { fontSize: 16, color: Colors.text, flexShrink: 1 },
   dueCount: { marginLeft: 'auto', fontSize: 13, color: Colors.textSecondary },
+  mixChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  mixChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
+  mixChipOn: { borderColor: Colors.primary },
+  mixFlag: { fontSize: 15 },
   sizeHint: {
     fontSize: 12,
     color: Colors.textMuted,

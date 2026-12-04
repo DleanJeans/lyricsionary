@@ -194,6 +194,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number } | null>(null);
+  // The quizzes of the picked words are built a few at a time, so the button can show how far it is
+  const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
   const insets = useSafeAreaInsets();
   if (languages.length <= 1) return <LanguageReview {...props} />;
   if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} />;
@@ -221,10 +225,28 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const toggle = (lang: string) => {
     setPicked((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
   };
-  const confirm = () => {
-    if (!picked.length || !size) return;
+  const confirm = async () => {
+    if (!picked.length || !size || building) return;
+    setBuilding({ done: 0, total: size });
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await tick();
     const items = byLanguage ? picked.flatMap((l) => props.buildForLanguage!(l)) : props.dueItems.filter((i) => picked.includes(i.entry.language));
-    setStarted({ items: interleaveLanguages(items, picked), size });
+    const chosen = pickReviewItems(interleaveLanguages(items, picked), size);
+    const current = useStore.getState().words;
+    const out: ReviewItem[] = [];
+    while (out.length < chosen.length && mounted.current) {
+      const sliceEnd = Date.now() + 12;
+      do {
+        const it = chosen[out.length];
+        out.push({ ...it, quiz: rebuildReviewQuiz(it, current) });
+      } while (out.length < chosen.length && Date.now() < sliceEnd);
+      if (!mounted.current) return;
+      setBuilding({ done: out.length, total: chosen.length });
+      await tick();
+    }
+    if (!mounted.current) return;
+    setBuilding(null);
+    setStarted({ items: out, size: out.length });
   };
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
@@ -264,7 +286,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               );
             })}
           </ScrollView>
-          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8, paddingBottom: props.inline ? 12 : Math.max(insets.bottom, 48) + 16 }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8, paddingBottom: props.inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }}>
             <Text style={[styles.summaryText, { marginTop: 4 }]}>{multi ? 'How many of each language?' : 'How many do you want to review?'}</Text>
             <View style={[styles.sizes, { flexWrap: 'nowrap', gap: 8 }]}>
               {sizes.map((s) => (
@@ -295,8 +317,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
               ))}
             </View>
             <Text style={[styles.sizeHint, { textAlign: 'center' }]} numberOfLines={1}>Missed and most-seen words come first</Text>
-            <TouchableOpacity style={[styles.button, !picked.length && { opacity: 0.4 }]} disabled={!picked.length} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
-              <Text style={styles.buttonText}>Start reviewing</Text>
+            <TouchableOpacity style={[styles.button, (!picked.length || !!building) && { opacity: 0.4 }]} disabled={!picked.length || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
+              <Text style={styles.buttonText}>{building ? `Building ${building.done}/${building.total} quizzes...` : 'Start reviewing'}</Text>
             </TouchableOpacity>
           </View>
     </Shell>

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import { navigationRef } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
+import { getHostedReview } from '../navigation/reviewHost';
 import { flushWrites } from '../services/storageWrites';
 
 const KEY = '@lyricsionary_ota_resume';
@@ -12,7 +13,9 @@ export async function reloadForUpdate() {
   try {
     const songId = useStore.getState().currentSongId;
     const name = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
-    if (songId) {
+    // A quiz running in Learn comes back as a fresh quiz (the launch review), not as the song that only held its screen
+    if (getHostedReview()) await AsyncStorage.removeItem(KEY);
+    else if (songId) {
       const screen = name && SCREENS.includes(name) ? name : 'Learn';
       await AsyncStorage.setItem(KEY, JSON.stringify({ songId, screen }));
     }

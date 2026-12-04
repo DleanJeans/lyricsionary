@@ -2112,6 +2112,11 @@ export default function LearnScreen() {
   const headerSwipe = useSwipe(collapseMore, revealMore);
   const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
+  const allDueCount = useMemo(
+    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w)).length : 0),
+    [hostedReview?.scope, words]
+  );
+
   if (!song) {
     // A review needs no song open
     if (hostedReview) {
@@ -2536,10 +2541,6 @@ export default function LearnScreen() {
     }
   };
   // Every due word, not just the opened song's (what the Words screen's review does)
-  const allDueCount = useMemo(
-    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w)).length : 0),
-    [hostedReview?.scope, words]
-  );
   const reviewAllDue = () => {
     const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w)), songs, words);
     const FIRST = 60;

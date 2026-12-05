@@ -610,7 +610,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
-          {session && !finished && !typePicker && !preview && !isRetry && langProgress.length > 1 && (
+          {session && langProgress.length > 1 && (
             <View style={styles.langPills}>
               {langProgress.map(([lang, done, all]) => (
                 <LanguagePill key={lang} lang={lang} done={done} all={all} current={lang === item?.entry.language} />

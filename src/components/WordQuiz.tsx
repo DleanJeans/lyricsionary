@@ -242,7 +242,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
         {missed && <Text style={styles.verdictNote}>{missedNote}</Text>}
       </View>
     ) : null;
-    const verdict: AnsweredVerdict = { given: given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
+    const verdict: AnsweredVerdict = { given: !correct && given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
     return (
       <View style={styles.answeredContainer}>
         <RevealInstant.Provider value={restored}>

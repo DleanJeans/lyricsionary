@@ -8,10 +8,10 @@ export type CefrLevel = (typeof CEFR_LEVELS)[number];
 /** Below A1 */
 export const PRE_A1 = 'A0';
 
-/** Level colors, borrowed from the Recupero ranks (F, E, D, C, A, S, SSS+) darkened, with A1 brown and C2 red */
+/** Level colors, borrowed from the Recupero ranks (F, E, D, C, A, S, SSS+) darkened, with A1 orange and C2 red */
 export const CEFR_COLORS: Record<string, string> = {
   A0: '#8a8a94',
-  A1: '#a0693a',
+  A1: '#e07a1f',
   A2: '#3f7fd9',
   B1: '#2fb866',
   B2: '#9061e0',

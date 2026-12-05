@@ -367,7 +367,18 @@ export async function autoPlaySpotifySong(songName: string, artistName: string):
 
 export const SPOTIFY_SONG_MODE_KEY = '@lyricsionary_quiz_song_mode';
 
-const songModeOn = async () => JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
+let songModeCache = false;
+export const songModeOn = async () => {
+  try {
+    songModeCache = JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
+  } catch {
+    songModeCache = false;
+  }
+  return songModeCache;
+};
+/** The setting as last read, for code that can't wait for storage */
+export const songModeOnNow = () => songModeCache;
+void songModeOn();
 
 /**
  * Where to start the song so the quizzed line isn't played: just after it, by its synced time, else

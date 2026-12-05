@@ -1,7 +1,7 @@
 import { setStudyLanguage } from '../services/usageTime';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { pauseQuizSong, playQuizSong } from '../services/spotify';
+import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../services/spotify';
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -71,6 +71,22 @@ export function reviewItemSongId(item: ReviewItem): string | undefined {
   if (item.unsaved) return item.unsaved.songId;
   const line = item.line?.trim();
   return (line ? item.entry.contexts?.find((c) => c.context?.trim() === line)?.songId : undefined) ?? item.entry.contexts?.find((c) => c.songId)?.songId;
+}
+
+/**
+ * Song mode: quizzes from the same song come one after another, the songs in the order their first quiz
+ * came, so the song isn't switched back and forth. Listening quizzes and ones with no song stay put.
+ */
+export function groupBySong(items: ReviewItem[]): ReviewItem[] {
+  if (!songModeOnNow()) return items;
+  const bySong = new Map<string, ReviewItem[]>();
+  for (const item of items) {
+    const songId = item.listen ? undefined : reviewItemSongId(item);
+    if (songId) bySong.set(songId, [...(bySong.get(songId) ?? []), item]);
+  }
+  const grouped = [...bySong.values()].flat();
+  let next = 0;
+  return items.map((item) => (!item.listen && reviewItemSongId(item) ? grouped[next++] : item));
 }
 
 /** A dialog over the screen, or (inline) a card filling the space it's given */
@@ -256,7 +272,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
     const items = byLanguage ? picked.flatMap((l) => props.buildForLanguage!(l)) : props.dueItems.filter((i) => picked.includes(i.entry.language));
     const state = useStore.getState();
     const ordered = prioritizeItems(items, priority, state.songs, state.words);
-    const chosen = pickReviewItems(interleaveLanguages(ordered, picked), size);
+    await songModeOn();
+    const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));
     const current = useStore.getState().words;
     const out: ReviewItem[] = [];
     while (out.length < chosen.length && mounted.current) {
@@ -405,9 +422,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
-      ? pickReviewItems(dueItems, startSize)
+      ? groupBySong(pickReviewItems(dueItems, startSize))
       : dueItems.length <= REVIEW_SIZES[0]
-        ? pickReviewItems(dueItems, dueItems.length)
+        ? groupBySong(pickReviewItems(dueItems, dueItems.length))
         : null
   );
   const insets = useSafeAreaInsets();
@@ -420,7 +437,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   useEffect(() => () => { mounted.current = false; }, []);
   const startSession = async (size: number) => {
     if (building) return;
-    const picked = pickReviewItems(dueItems, size);
+    await songModeOn();
+    const picked = groupBySong(pickReviewItems(dueItems, size));
     setBuilding({ done: 0, total: picked.length });
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     await tick();

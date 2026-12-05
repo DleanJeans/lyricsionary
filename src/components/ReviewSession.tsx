@@ -5,7 +5,10 @@ import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../servi
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
+import LanguageSelect from './LanguageSelect';
+import { lineLanguagesOf } from '../utils/lineLanguage';
+import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildReviewItems, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
@@ -466,6 +469,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // Words from earlier sessions of this review, which "more" skips
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
+  // A quiz dropped (its line was set to another language): the next due word of the same language takes its place, else the next one
+  const skipQuiz = () => {
+    const swap = remaining.find((d) => d.entry.language === listed?.entry.language) ?? remaining[0];
+    setSession((prev) => {
+      const next = [...(prev ?? [])];
+      if (swap) next[index] = swap;
+      else next.splice(index, 1);
+      return next;
+    });
+  };
   // Back to asking how many (or, with several languages, which too)
   const chooseAgain = () => {
     if (onChoose) return onChoose();
@@ -724,6 +737,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 quizState={quizState}
                 onCloseReview={stepAside}
                 onTypeTag={setTypeTag}
+                onWrongLanguage={skipQuiz}
                 inline={inline}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
@@ -877,9 +891,12 @@ function ReviewQuestion({
   onLookUp,
   onCloseReview,
   onTypeTag,
+  onWrongLanguage,
   inline,
 }: {
   onTypeTag: (tag: TypeTag | null) => void;
+  /** The line was set to another language: this quiz is dropped, another takes its place */
+  onWrongLanguage: () => void;
   /** Inline in Learn, the header already names the song */
   inline?: boolean;
   quizState: React.MutableRefObject<{ key: string; state: any } | null>;
@@ -1064,6 +1081,26 @@ function ReviewQuestion({
               <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
             </TouchableOpacity>
           ) : null}
+        </View>
+      ) : null}
+      {showLine && !answered && !practice && songId && song && line ? (
+        <View style={styles.wrongLanguageRow}>
+          <Text style={styles.sizeHint}>Line in another language?</Text>
+          <LanguageSelect
+            priorityLanguages={song.originalLanguages}
+            value={lineLanguagesOf(song, line, useStore.getState().words)?.[0] ?? ''}
+            onValueChange={(language) => {
+              const current = lineLanguagesOf(song, line, useStore.getState().words)?.[0] ?? '';
+              if (!language || isSameLanguage(language, current)) return;
+              // Same setting as holding the line in Learn: the song's own language takes it off
+              const key = lineIgnoreKey(line);
+              const next = { ...(song.lineLanguages ?? {}) };
+              if (isSameLanguage(language, song.originalLanguages?.[0] ?? '')) delete next[key];
+              else next[key] = language;
+              void useStore.getState().updateSong(song.id, { lineLanguages: Object.keys(next).length ? next : undefined });
+              onWrongLanguage();
+            }}
+          />
         </View>
       ) : null}
       {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay />}
@@ -1368,6 +1405,7 @@ const styles = StyleSheet.create({
   cardTranslation: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },
   iconButton: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: Colors.border, borderRadius: 9, paddingHorizontal: 8, height: 30, justifyContent: 'center', minWidth: 30 },
   iconButtonText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  wrongLanguageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   songRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   overlay: {
     flex: 1,

@@ -31,6 +31,8 @@ interface WordSenseListProps {
   language?: string;
   /** A word of a context's line was tapped, to look it up: its song, line and translation come along */
   onWordPress?: (word: string, occurrence: number, block: WordSenseData) => void;
+  /** Opens the Google tab asking what the word means in a context's line */
+  onExplain?: (line: string) => void;
   wordSenses: WordSenseData[];
   undoData: {
     block: WordSenseData;
@@ -66,6 +68,7 @@ type SenseListItem =
 export default function WordSenseList({
   language,
   onWordPress,
+  onExplain,
   wordSenses,
   undoData,
   displayWord,
@@ -202,6 +205,7 @@ export default function WordSenseList({
               isNew={!!block.isNew}
               {...songOf(block)}
               language={language}
+              onExplain={onExplain}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
               expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
               onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}

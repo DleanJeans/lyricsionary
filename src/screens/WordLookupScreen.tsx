@@ -706,6 +706,19 @@ export default function WordLookupScreen() {
     setLookupSource('wiktionary');
   };
 
+  // Asks Google's AI what the word means in a context's line, in this screen's Google tab
+  const explainInGoogle = (line: string) => {
+    if (!displayWord) return;
+    ipaSearchRef.current = false;
+    setIpaSearch(false);
+    setScrapedIpaResults([]);
+    setLookupSource('google');
+    setCurrentUrl(
+      `https://www.google.com/search?igu=1&q=${encodeURIComponent(`What does "${displayWord}" mean in this ${language} lyric line: "${line}"? Explain it in context.`)}`
+    );
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
   const searchGoogleForIpa = () => {
     if (!displayWord) return;
     setIpaSearchGaveUp(false);
@@ -1153,6 +1166,7 @@ export default function WordLookupScreen() {
           <WordSenseList
             language={language}
             onWordPress={openLineWord}
+            onExplain={explainInGoogle}
             wordSenses={wordSenses}
             undoData={undoData}
             displayWord={displayWord}

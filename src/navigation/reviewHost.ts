@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, type ReviewItem } from '../utils/reviewQuiz';
+import type { ReviewSong } from '../utils/reviewQuiz';
+import type { WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
 
 /**
@@ -17,6 +19,8 @@ export interface HostedReview {
   startSize?: number;
   dueTotals?: Record<string, number>;
   buildForLanguage?: (language: string) => ReviewItem[];
+  /** While the rest of the quizzes are built after the first ones show */
+  building?: { done: number; total: number };
 }
 
 let current: HostedReview | null = null;
@@ -52,6 +56,23 @@ export function updateReview(key: number, change: (review: HostedReview) => Part
   if (!current || current.key !== key) return;
   current = { ...current, ...change(current) };
   notify();
+}
+
+/** Builds the quizzes of the words after the first ones a few at a time, so the screen stays responsive, and adds them to the review as they're ready */
+export function buildRestInBackground(key: number, rest: WordEntry[], words: WordEntry[], songs: ReviewSong[]) {
+  if (!rest.length) return;
+  const CHUNK = 10;
+  let done = 0;
+  updateReview(key, () => ({ building: { done: 0, total: rest.length } }));
+  const step = () => {
+    if (!current || current.key !== key) return;
+    const chunk = rest.slice(done, done + CHUNK);
+    const items = buildReviewItems(chunk, words, undefined, undefined, songs);
+    done += chunk.length;
+    updateReview(key, (r) => ({ dueItems: [...r.dueItems, ...items], building: done >= rest.length ? undefined : { done, total: rest.length } }));
+    if (done < rest.length) setTimeout(step, 30);
+  };
+  setTimeout(step, 600);
 }
 
 export function endReview() {

@@ -57,7 +57,8 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch } from '../components/LearnActionBar';
-import { endReview, getHostedReview, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
+import QuizBuildingBar from '../components/QuizBuildingBar';
+import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -2149,6 +2150,7 @@ export default function LearnScreen() {
             onStatus={onReviewStatus}
             isWide={isWide}
           />
+          <QuizBuildingBar building={hostedReview.building} />
         </ScreenWrapper>
       );
     }
@@ -2569,9 +2571,7 @@ export default function LearnScreen() {
     const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
     if (!first.length) return;
     const key = startReview({ dueItems: first, dueTotals: totals });
-    if (ordered.length > FIRST) {
-      setTimeout(() => updateReview(key, (r) => ({ dueItems: [...r.dueItems, ...buildReviewItems(ordered.slice(FIRST), words, undefined, undefined, songs)] })), 600);
-    }
+    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
   };
   const closeReview = () => {
     endReview();
@@ -2768,6 +2768,7 @@ export default function LearnScreen() {
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
             isWide={isWide}
           />
+          <QuizBuildingBar building={hostedReview.building} />
         </View>
       )}
       {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (

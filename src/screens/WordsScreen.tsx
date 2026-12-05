@@ -34,7 +34,7 @@ import BulkEditBar from '../components/BulkEditBar';
 import SongFilter from '../components/SongFilter';
 import { buildReviewItems, canReview, dueWords, MORE_REVIEW_SIZE, orderDueWords, pickDailyBatch, ReviewItem } from '../utils/reviewQuiz';
 import { resumeReview } from '../navigation/reviewResume';
-import { resumeHostedReview, startReview, updateReview } from '../navigation/reviewHost';
+import { buildRestInBackground, resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
@@ -842,17 +842,16 @@ export default function WordsScreen() {
                     for (const w of due) totals[w.language] = (totals[w.language] ?? 0) + 1;
                     const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
                     if (!first.length) return;
-                    const restOf = (items: ReviewItem[]) => (ordered.length > FIRST ? [...items, ...buildReviewItems(ordered.slice(FIRST), words, undefined, undefined, songs)] : items);
                     if (!dailyGoal) {
                       const key = startReview({ dueItems: first, dueTotals: totals });
-                      if (ordered.length > FIRST) setTimeout(() => updateReview(key, (r) => ({ dueItems: restOf(r.dueItems) })), 600);
+                      buildRestInBackground(key, ordered.slice(FIRST), words, songs);
                       return;
                     }
                     // A daily batch first, then the rest of the due words for more sessions
                     const left = dailyGoal - answeredToday;
                     const { batch, rest } = pickDailyBatch(first, dailyGoal, left);
                     const key = startReview({ dueTotals: totals, dueItems: [...batch, ...rest], startSize: batch.length || Math.min(MORE_REVIEW_SIZE, rest.length) });
-                    if (ordered.length > FIRST) setTimeout(() => updateReview(key, (r) => ({ dueItems: restOf(r.dueItems) })), 600);
+                    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={dailyGoal ? `Review today's batch, ${Math.min(answeredToday, dailyGoal)} of ${dailyGoal} done` : `Review ${due.length} due ${due.length === 1 ? 'word' : 'words'}`}

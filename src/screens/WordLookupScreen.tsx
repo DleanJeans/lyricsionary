@@ -1024,7 +1024,7 @@ export default function WordLookupScreen() {
             ) : (
               <>
             <IpaBoxes value={pronunciation} onChange={setPronunciation} loading={searchingGoogleIpa} />
-                {!numberWord && wiktionaryHasNoIpa && !pronunciation.trim() && !(ipaSearch && lookupSource === 'google') && (
+                {!numberWord && !(ipaSearch && lookupSource === 'google') && (
                   <TouchableOpacity
                     style={styles.ipaSearchButton}
                     onPress={searchGoogleForIpa}
@@ -1032,7 +1032,7 @@ export default function WordLookupScreen() {
                     accessibilityLabel={`Find the IPA of ${displayWord} on Google`}
                   >
                     <Ionicons name="logo-google" size={14} color={Colors.primary} />
-                    <Text style={styles.ipaSearchButtonText}>No IPA on Wiktionary. Find it on Google</Text>
+                    <Text style={styles.ipaSearchButtonText}>{wiktionaryHasNoIpa && !pronunciation.trim() ? 'No IPA on Wiktionary. Find it on Google' : 'Find IPA on Google'}</Text>
                   </TouchableOpacity>
                 )}
                 {ipaOptions.length > 0 && (

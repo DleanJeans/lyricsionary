@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import Reveal, { REVEAL, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -227,9 +228,17 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
     const verdict: AnsweredVerdict = { given: given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
     return (
       <View style={styles.answeredContainer}>
-        {renderAnswered(current, correct, verdict)}
-        <WordFacts entry={current} onLookUpWord={onLookUpWord} />
-        {!practice && <LevelTrack from={unanswered} entry={current} />}
+        <RevealInstant.Provider value={!!saved}>
+          {renderAnswered(current, correct, verdict)}
+          <Reveal delay={REVEAL.facts}>
+            <WordFacts entry={current} onLookUpWord={onLookUpWord} />
+          </Reveal>
+          {!practice && (
+            <Reveal delay={REVEAL.skills}>
+              <LevelTrack from={unanswered} entry={current} />
+            </Reveal>
+          )}
+        </RevealInstant.Provider>
       </View>
     );
   }
@@ -409,12 +418,23 @@ function StepBar({ before, after }: { before: number; after: number }) {
         return (
           <View key={k} style={styles.step}>
             <View style={[styles.stepFill, { width: `${low * 100}%`, backgroundColor: STEP_KEPT }]} />
-            <View style={[styles.stepFill, { left: `${low * 100}%`, width: `${Math.abs(now - was) * 100}%`, backgroundColor: gain ? Colors.success : Colors.danger }]} />
+            <StepChange left={low} size={Math.abs(now - was)} color={gain ? Colors.success : Colors.danger} />
           </View>
         );
       })}
     </View>
   );
+}
+
+/** What the answer added or took in a step, growing from nothing once the skills have popped in */
+function StepChange({ left, size, color }: { left: number; size: number; color: string }) {
+  const instant = useContext(RevealInstant);
+  const grow = useSharedValue(instant || size === 0 ? 1 : 0);
+  useEffect(() => {
+    if (!instant && size > 0) grow.value = withDelay(REVEAL.fill, withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
+  }, []);
+  const style = useAnimatedStyle(() => ({ width: `${size * grow.value * 100}%` }));
+  return <Animated.View style={[styles.stepFill, { left: `${left * 100}%`, backgroundColor: color }, style]} />;
 }
 
 /** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */
@@ -423,7 +443,7 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
   // The cover starts where the score was, then slides to where it is now after a short pause
   const cover = useSharedValue(100 - clamp(from));
   useEffect(() => {
-    cover.value = withDelay(250, withTiming(100 - clamp(to), { duration: 900, easing: Easing.out(Easing.cubic) }));
+    cover.value = withDelay(REVEAL.fill, withTiming(100 - clamp(to), { duration: 900, easing: Easing.out(Easing.cubic) }));
   }, [to]);
   const coverStyle = useAnimatedStyle(() => ({ width: `${cover.value}%` }));
   return (

@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong } from '../services/spotify';
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -22,6 +22,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
+import Reveal, { REVEAL } from './Reveal';
 import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio, type AnsweredVerdict } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
@@ -573,12 +574,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
                     : `Review ${index + 1} of ${firstTries.length}`}
             </Text>
-            {!!session && !preview && !finished && !isRetry && langProgress.length > 1 && langProgress.map(([lang, done, all]) => (
-              <View key={lang} style={styles.langPill} accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang}, ${done} of ${all}`}>
-                <Text style={styles.langPillFlag}>{getFlagForLanguage(lang)}</Text>
-                <Text style={styles.langPillText}>{`${done}/${all}`}</Text>
-              </View>
-            ))}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               {!!language && !typePicker && !building && (
@@ -747,7 +742,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
               />
             )}
           </ScrollView>
+          {session && !finished && !typePicker && !preview && !isRetry && langProgress.length > 1 && (
+            <View style={styles.langPills}>
+              {langProgress.map(([lang, done, all]) => (
+                <LanguagePill key={lang} lang={lang} done={done} all={all} current={lang === item?.entry.language} />
+              ))}
+            </View>
+          )}
           {session && !finished && answered && !typePicker && (
+            <Reveal delay={REVEAL.actions}>
             <View style={styles.actions}>
               <TouchableOpacity
                 style={[styles.button, styles.outlineButton]}
@@ -764,11 +767,29 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 accessibilityRole="button"
                 accessibilityLabel={index + 1 < items.length ? 'Next word' : 'See results'}
               >
-                <Text style={styles.buttonText}>{index + 1 < items.length ? 'Next' : 'Finish'}</Text>
+                <Text style={styles.buttonText}>{index + 1 < items.length ? `Next ${index + 1}/${items.length}` : 'Finish'}</Text>
               </TouchableOpacity>
             </View>
+            </Reveal>
           )}
     </Shell>
+  );
+}
+
+/** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
+function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
+  const pop = useSharedValue(0);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (current && done > 0) pop.value = withDelay(REVEAL.language, withSequence(withSpring(1, { damping: 8, stiffness: 300 }), withSpring(0, { damping: 12, stiffness: 200 })));
+  }, [done]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.25 * pop.value }] }));
+  return (
+    <Animated.View style={[styles.langPill, current && { borderColor: Colors.primary }, style]} accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang}, ${done} of ${all}`}>
+      <Text style={styles.langPillFlag}>{getFlagForLanguage(lang)}</Text>
+      <Text style={styles.langPillText}>{`${done}/${all}`}</Text>
+    </Animated.View>
   );
 }
 
@@ -1048,8 +1069,11 @@ function ReviewQuestion({
         missedNote="Again at the end"
         renderAnswered={(current, correct, verdict) => (
           <>
-            <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} />
+            <Reveal delay={REVEAL.word}>
+              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} />
+            </Reveal>
             {line ? (
+              <Reveal delay={REVEAL.context}>
               <View style={styles.lineCard}>
                 <Text style={styles.cardLine}>
                   {lineWord && wordAt ? (
@@ -1099,6 +1123,7 @@ function ReviewQuestion({
                 </View>
                 )}
               </View>
+              </Reveal>
             ) : null}
           </>
         )}
@@ -1303,6 +1328,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
+  langPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   langPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
   langPillFlag: { fontSize: 13 },
   langPillText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },

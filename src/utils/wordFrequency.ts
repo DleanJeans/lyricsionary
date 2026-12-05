@@ -169,6 +169,10 @@ export function rankSavedWords<I>(songs: SongLyrics[], ignored: I, makeChecker: 
   return lastRanking.list;
 }
 
+/** Whether rankSavedWords has these songs and ignored words ranked already, so Top #n is quick */
+export const isRankingReady = (songs: SongLyrics[], ignored: unknown) =>
+  lastRanking?.songs === songs && lastRanking.ignored === ignored && countsBySpelling.has(lastRanking.list);
+
 /** A saved word as Top #n needs it */
 interface RankedWord { word: string; language: string; forms?: string[] }
 

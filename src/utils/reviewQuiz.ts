@@ -99,6 +99,14 @@ interface IndexedLine {
 // makes a new list when a song changes), so finding a word's lines doesn't read every song's lyrics
 const lineIndexes = new WeakMap<object, Map<string, Map<string, IndexedLine[]>>>();
 
+/** Whether the songs' lines are indexed, so a word's sentences (wordSentences) are found at once */
+export const isLineIndexBuilt = (songs: ReviewSong[]) => lineIndexes.has(songs);
+
+/** Indexes the songs' lines ahead of a word's sentences being asked for, e.g. while a quiz is asked */
+export function buildLineIndex(songs: ReviewSong[]): void {
+  lineIndex(songs);
+}
+
 function lineIndex(songs: ReviewSong[]): Map<string, Map<string, IndexedLine[]>> {
   const kept = lineIndexes.get(songs);
   if (kept) return kept;

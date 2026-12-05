@@ -1084,7 +1084,7 @@ function ReviewQuestion({
           ) : null}
         </View>
       ) : null}
-      {showLine && !answered && !practice && songId && song && line ? (
+      {!answered && !practice && songId && song && line ? (
         <View>
           <LanguageSelect
             open={pickingLineLanguage}
@@ -1126,7 +1126,7 @@ function ReviewQuestion({
         </TouchableOpacity>
       ) : null}
       <WordQuiz
-        onReportLanguage={showLine && !practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
+        onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={noAudio ? 'swapped' : 'asked'}
         entry={entry}

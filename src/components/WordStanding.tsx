@@ -10,6 +10,7 @@ import { buildLineIndex, isLineIndexBuilt } from '../utils/reviewQuiz';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
+import { useKnownWords } from '../hooks/useWordProgress';
 
 type Songs = ReturnType<typeof useStore.getState>['songs'];
 type Ignored = ReturnType<typeof useStore.getState>['ignoredWords'];
@@ -96,7 +97,8 @@ function useFactsReady(): boolean {
 export default function WordStanding({ entry, before, placeholder = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean }) {
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
-  const saved = useStore((s) => s.words);
+  // Changes only when a word is saved, removed or respelled, so saving an answer doesn't rank every word again
+  const saved = useKnownWords();
   const rank = useMemo(
     () => (placeholder ? null : rankAmongSavedWords(entry, saved, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey)),
     [placeholder, songs, ignoredWords, saved, entry.word, entry.language, entry.forms]

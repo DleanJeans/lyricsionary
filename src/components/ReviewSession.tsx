@@ -236,7 +236,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // Each language's CEFR level, shown beside its due count
   const allWords = useStore((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
-  const levels = useMemo(() => Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])), [languages, allWords, knownLists]);
   // Languages ticked for this review; none to start with
   const [picked, setPicked] = useState<string[]>([]);
   const [sizePick, setSizePick] = useState<number>(10);
@@ -250,6 +249,12 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
+  // Only while the choice shows: during the quizzes it counted every saved word again on each answer
+  const choosing = languages.length > 1 && !started;
+  const levels = useMemo(
+    () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])) : {}),
+    [choosing, languages, allWords, knownLists]
+  ) as Record<string, ReturnType<typeof cefrProgress>>;
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
@@ -614,12 +619,26 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // A first try's quiz is built again when it's shown, so a word answered right earlier today, also
   // in this session, isn't one of its wrong options. A retry keeps the options it was missed with.
   const listed: ReviewItem | undefined = items[index];
+  // The next quiz is built while the answer is read, so Next only has to show it: building compares
+  // every saved word, which held Next back on a phone
+  const prebuilt = useRef(new WeakMap<ReviewItem, Quiz>());
   const item = useMemo(
-    () => (listed && !isRetry ? { ...listed, quiz: rebuildReviewQuiz(listed, useStore.getState().words) } : listed),
+    () => {
+      if (!listed || isRetry) return listed;
+      const ready = prebuilt.current.get(listed);
+      return { ...listed, quiz: ready ?? rebuildReviewQuiz(listed, useStore.getState().words) };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [listed?.entry.id, isRetry, index]
   );
   const answered = answers.length > index;
+  const upNext: ReviewItem | undefined = answered && index + 1 < firstTries.length ? items[index + 1] : undefined;
+  useEffect(() => {
+    if (!upNext || prebuilt.current.has(upNext)) return;
+    // After the answer is saved (it may change which words are wrong options) and its result has popped in
+    const timer = setTimeout(() => prebuilt.current.set(upNext, rebuildReviewQuiz(upNext, useStore.getState().words)), REVEAL.actions + REVEAL_MS + 400);
+    return () => clearTimeout(timer);
+  }, [upNext]);
   // Quizzes built after the first one join the ones not asked yet, shuffled like the rest of a session
   const indexNow = useRef(index);
   indexNow.current = index;

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
-import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
 import { ActivityIndicator, I18nManager, LayoutChangeEvent, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
@@ -93,7 +93,19 @@ export default function LearnScreen() {
   const isWide = useIsWide();
   useBackToQuit();
   const songs = useStore((s) => s.songs);
-  const storedWords = useStore((s) => s.words);
+  // While a review's quiz shows, Learn keeps the words it had: saving each answer recounted the whole
+  // song behind the quiz, right when Next was pressed. It catches up as each quiz is shown.
+  const holdWords = useRef(false);
+  const freshWords = useRef(false);
+  const keptWords = useRef<WordEntry[] | null>(null);
+  const [, refreshWords] = useReducer((n: number) => n + 1, 0);
+  const storedWords = useStore((s) => {
+    if (!holdWords.current || freshWords.current || !keptWords.current) keptWords.current = s.words;
+    return keptWords.current;
+  });
+  useEffect(() => {
+    freshWords.current = false;
+  });
   const portugueseVariant = useStore((s) => s.portugueseVariant);
   // Portuguese words carry the preferred variant's IPA as their pronunciation here, for the IPA above words
   const words = useMemo(
@@ -552,6 +564,7 @@ export default function LearnScreen() {
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
+  holdWords.current = inQuiz && !!hostedReview && !!reviewStatus?.item;
   // The "go back to the review" strip closed with its X; the review itself keeps going
   const [stripDismissed, setStripDismissed] = useState(false);
   useEffect(() => setStripDismissed(false), [hostedReview?.key, hostedReview?.shown, mode]);
@@ -606,16 +619,30 @@ export default function LearnScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostedReview?.key, hostedReview?.shown]);
   // The song the quizzed word is from shows in Learn while it's asked
+  const lastShown = useRef<string | null>(null);
   const activeSongRef = useRef(activeSongId);
   activeSongRef.current = activeSongId;
   const onReviewStatus = useCallback((status: ReviewStatus) => {
     setReviewStatus(status);
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
-    if (songId && songId !== activeSongRef.current && useStore.getState().songs.some((s) => s.id === songId)) {
-      reviewDrivenSong.current = songId;
-      navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
-    }
+    const switchSong = !!songId && songId !== activeSongRef.current;
+    if (switchSong) reviewDrivenSong.current = songId;
+    // Only when another quiz shows (or none), not when the same one reports again
+    const shownKey = status.item ? `${status.index}:${status.item.entry.id}` : null;
+    if (shownKey === lastShown.current && !switchSong) return;
+    lastShown.current = shownKey;
+    // After the next quiz has painted: catching up on the saved answers and switching songs recount
+    // the whole song, which held Next back
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        freshWords.current = true;
+        refreshWords();
+        if (!switchSong || reviewDrivenSong.current !== songId || songId === activeSongRef.current) return;
+        if (!useStore.getState().songs.some((s) => s.id === songId)) return;
+        navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+      }, 0)
+    );
   }, [navigation]);
   useEffect(() => {
     if (followSpotify && spotify.currentLine !== null) setScrollToLine({ index: spotify.currentLine, key: Date.now() });

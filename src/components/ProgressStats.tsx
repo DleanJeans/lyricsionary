@@ -4,6 +4,7 @@ import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-nati
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { allowReviewReminders } from '../services/reviewReminder';
 import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES, sendTestWordQuiz } from '../services/wordQuizNotification';
 import { answersToday, dayStreak, nextDailyGoal, weekDays, weekTotals } from '../utils/activity';
@@ -140,7 +141,7 @@ export default function ProgressStats() {
   const now = Date.now();
   const streak = dayStreak(activity, now);
   const week = weekTotals(activity, now);
-  const words = useStore((s) => s.words);
+  const words = useStoreWhileShown((s) => s.words);
   const counts = React.useMemo(() => {
     const c: Record<MasteryLevel, number> = { Seen: 0, Recognized: 0, Recalled: 0, Known: 0 };
     for (const w of words) c[w.masteryLevel ?? 'Seen']++;

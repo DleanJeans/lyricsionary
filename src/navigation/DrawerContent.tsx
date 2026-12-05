@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text } from '../components/Text';
-import { DrawerContentComponentProps } from '@react-navigation/drawer';
+import { DrawerContentComponentProps, useDrawerStatus } from '@react-navigation/drawer';
+import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
@@ -16,7 +17,10 @@ import Constants from 'expo-constants';
 
 export default function DrawerContent(props: DrawerContentComponentProps) {
   const insets = useSafeAreaInsets();
+  // While closed, the progress and word of the day don't count every saved word again on each answer
+  const closed = useDrawerStatus() === 'closed';
   return (
+    <StoreHiddenContext.Provider value={closed}>
     <View style={styles.container}>
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 20), paddingBottom: 20 + insets.bottom }]}>
         {/* Logo */}
@@ -51,6 +55,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
         <DataTransfer />
       </ScrollView>
     </View>
+    </StoreHiddenContext.Provider>
   );
 }
 

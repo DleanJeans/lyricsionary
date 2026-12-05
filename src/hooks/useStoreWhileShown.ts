@@ -1,8 +1,11 @@
 import { NavigationContext } from '@react-navigation/native';
-import { useContext, useEffect, useReducer, useRef } from 'react';
+import { createContext, useContext, useEffect, useReducer, useRef } from 'react';
 import { useStore } from '../store/useStore';
 
 type StoreState = ReturnType<typeof useStore.getState>;
+
+/** True around a part that's out of sight without being a screen, like the closed sidebar */
+export const StoreHiddenContext = createContext(false);
 
 /**
  * useStore for a screen that's out of sight most of the time, like Songs or Words while Learn is open:
@@ -12,8 +15,11 @@ type StoreState = ReturnType<typeof useStore.getState>;
  */
 export function useStoreWhileShown<T>(selector: (state: StoreState) => T): T {
   const navigation = useContext(NavigationContext);
-  const shown = useRef<boolean | null>(null);
-  if (shown.current === null) shown.current = navigation?.isFocused() ?? true;
+  const hidden = useContext(StoreHiddenContext);
+  const focused = useRef<boolean | null>(null);
+  if (focused.current === null) focused.current = navigation?.isFocused() ?? true;
+  const shown = useRef(false);
+  shown.current = !!focused.current && !hidden;
   const kept = useRef<{ value: T } | null>(null);
   const selectorRef = useRef(selector);
   selectorRef.current = selector;
@@ -27,17 +33,24 @@ export function useStoreWhileShown<T>(selector: (state: StoreState) => T): T {
   useEffect(() => {
     if (!navigation) return;
     const offFocus = navigation.addListener('focus', () => {
-      shown.current = true;
-      if (kept.current && selectorRef.current(useStore.getState()) !== kept.current.value) refresh();
+      focused.current = true;
+      shown.current = !hidden;
+      if (shown.current && kept.current && selectorRef.current(useStore.getState()) !== kept.current.value) refresh();
     });
     const offBlur = navigation.addListener('blur', () => {
+      focused.current = false;
       shown.current = false;
     });
     return () => {
       offFocus();
       offBlur();
     };
-  }, [navigation]);
+  }, [navigation, hidden]);
+
+  // Shown again (the sidebar opened): catch up at once
+  useEffect(() => {
+    if (shown.current && kept.current && selectorRef.current(useStore.getState()) !== kept.current.value) refresh();
+  }, [hidden]);
 
   return value;
 }

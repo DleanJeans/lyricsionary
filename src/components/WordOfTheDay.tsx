@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { useStore } from '../store/useStore';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { localDay } from '../utils/wordQuiz';
 import { highlightWord, contextTranslation, wordOfTheDay } from '../utils/wordOfTheDay';
@@ -11,8 +11,8 @@ import { Text } from './Text';
 
 /** One saved word a day in the sidebar, with its meaning and line; tapping opens its song at that line */
 export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focus: { word: string; line: string; occurrence?: number }) => void }) {
-  const words = useStore((s) => s.words);
-  const songs = useStore((s) => s.songs);
+  const words = useStoreWhileShown((s) => s.words);
+  const songs = useStoreWhileShown((s) => s.songs);
   const day = localDay(Date.now());
   const pick = useMemo(() => wordOfTheDay(words, day), [words, day]);
   if (!pick) return null;

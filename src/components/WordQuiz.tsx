@@ -150,14 +150,15 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
 
   // The answer is saved once the result has popped in: saving changes the word for every screen, and
   // redrawing them all held the facts, skill rows and buttons back for a moment. Leaving the quiz
-  // (Next, Look up) saves it at once.
+  // (Next, Look up) saves it right after the next screen has painted, so Next isn't held back by
+  // every screen redrawing for the saved word.
   const pendingSave = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
   useEffect(
     () => () => {
       const pending = pendingSave.current;
       if (!pending) return;
       clearTimeout(pending.timer);
-      pending.run();
+      requestAnimationFrame(() => setTimeout(pending.run, 0));
     },
     []
   );

@@ -234,6 +234,8 @@ export function askableTypes(word: SkillWord, now: number): SkillType[] {
     const skill = t.skills[0];
     if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || word.quizTypes?.[t.id]?.correct) return false;
     if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
+    // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
+    if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
     return true;
   });
   const rank = (t: SkillType) => {

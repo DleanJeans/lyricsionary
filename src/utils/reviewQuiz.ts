@@ -450,9 +450,25 @@ export function buildReviewItems(
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
   force?: QuizPlan,
-  { lines = true }: { lines?: boolean } = {}
+  options: { lines?: boolean } = {}
 ): ReviewItem[] {
-  const items: ReviewItem[] = [];
+  return [...reviewItems(dueWords, words, random, counts, songs, force, options)];
+}
+
+/**
+ * buildReviewItems one item at a time, each quiz built only when it's asked for: building every due
+ * word's quiz compares each with all the saved words, so taking the first few of a long list this way
+ * skips most of that work.
+ */
+export function* reviewItems(
+  dueWords: WordEntry[],
+  words: WordEntry[],
+  random = Math.random,
+  counts: Map<ReviewWay, number> = new Map(),
+  songs: ReviewSong[] = [],
+  force?: QuizPlan,
+  { lines = true }: { lines?: boolean } = {}
+): Generator<ReviewItem, void, undefined> {
   const now = Date.now();
   const ordered = orderDueWords(dueWords, songs, words);
   // Whole-line quizzes ask several due words at once: the ones a line has asked aren't asked again
@@ -471,7 +487,7 @@ export function buildReviewItems(
     if (lines && !force) {
       const lineItem = lineTypingItem(entry, songs, words, due, covered, counts, random);
       if (lineItem) {
-        items.push(lineItem);
+        yield lineItem;
         lineItem.lineTyping!.graded.forEach((g) => covered.add(g.entry.id));
         continue;
       }
@@ -526,7 +542,7 @@ export function buildReviewItems(
     const quiz = built ?? { options: [entry.word], answerIndex: 0 };
     const otherTranslation =
       other && line && other.originalLyrics && other.translations ? lineTranslation(other as Song, line) ?? undefined : undefined;
-    items.push({
+    yield {
       way,
       listen,
       speak,
@@ -552,9 +568,19 @@ export function buildReviewItems(
             partOfSpeech: context?.partOfSpeech,
           }
         : undefined,
-    });
+    };
   }
-  return items;
+}
+
+/** The first `size` items, the rest not built */
+function firstItems(items: Iterator<ReviewItem>, size: number): ReviewItem[] {
+  const taken: ReviewItem[] = [];
+  while (taken.length < size) {
+    const next = items.next();
+    if (next.done) break;
+    taken.push(next.value);
+  }
+  return taken;
 }
 
 const phraseWordKey = (word: string) => removeSpecialChars(word).replace(/['’]/g, '').toLowerCase();
@@ -639,7 +665,7 @@ export const songDueWords = (songId: string, words: WordEntry[], now = Date.now(
 /** A review of the song's due words, the ones needing it most first, capped at SONG_REVIEW_SIZE */
 export function buildSongReview(songId: string, words: WordEntry[], songs: ReviewSong[], size = SONG_REVIEW_SIZE): ReviewItem[] {
   const due = songDueWords(songId, words);
-  return due.length ? buildReviewItems(due, words, undefined, undefined, songs).slice(0, size) : [];
+  return due.length ? firstItems(reviewItems(due, words, undefined, undefined, songs), size) : [];
 }
 
 /** Songs opened within this long count as recent for the launch review */
@@ -672,9 +698,10 @@ export function buildLaunchReview(
   const taken = new Set<string>();
   // The ways words are asked are balanced over the whole review, not each song's part
   const counts = new Map<ReviewWay, number>();
-  const queueFor = (song: { id: string }) => {
+  // Each song's items come one at a time, so only the quizzes the review takes are built
+  const queueFor = (song: { id: string }): Iterator<ReviewItem> | null => {
     const songDue = due.filter((w) => w.contexts?.some((c) => c.songId === song.id));
-    return songDue.length ? buildReviewItems(songDue, words, random, new Map(counts), songs) : [];
+    return songDue.length ? reviewItems(songDue, words, random, new Map(counts), songs) : null;
   };
   const take = (item: ReviewItem) => {
     if (taken.has(item.entry.id)) return false;
@@ -686,17 +713,23 @@ export function buildLaunchReview(
     return true;
   };
   // Recent songs share the review a word at a time; older ones fill what is left one song at a time
-  const recentQueues = groups[0].map(queueFor);
-  for (let round = 0; picked.length < size && recentQueues.some((q) => q.length); round++) {
-    for (const queue of recentQueues) {
-      while (queue.length && picked.length < size && !take(queue.shift()!));
+  const recentQueues = groups[0].map(queueFor).filter((q): q is Iterator<ReviewItem> => !!q);
+  while (picked.length < size && recentQueues.length) {
+    for (let i = 0; i < recentQueues.length && picked.length < size; ) {
+      let next: IteratorResult<ReviewItem>;
+      do next = recentQueues[i].next();
+      while (!next.done && !take(next.value));
+      if (next.done) recentQueues.splice(i, 1);
+      else i++;
     }
   }
   for (const song of groups[1]) {
     if (picked.length >= size) break;
-    for (const item of queueFor(song)) {
-      if (picked.length >= size) break;
-      take(item);
+    const queue = queueFor(song);
+    while (queue && picked.length < size) {
+      const next = queue.next();
+      if (next.done) break;
+      take(next.value);
     }
   }
   // Still short (e.g. words saved from Look Up, or whose song was deleted): due words in no song
@@ -704,7 +737,7 @@ export function buildLaunchReview(
   if (picked.length < size) {
     const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
     const rest = due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)));
-    for (const item of rest.length ? buildReviewItems(rest, words, random, new Map(counts), songs) : []) {
+    for (const item of rest.length ? reviewItems(rest, words, random, new Map(counts), songs) : []) {
       if (picked.length >= size) break;
       take(item);
     }

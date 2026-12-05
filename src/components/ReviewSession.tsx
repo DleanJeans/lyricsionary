@@ -488,8 +488,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setAnswers([]);
     setDoneIds(new Set());
   };
+  const moreCount = Math.min(Math.max(session?.length ?? 0, MORE_REVIEW_SIZE), remaining.length);
   const startMore = () => {
-    const next = pickReviewItems(remaining, MORE_REVIEW_SIZE);
+    const next = groupBySong(pickReviewItems(remaining, moreCount));
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
     setSession(next);
     setRetries([]);
@@ -760,41 +761,42 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     style={[styles.button, styles.moreButton]}
                     onPress={startMore}
                     accessibilityRole="button"
-                    accessibilityLabel={`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}
+                    accessibilityLabel={`${moreCount} more words`}
                   >
                     <Ionicons name="add" size={18} color={Colors.white} />
-                    <Text style={styles.buttonText}>{`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}</Text>
+                    <Text style={styles.buttonText}>{`${moreCount} more words`}</Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
-                  style={[styles.button, styles.moreButton, styles.outlineButton]}
+                  style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
                   onPress={chooseAgain}
                   accessibilityRole="button"
                   accessibilityLabel={onChoose ? 'Choose languages and how many again' : 'Choose how many again'}
                 >
-                  <Ionicons name="options-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.outlineText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
+                  <Ionicons name="options-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
+                  <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
                 </TouchableOpacity>
                 {onLineByLine && (
                   <TouchableOpacity
-                    style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
+                    style={[styles.button, styles.moreButton, styles.outlineButton]}
                     onPress={onLineByLine}
                     accessibilityRole="button"
                     accessibilityLabel="Quiz this song line by line"
                   >
-                    <Ionicons name="school-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
-                    <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Line by line</Text>
+                    <Ionicons name="school-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.outlineText}>Line by line</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity
-                  style={[styles.button, styles.moreButton, (remaining.length > 0 || !!onLineByLine) && styles.outlineButton]}
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel={inline ? 'Back to the song' : 'Done'}
-                >
-                  {inline && <Ionicons name="musical-notes-outline" size={18} color={remaining.length > 0 || onLineByLine ? Colors.primary : Colors.white} />}
-                  <Text style={remaining.length > 0 || onLineByLine ? styles.outlineText : styles.buttonText}>{inline ? 'Back to song' : 'Done'}</Text>
-                </TouchableOpacity>
+                {!inline && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.moreButton, styles.outlineButton]}
+                    onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel="Done"
+                  >
+                    <Text style={styles.outlineText}>Done</Text>
+                  </TouchableOpacity>
+                )}
             </View>
           )}
           {session && !finished && answered && !typePicker && (

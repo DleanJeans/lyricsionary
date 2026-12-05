@@ -540,7 +540,7 @@ const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Co
 const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
-  gainSetRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 24, paddingTop: 6 },
+  gainSetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 6 },
   gainSetLabel: { fontSize: 12, color: Colors.textSecondary },
   gainSetChip: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
   gainSetChipOn: { backgroundColor: Colors.primary },

@@ -21,6 +21,7 @@ import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigat
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
+import { useWarmWordRanking } from './WordStanding';
 import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio, type AnsweredVerdict } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
@@ -410,6 +411,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   );
   const insets = useSafeAreaInsets();
   const words = useStore((s) => s.words);
+  // The first answer's Top #n needs every song's words counted; do it now, in small steps
+  useWarmWordRanking();
   // The quizzes of a picked count are made a few at a time, so the dialog can show how far it is
   const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
   const mounted = useRef(true);

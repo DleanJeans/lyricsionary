@@ -1,14 +1,45 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import { rankAmongSavedWords, rankSavedWords } from '../utils/wordFrequency';
+import { areSongWordsCounted, precountSongWords, rankAmongSavedWords, rankSavedWords } from '../utils/wordFrequency';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
+
+/**
+ * Gets every song's words counted and ranked ahead of the first answer's "Top #n", a few songs at a time
+ * while the quiz is asked. Else that answer counted all the lyrics at once, which took seconds.
+ */
+export function useWarmWordRanking(): void {
+  const songs = useStore((s) => s.songs);
+  const ignoredWords = useStore((s) => s.ignoredWords);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let next = 0;
+    const step = () => {
+      if (cancelled) return;
+      if (next < songs.length && !areSongWordsCounted(songs)) {
+        precountSongWords(songs.slice(next, next + 4));
+        next += 4;
+        timer = setTimeout(step, 16);
+      } else {
+        // The ranking and the counts Top #n looks words up in, built apart so each is a short wait
+        const ranking = rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker);
+        timer = setTimeout(() => !cancelled && rankAmongSavedWords({ word: '', language: '' }, [], ranking, languageKey), 16);
+      }
+    };
+    timer = setTimeout(step, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [songs, ignoredWords]);
+}
 
 /**
  * Where the word stands among the user's saved words of its language by appearances in the saved lyrics ("Top #12"),

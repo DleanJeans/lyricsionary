@@ -8,7 +8,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { quizTypeId } from '../utils/reviewQuiz';
-import { SKILL_ICONS, SKILL_NAMES, SKILLS, skillScores, wordScore } from '../utils/skills';
+import { SKILL_ICONS, SKILL_NAMES, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
@@ -237,7 +237,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
           </Reveal>
           {!practice && (
             <Reveal delay={REVEAL.skills}>
-              <LevelTrack from={unanswered} entry={current} />
+              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
             </Reveal>
           )}
         </RevealInstant.Provider>
@@ -374,7 +374,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
         </TouchableOpacity>
       )}
       {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
-      {answered && !practice && <LevelTrack from={unanswered} entry={current} />}
+      {answered && !practice && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
     </View>
   );
 }
@@ -460,26 +460,31 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
 const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
-export function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry }) {
+export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: WordEntry; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
   const before = skillScores(from);
   const after = skillScores(entry);
-  const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was);
+  const testedType = skillType(tested?.type);
+  // A skill this quiz tested stays on the list when it didn't move, so it's clear it counted but had no room
+  const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was || (!!testedType && testedType.skills.includes(m.skill)));
+  const stayed = (skill: Skill, points: number) =>
+    testedType?.version === 'easy' && points >= 50 ? 'easy quizzes stop at 50' : testedType?.version === 'hard' && tested?.correct ? 'one hard answer counts a day' : 'no change';
   const scoreBefore = wordScore(from);
   const scoreAfter = wordScore(entry);
   const changes = [
-    ...moved.map(({ skill, was, now }) => `${SKILL_NAMES[skill]} ${was} → ${now}/100`),
-    scoreBefore !== scoreAfter ? `${scoreBefore}% → ${scoreAfter}%` : `${scoreAfter}%`,
+    ...moved.map(({ skill, was, now }) => (now === was ? `${SKILL_NAMES[skill]} ${now}/100 (${stayed(skill, now)})` : `${SKILL_NAMES[skill]} ${was} → ${now}/100`)),
+    scoreBefore !== scoreAfter ? `${scoreBefore}% → ${scoreAfter}%` : `${scoreAfter}% (no change)`,
   ].join(' · ');
   return (
     <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${changes}`}>
       {moved.map(({ skill, was, now }) => {
-        const color = now > was ? Colors.success : Colors.danger;
+        const same = now === was;
+        const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
         return (
           <View key={skill} style={styles.gainRow}>
             <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
             <Text style={[styles.gainName, { color }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
             <StepBar before={was} after={now} />
-            <Text style={[styles.gainChip, { color, backgroundColor: now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{signed(now - was)}</Text>
+            <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
           </View>
         );
       })}
@@ -488,7 +493,7 @@ export function LevelTrack({ from, entry }: { from: WordEntry; entry: WordEntry 
         <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
         <Text style={[styles.gainName, { color: Colors.textSecondary }]}>Score</Text>
         <ScoreBar from={scoreBefore} to={scoreAfter} />
-        <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : `${scoreAfter}%`}</Text>
+        <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
       </View>
       <Text style={styles.gainSummary}>{changes}</Text>
     </View>

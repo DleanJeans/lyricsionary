@@ -503,10 +503,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const moreCount = remaining.length > 0 ? Math.min(roundSize, remaining.length) : extraCount;
   const startMore = () => {
     let next: ReviewItem[];
-    if (remaining.length > 0) next = groupBySong(pickReviewItems(remaining, moreCount));
+    // Mixed like the first round, so every language of it gets its pill again
+    const roundLangs = [...new Set((session ?? []).map((s) => s.entry.language))];
+    const mix = (list: ReviewItem[]) => interleaveLanguages(list, [...new Set([...roundLangs, ...list.map((i) => i.entry.language)])]);
+    if (remaining.length > 0) next = groupBySong(pickReviewItems(mix(remaining), moreCount));
     else {
       const st = useStore.getState();
-      next = groupBySong(pickReviewItems(buildReviewItems(extraWords().slice(0, moreCount), st.words, undefined, undefined, st.songs), moreCount));
+      const extra = extraWords();
+      const langs = roundLangs.filter((l) => extra.some((w) => w.language === l));
+      const interleaved = langs.length > 1 ? langs.flatMap((l) => extra.filter((w) => w.language === l).map((w, n) => [n, w] as const)).sort((a, b) => a[0] - b[0]).map((e) => e[1]) : extra;
+      next = groupBySong(pickReviewItems(buildReviewItems(interleaved.slice(0, moreCount), st.words, undefined, undefined, st.songs), moreCount));
     }
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
     setSession(next);

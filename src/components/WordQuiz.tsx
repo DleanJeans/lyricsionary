@@ -453,9 +453,6 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
                 accessibilityLabel={option}
                 accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
               >
-                {!answered && (
-                  <View style={[styles.radio, isSelected && styles.radioOn]}>{isSelected && <View style={styles.radioDot} />}</View>
-                )}
                 <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
                   {option}
                 </Text>
@@ -742,25 +739,6 @@ const styles = StyleSheet.create({
   },
   optionTextSelected: {
     fontWeight: '600',
-  },
-  radio: {
-    marginRight: 3,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: Colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOn: {
-    borderColor: Colors.primaryLight,
-  },
-  radioDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.primaryLight,
   },
   pickCheck: {
     flexDirection: 'row',

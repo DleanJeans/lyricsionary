@@ -20,8 +20,8 @@ function TabNavigator() {
   return (
     <Tab.Navigator
       tabBar={(props) => <CustomTabBar {...props} />}
-      // The app opens on Songs (behind the review that starts it, when words are due)
-      initialRouteName="Songs"
+      // The app opens on Learn (where the launch review runs too), so Songs never flashes first
+      initialRouteName="Learn"
       screenOptions={{ headerShown: false }}
       // Tabs stay attached behind the one shown, so DeepL's page in Web keeps running while Learn is open
       detachInactiveScreens={false}

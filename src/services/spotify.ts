@@ -218,8 +218,11 @@ export async function resumeSpotify(): Promise<void> {
 export async function findSpotifyTrack(songName: string, artistName: string): Promise<{ uri: string; durationMs: number }> {
   const queries = artistName ? [`track:${songName} artist:${artistName}`, `${songName} ${artistName}`] : [songName];
   for (const q of queries) {
-    const search = await api(`/search?type=track&limit=1&q=${encodeURIComponent(q)}`);
-    const track = (await search.json())?.tracks?.items?.[0];
+    const search = await api(`/search?type=track&limit=10&q=${encodeURIComponent(q)}`);
+    const items: any[] = (await search.json())?.tracks?.items ?? [];
+    // Skip live recordings (in the track or album title) so the studio version plays
+    const isLive = (t: any) => /\b(live|en vivo|ao vivo|en direct|konzert|unplugged|concert)\b/i.test(`${t?.name ?? ''} ${t?.album?.name ?? ''}`);
+    const track = items.find((t) => t?.uri && !isLive(t)) ?? items[0];
     if (track?.uri) return { uri: track.uri, durationMs: track.duration_ms ?? 0 };
   }
   throw new SpotifyError('not-found', `Couldn't find ${songName} on Spotify.`);

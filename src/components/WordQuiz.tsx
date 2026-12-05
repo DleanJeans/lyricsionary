@@ -90,6 +90,9 @@ export interface AnsweredVerdict {
  * Resolves once the answer has been drawn. Saving it updates every screen showing saved words, which
  * takes a while with a big library, so the pick shows first instead of after that.
  */
+/** When an answer is saved: once the answered quiz has popped in (Reveal) */
+const SAVE_AFTER_MS = REVEAL.actions + REVEAL_MS + 100;
+
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
@@ -144,13 +147,38 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   }, [shownAnswered, onAnsweredChange]);
   useLayoutEffect(() => () => onAnsweredChange?.(false), [onAnsweredChange]);
 
+  // The answer is saved once the result has popped in: saving changes the word for every screen, and
+  // redrawing them all held the facts, skill rows and buttons back for a moment. Leaving the quiz
+  // (Next, Look up) saves it at once.
+  const pendingSave = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
+  useEffect(
+    () => () => {
+      const pending = pendingSave.current;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pending.run();
+    },
+    []
+  );
+  const saveLater = (right: boolean, answerPoints: number) => {
+    const run = () => {
+      pendingSave.current = null;
+      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0, quizType).then((was) => {
+        setBefore(was ?? null);
+        // Saved after the quiz was left for Look up: Back finds it with Don't count
+        if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
+      });
+    };
+    pendingSave.current = { timer: setTimeout(run, SAVE_AFTER_MS), run };
+  };
+
   if (!quiz || (hidden && chosen === null && typedResult === null)) return null;
 
   const answered = chosen !== null || typedResult !== null;
   const due = showDue && !practice ? <DueLabel entry={current} inline /> : null;
   const correct = typed ? typedResult === 'right' || typedResult === 'accents' : chosen === quiz.answerIndex;
-  // Undo is offered for a saved answer, until it's undone
-  const canUndo = answered && !undone && !!before && !practice;
+  // Undo is offered for a saved answer (or one waiting to be saved), until it's undone
+  const canUndo = answered && !undone && (!!before || !!pendingSave.current) && !practice;
 
   /** Shows the answer's level change before it's saved */
   const points = ipaShown || typedProp ? 1 : spoken && kind === 'meaning' && noAudio ? 4 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
@@ -168,8 +196,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     onAnswered?.(index === quiz.answerIndex);
     if (practice) return;
     predict(index === quiz.answerIndex);
-    await afterPaint();
-    setBefore((await recordQuizAnswer(entry.id, kind, index === quiz.answerIndex, hintedPoints(1), hinted, quizType)) ?? null);
+    saveLater(index === quiz.answerIndex, hintedPoints(1));
   };
 
   // Shows a spinner on Check first, as the answer can take a few seconds while other quizzes build
@@ -193,8 +220,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     onAnswered?.(right);
     if (practice) return;
     predict(right);
-    await afterPaint();
-    setBefore((await recordQuizAnswer(entry.id, kind, right, hintedPoints(points), hinted, quizType)) ?? null);
+    saveLater(right, hintedPoints(points));
   };
 
   /** Listens for the word; a right try answers the quiz, a wrong one can be tried again */
@@ -218,6 +244,13 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   };
 
   const undo = () => {
+    // Not saved yet: it just isn't
+    if (pendingSave.current) {
+      clearTimeout(pendingSave.current.timer);
+      pendingSave.current = null;
+      setUndone(true);
+      return;
+    }
     if (!before) return;
     setUndone(true);
     void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });

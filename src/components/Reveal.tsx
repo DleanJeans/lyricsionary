@@ -23,4 +23,4 @@ export default function Reveal({ delay = 0, children, style }: { delay?: number;
 }
 
 /** The delays of the answered quiz's pieces, top down (ms) */
-export const REVEAL = { word: 0, context: 60, facts: 120, skills: 180, fill: 240, actions: 360, language: 420 };
+export const REVEAL = { word: 0, context: 150, facts: 300, skills: 450, fill: 600, actions: 750, language: 900 };

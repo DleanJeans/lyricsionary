@@ -982,6 +982,7 @@ function ReviewQuestion({
   // A hint costs points: for a quiz that hides its translation the first press shows it, and the next
   // press (or the first, where it's already shown) highlights the matching meaning in it
   const [hints, setHints] = useState(0);
+  const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && !speak && (kind === 'meaning' || !!lineWord);
   const hintRanges = useMemo(() => {
@@ -1084,9 +1085,10 @@ function ReviewQuestion({
         </View>
       ) : null}
       {showLine && !answered && !practice && songId && song && line ? (
-        <View style={styles.wrongLanguageRow}>
-          <Text style={styles.sizeHint}>Line in another language?</Text>
+        <View>
           <LanguageSelect
+            open={pickingLineLanguage}
+            onClose={() => setPickingLineLanguage(false)}
             priorityLanguages={song.originalLanguages}
             value={lineLanguagesOf(song, line, useStore.getState().words)?.[0] ?? ''}
             onValueChange={(language) => {
@@ -1124,6 +1126,7 @@ function ReviewQuestion({
         </TouchableOpacity>
       ) : null}
       <WordQuiz
+        onReportLanguage={showLine && !practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={noAudio ? 'swapped' : 'asked'}
         entry={entry}

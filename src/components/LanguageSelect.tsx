@@ -12,11 +12,20 @@ interface LanguageSelectProps {
   placeholder?: string;
   /** Languages listed first (e.g. the song's); the rest sit behind a "Show more languages" button, though searching still finds them all */
   priorityLanguages?: string[];
+  /** Opened from elsewhere: the picker shows while `open` and the button isn't drawn */
+  open?: boolean;
+  onClose?: () => void;
 }
 
 
-export default function LanguageSelect({ value, onValueChange, placeholder = 'Select Language', priorityLanguages }: LanguageSelectProps) {
-  const [showModal, setShowModal] = useState(false);
+export default function LanguageSelect({ value, onValueChange, placeholder = 'Select Language', priorityLanguages, open, onClose }: LanguageSelectProps) {
+  const [showModalState, setShowModalState] = useState(false);
+  const controlled = open !== undefined;
+  const showModal = controlled ? open : showModalState;
+  const setShowModal = (visible: boolean) => {
+    setShowModalState(visible);
+    if (!visible) onClose?.();
+  };
   const [selectedLanguage, setSelectedLanguage] = useState(value);
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -29,6 +38,12 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
   useEffect(() => {
     setSelectedLanguage(value);
   }, [value]);
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setShowAll(false);
+    }
+  }, [open]);
 
   const handleSelect = () => {
     onValueChange(selectedLanguage);
@@ -40,7 +55,7 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
 
   return (
     <>
-      <TouchableOpacity
+      {!controlled && <TouchableOpacity
         style={styles.selectButton}
         accessibilityRole="button"
         accessibilityLabel={value ? `Language: ${value}` : placeholder}
@@ -55,7 +70,7 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
           {displayText}
         </Text>
         <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
       <Modal visible={showModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>

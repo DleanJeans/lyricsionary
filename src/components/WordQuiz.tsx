@@ -21,6 +21,8 @@ interface WordQuizProps {
   entry: WordEntry;
   kind: QuizKind;
   prompt: ReactNode;
+  /** A small report-flag button beside the language flag, e.g. to say the line is in another language */
+  onReportLanguage?: () => void;
   /** Builds the options once, when the quiz first shows, so saving the answer doesn't reshuffle them */
   build: () => Quiz | null;
   /** Hides a quiz not answered yet, e.g. once the line's translation has been seen */
@@ -91,7 +93,7 @@ export interface AnsweredVerdict {
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
@@ -251,6 +253,11 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
         <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
           {getFlagForLanguage(entry.language)}
         </Text>
+        {onReportLanguage && !answered ? (
+          <TouchableOpacity onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
+            <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
+          </TouchableOpacity>
+        ) : null}
         <Text style={[styles.prompt, spoken ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
       </View>
       {spoken ? (

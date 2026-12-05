@@ -24,19 +24,39 @@ export default function BusyTouchable({ onPress, spinnerColor = Colors.white, ch
       mounted.current = false;
     };
   }, []);
+  // The spinner starts at touch-down, before the finger lifts, so it is there as early as the JS thread allows
+  const pressing = useRef(false);
+  const running = useRef(false);
+  const showEarly = () => {
+    if (disabled || !onPress || running.current) return;
+    pressing.current = true;
+    setBusy(true);
+  };
+  const cancelEarly = () => {
+    // A touch that ended without a press (scrolled away) leaves no spinner behind
+    setTimeout(() => {
+      if (pressing.current && !running.current && mounted.current) {
+        pressing.current = false;
+        setBusy(false);
+      }
+    }, 400);
+  };
   const press = async () => {
-    if (busy || !onPress) return;
+    if (running.current || !onPress) return;
+    running.current = true;
     setBusy(true);
     await afterPaint();
     try {
       await onPress();
     } finally {
+      running.current = false;
+      pressing.current = false;
       if (mounted.current) setBusy(false);
     }
   };
   const flat = StyleSheet.flatten(style) ?? {};
   return (
-    <TouchableOpacity {...rest} style={style} disabled={disabled || busy} onPress={() => void press()}>
+    <TouchableOpacity {...rest} style={style} disabled={disabled || (busy && running.current)} onPressIn={showEarly} onPressOut={cancelEarly} onPress={() => void press()}>
       <View style={[{ flexDirection: flat.flexDirection, alignItems: flat.alignItems, justifyContent: flat.justifyContent, gap: flat.gap, flexWrap: flat.flexWrap }, busy && styles.hidden]}>{children}</View>
       {busy && (
         <View style={styles.spinner} pointerEvents="none">

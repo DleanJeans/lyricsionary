@@ -580,12 +580,19 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
       const st = useStore.getState();
       const extra = extraWords();
       const langs = roundLangs.filter((l) => extra.some((w) => w.language === l));
-      const interleaved = langs.length > 1 ? langs.flatMap((l) => extra.filter((w) => w.language === l).map((w, n) => [n, w] as const)).sort((a, b) => a[0] - b[0]).map((e) => e[1]) : extra;
-      // Some words can't be quizzed (no usable line), so build until moreCount quizzes are made, not just moreCount words
+      // One quiz from each language in turn, so the split stays equal even when some words of a
+      // language can't be quizzed (no usable line); a language that runs out leaves its turns to the others
+      const counts = new Map();
+      const queues = (langs.length ? langs : [undefined]).map((l) =>
+        reviewItems(l ? extra.filter((w) => w.language === l) : extra, st.words, Math.random, counts, st.songs, undefined, { keepOrder: true })
+      );
       const made: ReviewItem[] = [];
-      for (const it of reviewItems(interleaved, st.words, undefined, undefined, st.songs, undefined, { keepOrder: true })) {
-        made.push(it);
-        if (made.length >= moreCount) break;
+      while (queues.length && made.length < moreCount) {
+        const q = queues.shift()!;
+        const r = q.next();
+        if (r.done) continue;
+        made.push(r.value);
+        queues.push(q);
       }
       next = groupBySong(pickReviewItems(made, moreCount));
     }

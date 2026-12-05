@@ -14,6 +14,8 @@ interface Props {
   compact?: boolean;
   /** Plays the first recording when it shows, e.g. for a listening quiz */
   autoPlay?: boolean;
+  /** Called once when the auto-played recording ends (or fails to play) */
+  onAutoPlayDone?: () => void;
   /** Short accent codes, e.g. "AT" for Austria, always short so the row keeps one height */
   short?: boolean;
   /** Only the first recording, with a button that shows the others */
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
-export default function PronunciationAudio({ audio: audioProp, compact = false, autoPlay = false, short = false, collapsed = false, wordId }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact = false, autoPlay = false, onAutoPlayDone, short = false, collapsed = false, wordId }: Props) {
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
   const setWordAudio = useStore((s) => s.setWordAudio);
@@ -72,6 +74,8 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
   };
   const playerRef = useRef<AudioPlayerHandle>(null);
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  const autoDoneRef = useRef(onAutoPlayDone);
+  autoDoneRef.current = onAutoPlayDone;
 
   useEffect(() => setPlayingUrl(null), [audio]);
   const shortLabels = short ? shortAudioLabels(audio.map((item) => item.label)) : [];
@@ -82,6 +86,9 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
     if (!autoPlay || !firstUrl) return;
     setPlayingUrl(firstUrl);
     playerRef.current?.play(firstUrl);
+    // A recording that never reports its end must not hold the song back for ever
+    const timer = setTimeout(() => autoDoneRef.current?.(), 15000);
+    return () => clearTimeout(timer);
   }, [autoPlay, firstUrl]);
 
   if (audio.length === 0 && !word) return null;
@@ -177,7 +184,10 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
       )}
       <AudioPlayer
         ref={playerRef}
-        onFinished={(url) => setPlayingUrl((current) => (current === url ? null : current))}
+        onFinished={(url) => {
+          setPlayingUrl((current) => (current === url ? null : current));
+          if (autoPlay && url === firstUrl) autoDoneRef.current?.();
+        }}
       />
     </View>
   );

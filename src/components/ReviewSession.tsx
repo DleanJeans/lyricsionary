@@ -82,18 +82,18 @@ export function reviewItemSongId(item: ReviewItem): string | undefined {
 
 /**
  * Song mode: quizzes from the same song come one after another, the songs in the order their first quiz
- * came, so the song isn't switched back and forth. Listening quizzes and ones with no song stay put.
+ * came, so the song isn't switched back and forth. Ones with no song stay put.
  */
 export function groupBySong(items: ReviewItem[]): ReviewItem[] {
   if (!songModeOnNow()) return items;
   const bySong = new Map<string, ReviewItem[]>();
   for (const item of items) {
-    const songId = item.listen ? undefined : reviewItemSongId(item);
+    const songId = reviewItemSongId(item);
     if (songId) bySong.set(songId, [...(bySong.get(songId) ?? []), item]);
   }
   const grouped = [...bySong.values()].flat();
   let next = 0;
-  return items.map((item) => (!item.listen && reviewItemSongId(item) ? grouped[next++] : item));
+  return items.map((item) => (reviewItemSongId(item) ? grouped[next++] : item));
 }
 
 /** A dialog over the screen, or (inline) a card filling the space it's given */
@@ -948,13 +948,25 @@ function ReviewQuestion({
   const translation = line
     ? unsaved ? unsaved.translation || contextTranslation(song, line) : contextTranslation(song, line, context?.translation)
     : null;
+  const songStarted = useRef(false);
+  const startSong = () => {
+    if (practice || songStarted.current || !songName) return;
+    songStarted.current = true;
+    void playQuizSong(songName, artistName ?? '', true, song && line ? { song, line } : undefined);
+  };
   // Song mode: the line's song plays from the start; a listening quiz pauses it for its own recording
   useEffect(() => {
     if (practice) return; // a preview quiz never touches the song
+    // A listening quiz plays its own recording first; the song follows once that ends
     if (listen) void pauseQuizSong();
-    else if (songName) void playQuizSong(songName, artistName ?? '', true, song && line ? { song, line } : undefined);
+    else startSong();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A listening quiz switched to another way has no recording to wait for
+  useEffect(() => {
+    if (noAudio) startSong();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noAudio]);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [savedLine, setSavedLine] = useState(false);
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list
@@ -1124,7 +1136,7 @@ function ReviewQuestion({
           />
         </View>
       ) : null}
-      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay />}
+      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={startSong} />}
       {speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} />}
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}

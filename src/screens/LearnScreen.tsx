@@ -2687,7 +2687,7 @@ export default function LearnScreen() {
           />
         </View>
       )}
-      {spotifyConnected && !barGone && !namesHidden && !(inQuiz && !spotify.isThisSong) && (
+      {spotifyConnected && !barGone && !namesHidden && !inQuiz && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}

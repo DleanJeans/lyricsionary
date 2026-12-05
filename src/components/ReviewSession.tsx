@@ -932,6 +932,7 @@ function ReviewQuestion({
     : null;
   // Song mode: the line's song plays from the start; a listening quiz pauses it for its own recording
   useEffect(() => {
+    if (practice) return; // a preview quiz never touches the song
     if (listen) void pauseQuizSong();
     else if (songName) void playQuizSong(songName, artistName ?? '', true, song && line ? { song, line } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1282,7 +1283,7 @@ function ReviewLineQuestion({
   const [missed, setMissed] = useState<string[]>([]);
   // Song mode plays the song for a line typed from its translation; a heard line plays on its own
   useEffect(() => {
-    if (mode === 'translate' && song) void playQuizSong(song.songName, song.artistName ?? '');
+    if (!practice && mode === 'translate' && song) void playQuizSong(song.songName, song.artistName ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
   // Look up opens the first word missed, else the word the line was picked for

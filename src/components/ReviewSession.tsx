@@ -586,6 +586,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
+          {session && !finished && !typePicker && !preview && !isRetry && langProgress.length > 1 && (
+            <View style={styles.langPills}>
+              {langProgress.map(([lang, done, all]) => (
+                <LanguagePill key={lang} lang={lang} done={done} all={all} current={lang === item?.entry.language} />
+              ))}
+            </View>
+          )}
           <View style={styles.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
             <Text style={styles.title}>
@@ -788,13 +795,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   {inline && <Ionicons name="musical-notes-outline" size={18} color={remaining.length > 0 || onLineByLine ? Colors.primary : Colors.white} />}
                   <Text style={remaining.length > 0 || onLineByLine ? styles.outlineText : styles.buttonText}>{inline ? 'Back to song' : 'Done'}</Text>
                 </TouchableOpacity>
-            </View>
-          )}
-          {session && !finished && !typePicker && !preview && !isRetry && langProgress.length > 1 && (
-            <View style={styles.langPills}>
-              {langProgress.map(([lang, done, all]) => (
-                <LanguagePill key={lang} lang={lang} done={done} all={all} current={lang === item?.entry.language} />
-              ))}
             </View>
           )}
           {session && !finished && answered && !typePicker && (

@@ -350,10 +350,17 @@ export default function SongsScreen() {
 
   // Each song's words a quiz now would move toward their next level, to review from its card. Their
   // quizzes are built when Review is tapped: building them all here took seconds with many saved words.
-  const songDue = useMemo(() => {
+  // The due words are found once for all songs: checked song by song, a word in many songs was checked
+  // again for each, and every few songs counted after launch checked all of them again, which kept the
+  // first quiz after launch from answering for seconds
+  const dueIds = useMemo(() => {
     const now = Date.now();
-    return new Map([...songWords].map(([songId, entries]) => [songId, dueWords(entries, now, words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))]));
-  }, [songWords, excludedLanguages]);
+    return new Set(dueWords(words, now, words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).map((w) => w.id));
+  }, [words, excludedLanguages]);
+  const songDue = useMemo(
+    () => new Map([...songWords].map(([songId, entries]) => [songId, entries.filter((w) => dueIds.has(w.id))])),
+    [songWords, dueIds]
+  );
 
   const archivedCount = songs.filter((s) => s.archivedAt).length;
   const listed = archivedCount && showArchived ? songs.filter((s) => s.archivedAt) : songs.filter((s) => !s.archivedAt);

@@ -552,10 +552,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     row[2]++;
     if (n < answers.length) row[1]++;
   });
+  const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           <View style={styles.header}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
             <Text style={styles.title}>
               {!session
                 ? `${dueItems.length} words due`
@@ -567,13 +568,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
                     : `Review ${index + 1} of ${firstTries.length}`}
             </Text>
+            {typeTag && session && !finished && !typePicker ? (
+              <View style={styles.typeTagRow}>
+                <Text style={styles.typeTagName} numberOfLines={1}>{typeTag.name}</Text>
+                <Text style={[styles.typeTag, { color: typeTag.hard ? Colors.danger : Colors.success }]}>{typeTag.hard ? 'Hard' : 'Easy'}</Text>
+                {typeTag.refresh ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+              </View>
+            ) : null}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              {!!language && !typePicker && !building && (
-                <TouchableOpacity onPress={() => setTypePicker(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Try a quiz type">
-                  <Ionicons name="apps-outline" size={22} color={Colors.textSecondary} />
-                </TouchableOpacity>
-              )}
               {!inline && (
                 <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
@@ -710,6 +713,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 practice={isRetry || !!preview}
                 lookUpRef={lookUpRef}
                 quizState={quizState}
+                onTypeTag={setTypeTag}
                 onAnswered={onLineAnswered}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
@@ -727,6 +731,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 lookUpRef={lookUpRef}
                 quizState={quizState}
                 onCloseReview={stepAside}
+                onTypeTag={setTypeTag}
                 inline={inline}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
@@ -769,6 +774,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   );
 }
 
+/** The quiz's type shown in the header beside "Review n of n" */
+type TypeTag = { name: string; hard: boolean; refresh?: boolean };
+
 /** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
 function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
   const pop = useSharedValue(0);
@@ -801,8 +809,10 @@ function ReviewQuestion({
   quizState,
   onLookUp,
   onCloseReview,
+  onTypeTag,
   inline,
 }: {
+  onTypeTag: (tag: TypeTag | null) => void;
   /** Inline in Learn, the header already names the song */
   inline?: boolean;
   quizState: React.MutableRefObject<{ key: string; state: any } | null>;
@@ -944,17 +954,13 @@ function ReviewQuestion({
   // The quiz type's name and whether it's the Easy or Hard version; a refresh is always Hard
   const quizTypeInfo = skillType(item.typeId);
   const quizTypeName = (QUIZ_TYPES.find((t) => t.id === item.typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
+  useEffect(() => {
+    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing } : null);
+    return () => onTypeTag(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizTypeName, quizTypeInfo?.version, refreshing]);
   return (
     <View style={styles.question}>
-      {quizTypeInfo && quizTypeName ? (
-        <View style={styles.typeTagRow}>
-          <Text style={styles.typeTagName} numberOfLines={1}>{quizTypeName}</Text>
-          <Text style={[styles.typeTag, { color: quizTypeInfo.version === 'hard' ? Colors.danger : Colors.success }]}>
-            {quizTypeInfo.version === 'hard' ? 'Hard' : 'Easy'}
-          </Text>
-          {refreshing ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
-        </View>
-      ) : null}
       {showLine && !answered && (
         <Text style={styles.line}>
           {lineWord && wordAt ? (
@@ -1150,7 +1156,9 @@ function ReviewLineQuestion({
   quizState,
   onAnswered,
   onLookUp,
+  onTypeTag,
 }: {
+  onTypeTag: (tag: TypeTag | null) => void;
   item: ReviewItem;
   practice: boolean;
   lookUpRef: React.MutableRefObject<(() => void) | null>;
@@ -1185,12 +1193,13 @@ function ReviewLineQuestion({
     if (mode === 'listen' && playback.ready === false) cantPlay();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, playback.ready]);
+  useEffect(() => {
+    onTypeTag({ name: skillType(`line-${mode}`)?.name ?? '', hard: true });
+    return () => onTypeTag(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
   return (
     <View style={styles.question}>
-      <View style={styles.typeTagRow}>
-        <Text style={styles.typeTagName} numberOfLines={1}>{skillType(`line-${mode}`)?.name ?? ''}</Text>
-        <Text style={[styles.typeTag, { color: Colors.danger }]}>Hard</Text>
-      </View>
       <LineTypingQuiz
         key={mode}
         line={line}
@@ -1354,6 +1363,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   typeTagRow: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

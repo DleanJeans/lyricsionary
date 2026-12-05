@@ -716,7 +716,7 @@ export default function WordLookupScreen() {
     setCurrentUrl(
       `https://www.google.com/search?igu=1&q=${encodeURIComponent(`What does "${displayWord}" mean in this ${language} lyric line: "${line}"? Explain it in context.`)}`
     );
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    setSheetUp(true);
   };
 
   const searchGoogleForIpa = () => {

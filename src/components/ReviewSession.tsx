@@ -30,7 +30,7 @@ import { useWarmWordRanking } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
-import WordQuiz, { AnswerAudio, flushPendingQuizSaves, type AnsweredVerdict } from './WordQuiz';
+import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
@@ -750,6 +750,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     if (n < answers.length) row[1]++;
   });
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
+  // A pick quiz's Check, drawn where Next will be so the thumb stays put
+  const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
+  const buildingShown = session && !finished && !typePicker && !preview && (growing ?? hostBuilding);
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           {session && langProgress.length > 1 && (
@@ -903,6 +906,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 key={`${item.entry.id}-${isRetry}`}
                 item={item}
                 answered={answered}
+                onPickCheck={setPickCheck}
                 onAnswered={onAnswered}
                 isWide={isWide}
                 practice={isRetry || !!preview}
@@ -964,9 +968,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 )}
             </View>
           )}
+          {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
+          {session && !finished && !answered && !typePicker && pickCheck && (
+            <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
+              <PickCheckButton pick={pickCheck} style={{ flex: 1 }} />
+            </View>
+          )}
           {session && !finished && answered && !typePicker && (
             <Reveal delay={REVEAL.actions}>
-            <View style={styles.actions}>
+            <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
               <BusyTouchable spinnerColor={Colors.primary}
                 style={[styles.button, styles.outlineButton]}
                 onPress={() => {
@@ -995,7 +1005,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             </View>
             </Reveal>
           )}
-          {session && !finished && !typePicker && !preview && (growing ?? hostBuilding) ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} /> : null}
     </Shell>
   );
 }
@@ -1069,7 +1078,9 @@ function ReviewQuestion({
   onTypeTag,
   onWrongLanguage,
   inline,
+  onPickCheck,
 }: {
+  onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
   /** The line was set to another language: this quiz is dropped, another takes its place */
   onWrongLanguage: () => void;
@@ -1350,6 +1361,7 @@ function ReviewQuestion({
           )
         }
         build={() => item.quiz}
+        onPickCheck={onPickCheck}
         restoreRef={quizState}
         restoreKey={`${entry.id}-${practice ? "r" : "f"}`}
         onAnswered={onAnswered}

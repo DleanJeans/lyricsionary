@@ -76,6 +76,11 @@ interface WordQuizProps {
    */
   restoreRef?: React.MutableRefObject<{ key: string; state: any } | null>;
   restoreKey?: string;
+  /**
+   * For a pick quiz, hands the Check button's state to the host to draw at the bottom of its screen
+   * (null when there's no pick to check). Without it the quiz draws Check under its options.
+   */
+  onPickCheck?: (pick: PickCheck | null) => void;
 }
 
 /** What renderAnswered needs to show the verdict inside its own word card, so the word shows once */
@@ -109,10 +114,35 @@ AppState.addEventListener('change', (state) => {
   if (state !== 'active') flushPendingQuizSaves();
 });
 
+/** A pick quiz's Check button: an option tapped only selects it, Check answers with it */
+export interface PickCheck {
+  selected: number | null;
+  checking: boolean;
+  check: () => void;
+}
+
+/** Full-width Check for a pick quiz; the spinner shows at once, as the result can take a moment while other quizzes build */
+export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any }) {
+  const off = pick.selected === null;
+  return (
+    <TouchableOpacity
+      style={[styles.pickCheck, off && styles.pickCheckOff, pick.checking && styles.pickCheckBusy, style]}
+      onPress={pick.check}
+      disabled={off || pick.checking}
+      accessibilityRole="button"
+      accessibilityLabel={pick.checking ? 'Checking the answer' : 'Check answer'}
+      accessibilityState={{ disabled: off, busy: pick.checking }}
+    >
+      {pick.checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="checkmark" size={18} color={off ? Colors.textMuted : Colors.white} />}
+      <Text style={[styles.checkButtonText, off && { color: Colors.textMuted }]}>{pick.checking ? 'Checking…' : 'Check'}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -131,7 +161,9 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   // Came back to an answered quiz (Back from Look up): its pieces are shown at once, not popped in again
   const [restored] = useState(!!saved);
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
-  // The option just tapped, filled at once, while the result screen is still being made
+  // The option selected, answered with only on Check
+  const [selected, setSelected] = useState<number | null>(null);
+  // Check was tapped: its spinner shows while the result screen is being made
   const [tapped, setTapped] = useState<number | null>(null);
   const [before, setBefore] = useState<WordEntry | null>(saved ? saved.before : null);
   // The word as the answer will leave it, shown right away since saving can take a few seconds
@@ -163,6 +195,12 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     onAnsweredChange?.(shownAnswered);
   }, [shownAnswered, onAnsweredChange]);
   useLayoutEffect(() => () => onAnsweredChange?.(false), [onAnsweredChange]);
+  const confirmPick = useRef<() => void>(() => {});
+  const picking = pending && !typed;
+  useLayoutEffect(() => {
+    onPickCheck?.(picking ? { selected, checking: tapped !== null, check: () => confirmPick.current() } : null);
+  }, [picking, selected, tapped, onPickCheck]);
+  useLayoutEffect(() => () => onPickCheck?.(null), [onPickCheck]);
 
   // The answer is saved once the result has popped in: saving changes the word for every screen, and
   // redrawing them all held the facts, skill rows and buttons back for a moment. Leaving the quiz
@@ -211,6 +249,14 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   const predict = (right: boolean) =>
     setPredicted({ ...stored, ...answerChanges(stored, kind, right, Date.now(), hintedPoints(points), hinted, quizType) });
+
+  const select = (index: number) => {
+    if (answered || tapped !== null) return;
+    setSelected(index);
+  };
+  confirmPick.current = () => {
+    if (selected !== null) void choose(selected);
+  };
 
   const choose = async (index: number) => {
     if (answered || tapped !== null) return;
@@ -389,6 +435,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
             const state = !answered ? null : isAnswer ? 'right' : index === chosen ? 'wrong' : 'other';
             // Once answered, only the answer and a wrong pick stay
             if (state === 'other') return null;
+            const isSelected = !answered && selected === index;
             return (
               <TouchableOpacity
                 key={`${index}-${option}`}
@@ -397,24 +444,30 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
                   isWide && styles.optionWide,
                   state === 'right' && styles.optionRight,
                   state === 'wrong' && styles.optionWrong,
-                  !answered && tapped === index && styles.optionTapped,
+                  isSelected && styles.optionSelected,
+                  !answered && tapped !== null && !isSelected && styles.optionDimmed,
                 ]}
-                onPress={() => void choose(index)}
+                onPress={() => select(index)}
                 disabled={answered || tapped !== null}
-                accessibilityRole="button"
+                accessibilityRole="radio"
                 accessibilityLabel={option}
-                accessibilityState={{ disabled: answered, selected: index === chosen }}
+                accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
               >
-                <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, !answered && tapped === index && styles.optionTextTapped]} numberOfLines={3}>
+                {!answered && (
+                  <View style={[styles.radio, isSelected && styles.radioOn]}>{isSelected && <View style={styles.radioDot} />}</View>
+                )}
+                <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
                   {option}
                 </Text>
-                {!answered && tapped === index && <ActivityIndicator size="small" color={Colors.primary} />}
                 {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
                 {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
               </TouchableOpacity>
             );
           })}
         </View>
+      )}
+      {!typed && !spoken && !answered && !onPickCheck && (
+        <PickCheckButton pick={{ selected, checking: tapped !== null, check: () => confirmPick.current() }} />
       )}
       {answered && (
         <View style={styles.resultRow}>
@@ -677,16 +730,57 @@ const styles = StyleSheet.create({
     borderColor: Colors.danger,
     backgroundColor: 'rgba(255, 107, 107, 0.12)',
   },
-  optionTapped: {
+  optionSelected: {
+    borderWidth: 2,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
     borderColor: Colors.primary,
+    backgroundColor: 'rgba(108, 92, 231, 0.18)',
+  },
+  optionDimmed: {
+    opacity: 0.45,
+  },
+  optionTextSelected: {
+    fontWeight: '600',
+  },
+  radio: {
+    marginRight: 3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: Colors.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOn: {
+    borderColor: Colors.primaryLight,
+  },
+  radioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.primaryLight,
+  },
+  pickCheck: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'stretch',
+    minHeight: 44,
+    borderRadius: 10,
     backgroundColor: Colors.primary,
   },
-  optionTextTapped: {
-    color: Colors.white,
-    fontWeight: '600',
+  pickCheckOff: {
+    backgroundColor: Colors.surfaceLight,
+  },
+  pickCheckBusy: {
+    opacity: 0.85,
   },
   optionText: {
     flexShrink: 1,
+    flexGrow: 1,
     fontSize: 15,
     color: Colors.text,
   },

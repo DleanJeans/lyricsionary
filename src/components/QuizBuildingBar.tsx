@@ -10,7 +10,8 @@ import { Text } from './Text';
  * Inline (Learn's Quiz mode) the card ends above the tab bar; in a dialog it keeps clear of the
  * system navigation bar.
  */
-export default function QuizBuildingBar({ building, inline }: { building: { done: number; total: number }; inline?: boolean }) {
+/** `below`: buttons sit under the bar (Check, Next), and they keep clear of the navigation bar instead */
+export default function QuizBuildingBar({ building, inline, below }: { building: { done: number; total: number }; inline?: boolean; below?: boolean }) {
   const insets = useSafeAreaInsets();
   const fraction = useSharedValue(building.done / Math.max(1, building.total));
   useEffect(() => {
@@ -20,7 +21,7 @@ export default function QuizBuildingBar({ building, inline }: { building: { done
   return (
     <View
       pointerEvents="none"
-      style={[styles.wrap, !inline && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}
+      style={[styles.wrap, below && { paddingBottom: 4 }, !inline && !below && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}
       accessibilityLabel={`Building quizzes, ${building.done} of ${building.total}`}
     >
       <Text style={[styles.label, { fontSize: 11 }]}>{`Building quizzes ${building.done}/${building.total}`}</Text>

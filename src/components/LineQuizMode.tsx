@@ -152,7 +152,7 @@ export default function LineQuizMode({
   useEffect(() => {
     if (quizRound === undefined || quizMode === 'dictation' || quizMode === 'line-listen') return;
     if (quizMode === 'listen') void pauseQuizSong();
-    else void playQuizSong(song.songName, song.artistName ?? '', true);
+    else void playQuizSong(song.songName, song.artistName ?? '', true, { song, line: lines[quiz?.lineIndex ?? -1]?.original ?? '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizRound]);
 

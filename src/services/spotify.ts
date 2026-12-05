@@ -1,4 +1,6 @@
-import { isSameTrack } from '../utils/syncedLyrics';
+import type { Song } from '../types';
+import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
+import { getSyncedLyrics } from './syncedLyrics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Linking, Platform } from 'react-native';
@@ -213,15 +215,17 @@ export async function resumeSpotify(): Promise<void> {
 }
 
 /** The song's Spotify track URI: by title and artist, then by a looser search */
-export async function findSpotifyTrackUri(songName: string, artistName: string): Promise<string> {
+export async function findSpotifyTrack(songName: string, artistName: string): Promise<{ uri: string; durationMs: number }> {
   const queries = artistName ? [`track:${songName} artist:${artistName}`, `${songName} ${artistName}`] : [songName];
   for (const q of queries) {
     const search = await api(`/search?type=track&limit=1&q=${encodeURIComponent(q)}`);
-    const uri = (await search.json())?.tracks?.items?.[0]?.uri;
-    if (uri) return uri;
+    const track = (await search.json())?.tracks?.items?.[0];
+    if (track?.uri) return { uri: track.uri, durationMs: track.duration_ms ?? 0 };
   }
   throw new SpotifyError('not-found', `Couldn't find ${songName} on Spotify.`);
 }
+
+export const findSpotifyTrackUri = async (songName: string, artistName: string) => (await findSpotifyTrack(songName, artistName)).uri;
 
 interface SpotifyDevice {
   id: string;
@@ -365,6 +369,36 @@ export const SPOTIFY_SONG_MODE_KEY = '@lyricsionary_quiz_song_mode';
 
 const songModeOn = async () => JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
 
+/**
+ * Where to start the song so the quizzed line isn't played: just after it, by its synced time, else
+ * estimated from its place among the lines. A line that comes back (a chorus) starts from the beginning.
+ */
+async function startAfterLine(song: Song, line: string, durationMs: number): Promise<number> {
+  try {
+    const norm = (text: string) => text.trim().toLowerCase();
+    const target = norm(line);
+    const lines = song.originalLyrics.split('\n');
+    const contentLines = lines.map((l, i) => ({ l: norm(l), i })).filter((x) => x.l);
+    const matches = contentLines.filter((x) => x.l === target);
+    if (!target || matches.length !== 1) return 0;
+    const index = matches[0].i;
+    const lrc = await getSyncedLyrics(song, durationMs);
+    if (lrc) {
+      const times = matchSyncedLines(lines, parseLrc(lrc));
+      if (times[index] != null) {
+        const end = lineEndTime(times, index, durationMs);
+        return end !== null && (!durationMs || end < durationMs - 5000) ? end : 0;
+      }
+    }
+    if (!durationMs) return 0;
+    const position = contentLines.findIndex((x) => x.i === index);
+    const start = ((position + 1) / contentLines.length) * durationMs;
+    return start < durationMs - 5000 ? start : 0;
+  } catch {
+    return 0;
+  }
+}
+
 const FADE_STEPS = 6;
 const FADE_MS = 300;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -423,15 +457,16 @@ async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promi
  * where the device allows. With `keepPlaying`, a song Spotify is already playing is left alone. Does
  * nothing when the setting is off, Spotify isn't connected or has no match.
  */
-export async function playQuizSong(songName: string, artistName: string, keepPlaying = false): Promise<void> {
+export async function playQuizSong(songName: string, artistName: string, keepPlaying = false, skipPast?: { song: Song; line: string }): Promise<void> {
   try {
     if (!songName || !(await songModeOn()) || !(await isSpotifyConnected())) return;
     if (keepPlaying) {
       const playback = await getSpotifyPlayback();
       if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
     }
-    const uri = await findSpotifyTrackUri(songName, artistName);
-    await fadeAround(() => playSpotifyTrack(uri), true);
+    const track = await findSpotifyTrack(songName, artistName);
+    const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
+    await fadeAround(() => playSpotifyTrack(track.uri, startMs), true);
   } catch {
     // No open Spotify, no Premium or no match: the quiz goes on without the song
   }

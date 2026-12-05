@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
@@ -172,6 +172,19 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     setBefore((await recordQuizAnswer(entry.id, kind, index === quiz.answerIndex, hintedPoints(1), hinted, quizType)) ?? null);
   };
 
+  // Shows a spinner on Check first, as the answer can take a few seconds while other quizzes build
+  const [checking, setChecking] = useState(false);
+  const checkTyped = async () => {
+    if (checking || answered || !typedText.trim()) return;
+    setChecking(true);
+    await afterPaint();
+    try {
+      await submitTyped();
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const submitTyped = async (giveUp = false, result?: 'right' | 'accents' | 'capital' | 'wrong') => {
     if (answered || (!giveUp && !result && !typedText.trim())) return;
     result = giveUp ? 'wrong' : result ?? checkTypedAnswer(typedText, entry.word, mustCapitalize(entry));
@@ -289,7 +302,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
             ]}
             value={typedText}
             onChangeText={setTypedText}
-            onSubmitEditing={() => void submitTyped()}
+            onSubmitEditing={() => void checkTyped()}
             editable={!answered}
             autoCapitalize="none"
             autoCorrect={false}
@@ -301,13 +314,13 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
           />
           {!answered && (
             <TouchableOpacity
-              style={[styles.checkButton, !typedText.trim() && styles.checkButtonDisabled]}
-              onPress={() => void submitTyped()}
-              disabled={!typedText.trim()}
+              style={[styles.checkButton, (!typedText.trim() || checking) && styles.checkButtonDisabled]}
+              onPress={() => void checkTyped()}
+              disabled={!typedText.trim() || checking}
               accessibilityRole="button"
               accessibilityLabel="Check answer"
             >
-              <Text style={styles.checkButtonText}>Check</Text>
+              {checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkButtonText}>Check</Text>}
             </TouchableOpacity>
           )}
         </View>

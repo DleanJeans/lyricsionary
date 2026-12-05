@@ -76,7 +76,13 @@ export default function LineTypingQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canPlay]);
 
+  const [checking, setChecking] = useState(false);
   const check = (giveUp = false) => {
+    if (checking || result || (!giveUp && !typed.trim())) return;
+    setChecking(true);
+    requestAnimationFrame(() => setTimeout(() => { runCheck(giveUp); setChecking(false); }, 0));
+  };
+  const runCheck = (giveUp: boolean) => {
     if (result || (!giveUp && !typed.trim())) return;
     const checked = checkLineTyping(line, giveUp ? '' : typed, setup.graded);
     const current = useStore.getState().words;
@@ -220,13 +226,13 @@ export default function LineTypingQuiz({
           </TouchableOpacity>
         )}
         <TouchableOpacity
-          style={[styles.button, styles.checkButton, !typed.trim() && styles.disabled]}
+          style={[styles.button, styles.checkButton, (!typed.trim() || checking) && styles.disabled]}
           onPress={() => check()}
-          disabled={!typed.trim()}
+          disabled={!typed.trim() || checking}
           accessibilityRole="button"
           accessibilityLabel="Check the line"
         >
-          <Text style={styles.checkText}>Check</Text>
+          {checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkText}>Check</Text>}
         </TouchableOpacity>
       </View>
       {mode === 'listen' && onCantPlay ? <SwitchQuizButton onPress={onCantPlay} /> : null}

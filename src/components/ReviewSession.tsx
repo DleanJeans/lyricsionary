@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong } from '../services/spotify';
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -79,6 +80,16 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
 }
 
 const GAP = '_____';
+
+/** The bar's fill, sliding to its new width as each quiz is answered */
+function ProgressFill({ fraction }: { fraction: number }) {
+  const width = useSharedValue(fraction);
+  useEffect(() => {
+    width.value = withTiming(Math.max(0, Math.min(1, fraction)), { duration: 450, easing: Easing.out(Easing.cubic) });
+  }, [fraction, width]);
+  const style = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }));
+  return <Animated.View style={[styles.progressFill, style]} />;
+}
 
 const isWordChar = (ch: string | undefined) => !!ch && (ch.toLowerCase() !== ch.toUpperCase() || /\d/.test(ch));
 /** The text with every whole-word copy of the word gapped too, e.g. a "(Zimmer)" echo after the gap */
@@ -552,7 +563,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
           )}
           {session && !finished && !typePicker && (
             <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: `${(answers.length / items.length) * 100}%` }]} />
+              <ProgressFill fraction={answers.length / items.length} />
             </View>
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -561,7 +572,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
                 <Text style={styles.summaryText}>{`Building ${building.done}/${building.total} quizzes...`}</Text>
                 <View style={[styles.progressBar, { alignSelf: 'stretch' }]}>
-                  <View style={[styles.progressFill, { width: `${(building.done / Math.max(1, building.total)) * 100}%` }]} />
+                  <ProgressFill fraction={building.done / Math.max(1, building.total)} />
                 </View>
               </View>
             ) : !session ? (

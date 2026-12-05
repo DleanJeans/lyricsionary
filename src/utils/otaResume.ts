@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
+import * as SystemUI from 'expo-system-ui';
 import { navigationRef } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import { getHostedReview } from '../navigation/reviewHost';
@@ -21,6 +22,8 @@ export async function reloadForUpdate() {
     }
     await flushWrites();
   } catch {}
+  // The window behind the app shows while it restarts; keep it dark instead of a white flash
+  try { await SystemUI.setBackgroundColorAsync('#0F0F1A'); } catch {}
   await Updates.reloadAsync();
 }
 

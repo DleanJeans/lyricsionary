@@ -2734,7 +2734,7 @@ export default function LearnScreen() {
             <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>
               {reviewStatus?.label ?? 'Review'}
             </Text>
-            {' · go back'}
+            {' · Go back'}
           </Text>
           <TouchableOpacity onPress={() => setStripDismissed(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide this">
             <Ionicons name="close" size={18} color={Colors.textSecondary} />

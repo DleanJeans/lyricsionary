@@ -12,7 +12,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -20,6 +20,7 @@ import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../
 import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
+import QuizBuildingBar from './QuizBuildingBar';
 import { currentScreenName, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
 import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
@@ -47,8 +48,12 @@ interface ReviewSessionProps {
   startSize?: number;
   /** Every word due in each language, when dueItems is only a part of them (the launch review) */
   dueTotals?: Record<string, number>;
-  /** With dueTotals: the review of one language, built when it's picked (the launch review) */
-  buildForLanguage?: (language: string) => ReviewItem[];
+  /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
+  wordsForLanguage?: (language: string) => WordEntry[];
+  /** More of dueItems being built in the background (the review's host), shown as a small bar under the quiz */
+  hostBuilding?: { done: number; total: number };
+  /** The session's own quizzes still being built after the first one shows: the review waits for them before it ends */
+  building?: { done: number; total: number };
   /** A look at a quiz type from the word page: every answer is practice, nothing is saved, and it closes when done */
   preview?: boolean;
   /** Shown in place of Learn's lyrics (Quiz mode) instead of in a dialog */
@@ -223,7 +228,7 @@ function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewIt
 
 /** Asks which language to review first when the due words are in more than one, then the session */
 export default function ReviewSession(props: ReviewSessionProps) {
-  const byLanguage = !!props.buildForLanguage && !!props.dueTotals;
+  const byLanguage = !!props.wordsForLanguage && !!props.dueTotals;
   const languages = useMemo(
     () => languagesByRecency(props.dueTotals ? Object.keys(props.dueTotals) : props.dueItems.map((i) => i.entry.language)),
     [props.dueItems, props.dueTotals, byLanguage]
@@ -238,7 +243,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
   const [priority, setPriority] = usePersistedState<ReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
-  const [started, setStarted] = useState<{ items: ReviewItem[]; size: number } | null>(null);
+  const [started, setStarted] = useState<{ items: ReviewItem[]; size: number; building?: { done: number; total: number } } | null>(null);
+  // Which start the quizzes being built belong to, so going back to the choice stops them
+  const startToken = useRef(0);
   // The quizzes of the picked words are built a few at a time, so the button can show how far it is
   const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
   const mounted = useRef(true);
@@ -250,7 +257,20 @@ export default function ReviewSession(props: ReviewSessionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
   if (languages.length <= 1) return <LanguageReview {...props} />;
-  if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} onChoose={() => setStarted(null)} />;
+  if (started) {
+    return (
+      <LanguageReview
+        {...props}
+        dueItems={started.items}
+        startSize={started.size}
+        building={started.building}
+        onChoose={() => {
+          startToken.current++;
+          setStarted(null);
+        }}
+      />
+    );
+  }
 
   const counts: Record<string, number> = Object.fromEntries(
     languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
@@ -282,8 +302,49 @@ export default function ReviewSession(props: ReviewSessionProps) {
     setBuilding({ done: 0, total: size });
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     await tick();
-    const items = byLanguage ? picked.flatMap((l) => props.buildForLanguage!(l)) : props.dueItems.filter((i) => picked.includes(i.entry.language));
     const state = useStore.getState();
+    if (byLanguage) {
+      // The first quiz is built now and shows at once; the rest are built one at a time behind it, in
+      // the same order the review would have taken them (languages in turn, each in Prioritize order)
+      await songModeOn();
+      const counts = new Map();
+      const queues = picked.map((l) => {
+        const ordered = prioritizeItems(props.wordsForLanguage!(l).map((entry) => ({ entry })), priority, state.songs, state.words).map((o) => o.entry);
+        return reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true });
+      });
+      const next = (): ReviewItem | undefined => {
+        while (queues.length) {
+          const q = queues.shift()!;
+          const r = q.next();
+          if (r.done) continue;
+          queues.push(q);
+          return r.value;
+        }
+        return undefined;
+      };
+      const first = next();
+      setBuilding(null);
+      if (!first || !mounted.current) return;
+      const token = ++startToken.current;
+      let done = 1;
+      setStarted({ items: [first], size, building: size > 1 ? { done, total: size } : undefined });
+      if (size <= 1) return;
+      const step = () => {
+        if (!mounted.current || startToken.current !== token) return;
+        const item = next();
+        if (item) done++;
+        const more = !!item && done < size;
+        setStarted((prev) =>
+          prev && startToken.current === token
+            ? { ...prev, items: item ? [...prev.items, item] : prev.items, building: more ? { done, total: size } : undefined }
+            : prev
+        );
+        if (more) setTimeout(step, 40);
+      };
+      setTimeout(step, 300);
+      return;
+    }
+    const items = props.dueItems.filter((i) => picked.includes(i.entry.language));
     const ordered = prioritizeItems(items, priority, state.songs, state.words);
     await songModeOn();
     const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));
@@ -419,7 +480,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding }: ReviewSessionProps) {
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
@@ -553,12 +614,34 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     [listed?.entry.id, isRetry, index]
   );
   const answered = answers.length > index;
-  const finished = !!session && index >= items.length;
+  // Quizzes built after the first one join the ones not asked yet, shuffled like the rest of a session
+  const indexNow = useRef(index);
+  indexNow.current = index;
+  // Only a session started with quizzes still to build grows (not one whose host adds more due words)
+  const grows = useRef(!!growing).current;
+  useEffect(() => {
+    if (!grows) return;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const inSession = new Set(prev.map((s) => s.entry.id));
+      const added = dueItems.filter((d) => !inSession.has(d.entry.id));
+      if (!added.length) return prev;
+      const asked = prev.slice(0, indexNow.current + 1);
+      const ahead = prev.slice(indexNow.current + 1);
+      return [...asked, ...groupBySong(pickReviewItems([...ahead, ...added], ahead.length + added.length))];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dueItems]);
+  // How many this session will have once every quiz is built, for "Review 2 of 10" while they still are
+  const plannedTotal = Math.max(firstTries.length, growing?.total ?? 0);
+  // The last quiz built so far is answered while more are coming: Next waits for the next one
+  const waitingForQuiz = !!growing && index + 1 >= firstTries.length;
+  const finished = !!session && index >= items.length && !growing;
   useEffect(() => {
     if (preview && finished) onClose();
   }, [preview, finished, onClose]);
   useEffect(() => {
-    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${firstTries.length}`;
+    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${plannedTotal}`;
     onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: items.length, finished, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, items.length, finished, !!session, typePicker]);
@@ -628,7 +711,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   ? 'Review done'
                   : isRetry
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
-                    : `Review ${index + 1} of ${firstTries.length}`}
+                    : `Review ${index + 1} of ${plannedTotal}`}
             </Text>
             {typeTag && session && !finished && !typePicker ? (
               <View style={styles.typeTagRow}>
@@ -681,7 +764,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
           )}
           {session && !finished && !typePicker && (
             <View style={styles.progressBar}>
-              <ProgressFill fraction={answers.length / items.length} />
+              <ProgressFill fraction={answers.length / Math.max(items.length, plannedTotal)} />
             </View>
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -835,16 +918,20 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 <Text style={styles.outlineText}>Look up</Text>
               </BusyTouchable>
               <BusyTouchable spinnerColor={Colors.white}
-                style={[styles.button, styles.nextButton]}
+                style={[styles.button, styles.nextButton, waitingForQuiz && { opacity: 0.5 }]}
+                disabled={waitingForQuiz}
                 onPress={() => setIndex((i) => i + 1)}
                 accessibilityRole="button"
-                accessibilityLabel={index + 1 < items.length ? 'Next word' : 'See results'}
+                accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
               >
-                <Text style={styles.buttonText}>{index + 1 < items.length ? `Next ${index + 1}/${items.length}` : 'Finish'}</Text>
+                <Text style={styles.buttonText}>
+                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1}/${Math.max(items.length, plannedTotal)}` : 'Finish'}
+                </Text>
               </BusyTouchable>
             </View>
             </Reveal>
           )}
+          {session && !finished && !typePicker && !preview && (growing ?? hostBuilding) ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} /> : null}
     </Shell>
   );
 }

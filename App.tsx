@@ -20,7 +20,7 @@ import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
-import { buildLaunchReview, buildSongReview, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
+import { buildLaunchReview, buildSongReview, launchReviewWords, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
 const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
 import { markTouched, useUsageTracker } from './src/services/usageTime';
@@ -79,15 +79,15 @@ function AppContent() {
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
-  // With several languages due, the launch review of 10 is built for the one picked
-  const buildLaunchFor = (language: string) => {
+  // With several languages due, the review picker builds the picked languages' words one quiz at a time
+  const launchWordsFor = (language: string) => {
     const { songs, words } = useStore.getState();
-    return buildLaunchReview(songs, words.filter((w) => w.language === language), Date.now(), LAUNCH_PICK_SIZE);
+    return launchReviewWords(songs, words.filter((w) => w.language === language), Date.now(), LAUNCH_PICK_SIZE);
   };
   // The launch review runs in Learn's Quiz mode, once the tabs are there to go to
   useEffect(() => {
     if (!navigationReady || !launchReview) return;
-    startReview({ dueItems: launchReview, dueTotals: launchTotals, buildForLanguage: launchTotals ? buildLaunchFor : undefined });
+    startReview({ dueItems: launchReview, dueTotals: launchTotals, wordsForLanguage: launchTotals ? launchWordsFor : undefined });
     setLaunchReview(null);
     setLaunchTotals(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps

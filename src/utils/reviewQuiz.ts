@@ -367,7 +367,7 @@ export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { missed: true, common: t
  * on), then newest or oldest saved, then the ones not asked for longest. With both off, the saved date
  * alone decides, so newly saved words come up instead of the same ones every day.
  */
-export function prioritizeItems(items: ReviewItem[], priority: ReviewPriority, songs: ReviewSong[] = [], words?: WordEntry[]): ReviewItem[] {
+export function prioritizeItems<T extends { entry: WordEntry }>(items: T[], priority: ReviewPriority, songs: ReviewSong[] = [], words?: WordEntry[]): T[] {
   const now = Date.now();
   const tier = new Map<string, number>();
   if (priority.common) for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
@@ -475,10 +475,11 @@ export function* reviewItems(
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
   force?: QuizPlan,
-  { lines = true }: { lines?: boolean } = {}
+  { lines = true, keepOrder = false }: { lines?: boolean; keepOrder?: boolean } = {}
 ): Generator<ReviewItem, void, undefined> {
   const now = Date.now();
-  const ordered = orderDueWords(dueWords, songs, words);
+  // keepOrder: the words come already in the order to ask them (e.g. the review picker's Prioritize)
+  const ordered = keepOrder ? dueWords : orderDueWords(dueWords, songs, words);
   // Whole-line quizzes ask several due words at once: the ones a line has asked aren't asked again
   const due = new Set(dueWords.map((w) => w.id));
   const covered = new Set<string>();
@@ -753,6 +754,57 @@ export function buildLaunchReview(
   return picked;
 }
 
+
+/**
+ * The words buildLaunchReview would ask, in its order, without building any quiz: building one
+ * compares the word with every saved word, so the review picker builds them one at a time instead
+ * and shows the first quiz at once. A word whose quiz can't be made is skipped when it's built.
+ */
+export function launchReviewWords(songs: ReviewSong[], words: WordEntry[], now = Date.now(), size = LAUNCH_REVIEW_SIZE): WordEntry[] {
+  const due = dueWords(words, now, words).filter(canReview);
+  if (!due.length) return [];
+  const sorted = songs.filter((s) => !s.archivedAt).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0));
+  let recentCount = sorted.filter((s) => now - (s.lastOpenedAt ?? 0) <= RECENT_SONG_MS).length;
+  if (!recentCount) recentCount = RECENT_SONGS_AFTER_ABSENCE;
+  const groups = [sorted.slice(0, recentCount), sorted.slice(recentCount)];
+  const picked: WordEntry[] = [];
+  const taken = new Set<string>();
+  // Each song's words in buildReviewItems' order
+  const queueFor = (song: { id: string }) => orderDueWords(due.filter((w) => w.contexts?.some((c) => c.songId === song.id)), songs, words);
+  const take = (w: WordEntry) => {
+    if (taken.has(w.id)) return false;
+    taken.add(w.id);
+    picked.push(w);
+    return true;
+  };
+  // Recent songs share the review a word at a time; older ones fill what is left one song at a time
+  const recentQueues = groups[0].map(queueFor).filter((q) => q.length);
+  while (picked.length < size && recentQueues.length) {
+    for (let i = 0; i < recentQueues.length && picked.length < size; ) {
+      const q = recentQueues[i];
+      while (q.length && !take(q.shift()!));
+      if (!q.length) recentQueues.splice(i, 1);
+      else i++;
+    }
+  }
+  for (const song of groups[1]) {
+    if (picked.length >= size) break;
+    for (const w of queueFor(song)) {
+      if (picked.length >= size) break;
+      take(w);
+    }
+  }
+  // Still short: due words in no song asked yet, leaving out ones from archived songs
+  if (picked.length < size) {
+    const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
+    const rest = due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)));
+    for (const w of orderDueWords(rest, songs, words)) {
+      if (picked.length >= size) break;
+      take(w);
+    }
+  }
+  return picked;
+}
 
 /** Every way Review can ask a word, to try one out: how it's asked, and which words suit it */
 export interface QuizType {

@@ -57,7 +57,6 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch } from '../components/LearnActionBar';
-import QuizBuildingBar from '../components/QuizBuildingBar';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -2145,12 +2144,12 @@ export default function LearnScreen() {
             dueItems={hostedReview.dueItems}
             startSize={hostedReview.startSize}
             dueTotals={hostedReview.dueTotals}
-            buildForLanguage={hostedReview.buildForLanguage}
+            wordsForLanguage={hostedReview.wordsForLanguage}
+            hostBuilding={hostedReview.building}
             onClose={endReview}
             onStatus={onReviewStatus}
             isWide={isWide}
           />
-          <QuizBuildingBar building={hostedReview.building} />
         </ScreenWrapper>
       );
     }
@@ -2762,13 +2761,13 @@ export default function LearnScreen() {
             dueItems={hostedReview.dueItems}
             startSize={hostedReview.startSize}
             dueTotals={hostedReview.dueTotals}
-            buildForLanguage={hostedReview.buildForLanguage}
+            wordsForLanguage={hostedReview.wordsForLanguage}
+            hostBuilding={hostedReview.building}
             onClose={closeReview}
             onStatus={onReviewStatus}
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
             isWide={isWide}
           />
-          <QuizBuildingBar building={hostedReview.building} />
         </View>
       )}
       {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (

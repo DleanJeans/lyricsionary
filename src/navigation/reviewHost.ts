@@ -18,7 +18,8 @@ export interface HostedReview {
   dueItems: ReviewItem[];
   startSize?: number;
   dueTotals?: Record<string, number>;
-  buildForLanguage?: (language: string) => ReviewItem[];
+  /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
+  wordsForLanguage?: (language: string) => WordEntry[];
   /** While the rest of the quizzes are built after the first ones show */
   building?: { done: number; total: number };
 }

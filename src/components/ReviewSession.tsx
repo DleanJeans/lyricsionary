@@ -1074,7 +1074,17 @@ function ReviewQuestion({
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
-              <View style={styles.lineCard}>
+              <TouchableOpacity
+                activeOpacity={songId ? 0.7 : 1}
+                disabled={!songId}
+                onPress={() => {
+                  onCloseReview('song');
+                  openSongAtLine(songId!, { word: entry.word, line, occurrence: context?.occurrence });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${songName ?? 'the song'} at this line`}
+                style={styles.lineCard}
+              >
                 <Text style={styles.cardLine}>
                   {lineWord && wordAt ? (
                     <>
@@ -1122,7 +1132,7 @@ function ReviewQuestion({
                   ) : null}
                 </View>
                 )}
-              </View>
+              </TouchableOpacity>
               </Reveal>
             ) : null}
           </>

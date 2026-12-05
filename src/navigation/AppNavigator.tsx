@@ -63,6 +63,9 @@ export default function AppNavigator() {
           width: 280,
         },
         swipeEdgeWidth: 60,
+        // The overlay is always mounted (even when closed) and accessibility apps
+        // read its default "Close drawer" label on every tap; keep it blank.
+        overlayAccessibilityLabel: '',
       }}
     >
       <Drawer.Screen name="Tabs" component={TabNavigator} />

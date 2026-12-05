@@ -482,7 +482,7 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
         return (
           <View key={skill} style={styles.gainRow}>
             <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
-            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
+            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${SKILL_NAMES[skill]} ${now}%`}</Text>
             <StepBar before={was} after={now} />
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
           </View>
@@ -491,11 +491,10 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
       {moved.length > 0 && <View style={styles.gainDivider} />}
       <View style={styles.gainRow}>
         <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
-        <Text style={[styles.gainName, { color: Colors.textSecondary }]}>Score</Text>
+        <Text style={[styles.gainName, { color: Colors.textSecondary }]} numberOfLines={1}>{`Score ${scoreAfter}%`}</Text>
         <ScoreBar from={scoreBefore} to={scoreAfter} />
         <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
       </View>
-      <Text style={styles.gainSummary}>{changes}</Text>
     </View>
   );
 }
@@ -619,7 +618,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   gainName: {
-    width: 76,
+    width: 118,
     fontSize: 14,
   },
   steps: {
@@ -669,12 +668,6 @@ const styles = StyleSheet.create({
   gainDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: Colors.border,
-  },
-  gainSummary: {
-    marginTop: -4,
-    fontSize: 12,
-    color: Colors.textMuted,
-    textAlign: 'right',
   },
   speakBox: {
     alignItems: 'center',

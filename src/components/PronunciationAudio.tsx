@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import { Colors } from '../constants/theme';
 import { getWiktionaryPronunciation, type WiktionaryAudio } from '../utils/wiktionary';
 import { useStore } from '../store/useStore';
@@ -103,7 +104,7 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
       {(collapsed && !expanded && !fixing ? audio.slice(0, 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         return (
-          <TouchableOpacity
+          <BusyTouchable spinnerColor={Colors.primaryLight}
             key={item.url}
             style={[styles.button, compact && styles.buttonCompact, playing && styles.buttonPlaying]}
             onPress={fixing && word ? () => void remove(item, index) : () => play(item.url)}
@@ -128,11 +129,11 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
                 {item.label || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
               </Text>
             )}
-          </TouchableOpacity>
+          </BusyTouchable>
         );
       })}
       {fixing && word && removed && (
-        <TouchableOpacity
+        <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => {
             void restoreWordAudio(word.id, removed.item, removed.index);
@@ -144,10 +145,10 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
         >
           <Ionicons name="arrow-undo" size={14} color={Colors.primaryLight} />
           <Text style={[styles.buttonText, compact && styles.buttonTextCompact]}>Undo</Text>
-        </TouchableOpacity>
+        </BusyTouchable>
       )}
       {(audio.length === 0 || fixing) && word && (
-        <TouchableOpacity
+        <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => void reload()}
           disabled={reloading}
@@ -158,10 +159,10 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
           {audio.length === 0 && (
             <Text style={[styles.buttonText, compact && styles.buttonTextCompact]}>{none ? 'No audio found, retry' : 'Fetch audio'}</Text>
           )}
-        </TouchableOpacity>
+        </BusyTouchable>
       )}
       {word && audio.length > 0 && (
-        <TouchableOpacity
+        <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => setFixing((on) => !on)}
           hitSlop={6}
@@ -169,10 +170,10 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
           accessibilityLabel={fixing ? 'Done fixing recordings' : 'Wrong audio? Remove a recording'}
         >
           <Ionicons name={fixing ? 'checkmark' : 'flag-outline'} size={14} color={Colors.primaryLight} />
-        </TouchableOpacity>
+        </BusyTouchable>
       )}
       {collapsed && !fixing && audio.length > 1 && (
-        <TouchableOpacity
+        <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => setExpanded((open) => !open)}
           hitSlop={6}
@@ -180,7 +181,7 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
           accessibilityLabel={expanded ? 'Show fewer recordings' : `Show ${audio.length - 1} more recordings`}
         >
           <Ionicons name={expanded ? 'chevron-back' : 'chevron-down'} size={14} color={Colors.primaryLight} />
-        </TouchableOpacity>
+        </BusyTouchable>
       )}
       <AudioPlayer
         ref={playerRef}

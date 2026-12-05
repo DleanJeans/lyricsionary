@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../services/spotify';
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
@@ -691,7 +692,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 <Text style={styles.summaryText}>How many do you want to review?</Text>
                 <View style={styles.sizes}>
                   {[...REVIEW_SIZES.filter((size) => size < dueItems.length), dueItems.length].map((size) => (
-                    <TouchableOpacity
+                    <BusyTouchable spinnerColor={Colors.white}
                       key={size}
                       style={styles.sizeButton}
                       onPress={() => startSession(size)}
@@ -699,7 +700,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                       accessibilityLabel={size === dueItems.length ? `Review all ${size}` : `Review ${size}`}
                     >
                       <Text style={styles.buttonText}>{size === dueItems.length ? `All ${size}` : size}</Text>
-                    </TouchableOpacity>
+                    </BusyTouchable>
                   ))}
                 </View>
                 <Text style={styles.sizeHint}>Words you missed and the ones you see most come first</Text>
@@ -773,7 +774,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
           {session && finished && (
             <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
                 {moreCount > 0 && (
-                  <TouchableOpacity
+                  <BusyTouchable spinnerColor={Colors.white}
                     style={[styles.button, styles.moreButton]}
                     onPress={startMore}
                     accessibilityRole="button"
@@ -781,9 +782,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   >
                     <Ionicons name="add" size={18} color={Colors.white} />
                     <Text style={styles.buttonText}>{`${moreCount} more words`}</Text>
-                  </TouchableOpacity>
+                  </BusyTouchable>
                 )}
-                <TouchableOpacity
+                <BusyTouchable spinnerColor={moreCount > 0 ? Colors.primary : Colors.white}
                   style={[styles.button, styles.moreButton, moreCount > 0 && styles.outlineButton]}
                   onPress={chooseAgain}
                   accessibilityRole="button"
@@ -791,9 +792,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 >
                   <Ionicons name="options-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
                   <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
-                </TouchableOpacity>
+                </BusyTouchable>
                 {onLineByLine && (
-                  <TouchableOpacity
+                  <BusyTouchable spinnerColor={Colors.primary}
                     style={[styles.button, styles.moreButton, styles.outlineButton]}
                     onPress={onLineByLine}
                     accessibilityRole="button"
@@ -801,24 +802,24 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   >
                     <Ionicons name="school-outline" size={18} color={Colors.primary} />
                     <Text style={styles.outlineText}>Line by line</Text>
-                  </TouchableOpacity>
+                  </BusyTouchable>
                 )}
                 {!inline && (
-                  <TouchableOpacity
+                  <BusyTouchable spinnerColor={Colors.primary}
                     style={[styles.button, styles.moreButton, styles.outlineButton]}
                     onPress={onClose}
                     accessibilityRole="button"
                     accessibilityLabel="Done"
                   >
                     <Text style={styles.outlineText}>Done</Text>
-                  </TouchableOpacity>
+                  </BusyTouchable>
                 )}
             </View>
           )}
           {session && !finished && answered && !typePicker && (
             <Reveal delay={REVEAL.actions}>
             <View style={styles.actions}>
-              <TouchableOpacity
+              <BusyTouchable spinnerColor={Colors.primary}
                 style={[styles.button, styles.outlineButton]}
                 onPress={() => lookUpRef.current?.()}
                 accessibilityRole="button"
@@ -826,15 +827,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
               >
                 <Ionicons name="search" size={16} color={Colors.primary} />
                 <Text style={styles.outlineText}>Look up</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </BusyTouchable>
+              <BusyTouchable spinnerColor={Colors.white}
                 style={[styles.button, styles.nextButton]}
                 onPress={() => setIndex((i) => i + 1)}
                 accessibilityRole="button"
                 accessibilityLabel={index + 1 < items.length ? 'Next word' : 'See results'}
               >
                 <Text style={styles.buttonText}>{index + 1 < items.length ? `Next ${index + 1}/${items.length}` : 'Finish'}</Text>
-              </TouchableOpacity>
+              </BusyTouchable>
             </View>
             </Reveal>
           )}
@@ -1101,7 +1102,7 @@ function ReviewQuestion({
             {unsaved && !savedLine ? ' · not saved here yet' : ''}
           </Text>
           {songId && line ? (
-            <TouchableOpacity
+            <BusyTouchable spinnerColor={Colors.primaryLight}
               hitSlop={10}
               onPress={() => {
                 onCloseReview('song');
@@ -1111,7 +1112,7 @@ function ReviewQuestion({
               accessibilityLabel={`Open ${songName} at this line`}
             >
               <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
-            </TouchableOpacity>
+            </BusyTouchable>
           ) : null}
         </View>
       ) : null}
@@ -1142,7 +1143,7 @@ function ReviewQuestion({
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={styles.hint}>{hintedTranslation(hintText!)}</Text> : null}
       {nextHint ? (
-        <TouchableOpacity
+        <BusyTouchable spinnerColor={Colors.primaryLight}
           onPress={() => setHints(hints + 1)}
           hitSlop={8}
           style={styles.hintButton}
@@ -1154,7 +1155,7 @@ function ReviewQuestion({
             {nextHint === 'audio' ? 'Hint · hear it' : hints > 0 ? 'More hint · highlight meaning' : nextHint === 'reveal' ? 'Hint · show translation' : 'Hint · highlight meaning'}
             {hintCostsLevel ? (refreshing ? ' · −25 points' : " · won't count") : ''}
           </Text>
-        </TouchableOpacity>
+        </BusyTouchable>
       ) : null}
       <WordQuiz
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
@@ -1245,7 +1246,7 @@ function ReviewQuestion({
                     {inline ? '' : songName ? (artistName ? `${songName} · ${artistName}` : songName) : ''}
                   </Text>
                   {!practice && unsaved && (
-                    <TouchableOpacity
+                    <BusyTouchable spinnerColor={Colors.primaryLight}
                       onPress={saveLine}
                       disabled={savedLine}
                       hitSlop={6}
@@ -1255,11 +1256,11 @@ function ReviewQuestion({
                     >
                       <Ionicons name={savedLine ? 'checkmark-circle' : 'bookmark-outline'} size={15} color={savedLine ? Colors.success : Colors.primaryLight} />
                       <Text style={[styles.iconButtonText, savedLine && { color: Colors.success }]}>{savedLine ? 'Saved' : 'Save'}</Text>
-                    </TouchableOpacity>
+                    </BusyTouchable>
                   )}
                   {inline ? null : <PlayLineButton song={song} line={line} style={styles.iconButton} />}
                   {songId && !inline ? (
-                    <TouchableOpacity
+                    <BusyTouchable spinnerColor={Colors.primaryLight}
                       hitSlop={6}
                       style={styles.iconButton}
                       onPress={() => {
@@ -1270,7 +1271,7 @@ function ReviewQuestion({
                       accessibilityLabel={`Open ${songName} at this line`}
                     >
                       <Ionicons name="open-outline" size={15} color={Colors.primaryLight} />
-                    </TouchableOpacity>
+                    </BusyTouchable>
                   ) : null}
                 </View>
                 )}

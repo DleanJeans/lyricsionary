@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import { Colors } from '../constants/theme';
 import { isRomanized } from '../constants/languages';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
@@ -166,9 +167,9 @@ export default function LineQuizMode({
     <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => step(-1)} hitSlop={8} style={styles.stepButton} accessibilityRole="button" accessibilityLabel="Previous line">
+          <BusyTouchable spinnerColor={Colors.text} onPress={() => step(-1)} hitSlop={8} style={styles.stepButton} accessibilityRole="button" accessibilityLabel="Previous line">
             <Ionicons name="chevron-back" size={20} color={Colors.text} />
-          </TouchableOpacity>
+          </BusyTouchable>
           <View style={styles.headerMiddle}>
             <Text style={styles.title}>{`Quiz · Line ${position} of ${contentLines.length}`}</Text>
             {syncedLine !== null && (
@@ -178,9 +179,9 @@ export default function LineQuizMode({
               </View>
             )}
           </View>
-          <TouchableOpacity onPress={() => step(1)} hitSlop={8} style={styles.stepButton} accessibilityRole="button" accessibilityLabel="Next line">
+          <BusyTouchable spinnerColor={Colors.text} onPress={() => step(1)} hitSlop={8} style={styles.stepButton} accessibilityRole="button" accessibilityLabel="Next line">
             <Ionicons name="chevron-forward" size={20} color={Colors.text} />
-          </TouchableOpacity>
+          </BusyTouchable>
         </View>
         {item ? (
           <LineQuestion
@@ -206,7 +207,7 @@ export default function LineQuizMode({
       {syncedLine !== null && answered && syncedLine === lineIndex ? (
         <Text style={styles.waiting}>The next line's quiz comes as the song gets there</Text>
       ) : null}
-      <TouchableOpacity
+      <BusyTouchable spinnerColor={Colors.white}
         style={[styles.nextButton, !answered && item && styles.nextButtonQuiet]}
         onPress={() => step(1)}
         accessibilityRole="button"
@@ -220,7 +221,7 @@ export default function LineQuizMode({
           size={16}
           color={answered || !item ? Colors.white : Colors.textSecondary}
         />
-      </TouchableOpacity>
+      </BusyTouchable>
     </ScrollView>
   );
 }

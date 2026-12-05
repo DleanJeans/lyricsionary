@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -76,11 +77,11 @@ export default function LineTypingQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canPlay]);
 
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState<null | 'check' | 'giveUp'>(null);
   const check = (giveUp = false) => {
     if (checking || result || (!giveUp && !typed.trim())) return;
-    setChecking(true);
-    requestAnimationFrame(() => setTimeout(() => { runCheck(giveUp); setChecking(false); }, 0));
+    setChecking(giveUp ? 'giveUp' : 'check');
+    requestAnimationFrame(() => setTimeout(() => { runCheck(giveUp); setChecking(null); }, 0));
   };
   const runCheck = (giveUp: boolean) => {
     if (result || (!giveUp && !typed.trim())) return;
@@ -156,10 +157,11 @@ export default function LineTypingQuiz({
         <Text style={styles.prompt}>{mode === 'listen' ? 'Type the line you hear' : `Type the line in ${languageName}`}</Text>
       </View>
       {mode === 'listen' ? (
-        <TouchableOpacity
+        <BusyTouchable
+          spinnerColor={Colors.white}
           style={styles.playRow}
           onPress={onPlay}
-          disabled={!canPlay}
+          disabled={!canPlay || !!checking}
           accessibilityRole="button"
           accessibilityLabel={playing ? 'Stop the line' : 'Play the line'}
         >
@@ -173,7 +175,7 @@ export default function LineTypingQuiz({
           <Text style={styles.playText}>
             {canPlay === null ? 'Finding the line on Spotify…' : canPlay ? (playing ? 'Playing the line…' : 'Play the line') : "This line can't be played"}
           </Text>
-        </TouchableOpacity>
+        </BusyTouchable>
       ) : (
         <>
           <View style={styles.translationBox}>
@@ -216,23 +218,23 @@ export default function LineTypingQuiz({
       />
       <View style={styles.buttons}>
         {mode === 'listen' ? (
-          <TouchableOpacity style={[styles.button, styles.outline]} onPress={onPlay} disabled={!canPlay} accessibilityRole="button" accessibilityLabel="Play the line again">
+          <BusyTouchable spinnerColor={Colors.primaryLight} style={[styles.button, styles.outline]} onPress={onPlay} disabled={!canPlay || !!checking} accessibilityRole="button" accessibilityLabel="Play the line again">
             <Ionicons name="refresh" size={16} color={Colors.primaryLight} />
             <Text style={styles.outlineText}>Replay</Text>
-          </TouchableOpacity>
+          </BusyTouchable>
         ) : (
-          <TouchableOpacity style={[styles.button, styles.outline]} onPress={() => check(true)} accessibilityRole="button" accessibilityLabel="Show the line">
-            <Text style={styles.outlineText}>I don't know</Text>
+          <TouchableOpacity style={[styles.button, styles.outline]} onPress={() => check(true)} disabled={!!checking} accessibilityRole="button" accessibilityLabel="Show the line">
+            {checking === 'giveUp' ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Text style={styles.outlineText}>I don't know</Text>}
           </TouchableOpacity>
         )}
         <TouchableOpacity
-          style={[styles.button, styles.checkButton, (!typed.trim() || checking) && styles.disabled]}
+          style={[styles.button, styles.checkButton, (!typed.trim() || !!checking) && styles.disabled]}
           onPress={() => check()}
-          disabled={!typed.trim() || checking}
+          disabled={!typed.trim() || !!checking}
           accessibilityRole="button"
           accessibilityLabel="Check the line"
         >
-          {checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkText}>Check</Text>}
+          {checking === 'check' ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkText}>Check</Text>}
         </TouchableOpacity>
       </View>
       {mode === 'listen' && onCantPlay ? <SwitchQuizButton onPress={onCantPlay} /> : null}

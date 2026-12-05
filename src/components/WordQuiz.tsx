@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
@@ -264,10 +265,10 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     const answer = typed ? entry.word : quiz.options[quiz.answerIndex];
     const missed = !correct && !!missedNote && !practice;
     const side = canUndo ? (
-      <TouchableOpacity onPress={undo} hitSlop={8} style={styles.verdictSide} accessibilityRole="button" accessibilityLabel="Don't count this answer">
+      <BusyTouchable spinnerColor={Colors.primaryLight} onPress={undo} hitSlop={8} style={styles.verdictSide} accessibilityRole="button" accessibilityLabel="Don't count this answer">
         <Ionicons name="arrow-undo-outline" size={14} color={Colors.primaryLight} />
         <Text style={styles.dontCount}>Don't count</Text>
-      </TouchableOpacity>
+      </BusyTouchable>
     ) : undone || missed ? (
       <View style={styles.verdictSide}>
         {undone && <Text style={styles.verdictNote}>{missed ? 'Not counted · ' : 'Not counted'}</Text>}
@@ -300,9 +301,9 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
           {getFlagForLanguage(entry.language)}
         </Text>
         {onReportLanguage && !answered ? (
-          <TouchableOpacity onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
+          <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
             <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
-          </TouchableOpacity>
+          </BusyTouchable>
         ) : null}
         <Text style={[styles.prompt, spoken ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
       </View>
@@ -383,6 +384,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
                 <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, !answered && tapped === index && styles.optionTextTapped]} numberOfLines={3}>
                   {option}
                 </Text>
+                {!answered && tapped === index && <ActivityIndicator size="small" color={Colors.primary} />}
                 {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
                 {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
               </TouchableOpacity>
@@ -413,18 +415,18 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
           </Text>
           {due}
           {canUndo && (
-            <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
+            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
               <Text style={styles.undoText}>Undo</Text>
-            </TouchableOpacity>
+            </BusyTouchable>
           )}
         </View>
       )}
       {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}
       {answered && showAudio && <AnswerAudio entry={current} autoPlay={correct} />}
       {typed && !answered && (
-        <TouchableOpacity style={styles.giveUp} onPress={() => void submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
+        <BusyTouchable spinnerColor={Colors.textSecondary} style={styles.giveUp} onPress={() => submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
           <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>
-        </TouchableOpacity>
+        </BusyTouchable>
       )}
       {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
       {answered && !practice && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}

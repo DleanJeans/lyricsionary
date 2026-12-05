@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { StyleSheet, TouchableOpacity } from 'react-native';
+import { StyleSheet } from 'react-native';
+import BusyTouchable from './BusyTouchable';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 
 /** For a listening quiz that can't be answered when the recording won't play, e.g. with no internet */
 export default function SwitchQuizButton({ onPress, label = "Can't play audio? Try another quiz" }: { onPress: () => void; label?: string }) {
   return (
-    <TouchableOpacity
+    <BusyTouchable
+      spinnerColor={Colors.textSecondary}
       onPress={onPress}
       hitSlop={8}
       style={styles.button}
@@ -16,7 +18,7 @@ export default function SwitchQuizButton({ onPress, label = "Can't play audio? T
     >
       <Ionicons name="swap-horizontal" size={14} color={Colors.textSecondary} />
       <Text style={styles.text}>{label}</Text>
-    </TouchableOpacity>
+    </BusyTouchable>
   );
 }
 

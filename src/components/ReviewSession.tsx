@@ -274,21 +274,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
     const ordered = prioritizeItems(items, priority, state.songs, state.words);
     await songModeOn();
     const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));
-    const current = useStore.getState().words;
-    const out: ReviewItem[] = [];
-    while (out.length < chosen.length && mounted.current) {
-      const sliceEnd = Date.now() + 12;
-      do {
-        const it = chosen[out.length];
-        out.push({ ...it, quiz: rebuildReviewQuiz(it, current) });
-      } while (out.length < chosen.length && Date.now() < sliceEnd);
-      if (!mounted.current) return;
-      setBuilding({ done: out.length, total: chosen.length });
-      await tick();
-    }
-    if (!mounted.current) return;
+    // Each quiz is made when it comes up (the review rebuilds a word's quiz as it shows it), so the first one starts at once
     setBuilding(null);
-    setStarted({ items: out, size: out.length });
+    setStarted({ items: chosen, size: chosen.length });
   };
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
@@ -442,21 +430,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setBuilding({ done: 0, total: picked.length });
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     await tick();
-    const current = useStore.getState().words;
-    const out: ReviewItem[] = [];
-    while (out.length < picked.length && mounted.current) {
-      const sliceEnd = Date.now() + 12;
-      do {
-        const it = picked[out.length];
-        out.push({ ...it, quiz: rebuildReviewQuiz(it, current) });
-      } while (out.length < picked.length && Date.now() < sliceEnd);
-      if (!mounted.current) return;
-      setBuilding({ done: out.length, total: picked.length });
-      await tick();
-    }
-    if (!mounted.current) return;
     setBuilding(null);
-    setSession(out);
+    setSession(picked);
   };
   useEffect(() => setStudyLanguage(dueItems[0]?.entry.language), [dueItems]);
   // Trying one quiz type: a round of 5 words that counts like any review

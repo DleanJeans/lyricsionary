@@ -8,6 +8,7 @@ import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated'
 import Toast from '../components/Toast';
 import SongLevelBar from '../components/SongLevelBar';
 import WrapAroundNames from '../components/WrapAroundNames';
+import QuizSongPill from '../components/QuizSongPill';
 import { countKnownWords } from '../utils/wordFrequency';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import LineActionSheet from '../components/LineActionSheet';
@@ -2937,12 +2938,18 @@ export default function LearnScreen() {
                 artistStyle={styles.headerArtist}
               />
             ) : (
-              <SongMetadataHeader
-                songName={namesHidden ? '' : song.songName}
-                artistName={namesHidden ? '' : song.artistName}
-                originalLanguages={song.originalLanguages ?? []}
-                fullNames
-              />
+              <View style={styles.headerNamesRow}>
+                <View style={styles.headerNamesFlex}>
+                  <SongMetadataHeader
+                    songName={namesHidden ? '' : song.songName}
+                    artistName={namesHidden ? '' : song.artistName}
+                    originalLanguages={song.originalLanguages ?? []}
+                    fullNames
+                  />
+                </View>
+                {/* Song mode: why the quiz's song isn't playing, with a way to start it */}
+                {inQuiz && <QuizSongPill songName={song.songName} artistName={song.artistName} />}
+              </View>
             )}
           </Animated.View>
           {!inQuiz && (
@@ -3277,6 +3284,15 @@ const styles = StyleSheet.create({
   },
   headerNamesFull: {
     width: '100%',
+  },
+  headerNamesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerNamesFlex: {
+    flex: 1,
+    minWidth: 0,
   },
   // As tall as the buttons beside it, with its content centered, so the two line up
   headerInfoSlot: {

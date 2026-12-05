@@ -3,6 +3,7 @@ import { buildReviewItems, type ReviewItem } from '../utils/reviewQuiz';
 import type { ReviewSong } from '../utils/reviewQuiz';
 import type { WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
+import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
 /**
  * The review running in Learn's Quiz mode. Every review (the launch review, Words, Songs, a song's own
@@ -38,6 +39,7 @@ function openLearn() {
 /** Starts a review in Learn's Quiz mode, and goes to Learn; returns its key */
 export function startReview(review: Omit<HostedReview, 'key' | 'shown'>) {
   current = { ...review, key: Date.now(), shown: Date.now() };
+  resetQuizSongSkip();
   notify();
   openLearn();
   return current.key;
@@ -79,6 +81,7 @@ export function buildRestInBackground(key: number, rest: WordEntry[], words: Wor
 export function endReview() {
   if (!current) return;
   current = null;
+  setQuizSongStatus(null);
   notify();
 }
 

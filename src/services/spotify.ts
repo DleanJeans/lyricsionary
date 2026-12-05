@@ -3,8 +3,9 @@ import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/s
 import { getSyncedLyrics } from './syncedLyrics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { asciiBytes, base64Url, sha256 } from '../utils/sha256';
+import { getQuizSongStatus, setQuizSongStatus } from './quizSongStatus';
 
 /**
  * Spotify's Web API, signed in with PKCE (no client secret): what's playing, and seeking within
@@ -469,20 +470,105 @@ async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promi
 /**
  * Song mode: plays a quiz's context song from the start, fading out the one playing and the new one in
  * where the device allows. With `keepPlaying`, a song Spotify is already playing is left alone. Does
- * nothing when the setting is off, Spotify isn't connected or has no match.
+ * nothing when the setting is off or Spotify isn't connected. When Spotify is closed, has no match or
+ * needs Premium, the quiz goes on without the song and Learn's header shows a "No song" pill saying why.
  */
 export async function playQuizSong(songName: string, artistName: string, keepPlaying = false, skipPast?: { song: Song; line: string }): Promise<void> {
+  let uri: string | undefined;
   try {
     if (!songName || !(await songModeOn()) || !(await isSpotifyConnected())) return;
     if (keepPlaying) {
       const playback = await getSpotifyPlayback();
-      if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
+      if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) {
+        clearQuizSongStatus();
+        return;
+      }
     }
     const track = await findSpotifyTrack(songName, artistName);
+    uri = track.uri;
     const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
     await fadeAround(() => playSpotifyTrack(track.uri, startMs), true);
+    clearQuizSongStatus();
+  } catch (e) {
+    // The quiz goes on without the song; the header pill says why, for the reasons the user can act on
+    const kind = e instanceof SpotifyError ? e.kind : null;
+    if (kind === 'no-device' || kind === 'not-found' || kind === 'premium') setQuizSongStatus({ songName, artistName, state: kind, uri });
+  }
+}
+
+/** A song that played: the pill goes, unless it's showing "Playing" for a moment */
+function clearQuizSongStatus() {
+  if (getQuizSongStatus()?.state !== 'playing') setQuizSongStatus(null);
+}
+
+/**
+ * The pill's Open Spotify & play: opens the song in the Spotify app on this phone, and once the user
+ * comes back (Spotify is then a device), starts it from the start. Resolves true when it plays.
+ */
+export async function openSpotifyAndPlayQuizSong(): Promise<boolean> {
+  const status = getQuizSongStatus();
+  if (!status) return false;
+  const { songName, artistName } = status;
+  try {
+    const uri = status.uri ?? (await findSpotifyTrack(songName, artistName)).uri;
+    setQuizSongStatus({ songName, artistName, uri, state: 'opening' });
+    await openSpotifyTrack(uri);
+    await waitForAppActive();
+    // Spotify can take a moment to show up as a device after it opens
+    for (let i = 0; i < 4; i++) {
+      try {
+        await playSpotifyTrack(uri, 0);
+        setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
+        setTimeout(() => {
+          if (getQuizSongStatus()?.state === 'playing') setQuizSongStatus(null);
+        }, 2000);
+        return true;
+      } catch (e) {
+        if (!(e instanceof SpotifyError) || e.kind !== 'no-device') throw e;
+        await sleep(1500);
+      }
+    }
+    throw new SpotifyError('no-device', 'Start Spotify on a device first.');
+  } catch (e) {
+    const kind = e instanceof SpotifyError && (e.kind === 'not-found' || e.kind === 'premium') ? e.kind : 'no-device';
+    setQuizSongStatus({ songName, artistName, uri: status.uri, state: kind });
+    return false;
+  }
+}
+
+/** Resolves once Lyricsionary is in front again (right away on the web, which doesn't leave) */
+function waitForAppActive(): Promise<void> {
+  if (Platform.OS === 'web') return sleep(3000);
+  return new Promise((resolve) => {
+    let left = AppState.currentState !== 'active';
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') left = true;
+      else if (left) {
+        sub.remove();
+        resolve();
+      }
+    });
+    // Spotify may not have opened over the app (e.g. it was already in front on another screen)
+    setTimeout(() => {
+      if (!left && AppState.currentState === 'active') {
+        sub.remove();
+        resolve();
+      }
+    }, 4000);
+  });
+}
+
+/** The pill's Search on Spotify, for a song Spotify found no match for */
+export async function searchSpotifyForSong(songName: string, artistName: string): Promise<void> {
+  const q = `${songName} ${artistName}`.trim();
+  if (Platform.OS === 'web') {
+    window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank');
+    return;
+  }
+  try {
+    await Linking.openURL(`spotify:search:${encodeURIComponent(q)}`);
   } catch {
-    // No open Spotify, no Premium or no match: the quiz goes on without the song
+    await Linking.openURL(`https://open.spotify.com/search/${encodeURIComponent(q)}`);
   }
 }
 

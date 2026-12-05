@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { warnIfQuiet } from '../utils/volumeWarning';
 import { ToastAndroid, TouchableOpacity } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getSpotifyPlayback, pauseSpotify, playSongOnSpotify, resumeSpotify, seekSpotify, spotifyErrorMessage } from '../services/spotify';
@@ -47,6 +48,7 @@ export function useLinePlayback(song: Song | undefined, line: string) {
 
   const play = async () => {
     if (!song || !times) return;
+    void warnIfQuiet();
     const run = ++runRef.current;
     if (playing) {
       setPlaying(false);

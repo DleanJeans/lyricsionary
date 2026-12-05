@@ -1,6 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { warnIfQuiet } from '../utils/volumeWarning';
 
 export interface AudioPlayerHandle {
   play: (url: string) => void;
@@ -37,6 +38,7 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
 
   useImperativeHandle(ref, () => ({
     play: (url) => {
+      void warnIfQuiet();
       if (loadedRef.current) inject(url);
       else pendingRef.current = url;
     },

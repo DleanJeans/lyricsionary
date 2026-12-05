@@ -2561,8 +2561,10 @@ export default function LearnScreen() {
     endReview();
     startLineQuiz();
   };
-  // No song was selected when the review started: until a quiz is asked, the song holding the screen shows no names
-  const namesHidden = !!hostedReview && placeholderSong === song?.id && !reviewStatus?.item;
+  // The review's language and count picker (or, with no song selected, the wait for its first quiz) shows no header
+  // The language and count picker also shows no names, whichever song is open behind it
+  const reviewPicking = !reviewStatus || reviewStatus.label === 'Review';
+  const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
   const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
   const quizBadge = hostedReview ? reviewLeft : songReviewCount;
 

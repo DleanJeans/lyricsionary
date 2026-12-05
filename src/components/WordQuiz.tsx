@@ -511,11 +511,10 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
           </TouchableOpacity>
           {editing === skill && (
-            <View style={styles.gainSetRow}>
-              <Text style={styles.gainSetLabel}>Set to</Text>
-              {SKILL_SETTINGS.map((v) => (
-                <TouchableOpacity key={v} style={[styles.gainSetChip, v === now && styles.gainSetChipOn]} onPress={() => { void setWordSkill(entry.id, skill, v); setEditing(null); }} accessibilityRole="button" accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
-                  <Text style={[styles.gainSetChipText, v === now && { color: Colors.white }]}>{`${v}%`}</Text>
+            <View style={styles.segSet}>
+              {SKILL_SETTINGS.map((v, i) => (
+                <TouchableOpacity key={v} style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, v === now && styles.segSetItemOn]} onPress={() => { void setWordSkill(entry.id, skill, v); setEditing(null); }} accessibilityRole="button" accessibilityState={{ selected: v === now }} accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
+                  <Text style={[styles.segSetText, v === now && styles.segSetTextOn]}>{`${v}%`}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -540,11 +539,12 @@ const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Co
 const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
-  gainSetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 6 },
-  gainSetLabel: { fontSize: 12, color: Colors.textSecondary },
-  gainSetChip: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
-  gainSetChipOn: { backgroundColor: Colors.primary },
-  gainSetChipText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
+  segSetItem: { minWidth: 64, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
+  segSetItemDivider: { borderLeftWidth: 1, borderLeftColor: Colors.primary },
+  segSetItemOn: { backgroundColor: Colors.primary },
+  segSetText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  segSetTextOn: { color: Colors.white },
   container: {
     marginTop: 12,
     gap: 8,

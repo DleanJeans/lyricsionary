@@ -92,20 +92,19 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
         {row}
       </TouchableOpacity>
       {editing && onSet && (
-        <View style={styles.setRow}>
-          <Text style={styles.setLabel}>Set to</Text>
-          {SKILL_SETTINGS.map((v) => {
+        <View style={styles.segSet}>
+          {SKILL_SETTINGS.map((v, i) => {
             const current = v === value;
             return (
               <TouchableOpacity
                 key={v}
-                style={[styles.setChip, current && styles.setChipOn]}
+                style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, current && styles.segSetItemOn]}
                 onPress={() => onSet(v)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: current }}
                 accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}
               >
-                <Text style={[styles.setChipText, current && styles.setChipTextOn]}>{`${v}%`}</Text>
+                <Text style={[styles.segSetText, current && styles.segSetTextOn]}>{`${v}%`}</Text>
               </TouchableOpacity>
             );
           })}
@@ -216,12 +215,12 @@ const styles = StyleSheet.create({
   half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
   faded: { opacity: 0.45 },
-  setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 26, paddingTop: 6 },
-  setLabel: { fontSize: 12, color: Colors.textSecondary },
-  setChip: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
-  setChipOn: { backgroundColor: Colors.primary },
-  setChipText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
-  setChipTextOn: { color: Colors.white },
+  segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
+  segSetItem: { minWidth: 64, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
+  segSetItemDivider: { borderLeftWidth: 1, borderLeftColor: Colors.primary },
+  segSetItemOn: { backgroundColor: Colors.primary },
+  segSetText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  segSetTextOn: { color: Colors.white },
   setHint: { fontSize: 11, color: Colors.textMuted },
   refresh: { fontSize: 12, color: Colors.textSecondary },
   typesHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },

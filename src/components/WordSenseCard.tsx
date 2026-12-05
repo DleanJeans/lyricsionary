@@ -395,6 +395,7 @@ export default function WordSenseCard({
               <Text style={styles.typeChipText}>{ipa || '+ IPA'}</Text>
             </TouchableOpacity>
           )}
+          {noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
         </View>
       ) : ipa ? (
         <View style={styles.typeRow}>
@@ -403,7 +404,7 @@ export default function WordSenseCard({
           </View>
         </View>
       ) : null}
-      {noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
+      {isRemoved && noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
       {!isRemoved && definitionSuggestions && definitionSuggestions.some((s) => s.text !== definition) && (
         <Text style={styles.suggestionsLabel}>Wiktionary</Text>
       )}

@@ -25,7 +25,7 @@ export default function LineNote({ song, line, style }: { song: Song; line: stri
 
   if (editing) {
     return (
-      <View style={[styles.inputRow, style]}>
+      <View style={[styles.inputRow, style, styles.inputFull]}>
         <Ionicons name="chatbox-ellipses-outline" size={14} color={Colors.primaryLight} />
         <TextInput
           style={styles.input}
@@ -62,7 +62,7 @@ export default function LineNote({ song, line, style }: { song: Song; line: stri
 }
 
 const styles = StyleSheet.create({
-  pillRow: { flexDirection: 'row' },
+  pillRow: { flexDirection: 'row', flexShrink: 1, maxWidth: '100%' },
   pill: {
     flexShrink: 1,
     flexDirection: 'row',
@@ -88,5 +88,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  inputFull: { width: '100%' },
   input: { flex: 1, fontSize: 13, color: Colors.text, padding: 0 },
 });

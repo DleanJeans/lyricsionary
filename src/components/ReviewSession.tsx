@@ -127,6 +127,36 @@ function ProgressFill({ fraction }: { fraction: number }) {
   return <Animated.View style={[styles.progressFill, style]} />;
 }
 
+/** One segment of the review bar, filling left to right when its quiz is answered */
+function SegmentFill({ filled }: { filled: boolean }) {
+  const width = useSharedValue(filled ? 1 : 0);
+  useEffect(() => {
+    width.value = withTiming(filled ? 1 : 0, { duration: 350, easing: Easing.out(Easing.cubic) });
+  }, [filled, width]);
+  const style = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }));
+  return <Animated.View style={[styles.progressFill, style]} />;
+}
+
+/** The review's progress, one segment per quiz; past 30 quizzes the segments would be slivers, so it is one continuous bar */
+function SegmentedProgress({ done, total }: { done: number; total: number }) {
+  if (total > 30) {
+    return (
+      <View style={styles.progressBar}>
+        <ProgressFill fraction={done / Math.max(1, total)} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.segments} accessibilityLabel={`${Math.min(done, total)} of ${total} quizzes answered`}>
+      {Array.from({ length: total }, (_, i) => (
+        <View key={i} style={styles.segment}>
+          <SegmentFill filled={i < done} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const isWordChar = (ch: string | undefined) => !!ch && (ch.toLowerCase() !== ch.toUpperCase() || /\d/.test(ch));
 /** The text with every whole-word copy of the word gapped too, e.g. a "(Zimmer)" echo after the gap */
 function gapRepeats(text: string, word: string): string {
@@ -825,9 +855,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             </ScrollView>
           )}
           {session && !finished && !typePicker && (
-            <View style={styles.progressBar}>
-              <ProgressFill fraction={answers.length / Math.max(items.length, plannedTotal)} />
-            </View>
+            <SegmentedProgress done={answers.length} total={Math.max(items.length, plannedTotal)} />
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {!session && building ? (
@@ -1667,6 +1695,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceLight,
     overflow: 'hidden',
   },
+  segments: { flexDirection: 'row', gap: 3 },
+  segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   progressFill: {
     height: '100%',
     backgroundColor: Colors.primary,

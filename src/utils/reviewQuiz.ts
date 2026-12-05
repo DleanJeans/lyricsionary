@@ -12,6 +12,7 @@ import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, type
 import { askableTypes } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
+import { shownDefinition } from './partOfSpeech';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -272,6 +273,22 @@ const pickContext = (entry: WordEntry): WordContext | undefined => {
 // The meaning a word's quiz asks for, from the context it's asked about
 const answerFor = (entry: WordEntry, context: WordContext | undefined) =>
   context?.definition?.trim() || entry.definitions?.find((d) => d.text.trim())?.text.trim();
+
+/**
+ * The meaning a quiz asks for as the word is saved now (after an edit in Look up): the saved context
+ * of the asked line, else the one the quiz was made from. Undefined when it's the same as before.
+ */
+export function editedMeaning(item: ReviewItem, words: WordEntry[]): string | undefined {
+  const fresh = words.find((w) => w.id === item.entry.id);
+  if (!fresh || !item.target) return undefined;
+  const line = item.line?.trim();
+  const context =
+    (line ? fresh.contexts?.find((c) => c.context?.trim() === line && (!item.target!.songId || c.songId === item.target!.songId)) : undefined) ??
+    pickContext(fresh);
+  const now = answerFor(fresh, context);
+  if (!now || now === item.target.answer) return undefined;
+  return shownDefinition(now, context?.partOfSpeech ?? item.target.partOfSpeech);
+}
 
 /**
  * The IPA the word is asked from, without slashes or brackets: the word's own, since a merged form's

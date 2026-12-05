@@ -12,7 +12,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, reviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -609,7 +609,23 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // The screen the review was opened on, which it goes back to before showing again (returnToScreen)
   const homeScreen = useRef<string | undefined>(undefined);
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
-  const show = useRef(() => returnToScreen(homeScreen.current, () => setHidden(false))).current;
+  // The asked word's quiz as it is now, for Back from Look up (kept up to date below)
+  const shownItem = useRef<ReviewItem | undefined>(undefined);
+  const show = useRef(() => {
+    // A meaning edited in Look up goes into the answered quiz: its right option is made again from
+    // the word as saved now, the options and the pick staying where they were
+    const asked = shownItem.current;
+    const state = quizState.current?.state;
+    if (asked?.kind === 'meaning' && state?.quiz && !asked.lineTyping) {
+      const answer = editedMeaning(asked, useStore.getState().words);
+      if (answer && !state.quiz.options.includes(answer)) {
+        const options = [...state.quiz.options];
+        options[state.quiz.answerIndex] = answer;
+        quizState.current = { ...quizState.current!, state: { ...state, quiz: { ...state.quiz, options } } };
+      }
+    }
+    returnToScreen(homeScreen.current, () => setHidden(false));
+  }).current;
   const stepAside = (reason: ReviewAside = 'lookup') => {
     // Inline in Learn, the review stays where it is: the line's song opens in Song mode, with Quiz to come back
     if (inline && reason === 'song') return;
@@ -634,6 +650,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [listed?.entry.id, isRetry, index]
   );
+  shownItem.current = item;
   const answered = answers.length > index;
   // Quiz timing: when the shown quiz changes, mark it on screen and drawn
   React.useLayoutEffect(() => {

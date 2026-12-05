@@ -313,7 +313,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
           </ScrollView>
           <View style={{ paddingTop: 4, gap: 6, paddingBottom: props.inline ? 0 : Math.max(insets.bottom, 48) / 2 + 8 }}>
             <View style={styles.countHeader}>
-              <Text style={styles.countLabel}>{multi ? `Each language × ${picked.length}` : 'How many'}</Text>
+              <Text style={styles.countLabel}>
+                {multi ? 'Each language ' : 'How many'}
+                {multi && <Text style={styles.countTotal}>{`× ${picked.length}`}</Text>}
+              </Text>
               <Text style={styles.countLabel}>
                 {'Total: '}
                 <Text style={styles.countTotal}>{`${size} words`}</Text>

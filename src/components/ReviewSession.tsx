@@ -10,8 +10,8 @@ import LanguageSelect from './LanguageSelect';
 import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { useStore } from '../store/useStore';
-import { buildReviewItems, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { isLanguageExcluded, useStore } from '../store/useStore';
+import { buildReviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -488,9 +488,25 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setAnswers([]);
     setDoneIds(new Set());
   };
-  const moreCount = Math.min(Math.max(session?.length ?? 0, MORE_REVIEW_SIZE), remaining.length);
+  // Nothing due is left: the same number of other saved words (of this round's languages) come next, longest waiting first
+  const extraWords = () => {
+    if (remaining.length > 0) return [];
+    const st = useStore.getState();
+    const inRound = new Set((session ?? []).map((s) => s.entry.id));
+    const langs = new Set((session ?? []).map((s) => s.entry.language));
+    const pool = st.words.filter((w) => !inRound.has(w.id) && langs.has(w.language) && canReview(w) && !isLanguageExcluded(st.excludedLanguages, w.language));
+    return orderDueWords(pool, st.songs, st.words);
+  };
+  const roundSize = Math.max(session?.length ?? 0, MORE_REVIEW_SIZE);
+  const extraCount = useMemo(() => Math.min(roundSize, extraWords().length), [session, words, remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const moreCount = remaining.length > 0 ? Math.min(roundSize, remaining.length) : extraCount;
   const startMore = () => {
-    const next = groupBySong(pickReviewItems(remaining, moreCount));
+    let next: ReviewItem[];
+    if (remaining.length > 0) next = groupBySong(pickReviewItems(remaining, moreCount));
+    else {
+      const st = useStore.getState();
+      next = groupBySong(pickReviewItems(buildReviewItems(extraWords().slice(0, moreCount), st.words, undefined, undefined, st.songs), moreCount));
+    }
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
     setSession(next);
     setRetries([]);
@@ -756,7 +772,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
           </ScrollView>
           {session && finished && (
             <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
-                {remaining.length > 0 && (
+                {moreCount > 0 && (
                   <TouchableOpacity
                     style={[styles.button, styles.moreButton]}
                     onPress={startMore}
@@ -768,13 +784,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
-                  style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
+                  style={[styles.button, styles.moreButton, moreCount > 0 && styles.outlineButton]}
                   onPress={chooseAgain}
                   accessibilityRole="button"
                   accessibilityLabel={onChoose ? 'Choose languages and how many again' : 'Choose how many again'}
                 >
-                  <Ionicons name="options-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
-                  <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
+                  <Ionicons name="options-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
+                  <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
                 </TouchableOpacity>
                 {onLineByLine && (
                   <TouchableOpacity

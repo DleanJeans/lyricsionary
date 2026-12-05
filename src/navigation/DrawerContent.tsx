@@ -1,3 +1,4 @@
+import { usePerfRender } from '../utils/perfLog';
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text } from '../components/Text';
@@ -7,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 import VersionInfo from '../components/VersionInfo';
+import PerfLogPanel from '../components/PerfLogPanel';
 import DataTransfer from '../components/DataTransfer';
 import BackupNudge from '../components/BackupNudge';
 import ProgressStats from '../components/ProgressStats';
@@ -16,6 +18,7 @@ import SpotifyConnect from '../components/SpotifyConnect';
 import Constants from 'expo-constants';
 
 export default function DrawerContent(props: DrawerContentComponentProps) {
+  usePerfRender('Sidebar');
   const insets = useSafeAreaInsets();
   // While closed, the progress and word of the day don't count every saved word again on each answer
   const closed = useDrawerStatus() === 'closed';
@@ -49,6 +52,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
 
         {/* Version Info */}
         <VersionInfo />
+        <PerfLogPanel />
 
         <View style={styles.divider} />
 

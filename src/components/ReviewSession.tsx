@@ -28,8 +28,9 @@ import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
+import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
-import WordQuiz, { AnswerAudio, type AnsweredVerdict } from './WordQuiz';
+import WordQuiz, { AnswerAudio, flushPendingQuizSaves, type AnsweredVerdict } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
@@ -228,6 +229,7 @@ function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewIt
 
 /** Asks which language to review first when the due words are in more than one, then the session */
 export default function ReviewSession(props: ReviewSessionProps) {
+  usePerfRender('Review picker');
   const byLanguage = !!props.wordsForLanguage && !!props.dueTotals;
   const languages = useMemo(
     () => languagesByRecency(props.dueTotals ? Object.keys(props.dueTotals) : props.dueItems.map((i) => i.entry.language)),
@@ -486,6 +488,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 
 /** One quiz after another for every due word, then how many were right */
 function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding }: ReviewSessionProps) {
+  usePerfRender('Review');
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
@@ -626,17 +629,24 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     () => {
       if (!listed || isRetry) return listed;
       const ready = prebuilt.current.get(listed);
-      return { ...listed, quiz: ready ?? rebuildReviewQuiz(listed, useStore.getState().words) };
+      return { ...listed, quiz: ready ?? perfTime('build quiz on Next', () => rebuildReviewQuiz(listed, useStore.getState().words)) };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [listed?.entry.id, isRetry, index]
   );
   const answered = answers.length > index;
+  // Quiz timing: when the shown quiz changes, mark it on screen and drawn
+  React.useLayoutEffect(() => {
+    if (!item) return;
+    perfMark(`quiz committed ${index + 1}`);
+    perfMarkPainted('quiz painted');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, item?.entry.id]);
   const upNext: ReviewItem | undefined = answered && index + 1 < firstTries.length ? items[index + 1] : undefined;
   useEffect(() => {
     if (!upNext || prebuilt.current.has(upNext)) return;
-    // After the answer is saved (it may change which words are wrong options) and its result has popped in
-    const timer = setTimeout(() => prebuilt.current.set(upNext, rebuildReviewQuiz(upNext, useStore.getState().words)), REVEAL.actions + REVEAL_MS + 400);
+    // Right after the answer is drawn, while its result pops in, so it's done long before Next is tapped
+    const timer = setTimeout(() => prebuilt.current.set(upNext, perfTime('prebuild next quiz', () => rebuildReviewQuiz(upNext, useStore.getState().words))), 250);
     return () => clearTimeout(timer);
   }, [upNext]);
   // Quizzes built after the first one join the ones not asked yet, shuffled like the rest of a session
@@ -935,7 +945,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             <View style={styles.actions}>
               <BusyTouchable spinnerColor={Colors.primary}
                 style={[styles.button, styles.outlineButton]}
-                onPress={() => lookUpRef.current?.()}
+                onPress={() => {
+                  // The answer is saved when the quiz is left; Look up shows the word as answered
+                  flushPendingQuizSaves();
+                  lookUpRef.current?.();
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`Look up ${item.entry.word} to edit it`}
               >
@@ -945,6 +959,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
               <BusyTouchable spinnerColor={Colors.white}
                 style={[styles.button, styles.nextButton, waitingForQuiz && { opacity: 0.5 }]}
                 disabled={waitingForQuiz}
+                perfLabel="next"
                 onPress={() => setIndex((i) => i + 1)}
                 accessibilityRole="button"
                 accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}

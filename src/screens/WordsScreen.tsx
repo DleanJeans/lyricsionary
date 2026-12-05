@@ -1,3 +1,4 @@
+import { usePerfRender } from '../utils/perfLog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -62,6 +63,7 @@ const isTopLevels = (value: unknown): value is (MasteryLevel | 'Unsaved')[] =>
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function WordsScreen() {
+  usePerfRender('Words screen');
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const [cefrExpanded, setCefrExpanded] = useState(false);

@@ -1,3 +1,4 @@
+import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -88,6 +89,7 @@ const PRELOAD_BATCH = 5;
 const PRELOAD_STAGGER_MS = 150;
 
 export default function LearnScreen() {
+  usePerfRender('Learn screen');
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Learn'>>();
   const isWide = useIsWide();

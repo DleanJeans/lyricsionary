@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { perfTime } from '../utils/perfLog';
 
 // AsyncStorage has no transaction primitive. Serialize writes so a slower
 // earlier operation cannot finish after and overwrite a newer in-memory state.
@@ -31,7 +32,7 @@ export function flushWrites(): Promise<void> {
   if (timer) clearTimeout(timer);
   timer = null;
   const writes = [...pending].map(([key, { serialize, waiters }]) => {
-    const write = storageWriteQueue.then(() => AsyncStorage.setItem(key, serialize()));
+    const write = storageWriteQueue.then(() => AsyncStorage.setItem(key, perfTime(`write ${key.replace('@lyricsionary_', '')}`, serialize)));
     storageWriteQueue = write.catch(() => {});
     write.then(
       () => waiters.forEach((w) => w.resolve()),

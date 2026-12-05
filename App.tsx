@@ -1,3 +1,5 @@
+import { loadPerfOn, usePerfRender } from './src/utils/perfLog';
+loadPerfOn();
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, Linking, Platform, View } from 'react-native';
@@ -49,7 +51,7 @@ const linking = {
 const navigationTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Colors.background } };
 
 function AppContent() {
-  
+  usePerfRender('App root');
   const [navigationReady, setNavigationReady] = useState(false);
   const [nowPlayingRequest, setNowPlayingRequest] = useState<NowPlayingRequest | null>(null);
   useNowPlayingResponse(setNowPlayingRequest);

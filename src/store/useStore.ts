@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { perfMark } from '../utils/perfLog';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
@@ -622,6 +623,7 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
+    perfMark('answer saved');
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType);
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
     await get().updateWordEntry(id, { ...after, history });

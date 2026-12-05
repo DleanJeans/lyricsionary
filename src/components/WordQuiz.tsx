@@ -1,6 +1,7 @@
+import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -91,13 +92,28 @@ export interface AnsweredVerdict {
  * Resolves once the answer has been drawn. Saving it updates every screen showing saved words, which
  * takes a while with a big library, so the pick shows first instead of after that.
  */
-/** When an answer is saved: once the answered quiz has popped in (Reveal) */
-const SAVE_AFTER_MS = REVEAL.actions + REVEAL_MS + 100;
+/**
+ * When an answer is saved if the quiz is still open: saving redraws every screen showing saved words,
+ * which froze a phone for about a second, so it happens when the quiz is left (right after Next has drawn
+ * the next quiz) and only falls back to this when the answered quiz stays open
+ */
+const SAVE_AFTER_MS = 20000;
+
+// Answers not saved yet, so Look up and the app going to the background save them first
+const pendingQuizSaves = new Set<() => void>();
+/** Saves every answer still waiting (before Look up opens the word, or the app goes to the background) */
+export function flushPendingQuizSaves() {
+  [...pendingQuizSaves].forEach((run) => run());
+}
+AppState.addEventListener('change', (state) => {
+  if (state !== 'active') flushPendingQuizSaves();
+});
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
 export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey }: WordQuizProps) {
+  usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
@@ -158,19 +174,25 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
       const pending = pendingSave.current;
       if (!pending) return;
       clearTimeout(pending.timer);
+      pendingQuizSaves.delete(pending.run);
       requestAnimationFrame(() => setTimeout(pending.run, 0));
     },
     []
   );
   const saveLater = (right: boolean, answerPoints: number) => {
     const run = () => {
-      pendingSave.current = null;
+      pendingQuizSaves.delete(run);
+      if (pendingSave.current?.run === run) {
+        clearTimeout(pendingSave.current.timer);
+        pendingSave.current = null;
+      }
       void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0, quizType).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
       });
     };
+    pendingQuizSaves.add(run);
     pendingSave.current = { timer: setTimeout(run, SAVE_AFTER_MS), run };
   };
 
@@ -249,6 +271,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     // Not saved yet: it just isn't
     if (pendingSave.current) {
       clearTimeout(pendingSave.current.timer);
+      pendingQuizSaves.delete(pendingSave.current.run);
       pendingSave.current = null;
       setUndone(true);
       return;

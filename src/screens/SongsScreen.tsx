@@ -1,3 +1,4 @@
+import { usePerfRender } from '../utils/perfLog';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import {
   View,
@@ -110,6 +111,7 @@ function fewWordsChanged(before: WordEntry[], after: WordEntry[], languageOf: (w
 }
 
 export default function SongsScreen() {
+  usePerfRender('Songs screen');
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Songs'>>();
   const songs = useStoreWhileShown((s) => s.songs);

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, TouchableOpacityProps, View } from 'react-native';
 import { Colors } from '../constants/theme';
+import { perfMark } from '../utils/perfLog';
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
@@ -8,6 +9,8 @@ type Props = Omit<TouchableOpacityProps, 'onPress'> & {
   onPress?: () => void | Promise<unknown>;
   /** Spinner colour; the label's colour fits best */
   spinnerColor?: string;
+  /** Name for Quiz timing marks (touch down, press, run) */
+  perfLabel?: string;
 };
 
 /**
@@ -15,7 +18,7 @@ type Props = Omit<TouchableOpacityProps, 'onPress'> & {
  * paints that first, then does the work. Quiz buttons can take a while to respond while other
  * quizzes are being built, so every one of them shows it was pressed.
  */
-export default function BusyTouchable({ onPress, spinnerColor = Colors.white, children, disabled, style, ...rest }: Props) {
+export default function BusyTouchable({ onPress, spinnerColor = Colors.white, perfLabel, children, disabled, style, ...rest }: Props) {
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -30,6 +33,7 @@ export default function BusyTouchable({ onPress, spinnerColor = Colors.white, ch
   const showEarly = () => {
     if (disabled || !onPress || running.current) return;
     pressing.current = true;
+    if (perfLabel) perfMark(`${perfLabel} down`);
     setBusy(true);
   };
   const cancelEarly = () => {
@@ -44,8 +48,10 @@ export default function BusyTouchable({ onPress, spinnerColor = Colors.white, ch
   const press = async () => {
     if (running.current || !onPress) return;
     running.current = true;
+    if (perfLabel) perfMark(`${perfLabel} press`);
     setBusy(true);
     await afterPaint();
+    if (perfLabel) perfMark(`${perfLabel} run`);
     try {
       await onPress();
     } finally {

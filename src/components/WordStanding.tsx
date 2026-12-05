@@ -1,3 +1,4 @@
+import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useReducer } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -95,6 +96,7 @@ function useFactsReady(): boolean {
  * decide when Review asks it
  */
 export default function WordStanding({ entry, before, placeholder = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean }) {
+  usePerfRender('Top #n pills');
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
   // Changes only when a word is saved, removed or respelled, so saving an answer doesn't rank every word again

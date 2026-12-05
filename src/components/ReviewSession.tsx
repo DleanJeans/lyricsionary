@@ -797,16 +797,21 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
 /** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
 function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
   const pop = useSharedValue(0);
+  // The number counts up as the pop peaks, not before it starts
+  const [shown, setShown] = useState(done);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (current && done > 0) pop.value = withDelay(REVEAL.language, withSequence(withTiming(1, { duration: REVEAL_MS / 2, easing: Easing.out(Easing.cubic) }), withTiming(0, { duration: REVEAL_MS / 2, easing: Easing.in(Easing.cubic) })));
+    if (!current || done <= shown) { setShown(done); return; }
+    pop.value = withDelay(REVEAL.language, withSequence(withTiming(1, { duration: REVEAL_MS / 2, easing: Easing.out(Easing.cubic) }), withTiming(0, { duration: REVEAL_MS / 2, easing: Easing.in(Easing.cubic) })));
+    const timer = setTimeout(() => setShown(done), REVEAL.language + REVEAL_MS / 2);
+    return () => clearTimeout(timer);
   }, [done]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.25 * pop.value }] }));
   return (
     <Animated.View style={[styles.langPill, current && { borderColor: Colors.primary }, style]} accessibilityLabel={`${getLanguageNameFromCode(lang) ?? lang}, ${done} of ${all}`}>
       <Text style={styles.langPillFlag}>{getFlagForLanguage(lang)}</Text>
-      <Text style={styles.langPillText}>{`${done}/${all}`}</Text>
+      <Text style={styles.langPillText}>{`${shown}/${all}`}</Text>
     </Animated.View>
   );
 }

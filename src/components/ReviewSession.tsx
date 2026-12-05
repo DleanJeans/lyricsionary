@@ -2,7 +2,7 @@ import { setStudyLanguage } from '../services/usageTime';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../services/spotify';
-import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -479,7 +479,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               </View>
             </View>
             <TouchableOpacity style={[styles.button, (!picked.length || !!building) && { opacity: 0.4 }]} disabled={!picked.length || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
-              <Text style={styles.buttonText}>{building ? `Building ${building.done}/${building.total} quizzes...` : 'Start reviewing'}</Text>
+              {building ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.buttonText}>Start reviewing</Text>}
             </TouchableOpacity>
           </View>
     </Shell>

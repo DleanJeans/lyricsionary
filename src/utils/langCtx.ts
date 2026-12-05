@@ -14,8 +14,13 @@ import { getGermanExpandedForm, hasHyphenatedPrefix, splitElisionParts } from '.
 export type LangCtx = ReturnType<typeof buildLangCtx>;
 
 export function buildLangCtx(words: WordEntry[], languages?: string[]) {
-  // Only the first language's saved words count: a line in a song in several languages is in one of them
+  // The first language's saved words come first: a line in a song in several languages is mostly in one of them
   const wordEntryIndex = songWordIndex(words, languages?.slice(0, 1));
+  // A line that mixes the song's languages (Per te, je refuserai): a word the first language has no saved word
+  // for is looked up in the song's other languages
+  for (const other of languages?.slice(1) ?? []) {
+    for (const [key, entry] of songWordIndex(words, [other])) if (!wordEntryIndex.has(key)) wordEntryIndex.set(key, entry);
+  }
   // Saved phrases whose words sit apart in a line, e.g. hört … auf for aufhören
   const savedSplitPhrases = [...new Set(wordEntryIndex.values())].flatMap((entry) => spellingsOf(entry).filter(isSplitPhrase));
   // German keeps nouns apart from the verbs and other words spelled like them: Leben and leben are two entries

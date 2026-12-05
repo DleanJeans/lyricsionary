@@ -1,8 +1,43 @@
-import { isSameLanguage } from '../constants/languages';
+import { isSameLanguage, getLanguageNameFromCode } from '../constants/languages';
 import type { Song, WordEntry } from '../types';
 import { cleanLyricWord, splitLyricTokens } from './cleanLyrics';
 import { lineIgnoreKey } from './ignoredLines';
 import { buildLangCtx, type LangCtx } from './langCtx';
+
+// Common words that tell Romance, German and English apart, for lines with no saved words (or few). A word in
+// several languages shares its vote.
+const MARKERS: Record<string, string> = {
+  french: "pourquoi je j suis es est pas mes mon ma même avec dans pour nous vous qui quoi comme t'en m'en s'en c'est n'a ne jamais toujours aussi très moi toi lui elle ils elles des du au aux les un une et ou où mais donc que cette ces ton tes leur leurs sans sous sur être avoir faire aller peux veux dois fait dit",
+  italian: "per sei sono è non mio mia miei mie tuo tua del della dei delle nel nella con ma anche perché cosa come io tu lui lei noi voi loro il lo la le gli un una uno e o che questo questa ci vi mi ti si di da in su più sempre mai già",
+  spanish: "por para soy eres es son no mi mis tu tus del al los las con pero también porque qué cómo yo tú él ella nosotros ellos el la lo un una y o que este esta se me te nos más siempre nunca ya muy",
+  portuguese: "por para sou és é são não meu minha meus minhas teu tua do da dos das no na nos nas com mas também porque quê como eu tu ele ela nós vocês o a os as um uma e ou que este esta se me te mais sempre nunca já muito",
+  german: "ich du er sie es wir ihr nicht und oder aber mit für von zu der die das den dem ein eine mein dein ist bin bist sind war auch noch nur wenn dass wie was",
+  english: "i you he she it we they not and or but with for from to the a an my your is am are was were also still only if that how what",
+};
+const markerSets = new Map<string, Set<string>>();
+const markerLanguage = (language: string) => (getLanguageNameFromCode(language) ?? language).toLowerCase();
+const markersOf = (language: string): Set<string> | undefined => {
+  const name = markerLanguage(language);
+  if (!MARKERS[name]) return undefined;
+  let set = markerSets.get(name);
+  if (!set) markerSets.set(name, (set = new Set(MARKERS[name].split(' '))));
+  return set;
+};
+
+/** How many of the line's common words each language has, a word several share counted for all, split */
+function markerVotes(line: string, songLanguages: string[]): number[] | null {
+  const sets = songLanguages.map(markersOf);
+  const votes = songLanguages.map(() => 0);
+  for (const token of splitLyricTokens(line)) {
+    const word = cleanLyricWord(token).toLowerCase();
+    if (!word) continue;
+    const matches = sets.map((set) => !!set && (set.has(word) || set.has(word.replace(/['’]/g, "'"))));
+    const count = matches.filter(Boolean).length;
+    // A word only one language has counts double against a saved word's single vote
+    if (count) matches.forEach((match, i) => { if (match) votes[i] += (count === 1 ? 2 : 1) / count; });
+  }
+  return votes.some((v) => v > 0) ? votes : null;
+}
 
 type LineSong = Partial<Pick<Song, 'originalLanguages' | 'originalLyrics' | 'lineLanguages'>>;
 type CtxFor = (languages?: string[]) => LangCtx;
@@ -49,6 +84,9 @@ export function lineLanguagesOf(
       const count = matches.filter(Boolean).length;
       if (count) matches.forEach((match, i) => { if (match) votes[i] += 1 / count; });
     }
+    // The line's common words (pourquoi, je) tell its language even where saved words are few or shared
+    const markers = markerVotes(text, songLanguages);
+    if (markers) markers.forEach((m, i) => { votes[i] += m; });
     return votes.some((v) => v > 0) ? votes : null;
   };
   let votes = voteOf(line);

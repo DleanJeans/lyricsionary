@@ -77,7 +77,7 @@ import { firstIpa } from '../utils/ipaList';
 import { withPreferredVariant } from '../utils/portugueseIpa';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
-import { hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedIpa, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
+import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedIpa, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
 import {
   findSplitPhrases, germanSeparableVerb, isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts,
 } from '../utils/splitPhrases';
@@ -801,7 +801,8 @@ export default function LearnScreen() {
       if (!language) continue;
       const saved = ctxFor(languages).findSavedEntry(item.word);
       const cached = saved ? undefined : getPreloadedWord(language, item.word);
-      const definition = cached?.definitions?.[0];
+      // Meanings read by an older version of the parser aren't saved, e.g. halt's "often untranslatable"
+      const definition = saved ? undefined : getFreshPreloadedWord(language, item.word)?.definitions?.[0];
       const picked = saved
         ? { word: item.word, savedId: saved.id, context: { context: item.line } }
         : {
@@ -1708,7 +1709,7 @@ export default function LearnScreen() {
     };
     // What Learn preloaded for the word is used as it is, not asked of Wiktionary again
     const preloaded = (word: string, language?: string) => {
-      const cached = getPreloadedWord(songLanguage, word);
+      const cached = getFreshPreloadedWord(songLanguage, word);
       if (!cached || (!cached.ipa && !cached.definitions?.length)) return undefined;
       if (language && !isSameLanguage(cached.language ?? songLanguage, language)) return undefined;
       return {

@@ -65,6 +65,15 @@ describe('parseDefinitions', () => {
 });
 
 describe('getShortGlosses', () => {
+  it("leaves out an italic usage note like halt's 'often untranslatable' and keeps every linked word after it", () => {
+    const halt = '<span class="usage-label-sense" about="#mwt303" typeof="mw:Transclusion"></span> <span class="use-with-mention" about="#mwt304" typeof="mw:Transclusion">Indicating that something is generally known, or cannot be changed, or the like<span typeof="mw:Entity">;</span> often untranslatable</span>; <a rel="mw:WikiLink" href="/wiki/so" title="so">so</a>, <a rel="mw:WikiLink" href="/wiki/just" title="just">just</a>, <a rel="mw:WikiLink" href="/wiki/simply" title="simply">simply</a>, <a rel="mw:WikiLink" href="/wiki/indeed" title="indeed">indeed</a>, <a rel="mw:WikiLink" href="/wiki/well" title="well">well</a>';
+    expect(getShortGlosses(halt)).toEqual(['so', 'just', 'simply', 'indeed', 'well']);
+    // eben, doch and ja put the note after or between the linked words
+    expect(getShortGlosses('<span class="usage-label-sense"></span> <a href="/wiki/just">just</a>, <a href="/wiki/simply">simply</a>, <span class="use-with-mention">indicating that something is generally known or cannot be changed, and is therefore to be accepted<span typeof="mw:Entity">;</span> often equivalent to a shrug</span>')).toEqual(['just', 'simply']);
+    expect(getShortGlosses('<span class="use-with-mention">used for emphasis</span>; <a href="/wiki/really">really</a>; <a href="/wiki/just">just</a>')).toEqual(['really', 'just']);
+    expect(getShortGlosses('<a href="/wiki/had_better">had better</a>; <span class="use-with-mention">used to reinforce an imperative or other order with an implied threat, especially by an authority figure</span>.')).toEqual(['had better']);
+  });
+
   it('drops a generic "of a person" tail but keeps real phrases', () => {
     expect(getShortGlosses('leg of a person')).toEqual(['leg']);
     expect(getShortGlosses('leg of a person or animal')).toEqual(['leg']);

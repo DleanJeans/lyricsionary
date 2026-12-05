@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { languageKey } from '../constants/languages';
 import { persist } from '../services/storageWrites';
-import { seedWiktionaryDefinitions, type WiktionaryDefinition } from './wiktionary';
+import { seedWiktionaryDefinitions, WIKTIONARY_SUGGESTIONS_VERSION, type WiktionaryDefinition } from './wiktionary';
 
 const STORAGE_KEY = '@lyricsionary_preloaded_ipa';
 // Oldest lookups go first when the cache grows past this
@@ -21,8 +21,13 @@ export interface PreloadedWord {
   definitions?: WiktionaryDefinition[];
   /** The song language the word was found in, e.g. French in a German and French song */
   language?: string;
+  /** The WIKTIONARY_SUGGESTIONS_VERSION its meanings were read with */
+  v?: number;
 }
 const cache = new Map<string, PreloadedWord>();
+// Words whose meanings were read by an older version: still shown until Learn looks them up again, but not
+// used in place of a lookup
+const stale = new Set<string>();
 let loading: Promise<void> | undefined;
 // Goes up as words are added, so a list of them redraws only when there's something new
 let version = 0;
@@ -40,9 +45,11 @@ export function loadPreloadedIpa(): Promise<void> {
       for (const entry of saved) {
         const value = Array.isArray(entry) ? (entry[1] as Partial<PreloadedWord> | undefined) : undefined;
         if (typeof entry?.[0] === 'string' && typeof value?.ipa === 'string' && !cache.has(entry[0])) {
-          if (Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.language, value.definitions);
+          const current = value.v === WIKTIONARY_SUGGESTIONS_VERSION;
+          if (current && Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.language, value.definitions);
+          if (!current) stale.add(entry[0]);
           version++;
-          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, definitions: Array.isArray(value.definitions) ? value.definitions : undefined });
+          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, definitions: Array.isArray(value.definitions) ? value.definitions : undefined, v: value.v });
         }
       }
     })
@@ -58,12 +65,18 @@ export const getPreloadedWord = (language: string | undefined, word: string): Pr
 export const getPreloadedIpa = (language: string | undefined, word: string): string | undefined =>
   getPreloadedWord(language, word)?.ipa || undefined;
 
-export const hasPreloadedIpa = (key: string): boolean => cache.has(key);
+/** Whether Learn already looked the word up with the current way of reading Wiktionary */
+export const hasPreloadedIpa = (key: string): boolean => cache.has(key) && !stale.has(key);
+
+/** The preloaded word, only when its meanings were read the current way, so it can stand in for a lookup */
+export const getFreshPreloadedWord = (language: string | undefined, word: string): PreloadedWord | undefined =>
+  stale.has(preloadedIpaKey(language, word)) ? undefined : getPreloadedWord(language, word);
 
 /** Remembers a lookup, saving the ones with something found a moment later */
 export function setPreloadedWord(key: string, word: PreloadedWord): void {
   cache.delete(key);
-  cache.set(key, word);
+  stale.delete(key);
+  cache.set(key, { ...word, v: WIKTIONARY_SUGGESTIONS_VERSION });
   version++;
   if (!word.ipa && !word.definition) return;
   void persist(STORAGE_KEY, () => JSON.stringify([...cache].filter(([, value]) => value.ipa || value.definition).slice(-MAX_ENTRIES)));

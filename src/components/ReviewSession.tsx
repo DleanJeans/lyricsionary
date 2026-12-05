@@ -573,7 +573,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
       const extra = extraWords();
       const langs = roundLangs.filter((l) => extra.some((w) => w.language === l));
       const interleaved = langs.length > 1 ? langs.flatMap((l) => extra.filter((w) => w.language === l).map((w, n) => [n, w] as const)).sort((a, b) => a[0] - b[0]).map((e) => e[1]) : extra;
-      next = groupBySong(pickReviewItems(buildReviewItems(interleaved.slice(0, moreCount), st.words, undefined, undefined, st.songs), moreCount));
+      // Some words can't be quizzed (no usable line), so build until moreCount quizzes are made, not just moreCount words
+      const made: ReviewItem[] = [];
+      for (const it of reviewItems(interleaved, st.words, undefined, undefined, st.songs, undefined, { keepOrder: true })) {
+        made.push(it);
+        if (made.length >= moreCount) break;
+      }
+      next = groupBySong(pickReviewItems(made, moreCount));
     }
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
     setSession(next);

@@ -22,5 +22,5 @@ export default function Reveal({ delay = 0, children, style }: { delay?: number;
   return <Animated.View style={[animated, style]}>{children}</Animated.View>;
 }
 
-/** The delays of the answered quiz's pieces, top down (ms) */
-export const REVEAL = { word: 0, context: 150, facts: 300, skills: 450, fill: 600, actions: 750, language: 900 };
+/** The delays of the answered quiz's pieces: the language pill first, then top down (ms) */
+export const REVEAL = { language: 0, word: 150, context: 300, facts: 450, skills: 600, fill: 750, actions: 900 };

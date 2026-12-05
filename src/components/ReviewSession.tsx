@@ -313,6 +313,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
           </ScrollView>
           <View style={{ paddingTop: 4, gap: 6, paddingBottom: props.inline ? 0 : Math.max(insets.bottom, 48) / 2 + 8 }}>
+            {/* The count shows once a language is ticked */}
+            {picked.length > 0 && (
+              <>
             <View style={styles.countHeader}>
               <Text style={styles.countLabel}>
                 {multi ? 'Each language ' : 'How many'}
@@ -342,6 +345,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 );
               })}
             </View>
+              </>
+            )}
             <View style={styles.priorityCard}>
               <Text style={styles.sectionLabel}>Prioritize</Text>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>

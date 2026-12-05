@@ -53,6 +53,8 @@ interface ReviewSessionProps {
   onStatus?: (status: ReviewStatus) => void;
   /** Inline: once done, carries on with the open song's line by line quiz */
   onLineByLine?: () => void;
+  /** Back to the language and count choice, from the done screen */
+  onChoose?: () => void;
 }
 
 export interface ReviewStatus {
@@ -63,6 +65,8 @@ export interface ReviewStatus {
   finished: boolean;
   /** Where the review is, as its header says it, e.g. Review 3 of 20 */
   label: string;
+  /** Asking how many (a single language's count screen), where Learn keeps its header */
+  counting?: boolean;
 }
 
 /** The song a review quiz's line is from */
@@ -217,7 +221,7 @@ function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewIt
 export default function ReviewSession(props: ReviewSessionProps) {
   const byLanguage = !!props.buildForLanguage && !!props.dueTotals;
   const languages = useMemo(
-    () => languagesByRecency(byLanguage ? Object.keys(props.dueTotals!) : props.dueItems.map((i) => i.entry.language)),
+    () => languagesByRecency(props.dueTotals ? Object.keys(props.dueTotals) : props.dueItems.map((i) => i.entry.language)),
     [props.dueItems, props.dueTotals, byLanguage]
   );
   // Each language's CEFR level, shown beside its due count
@@ -236,8 +240,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   const insets = useSafeAreaInsets();
+  // The choice shows again (first time or back from the done screen): Learn hides the song header for it
+  useEffect(() => {
+    if (!started && languages.length > 1) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started]);
   if (languages.length <= 1) return <LanguageReview {...props} />;
-  if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} />;
+  if (started) return <LanguageReview {...props} dueItems={started.items} startSize={started.size} onChoose={() => setStarted(null)} />;
 
   const counts: Record<string, number> = Object.fromEntries(
     languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
@@ -406,7 +415,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose }: ReviewSessionProps) {
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     startSize
@@ -457,6 +466,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // Words from earlier sessions of this review, which "more" skips
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
+  // Back to asking how many (or, with several languages, which too)
+  const chooseAgain = () => {
+    if (onChoose) return onChoose();
+    setSession(null);
+    setRetries([]);
+    setIndex(0);
+    setAnswers([]);
+    setDoneIds(new Set());
+  };
   const startMore = () => {
     const next = pickReviewItems(remaining, MORE_REVIEW_SIZE);
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
@@ -504,7 +522,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   }, [preview, finished, onClose]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${firstTries.length}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: items.length, finished, label });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: items.length, finished, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, items.length, finished, !!session, typePicker]);
   // The score is the first tries; retries are practice
@@ -727,6 +745,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     <Text style={styles.buttonText}>{`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}</Text>
                   </TouchableOpacity>
                 )}
+                <TouchableOpacity
+                  style={[styles.button, styles.moreButton, styles.outlineButton]}
+                  onPress={chooseAgain}
+                  accessibilityRole="button"
+                  accessibilityLabel={onChoose ? 'Choose languages and how many again' : 'Choose how many again'}
+                >
+                  <Ionicons name="options-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.outlineText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
+                </TouchableOpacity>
                 {onLineByLine && (
                   <TouchableOpacity
                     style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}

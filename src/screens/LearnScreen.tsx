@@ -3,7 +3,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ActivityIndicator, I18nManager, LayoutChangeEvent, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import SongLevelBar from '../components/SongLevelBar';
 import WrapAroundNames from '../components/WrapAroundNames';
@@ -29,7 +29,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
-import { isWordIgnored, makeIgnoredWordChecker, useStore } from '../store/useStore';
+import { isLanguageExcluded, isWordIgnored, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
@@ -552,9 +552,20 @@ export default function LearnScreen() {
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
+  // The "go back to the review" strip closed with its X; the review itself keeps going
+  const [stripDismissed, setStripDismissed] = useState(false);
+  useEffect(() => setStripDismissed(false), [hostedReview?.key, hostedReview?.shown, mode]);
+  // The song the review itself last put on screen, so a song opened from Songs mid-review shows as a song
+  const reviewDrivenSong = useRef<string | undefined>(undefined);
+  const songSeen = useRef<string | undefined>(song?.id);
   useEffect(() => {
-    // A review going from song to song keeps Quiz mode
-    if (getHostedReview()) return;
+    // A review going from song to song keeps Quiz mode; a song opened from elsewhere shows in Song mode
+    const changed = songSeen.current !== song?.id;
+    songSeen.current = song?.id;
+    if (getHostedReview()) {
+      if (changed && song?.id && song.id !== reviewDrivenSong.current) setMode('song');
+      return;
+    }
     setQuizMode(null);
     setMode('song');
   }, [song?.id, lyricQuiz]);
@@ -576,6 +587,7 @@ export default function LearnScreen() {
         ?? [...all].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
       if (holder) {
         setPlaceholderSong(holder);
+        reviewDrivenSong.current = holder;
         navigation.setParams({ songId: holder } as any);
       }
       if (useStore.getState().spotifyConnected) {
@@ -585,6 +597,7 @@ export default function LearnScreen() {
             const match = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', playing.trackName, playing.artists));
             if (!match) return;
             setPlaceholderSong(null);
+            reviewDrivenSong.current = match.id;
             navigation.setParams({ songId: match.id } as any);
           })
           .catch(() => {});
@@ -600,6 +613,7 @@ export default function LearnScreen() {
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     if (songId && songId !== activeSongRef.current && useStore.getState().songs.some((s) => s.id === songId)) {
+      reviewDrivenSong.current = songId;
       navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
     }
   }, [navigation]);
@@ -2112,9 +2126,10 @@ export default function LearnScreen() {
   const headerSwipe = useSwipe(collapseMore, revealMore);
   const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
+  const excludedLanguages = useStore((s) => s.excludedLanguages);
   const allDueCount = useMemo(
-    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w)).length : 0),
-    [hostedReview?.scope, words]
+    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length : 0),
+    [hostedReview?.scope, words, excludedLanguages]
   );
 
   if (!song) {
@@ -2520,7 +2535,10 @@ export default function LearnScreen() {
     if (hostedReview) {
       // Back to the quizzed word's song, if another was opened meanwhile
       const songId = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
-      if (songId && songId !== song.id && songs.some((s) => s.id === songId)) navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+      if (songId && songId !== song.id && songs.some((s) => s.id === songId)) {
+        reviewDrivenSong.current = songId;
+        navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+      }
       return;
     }
     if (quizMode) return;
@@ -2542,7 +2560,8 @@ export default function LearnScreen() {
   };
   // Every due word, not just the opened song's (what the Words screen's review does)
   const reviewAllDue = () => {
-    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w)), songs, words);
+    const excluded = useStore.getState().excludedLanguages;
+    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excluded, w.language)), songs, words);
     const FIRST = 60;
     const totals: Record<string, number> = {};
     for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
@@ -2563,7 +2582,7 @@ export default function LearnScreen() {
   };
   // The review's language and count picker (or, with no song selected, the wait for its first quiz) shows no header
   // The language and count picker also shows no names, whichever song is open behind it
-  const reviewPicking = !reviewStatus || reviewStatus.label === 'Review';
+  const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
   const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
   const quizBadge = hostedReview ? reviewLeft : songReviewCount;
@@ -2707,19 +2726,21 @@ export default function LearnScreen() {
           onDismiss={song && spotify.timings === 'none' ? () => (noSyncHidden ? setPlayingNoteClosed([...playingNoteClosed, song.id]) : setNoSyncHiddenSongs([...noSyncHiddenSongs, song.id])) : undefined}
         />
       )}
-      {hostedReview && !inQuiz && (
+      {hostedReview && !inQuiz && !stripDismissed && (
+        <Animated.View exiting={SlideOutUp.duration(220)} style={styles.reviewStripWrap}>
         <TouchableOpacity style={styles.reviewStrip} onPress={showQuiz} accessibilityRole="button" accessibilityLabel="Back to the review">
           <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
           <Text style={styles.reviewStripText} numberOfLines={1}>
             <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>
               {reviewStatus?.label ?? 'Review'}
             </Text>
-            {' · Quiz to go back'}
+            {' · go back'}
           </Text>
-          <TouchableOpacity onPress={closeReview} hitSlop={10} accessibilityRole="button" accessibilityLabel="End the review">
+          <TouchableOpacity onPress={() => setStripDismissed(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide this">
             <Ionicons name="close" size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
         </TouchableOpacity>
+        </Animated.View>
       )}
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
@@ -3203,7 +3224,11 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 4,
+    // Above the review strip, which slides up under it when dismissed
+    zIndex: 1,
+    backgroundColor: Colors.background,
   },
+  reviewStripWrap: { zIndex: 0 },
   // Names folded up beside the buttons: keep room above the colored bar
   headerCompactPad: { paddingBottom: 12 },
   levelBar: {

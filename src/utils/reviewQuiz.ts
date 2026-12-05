@@ -345,6 +345,35 @@ export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], w
   );
 }
 
+/** What the review picker puts first: missed words, words in more sentences and songs, then by saved date */
+export interface ReviewPriority {
+  missed: boolean;
+  common: boolean;
+  saved: 'newest' | 'oldest';
+}
+
+export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { missed: true, common: true, saved: 'newest' };
+
+/**
+ * The items again in the picker's order: missed ones first (when on), then the more common ones (when
+ * on), then newest or oldest saved, then the ones not asked for longest. With both off, the saved date
+ * alone decides, so newly saved words come up instead of the same ones every day.
+ */
+export function prioritizeItems(items: ReviewItem[], priority: ReviewPriority, songs: ReviewSong[] = [], words?: WordEntry[]): ReviewItem[] {
+  const now = Date.now();
+  const tier = new Map<string, number>();
+  if (priority.common) for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
+  const saved = (e: WordEntry) => e.savedAt ?? e.lastLookedUp ?? 0;
+  const dir = priority.saved === 'newest' ? -1 : 1;
+  return [...items].sort(
+    (a, b) =>
+      (priority.missed ? Number(isTricky(b.entry.quiz, now)) - Number(isTricky(a.entry.quiz, now)) : 0) ||
+      (priority.common ? tier.get(b.entry.id)! - tier.get(a.entry.id)! : 0) ||
+      dir * (saved(a.entry) - saved(b.entry)) ||
+      (a.entry.quiz?.lastAnsweredAt ?? 0) - (b.entry.quiz?.lastAnsweredAt ?? 0)
+  );
+}
+
 // Learn's word lookups for each language, made once for each list of saved words
 const langCtxs = new WeakMap<object, Map<string, LangCtx>>();
 function langCtxFor(words: WordEntry[], language: string): LangCtx {

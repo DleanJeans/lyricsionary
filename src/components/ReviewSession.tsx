@@ -261,7 +261,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   };
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
-          <View style={[styles.header, { marginBottom: -6 }]}>
+          {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
+          <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -12 }]}>
             <Text style={styles.title}>Choose languages to review</Text>
             {!props.inline && (
               <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">

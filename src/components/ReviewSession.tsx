@@ -817,7 +817,7 @@ function ReviewQuestion({
   // Song mode: the line's song plays from the start; a listening quiz pauses it for its own recording
   useEffect(() => {
     if (listen) void pauseQuizSong();
-    else if (songName) void playQuizSong(songName, artistName ?? '');
+    else if (songName) void playQuizSong(songName, artistName ?? '', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const updateWordEntry = useStore((s) => s.updateWordEntry);

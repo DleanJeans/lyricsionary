@@ -366,7 +366,7 @@ export const SPOTIFY_SONG_MODE_KEY = '@lyricsionary_quiz_song_mode';
 const songModeOn = async () => JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
 
 const FADE_STEPS = 6;
-const FADE_MS = 700;
+const FADE_MS = 300;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const setSpotifyVolume = (percent: number) =>
@@ -409,7 +409,7 @@ async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promi
   try {
     await change();
     if (fadeBack) {
-      await sleep(300);
+      await sleep(100);
       await rampVolume(0, volume);
     }
   } finally {

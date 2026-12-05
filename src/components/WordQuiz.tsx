@@ -8,7 +8,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { quizTypeId } from '../utils/reviewQuiz';
-import { SKILL_ICONS, SKILL_NAMES, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
+import { SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
@@ -483,6 +483,9 @@ const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${
 export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: WordEntry; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
   const before = skillScores(from);
   const after = skillScores(entry);
+  const setWordSkill = useStore((s) => s.setWordSkill);
+  // The skill whose 0 / 50 / 100% buttons are showing, after holding its row
+  const [editing, setEditing] = useState<Skill | null>(null);
   const testedType = skillType(tested?.type);
   // A skill this quiz tested stays on the list when it didn't move, so it's clear it counted but had no room
   const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was || (!!testedType && testedType.skills.includes(m.skill)));
@@ -500,11 +503,23 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
         const same = now === was;
         const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
         return (
-          <View key={skill} style={styles.gainRow}>
+          <View key={skill}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.gainRow} onLongPress={() => setEditing((e) => (e === skill ? null : skill))} delayLongPress={350} accessibilityLabel={`${SKILL_NAMES[skill]} ${now}%. Hold to set it`}>
             <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
             <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${SKILL_NAMES[skill]} ${now}%`}</Text>
             <StepBar before={was} after={now} />
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
+          </TouchableOpacity>
+          {editing === skill && (
+            <View style={styles.gainSetRow}>
+              <Text style={styles.gainSetLabel}>Set to</Text>
+              {SKILL_SETTINGS.map((v) => (
+                <TouchableOpacity key={v} style={[styles.gainSetChip, v === now && styles.gainSetChipOn]} onPress={() => { void setWordSkill(entry.id, skill, v); setEditing(null); }} accessibilityRole="button" accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
+                  <Text style={[styles.gainSetChipText, v === now && { color: Colors.white }]}>{`${v}%`}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           </View>
         );
       })}
@@ -525,6 +540,11 @@ const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Co
 const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
+  gainSetRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 24, paddingTop: 6 },
+  gainSetLabel: { fontSize: 12, color: Colors.textSecondary },
+  gainSetChip: { borderWidth: 1, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
+  gainSetChipOn: { backgroundColor: Colors.primary },
+  gainSetChipText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
   container: {
     marginTop: 12,
     gap: 8,

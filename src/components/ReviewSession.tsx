@@ -650,7 +650,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 <Text style={styles.sizeHint}>Words you missed and the ones you see most come first</Text>
               </View>
             ) : finished ? (
-              <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
+              <View style={[styles.summary, { paddingBottom: 8 }]}>
                 <Ionicons name="trophy-outline" size={40} color={Colors.primaryLight} />
                 <Text style={styles.summaryText}>{`${right} of ${firstTries.length} right`}</Text>
                 {retries.length > 0 && (
@@ -674,37 +674,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     <Text style={styles.statText}>{`${dueLeft} due left`}</Text>
                   </View>
                 </View>
-                {remaining.length > 0 && (
-                  <TouchableOpacity
-                    style={[styles.button, styles.moreButton]}
-                    onPress={startMore}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}
-                  >
-                    <Ionicons name="add" size={18} color={Colors.white} />
-                    <Text style={styles.buttonText}>{`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}</Text>
-                  </TouchableOpacity>
-                )}
-                {onLineByLine && (
-                  <TouchableOpacity
-                    style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
-                    onPress={onLineByLine}
-                    accessibilityRole="button"
-                    accessibilityLabel="Quiz this song line by line"
-                  >
-                    <Ionicons name="school-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
-                    <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Line by line</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={[styles.button, styles.moreButton, (remaining.length > 0 || !!onLineByLine) && styles.outlineButton]}
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel={inline ? 'Back to the song' : 'Done'}
-                >
-                  {inline && <Ionicons name="musical-notes-outline" size={18} color={remaining.length > 0 || onLineByLine ? Colors.primary : Colors.white} />}
-                  <Text style={remaining.length > 0 || onLineByLine ? styles.outlineText : styles.buttonText}>{inline ? 'Back to song' : 'Done'}</Text>
-                </TouchableOpacity>
+                <View style={styles.resultList}>
+                  {firstTries.map((it, i) => (
+                    <ResultBox key={`${it.entry.id}-${i}`} item={it} right={!!answers[i]} />
+                  ))}
+                </View>
               </View>
             ) : item.lineTyping ? (
               <ReviewLineQuestion
@@ -740,6 +714,41 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
               />
             )}
           </ScrollView>
+          {session && finished && (
+            <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
+                {remaining.length > 0 && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.moreButton]}
+                    onPress={startMore}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}
+                  >
+                    <Ionicons name="add" size={18} color={Colors.white} />
+                    <Text style={styles.buttonText}>{`${Math.min(MORE_REVIEW_SIZE, remaining.length)} more`}</Text>
+                  </TouchableOpacity>
+                )}
+                {onLineByLine && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.moreButton, remaining.length > 0 && styles.outlineButton]}
+                    onPress={onLineByLine}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quiz this song line by line"
+                  >
+                    <Ionicons name="school-outline" size={18} color={remaining.length > 0 ? Colors.primary : Colors.white} />
+                    <Text style={remaining.length > 0 ? styles.outlineText : styles.buttonText}>Line by line</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={[styles.button, styles.moreButton, (remaining.length > 0 || !!onLineByLine) && styles.outlineButton]}
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel={inline ? 'Back to the song' : 'Done'}
+                >
+                  {inline && <Ionicons name="musical-notes-outline" size={18} color={remaining.length > 0 || onLineByLine ? Colors.primary : Colors.white} />}
+                  <Text style={remaining.length > 0 || onLineByLine ? styles.outlineText : styles.buttonText}>{inline ? 'Back to song' : 'Done'}</Text>
+                </TouchableOpacity>
+            </View>
+          )}
           {session && !finished && !typePicker && !preview && !isRetry && langProgress.length > 1 && (
             <View style={styles.langPills}>
               {langProgress.map(([lang, done, all]) => (
@@ -771,6 +780,37 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             </Reveal>
           )}
     </Shell>
+  );
+}
+
+/** One reviewed word on the Review done screen: green when it was right the first time, red when not, with its meaning and the line it was asked from */
+function ResultBox({ item, right }: { item: ReviewItem; right: boolean }) {
+  const { entry, line, wordAt } = item;
+  const meaning = item.target?.answer ?? entry.definition ?? '';
+  const translation = item.hint && item.hint !== meaning ? item.hint : '';
+  const color = right ? Colors.success : Colors.danger;
+  return (
+    <View style={[styles.resultBox, { borderColor: color, backgroundColor: right ? 'rgba(0, 184, 148, 0.12)' : 'rgba(255, 107, 107, 0.12)' }]}>
+      <View style={styles.resultBoxTop}>
+        <Ionicons name={right ? 'checkmark-circle' : 'close-circle'} size={18} color={color} />
+        <Text style={styles.resultWord} numberOfLines={1}>{`${getFlagForLanguage(entry.language)} ${entry.word}`}</Text>
+        {meaning ? <Text style={styles.resultMeaning} numberOfLines={1}>{meaning}</Text> : null}
+      </View>
+      {line ? (
+        <Text style={styles.resultLine}>
+          {wordAt ? (
+            <>
+              {line.slice(0, wordAt.start)}
+              <Text style={[styles.resultLine, { color, fontWeight: '700' }]}>{line.slice(wordAt.start, wordAt.end)}</Text>
+              {line.slice(wordAt.end)}
+            </>
+          ) : (
+            line
+          )}
+        </Text>
+      ) : null}
+      {line && translation ? <Text style={styles.resultTranslation}>{translation}</Text> : null}
+    </View>
   );
 }
 
@@ -1423,6 +1463,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
+  resultList: { alignSelf: 'stretch', gap: 8 },
+  resultBox: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
+  resultBoxTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  resultWord: { fontSize: 15, fontWeight: '700', color: Colors.text, flexShrink: 0, maxWidth: '55%' },
+  resultMeaning: { flex: 1, fontSize: 13, color: Colors.textSecondary, textAlign: 'right' },
+  resultLine: { fontSize: 14, color: Colors.text, lineHeight: 20 },
+  resultTranslation: { fontSize: 12, color: Colors.textSecondary, fontStyle: 'italic' },
+  finishedDock: { gap: 8, paddingTop: 8 },
   summary: {
     alignItems: 'center',
     gap: 12,

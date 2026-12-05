@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../services/spotify';
 import { Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -22,7 +22,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
-import Reveal, { REVEAL } from './Reveal';
+import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import SwitchQuizButton from './SwitchQuizButton';
 import WordQuiz, { AnswerAudio, type AnsweredVerdict } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
@@ -800,7 +800,7 @@ function LanguagePill({ lang, done, all, current }: { lang: string; done: number
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (current && done > 0) pop.value = withDelay(REVEAL.language, withSequence(withSpring(1, { damping: 8, stiffness: 300 }), withSpring(0, { damping: 12, stiffness: 200 })));
+    if (current && done > 0) pop.value = withDelay(REVEAL.language, withSequence(withTiming(1, { duration: REVEAL_MS / 2, easing: Easing.out(Easing.cubic) }), withTiming(0, { duration: REVEAL_MS / 2, easing: Easing.in(Easing.cubic) })));
   }, [done]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.25 * pop.value }] }));
   return (

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import Reveal, { REVEAL, RevealInstant } from './Reveal';
+import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -106,6 +106,8 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
   );
   // The word before the answer, where the level track starts
   const [unanswered] = useState(saved ? saved.unanswered : entry);
+  // Came back to an answered quiz (Back from Look up): its pieces are shown at once, not popped in again
+  const [restored] = useState(!!saved);
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
   // The option just tapped, filled at once, while the result screen is still being made
   const [tapped, setTapped] = useState<number | null>(null);
@@ -228,7 +230,7 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
     const verdict: AnsweredVerdict = { given: given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
     return (
       <View style={styles.answeredContainer}>
-        <RevealInstant.Provider value={!!saved}>
+        <RevealInstant.Provider value={restored}>
           {renderAnswered(current, correct, verdict)}
           <Reveal delay={REVEAL.facts}>
             <WordFacts entry={current} onLookUpWord={onLookUpWord} />
@@ -431,7 +433,7 @@ function StepChange({ left, size, color }: { left: number; size: number; color: 
   const instant = useContext(RevealInstant);
   const grow = useSharedValue(instant || size === 0 ? 1 : 0);
   useEffect(() => {
-    if (!instant && size > 0) grow.value = withDelay(REVEAL.fill, withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
+    if (!instant && size > 0) grow.value = withDelay(REVEAL.fill, withTiming(1, { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
   }, []);
   const style = useAnimatedStyle(() => ({ width: `${size * grow.value * 100}%` }));
   return <Animated.View style={[styles.stepFill, { left: `${left * 100}%`, backgroundColor: color }, style]} />;
@@ -443,7 +445,7 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
   // The cover starts where the score was, then slides to where it is now after a short pause
   const cover = useSharedValue(100 - clamp(from));
   useEffect(() => {
-    cover.value = withDelay(REVEAL.fill, withTiming(100 - clamp(to), { duration: 900, easing: Easing.out(Easing.cubic) }));
+    cover.value = withDelay(REVEAL.fill, withTiming(100 - clamp(to), { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
   }, [to]);
   const coverStyle = useAnimatedStyle(() => ({ width: `${cover.value}%` }));
   return (

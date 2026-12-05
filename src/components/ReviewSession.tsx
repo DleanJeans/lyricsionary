@@ -936,36 +936,39 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     <Text style={styles.buttonText}>{`${moreCount} more words`}</Text>
                   </BusyTouchable>
                 )}
-                <BusyTouchable spinnerColor={moreCount > 0 ? Colors.primary : Colors.white}
-                  style={[styles.button, styles.moreButton, moreCount > 0 && styles.outlineButton]}
-                  onPress={chooseAgain}
-                  accessibilityRole="button"
-                  accessibilityLabel={onChoose ? 'Choose languages and how many again' : 'Choose how many again'}
-                >
-                  <Ionicons name="options-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
-                  <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText}>{onChoose ? 'Choose again' : 'Choose how many'}</Text>
-                </BusyTouchable>
-                {onLineByLine && (
-                  <BusyTouchable spinnerColor={Colors.primary}
-                    style={[styles.button, styles.moreButton, styles.outlineButton]}
-                    onPress={onLineByLine}
+                {/* Back to setup and Line by line (or Done) share one row under the primary, to save height */}
+                <View style={styles.dockRow}>
+                  <BusyTouchable spinnerColor={moreCount > 0 ? Colors.primary : Colors.white}
+                    style={[styles.button, styles.moreButton, styles.dockRowButton, moreCount > 0 && styles.outlineButton]}
+                    onPress={chooseAgain}
                     accessibilityRole="button"
-                    accessibilityLabel="Quiz this song line by line"
+                    accessibilityLabel={onChoose ? 'Back to setup: choose languages and how many again' : 'Back to setup: choose how many again'}
                   >
-                    <Ionicons name="school-outline" size={18} color={Colors.primary} />
-                    <Text style={styles.outlineText}>Line by line</Text>
+                    <Ionicons name="arrow-undo-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
+                    <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText} numberOfLines={1}>Back to setup</Text>
                   </BusyTouchable>
-                )}
-                {!inline && (
-                  <BusyTouchable spinnerColor={Colors.primary}
-                    style={[styles.button, styles.moreButton, styles.outlineButton]}
-                    onPress={onClose}
-                    accessibilityRole="button"
-                    accessibilityLabel="Done"
-                  >
-                    <Text style={styles.outlineText}>Done</Text>
-                  </BusyTouchable>
-                )}
+                  {onLineByLine && (
+                    <BusyTouchable spinnerColor={Colors.primary}
+                      style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
+                      onPress={onLineByLine}
+                      accessibilityRole="button"
+                      accessibilityLabel="Quiz this song line by line"
+                    >
+                      <Ionicons name="school-outline" size={18} color={Colors.primary} />
+                      <Text style={styles.outlineText} numberOfLines={1}>Line by line</Text>
+                    </BusyTouchable>
+                  )}
+                  {!inline && (
+                    <BusyTouchable spinnerColor={Colors.primary}
+                      style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
+                      onPress={onClose}
+                      accessibilityRole="button"
+                      accessibilityLabel="Done"
+                    >
+                      <Text style={styles.outlineText} numberOfLines={1}>Done</Text>
+                    </BusyTouchable>
+                  )}
+                </View>
             </View>
           )}
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
@@ -1740,6 +1743,8 @@ const styles = StyleSheet.create({
   resultLine: { fontSize: 14, color: Colors.text, lineHeight: 20 },
   resultTranslation: { fontSize: 12, color: Colors.textSecondary, fontStyle: 'italic' },
   finishedDock: { gap: 8, paddingTop: 8 },
+  dockRow: { flexDirection: 'row', gap: 8 },
+  dockRowButton: { flex: 1, paddingHorizontal: 8 },
   summary: {
     alignItems: 'center',
     gap: 12,

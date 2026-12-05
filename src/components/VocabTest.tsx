@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { cefrScale, CEFR_LEVELS } from '../utils/cefr';
+import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { makeKnownListChecker } from '../utils/knownList';
 import { wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
@@ -396,7 +396,7 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
           <View style={styles.estimateRow}>
             <Text style={styles.estimate}>{`≈ ${n(result.estimate)}`}</Text>
             <Text style={styles.cardText}>{`words, ±${n(result.margin)}`}</Text>
-            {level && <View style={styles.levelPill}><Text style={styles.levelText}>{level}</Text></View>}
+            {level && <View style={[styles.levelPill, { backgroundColor: cefrColor(level) }]}><Text style={[styles.levelText, { color: '#1a1a22' }]}>{level}</Text></View>}
           </View>
           {/* Each band's share known: green from where whole bands stop being marked */}
           <View style={styles.chart} accessibilityLabel="Share of each band of words you know">

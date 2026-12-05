@@ -6,7 +6,7 @@ import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../con
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { CEFR_LEVELS, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { CEFR_LEVELS, cefrColor, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -20,12 +20,12 @@ const languageName = (language: string) => getLanguageNameFromCode(language) ?? 
 /** "860 to B2", or "C2" when there's no next level */
 export const toNextLabel = (p: CefrProgress) => (p.next ? `${n(p.to - p.mastered)} to ${p.next}` : 'Top level');
 
-/** The level as a small outlined pill, greyed for A0 */
+/** The level as a small outlined pill in its level color */
 export function CefrPill({ level, small }: { level: string; small?: boolean }) {
-  const pre = level === PRE_A1;
+  const color = cefrColor(level);
   return (
-    <View style={[styles.pill, small && styles.pillSmall, pre && styles.pillPre]}>
-      <Text style={[styles.pillText, { fontSize: small ? 11 : 13 }, pre && styles.pillTextPre]}>{level}</Text>
+    <View style={[styles.pill, small && styles.pillSmall, { borderColor: color, backgroundColor: color + '2E' }]}>
+      <Text style={[styles.pillText, { fontSize: small ? 11 : 13, color }]}>{level}</Text>
     </View>
   );
 }
@@ -34,7 +34,7 @@ export function CefrPill({ level, small }: { level: string; small?: boolean }) {
 export function CefrMiniBar({ progress, width, height = 4 }: { progress: CefrProgress; width?: number; height?: number }) {
   return (
     <View style={[styles.miniTrack, { height, borderRadius: height / 2 }, { width: width ?? '100%' }]}>
-      <View style={[styles.miniFill, { width: `${Math.round(progress.fraction * 100)}%` }]} />
+      <View style={[styles.miniFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(progress.next ?? progress.level) }]} />
     </View>
   );
 }
@@ -47,13 +47,13 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         percent={progress.fraction * 100}
         size={size}
         thickness={3}
-        color={Colors.primaryLight}
+        color={cefrColor(progress.next ?? progress.level)}
         accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.level}, ${toNextLabel(progress)}`}
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>{progress.level}</Text>
+      <View style={[styles.badge, { backgroundColor: cefrColor(progress.level) }]}>
+        <Text style={[styles.badgeText, progress.level === 'C2' && { color: '#3d2600' }]}>{progress.level}</Text>
       </View>
     </View>
   );
@@ -81,18 +81,18 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
       <View style={styles.cardRow}>
         {compact ? (
           <Text style={styles.cardText} numberOfLines={1}>
-            <Text style={styles.cardStrong}>{progress.level}</Text> · {n(progress.mastered)} words known
+            <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.level}</Text> · {n(progress.mastered)} words known
           </Text>
         ) : (
           <Text style={styles.cardText} numberOfLines={1}>
-            Vocabulary ≈ <Text style={styles.cardStrong}>{progress.level}</Text>
+            Vocabulary ≈ <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.level}</Text>
           </Text>
         )}
         <Text style={styles.cardText} numberOfLines={1}>
           {progress.next ? (
             compact ? (
               <>
-                {n(progress.to - progress.mastered)} to <Text style={styles.cardStrong}>{progress.next}</Text>
+                {n(progress.to - progress.mastered)} to <Text style={[styles.cardStrong, { color: cefrColor(progress.next) }]}>{progress.next}</Text>
               </>
             ) : (
               <>
@@ -115,9 +115,9 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
             const done = i <= reachedIndex;
             const current = i === reachedIndex + 1;
             return (
-              <View key={level} style={[styles.step, done && styles.stepDone, current && styles.stepCurrent]}>
-                {current && <View style={[styles.stepFill, { width: `${Math.round(progress.fraction * 100)}%` }]} />}
-                <Text style={[styles.stepText, (done || current) && styles.stepTextOn]}>{level}</Text>
+              <View key={level} style={[styles.step, done && { backgroundColor: cefrColor(level) }, current && { borderWidth: 1.5, borderColor: cefrColor(level) }]}>
+                {current && <View style={[styles.stepFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(level) + '73' }]} />}
+                <Text style={[styles.stepText, (done || current) && styles.stepTextOn, done && { color: level === 'C2' || level === 'A1' || level === 'B1' || level === 'A0' ? '#1a1a22' : Colors.white }]}>{level}</Text>
               </View>
             );
           })}
@@ -202,7 +202,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: Math.max(bottom, 48) + 16 }} showsVerticalScrollIndicator={false}>
             <View style={styles.big}>
-              <Text style={styles.bigLevel}>{progress.level}</Text>
+              <Text style={[styles.bigLevel, { color: cefrColor(progress.level) }]}>{progress.level}</Text>
               <Text style={styles.bigText}>
                 <Text style={styles.cardStrong}>{n(mastered)}</Text> words known by meaning{'\n'}
                 {progress.next ? `${n(progress.to - mastered)} more to reach ${progress.next}` : 'The top level'}
@@ -249,8 +249,8 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               const current = i === reachedIndex + 1;
               return (
                 <View key={level} style={[styles.rung, i === CEFR_LEVELS.length - 1 && { borderBottomWidth: 0 }]}>
-                  <Text style={[styles.rungLevel, reached && styles.rungReached, !reached && !current && styles.rungFuture]}>{level}</Text>
-                  {reached && <Ionicons name="checkmark" size={16} color={Colors.primaryLight} />}
+                  <Text style={[styles.rungLevel, reached && styles.rungReached, !reached && !current && styles.rungFuture, { color: cefrColor(level) }, !reached && !current && { opacity: 0.45 }]}>{level}</Text>
+                  {reached && <Ionicons name="checkmark" size={16} color={cefrColor(level)} />}
                   {current && (
                     <View style={styles.rungBar}>
                       <CefrMiniBar progress={progress} height={6} />

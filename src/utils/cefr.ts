@@ -8,6 +8,18 @@ export type CefrLevel = (typeof CEFR_LEVELS)[number];
 /** Below A1 */
 export const PRE_A1 = 'A0';
 
+/** Level colors, borrowed from the Recupero ranks (F, E, D, C, A, S, SSS+) so A0 is grey and C2 is gold */
+export const CEFR_COLORS: Record<string, string> = {
+  A0: '#a3a3ad',
+  A1: '#d4a373',
+  A2: '#60a5fa',
+  B1: '#4ade80',
+  B2: '#b388ff',
+  C1: '#f472b6',
+  C2: '#fbbf24',
+};
+export const cefrColor = (level: string) => CEFR_COLORS[level] ?? CEFR_COLORS.A0;
+
 /** How many known words reach each level, A1 to C2, and where the numbers come from */
 export interface CefrScale {
   words: [number, number, number, number, number, number];

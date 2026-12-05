@@ -87,7 +87,7 @@ export default function WordLookupScreen() {
   const isFocused = useIsFocused();
   // A review that stepped aside for this page comes back once it's left
   useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
-  const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages, source, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
+  const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
   // A line's translation with each translation on its own line, and the icons of their sites
   const senseTranslation = (sId: string | undefined, context: string | undefined, fallback?: string) => {
     const found = contextTranslationLines(useStore.getState().songs.find((song) => song.id === sId), context, fallback);
@@ -227,7 +227,7 @@ export default function WordLookupScreen() {
 
   useEffect(() => {
     if (displayWord) {
-      const lookup = [wordId, displayWord, songId, lyricsLine, routeOccurrence, source].join('\u0000');
+      const lookup = [wordId, displayWord, songId, lyricsLine, routeOccurrence, source, quizLine].join('\u0000');
       const isNewLookup = filledLookupRef.current !== lookup;
       filledLookupRef.current = lookup;
       if (isNewLookup) setUndoData(null);
@@ -247,7 +247,7 @@ export default function WordLookupScreen() {
           const exactMatchIndex = allContexts.findIndex(({ c }) =>
             c.songId === songId && c.context === lyricsLine && (c.occurrence || 1) === (routeOccurrence || 1)
           );
-          const hasNewContextFromLearn = source === 'Learn' && lyricsLine && exactMatchIndex < 0;
+          const hasNewContextFromLearn = (source === 'Learn' || quizLine) && lyricsLine && exactMatchIndex < 0;
 
           const mapContext = ({ c, ownerId }: { c: WordContext; ownerId?: string }): WordSenseData => ({
             uid: mkUid(),
@@ -291,14 +291,14 @@ export default function WordLookupScreen() {
             setWordSenses(existingBlocks);
           }
         } else {
-          setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!(source === 'Learn' && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
+          setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
         }
       } else {
         setPronunciation(cardIpa?.[0] ?? '');
         setPronunciationPT('');
         setMasteryLevel('Seen');
         setNote('');
-        setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!(source === 'Learn' && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
+        setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
         if (originalLanguages && originalLanguages.length > 0) {
           setLanguage(originalLanguages[0]);
         } else {
@@ -306,7 +306,7 @@ export default function WordLookupScreen() {
         }
       }
     }
-  }, [displayWord, wordId, language, words, songId, lyricsLine, originalLanguages, routeOccurrence, source, cardIpa]);
+  }, [displayWord, wordId, language, words, songId, lyricsLine, originalLanguages, routeOccurrence, source, quizLine, cardIpa]);
 
   const isNewWord = displayWord && !findExistingWord();
 

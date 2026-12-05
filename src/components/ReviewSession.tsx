@@ -871,7 +871,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 onAnswered={onLineAnswered}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
-                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words' });
+                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line });
                 }}
               />
             ) : (
@@ -890,7 +890,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 inline={inline}
                 onLookUp={(entry, line, songId, songName) => {
                   stepAside();
-                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words' });
+                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line });
                 }}
               />
             )}

@@ -243,7 +243,8 @@ describe('lines from other songs', () => {
     artistName: `Artist ${id}`,
     originalLyrics: lyrics,
     originalLanguages: ['fr'],
-    translations: [{ language: 'English', lyrics: lyrics.split('\n').map((l) => `EN ${l}`).join('\n') }],
+    // amour is love in the translation, so a line asking for the meaning "love" fits it
+    translations: [{ language: 'English', lyrics: lyrics.split('\n').map((l) => `EN ${l.replace(/amour/g, 'love')}`).join('\n') }],
     ...extra,
   });
   const others = ['chat', 'chien', 'maison', 'arbre'].map((w) => word(w, `meaning of ${w}`));
@@ -290,7 +291,7 @@ describe('lines from other songs', () => {
     const [item] = buildReviewItems([amour], [amour, ...others], () => 0.99, new Map(), songs);
     expect(item.line).toBe("C'est l'amour");
     expect(item.wordAt).toEqual({ start: 8, end: 13 });
-    expect(item.unsaved).toMatchObject({ songId: 's2', songName: 'Song s2', artistName: 'Artist s2', translation: "EN C'est l'amour", definition: 'love' });
+    expect(item.unsaved).toMatchObject({ songId: 's2', songName: 'Song s2', artistName: 'Artist s2', translation: "EN C'est l'love", definition: 'love' });
     expect(item.target?.songId).toBe('s2');
   });
 
@@ -299,6 +300,19 @@ describe('lines from other songs', () => {
     const [item] = buildReviewItems([amour], [amour, ...others], () => 0.99, new Map(), [song('s1', 'Mon amour')]);
     expect(item.line).toBe('Mon amour');
     expect(item.unsaved).toBeUndefined();
+  });
+
+  it("does not ask a word from a line whose translation has none of its saved meaning", () => {
+    // kiffes saved as "smoke hashish" from a line where it means "be into"
+    const kiffes = word('kiffes', 'smoke hashish', {}, 'La meuf que tu kiffes');
+    const songs = [song('s1', 'La meuf que tu kiffes', { translations: [{ language: 'English', lyrics: "The girl you're into" }] })];
+    expect(buildReviewItems([kiffes], [kiffes, ...others], () => 0, new Map(), songs)).toEqual([]);
+    // The same line is asked when the meaning is in its translation
+    const fits = word('kiffes', 'like, be into', {}, 'La meuf que tu kiffes');
+    expect(buildReviewItems([fits], [fits, ...others], () => 0, new Map(), songs)[0]?.line).toBe('La meuf que tu kiffes');
+    // A translation in another language than English can't be checked, so the line is still asked
+    const fr = [song('s1', 'La meuf que tu kiffes', { translations: [{ language: 'Spanish', lyrics: 'La chica que te gusta' }] })];
+    expect(buildReviewItems([kiffes], [kiffes, ...others], () => 0, new Map(), fr)[0]?.line).toBe('La meuf que tu kiffes');
   });
 });
 

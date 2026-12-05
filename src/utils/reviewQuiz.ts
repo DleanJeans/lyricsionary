@@ -4,6 +4,7 @@ import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
 import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
+import { hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
@@ -217,8 +218,9 @@ function pickLine(
   songs: ReviewSong[],
   random: () => number,
   words?: WordEntry[]
-): { context: WordContext; song?: undefined } | { context?: undefined; song: ReviewSong; line: string; match: WordContext } | null {
+): { context: WordContext; song?: undefined } | { context?: undefined; song: ReviewSong; line: string; match: WordContext } | 'mismatched' | null {
   type Choice = { context: WordContext } | { song: ReviewSong; line: string; match: WordContext };
+  const mismatched = { value: false };
   const bySong = new Map<string, Choice[]>();
   const add = (key: string, choice: Choice) => {
     const list = bySong.get(key);
@@ -231,6 +233,12 @@ function pickLine(
       // asked, e.g. a French line for the Portuguese de
       const song = context.songId ? songs.find((x) => x.id === context.songId) : undefined;
       if (song && !isLineInLanguage(song, context.context.trim(), entry.language, words)) return;
+      // A line whose English translation has none of the saved meaning uses the word in another sense
+      // there (kiffes "smoke hashish" in "The girl you're into..."), so it isn't asked
+      if (hasEnglishTranslation(song) && !meaningInTranslation(context.definition, contextTranslation(song as Song, context.context.trim(), context.translation))) {
+        mismatched.value = true;
+        return;
+      }
       add(context.songId ?? `context ${i}`, { context });
     }
   });
@@ -238,23 +246,16 @@ function pickLine(
   // "past" in a line about smelling smoke, or da "there" when the saved meaning is "all that", isn't a
   // match); a line with no translation can't be checked, so it isn't asked. That meaning's context
   // is the one asked about.
-  const meaningsOf = (c: WordContext) =>
-    (c.definition ?? '')
-      .toLowerCase()
-      .split(/[,;/()]+/)
-      .map((m) => m.replace(/^\s*(to|a|an|the)\s+/, '').trim())
-      .filter((m) => m.length > 1);
   const fits = (song: ReviewSong, line: string): WordContext | undefined => {
-    const translation = song.originalLyrics && song.translations ? lineTranslation(song as Song, line) : null;
+    const translation = song.originalLyrics && song.translations && hasEnglishTranslation(song) ? lineTranslation(song as Song, line) : null;
     if (!translation) return undefined;
-    const lower = translation.toLowerCase();
-    return (entry.contexts ?? []).find((c) => meaningsOf(c).some((m) => lower.includes(m)));
+    return (entry.contexts ?? []).find((c) => c.definition?.trim() && meaningInTranslation(c.definition, translation));
   };
   for (const spot of otherSongLines(entry, songs, words)) {
     const match = fits(spot.song, spot.line);
     if (match) add(spot.song.id, { ...spot, match });
   }
-  if (!bySong.size) return null;
+  if (!bySong.size) return mismatched.value ? 'mismatched' : null;
   const choice = pickOne(pickOne([...bySong.values()], random), random);
   return 'context' in choice ? { context: choice.context } : { song: choice.song, line: choice.line, match: choice.match };
 }
@@ -503,7 +504,10 @@ export function* reviewItems(
     }
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
-    const picked = pickLine(entry, songs, random, words);
+    const pickedLine = pickLine(entry, songs, random, words);
+    // Every line the word was saved from uses it in another sense than its saved meaning: not asked
+    if (pickedLine === 'mismatched') continue;
+    const picked = pickedLine;
     const context = picked?.context ?? picked?.match ?? pickContext(entry);
     const answer = answerFor(entry, context);
     if (!answer) continue;

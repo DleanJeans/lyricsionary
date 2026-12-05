@@ -1,4 +1,5 @@
 import type { MasteryLevel, WordContext, WordEntry } from '../types';
+import { meaningInTranslation } from './meaningInTranslation';
 import type { PartOfSpeech } from './partOfSpeech';
 import { cleanLyricWord, isLyricWord, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from './cleanLyrics';
 import { groupCjkTokens, groupSpacedWords } from './cjkWords';
@@ -104,6 +105,11 @@ export interface PickLineQuizOptions {
   canDictate?: boolean;
   /** The line has a translation to type it from */
   hasTranslation?: boolean;
+  /**
+   * The line's English translation: a saved word whose meaning isn't in it is used in another sense
+   * in this line, so it isn't asked here
+   */
+  englishTranslation?: string;
   /** Whether a word is ignored, so a line of saved and ignored words can be typed whole (lineTyping.ts) */
   isIgnored?: (word: string) => boolean;
   /**
@@ -132,6 +138,7 @@ export function pickLineQuiz({
   asked = new Set(),
   canDictate = false,
   hasTranslation = false,
+  englishTranslation,
   isIgnored,
   counts = new Map(),
   random = Math.random,
@@ -153,7 +160,9 @@ export function pickLineQuiz({
     .filter((c): c is { word: LineWord; entry: WordEntry } => !!c.entry);
   // One spot per word, its first in the line
   const seen = new Set<string>();
-  const unique = candidates.filter((c) => !seen.has(c.entry.id) && !!seen.add(c.entry.id));
+  const unique = candidates
+    .filter((c) => !seen.has(c.entry.id) && !!seen.add(c.entry.id))
+    .filter((c) => meaningInTranslation(meaningOf(c.entry, lineContext(c.entry, songId, line)), englishTranslation));
   if (!unique.length) return wholeLine();
 
   // A line of saved words known well enough is often typed whole, moving all of them along at once

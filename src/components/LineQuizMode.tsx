@@ -91,6 +91,7 @@ export default function LineQuizMode({
         counts: wayCounts.current,
         canDictate: spotify.isThisSong && spotify.times[at] != null,
         hasTranslation: !!translationOf(at),
+        englishTranslation: lines[at]?.translations.find((t) => t.language === 'English' && t.text.trim())?.text.trim(),
         isIgnored: (word) => ignored(word, language),
       });
       if (item || followingSpotify) break;

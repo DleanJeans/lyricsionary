@@ -24,12 +24,14 @@ interface Props {
   /** Whether the line is set to a language other than the song's */
   languageOverridden: boolean;
   songLanguage: string;
+  /** All the song's languages, listed first in the language picker */
+  songLanguages?: string[];
   /** Picks the line's language; the song's own language puts the line back to it */
   onPickLanguage: (language: string) => void;
 }
 
 /** What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation) */
-export default function LineActionSheet({ visible, line, translationLanguages, onClose, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, onPickLanguage }: Props) {
+export default function LineActionSheet({ visible, line, translationLanguages, onClose, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage }: Props) {
   const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
   const pick = (action: () => void) => () => {
     onClose();
@@ -52,7 +54,7 @@ export default function LineActionSheet({ visible, line, translationLanguages, o
             <Ionicons name="globe-outline" size={22} color={Colors.primary} />
             <Text style={styles.actionText}>Language</Text>
             <View style={{ flex: 1 }}>
-              <LanguageSelect value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
+              <LanguageSelect priorityLanguages={songLanguages} value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
             </View>
           </View>
           {languageOverridden && !!songLanguage && (

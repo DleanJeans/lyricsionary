@@ -2812,6 +2812,7 @@ export default function LearnScreen() {
           language={lineLanguagesOf(lines[heldLine].original)?.[0] ?? ''}
           languageOverridden={!!song.lineLanguages?.[lineIgnoreKey(lines[heldLine].original)]}
           songLanguage={song.originalLanguages?.[0] ?? ''}
+          songLanguages={song.originalLanguages}
           onPickLanguage={(language) => setLineLanguage(lines[heldLine].original, language)}
         />
       )}

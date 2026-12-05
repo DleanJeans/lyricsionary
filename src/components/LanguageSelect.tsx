@@ -10,13 +10,21 @@ interface LanguageSelectProps {
   value: string;
   onValueChange: (language: string) => void;
   placeholder?: string;
+  /** Languages listed first (e.g. the song's); the rest sit behind a "Show more languages" button, though searching still finds them all */
+  priorityLanguages?: string[];
 }
 
 
-export default function LanguageSelect({ value, onValueChange, placeholder = 'Select Language' }: LanguageSelectProps) {
+export default function LanguageSelect({ value, onValueChange, placeholder = 'Select Language', priorityLanguages }: LanguageSelectProps) {
   const [showModal, setShowModal] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState(value);
   const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const priority = (priorityLanguages ?? []).filter(Boolean);
+  const priorityList = priority.length
+    ? LANGUAGES.filter((l) => priority.includes(l.name) || l.name === selectedLanguage)
+    : [];
+  const collapsed = priorityList.length > 0 && !showAll && !query.trim();
 
   useEffect(() => {
     setSelectedLanguage(value);
@@ -39,6 +47,7 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
         onPress={() => {
           setSelectedLanguage(value);
           setQuery('');
+          setShowAll(false);
           setShowModal(true);
         }}
       >
@@ -54,7 +63,7 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
             <Text style={styles.modalTitle}>Select Language</Text>
             <LanguageSearchInput value={query} onChangeText={setQuery} />
             <FlatList
-              data={searchLanguages(LANGUAGES, query)}
+              data={collapsed ? priorityList : searchLanguages(LANGUAGES, query)}
               keyboardShouldPersistTaps="handled"
               keyExtractor={(item) => item.code}
               renderItem={({ item }) => (
@@ -82,6 +91,12 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
                   )}
                 </TouchableOpacity>
               )}
+              ListFooterComponent={collapsed ? (
+                <TouchableOpacity style={styles.showMore} accessibilityRole="button" onPress={() => setShowAll(true)}>
+                  <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
+                  <Text style={styles.showMoreText}>Show more languages</Text>
+                </TouchableOpacity>
+              ) : null}
               style={styles.modalList}
               showsVerticalScrollIndicator={false}
             />
@@ -165,6 +180,18 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   modalItemTextSelected: {
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  showMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+  },
+  showMoreText: {
+    fontSize: 15,
     fontWeight: '600',
     color: Colors.primary,
   },

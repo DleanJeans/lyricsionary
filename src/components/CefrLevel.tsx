@@ -53,7 +53,7 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
       <View style={[styles.badge, { backgroundColor: cefrColor(progress.level) }]}>
-        <Text style={[styles.badgeText, progress.level === 'C2' && { color: '#3d2600' }]}>{progress.level}</Text>
+        <Text style={[styles.badgeText]}>{progress.level}</Text>
       </View>
     </View>
   );
@@ -117,7 +117,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
             return (
               <View key={level} style={[styles.step, done && { backgroundColor: cefrColor(level) }, current && { borderWidth: 1.5, borderColor: cefrColor(level) }]}>
                 {current && <View style={[styles.stepFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(level) + '73' }]} />}
-                <Text style={[styles.stepText, (done || current) && styles.stepTextOn, done && { color: level === 'C2' || level === 'A1' || level === 'B1' || level === 'A0' ? '#1a1a22' : Colors.white }]}>{level}</Text>
+                <Text style={[styles.stepText, (done || current) && styles.stepTextOn]}>{level}</Text>
               </View>
             );
           })}

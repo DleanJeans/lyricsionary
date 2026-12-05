@@ -28,7 +28,7 @@ describe('sein', () => {
     const texts = parseDefinitions(response, 'German').map((d) => d.text);
     for (const bad of ['As a copulative verb:', 'Used to indicate dates', 'times of day', 'time periods', 'etc', 'translated with to feel', 'translated with to'])
       expect(texts).not.toContain(bad);
-    expect(texts).toEqual(expect.arrayContaining(['feel like', 'in the mood', 'to exist', 'be alive', 'to have the next turn', 'there be']));
+    expect(texts).toEqual(expect.arrayContaining(['feel like', 'in the mood', 'exist', 'alive', 'turn', 'there be', 'be "it"']));
     expect(texts.some((t) => /\bit\b/.test(t))).toBe(true);
   });
 

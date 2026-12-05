@@ -142,7 +142,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 2;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 3;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -295,15 +295,43 @@ export function getShortGlosses(html: string): string[] {
   // 'translated with to feel like, to be in the mood for' is prose around the translations, which are
   // only the linked words ("feel like", "in the mood")
   if (/<span\b[^>]*\buse-with-mention\b[^>]*>\s*translated with\b/i.test(html)) return getLinkedGlosses(html);
-  let text = stripDefinitionHtml(removeAnnotationSpans(html));
+  // Linked words are marked, so only they are kept when there are any
+  let text = stripDefinitionHtml(removeAnnotationSpans(html).replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, `${LINK_START}$1${LINK_END}`));
   let previous: string;
   do {
     previous = text;
     // Usage notes too, e.g. fragen's "to ask [with accusative ‘someone’ and accusative ‘something’]"
     text = text.replace(/\s*\([^()]*\)|\s*\[[^[\]]*\]/g, '');
   } while (text !== previous);
-  return splitShortGlosses(text);
+  if (!text.includes(LINK_START)) return splitShortGlosses(text);
+  // Only the linked (blue) words, and the words between two of them, e.g. "belong" from 'to belong to',
+  // "property" from 'be the property of', "ought to be" from 'ought to be'; a part with no link, like
+  // gehören's unlinked 'to belong to', is left out
+  return splitShortGlosses(text.split(';').map(linkedPartsOf).filter(Boolean).join(';'));
 }
+
+/** The linked words of each part of a ;-separated segment, joined by commas; empty for a long explanation */
+function linkedPartsOf(segment: string): string {
+  const parts = segment.split(GLOSS_SEPARATOR);
+  // A long explanation with links in it, e.g. 'used to emphasize another adverb of time', isn't a meaning
+  if (!parts.every((part) => isShortGloss(part.replace(LINK_MARKS, '').trim()))) return '';
+  return parts
+    .map((part) => {
+      const start = part.indexOf(LINK_START);
+      if (start < 0) return '';
+      // A closing quote goes with the last link, e.g. 'be "it"'
+      const lastEnd = part.lastIndexOf(LINK_END);
+      const end = lastEnd + part.slice(lastEnd).match(/^\u0002["”’']*/)![0].length;
+      return part.slice(start, end).replace(LINK_MARKS, '');
+    })
+    .filter((part) => part.trim())
+    .join(',');
+}
+
+// Marks around a definition's linked words while its text is read
+const LINK_START = '\u0001';
+const LINK_END = '\u0002';
+const LINK_MARKS = /[\u0001\u0002]/g;
 
 /** The linked words of each comma-separated part, e.g. "feel like" and "in the mood" for 'to feel like, to be in the mood for' */
 function getLinkedGlosses(html: string): string[] {
@@ -321,14 +349,18 @@ function getLinkedGlosses(html: string): string[] {
 const GENERIC_OWNER_TAIL = /\s+of\s+(?:a|an|the|any)?\s*(?:person|people|human|humans|man|woman|animal|animals|someone|somebody|something|one|thing|things|individual)(?:\s+or\s+(?:a|an|the)?\s*(?:person|animal|human|thing))?$/i;
 
 /** "always, ever; very often" -> ["always", "ever", "very often"]; parts of a long explanation are dropped */
+// Commas and spaced slashes, e.g. "always, ever" or "tax adviser / tax advisor"
+const GLOSS_SEPARATOR = /,|\s+\/\s+/;
+const isShortGloss = (part: string) => part.replace(/^to\s+/i, '').split(/\s+/).length <= MAX_GLOSS_WORDS;
+
 function splitShortGlosses(text: string): string[] {
-  const isShort = (part: string) => part.replace(/^to\s+/i, '').split(/\s+/).length <= MAX_GLOSS_WORDS;
+  const isShort = isShortGloss;
   // Semicolons separate synonyms; commas and spaced slashes only do when every part is short
   // ("always, ever", "tax adviser / tax advisor"), otherwise they're part of an explanation
   // ("used to emphasize ..., which itself is stressed")
   return text.split(';').flatMap((segment) => {
     const parts = segment
-      .split(/,|\s+\/\s+/)
+      .split(GLOSS_SEPARATOR)
       // Each meaning can be quoted on its own, e.g. '"good", "nice"'
       .map((part) => unquote(part.trim().replace(/\.$/, '').replace(GENERIC_OWNER_TAIL, '')))
       .filter(Boolean);

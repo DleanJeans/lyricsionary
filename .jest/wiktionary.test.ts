@@ -65,6 +65,17 @@ describe('parseDefinitions', () => {
 });
 
 describe('getShortGlosses', () => {
+  it("keeps only the linked words, as in gehören's real definitions", () => {
+    const style = '<style data-mw-deduplicate="TemplateStyles:r90144471">.mw-parser-output .object-usage-tag{font-style:italic}</style>';
+    const gehoeren = [
+      `to <a href="/wiki/belong">belong</a> to, be the <a href="/wiki/property">property</a> of ${style}<span>[</span><i>with</i><span> </span><span class="object-usage-tag"><a href="/wiki/dative">dative</a></span><span> </span><small>‘someone/something’</small><span>]</span>`,
+      'to belong to, be a <a href="/wiki/part">part</a> of <link><span>[</span><i>with</i><span> </span><b class="Latn" lang="de"><a href="/wiki/zu">zu</a></b><span> </span><small>‘something’</small><span>]</span>',
+      '<span class="usage-label-sense"></span> to be <a href="/wiki/proper">proper</a>',
+      '<span class="usage-label-sense"></span> <a href="/wiki/ought">ought</a> to <a href="/wiki/be">be</a> <link><span>[</span><i>with</i><span> </span><span class="object-usage-tag"><a href="/wiki/past">past</a></span><span> </span><span class="object-usage-tag"><a href="/wiki/participle">participle</a></span><span>]</span>; <span class="use-with-mention">occasionally used to form a modal passive</span>',
+    ];
+    expect(gehoeren.flatMap(getShortGlosses)).toEqual(['belong', 'property', 'part', 'proper', 'ought to be']);
+  });
+
   it("leaves out an italic usage note like halt's 'often untranslatable' and keeps every linked word after it", () => {
     const halt = '<span class="usage-label-sense" about="#mwt303" typeof="mw:Transclusion"></span> <span class="use-with-mention" about="#mwt304" typeof="mw:Transclusion">Indicating that something is generally known, or cannot be changed, or the like<span typeof="mw:Entity">;</span> often untranslatable</span>; <a rel="mw:WikiLink" href="/wiki/so" title="so">so</a>, <a rel="mw:WikiLink" href="/wiki/just" title="just">just</a>, <a rel="mw:WikiLink" href="/wiki/simply" title="simply">simply</a>, <a rel="mw:WikiLink" href="/wiki/indeed" title="indeed">indeed</a>, <a rel="mw:WikiLink" href="/wiki/well" title="well">well</a>';
     expect(getShortGlosses(halt)).toEqual(['so', 'just', 'simply', 'indeed', 'well']);
@@ -163,8 +174,6 @@ describe('real Wiktionary responses', () => {
   it('immer suggests always first', () => {
     expect(texts({ de: [section('German', 'Adverb', IMMER)] }, 'German')).toEqual([
       'always',
-      'very often',
-      'all the time',
       'constantly',
       'every time',
     ]);
@@ -312,7 +321,7 @@ describe('inflected forms', () => {
   });
 
   it('reads fragen without its usage notes and styles', () => {
-    expect(texts({ de: [section('German', 'Verb', FRAGEN)] }, 'German')).toEqual(['to ask', 'to ask for', 'to ask after', 'to wonder']);
+    expect(texts({ de: [section('German', 'Verb', FRAGEN)] }, 'German')).toEqual(['ask', 'ask for', 'ask after', 'wonder']);
   });
 
   it('follows a form of a form to its base form, like vidée -> vidé -> vider (real responses)', async () => {
@@ -341,7 +350,7 @@ describe('inflected forms', () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     try {
-      expect((await getWiktionaryDefinitions('vidée', 'French'))?.map((d) => d.text)).toEqual(['to empty', 'to empty out', 'to gut']);
+      expect((await getWiktionaryDefinitions('vidée', 'French'))?.map((d) => d.text)).toEqual(['empty', 'gut']);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -359,12 +368,7 @@ describe('inflected forms', () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     try {
-      expect((await getWiktionaryDefinitions('fragt', 'German'))?.map((d) => d.text)).toEqual([
-        'to ask',
-        'to ask for',
-        'to ask after',
-        'to wonder',
-      ]);
+      expect((await getWiktionaryDefinitions('fragt', 'German'))?.map((d) => d.text)).toEqual(['ask', 'ask for', 'ask after', 'wonder']);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -426,9 +430,9 @@ describe('a word with several etymologies', () => {
   it('suggests every etymology, following the verb forms to their base forms', async () => {
     expect(await getWiktionaryDefinitions('weiß', 'German')).toEqual([
       { partOfSpeech: 'Adjective', text: 'white' },
-      { partOfSpeech: 'Verb', text: 'to know' },
+      { partOfSpeech: 'Verb', text: 'know' },
       { partOfSpeech: 'Verb', text: 'to be aware' },
-      { partOfSpeech: 'Verb', text: 'to whiten' },
+      { partOfSpeech: 'Verb', text: 'whiten' },
       { partOfSpeech: 'Verb', text: 'to whitewash' },
     ]);
   });
@@ -467,12 +471,12 @@ describe('a verb with many senses next to a form of an adjective', () => {
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     }) as unknown as typeof fetch;
     const texts = (await getWiktionaryDefinitions('reichen', 'German'))?.map((d) => d.text) ?? [];
-    expect(texts).toEqual(expect.arrayContaining(['to suffice', 'to be enough', 'to do', 'rich', 'wealthy']));
+    expect(texts).toEqual(expect.arrayContaining(['suffice', 'enough', 'do', 'rich', 'wealthy']));
     pages.reicht = {
       de: [section('German', 'Verb', ['<span class="form-of-definition use-with-mention">inflection of <span class="form-of-definition-link"><i class="Latn mention" lang="de"><a rel="mw:WikiLink" href="/wiki/reichen#German" title="reichen">reichen</a></i></span>:</span><ol><li>third-person singular present</li></ol>'])],
     };
     const viaForm = (await getWiktionaryDefinitions('reicht', 'German'))?.map((d) => d.text) ?? [];
-    expect(viaForm).toEqual(expect.arrayContaining(['to suffice', 'to be enough', 'to do']));
+    expect(viaForm).toEqual(expect.arrayContaining(['suffice', 'enough', 'do']));
   });
 });
 

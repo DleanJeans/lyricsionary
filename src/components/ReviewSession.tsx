@@ -301,10 +301,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
                       <Text style={styles.languageNameText} numberOfLines={1}>{name}</Text>
                       <Text style={[styles.sizeHint, { fontSize: 11 }]} numberOfLines={1}>{`${levels[lang].mastered.toLocaleString('en-US')} known · ${toNextLabel(levels[lang])}`}</Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.dueCount, { marginLeft: 0 }]}>{`${counts[lang].toLocaleString('en-US')} due`}</Text>
-                      {on && <Text style={styles.toReview}>{`+${share[lang]} to review`}</Text>}
-                    </View>
+                    {/* "5/51 due": how many of the language's due words this review asks */}
+                    <Text style={[styles.dueCount, { marginLeft: 0 }]}>
+                      {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]}/`}</Text>}
+                      {`${counts[lang].toLocaleString('en-US')} due`}
+                    </Text>
                     <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primary : Colors.textMuted} />
                   </TouchableOpacity>
                 );

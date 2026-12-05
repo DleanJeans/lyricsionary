@@ -365,9 +365,63 @@ export const SPOTIFY_SONG_MODE_KEY = '@lyricsionary_quiz_song_mode';
 
 const songModeOn = async () => JSON.parse((await AsyncStorage.getItem(SPOTIFY_SONG_MODE_KEY)) ?? 'false') === true;
 
+const FADE_STEPS = 6;
+const FADE_MS = 700;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const setSpotifyVolume = (percent: number) =>
+  api(`/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(percent)))}`, { method: 'PUT' });
+
+/** The playing device's volume, or null when it can't be set from here (Spotify blocks that on many phones) */
+async function fadableVolume(): Promise<number | null> {
+  try {
+    const body: any = await (await api('/me/player/devices')).json();
+    const device = (body?.devices ?? []).find((d: any) => d?.is_active);
+    return device && !device.is_restricted && device.supports_volume !== false && typeof device.volume_percent === 'number'
+      ? device.volume_percent
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rampVolume(from: number, to: number): Promise<void> {
+  for (let i = 1; i <= FADE_STEPS; i++) {
+    await setSpotifyVolume(from + ((to - from) * i) / FADE_STEPS);
+    await sleep(FADE_MS / FADE_STEPS);
+  }
+}
+
 /**
- * Song mode: plays a quiz's context song from the start. With `keepPlaying`, a song Spotify is already
- * playing is left alone. Does nothing when the setting is off, Spotify isn't connected or has no match.
+ * Runs `change` (switching or pausing the song) between a fade out and, when `fadeBack`, a fade in. Falls
+ * back to a plain cut when nothing is playing or the device's volume can't be set, and always puts the
+ * volume back.
+ */
+async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promise<void> {
+  const playing = await getSpotifyPlayback().catch(() => null);
+  const volume = playing?.isPlaying ? await fadableVolume() : null;
+  if (volume === null || volume < 5) return change();
+  try {
+    await rampVolume(volume, 0);
+  } catch {
+    return change();
+  }
+  try {
+    await change();
+    if (fadeBack) {
+      await sleep(300);
+      await rampVolume(0, volume);
+    }
+  } finally {
+    // Not left silent, e.g. when the new song wasn't found
+    await setSpotifyVolume(volume).catch(() => {});
+  }
+}
+
+/**
+ * Song mode: plays a quiz's context song from the start, fading out the one playing and the new one in
+ * where the device allows. With `keepPlaying`, a song Spotify is already playing is left alone. Does
+ * nothing when the setting is off, Spotify isn't connected or has no match.
  */
 export async function playQuizSong(songName: string, artistName: string, keepPlaying = false): Promise<void> {
   try {
@@ -376,17 +430,18 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
       const playback = await getSpotifyPlayback();
       if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
     }
-    await playSpotifyTrack(await findSpotifyTrackUri(songName, artistName));
+    const uri = await findSpotifyTrackUri(songName, artistName);
+    await fadeAround(() => playSpotifyTrack(uri), true);
   } catch {
     // No open Spotify, no Premium or no match: the quiz goes on without the song
   }
 }
 
-/** Song mode: stops the song so it doesn't talk over a listening quiz's recording */
+/** Song mode: fades the song out and stops it so it doesn't talk over a listening quiz's recording */
 export async function pauseQuizSong(): Promise<void> {
   try {
     if (!(await songModeOn()) || !(await isSpotifyConnected())) return;
-    if ((await getSpotifyPlayback())?.isPlaying) await pauseSpotify();
+    if ((await getSpotifyPlayback())?.isPlaying) await fadeAround(pauseSpotify, false);
   } catch {
     // Nothing playing or no Spotify: nothing to pause
   }

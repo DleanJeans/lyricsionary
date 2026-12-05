@@ -21,7 +21,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import SwitchQuizButton from './SwitchQuizButton';
-import WordQuiz, { AnswerAudio } from './WordQuiz';
+import WordQuiz, { AnswerAudio, type AnsweredVerdict } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
@@ -970,9 +970,9 @@ function ReviewQuestion({
         listenQuiz={!!listen}
         onLookUpWord={onCloseReview}
         missedNote="Again at the end"
-        renderAnswered={(current, correct) => (
+        renderAnswered={(current, correct, verdict) => (
           <>
-            <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} />
+            <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} />
             {line ? (
               <View style={styles.lineCard}>
                 <Text style={styles.cardLine}>
@@ -1109,23 +1109,49 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false }: { entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict }: { entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
+  const answered = correct !== undefined;
+  const missedWord = verdict?.given && verdict.part === 'word' ? verdict.given : undefined;
+  const missedMeaning = verdict?.given && verdict.part === 'meaning' ? verdict.given : undefined;
+  const shownMeaning = meaning ? shownDefinition(meaning, partOfSpeech) : '';
   return (
-    <View style={styles.wordCard}>
+    <View style={[styles.wordCard, answered && (correct ? styles.wordCardRight : styles.wordCardWrong)]}>
       <View style={styles.wordCardTop}>
         <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(level) }]}>
           <Text style={styles.levelChipText}>{`${wordScore(entry)}%`}</Text>
         </View>
+        {answered && (
+          <View style={[styles.verdictPill, correct ? styles.verdictPillRight : styles.verdictPillWrong]}>
+            <Ionicons name={correct ? 'checkmark' : 'close'} size={14} color={correct ? Colors.success : Colors.danger} />
+            <Text style={[styles.verdictPillText, { color: correct ? Colors.success : Colors.danger }]}>{correct ? 'Correct' : 'Wrong'}</Text>
+          </View>
+        )}
         <View style={{ marginLeft: 'auto' }}>
           <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />
         </View>
       </View>
       <View style={styles.wordRow}>
+        {missedWord ? <Text style={styles.missedWord}>{missedWord}</Text> : null}
         <Text style={styles.cardWord}>{entry.word}</Text>
         {ipa ? <Text style={styles.cardIpa}>{formatIpa(ipa, true)}</Text> : null}
       </View>
-      {meaning ? <Text style={styles.cardMeaning}>{shownDefinition(meaning, partOfSpeech)}</Text> : null}
+      {shownMeaning || missedMeaning || verdict?.side ? (
+        <View style={styles.meaningRow}>
+          <Text style={[styles.cardMeaning, styles.meaningText]}>
+            {missedMeaning ? (
+              <>
+                <Text style={[styles.cardMeaning, styles.missedMeaning]}>{missedMeaning}</Text>
+                {'  '}
+                <Text style={[styles.cardMeaning, styles.rightMeaning]}>{shownMeaning}</Text>
+              </>
+            ) : (
+              shownMeaning
+            )}
+          </Text>
+          {verdict?.side}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1139,6 +1165,19 @@ const styles = StyleSheet.create({
   cardWord: { fontSize: 24, fontWeight: '700', color: Colors.text },
   cardIpa: { fontSize: 15, color: Colors.textSecondary },
   cardMeaning: { fontSize: 15, color: Colors.text },
+  // The answer's verdict, inside the word card so the word shows once
+  wordCardRight: { borderColor: 'rgba(0, 184, 148, 0.55)', backgroundColor: '#1F3040' },
+  wordCardWrong: { borderColor: 'rgba(255, 107, 107, 0.55)', backgroundColor: '#33263A' },
+  verdictPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingLeft: 6, paddingRight: 9, paddingVertical: 2 },
+  verdictPillRight: { backgroundColor: 'rgba(0, 184, 148, 0.16)' },
+  verdictPillWrong: { backgroundColor: 'rgba(255, 107, 107, 0.16)' },
+  verdictPillText: { fontSize: 13, fontWeight: '700' },
+  missedWord: { fontSize: 19, fontWeight: '600', color: Colors.danger, textDecorationLine: 'line-through' },
+  // The meaning keeps its width, and a long note (Not counted · Again at the end) goes under it, to the right
+  meaningRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 8, rowGap: 4 },
+  meaningText: { flexGrow: 1, flexShrink: 1 },
+  missedMeaning: { color: Colors.danger, textDecorationLine: 'line-through' },
+  rightMeaning: { color: Colors.success, fontWeight: '700' },
   lineCard: { backgroundColor: Colors.background, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
   cardLine: { fontSize: 16, color: Colors.text, lineHeight: 22 },
   cardTranslation: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },

@@ -60,7 +60,7 @@ interface WordQuizProps {
    * Once answered, shows a one-line verdict in place of the prompt, answer and result, then what this
    * returns (e.g. the word and line cards), then the songs-and-sentences pill and the level track
    */
-  renderAnswered?: (current: WordEntry, correct: boolean) => ReactNode;
+  renderAnswered?: (current: WordEntry, correct: boolean, verdict: AnsweredVerdict) => ReactNode;
   /** Said on the verdict of a wrong answer, e.g. "Again at the end" when a review asks it once more */
   missedNote?: string;
   /** Asked from the word's recording, to tell Hear the word from the others in its history */
@@ -71,6 +71,16 @@ interface WordQuizProps {
    */
   restoreRef?: React.MutableRefObject<{ key: string; state: any } | null>;
   restoreKey?: string;
+}
+
+/** What renderAnswered needs to show the verdict inside its own word card, so the word shows once */
+export interface AnsweredVerdict {
+  /** What was picked, typed or said, when it isn't the answer as it stands: struck through in front of it */
+  given?: string;
+  /** Which part of the card the pick was for: the word (picked, typed or said) or its meaning */
+  part: 'word' | 'meaning';
+  /** Don't count, or what's left once it's tapped, e.g. "Not counted" or "Again at the end" */
+  side: ReactNode;
 }
 
 /**
@@ -198,54 +208,26 @@ export default function WordQuiz({ entry, kind, prompt, build, hidden = false, a
 
 
   if (answered && renderAnswered) {
-    // What was picked, typed or said, struck through when it was wrong
+    // What was picked, typed or said, struck through in front of the answer when it isn't it
     const given = typed ? typedText.trim() : quiz.options[chosen ?? -1];
     const answer = typed ? entry.word : quiz.options[quiz.answerIndex];
+    const missed = !correct && !!missedNote && !practice;
+    const side = canUndo ? (
+      <TouchableOpacity onPress={undo} hitSlop={8} style={styles.verdictSide} accessibilityRole="button" accessibilityLabel="Don't count this answer">
+        <Ionicons name="arrow-undo-outline" size={14} color={Colors.primaryLight} />
+        <Text style={styles.dontCount}>Don't count</Text>
+      </TouchableOpacity>
+    ) : undone || missed ? (
+      <View style={styles.verdictSide}>
+        {undone && <Text style={styles.verdictNote}>{missed ? 'Not counted · ' : 'Not counted'}</Text>}
+        {missed && <Ionicons name="refresh" size={13} color={Colors.textSecondary} />}
+        {missed && <Text style={styles.verdictNote}>{missedNote}</Text>}
+      </View>
+    ) : null;
+    const verdict: AnsweredVerdict = { given: given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
     return (
       <View style={styles.answeredContainer}>
-        <View style={[styles.verdict, correct ? styles.verdictRight : styles.verdictWrong]}>
-          <Ionicons name={correct ? 'checkmark-circle-outline' : 'close-circle-outline'} size={20} color={correct ? Colors.success : Colors.danger} />
-          <Text style={styles.verdictText}>
-            {typedResult === 'accents' ? (
-              <>
-                Mind the accents: <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
-              </>
-            ) : typedResult === 'capital' ? (
-              <>
-                Nouns start with a capital: <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
-              </>
-            ) : correct ? (
-              <>
-                <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
-              </>
-            ) : (
-              <>
-                {given ? (
-                  <>
-                    <Text style={[styles.verdictText, styles.verdictGiven]}>{given}</Text>
-                    {'  '}it's{' '}
-                  </>
-                ) : (
-                  "It's "
-                )}
-                <Text style={[styles.verdictText, styles.levelText]}>{answer}</Text>
-              </>
-            )}
-          </Text>
-          {canUndo ? (
-            <View style={styles.verdictSide}>
-              <TouchableOpacity onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
-                <Text style={styles.undoText}>Undo</Text>
-              </TouchableOpacity>
-            </View>
-          ) : !correct && missedNote && !practice ? (
-            <View style={styles.verdictSide}>
-              <Ionicons name="refresh" size={13} color={Colors.textSecondary} />
-              <Text style={styles.verdictNote}>{missedNote}</Text>
-            </View>
-          ) : null}
-        </View>
-        {renderAnswered(current, correct)}
+        {renderAnswered(current, correct, verdict)}
         <WordFacts entry={current} onLookUpWord={onLookUpWord} />
         {!practice && <LevelTrack from={unanswered} entry={current} />}
       </View>
@@ -504,32 +486,6 @@ const styles = StyleSheet.create({
   answeredContainer: {
     gap: 10,
   },
-  verdict: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  verdictRight: {
-    backgroundColor: 'rgba(0, 184, 148, 0.1)',
-    borderColor: 'rgba(0, 184, 148, 0.35)',
-  },
-  verdictWrong: {
-    backgroundColor: 'rgba(255, 107, 107, 0.1)',
-    borderColor: 'rgba(255, 107, 107, 0.35)',
-  },
-  verdictText: {
-    flex: 1,
-    fontSize: 15,
-    color: Colors.text,
-  },
-  verdictGiven: {
-    color: Colors.danger,
-    textDecorationLine: 'line-through',
-  },
   verdictSide: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -754,6 +710,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
     textDecorationLine: 'underline',
+  },
+  dontCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primaryLight,
   },
   undoText: {
     fontSize: 13,

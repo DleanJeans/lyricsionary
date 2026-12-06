@@ -12,7 +12,34 @@ permissions:
   pull-requests: write
 
 jobs:
+  test:
+    name: Unit tests
+    if: github.event_name != 'pull_request' || github.event.label.name == 'expo ota' || github.event.label.name == 'rebuild apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup environment
+        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Run Jest
+        run: pnpm test:unit
+
+      - name: Notify
+        if: ${{ failure() }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [[ -z "$NTFY_TOPIC" ]] && exit 0
+          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -fsS -H "Title: lyricsionary: tests failed, no OTA" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
+            -d "Jest failed, so the update was not published." "https://ntfy.sh/$NTFY_TOPIC" || true
+
   eas:
+    needs: test
     uses: DleanJeans/expo-workflows/.github/workflows/eas.yml@main
     with:
       app-name: lyricsionary-dev
@@ -26,6 +53,7 @@ jobs:
 
   preview-build:
     name: Build Preview APK
+    needs: test
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'build-apk'))
     runs-on: ubuntu-latest
     timeout-minutes: 90

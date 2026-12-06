@@ -658,7 +658,11 @@ export default function LearnScreen() {
   // A song opened from Songs (or the Spotify card) shows as a song, even with a review still running
   const openKey = route.params?.openKey;
   useEffect(() => {
-    if (openKey) setMode('song');
+    if (!openKey) return;
+    // A review left running from earlier would take Quiz mode back to its own song: the Quiz switch asks this song's words instead
+    if (getHostedReview()) endReview();
+    setQuizMode(null);
+    setMode('song');
   }, [openKey]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);

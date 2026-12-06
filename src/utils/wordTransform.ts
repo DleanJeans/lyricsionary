@@ -46,7 +46,8 @@ export function getWordTransforms(word: string, language?: string): string[] {
   }
 
   // A clipped word stays whole, with its split offered to look up too, e.g. "d'jà" -> "d'", "jà"
-  if (isClippedWord(word)) {
+  // (not a German shortened word like hab'n, which is expanded above)
+  if (!expanded && isClippedWord(word)) {
     const at = word.indexOf("'");
     if (at > 0 && at < word.length - 1) transforms.push(word.slice(0, at + 1).toLowerCase(), word.slice(at + 1));
   }

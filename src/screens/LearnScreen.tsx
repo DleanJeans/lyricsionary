@@ -2191,6 +2191,8 @@ export default function LearnScreen() {
         </ScreenWrapper>
       );
     }
+    // With songs saved, a song or a review is about to open: show nothing rather than flash this
+    if (songs.length) return <ScreenWrapper>{null}</ScreenWrapper>;
     return (
       <ScreenWrapper>
         <EmptyState

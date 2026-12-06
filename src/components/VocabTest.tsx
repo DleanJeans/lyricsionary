@@ -7,7 +7,7 @@ import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { makeKnownListChecker } from '../utils/knownList';
-import { wordScore } from '../utils/skills';
+import { skillPoints, wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
 import { isGermanLanguage } from '../utils/compoundWords';
 import { songWordIndex } from '../utils/lyricGaps';
@@ -306,13 +306,16 @@ function Intro({ name, list, language, onStart, onReuse }: {
   name: string; list: VocabList; language: string; onStart: () => void; onReuse: (answers: PageAnswer[], rebuilt: boolean) => void;
 }) {
   const saved = useStore((s) => s.vocabResults[languageKey(language)]);
-  const batches = useStore((s) => s.knownBatches);
-  // A test taken before answers were kept: rebuilt from the words it marked known
+  const knownLists = useStore((s) => s.knownLists);
+  const words = useStore((s) => s.words);
+  // A test taken before answers were kept: rebuilt from the words known now, on the known list or saved
+  // with Meaning at 100% (batches taken back or moved over don't matter)
   const rebuilt = useMemo(() => {
     if (saved) return [];
     const key = languageKey(language);
-    return answersFromMarked(batches.filter((b) => b.language === key && b.source === 'Vocabulary test').flatMap((b) => b.words), list);
-  }, [saved, batches, language, list]);
+    const known = [...(knownLists[key] ?? []), ...words.filter((w) => languageKey(w.language) === key && (skillPoints(w, 'meaning') ?? 0) >= 100).map((w) => w.word.toLowerCase())];
+    return answersFromMarked(known, list);
+  }, [saved, knownLists, words, language, list]);
   const reuse = saved?.answers ?? rebuilt;
   const estimate = reuse.length ? testResult(reuse, list).estimate : 0;
   return (

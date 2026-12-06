@@ -76,6 +76,15 @@ export default function VersionInfo() {
     }
   };
 
+  const handleRestart = async () => {
+    try {
+      await Updates.reloadAsync();
+    } catch (error) {
+      Alert.alert('Restart Failed', 'Could not restart the app. Close and reopen it instead.');
+      console.error('Error restarting app:', error);
+    }
+  };
+
   const handleLinkPress = (url: string | null) => {
     if (url) {
       Linking.openURL(url).catch((err) =>
@@ -116,6 +125,12 @@ export default function VersionInfo() {
           </>
         )}
       </TouchableOpacity>
+
+      {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
+      <TouchableOpacity style={styles.restartButton} onPress={handleRestart}>
+        <Ionicons name="power-outline" size={18} color={Colors.text} />
+        <Text style={styles.updateButtonText}>Restart app</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -154,6 +169,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     gap: 8,
     marginTop: 4,
+  },
+  restartButton: {
+    backgroundColor: Colors.surfaceLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    gap: 8,
   },
   updateButtonDisabled: {
     opacity: 0.6,

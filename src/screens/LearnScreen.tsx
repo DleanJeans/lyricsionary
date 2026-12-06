@@ -2772,7 +2772,7 @@ export default function LearnScreen() {
           onDismiss={song && spotify.timings === 'none' ? () => (noSyncHidden ? setPlayingNoteClosed([...playingNoteClosed, song.id]) : setNoSyncHiddenSongs([...noSyncHiddenSongs, song.id])) : undefined}
         />
       )}
-      {hostedReview && !inQuiz && !stripDismissed && (
+      {hostedReview && !inQuiz && !stripDismissed && !!reviewStatus?.item && (
         <Animated.View exiting={SlideOutUp.duration(220)} style={styles.reviewStripWrap}>
         <TouchableOpacity style={styles.reviewStrip} onPress={showQuiz} accessibilityRole="button" accessibilityLabel="Back to the review">
           <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />

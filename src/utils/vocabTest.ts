@@ -227,3 +227,30 @@ export function wordsToMark(result: TestResult, list: VocabList): string[] {
   const words = result.wholeBands.flatMap((band) => list.words.slice(band * BAND_SIZE, (band + 1) * BAND_SIZE));
   return [...new Set([...words, ...result.partWords])];
 }
+
+/**
+ * A test's answers rebuilt from the words it marked known, for a test taken before answers were kept: a
+ * band with most of its words marked was known whole, and in the others the words marked are the ones
+ * picked on the page (about 17 real words shown). Approximate: words already saved or listed then are
+ * left out of what was marked, so shares come out a little low.
+ */
+export function answersFromMarked(marked: string[], list: VocabList, shown = 17): PageAnswer[] {
+  const rankOf = new Map(list.words.map((w, i) => [w, i]));
+  const counts = new Map<number, number>();
+  for (const word of new Set(marked)) {
+    const rank = rankOf.get(word);
+    if (rank !== undefined) counts.set(Math.floor(rank / BAND_SIZE), (counts.get(Math.floor(rank / BAND_SIZE)) ?? 0) + 1);
+  }
+  if (!counts.size) return [];
+  const last = Math.max(...counts.keys());
+  const answers: PageAnswer[] = [];
+  for (let band = 0; band <= last; band++) {
+    const count = counts.get(band) ?? 0;
+    const start = band * BAND_SIZE;
+    const ranks = Array.from({ length: shown }, (_, i) => start + i);
+    // Most of a band marked: it was known whole
+    const picked = count >= 100 ? shown : Math.min(count, shown);
+    answers.push({ band, shown: ranks, picked: ranks.slice(0, picked), fakesShown: 3, fakesPicked: 0 });
+  }
+  return answers;
+}

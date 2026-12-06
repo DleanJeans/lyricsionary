@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
@@ -13,7 +13,7 @@ import { isGermanLanguage } from '../utils/compoundWords';
 import { songWordIndex } from '../utils/lyricGaps';
 import { checkWiktionaryWords } from '../utils/wiktionary';
 import {
-  BAND_SIZE, bandCount, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
+  answersFromMarked, BAND_SIZE, bandCount, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
 } from '../utils/vocabTest';
 import { Text } from './Text';
@@ -47,6 +47,12 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     }, 0));
   };
   const usedFakes = useRef(new Set<string>());
+  // A result used again isn't saved over itself
+  const reused = useRef(false);
+  const saveVocabResult = useStore((s) => s.saveVocabResult);
+  useEffect(() => {
+    if (phase === 'result' && !reused.current && answers.length) void saveVocabResult(language, answers);
+  }, [phase, answers, language, saveVocabResult]);
   // The same function on every render, so a tap redraws only the box it changes
   const togglePicked = useCallback((i: number) => setPicked((prev) => {
     const next = new Set(prev);
@@ -140,7 +146,15 @@ export default function VocabTest({ language, onClose }: { language: string; onC
           <Intro
             name={name}
             list={list}
+            language={language}
+            onReuse={(old, rebuilt) => {
+              reused.current = true;
+              setAnswers(old);
+              if (rebuilt) void saveVocabResult(language, old, true);
+              setPhase('result');
+            }}
             onStart={() => {
+              reused.current = false;
               setAnswers([]);
               usedFakes.current = new Set();
               pages.current = [];
@@ -288,7 +302,19 @@ function Legend({ icon, color, label }: { icon: string; color: string; label: st
   );
 }
 
-function Intro({ name, list, onStart }: { name: string; list: VocabList; onStart: () => void }) {
+function Intro({ name, list, language, onStart, onReuse }: {
+  name: string; list: VocabList; language: string; onStart: () => void; onReuse: (answers: PageAnswer[], rebuilt: boolean) => void;
+}) {
+  const saved = useStore((s) => s.vocabResults[languageKey(language)]);
+  const batches = useStore((s) => s.knownBatches);
+  // A test taken before answers were kept: rebuilt from the words it marked known
+  const rebuilt = useMemo(() => {
+    if (saved) return [];
+    const key = languageKey(language);
+    return answersFromMarked(batches.filter((b) => b.language === key && b.source === 'Vocabulary test').flatMap((b) => b.words), list);
+  }, [saved, batches, language, list]);
+  const reuse = saved?.answers ?? rebuilt;
+  const estimate = reuse.length ? testResult(reuse, list).estimate : 0;
   return (
     <>
       <ScrollView style={styles.body} contentContainerStyle={{ gap: 12 }}>
@@ -303,11 +329,19 @@ function Intro({ name, list, onStart }: { name: string; list: VocabList; onStart
           <Row label="Stops when" value={`a page is under ${STOP_BELOW * 100}% known`} />
           <Row label="Then" value="mark the words you know as known" last />
         </View>
+        {reuse.length > 0 && !saved && (
+          <Text style={styles.note}>Your last result is rebuilt from the words it marked known, so it's approximate. A new test keeps its answers.</Text>
+        )}
         <Text style={styles.note}>{`Words from ${list.source}. Made-up words are built from letter patterns of ${name} words.`}</Text>
       </ScrollView>
       <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.button, styles.primary]} onPress={onStart} accessibilityRole="button">
-          <Text style={styles.primaryText}>Start the test</Text>
+        {reuse.length > 0 && (
+          <TouchableOpacity style={[styles.button, styles.ghost]} onPress={() => onReuse(reuse, !saved)} accessibilityRole="button">
+            <Text style={styles.ghostText}>{`Use my last result (≈ ${n(estimate)})`}</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity style={[styles.button, styles.primary, reuse.length ? { flex: 1 } : null]} onPress={onStart} accessibilityRole="button">
+          <Text style={styles.primaryText}>{reuse.length ? 'Test again' : 'Start the test'}</Text>
         </TouchableOpacity>
       </View>
     </>
@@ -428,11 +462,13 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
             </View>
           </View>
         )}
+        {answers.some((a) => a.items) && (
         <TouchableOpacity style={styles.reviewButton} onPress={() => setReviewing(true)} accessibilityRole="button">
           <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
           <Text style={styles.reviewButtonText}>Check my answers</Text>
           <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
         </TouchableOpacity>
+        )}
         {reviewing && <AnswerReview answers={answers} falseAlarms={result.falseAlarms} onClose={() => setReviewing(false)} />}
         {result.falseAlarms > 0 && (
           <View style={styles.warn}>

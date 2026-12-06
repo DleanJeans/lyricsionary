@@ -1,4 +1,4 @@
-import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, makeCheckedPage, makePage, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
+import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, answersFromMarked, makeCheckedPage, makePage, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
 
 const list = vocabList('French')!;
 // A steady random, so pages come out the same each run
@@ -80,5 +80,20 @@ describe('vocabulary test', () => {
     expect(marked.length).toBeGreaterThan(2 * BAND_SIZE + 17);
     expect(Math.abs(marked.length - result.estimate)).toBeLessThan(60);
     expect(result.unreliable).toBe(false);
+  });
+
+  it('rebuilds answers from the words a test marked', () => {
+    const marked = [
+      ...list.words.slice(0, 950),
+      ...list.words.slice(1000, 1000 + 13),
+      ...list.words.slice(2000, 2000 + 9),
+    ];
+    const answers = answersFromMarked(marked, list);
+    expect(answers.map((a) => a.band)).toEqual([0, 1, 2]);
+    expect(answers.map((a) => a.picked.length)).toEqual([17, 13, 9]);
+    const result = testResult(answers, list);
+    expect(result.wholeBands).toEqual([0]);
+    expect(Math.abs(result.estimate - (1000 + 1000 * (13 + 9) / 17))).toBeLessThan(60);
+    expect(answersFromMarked([], list)).toEqual([]);
   });
 });

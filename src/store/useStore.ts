@@ -14,6 +14,7 @@ import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
 import { setLineTypingEnv } from '../utils/lineTyping';
+import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
@@ -30,6 +31,7 @@ const withScoreLevel = (w: WordEntry): WordEntry => {
 const IGNORED_WORDS_KEY = '@lyricsionary_ignored_words';
 const KNOWN_LISTS_KEY = '@lyricsionary_known_lists';
 const KNOWN_BATCHES_KEY = '@lyricsionary_known_batches';
+const VOCAB_RESULTS_KEY = '@lyricsionary_vocab_results';
 const BARE_KNOWN_MOVED_KEY = '@lyricsionary_bare_known_moved';
 const EXCLUDED_LANGUAGES_KEY = '@lyricsionary_excluded_languages';
 const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
@@ -83,6 +85,9 @@ interface AppState {
   knownLists: KnownLists;
   /** The words added to the known lists together, newest last, to take back together */
   knownBatches: KnownBatch[];
+  /** The last vocabulary test's answers for each language, to use its result again without redoing it */
+  vocabResults: Record<string, { at: number; answers: PageAnswer[]; rebuilt?: boolean }>;
+  saveVocabResult: (language: string, answers: PageAnswer[], rebuilt?: boolean) => Promise<void>;
   excludedLanguages: string[];  // languageKey of the languages left out of Review and CEFR levels
   compoundSplits: Record<string, string[]>;  // Manual compound word splits, keyed by lowercase word
   currentSongId: string | null;
@@ -275,6 +280,7 @@ export const useStore = create<AppState>((set, get) => ({
   ignoredWords: [],
   knownLists: {},
   knownBatches: [],
+  vocabResults: {},
   excludedLanguages: [],
   compoundSplits: {},
   currentSongId: null,
@@ -835,11 +841,19 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadKnownLists: async () => {
     try {
-      const [lists, batches] = await Promise.all([AsyncStorage.getItem(KNOWN_LISTS_KEY), AsyncStorage.getItem(KNOWN_BATCHES_KEY)]);
-      set({ knownLists: lists ? JSON.parse(lists) : {}, knownBatches: batches ? JSON.parse(batches) : [] });
+      const [lists, batches, results] = await Promise.all([
+        AsyncStorage.getItem(KNOWN_LISTS_KEY), AsyncStorage.getItem(KNOWN_BATCHES_KEY), AsyncStorage.getItem(VOCAB_RESULTS_KEY),
+      ]);
+      set({ knownLists: lists ? JSON.parse(lists) : {}, knownBatches: batches ? JSON.parse(batches) : [], vocabResults: results ? JSON.parse(results) : {} });
     } catch (e) {
       console.error('Failed to load known lists', e);
     }
+  },
+
+  saveVocabResult: async (language, answers, rebuilt) => {
+    const vocabResults = { ...get().vocabResults, [languageKey(language)]: { at: Date.now(), answers, ...(rebuilt ? { rebuilt } : {}) } };
+    set({ vocabResults });
+    await persist(VOCAB_RESULTS_KEY, () => JSON.stringify(vocabResults));
   },
 
   addKnownWords: async (language, words, source) => {

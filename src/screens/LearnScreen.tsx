@@ -655,6 +655,11 @@ export default function LearnScreen() {
   useEffect(() => {
     if (focus) setMode('song');
   }, [focus]);
+  // A song opened from Songs (or the Spotify card) shows as a song, even with a review still running
+  const openKey = route.params?.openKey;
+  useEffect(() => {
+    if (openKey) setMode('song');
+  }, [openKey]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);
   useEffect(() => {

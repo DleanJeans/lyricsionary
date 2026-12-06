@@ -202,11 +202,10 @@ export default function SongsScreen() {
       setCurrentSongId(song.id);
       void trackSongOpen(song.id);
       void autoPlaySpotifySong(song.songName, song.artistName ?? '');
-      navigation.navigate('Editor', { songId: song.id });
       // Found by searching the lyrics: opens at the line
       const match = searchInLyrics && !fillIn ? findMatch(song, searchQuery) : null;
       const focus = match?.original.trim() ? { line: match.original } : undefined;
-      navigation.navigate('Learn', { songId: song.id, fillIn, focus });
+      navigation.navigate('Learn', { songId: song.id, fillIn, focus, openKey: Date.now() });
     }, 0);
   };
 

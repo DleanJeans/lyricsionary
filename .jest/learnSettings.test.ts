@@ -36,6 +36,11 @@ describe('Learn settings', () => {
       wideWordSpacing: false,
       highlightNewWords: false,
       quietKnownWords: true,
+      annotationGap: 1.5,
+      autoLineByLine: true,
+      autoPlayAudio: false,
+      portugueseVariant: 'br',
+      showMeaning: false,
     });
 
     useStore.setState({ fontSize: 18, blurTranslations: true, showIpa: true, showSections: true, reverseLyrics: false });

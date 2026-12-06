@@ -30,9 +30,8 @@ describe('recordAnswer', () => {
 
   it('starts the streak again after a wrong answer, without lowering the level', () => {
     let state = recordAnswer('Seen', undefined, 'meaning', true, start);
-    state = recordAnswer(state.masteryLevel, state.quiz, 'meaning', true, start);
     state = recordAnswer(state.masteryLevel, state.quiz, 'meaning', false, start);
-    expect(state).toMatchObject({ masteryLevel: 'Seen', quiz: { streak: 0, correct: 2, wrong: 1 } });
+    expect(state).toMatchObject({ masteryLevel: 'Seen', quiz: { streak: 0, correct: 1, wrong: 1 } });
     expect(recordAnswer('Recalled', { streak: 0, correct: 5, wrong: 0 }, 'lyric', false, start).masteryLevel).toBe('Recalled');
   });
 

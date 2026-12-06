@@ -13,7 +13,8 @@ describe('formatIpa', () => {
   it('drops slashes and brackets when they are hidden', () => {
     expect(formatIpa('/mɔ̃d/', false)).toBe('mɔ̃d');
     expect(formatIpa('[ʃtɔʏ̯ɐ]', false)).toBe('ʃtɔʏ̯ɐ');
-    expect(formatIpa('/a/, /b/', false)).toBe('a, b');
+    // Only the first of several IPAs fits above a word
+    expect(formatIpa('/a/, /b/', false)).toBe('a');
     expect(formatIpa('lə', false)).toBe('lə');
   });
 });

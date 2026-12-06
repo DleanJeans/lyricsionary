@@ -2748,7 +2748,8 @@ export default function LearnScreen() {
           <SpotifyNowPlaying
             onOpen={(opened) => {
               setPlaceholderSong(null);
-              navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false } as any);
+              // Opens like a song from Songs: in Song mode, the review left running ended
+              navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false, openKey: Date.now() } as any);
             }}
             onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
           />

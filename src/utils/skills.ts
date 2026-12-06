@@ -380,6 +380,26 @@ export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number
   };
 }
 
+/**
+ * A word's level buttons (0/25/50/100%) pressed while only some skills are chosen in the sidebar:
+ * just those skills are set to the level's credit (carryFromLevel), and the quiz types counting
+ * toward them that would put them above lose their tick. The other skills stay as they are.
+ */
+export function skillsForChosenSkills(word: SkillWord, level: MasteryLevel, chosen: Skill[], now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  const credit = carryFromLevel(level);
+  const skillCarry: SkillCarry = { ...word.skillCarry };
+  for (const skill of chosen) skillCarry[skill] = credit[skill] ?? { easy: 0, hard: 0 };
+  const quizTypes = Object.fromEntries(
+    Object.entries(word.quizTypes ?? {}).filter(([id]) => {
+      const type = skillType(id);
+      if (!type || level === 'Known' || !type.skills.some((s) => chosen.includes(s))) return true;
+      return level === 'Recalled' && type.version === 'easy';
+    })
+  );
+  const full = wordScore({ ...word, quizTypes, skillCarry }) >= 100;
+  return { quizTypes, skillCarry, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
+}
+
 /** What a skill can be set to by hand on the word page */
 export type SkillSetting = 0 | 50 | 100;
 export const SKILL_SETTINGS: SkillSetting[] = [0, 50, 100];

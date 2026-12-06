@@ -16,7 +16,9 @@ import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
 import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
-import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { SKILLS } from '../utils/skills';
+import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
+import { carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -187,6 +189,8 @@ interface AppState {
     audio?: WiktionaryAudio[],
     pronunciationPT?: string
   ) => Promise<void>;
+  /** A word card's 0/25/50/100% buttons: sets the skills chosen in the sidebar to that level (all four = the whole word), saving the word first when it isn't */
+  setWordLevelButton: (word: string, language: string, level: MasteryLevel, audio?: WiktionaryAudio[]) => Promise<void>;
   /** Saves fetched recordings, leaving out ones flagged as wrong */
   setWordAudio: (id: string, audio: WiktionaryAudio[]) => Promise<void>;
   /** Flags a recording as wrong: removes it and keeps it from coming back; undo = restore */
@@ -580,6 +584,24 @@ export const useStore = create<AppState>((set, get) => ({
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (!existing) await get().recordActivity({ saved: 1 });
+  },
+
+  setWordLevelButton: async (word, language, level, audio) => {
+    await loadLevelButtonSkills();
+    const chosen = getLevelButtonSkills();
+    if (chosen.length >= SKILLS.length) return get().addOrUpdateWord(word, language, undefined, undefined, level, audio);
+    if (!findSavedWord(get().words, word, language)) await get().addOrUpdateWord(word, language, undefined, undefined, 'Seen', audio);
+    const existing = findSavedWord(get().words, word, language);
+    if (!existing) return;
+    const now = Date.now();
+    const words = get().words.map((w) => {
+      if (w.id !== existing.id) return w;
+      const next = withScoreLevel({ ...w, ...skillsForChosenSkills(w, level, chosen, now) });
+      const event = levelChangeEvent(w.masteryLevel, next.masteryLevel, now);
+      return event ? { ...next, history: addWordEvent(next.history, event) } : next;
+    });
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
   speakingOff: [],

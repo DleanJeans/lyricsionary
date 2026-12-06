@@ -49,7 +49,7 @@ export default function NewWordCard({
   inSheet = false,
 }: NewWordCardProps) {
   const navigation = useNavigation<any>();
-  const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
+  const setWordLevelButton = useStore((s) => s.setWordLevelButton);
   const autoPlayAudio = useStore((s) => s.autoPlayAudio);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -70,7 +70,7 @@ export default function NewWordCard({
   const handleLevel = (level: MasteryLevel) => {
     setChoosingLevel(false);
     // Saves an unsaved word, keeping the recordings so it doesn't fetch them again
-    void addOrUpdateWord(word, language, undefined, undefined, level, saved || !wiktionary.loaded ? undefined : wiktionary.audio);
+    void setWordLevelButton(word, language, level, saved || !wiktionary.loaded ? undefined : wiktionary.audio);
   };
 
   const handleLookupOriginalWord = () => {

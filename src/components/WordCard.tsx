@@ -98,7 +98,7 @@ export default function WordCard({
   showLyricLine = true,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
-  const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
+  const setWordLevelButton = useStore((s) => s.setWordLevelButton);
   const autoPlayAudio = useStore((s) => s.autoPlayAudio) && showClose;
   // Learn: the level badge opens a level picker, to change it without opening the word
   const [choosingLevel, setChoosingLevel] = useState(false);
@@ -179,11 +179,13 @@ export default function WordCard({
     );
   };
 
+  // The sheet's stepper takes the top row with the buttons; without one they sit beside the word like on a new word's card
+  const inBar = inSheet && !!stepper;
   const badgeEl = (
     <MasteryLevelBadge level={item.masteryLevel} score={wordScore(item)} open={choosingLevel} onPress={() => setChoosingLevel((v) => !v)} />
   );
   const toolsEl = (
-    <View style={[styles.headerTools, inSheet && styles.headerToolsInBar]}>
+    <View style={[styles.headerTools, inBar && styles.headerToolsInBar]}>
                 {showClose && isGermanLanguage([item.language]) && !split.editing && (
                   <SplitButton style={styles.toolButton} onPress={split.start} />
                 )}
@@ -238,7 +240,7 @@ export default function WordCard({
         {showClose ? (
           // Learn screen: same layout as the new word card
           <>
-            {inSheet && (
+            {inBar && (
               // In the sheet the buttons don't fit beside the word, so they share the stepper's row, with the score at its left
               <View style={styles.sheetBar}>
                 {badgeEl}
@@ -251,7 +253,7 @@ export default function WordCard({
             <View style={styles.header}>
               {/* Level, word and IPA share a row; a long word wraps and its IPA follows it */}
               <View style={styles.title}>
-                {!inSheet && badgeEl}
+                {!inBar && badgeEl}
                 {/* The IPA sits inside the word's text so they share a baseline */}
                 <Text style={styles.titleWordText}>
                   {item.word}
@@ -261,7 +263,7 @@ export default function WordCard({
                 {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />}
                 {justSaved && <SavedPill />}
               </View>
-              {!inSheet && toolsEl}
+              {!inBar && toolsEl}
             </View>
             {allIpas.length > 1 && (
               <View style={styles.ipaBoxes}>
@@ -289,7 +291,7 @@ export default function WordCard({
                   value={item.masteryLevel || 'Seen'}
                   onChange={(level) => {
                     setChoosingLevel(false);
-                    void addOrUpdateWord(item.word, item.language, undefined, undefined, level);
+                    void setWordLevelButton(item.word, item.language, level);
                   }}
                   onRemove={onRemove && (() => onRemove(item))}
                 />

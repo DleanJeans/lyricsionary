@@ -12,6 +12,7 @@ import PerfLogPanel from '../components/PerfLogPanel';
 import DataTransfer from '../components/DataTransfer';
 import BackupNudge from '../components/BackupNudge';
 import ProgressStats from '../components/ProgressStats';
+import LevelButtonSkills from '../components/LevelButtonSkills';
 import UsageTime from '../components/UsageTime';
 import WordOfTheDay from '../components/WordOfTheDay';
 import SpotifyConnect from '../components/SpotifyConnect';
@@ -35,6 +36,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
         <View style={styles.divider} />
 
         <ProgressStats />
+        <LevelButtonSkills />
         <UsageTime />
         <BackupNudge />
         <WordOfTheDay

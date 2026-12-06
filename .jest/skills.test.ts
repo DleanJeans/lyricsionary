@@ -1,4 +1,4 @@
-import { afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
+import { afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForChosenSkills, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = new Date(2026, 11, 3, 10).getTime();
@@ -125,5 +125,19 @@ describe('Rebuild the line', () => {
     const picked = { ...word, ...afterTypeAnswer(word, 'meaning', true, false, 0) };
     expect(skillPoints(after, 'meaning')).toBeGreaterThan(0);
     expect(skillPoints(after, 'meaning')).toBe(skillPoints(picked, 'meaning'));
+  });
+});
+
+describe('level buttons with chosen skills', () => {
+  it('sets only the chosen skill and leaves the others', () => {
+    const w = base();
+    const set = (level: Parameters<typeof skillsForChosenSkills>[1], chosen: Parameters<typeof skillsForChosenSkills>[2], from = w) => ({ ...from, ...skillsForChosenSkills(from, level, chosen, start) });
+    const known = set('Known', ['meaning']);
+    expect(skillPoints(known, 'meaning')).toBe(100);
+    expect(skillPoints(known, 'listening')).toBe(0);
+    const half = set('Recalled', ['meaning'], known);
+    expect(skillPoints(half, 'meaning')).toBe(50);
+    expect(set('Seen', ['meaning'], half).skillCarry?.meaning).toEqual({ easy: 0, hard: 0 });
+    expect(skillPoints(set('Recognized', ['meaning', 'listening']), 'listening')).toBe(25);
   });
 });

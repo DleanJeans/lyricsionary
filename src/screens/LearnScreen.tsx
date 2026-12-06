@@ -1865,9 +1865,12 @@ export default function LearnScreen() {
       // A word on the known list, e.g. marked known from a vocabulary test, is saved at 100% and leaves the list
       const isListed = makeKnownListChecker(useStore.getState().knownLists);
       const listed = isListed(job.word, songLanguage) || isListed(savedWord, wordLanguage);
-      void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], listed ? 'Known' : 'Seen', pronunciation?.audio)
+      void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], 'Seen', pronunciation?.audio)
         .then(async () => {
           if (!listed) return;
+          // A word on the known list is known by meaning only: the other skills start from the beginning
+          const entry = findSavedWord(useStore.getState().words, savedWord, wordLanguage);
+          if (entry) await useStore.getState().setWordSkill(entry.id, 'meaning', 100);
           await useStore.getState().unlistKnownWords(wordLanguage, [job.word, savedWord]);
           if (!isSameLanguage(wordLanguage, songLanguage)) await useStore.getState().unlistKnownWords(songLanguage, [job.word]);
         })

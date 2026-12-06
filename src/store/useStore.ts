@@ -193,6 +193,8 @@ interface AppState {
   setWordsLevel: (ids: string[], level: MasteryLevel) => Promise<void>;
   /** One skill of a word set by hand to 0, 50 or 100 points (skillsForSetting) */
   setWordSkill: (id: string, skill: Skill, value: SkillSetting) => Promise<void>;
+  /** The same skill of many words set at once */
+  setWordsSkill: (ids: string[], skill: Skill, value: SkillSetting) => Promise<void>;
   /**
    * Picked words in Learn at a level all at once: saved ones move to it, the others are saved at it, and none
    * stay ignored. One change and one write, however many words, so the lyrics redraw once
@@ -706,6 +708,14 @@ export const useStore = create<AppState>((set, get) => ({
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (savedToday) await get().recordActivity({ saved: -savedToday });
+  },
+
+  setWordsSkill: async (ids, skill, value) => {
+    const change = new Set(ids);
+    const now = Date.now();
+    const words = get().words.map((w) => (change.has(w.id) ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now) }) : w));
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
   setWordSkill: async (id, skill, value) => {

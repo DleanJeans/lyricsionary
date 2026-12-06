@@ -141,11 +141,11 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
 /**
  * The CEFR level one skill of a language's words reaches (Meaning unless said), and how far it is to
  * the next one. A saved phrase counts as one word, and each word on the known list (knownList.ts) as a
- * whole word in every skill.
+ * whole word in Meaning (the list's words are known by meaning only).
  */
 export function cefrProgress(words: WordEntry[], language: string, skill: Skill = 'meaning', lists?: KnownLists): CefrProgress {
   const key = languageKey(language);
-  const parts: Record<CefrPart, number> = { whole: lists ? knownListCount(lists, language) : 0, half: 0 };
+  const parts: Record<CefrPart, number> = { whole: lists && skill === 'meaning' ? knownListCount(lists, language) : 0, half: 0 };
   // A base word and the forms linked to it count once, at the best among them
   const ids = new Set(words.map((w) => w.id));
   const best = new Map<string, number>();

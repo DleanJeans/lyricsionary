@@ -374,9 +374,9 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
 
   const mark = async () => {
     setBusy(true);
-    const { addKnownWords, setWordsLevel } = useStore.getState();
+    const { addKnownWords, setWordsSkill } = useStore.getState();
     const batch = await addKnownWords(language, plan.add, 'Vocabulary test');
-    if (raise && plan.saved.length) await setWordsLevel(plan.saved, 'Known');
+    if (raise && plan.saved.length) await setWordsSkill(plan.saved, 'meaning', 100);
     setBatchId(batch?.id ?? null);
     setMarked(plan.add.length + (raise ? plan.saved.length : 0));
     setBusy(false);
@@ -413,7 +413,7 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
         </View>
         {done ? (
           <View style={styles.card}>
-            <Row label="Marked known (100%)" value={n(marked)} strong last color={Colors.success} />
+            <Row label="Meaning marked known (100%)" value={n(marked)} strong last color={Colors.success} />
           </View>
         ) : (
           <View style={styles.card}>
@@ -421,10 +421,10 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
             {result.partWords.length > 0 && <Row label="Past those, each band's share known: the words you picked, then its most common" value={n(result.partWords.length)} />}
             {plan.skipped > 0 && <Row label="Already saved, left as they are" value={`−${n(plan.skipped)}`} />}
             {plan.listed > 0 && <Row label="Already marked known" value={`−${n(plan.listed)}`} />}
-            <Row label="Mark as known (100%)" value={n(plan.add.length + (raise ? plan.saved.length : 0))} strong color={Colors.success} />
+            <Row label="Mark Meaning as known (100%)" value={n(plan.add.length + (raise ? plan.saved.length : 0))} strong color={Colors.success} />
             <View style={[styles.row, { borderBottomWidth: 0 }]}>
-              <Text style={styles.rowLabel}>{`Raise my saved words to 100% too (${n(plan.saved.length)})`}</Text>
-              <Switch value={raise} onValueChange={setRaise} disabled={!plan.saved.length} trackColor={{ true: Colors.primary, false: Colors.surfaceLight }} thumbColor={Colors.white} accessibilityLabel="Raise my saved words to 100% too" />
+              <Text style={styles.rowLabel}>{`Raise my saved words' Meaning to 100% too (${n(plan.saved.length)})`}</Text>
+              <Switch value={raise} onValueChange={setRaise} disabled={!plan.saved.length} trackColor={{ true: Colors.primary, false: Colors.surfaceLight }} thumbColor={Colors.white} accessibilityLabel="Raise my saved words' Meaning to 100% too" />
             </View>
           </View>
         )}
@@ -446,8 +446,8 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
         )}
         <Text style={styles.note}>
           {done
-            ? 'They show as known in Learn and count toward your level. Tapping one in Learn saves it as a word at 100%.'
-            : 'Marked words are kept as a plain list, not saved words, and stay out of Review. Tapping one in Learn saves it as a word at 100%.'}
+            ? 'They show as known in Learn and count toward your level. Tapping one in Learn saves it as a word with Meaning at 100% and the other skills from the start.'
+            : 'Marked words are kept as a plain list, not saved words, and stay out of Review. Tapping one in Learn saves it as a word with Meaning at 100% and the other skills from the start.'}
         </Text>
       </ScrollView>
       <View style={styles.buttons}>

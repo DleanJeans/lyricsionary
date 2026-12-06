@@ -731,9 +731,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   }, [preview, finished, onClose]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${plannedTotal}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: items.length, finished, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: Math.max(items.length, plannedTotal), finished, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items.length, finished, !!session, typePicker]);
+  }, [item, index, items.length, plannedTotal, finished, !!session, typePicker]);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
   const levelChanges = useMemo(() => {

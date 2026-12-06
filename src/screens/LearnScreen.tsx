@@ -663,6 +663,8 @@ export default function LearnScreen() {
     if (getHostedReview()) endReview();
     setQuizMode(null);
     setMode('song');
+    // The same song opened again has nothing new to compute, so Songs' loading state ends here
+    setTimeout(() => setIsLoadingSong(false), 400);
   }, [openKey]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);

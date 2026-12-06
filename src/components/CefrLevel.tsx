@@ -34,7 +34,7 @@ export function CefrPill({ level, small }: { level: string; small?: boolean }) {
 export function CefrMiniBar({ progress, width, height = 4 }: { progress: CefrProgress; width?: number; height?: number }) {
   return (
     <View style={[styles.miniTrack, { height, borderRadius: height / 2 }, { width: width ?? '100%' }]}>
-      <View style={[styles.miniFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(progress.next ?? progress.level) }]} />
+      <View style={[styles.miniFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(progress.level) }]} />
     </View>
   );
 }
@@ -47,7 +47,7 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         percent={progress.fraction * 100}
         size={size}
         thickness={3}
-        color={cefrColor(progress.next ?? progress.level)}
+        color={cefrColor(progress.level)}
         accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.level}, ${toNextLabel(progress)}`}
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>

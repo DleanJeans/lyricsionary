@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -154,5 +154,14 @@ describe('shouldAccept', () => {
   it('needs the way back and a difference', () => {
     expect(shouldAccept(compareWriting('Vous nous avez manqué', 'Tu nous as manqué'), undefined, 'We missed you')).toBe(false);
     expect(shouldAccept(compareWriting('Tu nous as manqué', 'Tu nous as manqué'), 'We missed you', 'We missed you')).toBe(false);
+  });
+});
+
+describe('retryCooldownLeft', () => {
+  it('shows Try again when never revealed', () => expect(retryCooldownLeft(undefined, 1000)).toBe(0));
+  it('hides it for 15 minutes after a reveal, then shows it', () => {
+    expect(retryCooldownLeft(1000, 1000)).toBe(RETRY_COOLDOWN_MS);
+    expect(retryCooldownLeft(1000, 1000 + RETRY_COOLDOWN_MS - 1)).toBe(1);
+    expect(retryCooldownLeft(1000, 1000 + RETRY_COOLDOWN_MS)).toBe(0);
   });
 });

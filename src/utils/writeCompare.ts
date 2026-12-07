@@ -280,3 +280,12 @@ export function scrambleWords(translation: string, random: () => number = Math.r
 export function builtFromWords(result: WriteResult): WriteResult {
   return { ...result, points: result.points / 2, built: true };
 }
+
+/** Try again stays hidden this long after a saved sentence's translation was revealed */
+export const RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+
+/** Milliseconds until Try again shows again for a sentence revealed at `revealedAt` (0 when it shows) */
+export function retryCooldownLeft(revealedAt: number | undefined, now: number): number {
+  if (revealedAt === undefined) return 0;
+  return Math.max(0, revealedAt + RETRY_COOLDOWN_MS - now);
+}

@@ -14,6 +14,7 @@ import {
   formatPoints,
   nextHint,
   acceptWriting,
+  retryCooldownLeft,
   builtFromWords,
   scrambleWords,
   shouldAccept,
@@ -721,6 +722,9 @@ function BarPart({ share, color }: { share: number; color: string }) {
   return <Animated.View style={[styles.barPart, { backgroundColor: color }, style]} />;
 }
 
+// When each saved sentence was revealed. In memory only, so a new app start shows Try again again
+const revealedAt = new Map<string, number>();
+
 function SavedEntry({
   entry,
   sameWord,
@@ -737,6 +741,19 @@ function SavedEntry({
   const result = useMemo(() => entryResult(entry, sameWord), [entry]);
   // The translation stays blurred until revealed, so the sentence can be recalled first
   const [revealed, setRevealed] = useState(false);
+  // Try again is hidden for a while after the translation was seen, as it would be no recall
+  const [, setTick] = useState(0);
+  const cooldown = retryCooldownLeft(revealedAt.get(entry.id), Date.now());
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setTick((n) => n + 1), cooldown + 50);
+    return () => clearTimeout(timer);
+  }, [cooldown > 0]);
+  const reveal = () => {
+    revealedAt.set(entry.id, Date.now());
+    setRevealed(true);
+    setTick((n) => n + 1);
+  };
   const share = result.total ? result.points / result.total : 0;
   const tone = share >= 0.75 ? Colors.success : share >= 0.4 ? Colors.warning : Colors.danger;
   const day = new Date(entry.at);
@@ -764,7 +781,7 @@ function SavedEntry({
           )}
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity onPress={() => setRevealed(true)} accessibilityRole="button" accessibilityLabel="Reveal the translation">
+        <TouchableOpacity onPress={reveal} accessibilityRole="button" accessibilityLabel="Reveal the translation">
           <Text style={[styles.blurred, styles.blurredSmall]} numberOfLines={3}>
             {result.accepted ? entry.guess : entry.translation}
           </Text>
@@ -782,14 +799,16 @@ function SavedEntry({
         </View>
         <Text style={styles.entryWhen}>{when}</Text>
         <View style={styles.flex} />
-        <TouchableOpacity style={styles.smallButton} onPress={() => setRevealed(!revealed)} hitSlop={6} accessibilityRole="button">
+        <TouchableOpacity style={styles.smallButton} onPress={() => (revealed ? setRevealed(false) : reveal())} hitSlop={6} accessibilityRole="button">
           <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={14} color={Colors.primaryLight} />
           <Text style={styles.smallButtonText}>{revealed ? 'Hide' : 'Reveal'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.smallButton} onPress={onRetry} hitSlop={6} accessibilityRole="button" accessibilityLabel="Try it again">
-          <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
-          <Text style={styles.smallButtonText}>Try again</Text>
-        </TouchableOpacity>
+        {cooldown === 0 && (
+          <TouchableOpacity style={styles.smallButton} onPress={onRetry} hitSlop={6} accessibilityRole="button" accessibilityLabel="Try it again">
+            <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
+            <Text style={styles.smallButtonText}>Try again</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete from Saved">
           <Ionicons name="trash-outline" size={17} color={Colors.danger} />
         </TouchableOpacity>

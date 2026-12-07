@@ -44,6 +44,10 @@ export const findSavedWord = (words: WordEntry[], word: string | undefined, lang
     const exact = inLanguage.find((w) => w.word === word) ?? inLanguage.find((w) => (w.forms ?? []).includes(word));
     if (exact) return exact;
     if (isCapitalizedWord(word)) return undefined;
+    // And a lowercase verb isn't the saved noun: muss isn't Muss
+    const lowerCase = inLanguage.find((w) => w.word.toLowerCase() === lower && !isCapitalizedWord(w.word));
+    if (lowerCase) return lowerCase;
+    return inLanguage.find((w) => spellingsOf(w).some((s) => !isCapitalizedWord(s) && s.toLowerCase() === lower));
   }
   return inLanguage.find((w) => w.word.toLowerCase() === lower) ?? inLanguage.find((w) => hasSpelling(w, word));
 };

@@ -143,6 +143,11 @@ describe('similarWords', () => {
 });
 
 describe('German nouns apart from verbs', () => {
+  it('does not match a lowercase word to a saved capitalized noun', () => {
+    const muss = entry({ word: 'Muss', language: 'German', id: 'm' });
+    expect(findSavedWord([muss], 'muss', 'German')).toBeUndefined();
+    expect(findSavedWord([muss], 'Muss', 'German')).toBe(muss);
+  });
   const leben = entry({ word: 'leben', language: 'German' });
   const noun = entry({ word: 'Leben', language: 'German', id: 'noun' });
   it('does not match a capitalized word to a saved lowercase one', () => {

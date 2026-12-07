@@ -129,7 +129,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   useEffect(() => {
     setSlow(false);
     if (!source.trim() || fullTranslation) return;
-    const timer = setTimeout(() => setSlow(true), 15000);
+    const timer = setTimeout(() => setSlow(true), 20000);
     return () => clearTimeout(timer);
   }, [source, fullTranslation, reloadKey]);
 

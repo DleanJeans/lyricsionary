@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from './WebView';
 import { DEEPL_URL } from '../constants/urls';
@@ -10,6 +10,9 @@ export const deeplCode = (language: string): string | undefined => {
   const name = getLanguageNameFromCode(language) ?? language;
   return LANGUAGES.find((l) => l.name === name)?.code;
 };
+
+/** How long typing must pause before the text goes to DeepL */
+export const TYPING_PAUSE_MS = 2500;
 
 // Sends DeepL's source and translation each time the translation changes
 const WATCH_JS = `
@@ -51,6 +54,8 @@ interface Props {
 export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslation }: Props) {
   const webViewRef = useRef<WebView>(null);
   const loaded = useRef(false);
+  // Bumped when the page finishes loading, so text typed meanwhile goes in after the same pause
+  const [loadedAt, setLoadedAt] = useState(0);
   const pasted = useRef('');
   const latest = useRef(text);
   latest.current = text;
@@ -76,7 +81,7 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslati
       const translation = fake?.(trimmed, to);
       if (translation) {
         pasted.current = trimmed;
-        const timer = setTimeout(() => onTranslation(trimmed, translation), 300);
+        const timer = setTimeout(() => onTranslation(trimmed, translation), TYPING_PAUSE_MS);
         return () => clearTimeout(timer);
       }
       return;
@@ -85,9 +90,9 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslati
     const timer = setTimeout(() => {
       pasted.current = trimmed;
       webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));
-    }, 600);
+    }, TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [text, url]);
+  }, [text, url, loadedAt]);
 
   if (Platform.OS === 'web') return null;
 
@@ -101,12 +106,8 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslati
         onLoadEnd={() => {
           loaded.current = true;
           webViewRef.current?.injectJavaScript(WATCH_JS);
-          // Typed while the page loaded
-          const trimmed = latest.current.trim();
-          if (trimmed && trimmed !== pasted.current) {
-            pasted.current = trimmed;
-            webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));
-          }
+          // Text typed while the page loaded goes in once typing pauses
+          setLoadedAt(Date.now());
         }}
         onMessage={(event) => {
           try {

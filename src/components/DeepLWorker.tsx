@@ -44,6 +44,8 @@ interface Props {
   text: string;
   /** Bumped to load DeepL again, e.g. after it was slow */
   reloadKey?: number;
+  /** Bumped to send the text at once, without waiting for typing to pause (e.g. on Check) */
+  flushKey?: number;
   onTranslation: (source: string, translation: string) => void;
 }
 
@@ -51,13 +53,14 @@ interface Props {
  * DeepL's translator page, out of sight, translating Write mode's sentence as it's typed. Opened
  * with the languages and text in its address (#en/de/text); later text is pasted into its box.
  */
-export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslation }: Props) {
+export default function DeepLWorker({ from, to, text, reloadKey = 0, flushKey = 0, onTranslation }: Props) {
   const webViewRef = useRef<WebView>(null);
   const loaded = useRef(false);
   // Bumped when the page finishes loading, so text typed meanwhile goes in after the same pause
   const [loadedAt, setLoadedAt] = useState(0);
   const pasted = useRef('');
   const latest = useRef(text);
+  const lastFlush = useRef(flushKey);
   latest.current = text;
   const fromCode = deeplCode(from) ?? 'en';
   const toCode = deeplCode(to) ?? 'de';
@@ -75,13 +78,18 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslati
   useEffect(() => {
     const trimmed = text.trim();
     if (!trimmed || trimmed === pasted.current) return;
+    const flushing = flushKey !== lastFlush.current;
+    lastFlush.current = flushKey;
+    const pause = flushing ? 0 : TYPING_PAUSE_MS;
     // A web build can't reach DeepL's page from an iframe: a test can stand in for it
     if (Platform.OS === 'web') {
       const fake = (globalThis as { __fakeDeepL?: (text: string, to: string) => string | undefined }).__fakeDeepL;
       const translation = fake?.(trimmed, to);
       if (translation) {
-        pasted.current = trimmed;
-        const timer = setTimeout(() => onTranslation(trimmed, translation), TYPING_PAUSE_MS);
+        const timer = setTimeout(() => {
+          pasted.current = trimmed;
+          onTranslation(trimmed, translation);
+        }, pause || 50);
         return () => clearTimeout(timer);
       }
       return;
@@ -90,9 +98,9 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslati
     const timer = setTimeout(() => {
       pasted.current = trimmed;
       webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));
-    }, TYPING_PAUSE_MS);
+    }, pause);
     return () => clearTimeout(timer);
-  }, [text, url, loadedAt]);
+  }, [text, url, loadedAt, flushKey]);
 
   if (Platform.OS === 'web') return null;
 

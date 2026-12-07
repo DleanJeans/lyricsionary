@@ -13,6 +13,8 @@ import {
   compareWriting,
   formatPoints,
   nextHint,
+  acceptWriting,
+  meansTheSame,
   writeLines,
   type WriteResult,
   type WriteToken,
@@ -31,6 +33,8 @@ export interface WriteEntry {
   guess: string;
   translation: string;
   hints?: string[];
+  /** Yours put back into the language you wrote in, by DeepL */
+  back?: string;
   at: number;
 }
 
@@ -103,10 +107,15 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const [prompt, setPrompt] = useState<string | null>(null);
   // DeepL's latest translation and the text it's of
   const [deepl, setDeepl] = useState<{ source: string; text: string } | null>(null);
+  // Yours put back into the language you wrote in, to take another way of saying it
+  const [back, setBack] = useState<{ source: string; text: string } | null>(null);
+  const [backWaitOver, setBackWaitOver] = useState(false);
+  // Bumped by Check, so what's typed goes to DeepL at once instead of after the typing pause
+  const [flushKey, setFlushKey] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [slow, setSlow] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ result: WriteResult; translation: string; source: string } | null>(null);
+  const [result, setResult] = useState<{ result: WriteResult; translation: string; source: string; back?: string } | null>(null);
   // The line being tried, when several were written
   const [lineIndex, setLineIndex] = useState(0);
   // The saved entry shown or retried, so saving again updates it
@@ -123,6 +132,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const lineSource = line?.source ?? source.trim();
   const translation = fullTranslation ? line?.translation ?? fullTranslation : null;
   const lastLine = lineIndex >= lines.length - 1;
+  const backText = back && guess.trim() && sameText(back.source, guess) ? back.text : null;
   const todayPoints = today.day === localDayOf(Date.now()) ? today : { points: 0, sentences: 0 };
 
   // DeepL taking long: offer to load it again
@@ -148,8 +158,10 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const check = (text = translation) => {
     if (!text || !guess.trim()) return;
-    const compared = compareWriting(guess, text, { hints, sameWord });
-    setResult({ result: compared, translation: text, source: lineSource });
+    const plain = compareWriting(guess, text, { hints, sameWord });
+    // Said another way than DeepL's, but it reads back as what you wrote: all of it counts
+    const compared = backText && imperfect(plain) && meansTheSame(backText, lineSource) ? acceptWriting(plain) : plain;
+    setResult({ result: compared, translation: text, source: lineSource, back: backText ?? undefined });
     setStep('result');
     setChecking(false);
     const day = localDayOf(Date.now());
@@ -157,7 +169,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setToday({ day, points: base.points + compared.points, sentences: base.sentences + 1 });
     // Saved words written right count toward Writing, even before Meaning is full
     const ids = new Set<string>();
-    for (const t of compared.translation) {
+    for (const t of compared.accepted ? compared.guess : compared.translation) {
       if (t.status !== 'right') continue;
       const saved = findSavedWord(words, t.text, to) ?? findSavedWord(words, t.text.toLowerCase(), to);
       if (saved) ids.add(saved.id);
@@ -165,10 +177,17 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     if (ids.size) recordLineAnswer('write-sentence', [...ids].map((id) => ({ id, correct: true })));
   };
 
-  // Check pressed before DeepL was done: checks once it is
+  // Check pressed before DeepL was done (both ways): checks once it is, or without the way back after a while
   useEffect(() => {
-    if (checking && translation) check(translation);
-  }, [checking, translation]);
+    if (!checking) return;
+    setFlushKey(Date.now());
+    setBackWaitOver(false);
+    const timer = setTimeout(() => setBackWaitOver(true), 8000);
+    return () => clearTimeout(timer);
+  }, [checking]);
+  useEffect(() => {
+    if (checking && translation && (backText || backWaitOver)) check(translation);
+  }, [checking, translation, backText, backWaitOver]);
 
   const reset = () => {
     setStep('write');
@@ -210,7 +229,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const save = () => {
     if (!result) return;
-    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, at: Date.now() };
+    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, back: result.back, at: Date.now() };
     setEntries([entry, ...entries.filter((e) => e.id !== entry.id)]);
     setSavedId(entry.id);
     showToast('Saved. Find it under Saved');
@@ -232,7 +251,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess(entry.guess);
     setHints(entry.hints ?? []);
     setDeepl({ source: entry.source, text: entry.translation });
-    setResult({ result: compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), translation: entry.translation, source: entry.source });
+    setResult({ result: entryResult(entry, sameWord), translation: entry.translation, source: entry.source, back: entry.back });
     setLineIndex(0);
     setSavedId(entry.id);
     setStep('result');
@@ -406,7 +425,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
         <TouchableOpacity
           style={[styles.primary, styles.flex, (!guess.trim() || !source.trim()) && styles.disabled]}
           disabled={!guess.trim() || !source.trim() || checking}
-          onPress={() => (translation ? check() : setChecking(true))}
+          onPress={() => (translation && backText ? check() : setChecking(true))}
           accessibilityRole="button"
         >
           {checking ? (
@@ -441,7 +460,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <View style={styles.flex}>
             <ScoreBar result={result.result} />
             <View style={styles.legend}>
-              <Legend color={Colors.success} text={`${result.result.right} right`} />
+              <Legend color={Colors.success} text={result.result.accepted ? `all ${result.result.right} right` : `${result.result.right} right`} />
               {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
               {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
               {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
@@ -452,9 +471,17 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           {getFlagForLanguage(from)} {result.source}
         </Text>
       </View>
+      {result.result.accepted && (
+        <View style={styles.sameBanner}>
+          <Ionicons name="checkmark-circle-outline" size={18} color={Colors.success} />
+          <Text style={styles.sameText}>
+            Same meaning, said another way. Yours reads back as: <Text style={styles.sameQuote}>{result.back}</Text>
+          </Text>
+        </View>
+      )}
       <View style={styles.box}>
-        {label(to, 'DEEPL')}
-        {tokens(result.result.translation)}
+        {label(to, result.result.accepted ? 'DEEPL · ANOTHER WAY TO SAY IT' : 'DEEPL')}
+        {tokens(result.result.accepted ? result.result.translation.map((t) => ({ ...t, status: undefined })) : result.result.translation)}
         {result.result.orderDiffers && (
           <View style={styles.orderChip}>
             <Ionicons name="swap-horizontal" size={13} color={Colors.textSecondary} />
@@ -513,7 +540,9 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           )}
         </View>
       )}
-      <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
+      <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
+      {/* Yours back into the language you wrote in, to tell another way of saying it */}
+      <DeepLWorker from={to} to={from} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text })} />
       {picking && (
         <LanguageSelect
           value={picking === 'from' ? from : to}
@@ -533,6 +562,15 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
       )}
     </View>
   );
+}
+
+/** Not every word matched DeepL's, so another way of saying it may still be right */
+const imperfect = (r: WriteResult) => r.missed + r.close > 0 || r.guess.some((t) => t.status === 'wrong');
+
+/** A saved entry's result, taken as all right when it read back as what was written */
+function entryResult(entry: WriteEntry, sameWord: (a: string, b: string) => boolean): WriteResult {
+  const plain = compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord });
+  return entry.back && imperfect(plain) && meansTheSame(entry.back, entry.source) ? acceptWriting(plain) : plain;
 }
 
 function Legend({ color, text }: { color: string; text: string }) {
@@ -570,7 +608,7 @@ function BarPart({ share, color }: { share: number; color: string }) {
 }
 
 function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; sameWord: (a: string, b: string) => boolean; onOpen: () => void; onRemove: () => void }) {
-  const result = useMemo(() => compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), [entry]);
+  const result = useMemo(() => entryResult(entry, sameWord), [entry]);
   const share = result.total ? result.points / result.total : 0;
   const tone = share >= 0.75 ? Colors.success : share >= 0.4 ? Colors.warning : Colors.danger;
   const day = new Date(entry.at);
@@ -584,7 +622,7 @@ function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; 
     <TouchableOpacity style={styles.entry} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${entry.source}`}>
       <Text style={styles.entrySource}>{entry.source}</Text>
       <View style={styles.tokens}>
-        {result.translation.map((t, i) =>
+        {(result.accepted ? result.guess : result.translation).map((t, i) =>
           t.word ? (
             <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
               <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
@@ -692,6 +730,9 @@ const styles = StyleSheet.create({
   tokenSmall: { paddingHorizontal: 3, paddingVertical: 0 },
   tokenTextSmall: { fontSize: 15, lineHeight: 21 },
   punctSmall: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary, marginLeft: -4 },
+  sameBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 9, backgroundColor: 'rgba(0,184,148,0.1)', borderWidth: 1, borderColor: 'rgba(0,184,148,0.35)' },
+  sameText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: Colors.text },
+  sameQuote: { fontSize: 13.5, fontStyle: 'italic', color: Colors.textSecondary },
   orderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, marginTop: 2 },
   orderText: { fontSize: 12, color: Colors.textSecondary },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 40 },

@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { compareWriting, formatPoints, isCloseWord, nextHint, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, compareWriting, formatPoints, isCloseWord, meansTheSame, nextHint, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -57,6 +57,8 @@ describe('isCloseWord', () => {
     expect(isCloseWord('die', 'das')).toBe(false);
     expect(isCloseWord('kann', 'konnte')).toBe(true);
     expect(isCloseWord('mein', 'man')).toBe(false);
+    expect(isCloseWord('schon', 'schneit')).toBe(false);
+    expect(isCloseWord('sing', 'sang')).toBe(true);
     expect(isCloseWord('Haus', 'heiß')).toBe(false);
   });
 });
@@ -97,5 +99,24 @@ describe('writeLines', () => {
     expect(writeLines('I am tired.\nIt is late.', 'Ich bin müde und es ist spät.')).toEqual([
       { source: 'I am tired. It is late.', translation: 'Ich bin müde und es ist spät.' },
     ]);
+  });
+});
+
+describe('meansTheSame and acceptWriting', () => {
+  it('takes a translation that reads back as what you wrote', () => {
+    expect(meansTheSame("I couldn't sleep last night because the neighbours were so loud.", "I couldn't sleep last night because the neighbors were so loud.")).toBe(true);
+    expect(meansTheSame('Last night I could not sleep', "I couldn't sleep last night")).toBe(true);
+    expect(meansTheSame("I can't come", 'I cannot come')).toBe(true);
+    expect(meansTheSame("It's raining again.", 'It is raining again.')).toBe(true);
+    expect(meansTheSame('I slept well last night', "I couldn't sleep last night")).toBe(false);
+  });
+  it('counts every word of yours right, hinted ones still without points', () => {
+    const r = acceptWriting(compareWriting('Die Nachbarn waren laut gestern', 'Die Nachbarn waren gestern so laut.', { hints: ['gestern'] }));
+    expect(r.accepted).toBe(true);
+    expect(r.total).toBe(5);
+    expect(r.right).toBe(4);
+    expect(r.hinted).toBe(1);
+    expect(r.points).toBe(4);
+    expect(r.missed).toBe(0);
   });
 });

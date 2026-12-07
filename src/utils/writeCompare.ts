@@ -30,6 +30,8 @@ export interface WriteResult {
   points: number;
   /** The matched words come in another order than the translation's */
   orderDiffers: boolean;
+  /** Yours put back into your language says what you wrote, so all of it counts (acceptWriting) */
+  accepted?: boolean;
 }
 
 // Han, kana and Hangul syllables are compared one character at a time, as they have no spaces
@@ -93,7 +95,9 @@ export function isCloseWord(a: string, b: string): boolean {
   // Another vowel and an ending on the same consonants, e.g. kann and konnte, sing and sang
   const sx = skeleton(x);
   const sy = skeleton(y);
-  return shorter >= 4 && Math.min(sx.length, sy.length) >= 2 && x[0] === y[0] && (sx.startsWith(sy) || sy.startsWith(sx)) && Math.abs(sx.length - sy.length) <= 1;
+  if (shorter < 4 || Math.min(sx.length, sy.length) < 2 || x[0] !== y[0]) return false;
+  // The same consonants (sing, sang), or a short stem with an ending (kann, konnte) but not schon, schneit
+  return sx === sy || (Math.min(sx.length, sy.length) <= 2 && Math.abs(sx.length - sy.length) <= 1 && (sx.startsWith(sy) || sy.startsWith(sx)));
 }
 
 // A word's consonants, with doubled ones once, e.g. knt for konnte
@@ -195,4 +199,40 @@ export function writeLines(source: string, translation?: string | null): { sourc
   const translated = translation.split('\n').map((l) => l.trim()).filter(Boolean);
   if (translated.length === lines.length) return lines.map((l, i) => ({ source: l, translation: translated[i] }));
   return [{ source: lines.join(' '), translation: translated.join(' ') }];
+}
+
+// English short forms written out, so "couldn't" reads the same as "could not"
+const expandContractions = (text: string) =>
+  text
+    .replace(/’/g, "'")
+    .replace(/\bcan't\b/gi, 'can not')
+    .replace(/\bwon't\b/gi, 'will not')
+    .replace(/\bcannot\b/gi, 'can not')
+    .replace(/\b(it|that|what|there|here|where|who|he|she)'s\b/gi, '$1 is')
+    .replace(/\blet's\b/gi, 'let us')
+    .replace(/n't\b/gi, ' not')
+    .replace(/'re\b/gi, ' are')
+    .replace(/'m\b/gi, ' am')
+    .replace(/'ve\b/gi, ' have')
+    .replace(/'ll\b/gi, ' will')
+    .replace(/'d\b/gi, ' would');
+
+/**
+ * Whether your translation, put back into the language you wrote in, says what you wrote: every word
+ * of your sentence is there (in any order, another form counts) and nothing else is
+ */
+export function meansTheSame(backTranslation: string, source: string): boolean {
+  const r = compareWriting(expandContractions(backTranslation), expandContractions(source));
+  return r.total > 0 && r.missed === 0 && r.guess.every((t) => !t.word || t.status !== 'wrong');
+}
+
+/**
+ * A translation that means the same as what you wrote, though DeepL put it another way: every word
+ * of yours counts as right (but for hinted ones), and DeepL's line is shown only as another way to say it
+ */
+export function acceptWriting(result: WriteResult): WriteResult {
+  const guess = result.guess.map((t) => (t.word && t.status !== 'hinted' ? { ...t, status: 'right' as const } : t));
+  const words = guess.filter((t) => t.word);
+  const right = words.filter((t) => t.status === 'right').length;
+  return { ...result, guess, right, close: 0, missed: 0, hinted: words.length - right, total: words.length, points: right, orderDiffers: false, accepted: true };
 }

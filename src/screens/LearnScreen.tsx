@@ -2210,10 +2210,26 @@ export default function LearnScreen() {
   }, [!!song]);
 
   if (!song) {
-    // A review needs no song open
+    // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
+      const reviewSwitch = (
+        <LearnModeSwitch
+          mode={writing ? 'write' : 'quiz'}
+          disabledModes={['song']}
+          quizBadge={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : noSongDue}
+          onModeChange={(next) => setWriting(next === 'write')}
+        />
+      );
+      if (writing) {
+        return (
+          <ScreenWrapper noPadding>
+            <WriteMode modeSwitch={reviewSwitch} />
+          </ScreenWrapper>
+        );
+      }
       return (
         <ScreenWrapper noPadding>
+          <View style={styles.noSongHeader}>{reviewSwitch}</View>
           <ReviewSession
             key={hostedReview.key}
             inline
@@ -2994,8 +3010,12 @@ export default function LearnScreen() {
 
   return (
     <ScreenWrapper noPadding>
-      {/* No song selected when a review starts: no header until a quiz is asked */}
-      {!namesHidden && (
+      {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
+      {namesHidden ? (
+        <View style={styles.noSongHeader}>
+          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} onModeChange={changeMode} />
+        </View>
+      ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
@@ -3196,7 +3216,7 @@ export default function LearnScreen() {
         <View style={writing ? styles.writePane : styles.hiddenPane}>
           <WriteMode
             songLanguage={song.originalLanguages?.[0]}
-            modeSwitch={<LearnModeSwitch mode="write" quizBadge={quizBadge} onModeChange={changeMode} />}
+            modeSwitch={<LearnModeSwitch mode="write" disabledModes={namesHidden && placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} onModeChange={changeMode} />}
           />
         </View>
       )}
@@ -3327,7 +3347,7 @@ const styles = StyleSheet.create({
   quizPane: { flex: 1 },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
-  noSongHeader: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, flexDirection: 'row' },
+  noSongHeader: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 12, flexDirection: 'row' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },

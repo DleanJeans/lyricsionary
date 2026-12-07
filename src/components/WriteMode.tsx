@@ -16,7 +16,7 @@ import {
   acceptWriting,
   builtFromWords,
   scrambleWords,
-  meansTheSame,
+  shouldAccept,
   writeLines,
   type WriteResult,
   type WriteToken,
@@ -189,7 +189,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     if (!text || !guess.trim()) return;
     const plain = compareWriting(guess, text, { hints, sameWord });
     // Said another way than DeepL's, but it reads back as what you wrote: all of it counts
-    const read = backText && imperfect(plain) && meansTheSame(backText, lineSource) ? acceptWriting(plain) : plain;
+    const read = shouldAccept(plain, backText, lineSource) ? acceptWriting(plain) : plain;
     const compared = tiles ? builtFromWords(read) : read;
     setResult({ result: compared, translation: text, source: lineSource, back: backText ?? undefined });
     setStep('result');
@@ -679,13 +679,11 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   );
 }
 
-/** Not every word matched DeepL's, so another way of saying it may still be right */
-const imperfect = (r: WriteResult) => r.missed + r.close > 0 || r.guess.some((t) => t.status === 'wrong');
 
 /** A saved entry's result, taken as all right when it read back as what was written */
 function entryResult(entry: WriteEntry, sameWord: (a: string, b: string) => boolean): WriteResult {
   const plain = compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord });
-  const read = entry.back && imperfect(plain) && meansTheSame(entry.back, entry.source) ? acceptWriting(plain) : plain;
+  const read = shouldAccept(plain, entry.back, entry.source) ? acceptWriting(plain) : plain;
   return entry.built ? builtFromWords(read) : read;
 }
 
@@ -808,6 +806,8 @@ const tokenStyle: Record<string, object> = StyleSheet.create({
   missed: { backgroundColor: 'rgba(255,107,107,0.15)', borderBottomWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.danger },
 });
 const tokenTextStyle: Record<string, object> = StyleSheet.create({
+  // DeepL's line shown as another way to say it has no marks
+  undefined: { color: Colors.text },
   right: { color: Colors.success },
   close: { color: Colors.warning },
   hinted: { color: Colors.primaryLight },

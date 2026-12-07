@@ -229,6 +229,26 @@ export function meansTheSame(backTranslation: string, source: string): boolean {
 }
 
 /**
+ * Your words differ from DeepL's only by a slip: a word in another form (close), or a wrong word that is
+ * a letter or two off one DeepL has (a for as). Then it's the same sentence with a mistake, not another way to say it
+ */
+export function nearMiss(result: WriteResult): boolean {
+  if (result.close > 0) return true;
+  const wrong = result.guess.filter((t) => t.word && t.status === 'wrong').map((t) => plain(t.text));
+  const missed = result.translation.filter((t) => t.word && t.status === 'missed').map((t) => plain(t.text));
+  return wrong.some((w) => missed.some((m) => editDistance(w, m) <= Math.max(1, Math.floor(Math.max(w.length, m.length) / 4))));
+}
+
+/**
+ * Whether to take your translation as right though it isn't DeepL's: it reads back as what you wrote
+ * and it is said another way, not DeepL's sentence with a slip in it
+ */
+export function shouldAccept(result: WriteResult, backTranslation: string | undefined | null, source: string): boolean {
+  const imperfect = result.missed + result.close > 0 || result.guess.some((t) => t.word && t.status === 'wrong');
+  return !!backTranslation && imperfect && !nearMiss(result) && meansTheSame(backTranslation, source);
+}
+
+/**
  * A translation that means the same as what you wrote, though DeepL put it another way: every word
  * of yours counts as right (but for hinted ones), and DeepL's line is shown only as another way to say it
  */

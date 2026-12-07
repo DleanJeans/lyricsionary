@@ -3022,7 +3022,8 @@ export default function LearnScreen() {
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           {showSwitch && (
             <Animated.View style={styles.headerSwitch} layout={headerMove}>
-              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} onModeChange={changeMode} />
+              {/* Short while the search, check and settings buttons sit beside it (they are hidden in Quiz) */}
+              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} onModeChange={changeMode} short={!inQuiz} />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>

@@ -14,21 +14,24 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
   /** Stretch the tabs across the full width */
   fill?: boolean;
+  /** Only the open tab shows its name, the others are icons (with their badge), for rows shared with buttons */
+  short?: boolean;
 }) {
   return (
     <View style={[styles.switch, fill && styles.fill]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === selected && !o.disabled;
+        const iconOnly = short && o.key !== selected && !!o.icon;
         return (
           <TouchableOpacity
             key={o.key}
-            style={[styles.option, fill && styles.optionFill, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && styles.optionFill, iconOnly && styles.optionShort, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -37,7 +40,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
             accessibilityLabel={o.accessibilityLabel ?? o.label}
           >
             {o.icon ? <Ionicons name={o.icon} size={14} color={on ? Colors.white : Colors.textSecondary} /> : null}
-            <Text style={[styles.text, on && styles.textOn]}>{o.label}</Text>
+            {iconOnly ? null : <Text style={[styles.text, on && styles.textOn]}>{o.label}</Text>}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
                 <Text style={[styles.badgeText, on && styles.textOn]}>{o.badge}</Text>
@@ -68,6 +71,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: 13,
   },
+  optionShort: { paddingHorizontal: 8 },
   optionFill: { flex: 1, justifyContent: 'center' },
   optionOn: { backgroundColor: Colors.primary },
   optionOff: { opacity: 0.35 },

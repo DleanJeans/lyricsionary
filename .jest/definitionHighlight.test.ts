@@ -141,3 +141,11 @@ describe('verbs in the third person', () => {
     expect(findDefinitionHighlight('It will turn out', withWordForms(['to turn']))).toEqual([[3, 12]]);
   });
 });
+
+describe('repeated word with fewer matches in the translation', () => {
+  it('matches only as many repeats as the translation has', () => {
+    const t = 'And the socks I find';
+    expect(findDefinitionHighlight(t, ['the'], 1)).toEqual([[4, 7]]);
+    expect(findDefinitionHighlight(t, ['the'], 2)).toBeNull();
+  });
+});

@@ -106,7 +106,7 @@ function findSplitPhrase(haystack: string, needle: string): Array<[number, numbe
 // Finds the first definition that appears in the translation as whole words, as the ranges to
 // highlight: one for a phrase in one piece, or one per word when other words split it up.
 // With `occurrence` (1-based), the one in the same place as the tapped word's, e.g. the second "the" for
-// the second "die" of a line; the first when the translation has fewer.
+// the second "die" of a line; nothing when the translation has fewer.
 export function findDefinitionHighlight(text: string, definitions: string[], occurrence = 1): Array<[number, number]> | null {
   const haystack = normalize(text);
   for (const definition of definitions) {
@@ -125,7 +125,9 @@ export function findDefinitionHighlight(text: string, definitions: string[], occ
             found = next;
             count++;
           }
+          // Fewer matches than occurrences: this repeat has no word of its own, so it matches nothing
           if (count === occurrence) return [found];
+          continue;
         }
         return [range];
       }

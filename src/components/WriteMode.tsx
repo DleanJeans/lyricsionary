@@ -71,7 +71,7 @@ const PROMPTS = [
   'Explain why you are learning this language.',
 ];
 
-type Step = 'write' | 'try' | 'result';
+type Step = 'write' | 'result';
 
 interface Props {
   /** The open song's language, the one to write in until another is picked */
@@ -112,6 +112,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   // The saved entry shown or retried, so saving again updates it
   const [savedId, setSavedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
+  const guessRef = useRef<TextInput>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
@@ -187,14 +188,16 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setResult(null);
     setSavedId(null);
     setLineIndex(lineIndex + 1);
-    setStep('try');
+    setStep('write');
+    setTimeout(() => guessRef.current?.focus(), 50);
   };
 
   const retry = () => {
     setGuess('');
     setHints([]);
     setResult(null);
-    setStep('try');
+    setStep('write');
+    setTimeout(() => guessRef.current?.focus(), 50);
   };
 
   const hint = () => {
@@ -279,8 +282,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
         ) : null
       )}
       <View>
-        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={step === 'write' ? 8 : 4}>
-          {(step === 'write' ? fullTranslation : translation) ?? (source.trim() ? (step === 'write' ? source : lineSource) : 'Your sentence in ' + to + ' shows up here')}
+        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={4}>
+          {translation ?? (source.trim() ? lineSource : 'Your sentence in ' + to + ' shows up here')}
         </Text>
         {!!source.trim() && (
           <View style={styles.hiddenOver} pointerEvents="none">
@@ -367,7 +370,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <Ionicons name="shuffle" size={15} color={Colors.textSecondary} />
         </TouchableOpacity>
       )}
-      <View style={[styles.box, styles.boxFocus]}>
+      <View style={styles.box}>
         {label(from, "WHAT'S ON YOUR MIND", <Text style={styles.labelHint}>any language you know</Text>)}
         <TextInput
           style={styles.input}
@@ -379,57 +382,19 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           placeholderTextColor={Colors.textMuted}
         />
       </View>
-      <TouchableOpacity style={[styles.primary, !source.trim() && styles.disabled]} disabled={!source.trim()} onPress={() => {
-          setLineIndex(0);
-          setGuess('');
-          setHints([]);
-          setStep('try');
-        }} accessibilityRole="button">
-        <Text style={styles.primaryText}>Next: try it in {to}</Text>
-      </TouchableOpacity>
-      {deeplCard}
-      <Text style={styles.tip}>DeepL translates in the background as you type. It stays blurred until you check your try. Several lines are tried one at a time.</Text>
-      {!prompt && (
-        <TouchableOpacity style={styles.promptAsk} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
-          <Ionicons name="bulb-outline" size={15} color={Colors.textSecondary} />
-          <Text style={styles.tip}>
-            Stuck for ideas? <Text style={styles.link}>Give me a prompt</Text>
-          </Text>
-        </TouchableOpacity>
-      )}
-    </>
-  );
-
-  const tryStep = (
-    <>
-      <TouchableOpacity style={styles.box} onPress={() => setStep('write')} accessibilityRole="button" accessibilityLabel="Edit what you wrote">
-        {label(
-          from,
-          lines.length > 1 ? `YOU WROTE · LINE ${lineIndex + 1} OF ${lines.length}` : 'YOU WROTE',
-          <Ionicons name="pencil" size={14} color={Colors.textSecondary} />
-        )}
-        {lines.length > 1 ? (
-          lines.map((l, i) => (
-            <Text key={i} style={[styles.sourceText, i === lineIndex ? styles.sourceNow : i < lineIndex ? styles.sourceDone : null]}>
-              {l.source}
-            </Text>
-          ))
-        ) : (
-          <Text style={styles.sourceText}>{lineSource}</Text>
-        )}
-      </TouchableOpacity>
       {deeplCard}
       <View style={[styles.box, styles.boxFocus]}>
-        {label(to, 'MY TRANSLATION')}
+        {label(to, lines.length > 1 ? `MY TRANSLATION · LINE ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
+        {lines.length > 1 && <Text style={styles.sourceNow}>{lineSource}</Text>}
         <TextInput
+          ref={guessRef}
           style={styles.input}
           value={guess}
           onChangeText={setGuess}
           multiline
-          autoFocus
           autoCapitalize="sentences"
           autoCorrect={false}
-          placeholder={`Write it in ${to}`}
+          placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
           placeholderTextColor={Colors.textMuted}
         />
       </View>
@@ -439,8 +404,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <Text style={styles.outlineText}>Hint</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.primary, styles.flex, !guess.trim() && styles.disabled]}
-          disabled={!guess.trim() || checking}
+          style={[styles.primary, styles.flex, (!guess.trim() || !source.trim()) && styles.disabled]}
+          disabled={!guess.trim() || !source.trim() || checking}
           onPress={() => (translation ? check() : setChecking(true))}
           accessibilityRole="button"
         >
@@ -454,7 +419,17 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           )}
         </TouchableOpacity>
       </View>
-      <Text style={[styles.tip, styles.center]}>Hint adds the next missing word (that word earns no points)</Text>
+      <Text style={styles.tip}>
+        DeepL translates in the background as you type and stays blurred until you check. Hint adds the next missing word (no points for it). Several lines are checked one at a time.
+      </Text>
+      {!prompt && (
+        <TouchableOpacity style={styles.promptAsk} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
+          <Ionicons name="bulb-outline" size={15} color={Colors.textSecondary} />
+          <Text style={styles.tip}>
+            Stuck for ideas? <Text style={styles.link}>Give me a prompt</Text>
+          </Text>
+        </TouchableOpacity>
+      )}
     </>
   );
 
@@ -513,7 +488,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
       {header}
       {tabs}
       <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {tab === 'saved' ? savedList : step === 'write' ? writeStep : step === 'try' ? tryStep : resultStep}
+        {tab === 'saved' ? savedList : step === 'write' ? writeStep : resultStep}
       </ScrollView>
       {tab === 'new' && step === 'result' && (
         <View style={styles.dock}>
@@ -677,9 +652,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.7, color: Colors.textSecondary },
   labelHint: { fontSize: 11.5, color: Colors.textMuted },
   input: { fontSize: 16, lineHeight: 23, color: Colors.text, minHeight: 48, padding: 0, textAlignVertical: 'top' },
-  sourceText: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary },
-  sourceNow: { color: Colors.text, fontWeight: '600' },
-  sourceDone: { color: Colors.textMuted },
+  sourceNow: { fontSize: 14, color: Colors.textSecondary },
   rowCenter: { flexDirection: 'row', gap: 6 },
   readyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ready: { fontSize: 12, fontWeight: '600', color: Colors.success },

@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { compareWriting, formatPoints, isCloseWord, nextHint, tokenize } from '../src/utils/writeCompare';
+import { compareWriting, formatPoints, isCloseWord, nextHint, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -80,5 +80,22 @@ describe('Write mode and skills', () => {
     expect(isUnlocked(word, 'writing')).toBe(false);
     const after = { ...word, ...afterLineAnswer(word, 'write-sentence', true, Date.now()) };
     expect(skillPoints(after, 'writing')).toBeGreaterThan(0);
+  });
+});
+
+describe('writeLines', () => {
+  it('pairs each written line with its line of the translation', () => {
+    expect(writeLines('I am tired.\n\nIt is late.\n', 'Ich bin müde.\n\nEs ist spät.')).toEqual([
+      { source: 'I am tired.', translation: 'Ich bin müde.' },
+      { source: 'It is late.', translation: 'Es ist spät.' },
+    ]);
+  });
+  it('lists the lines before the translation is in', () => {
+    expect(writeLines('a\nb')).toEqual([{ source: 'a' }, { source: 'b' }]);
+  });
+  it('makes one line when the translation has other line breaks', () => {
+    expect(writeLines('I am tired.\nIt is late.', 'Ich bin müde und es ist spät.')).toEqual([
+      { source: 'I am tired. It is late.', translation: 'Ich bin müde und es ist spät.' },
+    ]);
   });
 });

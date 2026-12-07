@@ -13,6 +13,7 @@ import {
   compareWriting,
   formatPoints,
   nextHint,
+  writeLines,
   type WriteResult,
   type WriteToken,
 } from '../utils/writeCompare';
@@ -105,23 +106,31 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const [reloadKey, setReloadKey] = useState(0);
   const [slow, setSlow] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ result: WriteResult; translation: string } | null>(null);
+  const [result, setResult] = useState<{ result: WriteResult; translation: string; source: string } | null>(null);
+  // The line being tried, when several were written
+  const [lineIndex, setLineIndex] = useState(0);
   // The saved entry shown or retried, so saving again updates it
   const [savedId, setSavedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
-  const translation = deepl && source.trim() && sameText(deepl.source, source) ? deepl.text : null;
+  const fullTranslation = deepl && source.trim() && sameText(deepl.source, source) ? deepl.text : null;
+  // Several lines are tried one at a time, each against its own line of the translation
+  const lines = writeLines(source, fullTranslation);
+  const line = lines[Math.min(lineIndex, Math.max(lines.length - 1, 0))];
+  const lineSource = line?.source ?? source.trim();
+  const translation = fullTranslation ? line?.translation ?? fullTranslation : null;
+  const lastLine = lineIndex >= lines.length - 1;
   const todayPoints = today.day === localDayOf(Date.now()) ? today : { points: 0, sentences: 0 };
 
   // DeepL taking long: offer to load it again
   useEffect(() => {
     setSlow(false);
-    if (!source.trim() || translation) return;
+    if (!source.trim() || fullTranslation) return;
     const timer = setTimeout(() => setSlow(true), 15000);
     return () => clearTimeout(timer);
-  }, [source, translation, reloadKey]);
+  }, [source, fullTranslation, reloadKey]);
 
   const showToast = (message: string, undo?: () => void) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -139,7 +148,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const check = (text = translation) => {
     if (!text || !guess.trim()) return;
     const compared = compareWriting(guess, text, { hints, sameWord });
-    setResult({ result: compared, translation: text });
+    setResult({ result: compared, translation: text, source: lineSource });
     setStep('result');
     setChecking(false);
     const day = localDayOf(Date.now());
@@ -169,6 +178,16 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setSavedId(null);
     setChecking(false);
     setPrompt(null);
+    setLineIndex(0);
+  };
+
+  const nextLine = () => {
+    setGuess('');
+    setHints([]);
+    setResult(null);
+    setSavedId(null);
+    setLineIndex(lineIndex + 1);
+    setStep('try');
   };
 
   const retry = () => {
@@ -188,7 +207,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const save = () => {
     if (!result) return;
-    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: source.trim(), guess: guess.trim(), translation: result.translation, hints, at: Date.now() };
+    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, at: Date.now() };
     setEntries([entry, ...entries.filter((e) => e.id !== entry.id)]);
     setSavedId(entry.id);
     showToast('Saved. Find it under Saved');
@@ -210,7 +229,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess(entry.guess);
     setHints(entry.hints ?? []);
     setDeepl({ source: entry.source, text: entry.translation });
-    setResult({ result: compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), translation: entry.translation });
+    setResult({ result: compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), translation: entry.translation, source: entry.source });
+    setLineIndex(0);
     setSavedId(entry.id);
     setStep('result');
     setTab('new');
@@ -219,7 +239,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const lookUp = (word: string) => {
     if (!result) return;
     const saved = findSavedWord(words, word, to);
-    openWordLookup({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: source.trim(), originalLanguages: [to], source: 'Learn' });
+    openWordLookup({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: result.source, originalLanguages: [to], source: 'Learn' });
   };
 
   const savedHere = useMemo(() => entries.filter((e) => isSameLanguage(e.to, to)).sort((a, b) => b.at - a.at), [entries, to]);
@@ -259,8 +279,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
         ) : null
       )}
       <View>
-        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={4}>
-          {translation ?? (source.trim() ? source : 'Your sentence in ' + to + ' shows up here')}
+        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={step === 'write' ? 8 : 4}>
+          {(step === 'write' ? fullTranslation : translation) ?? (source.trim() ? (step === 'write' ? source : lineSource) : 'Your sentence in ' + to + ' shows up here')}
         </Text>
         {!!source.trim() && (
           <View style={styles.hiddenOver} pointerEvents="none">
@@ -354,15 +374,20 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           onChangeText={setSource}
           multiline
           autoFocus={!source}
-          placeholder={`Write a sentence in ${from}`}
+          placeholder={`Write a sentence or a few lines in ${from}`}
           placeholderTextColor={Colors.textMuted}
         />
       </View>
-      <TouchableOpacity style={[styles.primary, !source.trim() && styles.disabled]} disabled={!source.trim()} onPress={() => setStep('try')} accessibilityRole="button">
+      <TouchableOpacity style={[styles.primary, !source.trim() && styles.disabled]} disabled={!source.trim()} onPress={() => {
+          setLineIndex(0);
+          setGuess('');
+          setHints([]);
+          setStep('try');
+        }} accessibilityRole="button">
         <Text style={styles.primaryText}>Next: try it in {to}</Text>
       </TouchableOpacity>
       {deeplCard}
-      <Text style={styles.tip}>DeepL translates in the background as you type. It stays blurred until you check your try.</Text>
+      <Text style={styles.tip}>DeepL translates in the background as you type. It stays blurred until you check your try. Several lines are tried one at a time.</Text>
       {!prompt && (
         <TouchableOpacity style={styles.promptAsk} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
           <Ionicons name="bulb-outline" size={15} color={Colors.textSecondary} />
@@ -377,8 +402,20 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const tryStep = (
     <>
       <TouchableOpacity style={styles.box} onPress={() => setStep('write')} accessibilityRole="button" accessibilityLabel="Edit what you wrote">
-        {label(from, 'YOU WROTE', <Ionicons name="pencil" size={14} color={Colors.textSecondary} />)}
-        <Text style={styles.sourceText}>{source.trim()}</Text>
+        {label(
+          from,
+          lines.length > 1 ? `YOU WROTE · LINE ${lineIndex + 1} OF ${lines.length}` : 'YOU WROTE',
+          <Ionicons name="pencil" size={14} color={Colors.textSecondary} />
+        )}
+        {lines.length > 1 ? (
+          lines.map((l, i) => (
+            <Text key={i} style={[styles.sourceText, i === lineIndex ? styles.sourceNow : i < lineIndex ? styles.sourceDone : null]}>
+              {l.source}
+            </Text>
+          ))
+        ) : (
+          <Text style={styles.sourceText}>{lineSource}</Text>
+        )}
       </TouchableOpacity>
       {deeplCard}
       <View style={[styles.box, styles.boxFocus]}>
@@ -436,7 +473,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           </View>
         </View>
         <Text style={styles.sourceHint}>
-          {getFlagForLanguage(from)} {source.trim()}
+          {getFlagForLanguage(from)} {result.source}
         </Text>
       </View>
       <View style={styles.box}>
@@ -486,9 +523,18 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <TouchableOpacity style={styles.outline} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
             <Ionicons name="refresh" size={16} color={Colors.primaryLight} />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.primary, styles.flex]} onPress={reset} accessibilityRole="button">
-            <Text style={styles.primaryText}>Write another</Text>
-          </TouchableOpacity>
+          {lastLine ? (
+            <TouchableOpacity style={[styles.primary, styles.flex]} onPress={reset} accessibilityRole="button">
+              <Text style={styles.primaryText}>Write another</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={[styles.primary, styles.flex, styles.rowCenter]} onPress={nextLine} accessibilityRole="button">
+              <Text style={styles.primaryText}>
+                Next line {lineIndex + 2}/{lines.length}
+              </Text>
+              <Ionicons name="arrow-forward" size={16} color={Colors.white} />
+            </TouchableOpacity>
+          )}
         </View>
       )}
       <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
@@ -631,6 +677,9 @@ const styles = StyleSheet.create({
   labelHint: { fontSize: 11.5, color: Colors.textMuted },
   input: { fontSize: 16, lineHeight: 23, color: Colors.text, minHeight: 48, padding: 0, textAlignVertical: 'top' },
   sourceText: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary },
+  sourceNow: { color: Colors.text, fontWeight: '600' },
+  sourceDone: { color: Colors.textMuted },
+  rowCenter: { flexDirection: 'row', gap: 6 },
   readyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ready: { fontSize: 12, fontWeight: '600', color: Colors.success },
   retry: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },

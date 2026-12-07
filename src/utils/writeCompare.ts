@@ -184,3 +184,15 @@ export const formatPoints = (points: number) => {
   const whole = Math.floor(points);
   return points - whole >= 0.5 ? (whole ? `${whole}½` : '½') : String(whole);
 };
+
+/**
+ * The lines tried one at a time: each written line with its line of DeepL's translation. DeepL keeps
+ * line breaks, but when its lines don't line up with yours, the whole text is one line.
+ */
+export function writeLines(source: string, translation?: string | null): { source: string; translation?: string }[] {
+  const lines = source.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!translation) return lines.map((l) => ({ source: l }));
+  const translated = translation.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (translated.length === lines.length) return lines.map((l, i) => ({ source: l, translation: translated[i] }));
+  return [{ source: lines.join(' '), translation: translated.join(' ') }];
+}

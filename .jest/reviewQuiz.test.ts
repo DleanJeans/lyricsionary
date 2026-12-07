@@ -1,6 +1,6 @@
 import { carryFromLevel } from '../src/utils/skills';
 import type { WordEntry } from '../src/types';
-import { buildLaunchReview, buildReviewItems, dueWords, findWordInLine, lineWords, otherSongLines, pickReviewItems, rebuildReviewQuiz, reviewWays } from '../src/utils/reviewQuiz';
+import { launchReviewWords, buildLaunchReview, buildReviewItems, dueWords, findWordInLine, lineWords, otherSongLines, pickReviewItems, rebuildReviewQuiz, reviewWays } from '../src/utils/reviewQuiz';
 import { isDue } from '../src/utils/wordQuiz';
 
 const HOUR = 60 * 60 * 1000;
@@ -170,6 +170,12 @@ describe('buildLaunchReview', () => {
     expect(picked.filter((w) => w.startsWith('middle'))).toHaveLength(3);
     expect(picked.filter((w) => w.startsWith('old'))).toHaveLength(3);
     expect(picked.some((w) => w.startsWith('archived'))).toBe(false);
+  });
+
+  it('lists as many due words as the cap allows, so skipped quizzes cannot leave a picked count short', () => {
+    const words = Array.from({ length: 50 }, (_, i) => inSong(`w${i}`, 'last'));
+    expect(launchReviewWords(songs, words, now, 20)).toHaveLength(20);
+    expect(launchReviewWords(songs, words, now, 300)).toHaveLength(50);
   });
 
   it('tops up with due words in no listed song, never ones from archived songs', () => {

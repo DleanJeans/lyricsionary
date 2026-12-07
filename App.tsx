@@ -24,6 +24,8 @@ import { startReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, launchReviewWords, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
+// Enough words that quizzes that can't be made (skipped) never leave a picked count short
+const PICK_WORDS_PER_LANGUAGE = 300;
 const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
@@ -84,7 +86,7 @@ function AppContent() {
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
   const launchWordsFor = (language: string) => {
     const { songs, words } = useStore.getState();
-    return launchReviewWords(songs, words.filter((w) => w.language === language), Date.now(), LAUNCH_PICK_SIZE);
+    return launchReviewWords(songs, words.filter((w) => w.language === language), Date.now(), PICK_WORDS_PER_LANGUAGE);
   };
   // The launch review runs in Learn's Quiz mode, once the tabs are there to go to
   useEffect(() => {

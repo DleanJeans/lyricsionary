@@ -535,8 +535,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const [building, setBuilding] = useState<{ done: number; total: number } | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
+  // The count picked, which "more words" asks again even when fewer quizzes could be made
+  const [pickedSize, setPickedSize] = useState(0);
   const startSession = async (size: number) => {
     if (building) return;
+    setPickedSize(size);
     await songModeOn();
     const picked = groupBySong(pickReviewItems(dueItems, size));
     setBuilding({ done: 0, total: picked.length });
@@ -597,7 +600,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     const pool = st.words.filter((w) => !inRound.has(w.id) && langs.has(w.language) && canReview(w) && !isLanguageExcluded(st.excludedLanguages, w.language));
     return orderDueWords(pool, st.songs, st.words);
   };
-  const roundSize = Math.max(session?.length ?? 0, MORE_REVIEW_SIZE);
+  const roundSize = Math.max(session?.length ?? 0, startSize ?? 0, pickedSize, MORE_REVIEW_SIZE);
   const extraCount = useMemo(() => Math.min(roundSize, extraWords().length), [session, words, remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const moreCount = remaining.length > 0 ? Math.min(roundSize, remaining.length) : extraCount;
   const startMore = () => {

@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -164,4 +164,19 @@ describe('retryCooldownLeft', () => {
     expect(retryCooldownLeft(1000, 1000 + RETRY_COOLDOWN_MS - 1)).toBe(1);
     expect(retryCooldownLeft(1000, 1000 + RETRY_COOLDOWN_MS)).toBe(0);
   });
+});
+
+describe('savedWaitLeft', () => {
+  const at = (h: number, d = 10) => new Date(2026, 11, d, h, 0, 0).getTime();
+  it('waits for 12 hours and another day', () => {
+    // 9:00 saved: 12 hours is 21:00 but the next day only starts at midnight
+    expect(savedWaitLeft(at(9), at(9))).toBe(15 * 3600000);
+    expect(savedWaitLeft(at(9), at(23))).toBe(1 * 3600000);
+    expect(savedWaitLeft(at(9), at(24))).toBe(0);
+    // 22:00 saved: midnight comes first, 12 hours is 10:00 the next day
+    expect(savedWaitLeft(at(22), at(6, 11))).toBe(4 * 3600000);
+    expect(savedWaitLeft(at(22), at(10, 11))).toBe(0);
+  });
+  it('is 0 for old sentences', () => expect(savedWaitLeft(at(9), at(9, 12))).toBe(0));
+  it('is at least 12 hours', () => expect(savedWaitLeft(at(13), at(13))).toBe(SAVED_WAIT_MS));
 });

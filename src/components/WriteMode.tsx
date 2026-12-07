@@ -15,6 +15,7 @@ import {
   nextHint,
   acceptWriting,
   retryCooldownLeft,
+  savedWaitLeft,
   builtFromWords,
   scrambleWords,
   shouldAccept,
@@ -743,7 +744,8 @@ function SavedEntry({
   const [revealed, setRevealed] = useState(false);
   // Try again is hidden for a while after the translation was seen, as it would be no recall
   const [, setTick] = useState(0);
-  const cooldown = retryCooldownLeft(revealedAt.get(entry.id), Date.now());
+  // Newly saved sentences wait 12 hours and for another day, so it is recalled and not just repeated
+  const cooldown = Math.max(retryCooldownLeft(revealedAt.get(entry.id), Date.now()), savedWaitLeft(entry.at, Date.now()));
   useEffect(() => {
     if (!cooldown) return;
     const timer = setTimeout(() => setTick((n) => n + 1), cooldown + 50);

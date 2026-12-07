@@ -6,7 +6,7 @@ import { songWordIndex } from './lyricGaps';
 import { getRomanceBaseWord } from './romanceClitics';
 import { isStressLanguage } from './russianStress';
 import { isSplitPhrase } from './splitPhrases';
-import { spellingsOf } from './wordForms';
+import { isCapitalizedWord, spellingsOf } from './wordForms';
 import { germanTrailingElisionRegex } from './regex';
 import { getGermanExpandedForm, hasHyphenatedPrefix, splitElisionParts } from './wordTransform';
 
@@ -31,7 +31,16 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
     // A word saved on its own comes before the same spelling merged into another word as a form
     for (const entry of inLanguage) for (const form of entry.forms ?? []) if (!exactEntries.has(form)) exactEntries.set(form, entry);
   }
-  const findWordEntry = (candidate: string) => exactEntries.get(candidate) ?? wordEntryIndex.get(candidate.toLowerCase());
+  const isGermanFirst = exactEntries.size > 0;
+  const findWordEntry = (candidate: string) => {
+    const exact = exactEntries.get(candidate);
+    if (exact) return exact;
+    const entry = wordEntryIndex.get(candidate.toLowerCase());
+    // A lowercase German word isn't a saved noun spelled like it: muss isn't Muss
+    if (entry && isGermanFirst && !isCapitalizedWord(candidate) && isSameLanguage(entry.language, languages![0]) &&
+      !spellingsOf(entry).some((s) => !isCapitalizedWord(s) && s.toLowerCase() === candidate.toLowerCase())) return undefined;
+    return entry;
+  };
   const songLanguages = (languages ?? []).map((language) => language.toLowerCase());
   const hasFrenchLanguage = songLanguages.some((language) => language === 'french' || language === 'fr');
   const hasItalianLanguage = songLanguages.some((language) => language === 'italian' || language === 'it');

@@ -26,7 +26,9 @@ jobs:
           expo-token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Run Jest
-        run: pnpm test:unit
+        run: |
+          set -o pipefail
+          pnpm test:unit 2>&1 | tee "$RUNNER_TEMP/jest.log"
 
       - name: Notify
         if: ${{ failure() }}
@@ -35,8 +37,11 @@ jobs:
         run: |
           [[ -z "$NTFY_TOPIC" ]] && exit 0
           run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          # Names of the failing tests, e.g. "German shortened words › expands hab'n to haben"
+          failed=$(grep -E '^  ● ' "$RUNNER_TEMP/jest.log" | sed 's/^  ● //' | sort -u | head -15 | sed 's/^/- /' || true)
+          [[ -z "$failed" ]] && failed="Jest failed before running tests (see the run)."
           curl -fsS -H "Title: lyricsionary: tests failed, no OTA" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
-            -d "Jest failed, so the update was not published." "https://ntfy.sh/$NTFY_TOPIC" || true
+            -d "$failed" "https://ntfy.sh/$NTFY_TOPIC" || true
 
   eas:
     needs: test

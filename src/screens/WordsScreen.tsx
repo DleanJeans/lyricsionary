@@ -1,4 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
+import { TabSwitch } from '../components/TabSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -595,27 +596,15 @@ export default function WordsScreen() {
   };
 
   const viewSwitch = (
-    <View style={styles.viewSwitch} accessibilityRole="tablist">
-      {[
-        { label: 'Saved', view: 'saved' as const },
-        { label: 'Top', view: 'top' as const },
-        { label: 'Unsaved', view: 'unsaved' as const },
-      ].map(({ label, view }) => {
-        const selected = (showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved') === view;
-        return (
-          <TouchableOpacity
-            key={label}
-            style={[styles.viewSwitchOption, selected && styles.viewSwitchOptionSelected]}
-            onPress={() => selectView(view)}
-            accessibilityRole="tab"
-            accessibilityLabel={`${label} words`}
-            accessibilityState={{ selected }}
-          >
-            <Text style={[styles.viewSwitchLabel, selected && styles.viewSwitchLabelSelected]}>{label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
+    <TabSwitch
+      selected={showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved'}
+      onSelect={selectView}
+      options={[
+        { key: 'saved', label: 'Saved', icon: 'bookmark-outline', accessibilityLabel: 'Saved words' },
+        { key: 'top', label: 'Top', icon: 'trending-up-outline', accessibilityLabel: 'Top words' },
+        { key: 'unsaved', label: 'Unsaved', icon: 'add-circle-outline', accessibilityLabel: 'Unsaved words' },
+      ]}
+    />
   );
 
   const stableSearchedWords = useStableArray(searchedWords);
@@ -1032,30 +1021,6 @@ const styles = StyleSheet.create({
   titleCenter: {
     flex: 1,
     alignItems: 'center',
-  },
-  viewSwitch: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 3,
-  },
-  viewSwitchOption: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 11,
-  },
-  viewSwitchOptionSelected: {
-    backgroundColor: Colors.primary,
-  },
-  viewSwitchLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  viewSwitchLabelSelected: {
-    color: Colors.text,
   },
   searchInput: {
     flex: 1,

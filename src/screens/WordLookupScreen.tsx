@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
@@ -788,26 +789,6 @@ export default function WordLookupScreen() {
   };
   const closePreview = useCallback(() => setPreview(null), []);
 
-  const sourceTab = (source: 'wiktionary' | 'google', label: string, icon: 'book-outline' | 'logo-google') => {
-    const active = lookupSource === source;
-    return (
-      <TouchableOpacity
-        style={[styles.sourceButton, active && styles.sourceButtonActive]}
-        // Tapping a tab also pulls the browser up
-        onPress={() => {
-          if (source === 'google') switchToGoogle();
-          else switchToWiktionary();
-          setSheetUp(true);
-        }}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: active }}
-      >
-        <Ionicons name={icon} size={18} color={active ? Colors.primaryLight : Colors.text} />
-        <Text style={[styles.sourceButtonText, active && styles.sourceButtonTextActive]}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
   const sourceTabs = (
     <View style={styles.sourceSelector} accessibilityRole="tablist">
       {sheetUp && (
@@ -820,8 +801,22 @@ export default function WordLookupScreen() {
           <Ionicons name="chevron-down" size={22} color={Colors.text} />
         </TouchableOpacity>
       )}
-      {sourceTab('wiktionary', 'Wiktionary', 'book-outline')}
-      {sourceTab('google', 'Google', 'logo-google')}
+      <View style={{ flex: 1 }}>
+        <TabSwitch
+          fill
+          selected={lookupSource as 'wiktionary' | 'google'}
+          onSelect={(source) => {
+            // Tapping a tab also pulls the browser up
+            if (source === 'google') switchToGoogle();
+            else switchToWiktionary();
+            setSheetUp(true);
+          }}
+          options={[
+            { key: 'wiktionary', label: 'Wiktionary', icon: 'book-outline' },
+            { key: 'google', label: 'Google', icon: 'logo-google' },
+          ]}
+        />
+      </View>
     </View>
   );
 
@@ -1522,31 +1517,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-  },
-  sourceButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 6,
-    flex: 1,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  sourceButtonActive: {
-    backgroundColor: 'rgba(108, 92, 231, 0.18)',
-    borderColor: Colors.primary,
-  },
-  sourceButtonText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  sourceButtonTextActive: {
-    color: Colors.primaryLight,
   },
   webViewContainer: {
     flex: 1,

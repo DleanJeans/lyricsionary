@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TabSwitch } from './TabSwitch';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
@@ -103,32 +104,18 @@ const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'm
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
 export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, disabledModes = [] }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; disabledModes?: LearnMode[] }) {
   return (
-    <View style={styles.modeSwitch} accessibilityRole="tablist">
-      {(['song', 'quiz', 'write'] as const).map((m) => {
-        const on = m === mode;
-        const off = disabledModes.includes(m);
-        return (
-          <TouchableOpacity
-            key={m}
-            style={[styles.modeOption, on && !off && styles.modeOptionOn, off && styles.modeOptionOff]}
-            onPress={() => onModeChange(m)}
-            disabled={off}
-            hitSlop={4}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on && !off, disabled: off }}
-            accessibilityLabel={m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : `${MODE_LABELS[m]} mode`}
-          >
-            <Ionicons name={MODE_ICONS[m]} size={14} color={on ? Colors.white : Colors.textSecondary} />
-            <Text style={[styles.modeText, on && styles.modeTextOn]}>{MODE_LABELS[m]}</Text>
-            {m === 'quiz' && quizBadge > 0 ? (
-              <View style={[styles.modeBadge, on && styles.modeBadgeOn]}>
-                <Text style={[styles.modeBadgeText, on && styles.modeTextOn]}>{quizBadge}</Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
-        );
-      })}
-    </View>
+    <TabSwitch
+      selected={mode}
+      onSelect={onModeChange}
+      options={(['song', 'quiz', 'write'] as const).map((m) => ({
+        key: m,
+        label: MODE_LABELS[m],
+        icon: MODE_ICONS[m],
+        badge: m === 'quiz' ? quizBadge : 0,
+        disabled: disabledModes.includes(m),
+        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : `${MODE_LABELS[m]} mode`,
+      }))}
+    />
   );
 }
 
@@ -283,29 +270,6 @@ export default function LearnActionBar({
 }
 
 const styles = StyleSheet.create({
-  modeSwitch: {
-    flexDirection: 'row',
-    height: 30,
-    padding: 2,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  modeOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    borderRadius: 13,
-  },
-  modeOptionOn: { backgroundColor: Colors.primary },
-  modeOptionOff: { opacity: 0.35 },
-  modeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
-  modeTextOn: { color: Colors.white },
-  modeBadge: { minWidth: 18, paddingHorizontal: 4, borderRadius: 8, backgroundColor: 'rgba(162,155,254,0.18)', alignItems: 'center' },
-  modeBadgeOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
-  modeBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   trickyOn: {
     backgroundColor: Colors.warning,
     borderColor: Colors.warning,

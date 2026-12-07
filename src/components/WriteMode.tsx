@@ -276,7 +276,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     const before = entries;
     setEntries(entries.filter((e) => e.id !== id));
     if (savedId === id) setSavedId(null);
-    showToast('Removed from Saved', () => {
+    showToast('Deleted from Saved', () => {
       setEntries(before);
       setToast(null);
     });
@@ -790,8 +790,8 @@ function SavedEntry({
           <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
           <Text style={styles.smallButtonText}>Try again</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove from Saved">
-          <Ionicons name="bookmark" size={16} color={Colors.primaryLight} />
+        <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete from Saved">
+          <Ionicons name="trash-outline" size={17} color={Colors.danger} />
         </TouchableOpacity>
       </View>
     </View>

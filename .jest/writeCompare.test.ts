@@ -1,0 +1,84 @@
+import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
+import { compareWriting, formatPoints, isCloseWord, nextHint, tokenize } from '../src/utils/writeCompare';
+
+const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
+const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
+
+const statuses = (tokens: { word: boolean; text: string; status?: string }[]) =>
+  tokens.filter((t) => t.word).map((t) => `${t.text}:${t.status}`);
+
+describe('tokenize', () => {
+  it('keeps every character, words apart from spaces and punctuation', () => {
+    const tokens = tokenize("C'est l'été, non?");
+    expect(tokens.map((t) => t.text).join('')).toBe("C'est l'été, non?");
+    expect(tokens.filter((t) => t.word).map((t) => t.text)).toEqual(["C'est", "l'été", 'non']);
+  });
+  it('splits Japanese into characters', () => {
+    expect(tokenize('今日は').filter((t) => t.word).map((t) => t.text)).toEqual(['今', '日', 'は']);
+  });
+});
+
+describe('compareWriting', () => {
+  it('matches words in any order and any case, missing and wrong ones apart', () => {
+    const r = compareWriting(MINE, DEEPL);
+    expect(r.total).toBe(12);
+    expect(r.right).toBe(10);
+    expect(r.points).toBe(10.5);
+    expect(statuses(r.guess)).toContain('kann:close');
+    expect(statuses(r.guess)).toContain('sind:wrong');
+    expect(statuses(r.translation)).toContain('waren:missed');
+    expect(r.orderDiffers).toBe(true);
+  });
+
+  it('counts a form of the same saved word as close, worth half', () => {
+    const r = compareWriting('Ich bin', 'Ich war', { sameWord: (a, b) => [a, b].every((w) => ['bin', 'war'].includes(w)) });
+    expect(statuses(r.guess)).toContain('bin:close');
+    expect(statuses(r.translation)).toContain('war:close');
+    expect(r.points).toBe(1.5);
+  });
+
+  it('gives no points for words Hint filled in', () => {
+    const r = compareWriting('Es regnet wieder schon', 'Es regnet schon wieder.', { hints: ['schon'] });
+    expect(r.right).toBe(3);
+    expect(r.hinted).toBe(1);
+    expect(r.points).toBe(3);
+  });
+
+  it('keeps the order flag off when the words come in order', () => {
+    expect(compareWriting('es regnet', 'Es regnet schon wieder.').orderDiffers).toBe(false);
+  });
+});
+
+describe('isCloseWord', () => {
+  it('takes endings, accents and slips but not other short words', () => {
+    expect(isCloseWord('schreibe', 'schreiben')).toBe(true);
+    expect(isCloseWord('Nachbar', 'Nachbarn')).toBe(true);
+    expect(isCloseWord('ete', 'été')).toBe(true);
+    expect(isCloseWord('die', 'das')).toBe(false);
+    expect(isCloseWord('kann', 'konnte')).toBe(true);
+    expect(isCloseWord('mein', 'man')).toBe(false);
+    expect(isCloseWord('Haus', 'heiß')).toBe(false);
+  });
+});
+
+describe('nextHint', () => {
+  it('is the first translation word not written yet', () => {
+    expect(nextHint('Es regnet', 'Es regnet schon wieder.')).toBe('schon');
+    expect(nextHint('Es regnet schon', 'Es regnet schon wieder.', ['schon'])).toBe('wieder');
+  });
+});
+
+it('formats half points', () => {
+  expect(formatPoints(10.5)).toBe('10½');
+  expect(formatPoints(0.5)).toBe('½');
+  expect(formatPoints(3)).toBe('3');
+});
+
+describe('Write mode and skills', () => {
+  it('counts a saved word written right toward Writing, even before Meaning is full', () => {
+    const word: SkillWord = { language: 'German', pronunciation: 'x', contexts: [{ context: 'Es regnet' }], skillCarry: { meaning: { easy: 1 } } };
+    expect(isUnlocked(word, 'writing')).toBe(false);
+    const after = { ...word, ...afterLineAnswer(word, 'write-sentence', true, Date.now()) };
+    expect(skillPoints(after, 'writing')).toBeGreaterThan(0);
+  });
+});

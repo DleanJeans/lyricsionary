@@ -96,12 +96,16 @@ function HoldTipButton({
   );
 }
 
-/** The Song | Quiz switch, under the song's names */
-export function LearnModeSwitch({ quizMode, onModeChange, quizBadge = 0 }: { quizMode: boolean; onModeChange: (mode: 'song' | 'quiz') => void; quizBadge?: number }) {
+export type LearnMode = 'song' | 'quiz' | 'write';
+const MODE_LABELS: Record<LearnMode, string> = { song: 'Song', quiz: 'Quiz', write: 'Write' };
+const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
+
+/** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
+export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0 }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number }) {
   return (
     <View style={styles.modeSwitch} accessibilityRole="tablist">
-      {(['song', 'quiz'] as const).map((m) => {
-        const on = (m === 'quiz') === quizMode;
+      {(['song', 'quiz', 'write'] as const).map((m) => {
+        const on = m === mode;
         return (
           <TouchableOpacity
             key={m}
@@ -110,10 +114,10 @@ export function LearnModeSwitch({ quizMode, onModeChange, quizBadge = 0 }: { qui
             hitSlop={4}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={m === 'song' ? 'Song mode' : quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : 'Quiz mode'}
+            accessibilityLabel={m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : `${MODE_LABELS[m]} mode`}
           >
-            <Ionicons name={m === 'song' ? 'musical-notes-outline' : 'school-outline'} size={14} color={on ? Colors.white : Colors.textSecondary} />
-            <Text style={[styles.modeText, on && styles.modeTextOn]}>{m === 'song' ? 'Song' : 'Quiz'}</Text>
+            <Ionicons name={MODE_ICONS[m]} size={14} color={on ? Colors.white : Colors.textSecondary} />
+            <Text style={[styles.modeText, on && styles.modeTextOn]}>{MODE_LABELS[m]}</Text>
             {m === 'quiz' && quizBadge > 0 ? (
               <View style={[styles.modeBadge, on && styles.modeBadgeOn]}>
                 <Text style={[styles.modeBadgeText, on && styles.modeTextOn]}>{quizBadge}</Text>

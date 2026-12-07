@@ -58,7 +58,8 @@ import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
-import { LearnModeSwitch } from '../components/LearnActionBar';
+import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
+import WriteMode from '../components/WriteMode';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -666,6 +667,11 @@ export default function LearnScreen() {
     // The same song opened again has nothing new to compute, so Songs' loading state ends here
     setTimeout(() => setIsLoadingSong(false), 400);
   }, [openKey]);
+  // Write mode (writing your own sentences) sits over the song; a song opened, a line found or a review started shows instead
+  const [writing, setWriting] = useState(false);
+  const writeOpened = useRef(false);
+  if (writing) writeOpened.current = true;
+  useEffect(() => setWriting(false), [openKey, focus, hostedReview?.key, song?.id]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);
   useEffect(() => {
@@ -2930,6 +2936,16 @@ export default function LearnScreen() {
     </View>
   );
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
+  const changeMode = (next: LearnMode) => {
+    if (next === 'write') {
+      setSelectedWord(null);
+      setWriting(true);
+      return;
+    }
+    setWriting(false);
+    if (next === 'quiz') showQuiz();
+    else showSong();
+  };
 
   return (
     <ScreenWrapper noPadding>
@@ -2941,7 +2957,7 @@ export default function LearnScreen() {
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           {showSwitch && (
             <Animated.View style={styles.headerSwitch} layout={headerMove}>
-              <LearnModeSwitch quizMode={inQuiz} quizBadge={quizBadge} onModeChange={(next) => (next === 'quiz' ? showQuiz() : showSong())} />
+              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} onModeChange={changeMode} />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
@@ -3130,6 +3146,15 @@ export default function LearnScreen() {
           />
         </View>
       )}
+      {/* Write mode over the song, kept once opened so a sentence isn't lost on a look at the song */}
+      {writeOpened.current && (
+        <View style={writing ? styles.writePane : styles.hiddenPane}>
+          <WriteMode
+            songLanguage={song.originalLanguages?.[0]}
+            modeSwitch={<LearnModeSwitch mode="write" quizBadge={quizBadge} onModeChange={changeMode} />}
+          />
+        </View>
+      )}
     </ScreenWrapper>
   );
 }
@@ -3257,6 +3282,7 @@ const styles = StyleSheet.create({
   quizPane: { flex: 1 },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
+  writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },
   narrowMain: {

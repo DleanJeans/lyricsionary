@@ -1,0 +1,127 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { WebView } from './WebView';
+import { DEEPL_URL } from '../constants/urls';
+import { LANGUAGES, getLanguageNameFromCode } from '../constants/languages';
+import { pasteIntoDeepLJS } from '../utils/pasteIntoDeepLJS';
+
+/** DeepL's code for a language name, e.g. de for German */
+export const deeplCode = (language: string): string | undefined => {
+  const name = getLanguageNameFromCode(language) ?? language;
+  return LANGUAGES.find((l) => l.name === name)?.code;
+};
+
+// Sends DeepL's source and translation each time the translation changes
+const WATCH_JS = `
+  (function() {
+    if (window.__lyricsionaryWriteWatch) return;
+    window.__lyricsionaryWriteWatch = true;
+    var last = '';
+    var read = function(name) {
+      var el = document.querySelector('[name=' + name + ']');
+      if (!el) return '';
+      return (el.value !== undefined && el.value !== null ? el.value : el.innerText) || '';
+    };
+    setInterval(function() {
+      var target = read('target').trim();
+      var source = read('source').trim();
+      var key = source + '\\u0000' + target;
+      if (!target || key === last) return;
+      last = key;
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'writeTranslation', source: source, text: target }));
+    }, 400);
+  })();
+  true;
+`;
+
+interface Props {
+  from: string;
+  to: string;
+  /** What to translate; changes are pasted in without reloading the page */
+  text: string;
+  /** Bumped to load DeepL again, e.g. after it was slow */
+  reloadKey?: number;
+  onTranslation: (source: string, translation: string) => void;
+}
+
+/**
+ * DeepL's translator page, out of sight, translating Write mode's sentence as it's typed. Opened
+ * with the languages and text in its address (#en/de/text); later text is pasted into its box.
+ */
+export default function DeepLWorker({ from, to, text, reloadKey = 0, onTranslation }: Props) {
+  const webViewRef = useRef<WebView>(null);
+  const loaded = useRef(false);
+  const pasted = useRef('');
+  const latest = useRef(text);
+  latest.current = text;
+  const fromCode = deeplCode(from) ?? 'en';
+  const toCode = deeplCode(to) ?? 'de';
+
+  // The page is loaded again only for other languages (or a retry), with the text as it is then
+  const url = useMemo(() => {
+    pasted.current = latest.current.trim();
+    return `${DEEPL_URL}#${fromCode}/${toCode}/${encodeURIComponent(pasted.current)}`;
+  }, [fromCode, toCode, reloadKey]);
+
+  useEffect(() => {
+    loaded.current = false;
+  }, [url]);
+
+  useEffect(() => {
+    const trimmed = text.trim();
+    if (!trimmed || trimmed === pasted.current) return;
+    // A web build can't reach DeepL's page from an iframe: a test can stand in for it
+    if (Platform.OS === 'web') {
+      const fake = (globalThis as { __fakeDeepL?: (text: string, to: string) => string | undefined }).__fakeDeepL;
+      const translation = fake?.(trimmed, to);
+      if (translation) {
+        pasted.current = trimmed;
+        const timer = setTimeout(() => onTranslation(trimmed, translation), 300);
+        return () => clearTimeout(timer);
+      }
+      return;
+    }
+    if (!loaded.current) return;
+    const timer = setTimeout(() => {
+      pasted.current = trimmed;
+      webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [text, url]);
+
+  if (Platform.OS === 'web') return null;
+
+  return (
+    <View style={styles.hidden} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+      <WebView
+        key={url}
+        ref={webViewRef}
+        source={{ uri: url }}
+        injectedJavaScript={WATCH_JS}
+        onLoadEnd={() => {
+          loaded.current = true;
+          webViewRef.current?.injectJavaScript(WATCH_JS);
+          // Typed while the page loaded
+          const trimmed = latest.current.trim();
+          if (trimmed && trimmed !== pasted.current) {
+            pasted.current = trimmed;
+            webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));
+          }
+        }}
+        onMessage={(event) => {
+          try {
+            const data = JSON.parse(event.nativeEvent.data);
+            if (data.type === 'writeTranslation' && typeof data.text === 'string') onTranslation(String(data.source ?? ''), data.text);
+          } catch {
+            // Not a message of ours
+          }
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Laid out at a phone's size so the page runs as usual, but never seen or touched
+  hidden: { position: 'absolute', left: 0, top: 0, width: 360, height: 640, opacity: 0, zIndex: -1 },
+});

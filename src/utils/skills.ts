@@ -53,6 +53,8 @@ export const SKILL_TYPES: SkillType[] = [
   // Whole-line typing (lineTyping.ts): each saved word in the line counts toward these skills on its own (afterLineAnswer)
   { id: 'line-listen', name: 'Listen and type the line', version: 'hard', skills: ['writing', 'listening'], needs: ['line'], bonus: true },
   { id: 'line-translate', name: 'Translate and type the line', version: 'hard', skills: ['writing', 'meaning'], needs: ['line'], bonus: true },
+  // Learn's Write mode: a saved word written right in your own sentence counts toward Writing, even before Meaning is full
+  { id: 'write-sentence', name: 'Write a sentence', version: 'easy', skills: ['writing'], needs: [], bonus: true },
 ];
 
 export const skillType = (id: string | undefined) => (id ? SKILL_TYPES.find((t) => t.id === id) : undefined);

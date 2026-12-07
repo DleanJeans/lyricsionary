@@ -1,0 +1,683 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
+import { Colors } from '../constants/theme';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { openWordLookup } from '../navigation/navigationRef';
+import { useStore } from '../store/useStore';
+import { localDayOf } from '../utils/skills';
+import { findSavedWord, hasSpelling } from '../utils/wordForms';
+import {
+  compareWriting,
+  formatPoints,
+  nextHint,
+  type WriteResult,
+  type WriteToken,
+} from '../utils/writeCompare';
+import DeepLWorker from './DeepLWorker';
+import LanguageSelect from './LanguageSelect';
+import { Text } from './Text';
+import Toast from './Toast';
+
+/** A sentence kept from Write mode: what you meant, what you wrote and DeepL's translation */
+export interface WriteEntry {
+  id: string;
+  from: string;
+  to: string;
+  source: string;
+  guess: string;
+  translation: string;
+  hints?: string[];
+  at: number;
+}
+
+interface WriteSettings {
+  from: string;
+  to?: string;
+}
+interface WriteToday {
+  day: string;
+  points: number;
+  sentences: number;
+}
+
+const SETTINGS_KEY = '@lyricsionary_write_settings';
+const ENTRIES_KEY = '@lyricsionary_write_entries';
+const TODAY_KEY = '@lyricsionary_write_today';
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isSettings = (v: unknown): v is WriteSettings => isObject(v) && typeof v.from === 'string';
+const isEntries = (v: unknown): v is WriteEntry[] => Array.isArray(v);
+const isToday = (v: unknown): v is WriteToday => isObject(v) && typeof v.day === 'string' && typeof v.points === 'number';
+
+const PROMPTS = [
+  'What did you do last weekend?',
+  'What are you looking forward to this week?',
+  'Describe the room you are in right now.',
+  'What did you eat today, and was it good?',
+  'Which song is stuck in your head, and why?',
+  'What would you do with a free day tomorrow?',
+  'Tell a friend about a place you want to visit.',
+  'What annoyed you recently?',
+  'What is something you learned this week?',
+  'How did you sleep last night?',
+  'Describe a person you admire.',
+  'What are your plans for tonight?',
+  'What was the weather like today?',
+  'What do you miss about being a child?',
+  'Ask someone for a favour, politely.',
+  'Explain why you are learning this language.',
+];
+
+type Step = 'write' | 'try' | 'result';
+
+interface Props {
+  /** The open song's language, the one to write in until another is picked */
+  songLanguage?: string;
+  /** Learn's Song | Quiz | Write switch, under the header */
+  modeSwitch: React.ReactNode;
+}
+
+/**
+ * Learn's Write mode: write what's on your mind in a language you know, try it in the one you're
+ * learning while DeepL translates it out of sight, then compare the two word by word. Each right
+ * word earns a point (a close one half), and a saved word written right counts toward its Writing.
+ */
+export default function WriteMode({ songLanguage, modeSwitch }: Props) {
+  const words = useStore((s) => s.words);
+  const recordLineAnswer = useStore((s) => s.recordLineAnswer);
+  const [settings, setSettings] = usePersistedState<WriteSettings>(SETTINGS_KEY, { from: 'English' }, isSettings);
+  const [entries, setEntries] = usePersistedState<WriteEntry[]>(ENTRIES_KEY, [], isEntries);
+  const [today, setToday] = usePersistedState<WriteToday>(TODAY_KEY, { day: '', points: 0, sentences: 0 }, isToday);
+  const from = settings.from;
+  const to = settings.to ?? (songLanguage && !isSameLanguage(songLanguage, from) ? getLanguageNameFromCode(songLanguage) ?? songLanguage : 'German');
+  const [picking, setPicking] = useState<'from' | 'to' | null>(null);
+
+  const [tab, setTab] = useState<'new' | 'saved'>('new');
+  const [step, setStep] = useState<Step>('write');
+  const [source, setSource] = useState('');
+  const [guess, setGuess] = useState('');
+  const [hints, setHints] = useState<string[]>([]);
+  const [prompt, setPrompt] = useState<string | null>(null);
+  // DeepL's latest translation and the text it's of
+  const [deepl, setDeepl] = useState<{ source: string; text: string } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [slow, setSlow] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ result: WriteResult; translation: string } | null>(null);
+  // The saved entry shown or retried, so saving again updates it
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
+  const translation = deepl && source.trim() && sameText(deepl.source, source) ? deepl.text : null;
+  const todayPoints = today.day === localDayOf(Date.now()) ? today : { points: 0, sentences: 0 };
+
+  // DeepL taking long: offer to load it again
+  useEffect(() => {
+    setSlow(false);
+    if (!source.trim() || translation) return;
+    const timer = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(timer);
+  }, [source, translation, reloadKey]);
+
+  const showToast = (message: string, undo?: () => void) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ message, undo });
+    toastTimer.current = setTimeout(() => setToast(null), 4000);
+  };
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  // Two words are forms of one saved word, e.g. kann and konnte under können
+  const sameWord = (a: string, b: string) =>
+    words.some((w) => isSameLanguage(w.language, to) && hasSpelling(w, a) && hasSpelling(w, b));
+
+  const check = (text = translation) => {
+    if (!text || !guess.trim()) return;
+    const compared = compareWriting(guess, text, { hints, sameWord });
+    setResult({ result: compared, translation: text });
+    setStep('result');
+    setChecking(false);
+    const day = localDayOf(Date.now());
+    const base = today.day === day ? today : { day, points: 0, sentences: 0 };
+    setToday({ day, points: base.points + compared.points, sentences: base.sentences + 1 });
+    // Saved words written right count toward Writing, even before Meaning is full
+    const ids = new Set<string>();
+    for (const t of compared.translation) {
+      if (t.status !== 'right') continue;
+      const saved = findSavedWord(words, t.text, to) ?? findSavedWord(words, t.text.toLowerCase(), to);
+      if (saved) ids.add(saved.id);
+    }
+    if (ids.size) recordLineAnswer('write-sentence', [...ids].map((id) => ({ id, correct: true })));
+  };
+
+  // Check pressed before DeepL was done: checks once it is
+  useEffect(() => {
+    if (checking && translation) check(translation);
+  }, [checking, translation]);
+
+  const reset = () => {
+    setStep('write');
+    setSource('');
+    setGuess('');
+    setHints([]);
+    setResult(null);
+    setSavedId(null);
+    setChecking(false);
+    setPrompt(null);
+  };
+
+  const retry = () => {
+    setGuess('');
+    setHints([]);
+    setResult(null);
+    setStep('try');
+  };
+
+  const hint = () => {
+    if (!translation) return;
+    const word = nextHint(guess, translation, hints);
+    if (!word) return;
+    setHints([...hints, word]);
+    setGuess((g) => (g.trim() ? `${g.trimEnd()} ${word}` : word));
+  };
+
+  const save = () => {
+    if (!result) return;
+    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: source.trim(), guess: guess.trim(), translation: result.translation, hints, at: Date.now() };
+    setEntries([entry, ...entries.filter((e) => e.id !== entry.id)]);
+    setSavedId(entry.id);
+    showToast('Saved. Find it under Saved');
+  };
+
+  const unsave = (id: string) => {
+    const before = entries;
+    setEntries(entries.filter((e) => e.id !== id));
+    if (savedId === id) setSavedId(null);
+    showToast('Removed from Saved', () => {
+      setEntries(before);
+      setToast(null);
+    });
+  };
+
+  const openEntry = (entry: WriteEntry) => {
+    setSettings({ ...settings, from: entry.from, to: entry.to });
+    setSource(entry.source);
+    setGuess(entry.guess);
+    setHints(entry.hints ?? []);
+    setDeepl({ source: entry.source, text: entry.translation });
+    setResult({ result: compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), translation: entry.translation });
+    setSavedId(entry.id);
+    setStep('result');
+    setTab('new');
+  };
+
+  const lookUp = (word: string) => {
+    if (!result) return;
+    const saved = findSavedWord(words, word, to);
+    openWordLookup({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: source.trim(), originalLanguages: [to], source: 'Learn' });
+  };
+
+  const savedHere = useMemo(() => entries.filter((e) => isSameLanguage(e.to, to)).sort((a, b) => b.at - a.at), [entries, to]);
+  const isSaved = !!savedId && entries.some((e) => e.id === savedId);
+
+  /* ─── Parts ─────────────────────────────────────── */
+  const flag = (language: string) => <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>;
+
+  const label = (language: string, text: string, right?: React.ReactNode) => (
+    <View style={styles.labelRow}>
+      {flag(language)}
+      <Text style={styles.label}>{text}</Text>
+      <View style={{ flex: 1 }} />
+      {right}
+    </View>
+  );
+
+  const deeplCard = (
+    <View style={styles.box}>
+      {label(
+        to,
+        'DEEPL',
+        translation ? (
+          <View style={styles.readyRow}>
+            <Ionicons name="checkmark-circle-outline" size={14} color={Colors.success} />
+            <Text style={styles.ready}>ready</Text>
+          </View>
+        ) : source.trim() ? (
+          slow ? (
+            <TouchableOpacity onPress={() => setReloadKey((k) => k + 1)} hitSlop={8} style={styles.readyRow} accessibilityRole="button" accessibilityLabel="Load DeepL again">
+              <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
+              <Text style={styles.retry}>Slow, retry</Text>
+            </TouchableOpacity>
+          ) : (
+            <ActivityIndicator size="small" color={Colors.primaryLight} />
+          )
+        ) : null
+      )}
+      <View>
+        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={4}>
+          {translation ?? (source.trim() ? source : 'Your sentence in ' + to + ' shows up here')}
+        </Text>
+        {!!source.trim() && (
+          <View style={styles.hiddenOver} pointerEvents="none">
+            <Ionicons name="eye-off-outline" size={15} color={Colors.primaryLight} />
+            <Text style={styles.hiddenText}>{translation ? 'Hidden until you check' : 'Translating, kept hidden'}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const tokens = <S extends string>(list: WriteToken<S>[]) => (
+    <View style={styles.tokens}>
+      {list.map((t, i) =>
+        t.word ? (
+          <TouchableOpacity
+            key={i}
+            onPress={() => lookUp(t.text)}
+            style={[styles.token, tokenStyle[t.status as string]]}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.text}, ${t.status}${t.match && t.match !== t.text ? `, ${t.match}` : ''}`}
+          >
+            <Text style={[styles.tokenText, tokenTextStyle[t.status as string]]}>{t.text}</Text>
+          </TouchableOpacity>
+        ) : t.text.trim() ? (
+          <Text key={i} style={styles.punct}>
+            {t.text.trim()}
+          </Text>
+        ) : null
+      )}
+    </View>
+  );
+
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.title} numberOfLines={1}>
+        Write in {to}
+      </Text>
+      <Text style={styles.subtitle}>
+        Today: {formatPoints(todayPoints.points)} {todayPoints.points === 1 ? 'point' : 'points'}
+        {todayPoints.sentences ? ` · ${todayPoints.sentences} ${todayPoints.sentences === 1 ? 'sentence' : 'sentences'}` : ''}
+      </Text>
+      <View style={styles.langRow}>
+        <TouchableOpacity style={styles.langPill} onPress={() => setPicking('from')} accessibilityRole="button" accessibilityLabel={`Write from ${from}`}>
+          {flag(from)}
+          <Text style={styles.langText}>{from}</Text>
+          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
+        </TouchableOpacity>
+        <Ionicons name="arrow-forward" size={15} color={Colors.textSecondary} />
+        <TouchableOpacity style={styles.langPill} onPress={() => setPicking('to')} accessibilityRole="button" accessibilityLabel={`Write in ${to}`}>
+          {flag(to)}
+          <Text style={styles.langText}>{to}</Text>
+          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.switchRow}>{modeSwitch}</View>
+    </View>
+  );
+
+  const tabs = (
+    <View style={styles.tabs}>
+      {(['new', 'saved'] as const).map((t) => (
+        <TouchableOpacity key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
+          <Ionicons name={t === 'new' ? 'add' : 'bookmark-outline'} size={15} color={tab === t ? Colors.white : Colors.textSecondary} />
+          <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t === 'new' ? 'New' : 'Saved'}</Text>
+          {t === 'saved' && savedHere.length > 0 && (
+            <View style={styles.count}>
+              <Text style={styles.countText}>{savedHere.length}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  /* ─── Steps ─────────────────────────────────────── */
+  const writeStep = (
+    <>
+      {prompt && (
+        <TouchableOpacity style={styles.promptRow} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button" accessibilityLabel="Another prompt">
+          <Ionicons name="bulb-outline" size={15} color={Colors.warning} />
+          <Text style={styles.promptText}>{prompt}</Text>
+          <Ionicons name="shuffle" size={15} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
+      <View style={[styles.box, styles.boxFocus]}>
+        {label(from, "WHAT'S ON YOUR MIND", <Text style={styles.labelHint}>any language you know</Text>)}
+        <TextInput
+          style={styles.input}
+          value={source}
+          onChangeText={setSource}
+          multiline
+          autoFocus={!source}
+          placeholder={`Write a sentence in ${from}`}
+          placeholderTextColor={Colors.textMuted}
+        />
+      </View>
+      <TouchableOpacity style={[styles.primary, !source.trim() && styles.disabled]} disabled={!source.trim()} onPress={() => setStep('try')} accessibilityRole="button">
+        <Text style={styles.primaryText}>Next: try it in {to}</Text>
+      </TouchableOpacity>
+      {deeplCard}
+      <Text style={styles.tip}>DeepL translates in the background as you type. It stays blurred until you check your try.</Text>
+      {!prompt && (
+        <TouchableOpacity style={styles.promptAsk} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
+          <Ionicons name="bulb-outline" size={15} color={Colors.textSecondary} />
+          <Text style={styles.tip}>
+            Stuck for ideas? <Text style={styles.link}>Give me a prompt</Text>
+          </Text>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+
+  const tryStep = (
+    <>
+      <TouchableOpacity style={styles.box} onPress={() => setStep('write')} accessibilityRole="button" accessibilityLabel="Edit what you wrote">
+        {label(from, 'YOU WROTE', <Ionicons name="pencil" size={14} color={Colors.textSecondary} />)}
+        <Text style={styles.sourceText}>{source.trim()}</Text>
+      </TouchableOpacity>
+      {deeplCard}
+      <View style={[styles.box, styles.boxFocus]}>
+        {label(to, 'MY TRANSLATION')}
+        <TextInput
+          style={styles.input}
+          value={guess}
+          onChangeText={setGuess}
+          multiline
+          autoFocus
+          autoCapitalize="sentences"
+          autoCorrect={false}
+          placeholder={`Write it in ${to}`}
+          placeholderTextColor={Colors.textMuted}
+        />
+      </View>
+      <View style={styles.buttons}>
+        <TouchableOpacity style={[styles.outline, !translation && styles.disabled]} disabled={!translation} onPress={hint} accessibilityRole="button" accessibilityLabel="Hint: add the next missing word">
+          <Ionicons name="bulb-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.outlineText}>Hint</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.primary, styles.flex, !guess.trim() && styles.disabled]}
+          disabled={!guess.trim() || checking}
+          onPress={() => (translation ? check() : setChecking(true))}
+          accessibilityRole="button"
+        >
+          {checking ? (
+            <View style={styles.readyRow}>
+              <ActivityIndicator size="small" color={Colors.white} />
+              <Text style={styles.primaryText}>Waiting for DeepL…</Text>
+            </View>
+          ) : (
+            <Text style={styles.primaryText}>Check</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+      <Text style={[styles.tip, styles.center]}>Hint adds the next missing word (that word earns no points)</Text>
+    </>
+  );
+
+  const resultStep = result && (
+    <>
+      <View style={styles.scoreCard}>
+        <View style={styles.scoreRow}>
+          <Text style={styles.scoreBig}>+{formatPoints(result.result.points)}</Text>
+          <View style={styles.flex}>
+            <ScoreBar result={result.result} />
+            <View style={styles.legend}>
+              <Legend color={Colors.success} text={`${result.result.right} right`} />
+              {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
+              {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
+              {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
+            </View>
+          </View>
+        </View>
+        <Text style={styles.sourceHint}>
+          {getFlagForLanguage(from)} {source.trim()}
+        </Text>
+      </View>
+      <View style={styles.box}>
+        {label(to, 'DEEPL')}
+        {tokens(result.result.translation)}
+        {result.result.orderDiffers && (
+          <View style={styles.orderChip}>
+            <Ionicons name="swap-horizontal" size={13} color={Colors.textSecondary} />
+            <Text style={styles.orderText}>The word order differs from yours</Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.box}>
+        {label(to, 'MY TRANSLATION')}
+        {tokens(result.result.guess)}
+      </View>
+      <Text style={styles.tip}>Tap any word to look it up or save it. Close (yellow) is the right word in another form, worth half a point.</Text>
+    </>
+  );
+
+  const savedList = (
+    <>
+      {savedHere.length === 0 ? (
+        <View style={styles.empty}>
+          <Ionicons name="bookmark-outline" size={28} color={Colors.textMuted} />
+          <Text style={styles.tip}>Sentences you save in {to} show up here.</Text>
+        </View>
+      ) : (
+        savedHere.map((entry) => <SavedEntry key={entry.id} entry={entry} sameWord={sameWord} onOpen={() => openEntry(entry)} onRemove={() => unsave(entry.id)} />)
+      )}
+    </>
+  );
+
+  return (
+    <View style={styles.container}>
+      {header}
+      {tabs}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {tab === 'saved' ? savedList : step === 'write' ? writeStep : step === 'try' ? tryStep : resultStep}
+      </ScrollView>
+      {tab === 'new' && step === 'result' && (
+        <View style={styles.dock}>
+          <TouchableOpacity style={styles.outline} onPress={isSaved && savedId ? () => unsave(savedId) : save} accessibilityRole="button" accessibilityLabel={isSaved ? 'Remove from Saved' : 'Save'}>
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={16} color={Colors.primaryLight} />
+            <Text style={styles.outlineText}>{isSaved ? 'Saved' : 'Save'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.outline} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
+            <Ionicons name="refresh" size={16} color={Colors.primaryLight} />
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.primary, styles.flex]} onPress={reset} accessibilityRole="button">
+            <Text style={styles.primaryText}>Write another</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
+      {picking && (
+        <LanguageSelect
+          value={picking === 'from' ? from : to}
+          open
+          onClose={() => setPicking(null)}
+          priorityLanguages={[...new Set([from, to, ...(songLanguage ? [getLanguageNameFromCode(songLanguage) ?? songLanguage] : []), 'English'])]}
+          onValueChange={(language) => {
+            setSettings(picking === 'from' ? { ...settings, from: language } : { ...settings, to: language });
+            setPicking(null);
+          }}
+        />
+      )}
+      {toast && (
+        <View style={[styles.toast, tab === 'new' && step === 'result' && styles.toastOverDock]} pointerEvents="box-none">
+          <Toast message={toast.message} onUndo={toast.undo} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Legend({ color, text }: { color: string; text: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{text}</Text>
+    </View>
+  );
+}
+
+/** Right, close, hinted and missed words as one bar, growing in when shown */
+function ScoreBar({ result }: { result: WriteResult }) {
+  const total = Math.max(result.total, 1);
+  const parts = [
+    { value: result.right, color: Colors.success },
+    { value: result.close, color: Colors.warning },
+    { value: result.hinted, color: Colors.primaryLight },
+    { value: result.missed, color: Colors.danger },
+  ];
+  return (
+    <View style={styles.bar}>
+      {parts.map((p, i) => (p.value ? <BarPart key={i} share={p.value / total} color={p.color} /> : null))}
+    </View>
+  );
+}
+
+function BarPart({ share, color }: { share: number; color: string }) {
+  const width = useSharedValue(0);
+  useEffect(() => {
+    width.value = withTiming(share * 100, { duration: 500 });
+  }, [share]);
+  const style = useAnimatedStyle(() => ({ width: `${width.value}%` }));
+  return <Animated.View style={[styles.barPart, { backgroundColor: color }, style]} />;
+}
+
+function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; sameWord: (a: string, b: string) => boolean; onOpen: () => void; onRemove: () => void }) {
+  const result = useMemo(() => compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord }), [entry]);
+  const share = result.total ? result.points / result.total : 0;
+  const tone = share >= 0.75 ? Colors.success : share >= 0.4 ? Colors.warning : Colors.danger;
+  const day = new Date(entry.at);
+  const when =
+    localDayOf(entry.at) === localDayOf(Date.now())
+      ? 'Today'
+      : localDayOf(entry.at) === localDayOf(Date.now() - 86400000)
+        ? 'Yesterday'
+        : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return (
+    <TouchableOpacity style={styles.entry} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${entry.source}`}>
+      <Text style={styles.entrySource}>{entry.source}</Text>
+      <View style={styles.tokens}>
+        {result.translation.map((t, i) =>
+          t.word ? (
+            <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
+              <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
+            </View>
+          ) : t.text.trim() ? (
+            <Text key={i} style={styles.punctSmall}>
+              {t.text.trim()}
+            </Text>
+          ) : null
+        )}
+      </View>
+      <View style={styles.entryMeta}>
+        <View style={[styles.scoreChip, { backgroundColor: tone + '26' }]}>
+          <Text style={[styles.scoreChipText, { color: tone }]}>
+            {formatPoints(result.points)}/{result.total}
+          </Text>
+        </View>
+        <Text style={styles.entryWhen}>{when}</Text>
+        <View style={styles.flex} />
+        <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove from Saved">
+          <Ionicons name="bookmark" size={16} color={Colors.primaryLight} />
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const tokenStyle: Record<string, object> = StyleSheet.create({
+  right: { backgroundColor: 'rgba(0,184,148,0.14)' },
+  close: { backgroundColor: 'rgba(253,203,110,0.15)' },
+  hinted: { backgroundColor: 'rgba(162,155,254,0.15)' },
+  wrong: { backgroundColor: 'rgba(255,107,107,0.15)', borderBottomWidth: 1.5, borderColor: Colors.danger },
+  missed: { backgroundColor: 'rgba(255,107,107,0.15)', borderBottomWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.danger },
+});
+const tokenTextStyle: Record<string, object> = StyleSheet.create({
+  right: { color: Colors.success },
+  close: { color: Colors.warning },
+  hinted: { color: Colors.primaryLight },
+  wrong: { color: Colors.danger },
+  missed: { color: Colors.danger },
+});
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingTop: 2 },
+  title: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  subtitle: { fontSize: 14, color: Colors.textSecondary, marginTop: 2 },
+  langRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  langPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  langText: { fontSize: 13, color: Colors.text },
+  flag: { fontSize: 13 },
+  switchRow: { flexDirection: 'row', marginTop: 10 },
+  tabs: { flexDirection: 'row', marginTop: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabOn: { borderBottomColor: Colors.primary },
+  tabText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+  tabTextOn: { color: Colors.white },
+  count: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
+  countText: { fontSize: 11, fontWeight: '700', color: Colors.white },
+  body: { padding: 12, gap: 10, paddingBottom: 24 },
+  box: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, gap: 6 },
+  boxFocus: { borderColor: Colors.primary, borderWidth: 1.5 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  label: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.7, color: Colors.textSecondary },
+  labelHint: { fontSize: 11.5, color: Colors.textMuted },
+  input: { fontSize: 16, lineHeight: 23, color: Colors.text, minHeight: 48, padding: 0, textAlignVertical: 'top' },
+  sourceText: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary },
+  readyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ready: { fontSize: 12, fontWeight: '600', color: Colors.success },
+  retry: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  // Blurred text: no color of its own, only a soft glow where its letters are
+  blurred: { fontSize: 16, lineHeight: 24, color: 'transparent', textShadowColor: 'rgba(207,208,255,0.85)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
+  blurredWaiting: { textShadowColor: 'rgba(207,208,255,0.35)' },
+  hiddenOver: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  hiddenText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
+  tip: { fontSize: 12.5, lineHeight: 18, color: Colors.textSecondary },
+  center: { textAlign: 'center' },
+  link: { fontSize: 12.5, color: Colors.primaryLight, fontWeight: '700' },
+  promptAsk: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  promptRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(253,203,110,0.35)', backgroundColor: 'rgba(253,203,110,0.08)', paddingHorizontal: 12, paddingVertical: 9 },
+  promptText: { flex: 1, fontSize: 14, color: Colors.text },
+  buttons: { flexDirection: 'row', gap: 8 },
+  primary: { backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontSize: 15, fontWeight: '700', color: Colors.white },
+  outline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.primary, paddingVertical: 10, paddingHorizontal: 12 },
+  outlineText: { fontSize: 15, color: Colors.primaryLight },
+  disabled: { opacity: 0.45 },
+  dock: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.background },
+  scoreCard: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 16, padding: 12, gap: 8 },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  scoreBig: { fontSize: 28, fontWeight: '700', color: Colors.success },
+  bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.surfaceLight, gap: 2 },
+  barPart: { height: '100%' },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 8, height: 8, borderRadius: 2 },
+  legendText: { fontSize: 12, color: Colors.textSecondary },
+  sourceHint: { fontSize: 12.5, fontStyle: 'italic', color: Colors.textMuted },
+  tokens: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, rowGap: 7 },
+  token: { borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1 },
+  tokenText: { fontSize: 17, lineHeight: 24 },
+  punct: { fontSize: 17, lineHeight: 24, color: Colors.textSecondary, marginLeft: -4 },
+  tokenSmall: { paddingHorizontal: 3, paddingVertical: 0 },
+  tokenTextSmall: { fontSize: 15, lineHeight: 21 },
+  punctSmall: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary, marginLeft: -4 },
+  orderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, marginTop: 2 },
+  orderText: { fontSize: 12, color: Colors.textSecondary },
+  empty: { alignItems: 'center', gap: 10, paddingVertical: 40 },
+  entry: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, gap: 6 },
+  entrySource: { fontSize: 13, color: Colors.textSecondary },
+  entryMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  scoreChip: { borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  scoreChipText: { fontSize: 11.5, fontWeight: '700' },
+  toast: { position: 'absolute', left: 16, right: 16, bottom: 16 },
+  toastOverDock: { bottom: 76 },
+  entryWhen: { fontSize: 12, color: Colors.textMuted },
+});

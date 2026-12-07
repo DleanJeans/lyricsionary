@@ -1,0 +1,186 @@
+/**
+ * Write mode (Learn's third tab): what you wrote in the language you're learning, compared word by
+ * word with DeepL's translation of what you meant. Words match in any order and any case. A word in
+ * another form (a different ending, a missing accent, a small slip, or a form of the same saved word)
+ * is "close" and worth half a point. Nothing is taken away for a wrong word.
+ */
+
+export type GuessStatus = 'right' | 'close' | 'hinted' | 'wrong';
+export type TranslationStatus = 'right' | 'close' | 'hinted' | 'missed';
+
+export interface WriteToken<S> {
+  text: string;
+  /** A word, or what sits between words (spaces, punctuation), which is drawn as it is */
+  word: boolean;
+  status?: S;
+  /** The word on the other side this one matched, e.g. konnte for kann */
+  match?: string;
+}
+
+export interface WriteResult {
+  guess: WriteToken<GuessStatus>[];
+  translation: WriteToken<TranslationStatus>[];
+  right: number;
+  close: number;
+  hinted: number;
+  missed: number;
+  /** The translation's words */
+  total: number;
+  /** One for each right word, a half for each close one */
+  points: number;
+  /** The matched words come in another order than the translation's */
+  orderDiffers: boolean;
+}
+
+// Han, kana and Hangul syllables are compared one character at a time, as they have no spaces
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
+
+/** Splits a text into words and what's between them, keeping every character */
+export function tokenize(text: string): { text: string; word: boolean }[] {
+  const tokens: { text: string; word: boolean }[] = [];
+  let at = 0;
+  const pushGap = (end: number) => {
+    if (end > at) tokens.push({ text: text.slice(at, end), word: false });
+  };
+  for (const m of text.matchAll(WORD)) {
+    const start = m.index ?? 0;
+    pushGap(start);
+    const piece = m[0];
+    if (CJK.test(piece)) {
+      // Each CJK character on its own, runs of other letters (e.g. Latin in Japanese) kept together
+      for (const part of piece.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu) ?? []) {
+        tokens.push({ text: part, word: true });
+      }
+    } else tokens.push({ text: piece, word: true });
+    at = start + piece.length;
+  }
+  pushGap(text.length);
+  return tokens;
+}
+
+export const normalizeWord = (word: string) => word.normalize('NFC').replace(/’/g, "'").toLowerCase();
+const plain = (word: string) => normalizeWord(word).normalize('NFD').replace(/\p{M}/gu, '');
+
+function editDistance(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[y.length];
+}
+
+/**
+ * Whether two different words are close: the same but for accents, a slip of a letter or two,
+ * another ending on the same stem (schreibe, schreiben) or another vowel (kann, konnte), e.g. not die and das
+ */
+export function isCloseWord(a: string, b: string): boolean {
+  const x = plain(a);
+  const y = plain(b);
+  if (x === y) return true;
+  const shorter = Math.min([...x].length, [...y].length);
+  const longer = Math.max([...x].length, [...y].length);
+  if (shorter < 3) return false;
+  const edits = editDistance(x, y);
+  if (edits <= (longer >= 7 ? 2 : 1) && shorter >= 4) return true;
+  let prefix = 0;
+  while (prefix < x.length && prefix < y.length && x[prefix] === y[prefix]) prefix++;
+  if (prefix >= 4 && prefix >= (shorter * 2) / 3) return true;
+  // Another vowel and an ending on the same consonants, e.g. kann and konnte, sing and sang
+  const sx = skeleton(x);
+  const sy = skeleton(y);
+  return shorter >= 4 && Math.min(sx.length, sy.length) >= 2 && x[0] === y[0] && (sx.startsWith(sy) || sy.startsWith(sx)) && Math.abs(sx.length - sy.length) <= 1;
+}
+
+// A word's consonants, with doubled ones once, e.g. knt for konnte
+const skeleton = (word: string) => word.replace(/[aeiouyäöü]/g, '').replace(/(.)\1+/g, '$1');
+
+/**
+ * Compares what you wrote with the translation.
+ * - hints: words Hint filled in, matched without points
+ * - sameWord: whether two words are forms of one saved word (e.g. kann and konnte under können), which makes them close
+ */
+export function compareWriting(
+  guessText: string,
+  translationText: string,
+  options: { hints?: string[]; sameWord?: (a: string, b: string) => boolean } = {}
+): WriteResult {
+  const guess: WriteToken<GuessStatus>[] = tokenize(guessText);
+  const translation: WriteToken<TranslationStatus>[] = tokenize(translationText);
+  const gWords = guess.map((t, i) => (t.word ? i : -1)).filter((i) => i >= 0);
+  const tWords = translation.map((t, i) => (t.word ? i : -1)).filter((i) => i >= 0);
+  const taken = new Set<number>();
+  // Which translation word each written word matched, to tell the order
+  const matchedAt: number[] = [];
+  const hints = new Map<string, number>();
+  for (const h of options.hints ?? []) hints.set(normalizeWord(h), (hints.get(normalizeWord(h)) ?? 0) + 1);
+
+  const link = (g: number, t: number, kind: 'right' | 'close') => {
+    taken.add(t);
+    const key = normalizeWord(translation[t].text);
+    const hinted = kind === 'right' && (hints.get(key) ?? 0) > 0;
+    if (hinted) hints.set(key, (hints.get(key) ?? 0) - 1);
+    guess[g].status = hinted ? 'hinted' : kind;
+    translation[t].status = hinted ? 'hinted' : kind;
+    guess[g].match = translation[t].text;
+    translation[t].match = guess[g].text;
+    matchedAt[g] = t;
+  };
+
+  // Same word first, the nearest unmatched one in the translation's order
+  for (const g of gWords) {
+    const key = normalizeWord(guess[g].text);
+    const t = tWords.find((i) => !taken.has(i) && normalizeWord(translation[i].text) === key);
+    if (t !== undefined) link(g, t, 'right');
+  }
+  // Then close words, the most alike pairs first
+  const pairs: { g: number; t: number; score: number }[] = [];
+  for (const g of gWords) {
+    if (guess[g].status) continue;
+    for (const t of tWords) {
+      if (taken.has(t)) continue;
+      const a = guess[g].text;
+      const b = translation[t].text;
+      if (isCloseWord(a, b) || options.sameWord?.(a, b)) {
+        pairs.push({ g, t, score: -editDistance(plain(a), plain(b)) - Math.abs(gWords.indexOf(g) - tWords.indexOf(t)) / 100 });
+      }
+    }
+  }
+  pairs.sort((a, b) => b.score - a.score);
+  for (const p of pairs) if (!guess[p.g].status && !taken.has(p.t)) link(p.g, p.t, 'close');
+
+  for (const g of gWords) guess[g].status ??= 'wrong';
+  for (const t of tWords) translation[t].status ??= 'missed';
+
+  const count = (s: TranslationStatus) => tWords.filter((t) => translation[t].status === s).length;
+  const right = count('right');
+  const close = count('close');
+  const order = gWords.map((g) => matchedAt[g]).filter((t) => t !== undefined);
+  return {
+    guess,
+    translation,
+    right,
+    close,
+    hinted: count('hinted'),
+    missed: count('missed'),
+    total: tWords.length,
+    points: right + close / 2,
+    orderDiffers: order.some((t, i) => i > 0 && t < order[i - 1]),
+  };
+}
+
+/** The translation's first word not written yet, which Hint adds to what you wrote */
+export function nextHint(guessText: string, translationText: string, hints: string[] = []): string | undefined {
+  const { translation } = compareWriting(guessText, translationText, { hints });
+  return translation.find((t) => t.word && t.status === 'missed')?.text;
+}
+
+/** Points as shown, with a half as ½, e.g. 10½ */
+export const formatPoints = (points: number) => {
+  const whole = Math.floor(points);
+  return points - whole >= 0.5 ? (whole ? `${whole}½` : '½') : String(whole);
+};

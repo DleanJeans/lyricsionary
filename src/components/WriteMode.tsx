@@ -316,6 +316,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const header = (
     <View style={styles.header}>
+      {/* The Song | Quiz | Write switch sits at the top, as in Song and Quiz */}
+      <View style={styles.switchRow}>{modeSwitch}</View>
       <Text style={styles.title} numberOfLines={1}>
         Write in {to}
       </Text>
@@ -336,7 +338,6 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
-      <View style={styles.switchRow}>{modeSwitch}</View>
     </View>
   );
 
@@ -661,7 +662,7 @@ const styles = StyleSheet.create({
   langPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   langText: { fontSize: 13, color: Colors.text },
   flag: { fontSize: 13 },
-  switchRow: { flexDirection: 'row', marginTop: 10 },
+  switchRow: { flexDirection: 'row', marginBottom: 14 },
   tabs: { flexDirection: 'row', marginTop: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: Colors.primary },

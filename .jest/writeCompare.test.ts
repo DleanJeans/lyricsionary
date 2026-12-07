@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, compareWriting, formatPoints, isCloseWord, meansTheSame, nextHint, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -118,5 +118,24 @@ describe('meansTheSame and acceptWriting', () => {
     expect(r.hinted).toBe(1);
     expect(r.points).toBe(4);
     expect(r.missed).toBe(0);
+  });
+});
+
+describe('scrambleWords', () => {
+  it('gives every word of the translation, without punctuation, in another order', () => {
+    const tiles = scrambleWords(DEEPL);
+    const words = tokenize(DEEPL).filter((t) => t.word).map((t) => t.text);
+    expect([...tiles].sort()).toEqual([...words].sort());
+    expect(tiles).not.toEqual(words);
+  });
+  it('moves a word when shuffling keeps the order', () => {
+    expect(scrambleWords('Guten Morgen', () => 0.99)).toEqual(['Morgen', 'Guten']);
+    expect(scrambleWords('Hallo')).toEqual(['Hallo']);
+  });
+  it('built sentences are worth half points', () => {
+    const tiles = 'Ich konnte letzte Nacht nicht schlafen weil die Nachbarn so laut waren';
+    const result = builtFromWords(compareWriting(tiles, DEEPL));
+    expect(result.points).toBe(6);
+    expect(result.built).toBe(true);
   });
 });

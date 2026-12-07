@@ -32,6 +32,8 @@ export interface WriteResult {
   orderDiffers: boolean;
   /** Yours put back into your language says what you wrote, so all of it counts (acceptWriting) */
   accepted?: boolean;
+  /** Put together from DeepL's scrambled words (Build it from words): half points */
+  built?: boolean;
 }
 
 // Han, kana and Hangul syllables are compared one character at a time, as they have no spaces
@@ -235,4 +237,26 @@ export function acceptWriting(result: WriteResult): WriteResult {
   const words = guess.filter((t) => t.word);
   const right = words.filter((t) => t.status === 'right').length;
   return { ...result, guess, right, close: 0, missed: 0, hinted: words.length - right, total: words.length, points: right, orderDiffers: false, accepted: true };
+}
+
+/** DeepL's words in a scrambled order, for building the sentence from them (no punctuation) */
+export function scrambleWords(translation: string, random: () => number = Math.random): string[] {
+  const words = tokenize(translation).filter((t) => t.word).map((t) => t.text);
+  if (words.length < 2) return words;
+  const same = (a: string[]) => a.every((w, i) => w === words[i]);
+  let out = words;
+  for (let tries = 0; tries < 5 && same(out); tries++) {
+    out = [...words];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+  }
+  // Still in DeepL's order (e.g. all the same word or a stuck random): move the first word to the end
+  return same(out) ? [...words.slice(1), words[0]] : out;
+}
+
+/** A sentence built from the scrambled words is worth half of what writing it would be */
+export function builtFromWords(result: WriteResult): WriteResult {
+  return { ...result, points: result.points / 2, built: true };
 }

@@ -14,6 +14,8 @@ import {
   formatPoints,
   nextHint,
   acceptWriting,
+  builtFromWords,
+  scrambleWords,
   meansTheSame,
   writeLines,
   type WriteResult,
@@ -35,6 +37,8 @@ export interface WriteEntry {
   hints?: string[];
   /** Yours put back into the language you wrote in, by DeepL */
   back?: string;
+  /** Built from DeepL's scrambled words: half points */
+  built?: boolean;
   at: number;
 }
 
@@ -119,6 +123,9 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   // The line being tried, when several were written
   const [lineIndex, setLineIndex] = useState(0);
   // The saved entry shown or retried, so saving again updates it
+  // Build it from words: DeepL's words scrambled, tapped in order into My translation
+  const [tiles, setTiles] = useState<string[] | null>(null);
+  const [picked, setPicked] = useState<number[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
   const guessRef = useRef<TextInput>(null);
@@ -134,6 +141,28 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const lastLine = lineIndex >= lines.length - 1;
   const backText = back && guess.trim() && sameText(back.source, guess) ? back.text : null;
   const todayPoints = today.day === localDayOf(Date.now()) ? today : { points: 0, sentences: 0 };
+
+  useEffect(() => {
+    setTiles(null);
+    setPicked([]);
+  }, [translation]);
+
+  const startBuilding = () => {
+    if (!translation) return;
+    setTiles(scrambleWords(translation));
+    setPicked([]);
+    setGuess('');
+    setHints([]);
+  };
+  const stopBuilding = () => {
+    setTiles(null);
+    setPicked([]);
+    setTimeout(() => guessRef.current?.focus(), 50);
+  };
+  const pickTiles = (next: number[]) => {
+    setPicked(next);
+    setGuess(tiles ? next.map((i) => tiles[i]).join(' ') : '');
+  };
 
   // DeepL taking long: offer to load it again
   useEffect(() => {
@@ -160,14 +189,16 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     if (!text || !guess.trim()) return;
     const plain = compareWriting(guess, text, { hints, sameWord });
     // Said another way than DeepL's, but it reads back as what you wrote: all of it counts
-    const compared = backText && imperfect(plain) && meansTheSame(backText, lineSource) ? acceptWriting(plain) : plain;
+    const read = backText && imperfect(plain) && meansTheSame(backText, lineSource) ? acceptWriting(plain) : plain;
+    const compared = tiles ? builtFromWords(read) : read;
     setResult({ result: compared, translation: text, source: lineSource, back: backText ?? undefined });
     setStep('result');
     setChecking(false);
     const day = localDayOf(Date.now());
     const base = today.day === day ? today : { day, points: 0, sentences: 0 };
     setToday({ day, points: base.points + compared.points, sentences: base.sentences + 1 });
-    // Saved words written right count toward Writing, even before Meaning is full
+    // Saved words written right count toward Writing, even before Meaning is full (not when picked from the scrambled words)
+    if (compared.built) return;
     const ids = new Set<string>();
     for (const t of compared.accepted ? compared.guess : compared.translation) {
       if (t.status !== 'right') continue;
@@ -190,6 +221,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   }, [checking, translation, backText, backWaitOver]);
 
   const reset = () => {
+    setTiles(null);
+    setPicked([]);
     setStep('write');
     setSource('');
     setGuess('');
@@ -202,6 +235,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   };
 
   const nextLine = () => {
+    setTiles(null);
+    setPicked([]);
     setGuess('');
     setHints([]);
     setResult(null);
@@ -213,6 +248,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const retry = () => {
     setGuess('');
+    setPicked([]);
+    if (tiles) setTiles(scrambleWords(tiles.join(' ')));
     setHints([]);
     setResult(null);
     setStep('write');
@@ -229,7 +266,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   const save = () => {
     if (!result) return;
-    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, back: result.back, at: Date.now() };
+    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, back: result.back, built: result.result.built || undefined, at: Date.now() };
     setEntries([entry, ...entries.filter((e) => e.id !== entry.id)]);
     setSavedId(entry.id);
     showToast('Saved. Find it under Saved');
@@ -246,6 +283,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   };
 
   const openEntry = (entry: WriteEntry) => {
+    setTiles(null);
+    setPicked([]);
     setSettings({ ...settings, from: entry.from, to: entry.to });
     setSource(entry.source);
     setGuess(entry.guess);
@@ -260,6 +299,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
 
   // A saved sentence tried again: what you wrote is filled in, DeepL's line blurred until Check
   const retryEntry = (entry: WriteEntry) => {
+    setTiles(null);
+    setPicked([]);
     setSettings({ ...settings, from: entry.from, to: entry.to });
     setSource(entry.source);
     setDeepl({ source: entry.source, text: entry.translation });
@@ -422,20 +463,74 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
       <View style={[styles.box, styles.boxFocus]}>
         {label(to, lines.length > 1 ? `MY TRANSLATION · LINE ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
         {lines.length > 1 && <Text style={styles.sourceNow}>{lineSource}</Text>}
-        <TextInput
-          ref={guessRef}
-          style={styles.input}
-          value={guess}
-          onChangeText={setGuess}
-          multiline
-          autoCapitalize="sentences"
-          autoCorrect={false}
-          placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
-          placeholderTextColor={Colors.textMuted}
-        />
+        {tiles ? (
+          <View style={styles.builtRow}>
+            {picked.length === 0 && <Text style={styles.builtEmpty}>Tap the words below in order</Text>}
+            {picked.map((i, at) => (
+              <TouchableOpacity
+                key={i}
+                style={[styles.tile, styles.tileOn]}
+                onPress={() => pickTiles(picked.filter((_, k) => k !== at))}
+                accessibilityRole="button"
+                accessibilityLabel={`${tiles[i]}, tap to put back`}
+              >
+                <Text style={styles.tileText}>{tiles[i]}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : (
+          <TextInput
+            ref={guessRef}
+            style={styles.input}
+            value={guess}
+            onChangeText={setGuess}
+            multiline
+            autoCapitalize="sentences"
+            autoCorrect={false}
+            placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
+            placeholderTextColor={Colors.textMuted}
+          />
+        )}
       </View>
+      {tiles ? (
+        <View style={styles.bank}>
+          <View style={styles.builtRow}>
+            {tiles.map((word, i) =>
+              picked.includes(i) ? (
+                <View key={i} style={[styles.tile, styles.tileUsed]}>
+                  <Text style={[styles.tileText, styles.tileTextUsed]}>{word}</Text>
+                </View>
+              ) : (
+                <TouchableOpacity key={i} style={styles.tile} onPress={() => pickTiles([...picked, i])} accessibilityRole="button">
+                  <Text style={styles.tileText}>{word}</Text>
+                </TouchableOpacity>
+              )
+            )}
+          </View>
+          <View style={styles.bankFoot}>
+            <Text style={styles.tip}>Half points, as the words are given</Text>
+            <TouchableOpacity onPress={stopBuilding} hitSlop={8} style={styles.readyRow} accessibilityRole="button">
+              <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
+              <Text style={styles.link}>Type instead</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={[styles.promptAsk, !translation && styles.disabled]}
+          disabled={!translation}
+          onPress={startBuilding}
+          accessibilityRole="button"
+          accessibilityLabel="Build it from words: pick DeepL's scrambled words in order"
+        >
+          <Ionicons name="extension-puzzle-outline" size={15} color={Colors.textSecondary} />
+          <Text style={styles.tip}>
+            Don't know where to begin? <Text style={styles.link}>Build it from words</Text>
+          </Text>
+        </TouchableOpacity>
+      )}
       <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.outline, !translation && styles.disabled]} disabled={!translation} onPress={hint} accessibilityRole="button" accessibilityLabel="Hint: add the next missing word">
+        <TouchableOpacity style={[styles.outline, (!translation || !!tiles) && styles.disabled]} disabled={!translation || !!tiles} onPress={hint} accessibilityRole="button" accessibilityLabel="Hint: add the next missing word">
           <Ionicons name="bulb-outline" size={16} color={Colors.primaryLight} />
           <Text style={styles.outlineText}>Hint</Text>
         </TouchableOpacity>
@@ -481,6 +576,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
               {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
               {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
               {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
+              {result.result.built && <Legend color={Colors.textMuted} text="built from words, half points" />}
             </View>
           </View>
         </View>
@@ -589,7 +685,8 @@ const imperfect = (r: WriteResult) => r.missed + r.close > 0 || r.guess.some((t)
 /** A saved entry's result, taken as all right when it read back as what was written */
 function entryResult(entry: WriteEntry, sameWord: (a: string, b: string) => boolean): WriteResult {
   const plain = compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord });
-  return entry.back && imperfect(plain) && meansTheSame(entry.back, entry.source) ? acceptWriting(plain) : plain;
+  const read = entry.back && imperfect(plain) && meansTheSame(entry.back, entry.source) ? acceptWriting(plain) : plain;
+  return entry.built ? builtFromWords(read) : read;
 }
 
 function Legend({ color, text }: { color: string; text: string }) {
@@ -800,4 +897,13 @@ const styles = StyleSheet.create({
   toast: { position: 'absolute', left: 16, right: 16, bottom: 16 },
   toastOverDock: { bottom: 76 },
   entryWhen: { fontSize: 12, color: Colors.textMuted },
+  builtRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, minHeight: 36, alignItems: 'center' },
+  builtEmpty: { fontSize: 14, color: Colors.textMuted },
+  bank: { gap: 8, paddingHorizontal: 2 },
+  bankFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  tile: { borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceLight, paddingHorizontal: 10, paddingVertical: 6 },
+  tileOn: { borderColor: Colors.primary, backgroundColor: 'rgba(108,92,231,0.15)' },
+  tileUsed: { opacity: 0.25 },
+  tileText: { fontSize: 16, color: Colors.text },
+  tileTextUsed: { color: Colors.textMuted },
 });

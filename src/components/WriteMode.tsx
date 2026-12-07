@@ -684,9 +684,9 @@ const styles = StyleSheet.create({
   readyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ready: { fontSize: 12, fontWeight: '600', color: Colors.success },
   retry: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
-  // Blurred text: no color of its own, only a soft glow where its letters are
-  blurred: { fontSize: 16, lineHeight: 24, color: 'transparent', textShadowColor: 'rgba(207,208,255,0.85)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
-  blurredWaiting: { textShadowColor: 'rgba(207,208,255,0.35)' },
+  // Blurred the way Learn blurs a hidden translation (a shadow-only text shows as dark text on Android)
+  blurred: { fontSize: 16, lineHeight: 24, color: Colors.text, filter: 'blur(5px)' },
+  blurredWaiting: { color: Colors.textMuted },
   hiddenOver: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   hiddenText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
   tip: { fontSize: 12.5, lineHeight: 18, color: Colors.textSecondary },

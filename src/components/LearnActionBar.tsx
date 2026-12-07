@@ -101,19 +101,21 @@ const MODE_LABELS: Record<LearnMode, string> = { song: 'Song', quiz: 'Quiz', wri
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
-export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0 }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number }) {
+export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, disabledModes = [] }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; disabledModes?: LearnMode[] }) {
   return (
     <View style={styles.modeSwitch} accessibilityRole="tablist">
       {(['song', 'quiz', 'write'] as const).map((m) => {
         const on = m === mode;
+        const off = disabledModes.includes(m);
         return (
           <TouchableOpacity
             key={m}
-            style={[styles.modeOption, on && styles.modeOptionOn]}
+            style={[styles.modeOption, on && !off && styles.modeOptionOn, off && styles.modeOptionOff]}
             onPress={() => onModeChange(m)}
+            disabled={off}
             hitSlop={4}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on && !off, disabled: off }}
             accessibilityLabel={m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : `${MODE_LABELS[m]} mode`}
           >
             <Ionicons name={MODE_ICONS[m]} size={14} color={on ? Colors.white : Colors.textSecondary} />
@@ -298,6 +300,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
   },
   modeOptionOn: { backgroundColor: Colors.primary },
+  modeOptionOff: { opacity: 0.35 },
   modeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   modeTextOn: { color: Colors.white },
   modeBadge: { minWidth: 18, paddingHorizontal: 4, borderRadius: 8, backgroundColor: 'rgba(162,155,254,0.18)', alignItems: 'center' },

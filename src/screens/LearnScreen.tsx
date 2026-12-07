@@ -2183,6 +2183,32 @@ export default function LearnScreen() {
     [hostedReview?.scope, words, excludedLanguages]
   );
 
+  // Every due word, not just the opened song's (what the Words screen's review does)
+  const reviewAllDue = () => {
+    const excluded = useStore.getState().excludedLanguages;
+    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excluded, w.language)), songs, words);
+    const FIRST = 60;
+    const totals: Record<string, number> = {};
+    for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
+    const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
+    if (!first.length) return;
+    const key = startReview({ dueItems: first, dueTotals: totals });
+    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
+  };
+  // No song open: the Song | Quiz | Write switch still shows, Song off, with every due word for Quiz
+  const noSongDue = useMemo(
+    () => (song ? 0 : dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length),
+    [!!song, words, excludedLanguages]
+  );
+  const [noSongIdle, setNoSongIdle] = useState(false);
+  useEffect(() => {
+    setNoSongIdle(false);
+    if (song) return;
+    // A song or review about to open shows instead of a flash of this
+    const timer = setTimeout(() => setNoSongIdle(true), 600);
+    return () => clearTimeout(timer);
+  }, [!!song]);
+
   if (!song) {
     // A review needs no song open
     if (hostedReview) {
@@ -2203,17 +2229,48 @@ export default function LearnScreen() {
         </ScreenWrapper>
       );
     }
-    // With songs saved, a song or a review is about to open: show nothing rather than flash this
-    if (songs.length) return <ScreenWrapper>{null}</ScreenWrapper>;
+    const noSongSwitch = (
+      <LearnModeSwitch
+        mode={writing ? 'write' : 'song'}
+        disabledModes={noSongDue ? ['song'] : ['song', 'quiz']}
+        quizBadge={noSongDue}
+        onModeChange={(next) => {
+          if (next === 'write') setWriting(true);
+          else if (next === 'quiz') {
+            setWriting(false);
+            reviewAllDue();
+          }
+        }}
+      />
+    );
+    if (writing) {
+      return (
+        <ScreenWrapper noPadding>
+          <WriteMode modeSwitch={noSongSwitch} />
+        </ScreenWrapper>
+      );
+    }
     return (
-      <ScreenWrapper>
-        <EmptyState
-          icon="musical-notes-outline"
-          title="No lyrics to display"
-          message="Add a song in Editor to start practicing and looking up words."
-          actionLabel="Go to Editor"
-          onAction={() => navigation.navigate('Editor')}
-        />
+      <ScreenWrapper noPadding>
+        <View style={styles.noSongHeader}>{noSongSwitch}</View>
+        {/* With songs saved, a song or a review may be about to open: the message waits a moment rather than flash */}
+        {!noSongIdle ? null : songs.length ? (
+          <EmptyState
+            icon="musical-notes-outline"
+            title="No song open"
+            message={noSongDue ? `Open a song from Songs, review ${noSongDue} due words in Quiz, or practice writing in Write.` : 'Open a song from Songs, or practice writing in Write.'}
+            actionLabel="Go to Songs"
+            onAction={() => navigation.navigate('Songs')}
+          />
+        ) : (
+          <EmptyState
+            icon="musical-notes-outline"
+            title="No lyrics to display"
+            message="Add a song in Editor to start practicing and looking up words, or practice writing in Write."
+            actionLabel="Go to Editor"
+            onAction={() => navigation.navigate('Editor')}
+          />
+        )}
       </ScreenWrapper>
     );
   }
@@ -2611,18 +2668,6 @@ export default function LearnScreen() {
       setFoundLine(at);
       setScrollToLine({ index: at, key: Date.now() });
     }
-  };
-  // Every due word, not just the opened song's (what the Words screen's review does)
-  const reviewAllDue = () => {
-    const excluded = useStore.getState().excludedLanguages;
-    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excluded, w.language)), songs, words);
-    const FIRST = 60;
-    const totals: Record<string, number> = {};
-    for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
-    const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
-    if (!first.length) return;
-    const key = startReview({ dueItems: first, dueTotals: totals });
-    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
   };
   const closeReview = () => {
     endReview();
@@ -3282,6 +3327,7 @@ const styles = StyleSheet.create({
   quizPane: { flex: 1 },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
+  noSongHeader: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, flexDirection: 'row' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },

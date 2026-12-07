@@ -21,6 +21,7 @@ import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
 import * as Clipboard from 'expo-clipboard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PullUpSheet from '../components/PullUpSheet';
+import { SHEET_PEEK_HEIGHT } from '../constants/lookupSheet';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
@@ -66,8 +67,6 @@ const wiktionaryPagePath = (word: string, language: string) => {
 // The mobile site, as the in-app browser gets anyway, in its night theme
 const wiktionaryPageUrl = (word: string, language: string) =>
   `https://en.m.wiktionary.org/wiki/${wiktionaryPagePath(word, language)}?minervanightmode=1`;
-// The tabs above the browser and the handle over them, peeking under the details
-const SHEET_PEEK_HEIGHT = 72;
 // The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
 const wiktionarySectionId = (language: string) => getWiktionaryLanguage(language).replace(/ /g, '_');
 // Google's AI overview usually gives the IPA for "<language> IPA: <word>", e.g. "Deutsch IPA: Herz"
@@ -1520,7 +1519,6 @@ const styles = StyleSheet.create({
   },
   webViewContainer: {
     flex: 1,
-    marginTop: 8,
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,

@@ -258,6 +258,23 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setTab('new');
   };
 
+  // A saved sentence tried again: what you wrote is filled in, DeepL's line blurred until Check
+  const retryEntry = (entry: WriteEntry) => {
+    setSettings({ ...settings, from: entry.from, to: entry.to });
+    setSource(entry.source);
+    setDeepl({ source: entry.source, text: entry.translation });
+    setGuess('');
+    setHints([]);
+    setResult(null);
+    setChecking(false);
+    setPrompt(null);
+    setLineIndex(0);
+    setSavedId(entry.id);
+    setStep('write');
+    setTab('new');
+    setTimeout(() => guessRef.current?.focus(), 100);
+  };
+
   const lookUp = (word: string) => {
     if (!result) return;
     const saved = findSavedWord(words, word, to);
@@ -505,7 +522,9 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <Text style={styles.tip}>Sentences you save in {to} show up here.</Text>
         </View>
       ) : (
-        savedHere.map((entry) => <SavedEntry key={entry.id} entry={entry} sameWord={sameWord} onOpen={() => openEntry(entry)} onRemove={() => unsave(entry.id)} />)
+        savedHere.map((entry) => (
+          <SavedEntry key={entry.id} entry={entry} sameWord={sameWord} onOpen={() => openEntry(entry)} onRetry={() => retryEntry(entry)} onRemove={() => unsave(entry.id)} />
+        ))
       )}
     </>
   );
@@ -607,8 +626,22 @@ function BarPart({ share, color }: { share: number; color: string }) {
   return <Animated.View style={[styles.barPart, { backgroundColor: color }, style]} />;
 }
 
-function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; sameWord: (a: string, b: string) => boolean; onOpen: () => void; onRemove: () => void }) {
+function SavedEntry({
+  entry,
+  sameWord,
+  onOpen,
+  onRetry,
+  onRemove,
+}: {
+  entry: WriteEntry;
+  sameWord: (a: string, b: string) => boolean;
+  onOpen: () => void;
+  onRetry: () => void;
+  onRemove: () => void;
+}) {
   const result = useMemo(() => entryResult(entry, sameWord), [entry]);
+  // The translation stays blurred until revealed, so the sentence can be recalled first
+  const [revealed, setRevealed] = useState(false);
   const share = result.total ? result.points / result.total : 0;
   const tone = share >= 0.75 ? Colors.success : share >= 0.4 ? Colors.warning : Colors.danger;
   const day = new Date(entry.at);
@@ -619,21 +652,33 @@ function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; 
         ? 'Yesterday'
         : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
-    <TouchableOpacity style={styles.entry} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${entry.source}`}>
+    <View style={styles.entry}>
       <Text style={styles.entrySource}>{entry.source}</Text>
-      <View style={styles.tokens}>
-        {(result.accepted ? result.guess : result.translation).map((t, i) =>
-          t.word ? (
-            <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
-              <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
-            </View>
-          ) : t.text.trim() ? (
-            <Text key={i} style={styles.punctSmall}>
-              {t.text.trim()}
-            </Text>
-          ) : null
-        )}
-      </View>
+      {revealed ? (
+        <TouchableOpacity onPress={onOpen} style={styles.tokens} accessibilityRole="button" accessibilityLabel="Open the result">
+          {(result.accepted ? result.guess : result.translation).map((t, i) =>
+            t.word ? (
+              <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
+                <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
+              </View>
+            ) : t.text.trim() ? (
+              <Text key={i} style={styles.punctSmall}>
+                {t.text.trim()}
+              </Text>
+            ) : null
+          )}
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity onPress={() => setRevealed(true)} accessibilityRole="button" accessibilityLabel="Reveal the translation">
+          <Text style={[styles.blurred, styles.blurredSmall]} numberOfLines={3}>
+            {result.accepted ? entry.guess : entry.translation}
+          </Text>
+          <View style={styles.hiddenOver} pointerEvents="none">
+            <Ionicons name="eye-off-outline" size={14} color={Colors.primaryLight} />
+            <Text style={styles.hiddenText}>Tap to reveal</Text>
+          </View>
+        </TouchableOpacity>
+      )}
       <View style={styles.entryMeta}>
         <View style={[styles.scoreChip, { backgroundColor: tone + '26' }]}>
           <Text style={[styles.scoreChipText, { color: tone }]}>
@@ -642,11 +687,19 @@ function SavedEntry({ entry, sameWord, onOpen, onRemove }: { entry: WriteEntry; 
         </View>
         <Text style={styles.entryWhen}>{when}</Text>
         <View style={styles.flex} />
+        <TouchableOpacity style={styles.smallButton} onPress={() => setRevealed(!revealed)} hitSlop={6} accessibilityRole="button">
+          <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={14} color={Colors.primaryLight} />
+          <Text style={styles.smallButtonText}>{revealed ? 'Hide' : 'Reveal'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.smallButton} onPress={onRetry} hitSlop={6} accessibilityRole="button" accessibilityLabel="Try it again">
+          <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
+          <Text style={styles.smallButtonText}>Try again</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove from Saved">
           <Ionicons name="bookmark" size={16} color={Colors.primaryLight} />
         </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -697,6 +750,9 @@ const styles = StyleSheet.create({
   retry: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
   // Blurred the way Learn blurs a hidden translation (a shadow-only text shows as dark text on Android)
   blurred: { fontSize: 16, lineHeight: 24, color: Colors.text, filter: 'blur(5px)' },
+  blurredSmall: { fontSize: 15, lineHeight: 21 },
+  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 8, paddingVertical: 3 },
+  smallButtonText: { fontSize: 12, color: Colors.primaryLight },
   blurredWaiting: { color: Colors.textMuted },
   hiddenOver: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   hiddenText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },

@@ -23,10 +23,12 @@ interface Props {
   collapsed?: boolean;
   /** A saved word whose recordings can be fixed here: wrong ones removed, or all fetched again from Wiktionary */
   wordId?: string;
+  /** Wide web listening quizzes: a big play button for the first recording, the recordings as small chips under it */
+  big?: boolean;
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
-export default function PronunciationAudio({ audio: audioProp, compact = false, autoPlay = false, onAutoPlayDone, short = false, collapsed = false, wordId }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, short = false, collapsed = false, wordId, big = false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
   const setWordAudio = useStore((s) => s.setWordAudio);
@@ -99,8 +101,9 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
     playerRef.current?.play(url);
   };
 
-  return (
-    <View style={[styles.row, compact && styles.rowCompact]}>
+  const compact = compactProp || (big && audio.length > 0);
+  const row = (
+    <View style={[styles.row, compact && styles.rowCompact, big && styles.rowBig]}>
       {(collapsed && !expanded && !fixing ? audio.slice(0, 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         return (
@@ -192,6 +195,21 @@ export default function PronunciationAudio({ audio: audioProp, compact = false, 
       />
     </View>
   );
+  if (!big || audio.length === 0) return row;
+  const bigPlaying = playingUrl !== null;
+  return (
+    <View style={styles.bigWrap}>
+      <BusyTouchable spinnerColor={Colors.primaryLight}
+        style={[styles.bigButton, bigPlaying && styles.buttonPlaying]}
+        onPress={() => play(audio[0].url)}
+        accessibilityRole="button"
+        accessibilityLabel="Play the word"
+      >
+        <Ionicons name={bigPlaying ? 'volume-high' : 'volume-medium-outline'} size={38} color={bigPlaying ? Colors.white : Colors.primaryLight} />
+      </BusyTouchable>
+      {row}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -200,6 +218,24 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 8,
+  },
+  rowBig: {
+    justifyContent: 'center',
+  },
+  bigWrap: {
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 8,
+  },
+  bigButton: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: 'rgba(108, 92, 231, 0.18)',
   },
   rowCompact: {
     gap: 6,

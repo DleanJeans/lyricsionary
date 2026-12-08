@@ -21,6 +21,7 @@ import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { gradientStyle } from '../utils/gradientStyle';
+import { quizKeyAction } from '../utils/quizKeys';
 
 interface WordQuizProps {
   entry: WordEntry;
@@ -204,6 +205,29 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     onPickCheck?.(picking ? { selected, checking: tapped !== null, check: () => confirmPick.current() } : null);
   }, [picking, selected, tapped, onPickCheck]);
   useLayoutEffect(() => () => onPickCheck?.(null), [onPickCheck]);
+  // Wide web: 1-4 picks an option and Enter checks it, only while this quiz's options are on screen
+  const optionsRef = useRef<View>(null);
+  const keysRef = useRef<{ pick: (index: number) => void; check: () => void; count: number } | null>(null);
+  const keyed = Platform.OS === 'web' && !!isWide && picking;
+  useEffect(() => {
+    if (!keyed || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      // A quiz kept mounted but hidden (display none) has no offsetParent
+      const node = optionsRef.current as unknown as HTMLElement | null;
+      if (!node || node.offsetParent === null) return;
+      const keys = keysRef.current;
+      const action = keys && quizKeyAction(e.key, keys.count);
+      if (!keys || !action) return;
+      e.preventDefault();
+      if (action.type === 'pick') keys.pick(action.index);
+      else keys.check();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keyed]);
 
   // The answer is saved once the result has popped in: saving changes the word for every screen, and
   // redrawing them all held the facts, skill rows and buttons back for a moment. Leaving the quiz
@@ -269,6 +293,9 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   confirmPick.current = () => {
     if (selected !== null) void choose(selected);
   };
+  keysRef.current = { pick: select, check: () => confirmPick.current(), count: quiz.options.length };
+  // Wide web: pick quizzes sit in a centered column, with the question centered above the options
+  const centered = !!isWide && !typed && !spoken;
 
   const choose = async (index: number) => {
     if (answered || tapped !== null) return;
@@ -378,7 +405,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
 
   return (
     <View style={styles.container}>
-      <View style={[styles.promptRow, spoken && styles.promptRowCentered]}>
+      <View style={[styles.promptRow, (spoken || centered) && styles.promptRowCentered]}>
         <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
           {getFlagForLanguage(entry.language)}
         </Text>
@@ -387,7 +414,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
             <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
           </BusyTouchable>
         ) : null}
-        <Text style={[styles.prompt, spoken ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
+        <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
       </View>
       {spoken ? (
         <View style={styles.speakBox}>
@@ -441,7 +468,7 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
           )}
         </View>
       ) : (
-        <View style={[styles.options, isWide && styles.optionsWide]}>
+        <View ref={optionsRef} style={[styles.options, isWide && styles.optionsWide]}>
           {quiz.options.map((option, index) => {
             const isAnswer = index === quiz.answerIndex;
             const state = !answered ? null : isAnswer ? 'right' : index === chosen ? 'wrong' : 'other';
@@ -468,7 +495,12 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
                 accessibilityLabel={option}
                 accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
               >
-                <Text style={[styles.optionText, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
+                {keyed && (
+                  <View style={[styles.optionKey, isSelected && styles.optionKeySelected]}>
+                    <Text style={styles.optionKeyText}>{index + 1}</Text>
+                  </View>
+                )}
+                <Text style={[styles.optionText, isWide && styles.optionTextWide, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
                   {option}
                 </Text>
                 {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
@@ -716,7 +748,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   optionsWide: {
-    flexDirection: 'column',
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
   },
   option: {
     flexBasis: '45%',
@@ -733,7 +767,31 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   optionWide: {
-    flexBasis: 'auto',
+    justifyContent: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderRadius: 12,
+  },
+  optionTextWide: {
+    flex: 1,
+    fontSize: 17,
+  },
+  optionKey: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionKeySelected: {
+    borderColor: Colors.primary,
+  },
+  optionKeyText: {
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   optionRight: {
     borderColor: Colors.success,

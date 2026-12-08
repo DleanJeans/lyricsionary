@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useDrawerStatus } from '@react-navigation/drawer';
-import React, { useEffect, useState } from 'react';
+import { DrawerStatusContext } from '@react-navigation/drawer';
+import React, { useContext, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { flushWrites } from '../services/storageWrites';
@@ -11,7 +11,8 @@ const BAR_COLORS = [Colors.primary, Colors.secondary, Colors.masteryRecognized, 
 
 /** In the sidebar's Your data: how much room the saved data takes, in one bar split by kind */
 export default function StorageUsage() {
-  const open = useDrawerStatus() === 'open';
+  // useDrawerStatus throws outside a drawer (the wide web layout shows this in the tab bar), so read the context and count as open there
+  const open = useContext(DrawerStatusContext) !== 'closed';
   const [usage, setUsage] = useState<{ total: number; groups: UsageGroup[] } | null>(null);
 
   // Read when the sidebar opens, so it's current and costs nothing while it's closed

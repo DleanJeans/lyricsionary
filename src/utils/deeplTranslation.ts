@@ -113,3 +113,18 @@ export function replaceEmDashes(text: string): string {
     .replace(/^,[ \t]*|,[ \t]*$/gm, '')
     .replace(/,[ \t]*([.!?;:])/g, '$1');
 }
+
+/**
+ * The DeepL page that opens with the text already in it, e.g. .../translator#de/en/Hallo
+ * (the web app opens it in a new tab, since DeepL can't load inside the app).
+ */
+export function deeplTabUrl(baseUrl: string, from: string | undefined, to: string, text: string): string {
+  const root = baseUrl.replace(/\/[a-z]{2}\/translator$/, '/translator');
+  return `${root}#${from || 'auto'}/${to}/${encodeURIComponent(text).replace(/%2F/g, '%5C%2F')}`;
+}
+
+/** Turns DeepL's pasted chunk translations back into the lyrics' lines, duplicates restored */
+export function finishPastedTranslation(translatedChunks: string[], lineMap: number[] | null): string {
+  const joined = joinChunks(translatedChunks.map((c) => replaceEmDashes(c.replace(/\r\n?/g, '\n').trim())));
+  return lineMap ? remapTranslation(joined, lineMap) : joined;
+}

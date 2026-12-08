@@ -32,7 +32,8 @@ import { useBackToQuit } from '../hooks/useBackToQuit';
 import { ExtraOriginal, Translation } from '../types';
 import FabBubble from '../components/FabBubble';
 import SongMetadataHeader from '../components/SongMetadataHeader';
-import { deduplicateLines, splitIntoChunks } from '../utils/deeplTranslation';
+import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation } from '../utils/deeplTranslation';
+import { deeplCode } from '../components/DeepLWorker';
 import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
@@ -60,6 +61,8 @@ export default function EditorScreen() {
   const setDeeplLineMap = useStore((s) => s.setDeeplLineMap);
   const setDeeplChunks = useStore((s) => s.setDeeplChunks);
   const setDeeplFillLines = useStore((s) => s.setDeeplFillLines);
+  const setDeeplCurrentChunk = useStore((s) => s.setDeeplCurrentChunk);
+  const addDeeplTranslatedChunk = useStore((s) => s.addDeeplTranslatedChunk);
   const resetDeeplTranslation = useStore((s) => s.resetDeeplTranslation);
   const autoFetch = useStore((s) => s.autoFetch);
   const setAutoFetch = useStore((s) => s.setAutoFetch);
@@ -599,8 +602,7 @@ export default function EditorScreen() {
     setDeeplFillLines(indices);
     setSelectMode(false);
     setSelectedLines(new Set());
-    setWebUrl(DEEPL_URL);
-    navigation.navigate('Web', { pasteIntoDeepL: chunks[0] });
+    sendToDeepL(chunks);
   };
 
   const handleGetTranslation = () => {
@@ -622,10 +624,81 @@ export default function EditorScreen() {
     setDeeplChunks(chunks);
     setDeeplLineMap(lineMap);
 
-    // Navigate to DeepL with the first chunk
+    sendToDeepL(chunks);
+  };
+
+  // The phone pastes into DeepL in the Web screen. DeepL can't load inside the web app, so there
+  // it opens in a new tab with the text in the link, and the translation is pasted back from there
+  const openDeeplTab = (text: string) => {
+    const to = deeplCode(translations[activeTab - 1]?.language ?? '') ?? 'en';
+    const from = deeplCode(originalLanguages[0] ?? '');
+    window.open(deeplTabUrl(DEEPL_URL, from, to, text), '_blank');
+  };
+  const sendToDeepL = (chunks: string[]) => {
+    if (Platform.OS === 'web') {
+      openDeeplTab(chunks[0]);
+      return;
+    }
     setWebUrl(DEEPL_URL);
     navigation.navigate('Web', { pasteIntoDeepL: chunks[0] });
   };
+  const deeplChunks = useStore((s) => s.deeplChunks);
+  const deeplCurrentChunk = useStore((s) => s.deeplCurrentChunk);
+  const deeplTranslatedChunks = useStore((s) => s.deeplTranslatedChunks);
+  const [deeplPasteError, setDeeplPasteError] = useState('');
+  const pasteDeeplTranslation = async () => {
+    if (!deeplChunks) return;
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      setDeeplPasteError('The browser blocked reading the clipboard. Allow it for this site, then try again.');
+      return;
+    }
+    if (!text.trim()) {
+      setDeeplPasteError('The clipboard is empty. Click DeepL\'s copy button first.');
+      return;
+    }
+    setDeeplPasteError('');
+    const done = [...deeplTranslatedChunks, text];
+    const next = deeplCurrentChunk + 1;
+    if (next < deeplChunks.length) {
+      addDeeplTranslatedChunk(text);
+      setDeeplCurrentChunk(next);
+      openDeeplTab(deeplChunks[next]);
+      return;
+    }
+    const { deeplLineMap, deeplFillLines } = useStore.getState();
+    const translation = finishPastedTranslation(done, deeplLineMap);
+    resetDeeplTranslation();
+    navigation.setParams({
+      scrapedLyrics: translation,
+      scrapedTargetTab: activeTab,
+      ...(deeplFillLines ? { scrapedFillLines: deeplFillLines } : { scrapedSourceUrl: DEEPL_URL }),
+    });
+  };
+  const deeplBar = Platform.OS === 'web' && deeplChunks ? (
+    <View style={styles.deeplBar}>
+      <Ionicons name="language" size={18} color={Colors.primary} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.deeplBarText}>
+          {deeplChunks.length > 1 ? `Part ${deeplCurrentChunk + 1} of ${deeplChunks.length}: ` : ''}
+          Translate in the DeepL tab, click its copy button, then paste here.
+        </Text>
+        {!!deeplPasteError && <Text style={styles.deeplBarError}>{deeplPasteError}</Text>}
+      </View>
+      <TouchableOpacity style={styles.deeplBarButton} onPress={() => openDeeplTab(deeplChunks[deeplCurrentChunk])}>
+        <Text style={styles.deeplBarButtonText}>Open DeepL</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={[styles.deeplBarButton, styles.deeplBarPrimary]} onPress={pasteDeeplTranslation}>
+        <Ionicons name="clipboard-outline" size={16} color={Colors.white} />
+        <Text style={[styles.deeplBarButtonText, { color: Colors.white }]}>Paste translation</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={resetDeeplTranslation}>
+        <Ionicons name="close" size={20} color={Colors.textSecondary} />
+      </TouchableOpacity>
+    </View>
+  ) : null;
 
   // Start the automatic flow from the now playing notification: search Google for lyrics
   useEffect(() => {
@@ -1119,6 +1192,7 @@ export default function EditorScreen() {
 
   return (
     <ScreenWrapper>
+      {deeplBar}
       {isWide ? (
         <View style={styles.wideLayout}>
           {infoPanel}
@@ -1461,6 +1535,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  deeplBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    marginHorizontal: 12,
+    marginTop: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.surface,
+  },
+  deeplBarText: { color: Colors.textPrimary, fontSize: 13 },
+  deeplBarError: { color: '#e5534b', fontSize: 12, marginTop: 2 },
+  deeplBarButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  deeplBarPrimary: { backgroundColor: Colors.primary },
+  deeplBarButtonText: { color: Colors.primary, fontSize: 13, fontWeight: '600' },
   selectTranslate: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,4 @@
-import { deduplicateLines, splitIntoChunks, joinChunks, remapTranslation } from '../src/utils/deeplTranslation';
+import { deduplicateLines, splitIntoChunks, joinChunks, remapTranslation, deeplTabUrl, finishPastedTranslation } from '../src/utils/deeplTranslation';
 
 describe('deduplicateLines', () => {
   it('handles empty string', () => {
@@ -169,5 +169,19 @@ describe('Full workflow: deduplicate, split, join, remap', () => {
     // First chorus line (index 25) should match the same chorus line at index 56
     // Structure: 25 verse lines + 5 chorus lines + 25 verse lines + 5 chorus lines = 60 lines
     expect(translatedLines[25]).toBe(translatedLines[55]); // First chorus line repeated
+  });
+});
+
+describe('web DeepL tab', () => {
+  it('puts the languages and text in the link', () => {
+    expect(deeplTabUrl('https://www.deepl.com/en/translator', 'de', 'en', 'Hallo\nWelt'))
+      .toBe('https://www.deepl.com/translator#de/en/Hallo%0AWelt');
+  });
+  it('escapes slashes and falls back to auto source', () => {
+    expect(deeplTabUrl('https://www.deepl.com/en/translator', undefined, 'en', 'a/b'))
+      .toBe('https://www.deepl.com/translator#auto/en/a%5C%2Fb');
+  });
+  it('joins pasted chunks and restores duplicate lines', () => {
+    expect(finishPastedTranslation(['Hi\r\nBye', 'Yes'], [0, 1, 0, 2])).toBe('Hi\nBye\nHi\nYes');
   });
 });

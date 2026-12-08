@@ -1,7 +1,7 @@
 import { setStudyLanguage } from '../services/usageTime';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { pauseQuizSong, playQuizSong, songModeOn, songModeOnNow } from '../services/spotify';
+import { duckQuizSong, pauseQuizSong, playQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
 import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
@@ -1172,6 +1172,10 @@ function ReviewQuestion({
     // A listening quiz plays its own recording first; the song follows once that ends
     if (listen) void pauseQuizSong();
     else startSong();
+    // Never leave the song lowered by a replay once the quiz goes
+    return () => {
+      if (listen) restoreQuizSongVolume();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // A listening quiz switched to another way has no recording to wait for
@@ -1348,7 +1352,7 @@ function ReviewQuestion({
           />
         </View>
       ) : null}
-      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={startSong} big={isWide} />}
+      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={startSong} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
       {speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} big={isWide} />}
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}

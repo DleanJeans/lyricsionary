@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { AppState, Linking, Platform } from 'react-native';
 import { asciiBytes, base64Url, sha256 } from '../utils/sha256';
 import { getQuizSongStatus, setQuizSongStatus } from './quizSongStatus';
+import { createVolumeDucker } from '../utils/volumeDuck';
 
 /**
  * Spotify's Web API, signed in with PKCE (no client secret): what's playing, and seeking within
@@ -447,6 +448,20 @@ async function rampVolume(from: number, to: number): Promise<void> {
  * volume back.
  */
 async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promise<void> {
+  fading++;
+  try {
+    // A replay's lowered volume must not be taken for the user's own
+    await quizSongDucker.restoreNow();
+    return await fadeAroundInner(change, fadeBack);
+  } finally {
+    fading--;
+  }
+}
+
+/** Fades running, so a listening replay doesn't take a mid-fade volume for the user's own */
+let fading = 0;
+
+async function fadeAroundInner(change: () => Promise<void>, fadeBack: boolean): Promise<void> {
   const playing = await getSpotifyPlayback().catch(() => null);
   const volume = playing?.isPlaying ? await fadableVolume() : null;
   if (volume === null || volume < 5) return change();
@@ -570,6 +585,35 @@ export async function searchSpotifyForSong(songName: string, artistName: string)
   } catch {
     await Linking.openURL(`https://open.spotify.com/search/${encodeURIComponent(q)}`);
   }
+}
+
+const quizSongDucker = createVolumeDucker({
+  getVolume: async () => {
+    if (fading || !(await songModeOn()) || !(await isSpotifyConnected())) return null;
+    if (!(await getSpotifyPlayback().catch(() => null))?.isPlaying) return null;
+    return fadableVolume();
+  },
+  setVolume: (percent) => setSpotifyVolume(percent),
+});
+
+/**
+ * Song mode on the web: a listening quiz's recording played again while the song plays lowers Spotify's
+ * volume (on the Spotify desktop app or web player) instead of talking over it. Phones keep the pause the
+ * quiz starts with, as Spotify won't let most phones' volume be set from here. Never throws.
+ */
+export function duckQuizSong(): void {
+  if (Platform.OS !== 'web') return;
+  void quizSongDucker.duck();
+}
+
+/** Puts Spotify's volume back once the replayed recording ends (a moment later, in case of another replay) */
+export function unduckQuizSong(): void {
+  void quizSongDucker.restore();
+}
+
+/** Puts Spotify's volume back right away, e.g. when the quiz goes */
+export function restoreQuizSongVolume(): void {
+  void quizSongDucker.restoreNow();
 }
 
 /** Song mode: fades the song out and stops it so it doesn't talk over a listening quiz's recording */

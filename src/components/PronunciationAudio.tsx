@@ -17,6 +17,9 @@ interface Props {
   autoPlay?: boolean;
   /** Called once when the auto-played recording ends (or fails to play) */
   onAutoPlayDone?: () => void;
+  /** A recording played by tap (not the auto-play) starts, and its end (or the buttons going away) */
+  onReplay?: () => void;
+  onReplayEnd?: () => void;
   /** Short accent codes, e.g. "AT" for Austria, always short so the row keeps one height */
   short?: boolean;
   /** Only the first recording, with a button that shows the others */
@@ -30,7 +33,7 @@ interface Props {
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
-export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, short = false, collapsed = false, wordId, big = false, tools = true }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, tools = true }: Props) {
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
   const setWordAudio = useStore((s) => s.setWordAudio);
@@ -94,6 +97,16 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   const autoDoneRef = useRef(onAutoPlayDone);
   autoDoneRef.current = onAutoPlayDone;
+  const replayEndRef = useRef(onReplayEnd);
+  replayEndRef.current = onReplayEnd;
+  // A tapped recording still playing, so its end (or unmount) is reported once
+  const replayingRef = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (replayingRef.current) replayEndRef.current?.();
+    },
+    [],
+  );
 
   useEffect(() => setPlayingUrl(null), [audio]);
   const shortLabels = short ? shortAudioLabels(audio.map((item) => item.label)) : [];
@@ -112,6 +125,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   if (audio.length === 0 && !word) return null;
 
   const play = (url: string) => {
+    if (onReplay) {
+      replayingRef.current = url;
+      onReplay();
+    }
     setPlayingUrl(url);
     playerRef.current?.play(url);
   };
@@ -219,6 +236,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
         ref={playerRef}
         onFinished={(url) => {
           setPlayingUrl((current) => (current === url ? null : current));
+          if (replayingRef.current === url) {
+            replayingRef.current = null;
+            replayEndRef.current?.();
+          }
           if (autoPlay && url === firstUrl) autoDoneRef.current?.();
         }}
       />

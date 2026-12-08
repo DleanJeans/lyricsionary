@@ -13,6 +13,8 @@ const DEVICE_ONLY_KEYS = [
   '@lyricsionary_last_backup',
   // Time spent in the app is counted per install
   '@lyricsionary_usage_time',
+  // What this install last synced with the cloud
+  '@lyricsionary_sync_state',
   '@lyricsionary_usage_languages',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';

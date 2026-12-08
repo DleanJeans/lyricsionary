@@ -29,6 +29,7 @@ const PICK_WORDS_PER_LANGUAGE = 300;
 const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
+import { startCloudSync } from './src/services/sync/cloudSync';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
 
 // Keep the splash screen visible while we fetch resources
@@ -149,6 +150,8 @@ function AppContent() {
         }
       }
       setDataLoaded(true);
+      // Syncs with the cloud once the saved data is loaded, when signed in
+      startCloudSync();
       await checkForUpdates();
     }
 

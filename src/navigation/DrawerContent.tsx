@@ -11,6 +11,7 @@ import VersionInfo from '../components/VersionInfo';
 import PerfLogPanel from '../components/PerfLogPanel';
 import DataTransfer from '../components/DataTransfer';
 import BackupNudge from '../components/BackupNudge';
+import AccountCard from '../components/AccountCard';
 import ProgressStats from '../components/ProgressStats';
 import LevelButtonSkills from '../components/LevelButtonSkills';
 import UsageTime from '../components/UsageTime';
@@ -35,6 +36,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
 
         <View style={styles.divider} />
 
+        <AccountCard />
         <ProgressStats />
         <LevelButtonSkills />
         <UsageTime />

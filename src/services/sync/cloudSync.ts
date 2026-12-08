@@ -1,0 +1,302 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
+import {
+  collection, doc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
+  type QueryConstraint, type QueryDocumentSnapshot, type QuerySnapshot,
+} from 'firebase/firestore';
+import { create } from 'zustand';
+import { useStore } from '../../store/useStore';
+import { flushWrites, onPersist, persist } from '../storageWrites';
+import { firestore } from '../firebase';
+import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
+import { createBackup } from '../backup';
+import { saveSafetyCopy } from '../backupFile';
+import { KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
+
+export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
+const SONGS_KEY = '@lyricsionary_songs';
+const WORDS_KEY = '@lyricsionary_words';
+/** How long after a change the next sync waits, so a run of quiz answers goes up in one sync */
+const CHANGE_DELAY_MS = 30_000;
+/** Pulls ask again for this much before the last pull, in case a write landed with an earlier server time */
+const PULL_OVERLAP_MS = 60_000;
+const PAGE_SIZE = 500;
+const BATCH_OPS = 400;
+const BATCH_BYTES = 4_000_000;
+/** Firestore keeps up to 1 MiB in a document */
+const MAX_RECORD_CHARS = 900_000;
+
+interface SyncState {
+  uid: string;
+  /** The newest server time pulled, in ms */
+  cursor: number;
+  /** Each record's hash as of the last sync, by document id */
+  hashes: Record<string, string>;
+  lastSyncAt: number | null;
+}
+
+export interface SyncResult {
+  /** Records changed on this device by the sync, from the cloud or merged */
+  received: number;
+  /** Records sent to the cloud */
+  sent: number;
+}
+
+interface SyncStatus {
+  user: CloudUser | null;
+  syncing: boolean;
+  lastSyncAt: number | null;
+  lastResult: SyncResult | null;
+  error: string | null;
+}
+
+/** Who is signed in and how the last sync went, for the sidebar's Account card */
+export const useSyncStatus = create<SyncStatus>(() => ({
+  user: null,
+  syncing: false,
+  lastSyncAt: null,
+  lastResult: null,
+  error: null,
+}));
+
+async function readState(uid: string): Promise<SyncState> {
+  try {
+    const json = await AsyncStorage.getItem(SYNC_STATE_KEY);
+    const state = json ? (JSON.parse(json) as SyncState) : null;
+    // Another account's hashes say nothing about this one's cloud
+    if (state?.uid === uid) return state;
+  } catch {
+    // Start over
+  }
+  return { uid, cursor: 0, hashes: {}, lastSyncAt: null };
+}
+
+const recordsCollection = (uid: string) => collection(firestore(), 'users', uid, 'records');
+
+async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecord[]; cursor: number }> {
+  const records: RemoteRecord[] = [];
+  let newest = cursor;
+  let last: QueryDocumentSnapshot | null = null;
+  const since = Timestamp.fromMillis(Math.max(0, cursor - PULL_OVERLAP_MS));
+  for (;;) {
+    const parts: QueryConstraint[] = [where('serverAt', '>', since), orderBy('serverAt'), ...(last ? [startAfter(last)] : []), limit(PAGE_SIZE)];
+    const page: QuerySnapshot = await getDocs(query(recordsCollection(uid), ...parts));
+    for (const d of page.docs) {
+      const v = d.data();
+      const serverAt = v.serverAt instanceof Timestamp ? v.serverAt.toMillis() : 0;
+      newest = Math.max(newest, serverAt);
+      if (v.kind !== 'song' && v.kind !== 'word' && v.kind !== 'key') continue;
+      records.push({ kind: v.kind, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt });
+    }
+    if (page.docs.length < PAGE_SIZE) break;
+    last = page.docs[page.docs.length - 1];
+  }
+  return { records, cursor: newest };
+}
+
+async function push(uid: string, records: SyncRecord[]): Promise<number> {
+  const db = firestore();
+  let sent = 0;
+  let batch = writeBatch(db);
+  let ops = 0;
+  let bytes = 0;
+  const commit = async () => {
+    if (ops === 0) return;
+    await batch.commit();
+    sent += ops;
+    batch = writeBatch(db);
+    ops = 0;
+    bytes = 0;
+  };
+  for (const r of records) {
+    const size = r.data?.length ?? 0;
+    if (size > MAX_RECORD_CHARS) {
+      console.warn(`Cloud sync: ${r.kind} ${r.id} is too big to sync (${size} characters)`);
+      continue;
+    }
+    if (ops >= BATCH_OPS || bytes + size > BATCH_BYTES) await commit();
+    batch.set(doc(db, 'users', uid, 'records', recordDocId(r)), {
+      kind: r.kind,
+      id: r.id,
+      data: r.data,
+      deleted: r.data === null,
+      updatedAt: Date.now(),
+      serverAt: serverTimestamp(),
+    });
+    ops++;
+    bytes += size;
+  }
+  await commit();
+  return sent;
+}
+
+/** Puts records from the cloud (or merged) into the app's data and storage */
+let applying = false;
+
+async function applyRecords(records: SyncRecord[]): Promise<void> {
+  applying = true;
+  try {
+    await applyRecordsNow(records);
+  } finally {
+    applying = false;
+  }
+}
+
+async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
+  const songs = records.filter((r) => r.kind === 'song');
+  const words = records.filter((r) => r.kind === 'word');
+  const keys = records.filter((r) => r.kind === 'key');
+
+  const replace = <T extends { id: string }>(items: T[], changes: SyncRecord[]): T[] => {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    for (const r of changes) {
+      if (r.data === null) byId.delete(r.id);
+      else byId.set(r.id, JSON.parse(r.data) as T);
+    }
+    return [...byId.values()];
+  };
+  if (songs.length > 0) {
+    const next = replace(useStore.getState().songs, songs);
+    useStore.setState({ songs: next });
+    void persist(SONGS_KEY, () => JSON.stringify(useStore.getState().songs));
+  }
+  if (words.length > 0) {
+    const next = replace(useStore.getState().words, words);
+    useStore.setState({ words: next });
+    void persist(WORDS_KEY, () => JSON.stringify(useStore.getState().words));
+  }
+  if (keys.length > 0) {
+    await flushWrites();
+    for (const r of keys) {
+      if (r.data === null) await AsyncStorage.removeItem(KEY_PREFIX + r.id);
+      else await AsyncStorage.setItem(KEY_PREFIX + r.id, r.data);
+    }
+    // Settings the app holds in memory read their keys again; the rest are read when their screen opens
+    const store = useStore.getState();
+    await Promise.all([
+      store.loadIgnoredWords(),
+      store.loadKnownLists(),
+      store.loadExcludedLanguages(),
+      store.loadCompoundSplits(),
+      store.loadLearnSettings(),
+      store.loadActivity(),
+    ]);
+  }
+}
+
+async function readLocalRecords(): Promise<SyncRecord[]> {
+  await flushWrites();
+  const entries = await AsyncStorage.multiGet(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
+  const keys: Record<string, string | null> = {};
+  for (const [key, value] of entries) keys[key.slice(KEY_PREFIX.length)] = value;
+  const { songs, words } = useStore.getState();
+  return localRecords(songs, words, keys);
+}
+
+let running: Promise<SyncResult | null> | null = null;
+let again = false;
+
+/** Sends this device's changes to the cloud and takes the cloud's, merging what both changed */
+export function syncNow(): Promise<SyncResult | null> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    let result: SyncResult | null = null;
+    do {
+      again = false;
+      result = await syncOnce();
+    } while (again);
+    return result;
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+async function syncOnce(): Promise<SyncResult | null> {
+  const user = useSyncStatus.getState().user;
+  if (!user) return null;
+  useSyncStatus.setState({ syncing: true, error: null });
+  try {
+    const state = await readState(user.uid);
+    const local = await readLocalRecords();
+    // The first sync on this device merges with the cloud; keep what was here, in case
+    if (state.lastSyncAt === null && local.length > 0) {
+      try {
+        saveSafetyCopy(JSON.stringify(await createBackup('Before first cloud sync')));
+      } catch {
+        // No file system (web): the merge keeps everything anyway
+      }
+    }
+    const pulled = await pull(user.uid, state.cursor);
+    const plan = planSync(local, pulled.records, state.hashes);
+    if (plan.apply.length > 0) await applyRecords(plan.apply);
+    const sent = await push(user.uid, plan.push);
+    const now = Date.now();
+    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now };
+    await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
+    const result = { received: plan.apply.length, sent };
+    useSyncStatus.setState({ syncing: false, lastSyncAt: now, lastResult: result });
+    return result;
+  } catch (e) {
+    console.warn('Cloud sync failed', e);
+    useSyncStatus.setState({ syncing: false, error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+let changeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Syncs a little after a change, once changes stop coming */
+function syncSoon() {
+  if (!useSyncStatus.getState().user) return;
+  if (changeTimer) clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => {
+    changeTimer = null;
+    void syncNow();
+  }, CHANGE_DELAY_MS);
+}
+
+let started = false;
+
+/** Starts syncing whenever someone is signed in: now, on changes, and when the app comes back or goes away */
+export function startCloudSync(): void {
+  if (started || !canSignIn) return;
+  started = true;
+  void (async () => {
+    const json = await AsyncStorage.getItem(SYNC_STATE_KEY).catch(() => null);
+    const saved = json ? (JSON.parse(json) as SyncState) : null;
+    if (saved) useSyncStatus.setState({ lastSyncAt: saved.lastSyncAt });
+  })();
+  onCloudUser((user) => {
+    useSyncStatus.setState({ user });
+    if (user) void syncNow();
+  });
+  useStore.subscribe((state, prev) => {
+    if (!applying && (state.songs !== prev.songs || state.words !== prev.words)) syncSoon();
+  });
+  const synced = new Set(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
+  onPersist((key) => {
+    if (!applying && synced.has(key)) syncSoon();
+  });
+  AppState.addEventListener('change', (appState) => {
+    if (!useSyncStatus.getState().user) return;
+    if (changeTimer) clearTimeout(changeTimer);
+    changeTimer = null;
+    void syncNow();
+    void appState;
+  });
+}
+
+export async function signIn(): Promise<void> {
+  const user = await signInWithGoogle();
+  useSyncStatus.setState({ user });
+}
+
+/** Signs out, keeping this device's data; the next sign-in merges with the cloud again */
+export async function signOut(): Promise<void> {
+  await signOutCloud();
+  useSyncStatus.setState({ user: null, lastSyncAt: null, lastResult: null, error: null });
+}

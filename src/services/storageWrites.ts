@@ -18,7 +18,16 @@ let timer: ReturnType<typeof setTimeout> | null = null;
  * Saves a value under a key a moment later, with the latest value given for the key by then. Pass a
  * function to turn the value into text only when it's written. Resolves once it's written.
  */
+const persistListeners = new Set<(key: string) => void>();
+
+/** Calls back with the key of each save, e.g. for cloud sync to send changes */
+export function onPersist(listener: (key: string) => void): () => void {
+  persistListeners.add(listener);
+  return () => persistListeners.delete(listener);
+}
+
 export function persist(key: string, value: string | (() => string)): Promise<void> {
+  persistListeners.forEach((listener) => listener(key));
   return new Promise((resolve, reject) => {
     const waiters = pending.get(key)?.waiters ?? [];
     waiters.push({ resolve, reject });

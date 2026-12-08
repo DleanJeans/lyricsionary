@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import {
   getCustomSpotifyClientId,
@@ -14,10 +14,29 @@ import {
 } from '../services/spotify';
 import { useStore } from '../store/useStore';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { useIsWide } from '../hooks/useLayout';
 import { Text, TextInput } from './Text';
+
+/** Wide web shows just the short name; the longer explanation is a hover tooltip (a native title on a layout-neutral div) */
+export function withTooltip(wide: boolean, tip: string, child: React.ReactElement) {
+  if (!wide || Platform.OS !== 'web') return child;
+  return React.createElement('div', { title: tip, style: { display: 'contents' } }, child);
+}
+
+export const SPOTIFY_TEXTS = {
+  phone: { connected: 'Connected', autoplay: 'Autoplay from Songs', songMode: 'Song mode (plays quiz song from start)' },
+  web: { connected: 'Connected', autoplay: 'Autoplay', songMode: 'Song mode' },
+  tips: {
+    connected: 'Connected. Learn follows the song and seeks by line.',
+    autoplay: 'Autoplay a song when opening it from Songs',
+    songMode: "Song mode: play a quiz's song from the start (listening quizzes pause it)",
+  },
+};
 
 /** Signs in to Spotify (Lyricsionary's app, or the user's own), for seeking by lyric line in Learn */
 export default function SpotifyConnect() {
+  const wide = useIsWide();
+  const texts = wide ? SPOTIFY_TEXTS.web : SPOTIFY_TEXTS.phone;
   const connected = useStore((s) => s.spotifyConnected);
   const setConnected = useStore((s) => s.setSpotifyConnected);
   const [autoplay, setAutoplay] = usePersistedState(SPOTIFY_AUTOPLAY_KEY, true, (v): v is boolean => typeof v === 'boolean');
@@ -52,14 +71,14 @@ export default function SpotifyConnect() {
       <Text style={styles.title}>Spotify</Text>
       {connected ? (
         <>
-          <View style={styles.row}>
+          {withTooltip(wide, SPOTIFY_TEXTS.tips.connected, <View style={styles.row}>
             <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
-            <Text style={styles.text}>Connected. Learn follows the song and seeks by line.</Text>
+            <Text style={styles.text}>{texts.connected}</Text>
             <TouchableOpacity onPress={() => void disconnect()} accessibilityRole="button" accessibilityLabel="Disconnect Spotify">
               <Text style={styles.link}>Disconnect</Text>
             </TouchableOpacity>
-          </View>
-          <TouchableOpacity
+          </View>)}
+          {withTooltip(wide, SPOTIFY_TEXTS.tips.autoplay, <TouchableOpacity
             style={styles.row}
             onPress={() => setAutoplay(!autoplay)}
             accessibilityRole="switch"
@@ -67,10 +86,10 @@ export default function SpotifyConnect() {
             accessibilityLabel="Autoplay songs on Spotify"
           >
             <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
-            <Text style={styles.text}>Autoplay a song when opening it from Songs</Text>
+            <Text style={styles.text}>{texts.autoplay}</Text>
             <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={30} color={autoplay ? '#1DB954' : Colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </TouchableOpacity>)}
+          {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
             style={styles.row}
             onPress={() => setSongMode(!songMode)}
             accessibilityRole="switch"
@@ -78,9 +97,9 @@ export default function SpotifyConnect() {
             accessibilityLabel="Song mode for quizzes"
           >
             <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
-            <Text style={styles.text}>Song mode: play a quiz's song from the start (listening quizzes pause it)</Text>
+            <Text style={styles.text}>{texts.songMode}</Text>
             <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={30} color={songMode ? '#1DB954' : Colors.textMuted} />
-          </TouchableOpacity>
+          </TouchableOpacity>)}
         </>
       ) : (
         <>

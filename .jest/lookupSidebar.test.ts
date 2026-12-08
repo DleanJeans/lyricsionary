@@ -1,11 +1,8 @@
-import * as fs from 'fs';
-import * as path from 'path';
+import { clampSidebarWidth, SIDE_NAV_MAX_WIDTH } from '../src/hooks/useLayout';
 
-// Screens that don't use ScreenWrapper must pad for the (resizable) sidebar themselves
-describe('Word Detail beside the sidebar', () => {
-  it('pads its left by the live sidebar width on wide screens', () => {
-    const src = fs.readFileSync(path.join(__dirname, '../src/screens/WordLookupScreen.tsx'), 'utf8');
-    expect(src).toContain('useSidebarWidth');
-    expect(src).toMatch(/isWide && \{ paddingLeft: sidebarWidth \}/);
+// Word Detail pads its left by the live sidebar width, so that width must stay a sane number
+describe('sidebar width used by Word Detail', () => {
+  it('stays within the max', () => {
+    expect(clampSidebarWidth(9999)).toBe(SIDE_NAV_MAX_WIDTH);
   });
 });

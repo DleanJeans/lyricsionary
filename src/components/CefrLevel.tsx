@@ -27,10 +27,13 @@ const MOVE_MS = 350;
 export function CefrPill({ level, small }: { level: string; small?: boolean }) {
   const color = cefrColor(level);
   const tint = useSharedValue(color);
+  // The background is its own animated color: an animated color value can't take a '2E' alpha suffix
+  const wash = useSharedValue(color + '2E');
   React.useEffect(() => {
     tint.value = withTiming(color, { duration: MOVE_MS });
-  }, [color, tint]);
-  const boxStyle = useAnimatedStyle(() => ({ borderColor: tint.value, backgroundColor: tint.value + '2E' }));
+    wash.value = withTiming(color + '2E', { duration: MOVE_MS });
+  }, [color, tint, wash]);
+  const boxStyle = useAnimatedStyle(() => ({ borderColor: tint.value, backgroundColor: wash.value }));
   const textStyle = useAnimatedStyle(() => ({ color: tint.value }));
   return (
     <Animated.View style={[styles.pill, small && styles.pillSmall, boxStyle]}>

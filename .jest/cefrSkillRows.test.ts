@@ -25,3 +25,10 @@ describe('cefrByLanguage skill rotation', () => {
     expect(meaning.mastered).toBeGreaterThanOrEqual(writing.mastered);
   });
 });
+
+describe('level pill colors', () => {
+  it('uses hex colors that take an alpha suffix for the pill background', () => {
+    const { cefrColor, CEFR_LEVELS } = require('../src/utils/cefr');
+    for (const level of ['A0', ...CEFR_LEVELS]) expect(cefrColor(level)).toMatch(/^#[0-9a-fA-F]{6}$/);
+  });
+});

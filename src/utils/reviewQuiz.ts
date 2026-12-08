@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { languageKey } from '../constants/languages';
+import { isSameLanguage, languageKey } from '../constants/languages';
 import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
 import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
@@ -13,6 +13,7 @@ import { askableTypes } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
+import { lineWordsAt } from './lineQuiz';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -408,6 +409,20 @@ function langCtxFor(words: WordEntry[], language: string): LangCtx {
   let ctx = byLanguage.get(language);
   if (!ctx) byLanguage.set(language, (ctx = buildLangCtx(words, [language])));
   return ctx;
+}
+
+/**
+ * The other saved words in a quiz's line (ids, each once), which a right Fill in the blank answer
+ * gives a little Meaning (skills.ts afterLineBoost): the asked word itself is left out
+ */
+export function lineBoostIds(line: string, language: string, words: WordEntry[], askedId: string): string[] {
+  const { findSavedEntry } = langCtxFor(words, language);
+  const ids = new Set<string>();
+  for (const word of lineWordsAt(line, (candidate) => !!findSavedEntry(candidate))) {
+    const entry = findSavedEntry(word.text);
+    if (entry && entry.id !== askedId && isSameLanguage(entry.language, language)) ids.add(entry.id);
+  }
+  return [...ids];
 }
 
 /** Lines typed whole move at least this many due words along at once */

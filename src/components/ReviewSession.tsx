@@ -1365,6 +1365,7 @@ function ReviewQuestion({
         key={noAudio ? 'swapped' : 'asked'}
         entry={entry}
         kind={kind}
+        boostLine={kind === 'lyric' && line ? line : undefined}
         prompt={
           speak ? (
             kind === 'meaning' ? (

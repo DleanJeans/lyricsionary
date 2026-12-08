@@ -10,8 +10,8 @@ import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
-import { quizTypeId } from '../utils/reviewQuiz';
-import { SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
+import { lineBoostIds, quizTypeId } from '../utils/reviewQuiz';
+import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
@@ -27,6 +27,8 @@ interface WordQuizProps {
   entry: WordEntry;
   kind: QuizKind;
   prompt: ReactNode;
+  /** The lyric line the word is asked from: a right Fill in the blank gives its other saved words a little Meaning */
+  boostLine?: string;
   /** A small report-flag button beside the language flag, e.g. to say the line is in another language */
   onReportLanguage?: () => void;
   /** Builds the options once, when the quiz first shows, so saving the answer doesn't reshuffle them */
@@ -146,7 +148,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -244,12 +246,20 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     },
     []
   );
+  // The line's other words as they were before the boost, put back by Don't count
+  const boosted = useRef<WordEntry[]>([]);
   const saveLater = (right: boolean, answerPoints: number) => {
     const run = () => {
       pendingQuizSaves.delete(run);
       if (pendingSave.current?.run === run) {
         clearTimeout(pendingSave.current.timer);
         pendingSave.current = null;
+      }
+      if (right && hints === 0 && boostLine && quizType && LINE_BOOST_TYPES.includes(quizType)) {
+        const { words, boostLineMeaning } = useStore.getState();
+        void boostLineMeaning(lineBoostIds(boostLine, entry.language, words, entry.id)).then((was) => {
+          boosted.current = was;
+        });
       }
       void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0, quizType).then((was) => {
         setBefore(was ?? null);
@@ -364,6 +374,8 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
     if (!before) return;
     setUndone(true);
     void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });
+    for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh });
+    boosted.current = [];
     void recordActivity({ answers: -1 });
   };
 

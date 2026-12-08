@@ -361,6 +361,7 @@ function LineQuestion({
       <WordQuiz
         entry={entry}
         kind={kind}
+        boostLine={kind === 'lyric' && mode === 'gap' ? line : undefined}
         prompt={
           kind === 'meaning' && ipa && !answered ? (
             'What does this word mean?'

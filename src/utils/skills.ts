@@ -286,7 +286,7 @@ export function afterTypeAnswer(
     skillCarry = { ...skillCarry };
     for (const s of type.skills) {
       const carry = skillCarry[s];
-      if (carry?.hard) skillCarry[s] = { ...carry, hard: carry.hard - 1 };
+      if (carry?.hard) skillCarry[s] = { ...carry, hard: Math.max(0, carry.hard - 1) };
     }
   }
   const after: SkillWord = { ...word, quizTypes, skillCarry };
@@ -343,11 +343,39 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
     else if (!correct) {
       // Nothing ticked off: the points carried over from its old level go down a step instead
       const carry = w.skillCarry?.[skill];
-      if (carry?.hard) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, hard: carry.hard - 1 } } };
-      else if (carry?.easy) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, easy: carry.easy - 1 } } };
+      if (carry?.hard) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, hard: Math.max(0, carry.hard - 1) } } };
+      else if (carry?.easy) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, easy: Math.max(0, carry.easy - 1) } } };
     }
   }
   return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh };
+}
+
+/** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */
+export const LINE_BOOST_TYPES = ['lyric', 'lyric-blind'];
+/** Meaning points a word gets from a right Fill in the blank answer on another word in its line */
+export const LINE_MEANING_BOOST = 15;
+
+/**
+ * A saved word's Meaning after another word in its line was filled in right: a small part of a quiz
+ * type (LINE_MEANING_BOOST points), kept as carried credit: the easy half up to 50, the hard half past it. Nothing changes for a word whose Meaning is already full.
+ */
+export function afterLineBoost(word: SkillWord, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh };
+  const points = skillPoints(word, 'meaning') ?? 0;
+  if (points >= 100) return unchanged;
+  const units = LINE_MEANING_BOOST / TYPE_POINTS;
+  const carry = word.skillCarry?.meaning ?? {};
+  // What fits under 50 goes into the easy half, the rest into the hard half
+  const easy = Math.min(units, Math.max(0, (50 - points) / TYPE_POINTS));
+  const hard = units - easy;
+  const meaning = { ...carry };
+  if (easy > 0) meaning.easy = (carry.easy ?? 0) + easy;
+  if (hard > 0) meaning.hard = (carry.hard ?? 0) + hard;
+  const skillCarry: SkillCarry = { ...word.skillCarry, meaning };
+  const after: SkillWord = { ...word, skillCarry };
+  let refresh = word.refresh;
+  if (wordScore(after) >= 100 && wordScore(word) < 100) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  return { quizTypes: word.quizTypes, skillCarry, refresh };
 }
 
 /**

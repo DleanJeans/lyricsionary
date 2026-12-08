@@ -2457,6 +2457,7 @@ export default function LearnScreen() {
                 key={`lyric-${gapWordEntry.id}-${selectedLineIndex}-${selectedOccurrence}-${elsewhere}`}
                 entry={gapWordEntry}
                 kind="lyric"
+                boostLine={quizLine}
                 prompt="Which word goes in the gap?"
                 build={() => buildLyricQuiz({
                   entry: gapWordEntry,

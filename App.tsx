@@ -18,6 +18,7 @@ import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQui
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
 import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected } from './src/services/spotify';
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
+import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview } from './src/navigation/reviewHost';
@@ -68,6 +69,8 @@ function AppContent() {
   const loadActivity = useStore((s) => s.loadActivity);
   const [dataLoaded, setDataLoaded] = useState(false);
   usePartOfSpeechBackfill(dataLoaded);
+  // Web: songs sent from the browser extension open in the Editor
+  useExtensionImport(navigationReady && dataLoaded);
   const words = useStore((s) => s.words);
   const reviewReminder = useStore((s) => s.reviewReminder);
   useReviewReminderSchedule(words, reviewReminder, dataLoaded);

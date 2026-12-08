@@ -228,16 +228,26 @@ export default function EditorScreen() {
     const title = route.params?.scrapedPageTitle as string | undefined;
     const languageCode = route.params?.scrapedLanguageCode as string | undefined;
     const fillLines = route.params?.scrapedFillLines as number[] | undefined;
+    // A song sent from the browser extension starts a new song, whatever the form held
+    const newSong = route.params?.scrapedNewSong as { songName: string; artistName: string } | undefined;
+    if (newSong) {
+      handleClear();
+      setSongName(newSong.songName);
+      setArtistName(newSong.artistName);
+    }
+    const formVersion = newSong ? 0 : version;
+    const formTranslations = newSong ? [] : translations;
+    const formLanguages = newSong ? [] : originalLanguages;
 
-    if (targetTab === 0 && version > 0) {
+    if (targetTab === 0 && formVersion > 0) {
       // Another version of the original: the page's lyrics go into it, with no language or translations
-      setExtraOriginals((prev) => prev.map((e, i) => (i === version - 1 ? { ...e, lyrics: scraped } : e)));
+      setExtraOriginals((prev) => prev.map((e, i) => (i === formVersion - 1 ? { ...e, lyrics: scraped } : e)));
     } else if (targetTab === 0) {
       setOriginalLyrics(scraped);
       // Auto-fill language only for original lyrics (tab 0) and when language is detected
       if (languageCode) {
         const languageName = getLanguageNameFromCode(languageCode);
-        if (languageName && !originalLanguages.includes(languageName)) {
+        if (languageName && !formLanguages.includes(languageName)) {
           setOriginalLanguages((prev) => {
             // Only add if not already present
             if (prev.includes(languageName)) return prev;
@@ -273,7 +283,7 @@ export default function EditorScreen() {
       navigation.setParams({ scrapedLyrics: undefined, scrapedSourceUrl: undefined, scrapedPageTitle: undefined, scrapedTargetTab: undefined, scrapedFillLines: undefined });
       return;
     }
-    const sourceKey = targetTab === 0 ? -version : targetTab;
+    const sourceKey = targetTab === 0 ? -formVersion : targetTab;
     if (url) setPendingSourceUrls((prev) => ({ ...prev, [sourceKey]: url }));
     if (title !== undefined) setPendingPageTitles((prev) => ({ ...prev, [sourceKey]: title }));
 
@@ -281,9 +291,9 @@ export default function EditorScreen() {
     // their languages' tabs, adding them if needed
     const scrapedTranslations = ((route.params?.scrapedTranslations ?? []) as { language: string; lyrics: string; url?: string; title?: string }[])
       .map((t) => ({ ...t, language: findTranslationLanguageName(t.language ?? '') }))
-      .filter((t): t is typeof t & { language: string } => targetTab === 0 && version === 0 && !!t.lyrics && !!t.language);
+      .filter((t): t is typeof t & { language: string } => targetTab === 0 && formVersion === 0 && !!t.lyrics && !!t.language);
     if (scrapedTranslations.length) {
-      const languages = translations.map((t) => t.language);
+      const languages = formTranslations.map((t) => t.language);
       scrapedTranslations.forEach((t) => {
         if (!languages.includes(t.language)) languages.push(t.language);
         const translationTab = languages.indexOf(t.language) + 1;
@@ -323,8 +333,8 @@ export default function EditorScreen() {
         setOriginalState((prev) => (prev ? { ...prev, translations: filled.map((t) => ({ ...t })) } : prev));
       }
     }
-    navigation.setParams({ scrapedLyrics: undefined, scrapedSourceUrl: undefined, scrapedPageTitle: undefined, scrapedTargetTab: undefined, scrapedLanguageCode: undefined, scrapedTranslations: undefined });
-  }, [route.params?.scrapedLyrics]);
+    navigation.setParams({ scrapedLyrics: undefined, scrapedSourceUrl: undefined, scrapedPageTitle: undefined, scrapedTargetTab: undefined, scrapedLanguageCode: undefined, scrapedTranslations: undefined, scrapedNewSong: undefined });
+  }, [route.params?.scrapedLyrics, route.params?.scrapedNewSong]);
 
   // Web reads a page's lyrics in on its own only into a tab that's still empty
   const setEditorFilledTabs = useStore((s) => s.setEditorFilledTabs);

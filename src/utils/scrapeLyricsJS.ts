@@ -1,6 +1,6 @@
 // Edit scraping logic here freely — syntax errors will be caught and shown as a toast.
 // consoleLog and sendLyrics are available as parameters from the outer bootstrap.
-const _scrapeLyricsLogic = `
+export const _scrapeLyricsLogic = `
   const url = window.location.href;
   let lyrics = '';
   let languageCode = '';

@@ -1,0 +1,155 @@
+:root {
+  --primary: #6c5ce7;
+  --primary-light: #a29bfe;
+  --bg: #0f0f1a;
+  --surface: #1a1a2e;
+  --surface-light: #25253d;
+  --border: #2d2d44;
+  --muted: #a0a0b8;
+  --success: #00b894;
+  --danger: #ff6b6b;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  width: 320px;
+  background: var(--surface);
+  color: #fff;
+  font:
+    13px / 1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  padding: 14px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  flex: none;
+}
+.logo {
+  width: 18px;
+  height: 18px;
+  fill: var(--primary-light);
+}
+main {
+  margin-top: 10px;
+}
+.title {
+  font-weight: 700;
+  word-break: break-word;
+}
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.preview {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 10px 0;
+  color: #cfcfe0;
+  font-size: 12px;
+  white-space: pre-line;
+  max-height: 96px;
+  overflow: hidden;
+}
+.pills {
+  margin: 2px 0 4px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-light);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  color: #ddd;
+  margin: 4px 4px 0 0;
+}
+.pill svg {
+  width: 12px;
+  height: 12px;
+}
+.pill.ok {
+  border-color: var(--success);
+  color: #7ee2c9;
+}
+.pill.off {
+  color: #6c6c80;
+  text-decoration: line-through;
+}
+button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 9px;
+  margin-top: 8px;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+button:hover {
+  background: var(--surface-light);
+}
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  padding: 10px;
+}
+button.primary:hover {
+  filter: brightness(1.1);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  padding: 10px 0;
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary-light);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #7ee2c9;
+  margin-top: 10px;
+}
+.error {
+  color: var(--danger);
+  margin-top: 6px;
+}

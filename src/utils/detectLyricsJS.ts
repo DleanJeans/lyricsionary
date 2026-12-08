@@ -1,6 +1,6 @@
 // Script to detect if lyrics are present on a page without extracting them
 // This is injected on page load to determine if the Get Lyrics button should be shown
-const _detectLyricsLogic = `
+export const _detectLyricsLogic = `
   const url = window.location.href;
   let hasLyrics = false;
 

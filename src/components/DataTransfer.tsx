@@ -8,6 +8,7 @@ import { Colors } from '../constants/theme';
 import { Backup, backupFileName, createBackup, markBackedUp, parseBackup, restoreBackup, summarizeBackup } from '../services/backup';
 import { pickBackupFile, saveBackupFile, saveSafetyCopy } from '../services/backupFile';
 import ConfirmDialog from './ConfirmDialog';
+import StorageUsage from './StorageUsage';
 import { Text } from './Text';
 
 const appName = Constants.expoConfig?.name ?? 'Lyricsionary';
@@ -105,6 +106,7 @@ export default function DataTransfer() {
   return (
     <View style={styles.container}>
       <Text style={styles.label}>Your data</Text>
+      <StorageUsage />
       <Text style={styles.description}>Move songs, words and settings between Lyricsionary and Lyricsionary Dev.</Text>
 
       <View style={styles.row}>

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -185,6 +186,8 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 
         {/* Version Info at bottom */}
         <View style={styles.versionInfoContainer}>
+          <View style={styles.divider} />
+          <AccountCard />
           <View style={styles.divider} />
           <VersionInfo />
           <View style={styles.divider} />

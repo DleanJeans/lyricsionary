@@ -1547,7 +1547,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
     backgroundColor: Colors.surface,
   },
-  deeplBarText: { color: Colors.textPrimary, fontSize: 13 },
+  deeplBarText: { color: Colors.text, fontSize: 13 },
   deeplBarError: { color: '#e5534b', fontSize: 12, marginTop: 2 },
   deeplBarButton: {
     flexDirection: 'row',

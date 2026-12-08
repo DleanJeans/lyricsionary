@@ -1,5 +1,7 @@
 import { reloadForUpdate } from '../utils/otaResume';
 import React, { useState } from 'react';
+import { Platform } from 'react-native';
+import { isWebUpdateAvailable } from '../utils/webUpdate';
 import {
   View,
   TouchableOpacity,
@@ -15,7 +17,25 @@ import { Colors } from '../constants/theme';
 export default function VersionInfo() {
   const [isChecking, setIsChecking] = useState(false);
 
+  const notify = (title: string, message: string) => {
+    if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+    else Alert.alert(title, message, [{ text: 'OK' }]);
+  };
+
   const handleUpdateCheck = async () => {
+    if (Platform.OS === 'web') {
+      setIsChecking(true);
+      try {
+        if (await isWebUpdateAvailable()) window.location.reload();
+        else notify('No Updates', 'You are already running the latest version.');
+      } catch (error) {
+        notify('Update Check Failed', 'Could not reach the server. Please try again later.');
+        console.error('Error checking for updates:', error);
+      } finally {
+        setIsChecking(false);
+      }
+      return;
+    }
     if (__DEV__) {
       Alert.alert(
         'Development Mode',
@@ -51,6 +71,10 @@ export default function VersionInfo() {
   };
 
   const handleRestart = async () => {
+    if (Platform.OS === 'web') {
+      window.location.reload();
+      return;
+    }
     try {
       await Updates.reloadAsync();
     } catch (error) {

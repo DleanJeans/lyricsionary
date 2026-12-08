@@ -3,8 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
+import { stepChange } from '../utils/stepChange';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -553,33 +554,32 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
 /** A skill's 0-100 points as 4 steps of 25: the part it had stays dim, what this answer added (green) or took (red) is bright */
 function StepBar({ before, after }: { before: number; after: number }) {
   const gain = after >= before;
-  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+  const instant = useContext(RevealInstant);
+  // One progress value for the whole bar, so the steps fill in order on a single ease curve
+  const t = useSharedValue(instant || before === after ? 1 : 0);
+  useEffect(() => {
+    if (!instant && before !== after) t.value = withDelay(REVEAL.fill, withTiming(1, { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
+  }, []);
   return (
     <View style={styles.steps}>
-      {[0, 1, 2, 3].map((k) => {
-        const was = clamp((before - k * 25) / 25);
-        const now = clamp((after - k * 25) / 25);
-        const low = Math.min(was, now);
-        return (
-          <View key={k} style={styles.step}>
-            <View style={[styles.stepFill, { width: `${low * 100}%`, backgroundColor: STEP_KEPT }]} />
-            <StepChange left={low} size={Math.abs(now - was)} color={gain ? Colors.success : Colors.danger} />
-          </View>
-        );
-      })}
+      {[0, 1, 2, 3].map((k) => (
+        <Step key={k} k={k} before={before} after={after} t={t} color={gain ? Colors.success : Colors.danger} />
+      ))}
     </View>
   );
 }
 
-/** What the answer added or took in a step, growing from nothing once the skills have popped in */
-function StepChange({ left, size, color }: { left: number; size: number; color: string }) {
-  const instant = useContext(RevealInstant);
-  const grow = useSharedValue(instant || size === 0 ? 1 : 0);
-  useEffect(() => {
-    if (!instant && size > 0) grow.value = withDelay(REVEAL.fill, withTiming(1, { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
-  }, []);
-  const style = useAnimatedStyle(() => ({ width: `${size * grow.value * 100}%` }));
-  return <Animated.View style={[styles.stepFill, { left: `${left * 100}%`, backgroundColor: color }, style]} />;
+function Step({ k, before, after, t, color }: { k: number; before: number; after: number; t: SharedValue<number>; color: string }) {
+  const changeStyle = useAnimatedStyle(() => {
+    const c = stepChange(k, before, after, t.value);
+    return { left: `${c.left * 100}%`, width: `${c.size * 100}%` };
+  });
+  return (
+    <View style={styles.step}>
+      <View style={[styles.stepFill, { width: `${stepChange(k, before, after, 0).was * 100}%`, backgroundColor: STEP_KEPT }]} />
+      <Animated.View style={[styles.stepFill, { backgroundColor: color }, changeStyle]} />
+    </View>
+  );
 }
 
 /** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */

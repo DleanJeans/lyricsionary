@@ -4,7 +4,9 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
+  Platform,
 } from 'react-native';
+import { autoGrowWeb } from '../utils/autoGrowInput';
 import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from './Text'
 import { Text } from './Text';
@@ -291,10 +293,11 @@ export default function LyricsEditor({
 
   const renderLineInput = (line: string, i: number) => (
     <TextInput
-      ref={(el) => { if (el) inputRefs.current[i] = el; }}
+      ref={(el) => { if (el) { inputRefs.current[i] = el; if (Platform.OS === 'web') autoGrowWeb(el); } }}
       style={styles.lineInput}
+      numberOfLines={1}
       value={line}
-      onChangeText={(text) => handleChangeText(text, i)}
+      onChangeText={(text) => { handleChangeText(text, i); if (Platform.OS === 'web') autoGrowWeb(inputRefs.current[i]); }}
       onKeyPress={(e) => handleBackspace(e, line, i)}
       onSelectionChange={(e) => handleSelectionChange(e, i)}
       onSubmitEditing={() => handleSubmitEditing(i)}
@@ -382,6 +385,8 @@ export default function LyricsEditor({
           <View style={styles.line}>
             {showLineNumbers && <View style={styles.lineNumberSpacer} />}
             <TextInput
+              ref={(el) => { if (Platform.OS === 'web') autoGrowWeb(el); }}
+              numberOfLines={1}
               style={styles.lineInput}
               value=""
               placeholder="–"

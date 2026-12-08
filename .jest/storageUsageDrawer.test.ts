@@ -9,4 +9,10 @@ describe('StorageUsage', () => {
     expect(src).not.toMatch(/useDrawerStatus\(/);
     expect(src).toMatch(/useContext\(DrawerStatusContext\)/);
   });
+  it('shows only the bar until tapped, then animates the breakdown open', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../src/components/StorageUsage.tsx'), 'utf8');
+    expect(src).toMatch(/useState\(false\)/);
+    expect(src).toMatch(/<AnimatedHeight>\s*\{expanded &&/);
+    expect(src).toMatch(/chevron-down/);
+  });
 });

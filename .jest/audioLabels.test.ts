@@ -1,4 +1,4 @@
-import { shortAudioLabel, shortAudioLabels } from '../src/utils/audioLabels';
+import { mainAudioFirst, shortAudioLabel, shortAudioLabels } from '../src/utils/audioLabels';
 
 describe('shortAudioLabel', () => {
   it('turns a country into its code, dropping the city', () => {
@@ -23,5 +23,17 @@ describe('shortAudioLabels', () => {
   it('gives recordings with no accent no label', () => {
     expect(shortAudioLabels(['', 'Germany'])).toEqual(['', 'DE']);
     expect(shortAudioLabels(['', ''])).toEqual(['', '']);
+  });
+});
+
+describe('mainAudioFirst', () => {
+  const audio = [{ url: 'a' }, { url: 'b' }, { url: 'c' }];
+  it('moves the starred recording to the front, keeping the rest in order', () => {
+    expect(mainAudioFirst(audio, 'c').map((a) => a.url)).toEqual(['c', 'a', 'b']);
+  });
+  it('leaves the order alone when none is starred or it is gone', () => {
+    expect(mainAudioFirst(audio, undefined)).toBe(audio);
+    expect(mainAudioFirst(audio, 'x')).toBe(audio);
+    expect(mainAudioFirst(audio, 'a')).toBe(audio);
   });
 });

@@ -29,6 +29,13 @@ export function shortAudioLabel(label: string): string {
  * Short labels for a word's recordings, numbered when two shorten the same, e.g. "DE", "DE 2".
  * A recording with no accent gets none, so its chip is just the speaker icon.
  */
+/** The starred recording first, the rest in Wiktionary's order; unchanged when none is starred or it's gone */
+export function mainAudioFirst<T extends { url: string }>(audio: T[], mainUrl?: string): T[] {
+  const index = mainUrl ? audio.findIndex((a) => a.url === mainUrl) : -1;
+  if (index <= 0) return audio;
+  return [audio[index], ...audio.slice(0, index), ...audio.slice(index + 1)];
+}
+
 export function shortAudioLabels(labels: string[]): string[] {
   const seen = new Map<string, number>();
   return labels.map((label) => {

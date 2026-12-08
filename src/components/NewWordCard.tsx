@@ -149,7 +149,7 @@ export default function NewWordCard({
       </View>
       {(wiktionary.audio.length > 0 || isFetching) && (
         <View style={styles.ipaRow}>
-          <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />
+          <PronunciationAudio audio={wiktionary.audio} wordId={saved?.id} tools={false} compact short autoPlay={autoPlayAudio} />
           {isFetching && (
             <View style={styles.loadingRow} accessibilityLabel="Loading from Wiktionary">
               <ActivityIndicator size="small" color={Colors.textSecondary} />

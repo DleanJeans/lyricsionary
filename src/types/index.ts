@@ -133,6 +133,8 @@ export interface WordEntry {
   audio?: WiktionaryAudio[];
   /** Recordings flagged as wrong, so fetching again skips them */
   removedAudio?: string[];
+  /** The recording picked with the star: shown first and the one that autoplays; the first one plays when unset or gone */
+  mainAudio?: string;
   /** Each quiz type's last result (skills.ts): right ticks it off, wrong has it asked again */
   quizTypes?: Record<string, TypeResult>;
   /** Credit carried over from the level the word had before skills */

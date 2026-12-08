@@ -196,6 +196,8 @@ interface AppState {
   /** Flags a recording as wrong: removes it and keeps it from coming back; undo = restore */
   removeWordAudio: (id: string, url: string) => Promise<void>;
   restoreWordAudio: (id: string, item: WiktionaryAudio, index: number) => Promise<void>;
+  /** Stars the recording that plays first and autoplays; undefined clears it */
+  setWordMainAudio: (id: string, url: string | undefined) => Promise<void>;
   deleteWord: (id: string) => Promise<void>;
   /** Bulk edit in Words: many words at once */
   deleteWords: (ids: string[]) => Promise<void>;
@@ -638,6 +640,16 @@ export const useStore = create<AppState>((set, get) => ({
       const audio = (w.audio ?? []).filter((a) => a.url !== item.url);
       audio.splice(Math.min(index, audio.length), 0, item);
       return { ...w, audio, removedAudio: (w.removedAudio ?? []).filter((u) => u !== item.url) };
+    });
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
+  },
+
+  setWordMainAudio: async (id, url) => {
+    const words = get().words.map((w) => {
+      if (w.id !== id) return w;
+      const { mainAudio: _old, ...rest } = w;
+      return url ? { ...rest, mainAudio: url } : rest;
     });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));

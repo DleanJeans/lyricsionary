@@ -264,7 +264,7 @@ export default function WordCard({
                   {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
                 </Text>
                 <LanguagePill language={item.language} languages={originalLanguages} />
-                {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />}
+                {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} />}
                 {justSaved && <SavedPill />}
               </View>
               {!inBar && toolsEl}
@@ -286,7 +286,7 @@ export default function WordCard({
             )}
             {!inSheet && wiktionary.audio.length > 0 && (
               <View style={styles.ipaRow}>
-                <PronunciationAudio audio={wiktionary.audio} compact short autoPlay={autoPlayAudio} />
+                <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} />
               </View>
             )}
             {choosingLevel && (

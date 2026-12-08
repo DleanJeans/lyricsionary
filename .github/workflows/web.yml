@@ -1,0 +1,49 @@
+name: Web
+
+# Deploys the web version to EAS Hosting (https://lyricsionary.expo.app) on each push to main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: web-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy web to EAS Hosting
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup environment
+        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Export web
+        run: npx expo export --platform web
+
+      - name: Deploy
+        id: deploy
+        run: |
+          set -o pipefail
+          eas deploy --prod --non-interactive 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+
+      - name: Notify
+        if: ${{ always() }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [[ -z "$NTFY_TOPIC" ]] && exit 0
+          if [[ "${{ job.status }}" == "success" ]]; then
+            url=$(grep -oE 'https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | head -1)
+            curl -fsS -H "Title: lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
+              -d "${url:-Web deploy done}" "https://ntfy.sh/$NTFY_TOPIC" || true
+          else
+            run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            curl -fsS -H "Title: lyricsionary: web deploy failed" -H "Tags: x" -H "Click: $run_url" \
+              -d "See the run" "https://ntfy.sh/$NTFY_TOPIC" || true
+          fi

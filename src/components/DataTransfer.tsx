@@ -13,6 +13,9 @@ import { Text } from './Text';
 
 const appName = Constants.expoConfig?.name ?? 'Lyricsionary';
 
+/** Export / Import buttons; off while DJ uses only the main build (2026-12-08) */
+const SHOW_TRANSFER = false;
+
 type Status = {
   text: string;
   error?: boolean;
@@ -107,79 +110,85 @@ export default function DataTransfer() {
     <View style={styles.container}>
       <Text style={styles.label}>Your data</Text>
       <StorageUsage />
-      <Text style={styles.description}>Move songs, words and settings between Lyricsionary and Lyricsionary Dev.</Text>
+      {/* Export / Import between Lyricsionary and Lyricsionary Dev, hidden while only one build is used;
+          cloud sync moves data between devices now */}
+      {SHOW_TRANSFER && (
+        <>
+        <Text style={styles.description}>Move songs, words and settings between Lyricsionary and Lyricsionary Dev.</Text>
 
-      <View style={styles.row}>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={exportToFile}
-          disabled={busy}
-        >
-          <Ionicons
-            name="download-outline"
-            size={16}
-            color={Colors.text}
-          />
-          <Text style={styles.buttonText}>Export</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={importFromFile}
-          disabled={busy}
-        >
-          <Ionicons
-            name="folder-open-outline"
-            size={16}
-            color={Colors.text}
-          />
-          <Text style={styles.buttonText}>Import</Text>
-        </TouchableOpacity>
-      </View>
+        <View style={styles.row}>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={exportToFile}
+            disabled={busy}
+          >
+            <Ionicons
+              name="download-outline"
+              size={16}
+              color={Colors.text}
+            />
+            <Text style={styles.buttonText}>Export</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={importFromFile}
+            disabled={busy}
+          >
+            <Ionicons
+              name="folder-open-outline"
+              size={16}
+              color={Colors.text}
+            />
+            <Text style={styles.buttonText}>Import</Text>
+          </TouchableOpacity>
+        </View>
 
-      <View style={styles.row}>
-        <TouchableOpacity
-          style={styles.linkButton}
-          onPress={copyToClipboard}
-          disabled={busy}
-        >
-          <Ionicons
-            name="copy-outline"
-            size={14}
-            color={Colors.textSecondary}
-          />
-          <Text style={styles.linkText}>Copy</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.linkButton}
-          onPress={pasteFromClipboard}
-          disabled={busy}
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={14}
-            color={Colors.textSecondary}
-          />
-          <Text style={styles.linkText}>Paste</Text>
-        </TouchableOpacity>
-        {busy && (
-          <ActivityIndicator
-            size="small"
-            color={Colors.textSecondary}
-          />
+        <View style={styles.row}>
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={copyToClipboard}
+            disabled={busy}
+          >
+            <Ionicons
+              name="copy-outline"
+              size={14}
+              color={Colors.textSecondary}
+            />
+            <Text style={styles.linkText}>Copy</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={pasteFromClipboard}
+            disabled={busy}
+          >
+            <Ionicons
+              name="clipboard-outline"
+              size={14}
+              color={Colors.textSecondary}
+            />
+            <Text style={styles.linkText}>Paste</Text>
+          </TouchableOpacity>
+          {busy && (
+            <ActivityIndicator
+              size="small"
+              color={Colors.textSecondary}
+            />
+          )}
+        </View>
+
+        {status && (
+          <Text
+            style={[
+              styles.status,
+              status.error && styles.statusError,
+            ]}
+          >
+            {status.text}
+          </Text>
         )}
-      </View>
 
-      {status && (
-        <Text
-          style={[
-            styles.status,
-            status.error && styles.statusError,
-          ]}
-        >
-          {status.text}
-        </Text>
+        </>
       )}
-
       <ConfirmDialog
         visible={pending !== null}
         title={`Replace data in ${appName}?`}

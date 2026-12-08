@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useIsWide, SIDE_NAV_WIDTH, MAX_CONTENT_WIDTH } from '../hooks/useLayout';
+import { useIsWide, SIDE_NAV_WIDTH } from '../hooks/useLayout';
 import { Colors } from '../constants/theme';
 
 interface Props {
@@ -30,19 +30,7 @@ export default function ScreenWrapper({ children, noPadding, row }: Props) {
         },
       ]}
     >
-      {isWide ? (
-        <View
-          style={[
-            styles.inner,
-            row && styles.row,
-            { maxWidth: MAX_CONTENT_WIDTH - SIDE_NAV_WIDTH },
-          ]}
-        >
-          {children}
-        </View>
-      ) : (
-        <View style={[styles.inner, row && styles.row]}>{children}</View>
-      )}
+      <View style={[styles.inner, row && styles.row]}>{children}</View>
     </View>
   );
 }

@@ -118,7 +118,6 @@ export default function WordsScreen() {
   openedViews.add(view);
   const isWide = useIsWide();
   useBackToQuit();
-  const numColumns = isWide ? 2 : 1;
   // Recently saved first, most missed first (by the share of quiz answers that were wrong) or the
   // next due first, kept across restarts
   const [sort, setSort] = usePersistedState<WordSort>('@lyricsionary_words_sort', 'recent', isWordSort);
@@ -661,8 +660,6 @@ export default function WordsScreen() {
     )
   ) : (
     <FlatList
-      key={numColumns}
-      numColumns={numColumns}
       data={stableSearchedWords}
       keyExtractor={(item) => item.id}
       extraData={selecting ? selectedIds : showLyricLines}
@@ -670,7 +667,7 @@ export default function WordsScreen() {
         const card = (
           <WordCard
             item={item}
-            isWide={isWide}
+            tableRow={isWide}
             searchQuery={searchQuery}
             showDelete={!selecting}
             showClose={false}
@@ -683,10 +680,10 @@ export default function WordsScreen() {
         const checked = selectedIds.has(item.id);
         // The card under a cover that takes the taps, to select it instead of opening it
         return (
-          <View style={[styles.selectable, isWide && styles.selectableWide]}>
+          <View style={styles.selectable}>
             {card}
             <TouchableOpacity
-              style={[styles.selectCover, checked && styles.selectCoverChecked]}
+              style={[styles.selectCover, isWide && styles.selectCoverRow, checked && styles.selectCoverChecked]}
               onPress={() =>
                 setSelectedIds((prev) => {
                   const next = new Set(prev);
@@ -699,18 +696,24 @@ export default function WordsScreen() {
               accessibilityState={{ checked }}
               accessibilityLabel={`Select ${item.word}`}
             >
-              <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
+              {isWide ? (
+                // Covers the row's next quiz time, so the two don't overlap
+                <View style={[styles.selectIconRow, checked && styles.selectIconRowChecked]}>
+                  <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
+                </View>
+              ) : (
+                <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
+              )}
             </TouchableOpacity>
           </View>
         );
       }}
-      columnWrapperStyle={isWide ? styles.row : undefined}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, isWide && stableSearchedWords.length > 0 && styles.table]}
       showsVerticalScrollIndicator={false}
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, numColumns, isWide, searchQuery, selecting, selectedIds, showLyricLines, handleDelete]);
+  ), [stableSearchedWords, words.length === 0, isWide, searchQuery, selecting, selectedIds, showLyricLines, handleDelete]);
 
   return (
     <ScreenWrapper>
@@ -1038,14 +1041,36 @@ const styles = StyleSheet.create({
   list: {
     paddingBottom: 40,
   },
-  row: {
-    gap: 10,
+  table: {
+    alignSelf: 'stretch',
+    paddingBottom: 0,
+    marginBottom: 40,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
   },
   selectable: {
     position: 'relative',
   },
-  selectableWide: {
+  selectCoverRow: {
+    // A row is short, so its checkmark sits at its middle, over the next quiz time
+    justifyContent: 'center',
+    padding: 0,
+    borderRadius: 0,
+  },
+  selectIconRow: {
+    alignSelf: 'flex-end',
     flex: 1,
+    width: 96,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingRight: 12,
+    backgroundColor: Colors.surface,
+  },
+  selectIconRowChecked: {
+    // The surface under the checked cover's tint
+    backgroundColor: '#24223F',
   },
   selectCover: {
     ...StyleSheet.absoluteFillObject,

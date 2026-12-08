@@ -30,6 +30,7 @@ import PronunciationAudio from './PronunciationAudio';
 import { Text } from './Text';
 import { wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
+import { wordsTableColumns } from '../utils/wordsTable';
 
 interface WordCardProps {
   item: WordEntry;
@@ -68,6 +69,8 @@ interface WordCardProps {
   inSheet?: boolean;
   /** Words: show the lyric line the word was saved from, with its song */
   showLyricLine?: boolean;
+  /** Words on wide web: the word as one table row across the full width */
+  tableRow?: boolean;
 }
 
 export default function WordCard({
@@ -96,6 +99,7 @@ export default function WordCard({
   quizAnswered = false,
   inSheet = false,
   showLyricLine = true,
+  tableRow = false,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordLevelButton = useStore((s) => s.setWordLevelButton);
@@ -230,7 +234,7 @@ export default function WordCard({
       overshootRight={false}
     >
       <TouchableOpacity
-        style={[styles.card, !showClose && styles.cardWords, isWide && styles.cardWide, inSheet && styles.cardInSheet]}
+        style={[styles.card, !showClose && styles.cardWords, isWide && styles.cardWide, inSheet && styles.cardInSheet, tableRow && styles.cardRow]}
         // Learn's card opens Look Up only from its Look up button, so a stray tap doesn't leave the song
         onPress={showClose ? undefined : handleCardPress}
         activeOpacity={1}
@@ -336,6 +340,15 @@ export default function WordCard({
             )}
             <AlsoInSongs item={item} songId={songId} hideTranslations={quizPending} folded={inSheet} />
           </>
+        ) : tableRow ? (
+          <WordsRowContent
+            item={item}
+            flag={flag}
+            context={context}
+            artistName={contextArtist}
+            searchQuery={searchQuery}
+            showLyricLine={showLyricLine}
+          />
         ) : (
           <WordsCardContent
             item={item}
@@ -373,17 +386,86 @@ interface WordsCardContentProps {
   showLyricLine: boolean;
 }
 
-/** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+/** What a Words card or row shows of a saved word */
+function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | undefined) {
   const ipas = splitIpas(item.pronunciation);
   const ipa = ipas[0] ? (ipas[0].includes('/') || ipas[0].includes('[') ? ipas[0] : `/${ipas[0]}/`) : '';
-  const level = item.masteryLevel || 'Seen';
   const meaning = context?.definition || item.contexts?.find((c) => c.definition)?.definition || item.definitions?.[0]?.text;
   const partOfSpeech = context?.partOfSpeech ?? item.contexts?.find((c) => c.partOfSpeech)?.partOfSpeech;
-  const due = shortDue(item, Date.now());
   const line = context?.context?.trim();
   // The word in its line: as saved, else one of its merged forms, e.g. jag for jagen
   const lineWord = line ? [item.word, ...(item.forms ?? [])].find((w) => findSearchMatches(line, w).length > 0) : undefined;
+  return { ipas, ipa, meaning, partOfSpeech, line, lineWord, due: shortDue(item, Date.now()) };
+}
+
+/** Words on wide web: one row across the width, with word + IPA, score, meaning, lyric line, song and next quiz in columns */
+function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
+  const cols = wordsTableColumns(showLyricLine);
+  const width = (w: number | 'flex' | null) => (w === 'flex' ? styles.rowFlex : { width: w ?? 0 });
+  return (
+    <View style={styles.rowWrap}>
+      <View style={[styles.rowCell, width(cols.word)]}>
+        <Text style={styles.wordsEmoji}>{flag}</Text>
+        <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} numberOfLines={1} />
+        {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} numberOfLines={1} />}
+        {ipas.length > 1 && (
+          <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
+            <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
+          </View>
+        )}
+      </View>
+      <View style={[styles.rowCell, width(cols.score)]}>
+        <View style={styles.levelPill}>
+          <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(item.masteryLevel || 'Seen') }]} />
+          <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
+        </View>
+      </View>
+      <View style={[styles.rowCell, width(cols.meaning)]}>
+        {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
+        {!!partOfSpeech && <Text style={styles.wordsPos} numberOfLines={1}>{partOfSpeech}</Text>}
+        {!!item.forms?.length && (
+          <View style={styles.formsChip} accessibilityLabel={`Also ${item.forms.join(', ')}`}>
+            <Text style={styles.formsChipText}>+{item.forms.length}</Text>
+          </View>
+        )}
+      </View>
+      {cols.line && (
+        <View style={[styles.rowCell, width(cols.line)]}>
+          {!!line && (
+            <HighlightedText
+              text={line}
+              query={lineWord ?? ''}
+              style={styles.wordsLineText}
+              highlightStyle={styles.wordsLineWord}
+              numberOfLines={1}
+            />
+          )}
+        </View>
+      )}
+      {cols.song !== null && (
+        <View style={[styles.rowCell, width(cols.song)]}>
+          {!!line && !!context?.songName && (
+            <>
+              <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
+              <Text style={styles.wordsSong} numberOfLines={1}>
+                {context.songName}{artistName ? ` · ${artistName}` : ''}
+              </Text>
+            </>
+          )}
+        </View>
+      )}
+      <View style={[styles.rowCell, styles.rowDue, width(cols.due)]}>
+        {due && <Text style={[styles.rowDueText, due.due && styles.wordsDueNow]} numberOfLines={1}>{due.text}</Text>}
+      </View>
+    </View>
+  );
+}
+
+/** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
+function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
+  const level = item.masteryLevel || 'Seen';
   return (
     <View>
       <View style={styles.wordsTop}>
@@ -436,6 +518,36 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
 const webWordBreak = Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {};
 
 const styles = StyleSheet.create({
+  cardRow: {
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    marginBottom: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  rowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rowCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+    overflow: 'hidden',
+  },
+  rowFlex: {
+    flex: 1,
+  },
+  rowDue: {
+    justifyContent: 'flex-end',
+  },
+  rowDueText: {
+    fontSize: 12.5,
+    color: Colors.textMuted,
+  },
   wordsTop: {
     flexDirection: 'row',
     alignItems: 'center',

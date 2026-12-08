@@ -61,7 +61,8 @@
           "microphonePermission": "Lyricsionary listens to you say words in the speaking quiz.",
           "speechRecognitionPermission": "Lyricsionary checks the words you say in the speaking quiz."
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "owner": "dleanjeans"
   }

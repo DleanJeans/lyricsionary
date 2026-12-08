@@ -52,7 +52,7 @@ import { getKoreanStem, isKoreanLanguage } from '../utils/koreanWords';
 import { getRomanceBaseWord } from '../utils/romanceClitics';
 import { addStressMark, isStressLanguage, removeStressMarks } from '../utils/russianStress';
 import { romanizeLine } from '../utils/romanize';
-import { buildLyricQuiz, buildMeaningQuiz, isTricky, quizKindFor } from '../utils/wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
@@ -2463,6 +2463,7 @@ export default function LearnScreen() {
                   answer: gapWordEntry.word,
                   partOfSpeech: sense?.partOfSpeech,
                   songId: song.id,
+                  afterElision: followsElision(quizLine, gapWordEntry.word),
                   // Words the line shows can't be what's missing from it
                   excludeWords: [...quizLine.split(/\s+/).map(removeSpecialChars), ...lineWords(quizLine)].filter(Boolean),
                 }, useStore.getState().words)}

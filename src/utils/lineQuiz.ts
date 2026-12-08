@@ -6,7 +6,7 @@ import { groupCjkTokens, groupSpacedWords } from './cjkWords';
 import { lineDrillPieces } from './lineDrill';
 import { lineWords, reviewIpa, reviewWays, type ReviewWay } from './reviewQuiz';
 import { lineTypingSetup, type LineTypingSetup } from './lineTyping';
-import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isTricky, type Quiz, type QuizKind, quizKindFor } from './wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, followsElision, isCoolingDown, isTricky, type Quiz, type QuizKind, quizKindFor } from './wordQuiz';
 
 /**
  * How a line is quizzed in Learn's quiz mode:
@@ -235,6 +235,7 @@ function wordQuiz(
             answer: entry.word,
             partOfSpeech,
             songId,
+            afterElision: followsElision(line, entry.word),
             // Words the line shows can't be what's missing from it
             excludeWords: [...line.split(/\s+/).map(removeSpecialChars), ...lineWords(line)].filter(Boolean),
           },

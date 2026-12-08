@@ -8,7 +8,7 @@ import { hasEnglishTranslation, meaningInTranslation } from './meaningInTranslat
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
-import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, type QuizTarget } from './wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
 import { askableTypes } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
@@ -542,6 +542,7 @@ export function* reviewItems(
       // Words the line shows can't be what's missing from it
       excludeWords:
         kind === 'lyric' && wordAt && line ? [...line.split(/\s+/).map(removeSpecialChars), ...lineWords(line)] : undefined,
+      afterElision: kind === 'lyric' && !!line && followsElision(line, entry.word),
     });
     const ipaText = reviewIpa(entry, context);
     // Each kind's quiz is built once, since it compares every saved word

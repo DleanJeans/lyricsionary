@@ -13,6 +13,7 @@ import { quizTypeId } from '../utils/reviewQuiz';
 import { SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
+import { openWordLookup } from '../navigation/navigationRef';
 import { getFlagForLanguage } from '../constants/languages';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
@@ -250,6 +251,15 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
   const predict = (right: boolean) =>
     setPredicted({ ...stored, ...answerChanges(stored, kind, right, Date.now(), hintedPoints(points), hinted, quizType) });
 
+  // Holding an option opens its Look Up page (the saved word spelled like it, else a new one in the quiz word's language)
+  const lookUpOption = (option: string) => {
+    if (answered) return;
+    const saved = useStore.getState().words.find((w) => w.word === option && w.language === entry.language);
+    flushPendingQuizSaves();
+    onLookUpWord?.('lookup');
+    openWordLookup({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' });
+  };
+
   const select = (index: number) => {
     if (answered || tapped !== null) return;
     setSelected(index);
@@ -448,6 +458,9 @@ export default function WordQuiz({ entry, kind, prompt, onReportLanguage, build,
                   !answered && tapped !== null && !isSelected && styles.optionDimmed,
                 ]}
                 onPress={() => select(index)}
+                // Hold a word to look it up, e.g. to lowercase a saved Faire
+                onLongPress={kind === 'lyric' ? () => lookUpOption(option) : undefined}
+                delayLongPress={400}
                 disabled={answered || tapped !== null}
                 accessibilityRole="radio"
                 accessibilityLabel={option}

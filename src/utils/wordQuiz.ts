@@ -262,7 +262,17 @@ export interface QuizTarget {
   songId?: string;
   /** Words that can't be wrong answers, e.g. the parts of a German compound */
   excludeWords?: string[];
+  /** The gap follows an apostrophe (m'_____), so a wrong option starting with a consonant is ruled out at a glance */
+  afterElision?: boolean;
 }
+
+/** Whether the word comes straight after an elided article or pronoun in the line, e.g. égare in m'égare */
+export const followsElision = (line: string, word: string) => {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\p{L}['’‘]${escaped}(?![\\p{L}])`, 'iu').test(line);
+};
+
+const startsWithVowel = (word: string) => /^[aeiouyh]/.test(word.trim().toLowerCase().normalize('NFD'));
 
 export interface Quiz {
   options: string[];
@@ -295,6 +305,8 @@ export const answeredRightToday = (entry: WordEntry, today: string) =>
 
 // Below every other score, so pickBest takes them only to fill the options up
 const ANSWERED_TODAY = -100;
+// Above every other score, but not above ANSWERED_TODAY's gap
+const ELISION_VOWEL = 50;
 
 const finish = (answer: string, wrong: string[], random: () => number): Quiz | null => {
   // Fewer than 2 wrong options makes too easy a quiz
@@ -367,7 +379,9 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
         (answeredRightToday(word, today) ? ANSWERED_TODAY : 0) +
         (sameType ? 8 : 0) +
         lookAlikeScore(word.word, answer) +
-        (fromSong(word, target.songId) ? 2 : 0),
+        (fromSong(word, target.songId) ? 2 : 0) +
+        // After an apostrophe only vowel-starting options are as hard to rule out, so they come first
+        (target.afterElision && startsWithVowel(word.word) ? ELISION_VOWEL : 0),
     });
   }
   return finish(answer, pickBest(candidates, QUIZ_RULES.options - 1, random), random);

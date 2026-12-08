@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import DataTransfer from '../components/DataTransfer';
 import SpotifyConnect from '../components/SpotifyConnect';
+import BrowserExtension from '../components/BrowserExtension';
 import { Colors } from '../constants/theme';
 import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import Constants from 'expo-constants';
@@ -207,6 +208,8 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           <AccountCard />
           <View style={styles.divider} />
           <SpotifyConnect />
+          {Platform.OS === 'web' && <View style={styles.divider} />}
+          <BrowserExtension />
           <View style={styles.divider} />
           <VersionInfo />
           <View style={styles.divider} />

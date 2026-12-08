@@ -1,3 +1,4 @@
+import { EXTENSION_DOWNLOADS } from '../src/constants/extension';
 import { editorParamsFromImport, importFromMessage, songFromPageTitle } from '../src/utils/extensionImport';
 
 declare const require: (path: string) => any;
@@ -215,5 +216,18 @@ describe('build-extension', () => {
       title: 'B Lyrics by A',
       fallback: false,
     });
+  });
+
+  it('serves the zips the sidebar links to', () => {
+    const fs = require('fs');
+    const workflow = fs.readFileSync('.github/workflows/web.yml', 'utf8');
+    for (const link of Object.values(EXTENSION_DOWNLOADS)) {
+      const file = link.split('/').pop();
+      expect(workflow).toContain(`extension/dist/${file}`);
+      expect(link.startsWith('/extension/')).toBe(true);
+    }
+    expect(workflow).toContain(
+      'cp extension/dist/lyricsionary-chrome.zip extension/dist/lyricsionary-firefox.zip dist/extension/',
+    );
   });
 });

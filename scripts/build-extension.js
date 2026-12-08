@@ -176,6 +176,7 @@ function build() {
     fs.writeFileSync(path.join(out, 'scrapers.js'), scrapersSource(_detectLyricsLogic, _scrapeLyricsLogic));
     fs.writeFileSync(path.join(out, 'config.js'), config);
     fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifestFor(browser, version), null, 2)}\n`);
+    // A versioned zip for releases and stores, and one under a fixed name for the web app's download link
     const zip = path.join(extensionDir, 'dist', `lyricsionary-${browser}-${version}.zip`);
     fs.rmSync(zip, {
       force: true,
@@ -192,6 +193,7 @@ function build() {
           cwd: out,
         },
       );
+      fs.copyFileSync(zip, path.join(extensionDir, 'dist', `lyricsionary-${browser}.zip`));
     } catch (e) {
       console.warn(`No zip for ${browser} (is zip installed?), the folder still loads unpacked`);
     }

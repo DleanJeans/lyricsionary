@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import DataTransfer from '../components/DataTransfer';
+import SpotifyConnect from '../components/SpotifyConnect';
 import { Colors } from '../constants/theme';
 import { SIDE_NAV_WIDTH, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import Constants from 'expo-constants';
@@ -184,15 +185,19 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           );
         })}
 
-        {/* Version Info at bottom */}
+        {/* Account, Spotify (sign-in and Song mode) and version at the bottom; scrolls when the window is short */}
+        <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.versionInfoContainer}>
           <View style={styles.divider} />
           <AccountCard />
+          <View style={styles.divider} />
+          <SpotifyConnect />
           <View style={styles.divider} />
           <VersionInfo />
           <View style={styles.divider} />
           <DataTransfer />
         </View>
+        </ScrollView>
       </View>
     );
   }
@@ -311,6 +316,12 @@ const styles = StyleSheet.create({
   sideLabelActive: {
     color: Colors.primary,
     fontWeight: '600',
+  },
+  sideScroll: {
+    flex: 1,
+  },
+  sideScrollContent: {
+    flexGrow: 1,
   },
   versionInfoContainer: {
     marginTop: 'auto',

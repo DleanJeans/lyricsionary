@@ -51,7 +51,7 @@ import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
-import { useIsWide } from '../hooks/useLayout';
+import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
@@ -778,6 +778,7 @@ export default function WordLookupScreen() {
 
   // A quiz type tapped in the Skills table, asked once with this word as practice
   const isWide = useIsWide();
+  const sidebarWidth = useSidebarWidth((s) => s.width);
   const [preview, setPreview] = useState<ReviewItem[] | null>(null);
   const [previewNote, setPreviewNote] = useState<string | null>(null);
   const previewType = (typeId: string) => {
@@ -912,7 +913,7 @@ export default function WordLookupScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, isWide && { paddingLeft: sidebarWidth }]}
       // Android pans the window for the keyboard already, and 'height' left a gap above the system nav once the tab bar was hidden
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}

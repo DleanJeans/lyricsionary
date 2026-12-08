@@ -1,0 +1,27 @@
+import { cefrByLanguage } from '../src/utils/cefr';
+import { afterTypeAnswer, setSpeakingOff } from '../src/utils/skills';
+
+const start = new Date(2026, 11, 8, 10).getTime();
+const word = (id: string, language: string): any => ({ id, language, text: id, pronunciation: 'x', contexts: [{ context: 'a b' }], audio: [{}] });
+
+beforeEach(() => setSpeakingOff([]));
+
+describe('cefrByLanguage skill rotation', () => {
+  it('keeps the same language order for every skill and gives one row per language', () => {
+    const words = [word('a', 'German'), word('b', 'French'), word('c', 'French')];
+    const meaning = cefrByLanguage(words);
+    for (const skill of ['listening', 'writing', 'speaking', 'average'] as const) {
+      const rows = cefrByLanguage(words, undefined, undefined, skill);
+      expect(rows.map((r) => r.language)).toEqual(meaning.map((r) => r.language));
+      expect(rows.every((r) => r.skill === skill)).toBe(true);
+    }
+  });
+
+  it('counts a skill by its own points', () => {
+    let w = word('a', 'German');
+    for (const id of ['meaning', 'lyric', 'meaning-listen']) w = { ...w, ...afterTypeAnswer(w, id, true, false, start) };
+    const [meaning] = cefrByLanguage([w]);
+    const [writing] = cefrByLanguage([w], undefined, undefined, 'writing');
+    expect(meaning.mastered).toBeGreaterThanOrEqual(writing.mastered);
+  });
+});

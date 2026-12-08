@@ -14,6 +14,7 @@ import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
 import { LEVEL_RANGES } from '../utils/skills';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
+import { SKILL_ICONS, SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
 
 function Stat({ icon, color, value, label }: { icon: keyof typeof Ionicons.glyphMap; color: string; value: number; label: string }) {
   return (
@@ -149,7 +150,10 @@ export default function ProgressStats() {
   }, [words]);
   const excludedLanguages = useStore((s) => s.excludedLanguages);
   const knownLists = useStore((s) => s.knownLists);
-  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l)), [words, excludedLanguages, knownLists]);
+  // The skill the vocabulary level shows: Meaning, the other skills, then their average
+  const [levelSkill, setLevelSkill] = React.useState<Skill | 'average'>('meaning');
+  const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l), levelSkill), [words, excludedLanguages, knownLists, levelSkill]);
+  const rotateSkill = () => setLevelSkill((cur) => { const order = [...SKILLS, 'average' as const]; return order[(order.indexOf(cur) + 1) % order.length]; });
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
   return (
     <View style={styles.container}>
@@ -164,7 +168,12 @@ export default function ProgressStats() {
         <View style={styles.cefr}>
           <View style={styles.levelsHeader}>
             <Ionicons name="school-outline" size={16} color={Colors.textSecondary} />
-            <Text style={styles.goalText}>Vocabulary level</Text>
+            <Text style={[styles.goalText, { flex: 1 }]}>Vocabulary level</Text>
+            <TouchableOpacity onPress={rotateSkill} style={styles.skillChip} accessibilityRole="button" accessibilityLabel={`Showing ${levelSkill === 'average' ? 'average' : SKILL_NAMES[levelSkill]}. Tap to show the next skill`}>
+              <Ionicons name={(levelSkill === 'average' ? 'stats-chart-outline' : SKILL_ICONS[levelSkill]) as any} size={14} color={Colors.primaryLight} />
+              <Text style={styles.skillChipText}>{levelSkill === 'average' ? 'Average' : SKILL_NAMES[levelSkill]}</Text>
+              <Ionicons name="sync-outline" size={14} color={Colors.textSecondary} />
+            </TouchableOpacity>
           </View>
           <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} />
           <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
@@ -232,6 +241,8 @@ export default function ProgressStats() {
 }
 
 const styles = StyleSheet.create({
+  skillChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
+  skillChipText: { fontSize: 12, color: Colors.text },
   frequencyChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,

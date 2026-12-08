@@ -169,9 +169,11 @@ export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLi
 }
 
 /** Every language with saved words (or a known list), the one with the most mastered words first */
-export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLanguage?: (language: string) => boolean): CefrProgress[] {
+export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLanguage?: (language: string) => boolean, skill: Skill | 'average' = 'meaning'): CefrProgress[] {
   const names = new Map<string, string>();
   for (const w of words) if (!names.has(languageKey(w.language))) names.set(languageKey(w.language), w.language);
   for (const key of Object.keys(lists ?? {})) if (!names.has(key) && lists![key].length) names.set(key, key.charAt(0).toUpperCase() + key.slice(1));
-  return [...names.values()].filter((l) => !skipLanguage?.(l)).map((l) => cefrProgress(words, l, 'meaning', lists)).sort((a, b) => b.mastered - a.mastered);
+  return [...names.values()].filter((l) => !skipLanguage?.(l)).map((l) => cefrProgress(words, l, 'meaning', lists)).sort((a, b) => b.mastered - a.mastered)
+    // Another skill or the average keeps the Meaning order, so the rows don't jump while it rotates
+    .map((m) => (skill === 'meaning' ? m : skill === 'average' ? cefrSkills(words, m.language, lists).average : cefrProgress(words, m.language, skill, lists)));
 }

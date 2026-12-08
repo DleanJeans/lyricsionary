@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -20,21 +21,38 @@ const languageName = (language: string) => getLanguageNameFromCode(language) ?? 
 /** "860 to B2", or "C2" when there's no next level */
 export const toNextLabel = (p: CefrProgress) => (p.next ? `${n(p.to - p.mastered)} to ${p.next}` : 'Top level');
 
-/** The level as a small outlined pill in its level color */
+const MOVE_MS = 350;
+
+/** The level as a small outlined pill in its level color; a new level fades its text in and the colors blend */
 export function CefrPill({ level, small }: { level: string; small?: boolean }) {
   const color = cefrColor(level);
+  const tint = useSharedValue(color);
+  React.useEffect(() => {
+    tint.value = withTiming(color, { duration: MOVE_MS });
+  }, [color, tint]);
+  const boxStyle = useAnimatedStyle(() => ({ borderColor: tint.value, backgroundColor: tint.value + '2E' }));
+  const textStyle = useAnimatedStyle(() => ({ color: tint.value }));
   return (
-    <View style={[styles.pill, small && styles.pillSmall, { borderColor: color, backgroundColor: color + '2E' }]}>
-      <Text style={[styles.pillText, { fontSize: small ? 11 : 13, color }]}>{level}</Text>
-    </View>
+    <Animated.View style={[styles.pill, small && styles.pillSmall, boxStyle]}>
+      <Animated.Text key={level} entering={FadeIn.duration(MOVE_MS)} style={[styles.pillText, { fontSize: small ? 11 : 13 }, textStyle]}>
+        {level}
+      </Animated.Text>
+    </Animated.View>
   );
 }
 
-/** A thin bar of how far it is to the next level */
+/** A thin bar of how far it is to the next level; it slides and changes color when the progress does */
 export function CefrMiniBar({ progress, width, height = 4 }: { progress: CefrProgress; width?: number; height?: number }) {
+  const fraction = useSharedValue(progress.fraction);
+  const tint = useSharedValue(cefrColor(progress.level));
+  React.useEffect(() => {
+    fraction.value = withTiming(progress.fraction, { duration: MOVE_MS });
+    tint.value = withTiming(cefrColor(progress.level), { duration: MOVE_MS });
+  }, [progress.fraction, progress.level, fraction, tint]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${Math.round(fraction.value * 100)}%`, backgroundColor: tint.value }));
   return (
     <View style={[styles.miniTrack, { height, borderRadius: height / 2 }, { width: width ?? '100%' }]}>
-      <View style={[styles.miniFill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: cefrColor(progress.level) }]} />
+      <Animated.View style={[styles.miniFill, fillStyle]} />
     </View>
   );
 }
@@ -226,11 +244,16 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
             <KnownWordList language={progress.language} />
             <Text style={styles.skillsTitle}>Skills</Text>
             {[...bySkill.skills, bySkill.average].map((p) => (
-              <View key={p.skill} style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
+              <View key={p.skill}>
+              <View style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
                 <Ionicons name={(p.skill === 'average' ? 'stats-chart-outline' : SKILL_ICONS[p.skill]) as any} size={16} color={Colors.primaryLight} />
                 <Text style={[styles.skillName, p.skill === 'average' && { fontWeight: '700' }]}>{p.skill === 'average' ? 'Average' : SKILL_NAMES[p.skill]}</Text>
                 <CefrPill level={p.level} small />
                 <Text style={styles.skillWords}>{`${n(p.mastered)} ${p.mastered === 1 ? "word" : "words"}`}</Text>
+              </View>
+              <View style={styles.skillBar}>
+                <CefrMiniBar progress={p} />
+              </View>
               </View>
             ))}
             <View style={styles.speakRow}>
@@ -342,6 +365,7 @@ const styles = StyleSheet.create({
   pillPre: { borderColor: Colors.border, backgroundColor: 'transparent' },
   pillText: { color: Colors.primaryLight, fontWeight: '700' },
   pillTextPre: { color: Colors.textSecondary },
+  skillBar: { marginLeft: 26, marginBottom: 6 },
   miniTrack: { backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   miniFill: { height: '100%', backgroundColor: Colors.primaryLight },
   badge: {

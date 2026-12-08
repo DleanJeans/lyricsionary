@@ -12,7 +12,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, reviewItems, canReview, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -287,6 +287,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
     () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])) : {}),
     [choosing, languages, allWords, knownLists]
   ) as Record<string, ReturnType<typeof cefrProgress>>;
+  // Each language's due count from the saved words as they are now: a sync (or a review elsewhere) can
+  // change them after this review was opened with its counts
+  const excludedLanguages = useStore((s) => s.excludedLanguages);
+  const liveDue = useMemo(
+    () => (choosing && props.dueTotals ? dueCountsByLanguage(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l)) : null),
+    [choosing, props.dueTotals, allWords, excludedLanguages]
+  );
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
@@ -310,7 +317,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   }
 
   const counts: Record<string, number> = Object.fromEntries(
-    languages.map((l) => [l, props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
+    languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
   );
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
@@ -381,7 +388,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
       setTimeout(step, 300);
       return;
     }
-    const items = props.dueItems.filter((i) => picked.includes(i.entry.language));
+    // Words no longer due since the review opened (e.g. answered on another device and synced) are left out
+    const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words).map((w) => w.id)) : null;
+    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)));
     const ordered = prioritizeItems(items, priority, state.songs, state.words);
     await songModeOn();
     const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));

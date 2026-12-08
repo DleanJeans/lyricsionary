@@ -656,6 +656,15 @@ export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = wor
   });
 };
 
+/** How many words are due in each language, as the review picker shows them, leaving out excluded languages */
+export function dueCountsByLanguage(words: WordEntry[], now: number, isExcluded: (language: string) => boolean = () => false): Record<string, number> {
+  const due: Record<string, number> = {};
+  for (const w of dueWords(words, now, words)) {
+    if (canReview(w) && !isExcluded(w.language)) due[w.language] = (due[w.language] ?? 0) + 1;
+  }
+  return due;
+}
+
 /** Review session sizes to pick from when more words are due than the smallest */
 export const REVIEW_SIZES = [5, 10, 20];
 

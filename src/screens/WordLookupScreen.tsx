@@ -43,7 +43,7 @@ import { clippedFullForms, getGermanExpandedForm } from '../utils/wordTransform'
 import { emojiData } from '../utils/emojiData';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { getScrapeIpaJS } from '../utils/scrapeIpaJS';
-import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS } from '../utils/scrapeGoogleIpaJS';
+import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms from '../components/WordForms';
 import UnsavedContextCards from '../components/UnsavedContextCards';
@@ -71,8 +71,14 @@ const wiktionaryPageUrl = (word: string, language: string) =>
 // The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
 const wiktionarySectionId = (language: string) => getWiktionaryLanguage(language).replace(/ /g, '_');
 // Google's AI overview usually gives the IPA for "<language> IPA: <word>", e.g. "Deutsch IPA: Herz"
+const googleIpaQuery = (word: string, language: string) => `${getEndonym(language)} IPA: ${word}`;
 const googleIpaUrl = (word: string, language: string) =>
-  `https://www.google.com/search?igu=1&q=${encodeURIComponent(`${getEndonym(language)} IPA: ${word}`)}`;
+  `https://www.google.com/search?igu=1&q=${encodeURIComponent(googleIpaQuery(word, language))}`;
+// On web the app can't read another site's page (the browser keeps cross-origin frames and tabs
+// apart), so Google opens in a new tab and the IPA comes back by copying it there
+const isWebApp = Platform.OS === 'web';
+// Copied text already taken, so coming back to the app doesn't add the same clipboard again
+let lastCopiedIpaText = '';
 // "<language> define <word>", so Google doesn't pick an unrelated meaning (e.g. a math one)
 const googleDefineUrl = (word: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`${language} define ${word}`)}`;
@@ -748,7 +754,61 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     setScrapedIpaResults([]);
     setLookupSource('google');
     setCurrentUrl(googleIpaUrl(displayWord, language));
+    if (isWebApp && typeof window !== 'undefined') {
+      window.open(googleIpaTabUrl(googleIpaQuery(displayWord, language)), '_blank', 'noopener');
+    }
   };
+
+  // Web: IPA copied from the Google tab, as chips, filling an empty pronunciation with the first
+  const takeCopiedIpa = useCallback((text: string, bare: boolean) => {
+    const results = ipaFromCopiedText(text, bare);
+    if (results.length === 0) return false;
+    lastCopiedIpaText = text;
+    setScrapedIpaResults(results);
+    setPronunciation((current) => current || results[0]);
+    return true;
+  }, []);
+
+  const [pasteHint, setPasteHint] = useState('');
+  const pasteIpaFromClipboard = async () => {
+    setPasteHint('');
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!takeCopiedIpa(text, true)) setPasteHint('No IPA in what you copied. Copy the /…/ part from Google.');
+    } catch {
+      setPasteHint('The browser blocked reading the clipboard. Press Ctrl+V here instead.');
+    }
+  };
+
+  const webIpaPaste = isWebApp && ipaSearch && lookupSource === 'google' && !isPortuguese;
+  useEffect(() => {
+    if (!webIpaPaste || typeof window === 'undefined') return;
+    // Coming back from the Google tab reads what was copied there (Chrome asks once to allow it;
+    // Firefox doesn't allow it, so the Paste button or Ctrl+V does it there)
+    const onFocus = () => {
+      navigator.clipboard?.readText?.()
+        .then((text) => {
+          if (text && text !== lastCopiedIpaText) takeCopiedIpa(text, false);
+        })
+        .catch(() => {});
+    };
+    // Ctrl+V anywhere but a text field
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const text = event.clipboardData?.getData('text') ?? '';
+      if (takeCopiedIpa(text, true)) {
+        event.preventDefault();
+        setPasteHint('');
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('paste', onPaste);
+    };
+  }, [webIpaPaste, takeCopiedIpa]);
 
   const handleWebViewGoBack = () => {
     if (canGoBackInWebView && webViewRef.current) {
@@ -758,7 +818,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   // A guess for a word the page has no IPA for, e.g. fang's /faŋ/ from fangen /ˈfaŋən/
   const derivedIpa = wiktionaryPronunciation.derivedFrom && !cardIpa ? wiktionaryPronunciation.ipa : [];
-  const searchingGoogleIpa = ipaSearch && lookupSource === 'google' && !ipaSearchGaveUp
+  const searchingGoogleIpa = !isWebApp && ipaSearch && lookupSource === 'google' && !ipaSearchGaveUp
     && scrapedIpaResults.length === 0 && !pronunciation.trim();
   useEffect(() => {
     if (!searchingGoogleIpa) return;
@@ -1050,6 +1110,33 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                     <Ionicons name="logo-google" size={14} color={Colors.primary} />
                     <Text style={styles.ipaSearchButtonText}>{wiktionaryHasNoIpa && !pronunciation.trim() ? 'No IPA on Wiktionary. Find it on Google' : 'Find IPA on Google'}</Text>
                   </TouchableOpacity>
+                )}
+                {webIpaPaste && (
+                  <View style={styles.webIpaPaste}>
+                    <View style={styles.webIpaPasteRow}>
+                      <TouchableOpacity
+                        style={styles.ipaSearchButton}
+                        onPress={pasteIpaFromClipboard}
+                        accessibilityRole="button"
+                        accessibilityLabel="Paste the IPA copied from Google"
+                      >
+                        <Ionicons name="clipboard-outline" size={14} color={Colors.primary} />
+                        <Text style={styles.ipaSearchButtonText}>Paste IPA from Google</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.ipaSearchButton}
+                        onPress={() => window.open(googleIpaTabUrl(googleIpaQuery(displayWord ?? '', language)), '_blank', 'noopener')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open the Google search again in a new tab"
+                      >
+                        <Ionicons name="open-outline" size={14} color={Colors.textSecondary} />
+                        <Text style={[styles.ipaSearchButtonText, { color: Colors.textSecondary }]}>Open Google again</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.webIpaPasteHint}>
+                      {pasteHint || 'Google opened in a new tab. Copy the IPA (or the whole AI answer) there and come back: it fills in here.'}
+                    </Text>
+                  </View>
                 )}
                 {ipaOptions.length > 0 && (
                   <View style={styles.ipaResultsRow}>
@@ -1494,6 +1581,19 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 8,
     paddingVertical: 6,
+  },
+  webIpaPaste: {
+    marginTop: 2,
+  },
+  webIpaPasteRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 16,
+  },
+  webIpaPasteHint: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    marginTop: 2,
   },
   ipaSearchButtonText: {
     color: Colors.primary,

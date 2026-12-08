@@ -92,3 +92,27 @@ export const getScrapeGoogleNumberJS = () => `
   })();
   true;
 `;
+
+const findIpaFn = new Function('text', FIND_IPA_IN_TEXT) as (text: string) => string[];
+const IPA_ONLY_CHAR = /[ɐɑɒæɓʙβɔɕçɗɖðʤəɘɚɛɜɝɞɟʄɡɠɢʛɦɧħɥʜɨɪʝɭɬɫɮʟɱɯɰŋɳɲɴøɵɸœɶʘɹɺɾɻʀʁɽʂʃʈʧʉʊʋⱱʌɣɤʍχʎʏʑʐʒʔʡʕʢǀǁǂǃˈˌːˑ]/;
+
+/**
+ * The IPA in text copied from Google on web, where the app can't read the Google tab itself:
+ * every /…/ or […] in it (e.g. a copied AI overview), or, when `bare` is set, the text itself
+ * when it is one short IPA without slashes, e.g. "ˈhɛʁt͡s" selected on its own
+ */
+export const ipaFromCopiedText = (text: string, bare = true): string[] => {
+  if (!text) return [];
+  const found = findIpaFn(text);
+  if (found.length > 0) return found;
+  const trimmed = text.trim();
+  if (bare && trimmed.length <= 40 && !/\n/.test(trimmed) && IPA_ONLY_CHAR.test(trimmed)
+    && !/[0-9:?=&]|https?|www\./.test(trimmed)) {
+    return [trimmed];
+  }
+  return [];
+};
+
+/** Google search for a word's IPA in a normal browser tab (no igu=1, so the AI overview shows) */
+export const googleIpaTabUrl = (query: string) =>
+  `https://www.google.com/search?q=${encodeURIComponent(query)}`;

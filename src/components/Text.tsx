@@ -6,7 +6,9 @@ import {
   TextProps,
   TextInputProps,
   TextStyle,
+  Platform,
 } from 'react-native';
+import { injectFlagFont, withFlagFont } from '../utils/flagFont';
 
 const DEFAULT_FONT_SIZE = 14;
 const BOLD_WEIGHTS = ['700', '800', '900', 'bold'];
@@ -20,7 +22,11 @@ function getFontFamily(flatStyle: TextStyle | undefined): string | undefined {
 
 function defaultFont(flatStyle: TextStyle | undefined) {
   const fontSize = flatStyle?.fontSize ?? DEFAULT_FONT_SIZE;
-  const fontFamily = getFontFamily(flatStyle);
+  let fontFamily = getFontFamily(flatStyle);
+  if (Platform.OS === 'web') {
+    injectFlagFont();
+    fontFamily = withFlagFont(fontFamily);
+  }
   return {
     fontFamily,
     fontSize,

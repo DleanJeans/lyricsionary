@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useIsWide, SIDE_NAV_WIDTH } from '../hooks/useLayout';
+import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { Colors } from '../constants/theme';
 
 interface Props {
@@ -15,9 +15,10 @@ interface Props {
 export default function ScreenWrapper({ children, noPadding, row }: Props) {
   const insets = useSafeAreaInsets();
   const isWide = useIsWide();
+  const sidebarWidth = useSidebarWidth((s) => s.width);
 
   const paddingTop = isWide ? 20 : Math.max(insets.top, 20) + 12;
-  const paddingLeft = isWide ? SIDE_NAV_WIDTH + (noPadding ? 0 : 16) : noPadding ? 0 : 16;
+  const paddingLeft = isWide ? sidebarWidth + (noPadding ? 0 : 16) : noPadding ? 0 : 16;
 
   return (
     <View

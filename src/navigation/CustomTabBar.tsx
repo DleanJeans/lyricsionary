@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import DataTransfer from '../components/DataTransfer';
 import SpotifyConnect from '../components/SpotifyConnect';
 import { Colors } from '../constants/theme';
-import { SIDE_NAV_WIDTH, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
 
@@ -107,6 +107,20 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= WIDE_BREAKPOINT;
+  const sidebarWidth = useSidebarWidth((s) => s.width);
+  const dragStart = useRef(0);
+  // Dragging the sidebar's right edge resizes it (mouse on web)
+  const resizer = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        dragStart.current = useSidebarWidth.getState().width;
+      },
+      onPanResponderMove: (_e, g) => useSidebarWidth.getState().setWidth(dragStart.current + g.dx),
+      onPanResponderRelease: () => useSidebarWidth.getState().save(),
+      onPanResponderTerminate: () => useSidebarWidth.getState().save(),
+    }),
+  ).current;
 
   const handlePress = (routeName: string, routeKey: string, focused: boolean) => {
     const event = navigation.emit({
@@ -126,6 +140,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         style={[
           styles.sidebar,
           {
+            width: sidebarWidth,
             paddingTop: Math.max(insets.top, 20),
             paddingBottom: Math.max(insets.bottom, 12),
           },
@@ -198,6 +213,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           <DataTransfer />
         </View>
         </ScrollView>
+        <View {...resizer.panHandlers} style={styles.resizeHandle} />
       </View>
     );
   }
@@ -267,12 +283,20 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    width: SIDE_NAV_WIDTH,
     backgroundColor: Colors.surface,
     borderRightWidth: 1,
     borderRightColor: Colors.border,
     paddingHorizontal: 12,
     zIndex: 100,
+  },
+  resizeHandle: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: -4,
+    width: 8,
+    zIndex: 101,
+    ...({ cursor: 'col-resize' } as object),
   },
   logoRow: {
     flexDirection: 'row',

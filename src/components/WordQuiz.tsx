@@ -1,7 +1,7 @@
 import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -19,6 +19,7 @@ import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { gradientStyle } from '../utils/gradientStyle';
 
 interface WordQuizProps {
   entry: WordEntry;
@@ -592,7 +593,7 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
   const coverStyle = useAnimatedStyle(() => ({ width: `${cover.value}%` }));
   return (
     <View style={styles.scoreBar}>
-      <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: SCORE_GRADIENT }]} />
+      <View style={[StyleSheet.absoluteFill, SCORE_GRADIENT_STYLE]} />
       {/* Covers the gradient from the right, so the colors stay where the score's bands are */}
       <Animated.View style={[styles.scoreCover, coverStyle]} />
     </View>
@@ -657,6 +658,8 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
 
 /** The level colors from 0% to 100% at the score's bands: under 25, under 50, under 100, 100 (skills.ts scoreLevel) */
 const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Colors.masteryRecognized} 25%, ${Colors.masteryRecalled} 50%, ${Colors.masteryKnown} 100%)`;
+/** React Native draws experimental_backgroundImage; react-native-web drops it, so the web gets the CSS backgroundImage */
+const SCORE_GRADIENT_STYLE = gradientStyle(Platform.OS, SCORE_GRADIENT);
 /** The green of points a skill already had, dimmer than what the answer just added */
 const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 

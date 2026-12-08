@@ -11,13 +11,12 @@ import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
+import { CHANGE_DELAY_MS, PERIOD_MS, syncOnAppState, syncOnTick } from './schedule';
 import { KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
 
 export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
-/** How long after a change the next sync waits, so a run of quiz answers goes up in one sync */
-const CHANGE_DELAY_MS = 30_000;
 /** Pulls ask again for this much before the last pull, in case a write landed with an earlier server time */
 const PULL_OVERLAP_MS = 60_000;
 const PAGE_SIZE = 500;
@@ -254,6 +253,7 @@ async function syncOnce(): Promise<SyncResult | null> {
   if (!user) return null;
   useSyncStatus.setState({ syncing: true, error: null, progress: { phase: 'checking', done: 0, total: 0 } });
   try {
+    dirty = false;
     const state = await readState(user.uid);
     const local = await readLocalRecords();
     // The first sync on this device merges with the cloud; keep what was here, in case
@@ -276,15 +276,22 @@ async function syncOnce(): Promise<SyncResult | null> {
     return result;
   } catch (e) {
     console.warn('Cloud sync failed', e);
+    // What wasn't sent goes with the next sync
+    dirty = true;
     useSyncStatus.setState({ syncing: false, progress: null, error: e instanceof Error ? e.message : String(e) });
     return null;
   }
 }
 
 let changeTimer: ReturnType<typeof setTimeout> | null = null;
+/** Something was saved since the last sync started */
+let dirty = false;
 
-/** Syncs a little after a change, once changes stop coming */
+const scheduleState = () => ({ dirty, lastSyncAt: useSyncStatus.getState().lastSyncAt, now: Date.now() });
+
+/** Syncs a little after a save (a quiz answer, a song or word saved or edited), once saves stop coming */
 function syncSoon() {
+  dirty = true;
   if (!useSyncStatus.getState().user) return;
   if (changeTimer) clearTimeout(changeTimer);
   changeTimer = setTimeout(() => {
@@ -316,12 +323,15 @@ export function startCloudSync(): void {
     if (!applying && synced.has(key)) syncSoon();
   });
   AppState.addEventListener('change', (appState) => {
-    if (!useSyncStatus.getState().user) return;
+    if (!useSyncStatus.getState().user || !syncOnAppState(appState, scheduleState())) return;
     if (changeTimer) clearTimeout(changeTimer);
     changeTimer = null;
     void syncNow();
-    void appState;
   });
+  // Brings other devices' changes every few minutes while the app is open
+  setInterval(() => {
+    if (useSyncStatus.getState().user && !running && syncOnTick(AppState.currentState === 'active', scheduleState())) void syncNow();
+  }, PERIOD_MS / 5);
 }
 
 export async function signIn(): Promise<void> {

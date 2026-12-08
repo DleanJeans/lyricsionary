@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import {
-  collection, doc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
+  collection, doc, getCountFromServer, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
   type QueryConstraint, type QueryDocumentSnapshot, type QuerySnapshot,
 } from 'firebase/firestore';
 import { create } from 'zustand';
@@ -21,8 +21,9 @@ const CHANGE_DELAY_MS = 30_000;
 /** Pulls ask again for this much before the last pull, in case a write landed with an earlier server time */
 const PULL_OVERLAP_MS = 60_000;
 const PAGE_SIZE = 500;
-const BATCH_OPS = 400;
-const BATCH_BYTES = 4_000_000;
+// Small batches, so the progress bar moves often
+const BATCH_OPS = 200;
+const BATCH_BYTES = 1_000_000;
 /** Firestore keeps up to 1 MiB in a document */
 const MAX_RECORD_CHARS = 900_000;
 
@@ -42,9 +43,17 @@ export interface SyncResult {
   sent: number;
 }
 
+/** How far a sync is: records downloaded, or characters uploaded */
+export interface SyncProgress {
+  phase: 'checking' | 'downloading' | 'uploading';
+  done: number;
+  total: number;
+}
+
 interface SyncStatus {
   user: CloudUser | null;
   syncing: boolean;
+  progress: SyncProgress | null;
   lastSyncAt: number | null;
   lastResult: SyncResult | null;
   error: string | null;
@@ -54,6 +63,7 @@ interface SyncStatus {
 export const useSyncStatus = create<SyncStatus>(() => ({
   user: null,
   syncing: false,
+  progress: null,
   lastSyncAt: null,
   lastResult: null,
   error: null,
@@ -71,6 +81,8 @@ async function readState(uid: string): Promise<SyncState> {
   return { uid, cursor: 0, hashes: {}, lastSyncAt: null };
 }
 
+const setProgress = (progress: SyncProgress | null) => useSyncStatus.setState({ progress });
+
 const recordsCollection = (uid: string) => collection(firestore(), 'users', uid, 'records');
 
 async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecord[]; cursor: number }> {
@@ -78,6 +90,15 @@ async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecor
   let newest = cursor;
   let last: QueryDocumentSnapshot | null = null;
   const since = Timestamp.fromMillis(Math.max(0, cursor - PULL_OVERLAP_MS));
+  // How many to download, for the progress bar; a count costs a read per 1,000 records
+  let total = 0;
+  try {
+    total = (await getCountFromServer(query(recordsCollection(uid), where('serverAt', '>', since)))).data().count;
+  } catch {
+    // Unknown: the bar shows what's downloaded so far
+  }
+  let fetched = 0;
+  if (total > 0) setProgress({ phase: 'downloading', done: 0, total });
   for (;;) {
     const parts: QueryConstraint[] = [where('serverAt', '>', since), orderBy('serverAt'), ...(last ? [startAfter(last)] : []), limit(PAGE_SIZE)];
     const page: QuerySnapshot = await getDocs(query(recordsCollection(uid), ...parts));
@@ -88,6 +109,8 @@ async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecor
       if (v.kind !== 'song' && v.kind !== 'word' && v.kind !== 'key') continue;
       records.push({ kind: v.kind, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt });
     }
+    fetched += page.docs.length;
+    if (total > 0) setProgress({ phase: 'downloading', done: Math.min(fetched, total), total });
     if (page.docs.length < PAGE_SIZE) break;
     last = page.docs[page.docs.length - 1];
   }
@@ -100,10 +123,20 @@ async function push(uid: string, records: SyncRecord[]): Promise<number> {
   let batch = writeBatch(db);
   let ops = 0;
   let bytes = 0;
+  const sendable = records.filter((r) => (r.data?.length ?? 0) <= MAX_RECORD_CHARS);
+  // Deletes weigh a little, so a run of them still moves the bar
+  const weight = (r: SyncRecord) => (r.data?.length ?? 0) + 100;
+  const total = sendable.reduce((sum, r) => sum + weight(r), 0);
+  let uploaded = 0;
+  let pending = 0;
+  if (sendable.length > 0) setProgress({ phase: 'uploading', done: 0, total });
   const commit = async () => {
     if (ops === 0) return;
     await batch.commit();
     sent += ops;
+    uploaded += pending;
+    pending = 0;
+    setProgress({ phase: 'uploading', done: uploaded, total });
     batch = writeBatch(db);
     ops = 0;
     bytes = 0;
@@ -125,6 +158,7 @@ async function push(uid: string, records: SyncRecord[]): Promise<number> {
     });
     ops++;
     bytes += size;
+    pending += weight(r);
   }
   await commit();
   return sent;
@@ -218,7 +252,7 @@ export function syncNow(): Promise<SyncResult | null> {
 async function syncOnce(): Promise<SyncResult | null> {
   const user = useSyncStatus.getState().user;
   if (!user) return null;
-  useSyncStatus.setState({ syncing: true, error: null });
+  useSyncStatus.setState({ syncing: true, error: null, progress: { phase: 'checking', done: 0, total: 0 } });
   try {
     const state = await readState(user.uid);
     const local = await readLocalRecords();
@@ -238,11 +272,11 @@ async function syncOnce(): Promise<SyncResult | null> {
     const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now };
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
     const result = { received: plan.apply.length, sent };
-    useSyncStatus.setState({ syncing: false, lastSyncAt: now, lastResult: result });
+    useSyncStatus.setState({ syncing: false, progress: null, lastSyncAt: now, lastResult: result });
     return result;
   } catch (e) {
     console.warn('Cloud sync failed', e);
-    useSyncStatus.setState({ syncing: false, error: e instanceof Error ? e.message : String(e) });
+    useSyncStatus.setState({ syncing: false, progress: null, error: e instanceof Error ? e.message : String(e) });
     return null;
   }
 }

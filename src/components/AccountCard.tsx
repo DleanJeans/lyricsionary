@@ -5,6 +5,7 @@ import { Colors } from '../constants/theme';
 import { canSignIn } from '../services/cloudAuth';
 import { signIn, signOut, syncNow, useSyncStatus } from '../services/sync/cloudSync';
 import { Text } from './Text';
+import { describeSyncProgress } from '../utils/syncProgress';
 
 function timeAgo(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
@@ -17,7 +18,7 @@ function timeAgo(at: number, now: number): string {
 
 /** In the sidebar: sign in with Google to back up and sync songs and words, and how the last sync went */
 export default function AccountCard() {
-  const { user, syncing, lastSyncAt, lastResult, error } = useSyncStatus();
+  const { user, syncing, progress, lastSyncAt, lastResult, error } = useSyncStatus();
   const [busy, setBusy] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -63,8 +64,9 @@ export default function AccountCard() {
     );
   }
 
+  const shown = describeSyncProgress(progress);
   const status = syncing
-    ? 'Syncing…'
+    ? shown.percent === null ? 'Syncing…' : `Syncing · ${shown.percent}%`
     : error
       ? "Couldn't sync, tap to retry"
       : lastSyncAt
@@ -103,6 +105,14 @@ export default function AccountCard() {
         )}
         <View style={styles.flex}>
           <Text style={[styles.status, error ? { color: Colors.warning } : null]}>{status}</Text>
+          {syncing && (
+            <>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${shown.percent ?? 0}%` }]} />
+              </View>
+              <Text style={styles.subtitle}>{shown.text}</Text>
+            </>
+          )}
           {detail && <Text style={styles.subtitle}>{detail}</Text>}
           {error && <Text style={styles.subtitle} numberOfLines={2}>{error}</Text>}
         </View>
@@ -125,6 +135,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '600', color: Colors.text },
   subtitle: { fontSize: 12, color: Colors.textSecondary },
   status: { fontSize: 13, color: Colors.text },
+  progressTrack: { height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginVertical: 4 },
+  progressFill: { height: '100%', borderRadius: 2, backgroundColor: Colors.primaryLight },
   avatar: { width: 32, height: 32, borderRadius: 16 },
   googleButton: {
     flexDirection: 'row',

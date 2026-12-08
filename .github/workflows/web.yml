@@ -39,7 +39,7 @@ jobs:
         run: |
           [[ -z "$NTFY_TOPIC" ]] && exit 0
           if [[ "${{ job.status }}" == "success" ]]; then
-            url=$(grep -oE 'https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | head -1)
+            url=$(grep -oE 'Production URL +https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | grep -oE 'https://.*')
             curl -fsS -H "Title: lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
               -d "${url:-Web deploy done}" "https://ntfy.sh/$NTFY_TOPIC" || true
           else

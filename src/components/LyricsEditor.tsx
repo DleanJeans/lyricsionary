@@ -6,6 +6,7 @@ import {
   Pressable,
   Platform,
 } from 'react-native';
+import { clearLineAt } from '../utils/clearLine';
 import { autoGrowWeb } from '../utils/autoGrowInput';
 import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from './Text'
@@ -221,9 +222,24 @@ export default function LyricsEditor({
     setFocusTarget({ lineIndex: index });
   };
 
+  const clearLine = (i: number) => {
+    emitLines(clearLineAt(lines, i));
+    setFocusTarget({ lineIndex: i });
+  };
+
   // Shown on the line being edited
   const renderDeleteButton = (i: number) =>
     anchor?.index === i && i < lines.length && (
+      <>
+      <Pressable
+        style={styles.deleteLineButton}
+        onPress={() => clearLine(i)}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Clear line ${i + 1}`}
+      >
+        <Ionicons name="backspace-outline" size={16} color={Colors.textMuted} />
+      </Pressable>
       <Pressable
         style={styles.deleteLineButton}
         onPress={() => deleteLine(i)}
@@ -233,6 +249,7 @@ export default function LyricsEditor({
       >
         <Ionicons name="trash-outline" size={16} color={Colors.textMuted} />
       </Pressable>
+      </>
     );
 
   const handleSelectionChange = (e: any, i: number) => {
@@ -516,5 +533,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 4,
     textAlignVertical: 'top',
+    // No browser focus ring on web
+    ...({ outlineStyle: 'none', outlineWidth: 0 } as object),
   },
 });

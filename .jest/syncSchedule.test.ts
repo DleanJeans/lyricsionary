@@ -1,4 +1,4 @@
-import { PERIOD_MS, syncOnAppState, syncOnTick } from '../src/services/sync/schedule';
+import { PERIOD_MS, syncOnAppState } from '../src/services/sync/schedule';
 
 const now = 1_000_000_000;
 
@@ -17,11 +17,5 @@ describe('Sync schedule', () => {
     expect(syncOnAppState('background', { dirty: false, lastSyncAt: null, now })).toBe(false);
     expect(syncOnAppState('background', { dirty: true, lastSyncAt: now, now })).toBe(true);
     expect(syncOnAppState('inactive', { dirty: true, lastSyncAt: now, now })).toBe(true);
-  });
-
-  it('syncs every period only while the app is open', () => {
-    expect(syncOnTick(true, { dirty: false, lastSyncAt: now - PERIOD_MS, now })).toBe(true);
-    expect(syncOnTick(true, { dirty: false, lastSyncAt: now - 1000, now })).toBe(false);
-    expect(syncOnTick(false, { dirty: false, lastSyncAt: now - PERIOD_MS, now })).toBe(false);
   });
 });

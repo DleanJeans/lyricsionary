@@ -11,7 +11,7 @@ import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
-import { CHANGE_DELAY_MS, PERIOD_MS, syncOnAppState, syncOnTick } from './schedule';
+import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
 import { KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
 
 export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
@@ -328,10 +328,7 @@ export function startCloudSync(): void {
     changeTimer = null;
     void syncNow();
   });
-  // Brings other devices' changes every few minutes while the app is open
-  setInterval(() => {
-    if (useSyncStatus.getState().user && !running && syncOnTick(AppState.currentState === 'active', scheduleState())) void syncNow();
-  }, PERIOD_MS / 5);
+
 }
 
 export async function signIn(): Promise<void> {

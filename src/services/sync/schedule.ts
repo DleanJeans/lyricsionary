@@ -1,9 +1,9 @@
 /** When cloud sync runs, apart from right after sign-in */
 
-/** A sync this long after the last one brings other devices' changes, while the app is open */
+/** Coming back to the app after this long syncs, to bring other devices' changes */
 export const PERIOD_MS = 5 * 60_000;
-/** How long after a save the sync waits for more, so a run of quiz answers goes up in one sync */
-export const CHANGE_DELAY_MS = 15_000;
+/** How long after a save (each quiz answer, a song or word saved or edited) the sync waits, so saves a moment apart go in one sync */
+export const CHANGE_DELAY_MS = 3_000;
 
 export interface ScheduleState {
   /** Something was saved here since the last sync started */
@@ -19,9 +19,4 @@ export interface ScheduleState {
 export function syncOnAppState(appState: string, s: ScheduleState): boolean {
   if (appState === 'active') return s.lastSyncAt === null || s.now - s.lastSyncAt >= PERIOD_MS;
   return s.dirty;
-}
-
-/** Whether the every-period check should sync now, while the app is open */
-export function syncOnTick(active: boolean, s: ScheduleState): boolean {
-  return active && (s.lastSyncAt === null || s.now - s.lastSyncAt >= PERIOD_MS);
 }

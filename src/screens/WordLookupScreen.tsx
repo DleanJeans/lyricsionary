@@ -52,6 +52,7 @@ import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
@@ -81,10 +82,30 @@ const isNumberWord = (word: string) => /^\p{N}+(?:[.,]\p{N}+)*$/u.test(word);
 const googleNumberUrl = (number: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`how is the number ${number} written out in ${language} words, with IPA pronunciation`)}`;
 
-export default function WordLookupScreen() {
-  const navigation = useNavigation<any>();
-  const route = useRoute<WordLookupRouteProp>();
-  const isFocused = useIsFocused();
+export default function WordLookupScreen({ embedded = false }: { embedded?: boolean }) {
+  const realNavigation = useNavigation<any>();
+  const realRoute = useRoute<WordLookupRouteProp>();
+  const hostedParams = useEmbeddedLookup((s) => s.params);
+  // Beside the lyrics in wide Learn: the same page, but "going back" just closes the panel
+  const hostedNavigation = useMemo(
+    () => ({
+      navigate: (name: string, params?: any) => {
+        if (name === 'WordLookup' && params) useEmbeddedLookup.getState().open(params);
+        else if (name === 'Web') realNavigation.navigate('Web');
+        else useEmbeddedLookup.getState().close();
+      },
+      goBack: () => useEmbeddedLookup.getState().close(),
+      setParams: (p: any) => {
+        const cur = useEmbeddedLookup.getState().params;
+        if (cur) useEmbeddedLookup.getState().open({ ...cur, ...p });
+      },
+    }),
+    [realNavigation],
+  );
+  const navigation: any = embedded ? hostedNavigation : realNavigation;
+  const route: WordLookupRouteProp = embedded ? ({ params: hostedParams ?? undefined } as any) : realRoute;
+  const focusedReal = useIsFocused();
+  const isFocused = embedded ? false : focusedReal;
   // A review that stepped aside for this page comes back once it's left
   useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
   const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
@@ -659,7 +680,7 @@ export default function WordLookupScreen() {
   const openLineWord = (tapped: string, tappedOccurrence: number, block: WordSenseData) => {
     const blockSong = block.songId ? useStore.getState().songs.find((song) => song.id === block.songId) : undefined;
     const saved = findSavedWord(useStore.getState().words, tapped, language);
-    navigation.navigate('WordLookup', {
+    openLookup(navigation, {
       word: tapped,
       wordId: saved?.id,
       songId: block.songId ?? songId,
@@ -913,7 +934,7 @@ export default function WordLookupScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, isWide && { paddingLeft: sidebarWidth }]}
+      style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }]}
       // Android pans the window for the keyboard already, and 'height' left a gap above the system nav once the tab bar was hidden
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}

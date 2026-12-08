@@ -20,6 +20,16 @@ export function injectFlagFont(): void {
   if (injected || typeof document === 'undefined') return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = flagFontCss();
+  style.textContent = flagFontCss() + scrollbarCss();
   document.head.appendChild(style);
+}
+
+/** Scrollbars in the app's colors (web) */
+export function scrollbarCss(): string {
+  return 'html{scrollbar-color:#2D2D44 transparent;scrollbar-width:thin}' +
+    '*::-webkit-scrollbar{width:10px;height:10px}' +
+    '*::-webkit-scrollbar-track{background:transparent}' +
+    '*::-webkit-scrollbar-thumb{background:#2D2D44;border-radius:6px;border:2px solid transparent;background-clip:content-box}' +
+    '*::-webkit-scrollbar-thumb:hover{background:#6C5CE7;background-clip:content-box}' +
+    '*::-webkit-scrollbar-corner{background:transparent}';
 }

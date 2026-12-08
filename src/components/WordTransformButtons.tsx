@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { openLookup } from '../navigation/embeddedLookup';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
@@ -85,7 +86,7 @@ export default function WordTransformButtons({
   const wordsToShow = hideOriginalWord ? transforms : [word, ...transforms];
 
   const handleLookup = (transformedWord: string) => {
-    navigation.navigate('WordLookup', {
+    openLookup(navigation, {
       word: transformedWord,
       songId,
       songName,

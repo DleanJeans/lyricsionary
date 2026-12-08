@@ -1,4 +1,5 @@
 import LanguagePill from './LanguagePill';
+import { openLookup } from '../navigation/embeddedLookup';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useState } from 'react';
@@ -74,7 +75,7 @@ export default function NewWordCard({
   };
 
   const handleLookupOriginalWord = () => {
-    navigation.navigate('WordLookup', {
+    openLookup(navigation, {
       // A phrase whose words sit apart is looked up with them together, e.g. "hört auf" for hört … auf
       word: isSplitPhrase(word) ? splitPhraseParts(word).join(' ') : word,
       songId,

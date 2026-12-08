@@ -1,9 +1,9 @@
 import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
-import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, I18nManager, LayoutChangeEvent, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, I18nManager, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import SongLevelBar from '../components/SongLevelBar';
@@ -65,6 +65,9 @@ import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
+import WordLookupScreen from './WordLookupScreen';
+import { useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { clampSplitWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa, getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
@@ -225,6 +228,47 @@ export default function LearnScreen() {
   const [sheetHeight, setSheetHeight] = useState(0);
   // A new word (or none) stops the folding, so tapping another word mid-close opens the card back up
   useEffect(() => setClosingWordCard(false), [selectedWord]);
+  // Wide: Look Up opens in the right panel; it closes when another word is tapped or the song changes
+  const learnFocused = useIsFocused();
+  const lookupParams = useEmbeddedLookup((s) => s.params);
+  useEffect(() => {
+    useEmbeddedLookup.getState().setHosted(isWide && learnFocused);
+    return () => useEmbeddedLookup.getState().setHosted(false);
+  }, [isWide, learnFocused]);
+  useEffect(() => {
+    if (selectedWord) useEmbeddedLookup.getState().close();
+  }, [selectedWord]);
+  useEffect(() => {
+    useEmbeddedLookup.getState().close();
+  }, [activeSongId]);
+  // Dragging the line between the lyrics and the right panel resizes it (width kept)
+  const [storedRightWidth, setStoredRightWidth] = usePersistedState('@lyricsionary_learn_split_width', 0, (v): v is number => typeof v === 'number');
+  const [mainWidth, setMainWidth] = useState(0);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const rightWidth = clampSplitWidth(dragWidth ?? storedRightWidth, mainWidth);
+  const dragStart = useRef(0);
+  const rightWidthRef = useRef(0);
+  rightWidthRef.current = rightWidth || Math.round(mainWidth * 0.4);
+  const mainWidthRef = useRef(0);
+  mainWidthRef.current = mainWidth;
+  const splitResizer = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          dragStart.current = rightWidthRef.current;
+        },
+        // The right panel grows as the line moves left
+        onPanResponderMove: (_e, g) => setDragWidth(clampSplitWidth(dragStart.current - g.dx, mainWidthRef.current)),
+        onPanResponderRelease: (_e, g) => {
+          const w = clampSplitWidth(dragStart.current - g.dx, mainWidthRef.current);
+          setDragWidth(null);
+          setStoredRightWidth(w);
+        },
+        onPanResponderTerminate: () => setDragWidth(null),
+      }),
+    [],
+  );
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
@@ -3162,15 +3206,17 @@ export default function LearnScreen() {
 
       {isWide ? (
         /* ── Wide: left lyrics panel + right word/controls panel ── */
-        <View style={styles.wideMain}>
+        <View style={styles.wideMain} onLayout={(e) => setMainWidth(e.nativeEvent.layout.width)}>
           <View style={styles.wideLeft}>
             {inQuiz ? null : markMode ? markBar : actionBar}
             {levelBar}
             {lyricsView}
           </View>
-          <View style={styles.wideRightDivider} />
-          <View style={styles.wideRight}>
-            {wordPanel ?? (
+          <View {...splitResizer.panHandlers} style={styles.wideResizeHandle}>
+            <View style={styles.wideRightDivider} />
+          </View>
+          <View style={[styles.wideRight, rightWidth > 0 && { flex: 0, width: rightWidth }, lookupParams && styles.wideRightLookup]}>
+            {lookupParams ? <WordLookupScreen embedded /> : wordPanel ?? (
               <View style={styles.wordPlaceholder}>
                 <Ionicons name="finger-print-outline" size={40} color={Colors.textMuted} />
                 <Text style={styles.wordPlaceholderText}>Tap a word to look it up</Text>
@@ -3326,7 +3372,19 @@ const styles = StyleSheet.create({
   },
   wideRightDivider: {
     width: 1,
+    height: '100%',
     backgroundColor: Colors.border,
+  },
+  // A wider strip around the 1px line to grab
+  wideResizeHandle: {
+    width: 9,
+    marginHorizontal: -4,
+    zIndex: 1,
+    alignItems: 'center',
+    ...(Platform.OS === 'web' ? ({ cursor: 'col-resize' } as object) : null),
+  },
+  wideRightLookup: {
+    padding: 0,
   },
   wideRight: {
     flex: 2,

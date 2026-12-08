@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { openLookup } from '../navigation/embeddedLookup';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
@@ -159,7 +160,7 @@ export default function WordCard({
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
-    navigation.navigate('WordLookup', {
+    openLookup(navigation, {
       word: item.word,
       wordId: item.id,
       songId,

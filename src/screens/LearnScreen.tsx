@@ -68,6 +68,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { clampSplitWidth } from '../utils/splitWidth';
+import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa, getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
@@ -251,24 +252,18 @@ export default function LearnScreen() {
   rightWidthRef.current = rightWidth || Math.round(mainWidth * 0.4);
   const mainWidthRef = useRef(0);
   mainWidthRef.current = mainWidth;
-  const splitResizer = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          dragStart.current = rightWidthRef.current;
-        },
-        // The right panel grows as the line moves left
-        onPanResponderMove: (_e, g) => setDragWidth(clampSplitWidth(dragStart.current - g.dx, mainWidthRef.current)),
-        onPanResponderRelease: (_e, g) => {
-          const w = clampSplitWidth(dragStart.current - g.dx, mainWidthRef.current);
-          setDragWidth(null);
-          setStoredRightWidth(w);
-        },
-        onPanResponderTerminate: () => setDragWidth(null),
-      }),
-    [],
-  );
+  const splitResizer = useResizeDrag({
+    onStart: () => {
+      dragStart.current = rightWidthRef.current;
+    },
+    // The right panel grows as the line moves left
+    onMove: (dx) => setDragWidth(clampSplitWidth(dragStart.current - dx, mainWidthRef.current)),
+    onEnd: (dx) => {
+      const w = clampSplitWidth(dragStart.current - dx, mainWidthRef.current);
+      setDragWidth(null);
+      setStoredRightWidth(w);
+    },
+  });
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
@@ -3212,7 +3207,7 @@ export default function LearnScreen() {
             {levelBar}
             {lyricsView}
           </View>
-          <View {...splitResizer.panHandlers} style={styles.wideResizeHandle}>
+          <View {...splitResizer} style={styles.wideResizeHandle}>
             <View style={styles.wideRightDivider} />
           </View>
           <View style={[styles.wideRight, rightWidth > 0 && { flex: 0, width: rightWidth }, lookupParams && styles.wideRightLookup]}>
@@ -3381,7 +3376,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -4,
     zIndex: 1,
     alignItems: 'center',
-    ...(Platform.OS === 'web' ? ({ cursor: 'col-resize' } as object) : null),
+    ...(Platform.OS === 'web' ? ({ cursor: 'col-resize', touchAction: 'none', userSelect: 'none' } as object) : null),
   },
   wideRightLookup: {
     padding: 0,

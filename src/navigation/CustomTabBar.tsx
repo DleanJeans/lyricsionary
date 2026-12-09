@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
@@ -12,6 +12,7 @@ import BrowserExtension from '../components/BrowserExtension';
 import SidebarStreaks from '../components/SidebarStreaks';
 import { Colors } from '../constants/theme';
 import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
 
@@ -112,17 +113,13 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const sidebarWidth = useSidebarWidth((s) => s.width);
   const dragStart = useRef(0);
   // Dragging the sidebar's right edge resizes it (mouse on web)
-  const resizer = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        dragStart.current = useSidebarWidth.getState().width;
-      },
-      onPanResponderMove: (_e, g) => useSidebarWidth.getState().setWidth(dragStart.current + g.dx),
-      onPanResponderRelease: () => useSidebarWidth.getState().save(),
-      onPanResponderTerminate: () => useSidebarWidth.getState().save(),
-    }),
-  ).current;
+  const resizer = useResizeDrag({
+    onStart: () => {
+      dragStart.current = useSidebarWidth.getState().width;
+    },
+    onMove: (dx) => useSidebarWidth.getState().setWidth(dragStart.current + dx),
+    onEnd: () => useSidebarWidth.getState().save(),
+  });
 
   const handlePress = (routeName: string, routeKey: string, focused: boolean) => {
     const event = navigation.emit({
@@ -219,7 +216,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           <DataTransfer />
         </View>
         </ScrollView>
-        <View {...resizer.panHandlers} style={styles.resizeHandle} />
+        <View {...resizer} style={styles.resizeHandle} />
       </View>
     );
   }
@@ -302,7 +299,7 @@ const styles = StyleSheet.create({
     right: -4,
     width: 8,
     zIndex: 101,
-    ...({ cursor: 'col-resize' } as object),
+    ...({ cursor: 'col-resize', touchAction: 'none', userSelect: 'none' } as object),
   },
   logoRow: {
     flexDirection: 'row',

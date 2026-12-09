@@ -7,3 +7,11 @@ export function clampSplitWidth(value: unknown, total: number): number {
   const max = Math.max(SPLIT_MIN_RIGHT, total - SPLIT_MIN_LEFT);
   return Math.round(Math.min(max, Math.max(SPLIT_MIN_RIGHT, value)));
 }
+
+/**
+ * Style for a panel kept at a dragged width. Not `flex: 0`: on web that becomes `flex: 0 1 0%`, whose
+ * 0% basis wins over `width`, so the panel shrank to its narrowest word and couldn't be resized.
+ */
+export function fixedSplitWidth(width: number) {
+  return { flexGrow: 0, flexShrink: 0, flexBasis: width, width };
+}

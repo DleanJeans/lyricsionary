@@ -67,7 +67,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -3210,7 +3210,7 @@ export default function LearnScreen() {
           <View {...splitResizer} style={styles.wideResizeHandle}>
             <View style={styles.wideRightDivider} />
           </View>
-          <View style={[styles.wideRight, rightWidth > 0 && { flex: 0, width: rightWidth }, lookupParams && styles.wideRightLookup]}>
+          <View style={[styles.wideRight, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && styles.wideRightLookup]}>
             {lookupParams ? <WordLookupScreen embedded /> : wordPanel ?? (
               <View style={styles.wordPlaceholder}>
                 <Ionicons name="finger-print-outline" size={40} color={Colors.textMuted} />
@@ -3364,6 +3364,7 @@ const styles = StyleSheet.create({
   },
   wideLeft: {
     flex: 3,
+    minWidth: 0,
   },
   wideRightDivider: {
     width: 1,

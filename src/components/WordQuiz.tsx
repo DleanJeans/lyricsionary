@@ -210,7 +210,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   // Wide web: 1-4 picks an option and Enter checks it, only while this quiz's options are on screen
   const optionsRef = useRef<View>(null);
   const keysRef = useRef<{ pick: (index: number) => void; check: () => void; count: number } | null>(null);
-  const keyed = Platform.OS === 'web' && !!isWide && picking;
+  const keyed = Platform.OS === 'web' && picking;
   useEffect(() => {
     if (!keyed || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {

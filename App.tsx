@@ -28,6 +28,7 @@ import { buildLaunchReview, buildSongReview, launchReviewWords, canReview, dueWo
 // Enough words that quizzes that can't be made (skipped) never leave a picked count short
 const PICK_WORDS_PER_LANGUAGE = 300;
 const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
+import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
@@ -257,7 +258,7 @@ function AppContent() {
       <StatusBar style="light" />
       <SafeAreaProvider>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>
-        <NavigationContainer ref={navigationRef} linking={linking} theme={navigationTheme} onReady={() => setNavigationReady(true)}>
+        <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => setNavigationReady(true)}>
           <AppNavigator />
         </NavigationContainer>
         </View>

@@ -1,64 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { EXTENSION_DOWNLOADS, EXTENSION_RELEASES_URL } from '../constants/extension';
+import { Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { EXTENSION_DOWNLOADS, EXTENSION_RELEASES_URL, EXTENSION_STEPS, type Browser } from '../constants/extension';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 
-type Browser = 'chrome' | 'firefox';
-
-export const EXTENSION_STEPS: Record<
-  Browser,
-  {
-    text: string;
-    copy?: string;
-  }[]
-> = {
-  chrome: [
-    {
-      text: 'Download the zip and unzip it',
-    },
-    {
-      text: 'Open chrome://extensions (edge://extensions in Edge)',
-      copy: 'chrome://extensions',
-    },
-    {
-      text: 'Turn on Developer mode, top right',
-    },
-    {
-      text: 'Click Load unpacked and pick the unzipped folder',
-    },
-    {
-      text: 'Pin it from the puzzle icon in the toolbar',
-    },
-  ],
-  firefox: [
-    {
-      text: 'Download the zip (no need to unzip it)',
-    },
-    {
-      text: 'Open about:debugging#/runtime/this-firefox',
-      copy: 'about:debugging#/runtime/this-firefox',
-    },
-    {
-      text: 'Click Load Temporary Add-on and pick the zip',
-    },
-    {
-      text: 'Firefox removes it when it restarts: load it again then',
-    },
-  ],
-};
+export { EXTENSION_STEPS };
 
 /** Web only: downloads of the browser extension that sends lyrics pages here, with how to install it */
 export default function BrowserExtension() {
-  const [open, setOpen] = useState<Browser | null>(null);
+  const [open, setOpen] = useState<Browser>('chrome');
+  const [dialog, setDialog] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   if (Platform.OS !== 'web') return null;
 
   const download = (browser: Browser) => {
     void Linking.openURL(EXTENSION_DOWNLOADS[browser]);
-    setOpen(browser);
   };
   // Browsers don't let a page open their own settings pages, so the address is copied to paste in
   const copy = async (text: string) => {
@@ -102,19 +60,45 @@ export default function BrowserExtension() {
         ))}
       </View>
       <TouchableOpacity
-        onPress={() => setOpen(open ? null : 'chrome')}
+        onPress={() => setDialog(true)}
         accessibilityRole="button"
         style={styles.row}
       >
         <Ionicons
-          name={open ? 'chevron-down' : 'chevron-forward'}
+          name="help-circle-outline"
           size={14}
           color={Colors.textSecondary}
         />
         <Text style={styles.toggle}>How to install</Text>
       </TouchableOpacity>
-      {open && (
-        <View style={styles.steps}>
+      <Modal
+        visible={dialog}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDialog(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          style={styles.backdrop}
+          onPress={() => setDialog(false)}
+        >
+        <TouchableOpacity
+          activeOpacity={1}
+          style={styles.steps}
+        >
+          <View style={[styles.row, { justifyContent: 'space-between' }]}>
+            <Text style={styles.dialogTitle}>Install the browser extension</Text>
+            <TouchableOpacity
+              onPress={() => setDialog(false)}
+              accessibilityLabel="Close"
+            >
+              <Ionicons
+                name="close"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </TouchableOpacity>
+          </View>
           <View style={styles.row}>
             {(
               [
@@ -166,8 +150,9 @@ export default function BrowserExtension() {
           <TouchableOpacity onPress={() => Linking.openURL(EXTENSION_RELEASES_URL)}>
             <Text style={styles.subtleLink}>All versions on GitHub</Text>
           </TouchableOpacity>
-        </View>
-      )}
+        </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -213,10 +198,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
   },
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    padding: 16,
+  },
+  dialogTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+  },
   steps: {
-    gap: 6,
-    padding: 10,
-    borderRadius: 10,
+    gap: 8,
+    width: '100%',
+    maxWidth: 420,
+    padding: 16,
+    borderRadius: 14,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,

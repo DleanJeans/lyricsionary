@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { EXTENSION_DOWNLOADS, EXTENSION_RELEASES_URL, EXTENSION_STEPS, type Browser } from '../constants/extension';
 import { Colors } from '../constants/theme';
+import { withTooltip } from './SpotifyConnect';
 import { Text } from './Text';
 
 export { EXTENSION_STEPS };
@@ -28,9 +29,18 @@ export default function BrowserExtension() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Browser extension</Text>
-      <Text style={styles.hint}>
-        For lyrics sites that won't open in Web: send the page you're on here, translations included.
-      </Text>
+      {withTooltip(
+        true,
+        "For lyrics sites that won't open in Web: send the page you're on here, translations included.",
+        <View style={styles.row}>
+          <Ionicons
+            name="help-circle-outline"
+            size={14}
+            color={Colors.textSecondary}
+          />
+          <Text style={styles.toggle}>Why?</Text>
+        </View>,
+      )}
       <View style={styles.row}>
         {(
           [
@@ -65,7 +75,7 @@ export default function BrowserExtension() {
         style={styles.row}
       >
         <Ionicons
-          name="help-circle-outline"
+          name="list-outline"
           size={14}
           color={Colors.textSecondary}
         />

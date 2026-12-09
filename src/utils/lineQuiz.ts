@@ -1,5 +1,5 @@
 import type { MasteryLevel, WordContext, WordEntry } from '../types';
-import { meaningInTranslation } from './meaningInTranslation';
+import { bestMeaningFor, meaningInTranslation, meaningMatchScore } from './meaningInTranslation';
 import type { PartOfSpeech } from './partOfSpeech';
 import { cleanLyricWord, isLyricWord, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from './cleanLyrics';
 import { groupCjkTokens, groupSpacedWords } from './cjkWords';
@@ -79,10 +79,14 @@ const LINE_TYPING_SHARE = 0.5;
 const LEVEL_ORDER: Record<MasteryLevel, number> = { Seen: 3, Recognized: 2, Recalled: 1, Known: 0 };
 
 /** The context saved for this line of the song, else for the song, else any with a meaning */
-export function lineContext(entry: WordEntry, songId: string | undefined, line: string): WordContext | undefined {
+export function lineContext(entry: WordEntry, songId: string | undefined, line: string, englishTranslation?: string): WordContext | undefined {
   const contexts = entry.contexts ?? [];
+  // A line it wasn't saved from: the saved meaning its translation shows (um "around" in "I look
+  // around for a moment", not "at" saved first or from another line of the song)
+  const shown = englishTranslation ? bestMeaningFor(contexts, englishTranslation) : undefined;
   return (
     contexts.find((c) => c.songId === songId && c.context === line && c.definition?.trim()) ??
+    (shown && meaningMatchScore(shown.definition, englishTranslation) >= 2 ? shown : undefined) ??
     contexts.find((c) => c.songId === songId && c.definition?.trim()) ??
     contexts.find((c) => c.definition?.trim())
   );
@@ -162,7 +166,7 @@ export function pickLineQuiz({
   const seen = new Set<string>();
   const unique = candidates
     .filter((c) => !seen.has(c.entry.id) && !!seen.add(c.entry.id))
-    .filter((c) => meaningInTranslation(meaningOf(c.entry, lineContext(c.entry, songId, line)), englishTranslation));
+    .filter((c) => meaningInTranslation(meaningOf(c.entry, lineContext(c.entry, songId, line, englishTranslation)), englishTranslation));
   if (!unique.length) return wholeLine();
 
   // A line of saved words known well enough is often typed whole, moving all of them along at once
@@ -196,7 +200,7 @@ export function pickLineQuiz({
   const ranked = unique.map((c) => ({ ...c, score: score(c) })).sort((a, b) => b.score - a.score);
 
   for (const { word, entry } of ranked) {
-    const item = wordQuiz(entry, word, line, lineIndex, songId, words, counts, random, now);
+    const item = wordQuiz(entry, word, line, lineIndex, songId, words, counts, random, now, englishTranslation);
     if (item) return item;
   }
   return wholeLine();
@@ -211,10 +215,11 @@ function wordQuiz(
   words: WordEntry[],
   counts: Map<ReviewWay, number>,
   random: () => number,
-  now: number
+  now: number,
+  englishTranslation?: string
 ): LineQuizItem | null {
   const levelKind = quizKindFor(entry.masteryLevel);
-  const context = lineContext(entry, songId, line);
+  const context = lineContext(entry, songId, line, englishTranslation);
   const meaning = meaningOf(entry, context);
   const partOfSpeech: PartOfSpeech | undefined = context?.partOfSpeech;
   // The line has the word itself, not a form or a part of it, e.g. aime in j't'aime: it can be blanked

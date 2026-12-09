@@ -4,7 +4,7 @@ import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
 import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
-import { hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
+import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
@@ -57,6 +57,8 @@ export interface ReviewItem {
    * The whole line is typed (lineTyping.ts), from hearing it or from its translation, and each saved
    * word under 100% in it counts; `entry` is the due word it was picked for
    */
+  /** The line's English translation its meaning was fitted to (contextForTranslation), to fit an edited meaning the same way */
+  lineTranslation?: string;
   lineTyping?: LineTypingSetup & { mode: LineTypingMode; songId: string; language: string; translation?: string };
 }
 
@@ -237,11 +239,16 @@ function pickLine(
       if (song && !isLineInLanguage(song, context.context.trim(), entry.language, words)) return;
       // A line whose English translation has none of the saved meaning uses the word in another sense
       // there (kiffes "smoke hashish" in "The girl you're into..."), so it isn't asked
-      if (hasEnglishTranslation(song) && !meaningInTranslation(context.definition, contextTranslation(song as Song, context.context.trim(), context.translation))) {
+      const translation = hasEnglishTranslation(song) ? contextTranslation(song as Song, context.context.trim(), context.translation) : undefined;
+      // Another saved meaning that fits the line better is asked instead: um saved from "Ich schau
+      // mich einmal um" as "at" is asked as "around" (also saved) when the line means "I look around"
+      const fitted = translation ? contextForTranslation(entry.contexts ?? [], context, translation) : context;
+      const asked = fitted && fitted !== context ? { ...context, definition: fitted.definition, partOfSpeech: fitted.partOfSpeech } : context;
+      if (translation && !meaningInTranslation(asked.definition, translation)) {
         mismatched.value = true;
         return;
       }
-      add(context.songId ?? `context ${i}`, { context });
+      add(context.songId ?? `context ${i}`, { context: asked });
     }
   });
   // Another song's line is asked only when its translation shows one of a saved meaning (nach meaning
@@ -251,7 +258,9 @@ function pickLine(
   const fits = (song: ReviewSong, line: string): WordContext | undefined => {
     const translation = song.originalLyrics && song.translations && hasEnglishTranslation(song) ? lineTranslation(song as Song, line) : null;
     if (!translation) return undefined;
-    return (entry.contexts ?? []).find((c) => c.definition?.trim() && meaningInTranslation(c.definition, translation));
+    // The saved meaning the line uses: um saved as "at", "to" and "around" is asked as "around" in
+    // "I look around for a moment", not as the first one saved
+    return bestMeaningFor(entry.contexts ?? [], translation);
   };
   for (const spot of otherSongLines(entry, songs, words)) {
     const match = fits(spot.song, spot.line);
@@ -283,8 +292,11 @@ export function editedMeaning(item: ReviewItem, words: WordEntry[]): string | un
   const fresh = words.find((w) => w.id === item.entry.id);
   if (!fresh || !item.target) return undefined;
   const line = item.line?.trim();
+  const savedLine = line ? fresh.contexts?.find((c) => c.context?.trim() === line && (!item.target!.songId || c.songId === item.target!.songId)) : undefined;
   const context =
-    (line ? fresh.contexts?.find((c) => c.context?.trim() === line && (!item.target!.songId || c.songId === item.target!.songId)) : undefined) ??
+    (savedLine && item.lineTranslation ? contextForTranslation(fresh.contexts ?? [], savedLine, item.lineTranslation) : savedLine) ??
+    // Another song's line: the saved meaning its translation shows, as when it was asked
+    (item.lineTranslation ? bestMeaningFor(fresh.contexts ?? [], item.lineTranslation) : undefined) ??
     pickContext(fresh);
   const now = answerFor(fresh, context);
   if (!now || now === item.target.answer) return undefined;
@@ -588,6 +600,8 @@ export function* reviewItems(
     const quiz = built ?? { options: [entry.word], answerIndex: 0 };
     const otherTranslation =
       other && line && other.originalLyrics && other.translations ? lineTranslation(other as Song, line) ?? undefined : undefined;
+    const lineSong = other ?? (context?.songId ? songs.find((x) => x.id === context.songId) : undefined);
+    const englishLine = line && hasEnglishTranslation(lineSong) ? (other ? otherTranslation : contextTranslation(lineSong as Song, line, context?.translation)) : undefined;
     yield {
       way,
       listen,
@@ -604,6 +618,7 @@ export function* reviewItems(
       blindAudio: plan.blindAudio,
       hint: kind === 'lyric' ? (wordAt && (other ? otherTranslation : context?.translation?.trim())) || answer : undefined,
       target,
+      lineTranslation: englishLine,
       unsaved: other
         ? {
             songId: other.id,

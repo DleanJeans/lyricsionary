@@ -157,3 +157,61 @@ export function meaningInTranslation(definition: string | undefined, translation
 /** Whether a song has an English translation, the only kind a meaning can be checked against */
 export const hasEnglishTranslation = (song: Partial<Pick<Song, 'translations'>> | undefined): boolean =>
   !!song?.translations?.some((t) => t.language === 'English' && t.lyrics.trim());
+
+/**
+ * How well a saved meaning matches a line's English translation, higher is better: 3 when one of its
+ * real words is there ("around" in "I look around"), 2 when a meaning of only small words ("at", "to")
+ * is there word for word, 1 when it can't be told (no translation, or such a meaning that isn't
+ * there word for word), 0 when it surely isn't there.
+ */
+export function meaningMatchScore(definition: string | undefined, translation: string | undefined | null): number {
+  if (!definition?.trim() || !translation?.trim()) return 1;
+  const meaningWords = wordsOf(definition.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
+  const meaningStems = [...new Set(meaningWords.filter((w) => !FILLER.has(w)).map(stem))].filter((s) => s.length >= 2);
+  const translationWords = wordsOf(translation);
+  if (meaningStems.length) {
+    const translationStems = translationWords.map(stem);
+    return meaningStems.some((m) => translationStems.some((t) => sameStem(m, t))) ? 3 : 0;
+  }
+  // Only small words, e.g. "at" or "to": there word for word, or can't be told
+  const small = meaningWords.filter((w) => w !== 'to' || meaningWords.length === 1);
+  return small.length && small.every((w) => translationWords.includes(w)) ? 2 : 1;
+}
+
+/**
+ * Of a word's saved meanings, the one its use in a line with this English translation has: um saved
+ * as "at", "away", "to" and "around" means "around" in "I look around for a moment". The best match
+ * (meaningMatchScore), the first saved among equal ones; undefined when none can be there.
+ */
+export function bestMeaningFor<T extends { definition?: string }>(contexts: T[], translation: string | undefined | null): T | undefined {
+  let best: T | undefined;
+  let bestScore = 0;
+  for (const c of contexts) {
+    if (!c.definition?.trim()) continue;
+    const score = meaningMatchScore(c.definition, translation);
+    if (score > bestScore) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * The context whose meaning a line with this English translation asks for: the one saved for the
+ * line, unless another saved meaning fits the translation better (um saved from "Ich schau mich
+ * einmal um" as "at", when "around" is saved too and the line means "I look around"), as Learn shows
+ * above the word. With no saved one, the best fitting one, if it surely fits.
+ */
+export function contextForTranslation<T extends { definition?: string }>(
+  contexts: T[],
+  saved: T | undefined,
+  translation: string | undefined | null,
+): T | undefined {
+  if (!translation?.trim()) return saved;
+  const best = bestMeaningFor(contexts, translation);
+  const bestScore = best ? meaningMatchScore(best.definition, translation) : 0;
+  if (!best || bestScore < 2) return saved;
+  if (!saved?.definition?.trim()) return best;
+  return bestScore > meaningMatchScore(saved.definition, translation) ? best : saved;
+}

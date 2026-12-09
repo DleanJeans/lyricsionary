@@ -29,18 +29,6 @@ export default function BrowserExtension() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Browser extension</Text>
-      {withTooltip(
-        true,
-        "For lyrics sites that won't open in Web: send the page you're on here, translations included.",
-        <View style={styles.row}>
-          <Ionicons
-            name="help-circle-outline"
-            size={14}
-            color={Colors.textSecondary}
-          />
-          <Text style={styles.toggle}>Why?</Text>
-        </View>,
-      )}
       <View style={styles.row}>
         {(
           [
@@ -69,6 +57,19 @@ export default function BrowserExtension() {
           </TouchableOpacity>
         ))}
       </View>
+      <View style={[styles.row, { gap: 14 }]}>
+      {withTooltip(
+          true,
+          "For lyrics sites that won't open in Web: send the page you're on here, translations included.",
+          <View style={styles.row}>
+            <Ionicons
+              name="help-circle-outline"
+              size={14}
+              color={Colors.textSecondary}
+            />
+            <Text style={styles.toggle}>Why?</Text>
+          </View>,
+        )}
       <TouchableOpacity
         onPress={() => setDialog(true)}
         accessibilityRole="button"
@@ -81,6 +82,7 @@ export default function BrowserExtension() {
         />
         <Text style={styles.toggle}>How to install</Text>
       </TouchableOpacity>
+      </View>
       <Modal
         visible={dialog}
         transparent

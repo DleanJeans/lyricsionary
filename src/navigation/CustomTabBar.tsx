@@ -9,6 +9,7 @@ import VersionInfo from '../components/VersionInfo';
 import DataTransfer from '../components/DataTransfer';
 import SpotifyConnect from '../components/SpotifyConnect';
 import BrowserExtension from '../components/BrowserExtension';
+import SidebarStreaks from '../components/SidebarStreaks';
 import { Colors } from '../constants/theme';
 import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import Constants from 'expo-constants';
@@ -204,6 +205,8 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         {/* Account, Spotify (sign-in and Song mode) and version at the bottom; scrolls when the window is short */}
         <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.versionInfoContainer}>
+          <View style={styles.divider} />
+          <SidebarStreaks />
           <View style={styles.divider} />
           <AccountCard />
           <View style={styles.divider} />

@@ -63,15 +63,18 @@ jobs:
             extension/dist/lyricsionary-firefox-${{ steps.extension.outputs.version }}.zip
 
       - name: Notify
-        # A newer push cancels this run (concurrency); that is not a failure, so stay quiet
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           [[ -z "$NTFY_TOPIC" ]] && exit 0
           commit="${GITHUB_SHA:0:7} $(echo "$COMMIT_MSG" | head -n1)"
-          if [[ "${{ job.status }}" == "success" ]]; then
+          if [[ "${{ job.status }}" == "cancelled" ]]; then
+            # A newer push took this run's place in the concurrency group
+            curl -fsS -H "Title: lyricsionary: web deploy cancelled" -H "Tags: fast_forward" \
+              -d "$commit - cancelled, a newer commit replaced it" "https://ntfy.sh/$NTFY_TOPIC" || true
+          elif [[ "${{ job.status }}" == "success" ]]; then
             url=$(grep -oE 'Production URL +https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | grep -oE 'https://.*')
             curl -fsS -H "Title: lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
               -d "${url:-Web deploy done}" "https://ntfy.sh/$NTFY_TOPIC" || true

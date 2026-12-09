@@ -30,6 +30,7 @@ import { useWarmWordRanking } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
+import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
@@ -737,6 +738,31 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const plannedTotal = Math.max(firstTries.length, growing?.total ?? 0);
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = !!growing && index + 1 >= firstTries.length;
+  // Web: Enter on an answered quiz presses Next (the quiz's own Enter checks the pick or typed answer)
+  const actionsRef = useRef<View>(null);
+  const answeredAt = useRef(0);
+  const enterState = useRef({ answered: false, blocked: true, next: () => {} });
+  const goNext = () => setIndex((i) => i + 1);
+  if (answered && !enterState.current.answered) answeredAt.current = Date.now();
+  enterState.current = { answered, blocked: waitingForQuiz || finished || !!typePicker || !session, next: goNext };
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const st = enterState.current;
+      const t = e.target as HTMLElement | null;
+      const inField = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      const node = actionsRef.current as unknown as HTMLElement | null;
+      // Hidden quizzes (display none) have no offsetParent
+      if (!node || node.offsetParent === null) return;
+      if (!enterGoesNext({ key: e.key, repeat: e.repeat, inField, answered: st.answered, blocked: st.blocked, msSinceAnswer: Date.now() - answeredAt.current })) return;
+      e.preventDefault();
+      flushPendingQuizSaves();
+      st.next();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const finished = !!session && index >= items.length && !growing;
   useEffect(() => {
     if (preview && finished) onClose();
@@ -1019,7 +1045,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
           )}
           {session && !finished && answered && !typePicker && (
             <Reveal delay={REVEAL.actions}>
-            <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
+            <View ref={actionsRef} style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
               <BusyTouchable spinnerColor={Colors.primary}
                 style={[styles.button, styles.outlineButton]}
                 onPress={() => {

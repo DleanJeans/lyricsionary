@@ -9,3 +9,17 @@ export function quizKeyAction(key: string, optionCount: number): QuizKeyAction {
   }
   return null;
 }
+
+/** Web: Enter on an answered quiz goes to the next one. Not while a field has focus unless the answer was shown a moment ago (the Enter that submitted a typed answer must not also skip it) */
+export function enterGoesNext(o: {
+  key: string;
+  repeat?: boolean;
+  inField: boolean;
+  answered: boolean;
+  blocked: boolean;
+  msSinceAnswer: number;
+}): boolean {
+  if (o.key !== 'Enter' || o.repeat || !o.answered || o.blocked) return false;
+  // The Enter that submitted a typed answer (focus still in the field) must not also skip it
+  return !o.inField || o.msSinceAnswer > 250;
+}

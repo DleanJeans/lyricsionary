@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SPOTIFY_ROW_HEIGHT, SPOTIFY_TOGGLE_SIZE } from '../utils/spotifyRows';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -22,10 +23,6 @@ export function withTooltip(wide: boolean, tip: string, child: React.ReactElemen
   if (!wide || Platform.OS !== 'web') return child;
   return React.createElement('div', { title: tip, style: { display: 'contents' } }, child);
 }
-
-/** Every connected-state row is the same fixed height, so gaps between rows match. */
-export const SPOTIFY_ROW_HEIGHT = 28;
-export const SPOTIFY_TOGGLE_SIZE = 28;
 
 export const SPOTIFY_TEXTS = {
   phone: { connected: 'Connected', autoplay: 'Autoplay from Songs', songMode: 'Song mode (plays quiz song from start)' },

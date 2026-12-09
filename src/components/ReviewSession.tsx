@@ -738,6 +738,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const plannedTotal = Math.max(firstTries.length, growing?.total ?? 0);
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = !!growing && index + 1 >= firstTries.length;
+  const finished = !!session && index >= items.length && !growing;
   // Web: Enter on an answered quiz presses Next (the quiz's own Enter checks the pick or typed answer)
   const actionsRef = useRef<View>(null);
   const answeredAt = useRef(0);
@@ -763,7 +764,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const finished = !!session && index >= items.length && !growing;
   useEffect(() => {
     if (preview && finished) onClose();
   }, [preview, finished, onClose]);

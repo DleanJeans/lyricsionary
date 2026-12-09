@@ -23,6 +23,10 @@ export function withTooltip(wide: boolean, tip: string, child: React.ReactElemen
   return React.createElement('div', { title: tip, style: { display: 'contents' } }, child);
 }
 
+/** Every connected-state row is the same fixed height, so gaps between rows match. */
+export const SPOTIFY_ROW_HEIGHT = 28;
+export const SPOTIFY_TOGGLE_SIZE = 28;
+
 export const SPOTIFY_TEXTS = {
   phone: { connected: 'Connected', autoplay: 'Autoplay from Songs', songMode: 'Song mode (plays quiz song from start)' },
   web: { connected: 'Connected', autoplay: 'Autoplay', songMode: 'Song mode' },
@@ -87,7 +91,7 @@ export default function SpotifyConnect() {
           >
             <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
             <Text style={styles.text}>{texts.autoplay}</Text>
-            <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={30} color={autoplay ? '#1DB954' : Colors.textMuted} />
+            <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? '#1DB954' : Colors.textMuted} />
           </TouchableOpacity>)}
           {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
             style={styles.row}
@@ -98,7 +102,7 @@ export default function SpotifyConnect() {
           >
             <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
             <Text style={styles.text}>{texts.songMode}</Text>
-            <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={30} color={songMode ? '#1DB954' : Colors.textMuted} />
+            <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? '#1DB954' : Colors.textMuted} />
           </TouchableOpacity>)}
         </>
       ) : (
@@ -149,7 +153,7 @@ export default function SpotifyConnect() {
 
 const styles = StyleSheet.create({
   container: {
-    gap: 8,
+    gap: 4,
   },
   title: {
     fontSize: 13,
@@ -162,6 +166,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    height: SPOTIFY_ROW_HEIGHT,
   },
   text: {
     flexShrink: 1,

@@ -27,3 +27,5 @@ export async function sendTestWordQuiz(_words: WordEntry[], _settings: QuizNotif
 export function useWordQuizSchedule(_words: WordEntry[], _settings: QuizNotificationSettings, _ready: boolean): void {}
 
 export function useWordQuizResponse(_ready: boolean, _onOpen: () => void): void {}
+
+export function registerWordQuizTask(): void {}

@@ -18,6 +18,11 @@ if (Platform.OS === 'android') {
   });
 }
 
+// The word quiz notification's buttons answer from a background task when the app isn't open
+if (Platform.OS !== 'web') {
+  require('./src/services/wordQuizNotification').registerWordQuizTask();
+}
+
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately

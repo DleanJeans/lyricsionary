@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
@@ -5,6 +6,8 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz';
 import { checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
 import { allowReviewReminders } from './reviewReminder';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { OPTION_ACTION, quizAction, quizDataFrom, responseKey, TYPE_ACTION, type QuizData, type QuizResponse } from '../utils/wordQuizAnswer';
 
 /**
  * A notification that asks one due word, answered from the notification itself: up to 3 option
@@ -17,8 +20,8 @@ import { allowReviewReminders } from './reviewReminder';
 const CHANNEL_ID = 'word-quiz-popup';
 const NOTIFICATION_ID = 'word-quiz';
 const RESULT_ID = 'word-quiz-result';
-const TYPE_ACTION = 'type';
-const OPTION_ACTION = 'option-';
+const HANDLED_KEY = '@lyricsionary_word_quiz_handled';
+export const WORD_QUIZ_TASK = 'word-quiz-answer';
 /** Android shows 3 action buttons */
 const MAX_OPTIONS = 3;
 /** Quizzes are sent between these hours of the day */
@@ -31,17 +34,6 @@ export const QUIZ_NOTIFICATION_FREQUENCIES: QuizNotificationFrequency[] = [2, 4,
 export interface QuizNotificationSettings {
   on: boolean;
   everyHours: QuizNotificationFrequency;
-}
-
-/** What a notification carries to be answered later, without the app having to find its quiz again */
-interface QuizData {
-  wordId: string;
-  kind: QuizKind;
-  typed: boolean;
-  /** The quiz type it was asked as, which the answer ticks off */
-  typeId?: string;
-  options: string[];
-  answerIndex: number;
 }
 
 /** The next time to ask: `everyHours` from now, moved into the daytime window */
@@ -157,9 +149,76 @@ export function useWordQuizSchedule(words: WordEntry[], settings: QuizNotificati
 /** Asks to post notifications, true when allowed */
 export const allowWordQuizzes = allowReviewReminders;
 
+/** Answers being counted right now, so the app's listener and the background task don't both take one */
+const answering = new Set<string>();
+
+/** Loads what an answer needs when the app was closed and only the background task runs */
+async function ensureLoaded(): Promise<void> {
+  const store = useStore.getState();
+  if (store.words.length) return;
+  await Promise.all([store.loadWords(), store.loadSongs(), store.loadExcludedLanguages(), store.loadActivity()]);
+}
+
 /**
- * Answers the quiz from a button or the reply box, shows whether it was right in the same
- * notification, and schedules the next one. Tapping the notification itself calls onOpen.
+ * Counts a quiz answered from a button or the reply box, shows whether it was right in a
+ * notification that replaces the quiz, and schedules the next one. False for a tap on the
+ * notification itself. Runs from the app, or from the background task when the app was closed.
+ */
+export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
+  if (response.notification.request.identifier !== NOTIFICATION_ID) return false;
+  const action = quizAction(response);
+  if (!action) return false;
+  const data = quizDataFrom(response.notification.request.content);
+  const key = responseKey(response);
+  if (!data || answering.has(key)) return true;
+  answering.add(key);
+  try {
+    if ((await AsyncStorage.getItem(HANDLED_KEY)) === key) return true;
+    await AsyncStorage.setItem(HANDLED_KEY, key);
+    // The quiz goes away at once, so the tap shows it was taken
+    await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => {});
+    await ensureLoaded();
+    const store = useStore.getState();
+    const entry = store.words.find((w) => w.id === data.wordId);
+    if (!entry) return true;
+    let correct: boolean;
+    let shownAnswer: string;
+    if ('typed' in action) {
+      const result = checkTypedAnswer(action.typed, entry.word, mustCapitalize(entry));
+      correct = result === 'right' || result === 'accents';
+      shownAnswer = entry.word;
+    } else {
+      correct = action.option === data.answerIndex;
+      shownAnswer = data.options[data.answerIndex];
+    }
+    await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric'));
+    try {
+      await ensureChannel();
+      await Notifications.scheduleNotificationAsync({
+        identifier: RESULT_ID,
+        content: {
+          title: correct ? 'Correct' : 'Not quite',
+          body: data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer,
+        },
+        trigger: { channelId: CHANNEL_ID },
+      });
+    } catch (error) {
+      console.error('Failed to show the word quiz result:', error);
+    }
+    const { wordQuizNotification, words } = useStore.getState();
+    await scheduleWordQuiz(words, wordQuizNotification);
+  } catch (error) {
+    console.error('Failed to answer the word quiz:', error);
+  } finally {
+    answering.delete(key);
+  }
+  return true;
+}
+
+/**
+ * Answers the quiz from a button or the reply box while the app is open. With the app in the
+ * background or closed, Android runs the background task instead (registerWordQuizTask).
+ * Tapping the notification itself calls onOpen.
  */
 export function useWordQuizResponse(ready: boolean, onOpen: () => void): void {
   const response = Notifications.useLastNotificationResponse();
@@ -173,44 +232,28 @@ export function useWordQuizResponse(ready: boolean, onOpen: () => void): void {
     if (handledRef.current === tappedAt) return;
     handledRef.current = tappedAt;
     Notifications.clearLastNotificationResponse();
-    const action = response.actionIdentifier;
-    const data = response.notification.request.content.data as unknown as QuizData;
-    const isOption = action.startsWith(OPTION_ACTION);
-    const isTyped = action === TYPE_ACTION && 'userText' in response;
-    if (!isOption && !isTyped) return onOpenRef.current();
-    void (async () => {
-      const store = useStore.getState();
-      const entry = store.words.find((w) => w.id === data.wordId);
-      if (!entry) return;
-      let correct: boolean;
-      let shownAnswer: string;
-      if (isTyped) {
-        const typed = (response as { userText?: string }).userText ?? '';
-        const result = checkTypedAnswer(typed, entry.word, mustCapitalize(entry));
-        correct = result === 'right' || result === 'accents';
-        shownAnswer = entry.word;
-      } else {
-        const index = Number(action.slice(OPTION_ACTION.length));
-        correct = index === data.answerIndex;
-        shownAnswer = data.options[data.answerIndex];
-      }
-      await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : isTyped ? 'lyric-typed' : 'lyric'));
-      try {
-        await ensureChannel();
-        await Notifications.scheduleNotificationAsync({
-          identifier: RESULT_ID,
-          content: {
-            title: correct ? 'Correct' : 'Not quite',
-            body: data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer,
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1, channelId: CHANNEL_ID },
-        });
-        await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
-      } catch (error) {
-        console.error('Failed to show the word quiz result:', error);
-      }
-      const { wordQuizNotification, words } = useStore.getState();
-      await scheduleWordQuiz(words, wordQuizNotification);
-    })();
+    if (!quizAction(response as unknown as QuizResponse)) return onOpenRef.current();
+    void answerWordQuiz(response as unknown as QuizResponse);
   }, [response, ready]);
+}
+
+/**
+ * Lets the quiz's buttons answer while the app is in the background or closed: Android runs
+ * this task for a button that doesn't open the app. Needs expo-task-manager, which an older
+ * APK doesn't have, so then it does nothing and the answer waits for the app to open.
+ */
+export function registerWordQuizTask(): void {
+  try {
+    if (!requireOptionalNativeModule('ExpoTaskManager')) return;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const TaskManager = require('expo-task-manager') as typeof import('expo-task-manager');
+    if (!TaskManager.isTaskDefined(WORD_QUIZ_TASK)) {
+      TaskManager.defineTask<Record<string, unknown>>(WORD_QUIZ_TASK, async ({ data }) => {
+        if (data && typeof data === 'object' && 'actionIdentifier' in data) await answerWordQuiz(data as unknown as QuizResponse);
+      });
+    }
+    Notifications.registerTaskAsync(WORD_QUIZ_TASK).catch((error) => console.log('Word quiz task not registered:', error));
+  } catch (error) {
+    console.log('Word quiz task not registered:', error);
+  }
 }

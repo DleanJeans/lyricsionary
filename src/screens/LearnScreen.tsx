@@ -243,8 +243,8 @@ export default function LearnScreen() {
   const learnFocused = useIsFocused();
   const lookupParams = useEmbeddedLookup((s) => s.params);
   useEffect(() => {
-    useEmbeddedLookup.getState().setHosted(isWide && learnFocused);
-    return () => useEmbeddedLookup.getState().setHosted(false);
+    useEmbeddedLookup.getState().setHosted(isWide && learnFocused ? 'Learn' : null);
+    return () => useEmbeddedLookup.getState().setHosted(null);
   }, [isWide, learnFocused]);
   // (A tapped word closing it, or opening it directly, is done by OpenLookupDirectly)
   useEffect(() => {

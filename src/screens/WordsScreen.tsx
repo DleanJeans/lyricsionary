@@ -10,13 +10,15 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
+import WordLookupScreen from './WordLookupScreen';
+import { useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard from '../components/WordCard';
@@ -117,6 +119,13 @@ export default function WordsScreen() {
   const openedViews = useRef(new Set<string>()).current;
   openedViews.add(view);
   const isWide = useIsWide();
+  // Wide: Word Details opens in a panel on the right (as in Learn); the address stays /words
+  const wordsFocused = useIsFocused();
+  const lookupParams = useEmbeddedLookup((s) => s.params);
+  React.useEffect(() => {
+    useEmbeddedLookup.getState().setHosted(isWide && wordsFocused ? 'Words' : null);
+    return () => useEmbeddedLookup.getState().setHosted(null);
+  }, [isWide, wordsFocused]);
   useBackToQuit();
   // Recently saved first, most missed first (by the share of quiz answers that were wrong) or the
   // next due first, kept across restarts
@@ -278,7 +287,7 @@ export default function WordsScreen() {
     return (
       <TouchableOpacity
         style={styles.frequencyRow}
-        onPress={() => navigation.navigate('WordLookup', { word: item.word, originalLanguages: [item.language], source: 'Words' })}
+        onPress={() => openLookup(navigation, { word: item.word, originalLanguages: [item.language], source: 'Words' })}
         // A long press ignores the word, e.g. a name or a filler like "oh"
         onLongPress={() => ignoreFrequencyWord(item)}
         accessibilityHint="Long press to ignore"
@@ -717,6 +726,8 @@ export default function WordsScreen() {
 
   return (
     <ScreenWrapper>
+      <View style={styles.splitRow}>
+      <View style={styles.splitMain}>
       <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
       <View style={styles.titleRow}>
         {languageMenu}
@@ -727,9 +738,7 @@ export default function WordsScreen() {
       {lookUpWord && (
         <TouchableOpacity
           style={styles.lookUpRow}
-          onPress={() =>
-            navigation.navigate('WordLookup', { word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' })
-          }
+          onPress={() => openLookup(navigation, { word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' })}
           accessibilityRole="button"
           accessibilityLabel={`Look up ${lookUpWord} on Wiktionary`}
         >
@@ -917,11 +926,22 @@ export default function WordsScreen() {
           />
         ))}
       </View>
+      </View>
+      {isWide && lookupParams && (
+        <View style={styles.lookupPanel}>
+          <WordLookupScreen embedded />
+        </View>
+      )}
+      </View>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
+  splitRow: { flex: 1, flexDirection: 'row' },
+  splitMain: { flex: 1, minWidth: 0 },
+  // Full-bleed to the right edge, past the screen's padding, like Learn's right panel
+  lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   viewPane: {
     flex: 1,
   },

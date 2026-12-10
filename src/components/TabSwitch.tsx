@@ -1,3 +1,4 @@
+import { quizBadgeText } from '../utils/quizBadge';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +10,8 @@ export interface TabSwitchOption<K extends string> {
   label: string;
   icon?: keyof typeof Ionicons.glyphMap;
   badge?: number;
+  /** With badge: shown as badge/badgeTotal */
+  badgeTotal?: number;
   disabled?: boolean;
   accessibilityLabel?: string;
 }
@@ -43,7 +46,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
             {iconOnly ? null : <Text style={[styles.text, on && styles.textOn]}>{o.label}</Text>}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
-                <Text style={[styles.badgeText, on && styles.textOn]}>{o.badge}</Text>
+                <Text style={[styles.badgeText, on && styles.textOn]}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
               </View>
             ) : null}
           </TouchableOpacity>

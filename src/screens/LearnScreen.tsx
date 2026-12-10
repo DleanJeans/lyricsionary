@@ -2268,6 +2268,7 @@ export default function LearnScreen() {
           mode={writing ? 'write' : 'quiz'}
           disabledModes={['song']}
           quizBadge={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : noSongDue}
+          quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
           onModeChange={(next) => setWriting(next === 'write')}
         />
       );
@@ -2752,6 +2753,7 @@ export default function LearnScreen() {
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
   const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
   const quizBadge = hostedReview ? reviewLeft : songReviewCount;
+  const quizTotal = hostedReview && reviewLeft > 0 ? reviewStatus?.total : undefined;
 
   // The song's due words, to review from the Spotify bar while it plays
   const lineStep = lineByLine !== null ? contentLines.indexOf(lineByLine) : -1;
@@ -3066,7 +3068,7 @@ export default function LearnScreen() {
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
         <View style={styles.noSongHeader}>
-          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} onModeChange={changeMode} />
+          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
         </View>
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
@@ -3076,7 +3078,7 @@ export default function LearnScreen() {
           {showSwitch && (
             <Animated.View style={styles.headerSwitch} layout={headerMove}>
               {/* Short while the search, check and settings buttons sit beside it (they are hidden in Quiz) */}
-              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} onModeChange={changeMode} short={!inQuiz} />
+              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz} />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
@@ -3272,7 +3274,7 @@ export default function LearnScreen() {
         <View style={writing ? styles.writePane : styles.hiddenPane}>
           <WriteMode
             songLanguage={song.originalLanguages?.[0]}
-            modeSwitch={<LearnModeSwitch mode="write" disabledModes={namesHidden && placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} onModeChange={changeMode} />}
+            modeSwitch={<LearnModeSwitch mode="write" disabledModes={namesHidden && placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />}
           />
         </View>
       )}

@@ -102,7 +102,7 @@ const MODE_LABELS: Record<LearnMode, string> = { song: 'Song', quiz: 'Quiz', wri
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
-export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, disabledModes = [], short = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; disabledModes?: LearnMode[]; short?: boolean }) {
+export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], short = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; short?: boolean }) {
   return (
     <TabSwitch
       selected={mode}
@@ -113,8 +113,9 @@ export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, disabledMod
         label: MODE_LABELS[m],
         icon: MODE_ICONS[m],
         badge: m === 'quiz' ? quizBadge : 0,
+        badgeTotal: m === 'quiz' ? quizTotal : undefined,
         disabled: disabledModes.includes(m),
-        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge} to review` : `${MODE_LABELS[m]} mode`,
+        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${MODE_LABELS[m]} mode`,
       }))}
     />
   );

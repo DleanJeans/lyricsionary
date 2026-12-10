@@ -697,7 +697,7 @@ function phraseWordsOf(words: WordEntry[]): Map<string, Set<string>> {
 export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = words, skills?: readonly Skill[]) => {
   const inPhrases = phraseWordsOf(all);
   return words.filter((w) => {
-    if (!isDue(w, now)) return false;
+    if (!isDue(w, now) || isIgnoredForLines(w.word, w.language)) return false;
     // Words whose ticked skills are all full add no points, so they're not asked
     if (skills && !askableTypes(w, now, skills).length) return false;
     const isPhrase = isCjkWord(w.word) || /\s/.test(w.word.trim());
@@ -989,7 +989,7 @@ export const QUIZ_TYPES: QuizType[] = [...ALL_QUIZ_TYPES].sort((a, b) => quizTyp
 
 /** A round of one quiz type with words of the language that suit it; answers count like a review's */
 export function buildTypeItems(type: QuizType, language: string, words: WordEntry[], songs: ReviewSong[], size = 5): ReviewItem[] {
-  const pool = words.filter((w) => w.language === language && (!type.levels || type.levels.includes(w.masteryLevel ?? 'Seen')));
+  const pool = words.filter((w) => w.language === language && !isIgnoredForLines(w.word, w.language) && (!type.levels || type.levels.includes(w.masteryLevel ?? 'Seen')));
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
   // Built a few words at a time, since every quiz is compared with all the saved words and building
   // them all is slow; most words suit a type, so the first few are enough
@@ -1040,6 +1040,6 @@ export const toggleSkill = (picked: readonly Skill[], skill: Skill): Skill[] =>
  */
 export function extraPool(words: WordEntry[], inRound: ReadonlySet<string>, languages: ReadonlySet<string>, isExcluded: (language: string) => boolean, now: number, skills?: readonly Skill[]): WordEntry[] {
   return words.filter(
-    (w) => !inRound.has(w.id) && languages.has(w.language) && canReview(w) && !isExcluded(w.language) && (!skills || askableTypes(w, now, skills).length > 0)
+    (w) => !inRound.has(w.id) && languages.has(w.language) && !isIgnoredForLines(w.word, w.language) && canReview(w) && !isExcluded(w.language) && (!skills || askableTypes(w, now, skills).length > 0)
   );
 }

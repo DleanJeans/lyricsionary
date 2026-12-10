@@ -39,18 +39,17 @@ describe('mainAudioFirst', () => {
 });
 
 describe('cleanAudioLabel', () => {
-  it('replaces the word with an underscore, keeping the quotes', () => {
-    expect(cleanAudioLabel('; “en plus”', 'plus')).toBe('“en _”');
-    expect(cleanAudioLabel('; “en plus”', 'en plus')).toBe('“_”');
-    expect(cleanAudioLabel("l'amore", 'amore')).toBe("l'_");
-    expect(cleanAudioLabel('France; “en Plus”', 'plus')).toBe('France; “en _”');
+  it('gives no label when it contains the word, in any case', () => {
+    expect(cleanAudioLabel('; “en plus”', 'plus')).toBe('');
+    expect(cleanAudioLabel("l'amore", 'amore')).toBe('');
+    expect(cleanAudioLabel('France; “en Plus”', 'plus')).toBe('');
   });
   it('leaves other labels alone', () => {
     expect(cleanAudioLabel('Germany (Berlin)', 'amore')).toBe('Germany (Berlin)');
     expect(cleanAudioLabel('Germany (Berlin)')).toBe('Germany (Berlin)');
-    expect(cleanAudioLabel('', 'a.b')).toBe('');
+    expect(cleanAudioLabel('', 'a')).toBe('');
   });
-  it('shows the cleaned label on the chip', () => {
-    expect(shortAudioLabels(['; “en plus”'], 'plus')).toEqual(['“en _”']);
+  it('gives the chip no text when the label has the word', () => {
+    expect(shortAudioLabels(['; “en plus”'], 'plus')).toEqual(['']);
   });
 });

@@ -14,14 +14,13 @@ const SHORT: Record<string, string> = {
 const MAX = 8;
 
 /**
- * Hides the word in a recording's label, since a phrase recording is named with it, e.g. "en plus" on
- * plus becomes "en _" and "l'amore" on amore becomes "l'_". Quotes and the rest stay.
+ * A recording's label, or '' (shown as "Audio") when it contains the word, since a phrase recording is
+ * named with it, e.g. "en plus" or "l'amore" on amore, which would give the answer away in a quiz.
  */
 export function cleanAudioLabel(label: string, word?: string): string {
-  let text = label;
-  const head = word?.trim();
-  if (head) text = text.replace(new RegExp(head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), '_');
-  return text
+  const head = word?.trim().toLowerCase();
+  if (head && label.toLowerCase().includes(head)) return '';
+  return label
     .replace(/^[\s;,:]+|[\s;,:]+$/g, '')
     .replace(/\(\s*\)/g, '')
     .trim();

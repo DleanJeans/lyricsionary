@@ -28,3 +28,8 @@ export function quizHeaderRowWidth(inWideQuiz: boolean, leftWidth: number): numb
 export function headerButtonsBesideSwitch(isWide: boolean, showSwitch: boolean, inQuiz: boolean): boolean {
   return isWide && showSwitch && !inQuiz;
 }
+
+/** Wide layouts (web) have no word card: tapping a word opens Look Up in the right panel; the card stays on phones */
+export function opensLookupDirectly(isWide: boolean, inQuiz: boolean, hasOtherPanel: boolean): boolean {
+  return isWide && !inQuiz && !hasOtherPanel;
+}

@@ -68,7 +68,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, quizHeaderRowWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -2534,7 +2534,8 @@ export default function LearnScreen() {
     );
   })() : null;
 
-  const wordCardPanel = (
+  // Wide layouts (web) skip the word card: tapping a word opens Look Up in the right panel instead
+  const wordCardPanel = isWide ? null : (
     selectedWord && selectedWordEntry ? (
       <View style={[styles.wordCardContainer, !isWide && styles.wordCardInSheet]}>
         <WordCard
@@ -2620,6 +2621,25 @@ export default function LearnScreen() {
       onClose={() => setDictation(null)}
     />
   ) : null;
+
+  const lookupDirectly = opensLookupDirectly(isWide, inQuiz, !!(dictationPanel || gapPanel));
+  useEffect(() => {
+    if (!lookupDirectly || !selectedWord || !learnFocused) return;
+    useEmbeddedLookup.getState().open({
+      // A phrase whose words sit apart is looked up with them together, e.g. "hört auf" for hört … auf
+      word: isSplitPhrase(selectedWord) ? splitPhraseParts(selectedWord).join(' ') : selectedWord,
+      wordId: selectedWordEntry?.id,
+      songId: song.id,
+      songName: song.songName,
+      artistName: song.artistName,
+      lyricsLine: selectedLine ?? undefined,
+      translationLine: selectedTranslationLine,
+      originalLanguages: activeLanguages,
+      source: 'Learn',
+      occurrence: selectedOccurrence,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookupDirectly, selectedWord, selectedLine, selectedOccurrence, learnFocused]);
 
   // A German verb's particle at the end of its clause, to select the two as one, e.g. auf for hört in
   // "Wann hört all dieser Schmerz auf?" -> hört … auf (aufhören)

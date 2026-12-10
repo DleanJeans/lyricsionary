@@ -486,7 +486,7 @@ async function fadeAroundInner(change: () => Promise<void>, fadeBack: boolean): 
  * Song mode: plays a quiz's context song from the start, fading out the one playing and the new one in
  * where the device allows. With `keepPlaying`, a song Spotify is already playing is left alone. Does
  * nothing when the setting is off or Spotify isn't connected. When Spotify is closed, has no match or
- * needs Premium, the quiz goes on without the song and Learn's header shows a "No song" pill saying why.
+ * needs Premium, the quiz goes on without the song and Learn's header shows a "Can't play" pill saying why. While it tries, the pill says "Starting song…".
  */
 export async function playQuizSong(songName: string, artistName: string, keepPlaying = false, skipPast?: { song: Song; line: string }): Promise<void> {
   let uri: string | undefined;
@@ -499,19 +499,30 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
         return;
       }
     }
+    setQuizSongStatus({ songName, artistName, state: 'starting' });
     const track = await findSpotifyTrack(songName, artistName);
     uri = track.uri;
     const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
     await fadeAround(() => playSpotifyTrack(track.uri, startMs), true);
-    clearQuizSongStatus();
+    showPlayingThenClear(songName, artistName, uri);
   } catch (e) {
     // The quiz goes on without the song; the header pill says why, for the reasons the user can act on
     const kind = e instanceof SpotifyError ? e.kind : null;
     if (kind === 'no-device' || kind === 'not-found' || kind === 'premium') setQuizSongStatus({ songName, artistName, state: kind, uri });
+    else clearQuizSongStatus();
   }
 }
 
-/** A song that played: the pill goes, unless it's showing "Playing" for a moment */
+/** "Playing" for a moment, then the pill goes */
+function showPlayingThenClear(songName: string, artistName: string, uri?: string) {
+  if (getQuizSongStatus()?.state !== 'starting') return clearQuizSongStatus();
+  setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
+  setTimeout(() => {
+    if (getQuizSongStatus()?.state === 'playing') setQuizSongStatus(null);
+  }, 2000);
+}
+
+/** The pill goes, unless it's showing "Playing" for a moment */
 function clearQuizSongStatus() {
   if (getQuizSongStatus()?.state !== 'playing') setQuizSongStatus(null);
 }

@@ -3,7 +3,7 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
 import { openSpotifyAndPlayQuizSong, searchSpotifyForSong } from '../services/spotify';
-import { skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
+import { pillForState, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
 import { Text } from './Text';
 
@@ -11,8 +11,8 @@ const SPOTIFY_GREEN = '#1DB954';
 const POPOVER_WIDTH = 260;
 
 /**
- * Song mode, at the right end of Learn's song header in Quiz mode: a red "No song" pill when the quiz's
- * song couldn't start on Spotify. Tapping it says why and offers to open Spotify and play it (or search
+ * Song mode, at the right end of Learn's song header in Quiz mode: "Starting song…" while the quiz's song is being started, then a red "Can't play" pill if it
+ * couldn't start on Spotify. Tapping it says why and offers to open Spotify and play it (or search
  * for it); then it shows "Opening", and "Playing" for a moment once the song is on.
  */
 export default function QuizSongPill({ songName, artistName }: { songName: string; artistName?: string }) {
@@ -24,17 +24,18 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
   const { state } = status;
 
   const open = () => {
-    if (state === 'opening' || state === 'playing') return;
+    if (state === 'starting' || state === 'opening' || state === 'playing') return;
     pillRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   };
   const close = () => setAnchor(null);
 
+  const look = pillForState(state);
   const pill =
-    state === 'opening'
-      ? { style: styles.pillOpening, color: Colors.warning, label: 'Opening' }
-      : state === 'playing'
-        ? { style: styles.pillPlaying, color: SPOTIFY_GREEN, label: 'Playing' }
-        : { style: styles.pillOff, color: Colors.danger, label: 'No song' };
+    look.tone === 'busy'
+      ? { style: styles.pillOpening, color: Colors.warning, label: look.label }
+      : look.tone === 'ok'
+        ? { style: styles.pillPlaying, color: SPOTIFY_GREEN, label: look.label }
+        : { style: styles.pillOff, color: Colors.danger, label: look.label };
   const why =
     state === 'not-found'
       ? `Spotify has no match for ${status.songName}${status.artistName ? ` by ${status.artistName}` : ''}. Search for it there and play it yourself.`
@@ -51,9 +52,9 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         onPress={open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={state === 'opening' ? 'Opening Spotify' : state === 'playing' ? 'Song playing' : 'The song can\'t play on Spotify'}
+        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? 'Song playing' : 'The song can\'t play on Spotify'}
       >
-        {state === 'opening' ? (
+        {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />
         ) : (
           <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : 'music-note-off'} size={14} color={pill.color} />

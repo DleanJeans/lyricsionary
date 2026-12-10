@@ -1,0 +1,32 @@
+import { getQuizSongStatus, pillForState, resetQuizSongSkip, setQuizSongStatus, skipQuizSong } from '../src/services/quizSongStatus';
+
+describe('pillForState', () => {
+  it('spins "Starting song…" while the first try runs', () => {
+    expect(pillForState('starting')).toEqual({ label: 'Starting song…', tone: 'busy', busy: true });
+  });
+  it('spins "Opening" after a tap on Open Spotify & play', () => {
+    expect(pillForState('opening').busy).toBe(true);
+  });
+  it('shows "Playing" in green', () => {
+    expect(pillForState('playing')).toEqual({ label: 'Playing', tone: 'ok', busy: false });
+  });
+  it('calls every failure "Can\'t play"', () => {
+    for (const s of ['no-device', 'not-found', 'premium'] as const) expect(pillForState(s)).toEqual({ label: "Can't play", tone: 'warn', busy: false });
+  });
+});
+
+describe('skip', () => {
+  afterEach(() => {
+    resetQuizSongSkip();
+    setQuizSongStatus(null);
+  });
+  it('hides the starting pill after "Quiz without the song"', () => {
+    skipQuizSong();
+    setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'starting' });
+    expect(getQuizSongStatus()).toBeNull();
+  });
+  it('shows the starting pill otherwise', () => {
+    setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'starting' });
+    expect(getQuizSongStatus()?.state).toBe('starting');
+  });
+});

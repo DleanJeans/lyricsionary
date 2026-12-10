@@ -27,3 +27,8 @@ export function openLookup(navigation: { navigate: (name: string, params?: any) 
   if (hosted && hosted === params.source) open(params);
   else navigation.navigate('WordLookup', params);
 }
+
+/** Saving a word leaves Look Up as a screen, but keeps it open when it sits in Learn's right panel */
+export function shouldLeaveAfterSave(embedded: boolean): boolean {
+  return !embedded;
+}

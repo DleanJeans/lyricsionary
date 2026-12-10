@@ -55,7 +55,7 @@ import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
-import { useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
+import { useEmbeddedLookup, openLookup, shouldLeaveAfterSave } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
@@ -670,6 +670,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       setIsSaving(false);
     }
 
+    // Beside the lyrics in wide Learn the page stays open after saving
+    if (!shouldLeaveAfterSave(embedded)) return;
     if (source === 'Words') {
       navigation.navigate('Words');
     } else if (source === 'Learn' && songId) {

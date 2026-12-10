@@ -91,3 +91,26 @@ export function quizResultText(args: { correct: boolean; answer: string; typeId:
   if (scoreBefore !== scoreAfter) lines.push(`word ${scoreBefore}% → ${scoreAfter}%`);
   return { title, body: lines.length ? `${answer}\n${lines.join(' · ')}` : answer };
 }
+
+/** A quiz chosen ahead, ready for the result's Next quiz button to send at once */
+export interface ReadyQuiz {
+  title: string;
+  body: string;
+  categoryIdentifier: string;
+  data: QuizData;
+}
+
+/** What's saved for Next quiz: the quiz, or "none" when nothing was due */
+export const readyQuizJson = (quiz: ReadyQuiz | null): string => (quiz ? JSON.stringify(quiz) : 'none');
+
+/** The saved quiz Next quiz sends, 'none' when nothing was due, or null when none was saved (choose one then) */
+export function readyQuizFrom(saved: string | null): ReadyQuiz | 'none' | null {
+  if (saved === 'none') return 'none';
+  if (!saved) return null;
+  try {
+    const quiz = JSON.parse(saved) as ReadyQuiz;
+    return quiz && typeof quiz.body === 'string' && typeof quiz.categoryIdentifier === 'string' && quizDataFrom({ data: quiz.data }) ? quiz : null;
+  } catch {
+    return null;
+  }
+}

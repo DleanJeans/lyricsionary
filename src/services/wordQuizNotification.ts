@@ -4,10 +4,10 @@ import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz';
-import { accentPoints, checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
+import { accentPoints, answerChanges, checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
 import { allowReviewReminders } from './reviewReminder';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, responseKey, TYPE_ACTION, type QuizData, type QuizResponse } from '../utils/wordQuizAnswer';
+import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, readyQuizFrom, readyQuizJson, responseKey, TYPE_ACTION, type QuizData, type QuizResponse, type ReadyQuiz } from '../utils/wordQuizAnswer';
 
 /**
  * A notification that asks one due word, answered from the notification itself: up to 3 option
@@ -23,6 +23,8 @@ const RESULT_ID = 'word-quiz-result';
 /** The result's category, which holds its Next quiz button */
 const RESULT_CATEGORY = 'word-quiz-result';
 const HANDLED_KEY = '@lyricsionary_word_quiz_handled';
+/** The quiz Next quiz sends, chosen when the last one was answered */
+const READY_KEY = '@lyricsionary_word_quiz_ready';
 export const WORD_QUIZ_TASK = 'word-quiz-answer';
 /** Android shows 3 action buttons */
 const MAX_OPTIONS = 3;
@@ -85,6 +87,27 @@ async function ensureChannel(): Promise<void> {
   });
 }
 
+/**
+ * A quiz's notification content for the first due word at `time`, with its buttons' category set.
+ * Each quiz has its own category, since a category holds the button titles; `prefix` keeps the
+ * scheduled quiz and the one kept ready for Next quiz apart when they ask the same word.
+ */
+async function prepareQuiz(words: WordEntry[], time: number, prefix: string): Promise<ReadyQuiz | null> {
+  const item = pickItem(words, time);
+  if (!item) return null;
+  const typed = !!item.typed;
+  const shown = typed ? { options: [], answerIndex: 0 } : threeOptions(item.quiz.options, item.quiz.answerIndex);
+  const category = `${prefix}-${item.entry.id}`;
+  await Notifications.setNotificationCategoryAsync(
+    category,
+    typed
+      ? [{ identifier: TYPE_ACTION, buttonTitle: 'Answer', options: { opensAppToForeground: false }, textInput: { submitButtonTitle: 'Send', placeholder: 'Type the word' } }]
+      : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
+  );
+  const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown };
+  return { title: 'Quick word', body: questionFor(item, typed), categoryIdentifier: category, data };
+}
+
 /** Replaces the scheduled quiz with one for the next time, or none when it's off or nothing's due */
 export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotificationSettings, now = Date.now(), test = false): Promise<boolean> {
   try {
@@ -94,27 +117,16 @@ export async function scheduleWordQuiz(words: WordEntry[], settings: QuizNotific
     }
     // A test goes out in a couple of seconds instead of at the next quiz time
     const time = test ? now + 2000 : nextQuizTime(now, settings.everyHours);
-    const item = pickItem(words, time);
-    if (!item) {
+    const content = await prepareQuiz(words, time, 'word-quiz');
+    if (!content) {
       if (!test) await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
       return false;
     }
-    const typed = !!item.typed;
-    const shown = typed ? { options: [], answerIndex: 0 } : threeOptions(item.quiz.options, item.quiz.answerIndex);
-    // Each quiz has its own category, since a category holds the button titles
-    const category = `word-quiz-${item.entry.id}`;
-    await Notifications.setNotificationCategoryAsync(
-      category,
-      typed
-        ? [{ identifier: TYPE_ACTION, buttonTitle: 'Answer', options: { opensAppToForeground: false }, textInput: { submitButtonTitle: 'Send', placeholder: 'Type the word' } }]
-        : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
-    );
     await ensureChannel();
-    const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown };
     await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
     await Notifications.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
-      content: { title: 'Quick word', body: questionFor(item, typed), categoryIdentifier: category, data: data as unknown as Record<string, unknown> },
+      content: { ...content, data: content.data as unknown as Record<string, unknown> },
       trigger: test
         ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: CHANNEL_ID }
         : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: time, channelId: CHANNEL_ID },
@@ -154,11 +166,41 @@ export const allowWordQuizzes = allowReviewReminders;
 /** Answers being counted right now, so the app's listener and the background task don't both take one */
 const answering = new Set<string>();
 
-/** Loads what an answer needs when the app was closed and only the background task runs */
-async function ensureLoaded(): Promise<void> {
+// Loading started once per run, so the background task only reads storage the first time
+let wordsLoading: Promise<unknown> | null = null;
+let restLoading: Promise<unknown> | null = null;
+
+/** Loads the saved words when the app was closed and only the background task runs: all the result needs */
+async function ensureWords(): Promise<void> {
   const store = useStore.getState();
   if (store.words.length) return;
-  await Promise.all([store.loadWords(), store.loadSongs(), store.loadExcludedLanguages(), store.loadActivity()]);
+  wordsLoading ??= store.loadWords();
+  await wordsLoading;
+}
+
+/** Loads the rest an answer needs to be saved and the next quiz chosen: songs, languages and activity */
+async function ensureLoaded(): Promise<void> {
+  await ensureWords();
+  // With the app open the store had its words already, and everything else with them
+  if (!wordsLoading) return;
+  const store = useStore.getState();
+  restLoading ??= Promise.all([store.loadSongs(), store.loadExcludedLanguages(), store.loadActivity()]);
+  await restLoading;
+}
+
+let resultCategorySet = false;
+
+/** Shows the answer's result in place of the quiz, with its Next quiz button */
+async function showResult(content: { title: string; body: string }): Promise<void> {
+  await Promise.all([
+    ensureChannel(),
+    resultCategorySet
+      ? null
+      : Notifications.setNotificationCategoryAsync(RESULT_CATEGORY, [{ identifier: NEXT_ACTION, buttonTitle: 'Next quiz', options: { opensAppToForeground: false } }]).then(() => {
+          resultCategorySet = true;
+        }),
+  ]);
+  await Notifications.scheduleNotificationAsync({ identifier: RESULT_ID, content: { ...content, categoryIdentifier: RESULT_CATEGORY }, trigger: { channelId: CHANNEL_ID } });
 }
 
 /**
@@ -170,23 +212,38 @@ async function sendNextQuiz(response: QuizResponse): Promise<void> {
   if (answering.has(key)) return;
   answering.add(key);
   try {
-    if ((await AsyncStorage.getItem(HANDLED_KEY)) === key) return;
-    await AsyncStorage.setItem(HANDLED_KEY, key);
-    await Notifications.dismissNotificationAsync(RESULT_ID).catch(() => {});
+    const [handled, ready] = await Promise.all([AsyncStorage.getItem(HANDLED_KEY), AsyncStorage.getItem(READY_KEY)]);
+    if (handled === key) return;
+    await Promise.all([AsyncStorage.setItem(HANDLED_KEY, key), AsyncStorage.removeItem(READY_KEY), Notifications.dismissNotificationAsync(RESULT_ID).catch(() => {})]);
+    const next = readyQuizFrom(ready);
+    if (next === 'none') {
+      await showCaughtUp();
+      return;
+    }
+    if (next) {
+      // Kept ready by the last answer, so it goes out at once without loading or choosing anything
+      await ensureChannel();
+      await Notifications.cancelScheduledNotificationAsync(NOTIFICATION_ID);
+      await Notifications.scheduleNotificationAsync({ identifier: NOTIFICATION_ID, content: { ...next, data: next.data as unknown as Record<string, unknown> }, trigger: { channelId: CHANNEL_ID } });
+      return;
+    }
     await ensureLoaded();
     const { wordQuizNotification, words } = useStore.getState();
-    if (await scheduleWordQuiz(words, wordQuizNotification, Date.now(), true)) return;
-    await ensureChannel();
-    await Notifications.scheduleNotificationAsync({
-      identifier: RESULT_ID,
-      content: { title: 'All caught up', body: 'No words are due right now.' },
-      trigger: { channelId: CHANNEL_ID },
-    });
+    if (!(await scheduleWordQuiz(words, wordQuizNotification, Date.now(), true))) await showCaughtUp();
   } catch (error) {
     console.error('Failed to send the next word quiz:', error);
   } finally {
     answering.delete(key);
   }
+}
+
+async function showCaughtUp(): Promise<void> {
+  await ensureChannel();
+  await Notifications.scheduleNotificationAsync({
+    identifier: RESULT_ID,
+    content: { title: 'All caught up', body: 'No words are due right now.' },
+    trigger: { channelId: CHANNEL_ID },
+  });
 }
 
 /**
@@ -209,13 +266,14 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
   if (!data || answering.has(key)) return true;
   answering.add(key);
   try {
+    // The quiz goes away at once, so the tap shows it was taken
+    void Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => {});
     if ((await AsyncStorage.getItem(HANDLED_KEY)) === key) return true;
     await AsyncStorage.setItem(HANDLED_KEY, key);
-    // The quiz goes away at once, so the tap shows it was taken
-    await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => {});
-    await ensureLoaded();
-    const store = useStore.getState();
-    const entry = store.words.find((w) => w.id === data.wordId);
+    // Only the words are loaded before the result shows; the rest loads meanwhile
+    const rest = ensureLoaded();
+    await ensureWords();
+    const entry = useStore.getState().words.find((w) => w.id === data.wordId);
     if (!entry) return true;
     let correct: boolean;
     let slipped = false;
@@ -230,24 +288,22 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
       shownAnswer = data.options[data.answerIndex];
     }
     const typeId = data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric');
-    await store.recordQuizAnswer(entry.id, data.kind, correct, slipped ? accentPoints(1) : 1, slipped, typeId);
+    const points = slipped ? accentPoints(1) : 1;
     try {
-      const after = useStore.getState().words.find((w) => w.id === entry.id) ?? entry;
+      // Worked out the way the store will save it, so the result shows before the save
+      const after = { ...entry, ...answerChanges(entry, data.kind, correct, Date.now(), points, slipped, typeId) };
       const answer = data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer;
-      const text = quizResultText({ correct, answer, typeId, before: entry, after });
-      await ensureChannel();
-      await Notifications.setNotificationCategoryAsync(RESULT_CATEGORY, [
-        { identifier: NEXT_ACTION, buttonTitle: 'Next quiz', options: { opensAppToForeground: false } },
-      ]);
-      await Notifications.scheduleNotificationAsync({
-        identifier: RESULT_ID,
-        content: { ...text, categoryIdentifier: RESULT_CATEGORY },
-        trigger: { channelId: CHANNEL_ID },
-      });
+      await showResult(quizResultText({ correct, answer, typeId, before: entry, after }));
     } catch (error) {
       console.error('Failed to show the word quiz result:', error);
     }
+    // Activity must be loaded before the answer adds to it
+    await rest;
+    await useStore.getState().recordQuizAnswer(entry.id, data.kind, correct, points, slipped, typeId);
     const { wordQuizNotification, words } = useStore.getState();
+    // Next quiz sends this one, already chosen, so it shows at once
+    const ready = await prepareQuiz(words, Date.now(), 'word-quiz-now');
+    await AsyncStorage.setItem(READY_KEY, readyQuizJson(ready));
     await scheduleWordQuiz(words, wordQuizNotification);
   } catch (error) {
     console.error('Failed to answer the word quiz:', error);

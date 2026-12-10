@@ -1,4 +1,4 @@
-import { quizAction, quizDataFrom, quizResultText, responseKey } from '../src/utils/wordQuizAnswer';
+import { quizAction, quizDataFrom, quizResultText, readyQuizFrom, readyQuizJson, responseKey } from '../src/utils/wordQuizAnswer';
 import { skillPoints, wordScore } from '../src/utils/skills';
 
 const data = { wordId: 'w1', kind: 'meaning', typed: false, options: ['something', 'yourself', 'nothing'], answerIndex: 2 };
@@ -70,5 +70,23 @@ describe('word quiz notification result (LYR-25)', () => {
       body: `Sonne means sun\nMeaning ${pts(full, 'meaning')}% · easy quizzes stop at 50`,
     });
     expect(quizResultText({ correct: false, answer: 'x', typeId: 'meaning', before: at({}), after: at({ meaning: false }) }).body).toBe('x\nMeaning 0% · no change');
+  });
+});
+
+describe('the quiz kept ready for Next quiz (LYR-25)', () => {
+  const quiz = { title: 'Quick word', body: 'What does "wenn" mean?', categoryIdentifier: 'word-quiz-now-w1', data };
+
+  it('round-trips a ready quiz so Next quiz can send it without choosing one', () => {
+    expect(readyQuizFrom(readyQuizJson(quiz as never))).toEqual(quiz);
+  });
+
+  it('says nothing is due when the last answer found none', () => {
+    expect(readyQuizFrom(readyQuizJson(null))).toBe('none');
+  });
+
+  it('gives null when nothing was saved or it is broken, so one is chosen then', () => {
+    expect(readyQuizFrom(null)).toBeNull();
+    expect(readyQuizFrom('{oops')).toBeNull();
+    expect(readyQuizFrom(JSON.stringify({ title: 'x' }))).toBeNull();
   });
 });

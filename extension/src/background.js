@@ -66,7 +66,49 @@ async function sendToApp(payload) {
   };
 }
 
+// IPA lookups for the app: a Google tab opened in the background, read by google-ipa.js, then closed
+const LOOKUPS_KEY = 'ipaLookups';
+const LOOKUP_TIMEOUT_MS = 25000;
+
+async function getLookups() {
+  return (await chrome.storage.session.get(LOOKUPS_KEY))[LOOKUPS_KEY] || {};
+}
+
+async function finishLookup(googleTabId, results) {
+  const lookups = await getLookups();
+  const lookup = lookups[googleTabId];
+  if (!lookup) return;
+  delete lookups[googleTabId];
+  await chrome.storage.session.set({ [LOOKUPS_KEY]: lookups });
+  chrome.tabs.remove(googleTabId).catch(() => {});
+  chrome.tabs.sendMessage(lookup.appTabId, { type: 'lyricsionary-ipa-result', id: lookup.id, results }).catch(() => {});
+}
+
+async function startIpaLookup(appTabId, id, url) {
+  if (typeof url !== 'string' || !/^https:\/\/www\.google\.com\/search\?/.test(url)) return;
+  // In the background, so the user stays in the app
+  const tab = await chrome.tabs.create({ url, active: false });
+  const lookups = await getLookups();
+  lookups[tab.id] = { appTabId, id };
+  await chrome.storage.session.set({ [LOOKUPS_KEY]: lookups });
+  setTimeout(() => finishLookup(tab.id, []), LOOKUP_TIMEOUT_MS);
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => finishLookup(tabId, []));
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'ipa-lookup' && sender.tab) {
+    startIpaLookup(sender.tab.id, message.id, message.url).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message?.type === 'ipa-tab-ready' && sender.tab) {
+    getLookups().then((lookups) => sendResponse({ lookup: !!lookups[sender.tab.id] }));
+    return true;
+  }
+  if (message?.type === 'ipa-found' && sender.tab) {
+    finishLookup(sender.tab.id, Array.isArray(message.results) ? message.results.slice(0, 4) : []);
+    return false;
+  }
   if (message?.type === 'send-to-app') {
     sendToApp(message.payload).then(sendResponse, (e) =>
       sendResponse({

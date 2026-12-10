@@ -43,6 +43,7 @@ import { clippedFullForms, getGermanExpandedForm } from '../utils/wordTransform'
 import { emojiData } from '../utils/emojiData';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { getScrapeIpaJS } from '../utils/scrapeIpaJS';
+import { lookupIpaViaExtension } from '../utils/extensionIpa';
 import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms from '../components/WordForms';
@@ -755,9 +756,33 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     setLookupSource('google');
     setCurrentUrl(googleIpaUrl(displayWord, language));
     if (isWebApp && typeof window !== 'undefined') {
-      window.open(googleIpaTabUrl(googleIpaQuery(displayWord, language)), '_blank', 'noopener');
+      const tabUrl = googleIpaTabUrl(googleIpaQuery(displayWord, language));
+      // With the extension installed Google is read in a background tab and the IPA comes back by itself;
+      // without it, Google opens in a new tab and the IPA comes back by copying it there
+      setExtensionSearching(true);
+      setPasteHint('');
+      const word = displayWord;
+      lookupIpaViaExtension(tabUrl).then((results) => {
+        if (word !== displayWordRef.current) return;
+        setExtensionSearching(false);
+        if (results === null) {
+          window.open(tabUrl, '_blank', 'noopener');
+          return;
+        }
+        setViaExtension(true);
+        if (results.length > 0) {
+          setScrapedIpaResults(results);
+          setPronunciation((current) => current || results[0]);
+        } else {
+          setPasteHint('Google had no IPA for this word.');
+        }
+      });
     }
   };
+  const [extensionSearching, setExtensionSearching] = useState(false);
+  const [viaExtension, setViaExtension] = useState(false);
+  const displayWordRef = useRef(displayWord);
+  displayWordRef.current = displayWord;
 
   // Web: IPA copied from the Google tab, as chips, filling an empty pronunciation with the first
   const takeCopiedIpa = useCallback((text: string, bare: boolean) => {
@@ -780,7 +805,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     }
   };
 
-  const webIpaPaste = isWebApp && ipaSearch && lookupSource === 'google' && !isPortuguese;
+  const webIpaPaste = isWebApp && ipaSearch && lookupSource === 'google' && !isPortuguese && !extensionSearching && !viaExtension;
   useEffect(() => {
     if (!webIpaPaste || typeof window === 'undefined') return;
     // Coming back from the Google tab reads what was copied there (Chrome asks once to allow it;
@@ -1099,7 +1124,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
               </View>
             ) : (
               <>
-            <IpaBoxes value={pronunciation} onChange={setPronunciation} loading={searchingGoogleIpa} />
+            <IpaBoxes value={pronunciation} onChange={setPronunciation} loading={searchingGoogleIpa || extensionSearching} />
                 {!numberWord && !(ipaSearch && lookupSource === 'google') && (
                   <TouchableOpacity
                     style={styles.ipaSearchButton}
@@ -1111,6 +1136,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                     <Text style={styles.ipaSearchButtonText}>{wiktionaryHasNoIpa && !pronunciation.trim() ? 'No IPA on Wiktionary. Find it on Google' : 'Find IPA on Google'}</Text>
                   </TouchableOpacity>
                 )}
+                {viaExtension && !!pasteHint && ipaSearch && <Text style={styles.webIpaPasteHint}>{pasteHint}</Text>}
                 {webIpaPaste && (
                   <View style={styles.webIpaPaste}>
                     <View style={styles.webIpaPasteRow}>

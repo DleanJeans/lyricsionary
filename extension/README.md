@@ -7,6 +7,7 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
   you click the button (`activeTab`). Fix a scraper there and rebuild: the extension picks it up.
 - **Send to Lyricsionary** focuses the app's tab or opens one, and the song opens as a new song in the Editor,
   with the page's translations (Genius versions, LyricsTranslate, Musixmatch, Letras).
+- **Find IPA on Google** in the app: `app-bridge.js` passes the request to `background.js`, which opens the Google search in a background tab, `google-ipa.js` reads the IPA out of it, and the tab closes. Without the extension the app falls back to copying the IPA by hand.
 - `app-bridge.js` runs only on the app's site (and localhost) and hands the song to the page with `postMessage`;
   the app takes it in `src/hooks/useExtensionImport.ts`. Nothing leaves your browser.
 

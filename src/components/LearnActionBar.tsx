@@ -1,3 +1,4 @@
+import { LEARN_MODE_LABELS } from '../utils/quizBadge';
 import React, { useEffect, useRef, useState } from 'react';
 import { TabSwitch } from './TabSwitch';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -98,7 +99,7 @@ function HoldTipButton({
 }
 
 export type LearnMode = 'song' | 'quiz' | 'write';
-const MODE_LABELS: Record<LearnMode, string> = { song: 'Song', quiz: 'Quiz', write: 'Write' };
+const MODE_LABELS: Record<LearnMode, string> = LEARN_MODE_LABELS;
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
@@ -115,7 +116,7 @@ export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, 
         badge: m === 'quiz' ? quizBadge : 0,
         badgeTotal: m === 'quiz' ? quizTotal : undefined,
         disabled: disabledModes.includes(m),
-        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Quiz mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${MODE_LABELS[m]} mode`,
+        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Review mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${MODE_LABELS[m]} mode`,
       }))}
     />
   );

@@ -10,3 +10,6 @@ export function reviewBadgePosition(review: { finished?: boolean; total: number;
 
 /** With no song and no review, the due total shows only once the screen has settled, so it doesn't flash while the app starts and a launch review opens */
 export const idleDueBadge = (idle: boolean, due: number): number => (idle ? due : 0);
+
+/** Names on the Song | Review | Write switch (the 'quiz' mode is shown as Review) */
+export const LEARN_MODE_LABELS = { song: 'Song', quiz: 'Review', write: 'Write' } as const;

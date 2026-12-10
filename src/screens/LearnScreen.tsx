@@ -38,7 +38,7 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
-import { lineLanguagesOf as lineLanguagesFor } from '../utils/lineLanguage';
+import { lineLanguagesOf as lineLanguagesFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
@@ -193,7 +193,9 @@ export default function LearnScreen() {
   const isIgnoredWord = useMemo(() => makeIgnoredWordChecker(ignoredWords), [ignoredWords]);
   // Known at 100% without being saved, e.g. marked known from a vocabulary test
   const isListedWord = useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
-  const langCtxCache = useMemo(() => ({ ctxs: new Map<string, LangCtx>(), lines: new Map<string, string[] | undefined>() }), [words]);
+  const langCtxCache = useMemo(() => ({ ctxs: new Map<string, LangCtx>() }), [words]);
+  // Each line's languages (and its words' in a line that mixes them), worked out again when the words or the song change
+  const lineLanguageCache = useMemo((): LineLanguageCache => new Map(), [words, song?.lineLanguages, song?.originalLanguages, song?.originalLyrics]);
   const ctxFor = useCallback(
     (languages?: string[]): LangCtx => {
       const key = (languages ?? []).join('\u0000');
@@ -207,8 +209,15 @@ export default function LearnScreen() {
   );
   // The languages a line's words are looked up, saved and ignored in (lineLanguagesOf)
   const lineLanguagesOf = useCallback(
-    (line?: string | null): string[] | undefined => lineLanguagesFor(song, line, words, ctxFor, langCtxCache.lines),
-    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, langCtxCache, ctxFor, words]
+    (line?: string | null): string[] | undefined => lineLanguagesFor(song, line, words, ctxFor, lineLanguageCache),
+    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, lineLanguageCache, ctxFor, words]
+  );
+  // The languages one word of a line is looked up and saved in: its own in a line that mixes the song's
+  // languages, e.g. je French in "Per te, je refuserai le paradis"
+  const wordLanguagesOf = useCallback(
+    (line: string | null | undefined, word: string | null | undefined): string[] | undefined =>
+      wordLanguagesFor(song, line, word, words, ctxFor, lineLanguageCache),
+    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, lineLanguageCache, ctxFor, words]
   );
   const baseCtx = ctxFor(song?.originalLanguages);
   const { wordEntryIndex } = baseCtx;
@@ -267,8 +276,9 @@ export default function LearnScreen() {
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
-  // The words of the selected line are looked up, saved and ignored in the line's language
-  const activeCtx = ctxFor(lineLanguagesOf(selectedLine));
+  // The words of the selected line are looked up, saved and ignored in the line's language, or in the tapped
+  // word's own where the line mixes the song's languages
+  const activeCtx = ctxFor(wordLanguagesOf(selectedLine, selectedWord));
   const { savedSplitPhrases, findWordEntry, findSavedEntry, elidedStartsOf, hasFrenchLanguage, hasItalianLanguage, isGermanSong, isKoreanSong, isStressSong, isRtlSong } = activeCtx;
   const [selectedOccurrence, setSelectedOccurrence] = useState<number>(1);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -1478,7 +1488,7 @@ export default function LearnScreen() {
 
           // A new word shows the IPA preloaded for it, in white like any word not saved, without saving it
           if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !(listed && quietKnownWords && !isActiveOccurrence) && !split && !isPhrase && cleanedWord) {
-            const preloaded = getPreloadedIpa(lineLanguages?.[0], cleanedWord);
+            const preloaded = getPreloadedIpa((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord);
             if (preloaded) displayContent = formatIpa(preloaded, showIpaBrackets);
           }
 
@@ -1577,7 +1587,7 @@ export default function LearnScreen() {
           const isLoadingWord = !displayContent && !!cleanedWord && (
             loadingWords.has(loadingWordKey(cleanedWord, lineIndex, occurrenceMap[i] || 1)) ||
             (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
-              preloadPendingRef.current.has(preloadKey(lineLanguages?.[0], cleanedWord))));
+              preloadPendingRef.current.has(preloadKey((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord))));
           const meaningText = showMeaning && wordEntry && !quiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
           const hasAnnotation = !!shouldShowEmoji || !!displayContent || !!meaningText || isLoadingWord;
           const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
@@ -1681,7 +1691,7 @@ export default function LearnScreen() {
       </View>
       </GestureDetector>
     );
-  }, [ctxFor, lineLanguagesOf, lookupsFor, drawAllLines]);
+  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines]);
 
   // A number per line that changes when the line has to be drawn again: all of them when anything but the
   // words changes, else only for the lines whose lookups now get other answers
@@ -1980,10 +1990,12 @@ export default function LearnScreen() {
       // A line set to another language looks its words up in that one
       const lineLangs = lineLanguagesOf(lines[lineIndex].original);
       const lineCtx = ctxFor(lineLangs);
-      const lineLanguage = lineLangs?.[0] ?? language;
       for (const token of splitLyricTokens(lines[lineIndex].original)) {
         if (!token.trim()) continue;
         const word = cleanLyricWord(token);
+        // A word in another of the song's languages than the rest of its line, e.g. spaghetti in a French line
+        const wordLangs = wordLanguagesOf(lines[lineIndex].original, word) ?? lineLangs;
+        const lineLanguage = wordLangs?.[0] ?? language;
         if (!word || !isLyricWord(word) || /\p{N}/u.test(word) || word.includes(' ') || isCjkWord(word)) continue;
         // Elided words, e.g. l'essence, show their parts' IPA instead
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
@@ -2001,7 +2013,7 @@ export default function LearnScreen() {
             .filter((tl) => !isRomanized(tl.language) && tl.text)
             .map((tl) => tl.text)
             .join(' / ');
-          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, languages: lineLangs?.length ? lineLangs : [lineLanguage] });
+          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, languages: wordLangs?.length ? wordLangs : [lineLanguage] });
         }
       }
     }
@@ -2096,7 +2108,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preloadCacheLoaded, visibleRange, lines, showIpa, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages]);
+  }, [preloadCacheLoaded, visibleRange, lines, showIpa, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

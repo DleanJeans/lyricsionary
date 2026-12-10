@@ -153,7 +153,7 @@ export function otherSongLines(entry: WordEntry, songs: ReviewSong[], words?: Wo
   for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
     const lower = spot.line.toLowerCase();
     if (savedSongs.has(spot.song.id) || savedLines.has(lower) || !findWordInLine(spot.line, entry.word)) continue;
-    if (!isLineInLanguage(spot.song, spot.line, entry.language, words)) continue;
+    if (!isLineInLanguage(spot.song, spot.line, entry.language, words, entry.word)) continue;
     savedLines.add(lower);
     found.push(spot);
   }
@@ -192,7 +192,7 @@ export function wordSentences(entry: Pick<WordEntry, 'word' | 'language' | 'cont
   const first = entry.language && !isCjkWord(entry.word) ? lineWords(entry.word)[0]?.toLowerCase() : undefined;
   if (first && songs.length) {
     for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
-      if (findWordInLine(spot.line, entry.word) && isLineInLanguage(spot.song, spot.line, entry.language, words)) add(spot.line, spot.song.id, spot.song.songName || 'Untitled', spot.song);
+      if (findWordInLine(spot.line, entry.word) && isLineInLanguage(spot.song, spot.line, entry.language, words, entry.word)) add(spot.line, spot.song.id, spot.song.songName || 'Untitled', spot.song);
     }
   }
   return [...found.values()];
@@ -236,7 +236,7 @@ function pickLine(
       // A line saved from a song in several languages that's in another language than the word's isn't
       // asked, e.g. a French line for the Portuguese de
       const song = context.songId ? songs.find((x) => x.id === context.songId) : undefined;
-      if (song && !isLineInLanguage(song, context.context.trim(), entry.language, words)) return;
+      if (song && !isLineInLanguage(song, context.context.trim(), entry.language, words, entry.word)) return;
       // A line whose English translation has none of the saved meaning uses the word in another sense
       // there (kiffes "smoke hashish" in "The girl you're into..."), so it isn't asked
       const translation = hasEnglishTranslation(song) ? contextTranslation(song as Song, context.context.trim(), context.translation) : undefined;

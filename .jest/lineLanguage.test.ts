@@ -1,0 +1,79 @@
+import type { WordEntry } from '../src/types';
+import { isLineInLanguage, lineLanguagesOf, wordLanguagesOf } from '../src/utils/lineLanguage';
+
+const entry = (word: string, language: string): WordEntry => ({
+  id: `${language}-${word}`,
+  word,
+  language,
+  pronunciation: '',
+  contexts: [],
+  lastLookedUp: 0,
+});
+
+// DJ's Italian and French song (LYR-13)
+const lines = [
+  'Per me, sei la Nesta del mio Maldini',
+  'Per te, je refuserai le paradis',
+  'Per te, je couperais même mes spaghetti',
+  "Pourquoi t'en aller ?",
+  'Pourquoi me laisser ?',
+];
+const song = { originalLanguages: ['Italian', 'French'], originalLyrics: lines.join('\n') };
+// Words saved so far, some in the wrong language for the line: me, te and la saved as Italian
+const saved = [
+  ...['per', 'me', 'te', 'la', 'sei'].map((w) => entry(w, 'Italian')),
+  ...['je', 'le', 'paradis', 'pourquoi'].map((w) => entry(w, 'French')),
+];
+
+describe.each([
+  ['with saved words', saved],
+  ['with no saved words', [] as WordEntry[]],
+])('Italian and French song lines %s', (_, words) => {
+  const lineLanguage = (line: string) => lineLanguagesOf(song, line, words)?.[0];
+  const wordLanguage = (line: string, word: string) => wordLanguagesOf(song, line, word, words)?.[0];
+
+  it('an Italian line is Italian', () => {
+    expect(lineLanguage(lines[0])).toBe('Italian');
+    expect(wordLanguage(lines[0], 'Maldini')).toBe('Italian');
+  });
+
+  it('a line mostly in French is French, its Italian start Italian', () => {
+    expect(lineLanguage(lines[1])).toBe('French');
+    for (const w of ['Per', 'te']) expect(wordLanguage(lines[1], w)).toBe('Italian');
+    for (const w of ['je', 'refuserai', 'le', 'paradis']) expect(wordLanguage(lines[1], w)).toBe('French');
+  });
+
+  it('spaghetti stays Italian in a French line', () => {
+    expect(lineLanguage(lines[2])).toBe('French');
+    expect(wordLanguage(lines[2], 'spaghetti')).toBe('Italian');
+    for (const w of ['couperais', 'même', 'mes']) expect(wordLanguage(lines[2], w)).toBe('French');
+  });
+
+  it('the last two lines are French, even with me saved as Italian', () => {
+    expect(lineLanguage(lines[3])).toBe('French');
+    expect(lineLanguage(lines[4])).toBe('French');
+    expect(wordLanguage(lines[4], 'me')).toBe('French');
+    expect(wordLanguage(lines[4], 'laisser')).toBe('French');
+  });
+});
+
+describe('quizzes on mixed lines', () => {
+  it('a French word of a mostly Italian line counts as in French', () => {
+    const line = 'Per te, amore mio, je refuserai';
+    const words = [entry('refuserai', 'French'), entry('amore', 'Italian')];
+    expect(lineLanguagesOf(song, line, words)?.[0]).toBe('Italian');
+    expect(isLineInLanguage(song, line, 'French', words)).toBe(false);
+    expect(isLineInLanguage(song, line, 'French', words, 'refuserai')).toBe(true);
+    expect(isLineInLanguage(song, line, 'Italian', words, 'refuserai')).toBe(false);
+    expect(isLineInLanguage(song, line, 'Italian', words, 'amore')).toBe(true);
+  });
+
+  it('a line set to a language keeps every word in it', () => {
+    const set = { ...song, lineLanguages: { [lines[1]]: 'Italian' } };
+    expect(wordLanguagesOf(set, lines[1], 'je', saved)).toEqual(['Italian']);
+  });
+
+  it('a song in one language is unchanged', () => {
+    expect(wordLanguagesOf({ originalLanguages: ['French'] }, lines[1], 'Per', [])).toEqual(['French']);
+  });
+});

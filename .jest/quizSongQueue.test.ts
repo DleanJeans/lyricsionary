@@ -48,6 +48,22 @@ describe('playQuizTrackVia', () => {
     expect(calls).toEqual([`queue ${URI}`, 'next', 'next', 'next', 'queue u1', 'queue u2']);
   });
 
+  it('queues the song that was playing right behind the quiz song, ahead of the user queue', async () => {
+    player.queue = async (u) => {
+      calls.push(`queue ${u}`);
+      queue.splice(1, 0, u);
+    };
+    queue = ['u1', 'p1'];
+    await playQuizTrackVia(player, URI, 0, 'playlist', 'playing');
+    expect(calls).toEqual([`queue ${URI}`, 'next', 'next', 'queue playing', 'queue u1']);
+  });
+
+  it("doesn't queue the playing song again when it is the quiz song", async () => {
+    player.queue = async (u) => void (calls.push(`queue ${u}`), queue.unshift(u));
+    await playQuizTrackVia(player, URI, 0, 'playlist', URI);
+    expect(calls).toEqual([`queue ${URI}`, 'next']);
+  });
+
   it('plays directly when too many songs are queued', async () => {
     const many = Array.from({ length: MAX_SKIPPED_QUEUE + 1 }, (_, i) => `u${i}`);
     player.queue = async (u) => void (calls.push(`queue ${u}`), queue.splice(many.length, 0, u));

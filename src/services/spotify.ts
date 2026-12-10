@@ -38,6 +38,8 @@ export interface SpotifyPlayback {
   durationMs: number;
   trackName: string;
   artists: string;
+  /** The playing track's Spotify URI */
+  trackUri: string;
   /** Whether Spotify repeats the track, its playlist, or nothing */
   repeat: 'off' | 'track' | 'context';
   /** The playlist, album or other context the track plays from, or null when it plays on its own */
@@ -196,6 +198,7 @@ export async function getSpotifyPlayback(): Promise<SpotifyPlayback | null> {
     progressMs: body.progress_ms ?? 0,
     durationMs: body.item.duration_ms ?? 0,
     trackName: body.item.name ?? '',
+    trackUri: body.item.uri ?? '',
     artists: (body.item.artists ?? []).map((a: { name: string }) => a.name).join(', '),
     repeat: body.repeat_state === 'track' || body.repeat_state === 'context' ? body.repeat_state : 'off',
     contextType: typeof body.context?.type === 'string' ? body.context.type : null,
@@ -300,6 +303,7 @@ export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPla
     uri,
     startMs,
     playback?.contextType ?? null,
+    playback?.trackUri || undefined,
   );
 
 /** Opens a track in the Spotify app, or on open.spotify.com without it */

@@ -16,9 +16,10 @@ export const MAX_SKIPPED_QUEUE = 12;
  * skipped to, so the playlist carries on after it instead of being left. Spotify lists the user's own
  * queued songs before the playlist's, and a new song goes after the user's, so the quiz song's place in
  * the queue is how many of the user's songs are ahead of it. Those are skipped, then queued again behind
- * the quiz song. With too many of them, the song is played directly, which leaves the playlist.
+ * the quiz song, right after the song that was playing (`currentUri`, which restarts from the beginning).
+ * With too many of them, the song is played directly, which leaves the playlist.
  */
-export async function playQuizTrackVia(player: QuizTrackPlayer, uri: string, startMs: number, contextType: string | null): Promise<void> {
+export async function playQuizTrackVia(player: QuizTrackPlayer, uri: string, startMs: number, contextType: string | null, currentUri?: string): Promise<void> {
   if (!contextType) return player.play(uri, startMs);
   await player.queue(uri);
   let queue: string[] = [];
@@ -31,7 +32,8 @@ export async function playQuizTrackVia(player: QuizTrackPlayer, uri: string, sta
     await player.sleep(300);
   }
   if (at < 0 || at > MAX_SKIPPED_QUEUE) return player.play(uri, startMs);
-  const userQueued = queue.slice(0, at);
+  // The playing song comes back first, then the user's own queue
+  const requeue = [...(currentUri && currentUri !== uri ? [currentUri] : []), ...queue.slice(0, at)];
   try {
     for (let i = 0; i <= at; i++) {
       if (i > 0) await player.sleep(150);
@@ -39,7 +41,7 @@ export async function playQuizTrackVia(player: QuizTrackPlayer, uri: string, sta
     }
   } finally {
     // Behind the quiz song, in their old order, even if a skip failed
-    for (const queued of userQueued) await player.queue(queued).catch(() => {});
+    for (const queued of requeue) await player.queue(queued).catch(() => {});
   }
   if (startMs > 0) {
     // Skipping needs a moment to land before it can be seeked

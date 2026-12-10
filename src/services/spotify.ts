@@ -292,7 +292,7 @@ export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPla
     {
       play: playSpotifyTrack,
       queue: queueSpotifyTrack,
-      queueHead: async () => ((await (await api('/me/player/queue')).json()) as any)?.queue?.[0]?.uri,
+      queueUris: async () => (((await (await api('/me/player/queue')).json()) as any)?.queue ?? []).map((t: { uri?: string }) => t?.uri ?? ''),
       skipToNext: skipSpotifyToNext,
       seek: seekSpotify,
       sleep,

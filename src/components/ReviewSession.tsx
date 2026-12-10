@@ -70,6 +70,8 @@ interface ReviewSessionProps {
   skills?: Skill[];
   /** Back to the language and count choice, from the done screen */
   onChoose?: () => void;
+  /** A review carried on after a reload: goes straight to its words, whatever their languages */
+  resume?: boolean;
 }
 
 export interface ReviewStatus {
@@ -308,7 +310,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!started && languages.length > 1) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
-  if (languages.length <= 1) return <LanguageReview {...props} />;
+  if (languages.length <= 1 || props.resume) return <LanguageReview {...props} />;
   if (started) {
     return (
       <LanguageReview
@@ -813,6 +815,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // The words still to ask are remembered while the review runs, so a reload carries on with them
+  const toAsk = session && !finished && !preview && inline ? firstTries.slice(answered ? index + 1 : index).map((i) => i.entry.id).join(',') : null;
+  useEffect(() => {
+    if (toAsk === null) return;
+    if (toAsk) saveReviewProgress(toAsk.split(','));
+    else clearReviewProgress();
+  }, [toAsk]);
+  useEffect(() => {
+    if (finished && !preview) clearReviewProgress();
+  }, [finished, preview]);
   useEffect(() => {
     if (preview && finished) onClose();
   }, [preview, finished, onClose]);

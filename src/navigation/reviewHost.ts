@@ -3,6 +3,7 @@ import { buildReviewItems, type ReviewItem } from '../utils/reviewQuiz';
 import type { ReviewSong } from '../utils/reviewQuiz';
 import type { WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
+import { clearReviewProgress } from '../utils/reviewProgress';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
 /**
@@ -21,6 +22,8 @@ export interface HostedReview {
   dueTotals?: Record<string, number>;
   /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
   wordsForLanguage?: (language: string) => WordEntry[];
+  /** A review carried on after a reload: its words are already the ones to ask, whatever their languages */
+  resume?: boolean;
   /** While the rest of the quizzes are built after the first ones show */
   building?: { done: number; total: number };
 }
@@ -81,6 +84,7 @@ export function buildRestInBackground(key: number, rest: WordEntry[], words: Wor
 export function endReview() {
   if (!current) return;
   current = null;
+  clearReviewProgress();
   setQuizSongStatus(null);
   notify();
 }

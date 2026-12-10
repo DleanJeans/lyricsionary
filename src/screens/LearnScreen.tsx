@@ -2298,6 +2298,7 @@ export default function LearnScreen() {
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
             hostBuilding={hostedReview.building}
+            resume={hostedReview.resume}
             onClose={endReview}
             onStatus={onReviewStatus}
             isWide={isWide}
@@ -2963,6 +2964,7 @@ export default function LearnScreen() {
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
             hostBuilding={hostedReview.building}
+            resume={hostedReview.resume}
             onClose={closeReview}
             onStatus={onReviewStatus}
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}

@@ -11,6 +11,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
+import { loadReviewProgress, restoreReviewItems } from './src/utils/reviewProgress';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, isWordPath, songPathFromState, isSongPath } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
@@ -102,6 +103,8 @@ function AppContent() {
   useWordQuizResponse(dataLoaded, () => setReviewReminderTapped(true));
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
+  // The words still to ask of a review left half way, which opens again in Learn's Quiz mode
+  const [resumedReview, setResumedReview] = useState<ReviewItem[] | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
@@ -117,6 +120,11 @@ function AppContent() {
     setLaunchTotals(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigationReady, launchReview]);
+  useEffect(() => {
+    if (!navigationReady || !resumedReview) return;
+    startReview({ dueItems: resumedReview, startSize: resumedReview.length, resume: true });
+    setResumedReview(null);
+  }, [navigationReady, resumedReview]);
   useUsageTracker();
   const [otaResume, setOtaResume] = useState<{ songId: string; screen: string } | null>(null);
   useEffect(() => {
@@ -161,13 +169,19 @@ function AppContent() {
       if (resume) setOtaResume(resume);
       // A reload or shared link of a word or song page (web) stays there, instead of a launch review
       else if (!opensWordPage()) {
-        const { excludedLanguages } = useStore.getState();
+        // A review left half way (the page reloaded or the app restarted) carries on with the words still to ask
+        const ids = await loadReviewProgress();
+        const left = ids ? restoreReviewItems(ids, words, songs) : [];
+        if (left.length) setResumedReview(left);
+        else {
+          const { excludedLanguages } = useStore.getState();
         const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
         if (review.length) {
           const totals: Record<string, number> = {};
           for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
           setLaunchTotals(totals);
           setLaunchReview(review);
+        }
         }
       }
       setDataLoaded(true);

@@ -3087,8 +3087,9 @@ export default function LearnScreen() {
     else showSong();
   };
 
-  return (
-    <ScreenWrapper noPadding>
+  // On wide layouts the header sits in the left pane, so the split line runs up to the top of the screen
+  const learnHeader = (
+    <>
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
         <View style={styles.noSongHeader}>
@@ -3147,6 +3148,12 @@ export default function LearnScreen() {
         </Animated.View>
       </View>
       )}
+    </>
+  );
+
+  return (
+    <ScreenWrapper noPadding>
+      {!isWide && learnHeader}
 
       {searchOpen && (
         <View style={styles.searchBar}>
@@ -3243,6 +3250,7 @@ export default function LearnScreen() {
           stay mounted when a browser window is resized across the breakpoint */}
       <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
         <View style={isWide ? styles.wideLeft : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
+          {isWide && learnHeader}
           {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
           {lyricsView}
@@ -3535,6 +3543,7 @@ const styles = StyleSheet.create({
   headerSwitchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
   },
   headerButtonsBelow: {

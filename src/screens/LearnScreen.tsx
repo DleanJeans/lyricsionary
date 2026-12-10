@@ -1,5 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
-import { reviewBadgeLeft } from '../utils/quizBadge';
+import { idleDueBadge, reviewBadgeLeft } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -2302,7 +2302,7 @@ export default function LearnScreen() {
       <LearnModeSwitch
         mode={writing ? 'write' : 'song'}
         disabledModes={noSongDue ? ['song'] : ['song', 'quiz']}
-        quizBadge={noSongDue}
+        quizBadge={idleDueBadge(noSongIdle, noSongDue)}
         onModeChange={(next) => {
           if (next === 'write') setWriting(true);
           else if (next === 'quiz') {

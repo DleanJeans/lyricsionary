@@ -22,3 +22,12 @@ describe('reviewBadgeLeft', () => {
     expect(reviewBadgeLeft({ total: 10, index: 1 })).toBe(9);
   });
 });
+
+import { idleDueBadge } from '../src/utils/quizBadge';
+
+describe('idleDueBadge', () => {
+  it('hides the due total until the no-song screen has settled (app start)', () => {
+    expect(idleDueBadge(false, 1097)).toBe(0);
+    expect(idleDueBadge(true, 1097)).toBe(1097);
+  });
+});

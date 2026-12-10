@@ -12,7 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { linkingConfig } from './src/navigation/layoutNav';
-import { wordPathFromState } from './src/navigation/wordUrl';
+import { wordPathFromState, isWordPath } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
@@ -42,6 +42,8 @@ if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
+
+const opensWordPage = () => Platform.OS === 'web' && typeof window !== 'undefined' && isWordPath(window.location.pathname);
 
 const linking = {
   prefixes: ['lyricsionary://', 'lyricsionary-dev://', 'exp+lyricsionary://'],
@@ -156,7 +158,8 @@ function AppContent() {
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await takeOtaResume();
       if (resume) setOtaResume(resume);
-      else {
+      // A reload or shared link of a word page (web) stays on that word, instead of a launch review
+      else if (!opensWordPage()) {
         const { excludedLanguages } = useStore.getState();
         const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
         if (review.length) {

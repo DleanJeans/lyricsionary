@@ -34,3 +34,8 @@ export function wordPathFromState(state: StateLike, languageOfSavedWord: (id: st
   }
   return undefined;
 }
+
+/** Whether a web path is a Word Details page, /word/<word> (not /words) */
+export function isWordPath(pathname: string): boolean {
+  return /^\/word\/[^/]+/.test(pathname);
+}

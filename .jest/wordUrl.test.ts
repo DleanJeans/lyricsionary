@@ -1,4 +1,4 @@
-import { wordPath, wordPathFromState } from '../src/navigation/wordUrl';
+import { isWordPath, wordPath, wordPathFromState } from '../src/navigation/wordUrl';
 
 const langOf = (id: string) => (id === 'w1' ? 'French' : undefined);
 const stateWith = (params: any) => ({
@@ -19,5 +19,13 @@ describe('word URL', () => {
   });
   it('is undefined on other screens', () => {
     expect(wordPathFromState({ routes: [{ name: 'Tabs', state: { index: 0, routes: [{ name: 'Editor' }] } }] }, langOf)).toBeUndefined();
+  });
+});
+
+describe('isWordPath', () => {
+  it('matches word pages only', () => {
+    expect(isWordPath('/word/enchaines')).toBe(true);
+    expect(isWordPath('/words')).toBe(false);
+    expect(isWordPath('/learn')).toBe(false);
   });
 });

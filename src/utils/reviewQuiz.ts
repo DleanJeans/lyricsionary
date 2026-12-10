@@ -1033,3 +1033,13 @@ export const skillFilter = (picked: readonly Skill[]): Skill[] | undefined => {
 /** Ticks or unticks a skill; the last ticked one stays on */
 export const toggleSkill = (picked: readonly Skill[], skill: Skill): Skill[] =>
   picked.includes(skill) ? (picked.length > 1 ? picked.filter((s) => s !== skill) : [...picked]) : SKILLS.filter((s) => s === skill || picked.includes(s));
+
+/**
+ * The saved words "more words" falls back on once nothing is due: the round's languages, not already in
+ * the round. With skills ticked (the picker's filter), only words with a quiz left for them.
+ */
+export function extraPool(words: WordEntry[], inRound: ReadonlySet<string>, languages: ReadonlySet<string>, isExcluded: (language: string) => boolean, now: number, skills?: readonly Skill[]): WordEntry[] {
+  return words.filter(
+    (w) => !inRound.has(w.id) && languages.has(w.language) && canReview(w) && !isExcluded(w.language) && (!skills || askableTypes(w, now, skills).length > 0)
+  );
+}

@@ -1,6 +1,6 @@
 import type { WordEntry } from '../src/types';
 import { askableTypes, skillsForSetting } from '../src/utils/skills';
-import { dueCountsByLanguage, dueWords, skillFilter, toggleSkill, isReviewSkills, DEFAULT_REVIEW_SKILLS } from '../src/utils/reviewQuiz';
+import { extraPool, dueCountsByLanguage, dueWords, skillFilter, toggleSkill, isReviewSkills, DEFAULT_REVIEW_SKILLS } from '../src/utils/reviewQuiz';
 
 const now = new Date(2026, 11, 8, 12).getTime();
 const word = (id: string, extra: Partial<WordEntry> = {}): WordEntry => ({
@@ -45,5 +45,17 @@ describe('review skill filter', () => {
     expect(isReviewSkills(['meaning'])).toBe(true);
     expect(isReviewSkills([])).toBe(false);
     expect(isReviewSkills(['dancing'])).toBe(false);
+  });
+});
+
+describe('more words after a review', () => {
+  it('only offers words with a quiz left for the ticked skills', () => {
+    const full = word('1');
+    const meaningFull = { ...full, ...skillsForSetting(full, 'meaning', 100, now) };
+    const open = word('2');
+    const pool = (skills?: ('meaning' | 'listening' | 'writing' | 'speaking')[]) =>
+      extraPool([meaningFull, open, word('3', { language: 'German' })], new Set(), new Set(['French']), () => false, now, skills).map((w) => w.id);
+    expect(pool()).toEqual(['1', '2']);
+    expect(pool(['meaning'])).toEqual(['2']);
   });
 });

@@ -12,9 +12,9 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
-import { askableTypes, isRefreshDue, SKILLS, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
+import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -66,6 +66,8 @@ interface ReviewSessionProps {
   onStatus?: (status: ReviewStatus) => void;
   /** Inline: once done, carries on with the open song's line by line quiz */
   onLineByLine?: () => void;
+  /** The skills ticked in the picker, when not all four: "more words" asks only those */
+  skills?: Skill[];
   /** Back to the language and count choice, from the done screen */
   onChoose?: () => void;
 }
@@ -312,6 +314,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
       <LanguageReview
         {...props}
         dueItems={started.items}
+        skills={skills}
         startSize={started.size}
         building={started.building}
         onChoose={() => {
@@ -568,7 +571,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills }: ReviewSessionProps) {
   usePerfRender('Review');
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
@@ -650,7 +653,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     const st = useStore.getState();
     const inRound = new Set((session ?? []).map((s) => s.entry.id));
     const langs = new Set((session ?? []).map((s) => s.entry.language));
-    const pool = st.words.filter((w) => !inRound.has(w.id) && langs.has(w.language) && canReview(w) && !isLanguageExcluded(st.excludedLanguages, w.language));
+    const pool = extraPool(st.words, inRound, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
     return orderDueWords(pool, st.songs, st.words);
   };
   const roundSize = Math.max(session?.length ?? 0, startSize ?? 0, pickedSize, MORE_REVIEW_SIZE);
@@ -670,7 +673,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
       // language can't be quizzed (no usable line); a language that runs out leaves its turns to the others
       const counts = new Map();
       const queues = (langs.length ? langs : [undefined]).map((l) =>
-        reviewItems(l ? extra.filter((w) => w.language === l) : extra, st.words, Math.random, counts, st.songs, undefined, { keepOrder: true })
+        reviewItems(l ? extra.filter((w) => w.language === l) : extra, st.words, Math.random, counts, st.songs, undefined, { keepOrder: true, skills })
       );
       const made: ReviewItem[] = [];
       while (queues.length && made.length < moreCount) {

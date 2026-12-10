@@ -119,6 +119,13 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
   const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages: routeLanguages, lang: routeLang, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
   const originalLanguages = useMemo(() => routeLanguages ?? (routeLang ? [routeLang] : undefined), [routeLanguages, routeLang]);
+  // Wide web: /word/<word> (a reload or shared link, no source) opens Words with the word in its right panel
+  const wideForUrl = useIsWide();
+  useEffect(() => {
+    if (embedded || Platform.OS !== 'web' || !wideForUrl || source || !word) return;
+    realNavigation.navigate('Words');
+    useEmbeddedLookup.getState().open({ ...(realRoute.params as any), source: 'Words' });
+  }, [embedded, wideForUrl, source, word]);
   // A line's translation with each translation on its own line, and the icons of their sites
   const senseTranslation = (sId: string | undefined, context: string | undefined, fallback?: string) => {
     const found = contextTranslationLines(useStore.getState().songs.find((song) => song.id === sId), context, fallback);

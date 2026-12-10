@@ -13,6 +13,7 @@ import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState } from './src/navigation/wordUrl';
+import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
 import { findSavedSong } from './src/utils/nowPlaying';
@@ -73,6 +74,17 @@ function AppContent() {
   usePartOfSpeechBackfill(dataLoaded);
   // Web: songs sent from the browser extension open in the Editor
   useExtensionImport(navigationReady && dataLoaded);
+  // Web: keep the address on the word open in a side panel
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !navigationReady) return;
+    return startEmbeddedLookupUrlSync(
+      () => {
+        const state = navigationRef.getRootState();
+        return state ? linking.getPathFromState(state, linkingConfig) : undefined;
+      },
+      (id) => useStore.getState().words.find((w) => w.id === id)?.language,
+    );
+  }, [navigationReady]);
   const words = useStore((s) => s.words);
   const reviewReminder = useStore((s) => s.reviewReminder);
   useReviewReminderSchedule(words, reviewReminder, dataLoaded);

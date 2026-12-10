@@ -1,4 +1,5 @@
 import type { Song } from '../types';
+import { playQuizTrackVia } from '../utils/quizTrackPlayback';
 import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
 import { getSyncedLyrics } from './syncedLyrics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -39,6 +40,8 @@ export interface SpotifyPlayback {
   artists: string;
   /** Whether Spotify repeats the track, its playlist, or nothing */
   repeat: 'off' | 'track' | 'context';
+  /** The playlist, album or other context the track plays from, or null when it plays on its own */
+  contextType: string | null;
   /** When progressMs was read, to move it along between polls */
   readAt: number;
 }
@@ -195,6 +198,7 @@ export async function getSpotifyPlayback(): Promise<SpotifyPlayback | null> {
     trackName: body.item.name ?? '',
     artists: (body.item.artists ?? []).map((a: { name: string }) => a.name).join(', '),
     repeat: body.repeat_state === 'track' || body.repeat_state === 'context' ? body.repeat_state : 'off',
+    contextType: typeof body.context?.type === 'string' ? body.context.type : null,
     readAt: Date.now(),
   };
 }
@@ -281,6 +285,22 @@ export async function playQueuedTrackNow(uri: string): Promise<void> {
   if (first === uri) await skipSpotifyToNext();
   else await playSpotifyTrack(uri);
 }
+
+/** Plays a quiz song, staying in the playlist or album Spotify is on (see playQuizTrackVia) */
+export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null) =>
+  playQuizTrackVia(
+    {
+      play: playSpotifyTrack,
+      queue: queueSpotifyTrack,
+      queueHead: async () => ((await (await api('/me/player/queue')).json()) as any)?.queue?.[0]?.uri,
+      skipToNext: skipSpotifyToNext,
+      seek: seekSpotify,
+      sleep,
+    },
+    uri,
+    startMs,
+    playback?.contextType ?? null,
+  );
 
 /** Opens a track in the Spotify app, or on open.spotify.com without it */
 export async function openSpotifyTrack(uri: string): Promise<void> {
@@ -508,7 +528,8 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
     const track = await findSpotifyTrack(songName, artistName);
     uri = track.uri;
     const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
-    await fadeAround(() => playSpotifyTrack(track.uri, startMs), true);
+    const playback = await getSpotifyPlayback().catch(() => null);
+    await fadeAround(() => playQuizTrack(track.uri, startMs, playback), true);
     showPlaying(songName, artistName, uri);
   } catch (e) {
     // The quiz goes on without the song; the header pill says why, for the reasons the user can act on

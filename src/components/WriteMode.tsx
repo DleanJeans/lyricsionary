@@ -7,7 +7,9 @@ import { Colors } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { openWordLookup } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
-import { localDayOf } from '../utils/skills';
+import { localDayOf, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
+import { getMasteryLevelColor } from '../constants/theme';
+import { writeGains, type WriteGain } from '../utils/writePoints';
 import { findSavedWord, hasSpelling } from '../utils/wordForms';
 import {
   compareWriting,
@@ -27,6 +29,32 @@ import DeepLWorker from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
 import { Text } from './Text';
 import Toast from './Toast';
+import { signed, StepBar } from './WordQuiz';
+
+/** The saved words a checked sentence gave Writing and Meaning points to, each with a row per skill (as Quiz's Also got points) */
+function WritePoints({ gains }: { gains: WriteGain[] }) {
+  return (
+    <View style={styles.pointsBox} accessible accessibilityLabel={`Words that got points: ${gains.map((g) => `${g.entry.word} ${g.skills.map((s) => `${SKILL_NAMES[s.skill]} ${s.from} → ${s.to}`).join(', ')}`).join('; ')}`}>
+      <Text style={styles.pointsTitle}>Words that got points</Text>
+      {gains.map(({ entry, skills }) => (
+        <View key={entry.id} style={styles.pointsWord}>
+          <View style={styles.pointsWordRow}>
+            <View style={[styles.pointsDot, { backgroundColor: getMasteryLevelColor(entry.masteryLevel) }]} />
+            <Text style={styles.pointsWordText} numberOfLines={1}>{entry.word}</Text>
+          </View>
+          {skills.map((s) => (
+            <View key={s.skill} style={styles.pointsRow}>
+              <Ionicons name={SKILL_ICONS[s.skill] as any} size={16} color={Colors.success} />
+              <Text style={styles.pointsName} numberOfLines={1}>{`${SKILL_NAMES[s.skill]} ${s.to}%`}</Text>
+              <StepBar before={s.from} after={s.to} />
+              <Text style={styles.pointsChip}>{signed(s.to - s.from)}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** A sentence kept from Write mode: what you meant, what you wrote and DeepL's translation */
 export interface WriteEntry {
@@ -98,6 +126,9 @@ interface Props {
 export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const words = useStore((s) => s.words);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
+  const boostLineMeaning = useStore((s) => s.boostLineMeaning);
+  // The saved words the checked sentence gave points to, shown under the sentence
+  const [gains, setGains] = useState<WriteGain[]>([]);
   const [settings, setSettings] = usePersistedState<WriteSettings>(SETTINGS_KEY, { from: 'English' }, isSettings);
   const [entries, setEntries] = usePersistedState<WriteEntry[]>(ENTRIES_KEY, [], isEntries);
   const [today, setToday] = usePersistedState<WriteToday>(TODAY_KEY, { day: '', points: 0, sentences: 0 }, isToday);
@@ -199,15 +230,15 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     const day = localDayOf(Date.now());
     const base = today.day === day ? today : { day, points: 0, sentences: 0 };
     setToday({ day, points: base.points + compared.points, sentences: base.sentences + 1 });
-    // Saved words written right count toward Writing, even before Meaning is full (not when picked from the scrambled words)
-    if (compared.built) return;
-    const ids = new Set<string>();
-    for (const t of compared.accepted ? compared.guess : compared.translation) {
-      if (t.status !== 'right') continue;
-      const saved = findSavedWord(words, t.text, to) ?? findSavedWord(words, t.text.toLowerCase(), to);
-      if (saved) ids.add(saved.id);
-    }
-    if (ids.size) recordLineAnswer('write-sentence', [...ids].map((id) => ({ id, correct: true })));
+    // Saved words written right count toward Writing (not when picked from the scrambled words) and give Meaning a little, even before it is full
+    const found = writeGains(words, compared, to, Date.now());
+    setGains(found);
+    const writing = found.filter((g) => g.skills.some((s) => s.skill === 'writing')).map((g) => ({ id: g.entry.id, correct: true }));
+    const meaning = found.filter((g) => g.skills.some((s) => s.skill === 'meaning')).map((g) => g.entry.id);
+    void (async () => {
+      if (writing.length) await recordLineAnswer('write-sentence', writing);
+      if (meaning.length) await boostLineMeaning(meaning);
+    })();
   };
 
   // Check pressed before DeepL was done (both ways): checks once it is, or without the way back after a while
@@ -230,6 +261,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess('');
     setHints([]);
     setResult(null);
+    setGains([]);
     setSavedId(null);
     setChecking(false);
     setPrompt(null);
@@ -242,6 +274,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess('');
     setHints([]);
     setResult(null);
+    setGains([]);
     setSavedId(null);
     setLineIndex(lineIndex + 1);
     setStep('write');
@@ -254,6 +287,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     if (tiles) setTiles(scrambleWords(tiles.join(' ')));
     setHints([]);
     setResult(null);
+    setGains([]);
     setStep('write');
     setTimeout(() => guessRef.current?.focus(), 50);
   };
@@ -292,6 +326,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess(entry.guess);
     setHints(entry.hints ?? []);
     setDeepl({ source: entry.source, text: entry.translation });
+    setGains([]);
     setResult({ result: entryResult(entry, sameWord), translation: entry.translation, source: entry.source, back: entry.back });
     setLineIndex(0);
     setSavedId(entry.id);
@@ -309,6 +344,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setGuess('');
     setHints([]);
     setResult(null);
+    setGains([]);
     setChecking(false);
     setPrompt(null);
     setLineIndex(0);
@@ -608,6 +644,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
         {label(to, 'MY TRANSLATION')}
         {tokens(result.result.guess)}
       </View>
+      {gains.length > 0 && <WritePoints gains={gains} />}
       <Text style={styles.tip}>Tap any word to look it up or save it. Close (yellow) is the right word in another form, worth half a point.</Text>
     </>
   );
@@ -837,6 +874,15 @@ const tokenTextStyle: Record<string, object> = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  pointsBox: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  pointsTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  pointsWord: { gap: 6 },
+  pointsWordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pointsDot: { width: 8, height: 8, borderRadius: 4 },
+  pointsWordText: { fontSize: 15, fontWeight: '700', color: Colors.text },
+  pointsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pointsName: { width: 118, fontSize: 14, color: Colors.success },
+  pointsChip: { minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' },
   container: { flex: 1, backgroundColor: Colors.background },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingTop: 2 },

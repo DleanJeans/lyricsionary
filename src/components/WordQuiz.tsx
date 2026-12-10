@@ -613,7 +613,7 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
 }
 
 /** A skill's 0-100 points as 4 steps of 25: the part it had stays dim, what this answer added (green) or took (red) is bright */
-function StepBar({ before, after }: { before: number; after: number }) {
+export function StepBar({ before, after }: { before: number; after: number }) {
   const gain = after >= before;
   const instant = useContext(RevealInstant);
   // One progress value for the whole bar, so the steps fill in order on a single ease curve
@@ -661,7 +661,7 @@ function ScoreBar({ from, to }: { from: number; to: number }) {
   );
 }
 
-const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
+export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
 export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: WordEntry; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {

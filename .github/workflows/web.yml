@@ -69,7 +69,7 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           [[ -z "$NTFY_TOPIC" ]] && exit 0
-          commit="${GITHUB_SHA:0:7} $(echo "$COMMIT_MSG" | head -n1)"
+          commit="$(echo "$COMMIT_MSG" | head -n1)"
           if [[ "${{ job.status }}" == "cancelled" ]]; then
             # A newer push took this run's place in the concurrency group
             curl -fsS -H "Title: lyricsionary: web deploy cancelled" -H "Tags: fast_forward" \

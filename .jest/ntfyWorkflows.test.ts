@@ -22,3 +22,9 @@ describe('OTA alert title prefix', () => {
     expect(read('eas.yml')).toContain('ntfy-title: Lyricsionary');
   });
 });
+
+describe('ntfy alerts have no commit hash', () => {
+  it.each(['web.yml', 'eas.yml'])('%s', (f) => {
+    expect(read(f)).not.toContain('GITHUB_SHA:0:7');
+  });
+});

@@ -35,6 +35,7 @@ import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type Ans
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
+import { segmentTone } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
 
@@ -129,17 +130,17 @@ function ProgressFill({ fraction }: { fraction: number }) {
 }
 
 /** One segment of the review bar, filling left to right when its quiz is answered */
-function SegmentFill({ filled }: { filled: boolean }) {
+function SegmentFill({ filled, color }: { filled: boolean; color: string }) {
   const width = useSharedValue(filled ? 1 : 0);
   useEffect(() => {
     width.value = withTiming(filled ? 1 : 0, { duration: 350, easing: Easing.out(Easing.cubic) });
   }, [filled, width]);
   const style = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }));
-  return <Animated.View style={[styles.progressFill, style]} />;
+  return <Animated.View style={[styles.progressFill, { backgroundColor: color }, style]} />;
 }
 
 /** The review's progress, one segment per quiz; past 30 quizzes the segments would be slivers, so it is one continuous bar */
-function SegmentedProgress({ done, total }: { done: number; total: number }) {
+function SegmentedProgress({ done, total, answers, partials }: { done: number; total: number; answers: boolean[]; partials: Record<number, 'close' | 'hinted'> }) {
   if (total > 30) {
     return (
       <View style={styles.progressBar}>
@@ -151,7 +152,7 @@ function SegmentedProgress({ done, total }: { done: number; total: number }) {
     <View style={styles.segments} accessibilityLabel={`${Math.min(done, total)} of ${total} quizzes answered`}>
       {Array.from({ length: total }, (_, i) => (
         <View key={i} style={styles.segment}>
-          <SegmentFill filled={i < done} />
+          <SegmentFill filled={i < done} color={Colors[segmentTone(answers[i], partials[i])]} />
         </View>
       ))}
     </View>
@@ -572,6 +573,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setRetries([]);
     setIndex(0);
     setAnswers([]);
+    setPartials({});
     setSession(picked);
   };
   // The levels the words had when the review opened, to count how many moved
@@ -599,6 +601,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setRetries([]);
     setIndex(0);
     setAnswers([]);
+    setPartials({});
     setDoneIds(new Set());
   };
   // Nothing due is left: the same number of other saved words (of this round's languages) come next, longest waiting first
@@ -644,6 +647,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     setRetries([]);
     setIndex(0);
     setAnswers([]);
+    setPartials({});
   };
   // Words answered wrong come back once at the end, for practice that isn't saved
   const [retries, setRetries] = useState<ReviewItem[]>([]);
@@ -651,6 +655,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   const items = [...firstTries, ...retries];
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<boolean[]>([]);
+  // Which right answers were only partly right (accents off, or hinted), by quiz position, for the bar's colors
+  const [partials, setPartials] = useState<Record<number, 'close' | 'hinted'>>({});
   const lookUpRef = useRef<(() => void) | null>(null);
   // Hidden, not closed, while a Look Up page is open, so Back finds the quiz as it was
   const [hidden, setHidden] = useState(false);
@@ -792,9 +798,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
   // else every question after it would start already answered
   const answeredItem = useRef<ReviewItem | undefined>(undefined);
-  const onAnswered = (correct: boolean) => {
+  const onAnswered = (correct: boolean, partial?: 'close' | 'hinted') => {
     if (answeredItem.current === item) return;
     answeredItem.current = item;
+    if (partial) setPartials((prev) => ({ ...prev, [answers.length]: partial }));
     setAnswers((prev) => [...prev, correct]);
     if (!correct && !isRetry && !preview && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
   };
@@ -893,7 +900,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             </ScrollView>
           )}
           {session && !finished && !typePicker && (
-            <SegmentedProgress done={answers.length} total={Math.max(items.length, plannedTotal)} />
+            <SegmentedProgress done={answers.length} answers={answers} partials={partials} total={Math.max(items.length, plannedTotal)} />
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {!session && building ? (
@@ -1163,7 +1170,7 @@ function ReviewQuestion({
   onCloseReview: (reason?: ReviewAside) => void;
   item: ReviewItem;
   answered: boolean;
-  onAnswered: (correct: boolean) => void;
+  onAnswered: (correct: boolean, partial?: 'close' | 'hinted') => void;
   isWide?: boolean;
   practice?: boolean;
 }) {

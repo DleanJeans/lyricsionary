@@ -38,7 +38,7 @@ interface WordQuizProps {
   hidden?: boolean;
   /** Answered before since the song opened, so it isn't asked when it next shows */
   alreadyAnswered?: boolean;
-  onAnswered?: (correct: boolean) => void;
+  onAnswered?: (correct: boolean, partial?: 'close' | 'hinted') => void;
   isWide?: boolean;
   /** Asked again for practice, e.g. a review's missed word: always shown, and the answer isn't saved */
   practice?: boolean;
@@ -327,7 +327,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     setTapped(index);
     await afterPaint();
     setChosen(index);
-    onAnswered?.(index === quiz.answerIndex);
+    onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined);
     if (practice) return;
     predict(index === quiz.answerIndex);
     saveLater(index === quiz.answerIndex, hintedPoints(1));
@@ -351,7 +351,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     result = giveUp ? 'wrong' : result ?? checkTypedAnswer(typedText, entry.word, mustCapitalize(entry));
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
-    onAnswered?.(right);
+    onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined);
     if (practice) return;
     const slipped = result === 'accents';
     predict(right, slipped);

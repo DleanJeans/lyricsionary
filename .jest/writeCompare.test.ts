@@ -168,12 +168,10 @@ describe('retryCooldownLeft', () => {
 
 describe('savedWaitLeft', () => {
   const at = (h: number, d = 10) => new Date(2026, 11, d, h, 0, 0).getTime();
-  it('waits for 12 hours and another day', () => {
-    // 9:00 saved: 12 hours is 21:00 but the next day only starts at midnight
-    expect(savedWaitLeft(at(9), at(9))).toBe(15 * 3600000);
-    expect(savedWaitLeft(at(9), at(23))).toBe(1 * 3600000);
-    expect(savedWaitLeft(at(9), at(24))).toBe(0);
-    // 22:00 saved: midnight comes first, 12 hours is 10:00 the next day
+  it('waits for 12 hours, even across midnight', () => {
+    expect(savedWaitLeft(at(9), at(9))).toBe(12 * 3600000);
+    expect(savedWaitLeft(at(9), at(20))).toBe(1 * 3600000);
+    expect(savedWaitLeft(at(9), at(21))).toBe(0);
     expect(savedWaitLeft(at(22), at(6, 11))).toBe(4 * 3600000);
     expect(savedWaitLeft(at(22), at(10, 11))).toBe(0);
   });

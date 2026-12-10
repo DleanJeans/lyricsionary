@@ -292,11 +292,9 @@ export function retryCooldownLeft(revealedAt: number | undefined, now: number): 
 
 export const SAVED_WAIT_MS = 12 * 60 * 60 * 1000;
 
-/** Milliseconds until a sentence saved at `savedAt` may be tried again: 12 hours on and on another day (0 when it may) */
+/** Milliseconds until a sentence saved at `savedAt` may be tried again: 12 hours (0 when it may) */
 export function savedWaitLeft(savedAt: number, now: number): number {
-  const nextDay = new Date(savedAt);
-  nextDay.setHours(24, 0, 0, 0);
-  return Math.max(0, Math.max(savedAt + SAVED_WAIT_MS, nextDay.getTime()) - now);
+  return Math.max(0, savedAt + SAVED_WAIT_MS - now);
 }
 
 /** Short text for a wait: "4h", "35m", "<1m" (rounded up to the next unit) */

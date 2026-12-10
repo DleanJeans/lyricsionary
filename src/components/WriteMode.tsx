@@ -786,7 +786,7 @@ function SavedEntry({
   const [revealed, setRevealed] = useState(false);
   // Try again is hidden for a while after the translation was seen, as it would be no recall
   const [, setTick] = useState(0);
-  // Newly saved sentences wait 12 hours and for another day, so it is recalled and not just repeated
+  // Newly saved sentences wait 12 hours, so it is recalled and not just repeated
   const cooldown = Math.max(retryCooldownLeft(revealedAt.get(entry.id), Date.now()), savedWaitLeft(entry.at, Date.now()));
   useEffect(() => {
     if (!cooldown) return;

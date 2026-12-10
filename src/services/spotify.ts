@@ -289,9 +289,15 @@ export async function playQueuedTrackNow(uri: string): Promise<void> {
   else await playSpotifyTrack(uri);
 }
 
+/** Songs played as quiz songs, so one playing isn't mistaken for a playlist song and queued back */
+const quizSongUris = new Set<string>();
+
 /** Plays a quiz song, staying in the playlist or album Spotify is on (see playQuizTrackVia) */
-export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null) =>
-  playQuizTrackVia(
+export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null) => {
+  // Only a playlist's own song is queued back, not an earlier quiz song
+  const current = playback?.trackUri && !quizSongUris.has(playback.trackUri) ? playback.trackUri : undefined;
+  quizSongUris.add(uri);
+  return playQuizTrackVia(
     {
       play: playSpotifyTrack,
       queue: queueSpotifyTrack,
@@ -303,8 +309,9 @@ export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPla
     uri,
     startMs,
     playback?.contextType ?? null,
-    playback?.trackUri || undefined,
+    current,
   );
+};
 
 /** Opens a track in the Spotify app, or on open.spotify.com without it */
 export async function openSpotifyTrack(uri: string): Promise<void> {

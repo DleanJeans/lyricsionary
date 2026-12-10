@@ -14,21 +14,14 @@ const SHORT: Record<string, string> = {
 const MAX = 8;
 
 /**
- * Drops the quoted phrase Wiktionary adds to a recording of a phrase, e.g. '; "en plus"' -> '' and
- * 'France; "en plus"' -> 'France', since it gives the answer away in a listening quiz.
+ * Hides the word in a recording's label, since a phrase recording is named with it, e.g. "en plus" on
+ * plus becomes "en _" and "l'amore" on amore becomes "l'_". Quotes and the rest stay.
  */
 export function cleanAudioLabel(label: string, word?: string): string {
   let text = label;
-  // A label word that contains the headword, e.g. "l'amore" on amore, is the answer too
-  const head = word?.trim().toLowerCase();
-  if (head) {
-    text = text
-      .split(/\s+/)
-      .filter((token) => !token.replace(/[^\p{L}\p{N}'’\-]/gu, '').toLowerCase().includes(head))
-      .join(' ');
-  }
+  const head = word?.trim();
+  if (head) text = text.replace(new RegExp(head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), '_');
   return text
-    .replace(/[“"„«][^“”"„»«]*[”"»]/g, '')
     .replace(/^[\s;,:]+|[\s;,:]+$/g, '')
     .replace(/\(\s*\)/g, '')
     .trim();

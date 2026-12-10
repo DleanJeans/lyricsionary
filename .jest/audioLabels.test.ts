@@ -39,22 +39,18 @@ describe('mainAudioFirst', () => {
 });
 
 describe('cleanAudioLabel', () => {
-  it('drops the quoted phrase a phrase recording is named with', () => {
-    expect(cleanAudioLabel('; “en plus”')).toBe('');
-    expect(cleanAudioLabel('; "en plus"')).toBe('');
-    expect(cleanAudioLabel('France; “en plus”')).toBe('France');
-    expect(cleanAudioLabel('Germany (Berlin)')).toBe('Germany (Berlin)');
+  it('replaces the word with an underscore, keeping the quotes', () => {
+    expect(cleanAudioLabel('; “en plus”', 'plus')).toBe('“en _”');
+    expect(cleanAudioLabel('; “en plus”', 'en plus')).toBe('“_”');
+    expect(cleanAudioLabel("l'amore", 'amore')).toBe("l'_");
+    expect(cleanAudioLabel('France; “en Plus”', 'plus')).toBe('France; “en _”');
   });
-  it('gives no chip text for a phrase-only label', () => {
-    expect(shortAudioLabels(['; “en plus”'])).toEqual(['']);
-  });
-});
-
-describe('cleanAudioLabel with the word', () => {
-  it('drops a label word that contains the word', () => {
-    expect(cleanAudioLabel("l'amore", 'amore')).toBe('');
-    expect(cleanAudioLabel("France l'amore", 'amore')).toBe('France');
+  it('leaves other labels alone', () => {
     expect(cleanAudioLabel('Germany (Berlin)', 'amore')).toBe('Germany (Berlin)');
-    expect(shortAudioLabels(["l'amore"], 'amore')).toEqual(['']);
+    expect(cleanAudioLabel('Germany (Berlin)')).toBe('Germany (Berlin)');
+    expect(cleanAudioLabel('', 'a.b')).toBe('');
+  });
+  it('shows the cleaned label on the chip', () => {
+    expect(shortAudioLabels(['; “en plus”'], 'plus')).toEqual(['“en _”']);
   });
 });

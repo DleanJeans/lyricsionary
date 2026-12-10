@@ -5,28 +5,13 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { answersToday, dayStreak, nextDailyGoal, weekDays, weekTotals } from '../utils/activity';
+import { answersToday, nextDailyGoal, weekCaption, weekDays, weekTotals } from '../utils/activity';
 import { useDailyGoal } from '../hooks/useDailyGoal';
 import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
 import { LEVEL_RANGES } from '../utils/skills';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 import { SKILL_ICONS, SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
-
-function Stat({ icon, color, value, label }: { icon: keyof typeof Ionicons.glyphMap; color: string; value: number; label: string }) {
-  return (
-    <View style={styles.stat} accessible accessibilityLabel={`${value} ${label.replace('\n', ' ')}`}>
-      <View style={styles.statRow}>
-        <Ionicons name={icon} size={18} color={color} />
-        <Text style={styles.value}>{value}</Text>
-      </View>
-      {/* Each label fits on 2 lines, 3 in the narrow wide sidebar, shrinking a little on a narrow screen */}
-      <Text style={styles.label} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {label}
-      </Text>
-    </View>
-  );
-}
 
 /** Today's quiz answers toward a goal of a few a day; tapping the goal changes it */
 function DailyGoal({ answers }: { answers: number }) {
@@ -87,6 +72,7 @@ function LevelBar({ counts }: { counts: Record<MasteryLevel, number> }) {
 }
 
 const CHART_HEIGHT = 36;
+const CHART_COUNT_HEIGHT = 14;
 
 /** Quiz answers on each of the last 7 days, as bars, today last */
 function WeekChart({ days }: { days: { day: string; label: string; answers: number }[] }) {
@@ -96,6 +82,12 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
       {days.map((d, i) => (
         <View key={d.day} style={styles.chartColumn}>
           <View style={styles.chartBarArea}>
+            {/* Each day's count sits on top of its bar */}
+            {d.answers > 0 && (
+              <Text style={styles.chartCount} numberOfLines={1}>
+                {d.answers}
+              </Text>
+            )}
             <View
               style={[
                 styles.chartBar,
@@ -112,11 +104,10 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
   );
 }
 
-/** The sidebar's progress: day streak, this week's saved words and answers, the daily goal, words by score and vocabulary level */
+/** The sidebar's progress: the daily goal, the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
 export default function ProgressStats() {
   const activity = useStore((s) => s.activity);
   const now = Date.now();
-  const streak = dayStreak(activity, now);
   const week = weekTotals(activity, now);
   const words = useStoreWhileShown((s) => s.words);
   const counts = React.useMemo(() => {
@@ -134,18 +125,10 @@ export default function ProgressStats() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Your progress</Text>
-      <View style={styles.stats}>
-        <Stat icon="flame" color={Colors.warning} value={streak} label="day streak" />
-        <Stat icon="bookmark" color={Colors.primaryLight} value={week.saved} label={'words saved\nthis week'} />
-        <Stat icon="checkmark-done" color={Colors.success} value={week.answers} label={'quiz answers\nthis week'} />
-      </View>
       <DailyGoal answers={answersToday(activity, now)} />
       {week.answers > 0 && <WeekChart days={weekDays(activity, now)} />}
-      {week.answers > 0 && (
-        <Text style={styles.caption}>
-          {week.answers} quiz {week.answers === 1 ? 'answer' : 'answers'} in the last 7 days
-        </Text>
-      )}
+      {/* The week in one line, in place of the old stat tiles; each language's streak is in Streaks above */}
+      {(week.answers > 0 || week.saved > 0) && <Text style={styles.caption}>{weekCaption(week)}</Text>}
       <LevelBar counts={counts} />
       {cefrLevels.length > 0 && (
         <View style={styles.cefr}>
@@ -178,32 +161,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-  },
-  stats: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'flex-start',
-    gap: 2,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: Colors.surfaceLight,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  value: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  label: {
-    fontSize: 11,
-    color: Colors.textSecondary,
   },
   goal: {
     gap: 6,
@@ -290,7 +247,8 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   chartBarArea: {
-    height: CHART_HEIGHT,
+    // Room for the tallest bar plus its count above it
+    height: CHART_HEIGHT + CHART_COUNT_HEIGHT,
     justifyContent: 'flex-end',
     alignSelf: 'stretch',
   },
@@ -303,6 +261,13 @@ const styles = StyleSheet.create({
   },
   chartBarToday: {
     backgroundColor: Colors.primary,
+  },
+  chartCount: {
+    fontSize: 10,
+    lineHeight: CHART_COUNT_HEIGHT,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    textAlign: 'center',
   },
   chartLabel: {
     fontSize: 10,

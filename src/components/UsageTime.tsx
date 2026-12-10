@@ -7,44 +7,60 @@ import { useLanguageUsage, useUsageTime } from '../services/usageTime';
 import { formatUsage } from '../utils/usageTime';
 import { Text } from './Text';
 
-/** Time spent in the app today and over the last 7 days, for the sidebar */
+/** One row of the table: a name, then today's and the last 7 days' time in their own columns */
+function Row({ start, name, today, week, total }: { start: React.ReactNode; name: string; today: number; week: number; total?: boolean }) {
+  return (
+    <View
+      style={[styles.row, total && styles.totalRow]}
+      accessible
+      accessibilityLabel={`${name}: ${formatUsage(today)} today, ${formatUsage(week)} in the last 7 days`}
+    >
+      <View style={styles.start}>{start}</View>
+      <Text style={[styles.name, total && styles.totalText]} numberOfLines={1}>
+        {name}
+      </Text>
+      <Text style={[styles.cell, styles.today, total && styles.totalText]} numberOfLines={1}>{formatUsage(today)}</Text>
+      <Text style={[styles.cell, styles.week, total && styles.totalText]} numberOfLines={1}>{formatUsage(week)}</Text>
+    </View>
+  );
+}
+
+/** Time spent in the app today and over the last 7 days, in all and per language, as a table for the sidebar */
 export default function UsageTime() {
   const { today, week } = useUsageTime();
   const languages = useLanguageUsage();
   return (
     <View style={styles.card}>
-    <View style={styles.row} accessible accessibilityLabel={`Time in the app: ${formatUsage(today)} today, ${formatUsage(week)} in the last 7 days`}>
-      <Ionicons name="time-outline" size={18} color={Colors.textSecondary} />
-      <Text style={styles.text}>
-        <Text style={styles.value}>{formatUsage(today)}</Text> today
-      </Text>
-      <Text style={styles.text}>
-        <Text style={styles.value}>{formatUsage(week)}</Text> in 7 days
-      </Text>
-    </View>
-      {languages.length > 0 && (
-        <View style={styles.languages}>
-          {languages.slice(0, 5).map((l) => (
-            <View key={l.language} style={styles.languageRow} accessible accessibilityLabel={`${l.language}: ${formatUsage(l.today)} today, ${formatUsage(l.week)} in 7 days`}>
-              <Text style={styles.flag}>{getFlagForLanguage(l.language)}</Text>
-              <Text style={[styles.text, styles.languageName]} numberOfLines={1}>{l.language}</Text>
-              <Text style={styles.text}><Text style={styles.value}>{formatUsage(l.today)}</Text> today</Text>
-              <Text style={styles.text}><Text style={styles.value}>{formatUsage(l.week)}</Text> in 7d</Text>
-            </View>
-          ))}
+      <View style={styles.row} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={styles.start}>
+          <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
         </View>
-      )}
+        <Text style={[styles.name, styles.header]} numberOfLines={1}>Time</Text>
+        <Text style={[styles.cell, styles.today, styles.header]}>Today</Text>
+        <Text style={[styles.cell, styles.week, styles.header]}>7 days</Text>
+      </View>
+      {languages.slice(0, 5).map((l) => (
+        <Row key={l.language} start={<Text style={styles.flag}>{getFlagForLanguage(l.language)}</Text>} name={l.language} today={l.today} week={l.week} />
+      ))}
+      <Row start={null} name="Total" today={today} week={week} total />
     </View>
   );
 }
 
+// Fits "<1m"/"59m" today and "10h 59m" over 7 days, leaving the name room in the narrow web sidebar
+const TODAY_WIDTH = 38;
+const WEEK_WIDTH = 50;
+
 const styles = StyleSheet.create({
-  card: { borderRadius: 12, backgroundColor: Colors.surfaceLight },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
-  languages: { paddingHorizontal: 10, paddingBottom: 10, gap: 6 },
-  languageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  card: { borderRadius: 12, backgroundColor: Colors.surfaceLight, paddingVertical: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 5 },
+  totalRow: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 2, paddingTop: 7 },
+  start: { width: 18, alignItems: 'center' },
   flag: { fontSize: 14 },
-  languageName: { flex: 1 },
-  text: { fontSize: 13, color: Colors.textSecondary },
-  value: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  name: { flex: 1, fontSize: 13, color: Colors.textSecondary },
+  today: { width: TODAY_WIDTH },
+  week: { width: WEEK_WIDTH },
+  cell: { textAlign: 'right', fontSize: 13, fontWeight: '600', color: Colors.text, fontVariant: ['tabular-nums'] },
+  header: { fontSize: 10, fontWeight: '600', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4 },
+  totalText: { fontWeight: '700', color: Colors.text },
 });

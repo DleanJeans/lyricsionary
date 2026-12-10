@@ -64,6 +64,15 @@ export function weekTotals(log: ActivityLog, now: number): Required<DayActivity>
   return totals;
 }
 
+/** The sidebar's line under the 7-day chart, e.g. "491 answers · 100 words saved in 7 days" */
+export function weekCaption(week: { answers: number; saved: number }): string {
+  const parts = [
+    week.answers > 0 && `${week.answers} ${week.answers === 1 ? 'answer' : 'answers'}`,
+    week.saved > 0 && `${week.saved} ${week.saved === 1 ? 'word' : 'words'} saved`,
+  ].filter(Boolean);
+  return `${parts.join(' · ')} in 7 days`;
+}
+
 /** Quiz answers a day to aim for, picked by tapping the goal; 0 is no goal */
 export const DAILY_GOALS = [0, 10, 20, 30, 50];
 

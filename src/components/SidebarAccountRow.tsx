@@ -5,13 +5,21 @@ import { Colors } from '../constants/theme';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { timeAgo } from './AccountCard';
 import { Text } from './Text';
+import { accountStatus, shownAccount, type StatusTone } from '../utils/accountStatus';
+
+const TONE_COLORS: Record<StatusTone, string> = {
+  muted: Colors.textMuted,
+  busy: Colors.primaryLight,
+  warning: Colors.warning,
+  ok: Colors.success,
+};
 
 /**
  * The sidebar's account line: avatar, name and how syncing went, with the Settings cog beside it.
  * The whole line opens Settings too, where the full account card is.
  */
 export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { user, syncing, lastSyncAt, error } = useSyncStatus();
+  const { user, cachedUser, authReady, syncing, lastSyncAt, error } = useSyncStatus();
   const [now, setNow] = useState(Date.now());
   // Keeps "Synced 2 min ago" current
   useEffect(() => {
@@ -19,16 +27,9 @@ export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: 
     return () => clearInterval(timer);
   }, []);
 
-  const status = !user
-    ? 'Sign in to back up and sync'
-    : syncing
-      ? 'Syncing…'
-      : error
-        ? "Couldn't sync"
-        : lastSyncAt
-          ? `Synced ${timeAgo(lastSyncAt, now)}`
-          : 'Not synced yet';
-  const dot = !user ? Colors.textMuted : error ? Colors.warning : syncing ? Colors.primaryLight : Colors.success;
+  const { text: status, tone } = accountStatus({ user, cachedUser, authReady, syncing, error, lastSyncAt, ago: (at) => timeAgo(at, now) });
+  const user_ = shownAccount(user, cachedUser, authReady);
+  const dot = TONE_COLORS[tone];
 
   return (
     <View style={styles.row}>
@@ -36,16 +37,16 @@ export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: 
         style={({ pressed }) => [styles.account, pressed && styles.pressed]}
         onPress={onOpenSettings}
         accessibilityRole="button"
-        accessibilityLabel={`${user?.displayName ?? 'Not signed in'}, ${status}. Open Settings`}
+        accessibilityLabel={`${user_?.displayName ?? (user_ ? 'Signed in' : 'Not signed in')}, ${status}. Open Settings`}
       >
-        {user?.photoURL ? (
-          <Image source={{ uri: user.photoURL }} style={styles.avatar} />
+        {user_?.photoURL ? (
+          <Image source={{ uri: user_.photoURL }} style={styles.avatar} />
         ) : (
           <Ionicons name="person-circle-outline" size={34} color={Colors.textSecondary} />
         )}
         <View style={styles.flex}>
           <Text style={styles.name} numberOfLines={1}>
-            {user ? (user.displayName ?? 'Signed in') : 'Not signed in'}
+            {user_ ? (user_.displayName ?? 'Signed in') : authReady ? 'Not signed in' : 'Loading account…'}
           </Text>
           <View style={styles.statusRow}>
             <View style={[styles.dot, { backgroundColor: dot }]} />

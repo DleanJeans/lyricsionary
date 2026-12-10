@@ -16,6 +16,7 @@ import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
 import { KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
 
 export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
+export const CACHED_USER_KEY = '@lyricsionary_cached_user';
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
 /** Pulls ask again for this much before the last pull, in case a write landed with an earlier server time */
@@ -52,6 +53,10 @@ export interface SyncProgress {
 
 interface SyncStatus {
   user: CloudUser | null;
+  /** Who was signed in last time, shown until Firebase confirms the sign-in (slow or no internet on launch) */
+  cachedUser: CloudUser | null;
+  /** Firebase has said whether someone is signed in; false while it's still restoring */
+  authReady: boolean;
   syncing: boolean;
   progress: SyncProgress | null;
   lastSyncAt: number | null;
@@ -62,6 +67,9 @@ interface SyncStatus {
 /** Who is signed in and how the last sync went, for the sidebar's Account card */
 export const useSyncStatus = create<SyncStatus>(() => ({
   user: null,
+  cachedUser: null,
+  // A build that can't sign in has nothing to wait for
+  authReady: !canSignIn,
   syncing: false,
   progress: null,
   lastSyncAt: null,
@@ -313,8 +321,15 @@ export function startCloudSync(): void {
     const saved = json ? (JSON.parse(json) as SyncState) : null;
     if (saved) useSyncStatus.setState({ lastSyncAt: saved.lastSyncAt });
   })();
+  void AsyncStorage.getItem(CACHED_USER_KEY)
+    .then((json) => {
+      // Only until Firebase answers; its answer wins
+      if (json && !useSyncStatus.getState().authReady) useSyncStatus.setState({ cachedUser: JSON.parse(json) as CloudUser });
+    })
+    .catch(() => {});
   onCloudUser((user) => {
-    useSyncStatus.setState({ user });
+    useSyncStatus.setState({ user, authReady: true, cachedUser: user });
+    rememberUser(user);
     if (user) void syncNow();
   });
   useStore.subscribe((state, prev) => {
@@ -333,13 +348,22 @@ export function startCloudSync(): void {
 
 }
 
+/** Keeps who is signed in, so the next launch can show them before the network answers */
+function rememberUser(user: CloudUser | null): void {
+  const { uid, displayName, email, photoURL } = user ?? {};
+  const save = user ? AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify({ uid, displayName, email, photoURL })) : AsyncStorage.removeItem(CACHED_USER_KEY);
+  void save.catch(() => {});
+}
+
 export async function signIn(): Promise<void> {
   const user = await signInWithGoogle();
-  useSyncStatus.setState({ user });
+  useSyncStatus.setState({ user, cachedUser: user, authReady: true });
+  rememberUser(user);
 }
 
 /** Signs out, keeping this device's data; the next sign-in merges with the cloud again */
 export async function signOut(): Promise<void> {
   await signOutCloud();
-  useSyncStatus.setState({ user: null, lastSyncAt: null, lastResult: null, error: null });
+  useSyncStatus.setState({ user: null, cachedUser: null, lastSyncAt: null, lastResult: null, error: null });
+  rememberUser(null);
 }

@@ -6,6 +6,7 @@ import { canSignIn } from '../services/cloudAuth';
 import { signIn, signOut, syncNow, useSyncStatus } from '../services/sync/cloudSync';
 import { Text } from './Text';
 import { describeSyncProgress } from '../utils/syncProgress';
+import { accountStatus, shownAccount } from '../utils/accountStatus';
 
 export function timeAgo(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
@@ -18,7 +19,8 @@ export function timeAgo(at: number, now: number): string {
 
 /** In Settings' Account: sign in with Google to back up and sync songs and words, and how the last sync went */
 export default function AccountCard() {
-  const { user, syncing, progress, lastSyncAt, lastResult, error } = useSyncStatus();
+  const { user: confirmed, cachedUser, authReady, syncing, progress, lastSyncAt, lastResult, error } = useSyncStatus();
+  const user = shownAccount(confirmed, cachedUser, authReady);
   const [busy, setBusy] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -65,13 +67,12 @@ export default function AccountCard() {
   }
 
   const shown = describeSyncProgress(progress);
-  const status = syncing
+  const base = accountStatus({ user: confirmed, cachedUser, authReady, syncing, error, lastSyncAt, ago: (at) => timeAgo(at, now) }).text;
+  const status = syncing && confirmed
     ? shown.percent === null ? 'Syncing…' : `Syncing · ${shown.percent}%`
-    : error
-      ? "Couldn't sync, tap to retry"
-      : lastSyncAt
-        ? `Synced ${timeAgo(lastSyncAt, now)}`
-        : 'Not synced yet';
+    : error && confirmed
+      ? `${base}, tap to retry`
+      : base;
   const detail =
     !syncing && !error && lastResult && (lastResult.received > 0 || lastResult.sent > 0)
       ? `${lastResult.received} received, ${lastResult.sent} sent`

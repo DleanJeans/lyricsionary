@@ -1,4 +1,4 @@
-import { darkWebViewProps, isGoogleUrl } from '../src/utils/darkWeb';
+import { darkWebViewProps, GOOGLE_DARK_JS, isGoogleUrl } from '../src/utils/darkWeb';
 
 describe('isGoogleUrl', () => {
   it('matches Google search and its country domains', () => {
@@ -19,5 +19,34 @@ describe('darkWebViewProps', () => {
     expect(darkWebViewProps('https://www.google.com/').forceDarkOn).toBe(true);
     expect(darkWebViewProps('https://genius.com/x').forceDarkOn).toBe(false);
     expect(darkWebViewProps('https://genius.com/x').backgroundColor).toBe('#0F0F1A');
+  });
+});
+
+describe('GOOGLE_DARK_JS', () => {
+  const run = (hostname: string, prefersDark: boolean) => {
+    const appended: any[] = [];
+    const doc = {
+      createElement: () => ({ textContent: '' }),
+      head: { appendChild: (el: any) => appended.push(el) },
+      documentElement: { appendChild: (el: any) => appended.push(el) },
+    };
+    new Function('location', 'document', 'window', GOOGLE_DARK_JS)(
+      { hostname },
+      doc,
+      { matchMedia: () => ({ matches: prefersDark }) },
+    );
+    return appended;
+  };
+
+  it('inverts Google when the page loads light', () => {
+    const [style] = run('www.google.com', false);
+    expect(style.textContent).toContain('invert(1)');
+  });
+  it('leaves Google alone when it already serves dark', () => {
+    expect(run('www.google.com', true)).toHaveLength(0);
+  });
+  it('leaves other sites alone', () => {
+    expect(run('genius.com', false)).toHaveLength(0);
+    expect(run('notgoogle.com', false)).toHaveLength(0);
   });
 });

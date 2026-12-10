@@ -5,7 +5,11 @@ import { darkWebViewProps } from '../utils/darkWeb';
 
 const WebView = React.forwardRef<RNWebView, WebViewProps>((props, ref) => {
   const uri = (props.source as { uri?: string } | undefined)?.uri;
-  return <RNWebView {...darkWebViewProps(uri)} {...props} ref={ref} />;
+  const dark = darkWebViewProps(uri);
+  const before = [dark.injectedJavaScriptBeforeContentLoaded, props.injectedJavaScriptBeforeContentLoaded]
+    .filter(Boolean)
+    .join('\n');
+  return <RNWebView {...dark} {...props} injectedJavaScriptBeforeContentLoaded={before} ref={ref} />;
 });
 
 WebView.displayName = 'WebView';

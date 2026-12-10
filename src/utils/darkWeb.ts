@@ -14,10 +14,22 @@ export function isGoogleUrl(uri?: string | null): boolean {
   }
 }
 
+// Fallback when Google still loads white (WebView didn't report a dark scheme):
+// invert the page, then flip pictures back. Runs before every page load and
+// only acts on Google hosts, so redirects and later navigation are covered.
+export const GOOGLE_DARK_JS = `(function(){try{
+if(!/(^|\\.)google\\.[a-z.]+$/i.test(location.hostname))return;
+if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)return;
+var s=document.createElement('style');
+s.textContent='html{background:#f0f0e5!important;filter:invert(1) hue-rotate(180deg)}img,video,canvas,picture{filter:invert(1) hue-rotate(180deg)}';
+(document.head||document.documentElement).appendChild(s);
+}catch(e){}})();true;`;
+
 // The web iframe is cross-origin, so only the app-side backdrop can be dark there.
 export function darkWebViewProps(uri?: string | null) {
   return {
     backgroundColor: WEBVIEW_DARK_BACKGROUND,
     forceDarkOn: isGoogleUrl(uri),
+    injectedJavaScriptBeforeContentLoaded: GOOGLE_DARK_JS,
   };
 }

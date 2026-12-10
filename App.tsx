@@ -2,7 +2,7 @@ import { loadPerfOn, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, Linking, Platform, View } from 'react-native';
+import { Appearance, AppState, Linking, Platform, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -33,6 +33,9 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
+
+// The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
+if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();

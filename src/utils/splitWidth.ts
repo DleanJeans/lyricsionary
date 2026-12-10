@@ -23,3 +23,8 @@ export function fixedSplitWidth(width: number) {
 export function quizHeaderRowWidth(inWideQuiz: boolean, leftWidth: number): number | null {
   return inWideQuiz && leftWidth > 32 ? leftWidth - 32 : null;
 }
+
+/** Wide layouts keep the search, check and settings buttons right beside the Song/Review/Write switch; narrow ones pin them to the top right */
+export function headerButtonsBesideSwitch(isWide: boolean, showSwitch: boolean, inQuiz: boolean): boolean {
+  return isWide && showSwitch && !inQuiz;
+}

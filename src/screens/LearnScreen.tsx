@@ -68,7 +68,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth, quizHeaderRowWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -3056,6 +3056,7 @@ export default function LearnScreen() {
     </View>
   );
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
+  const besideSwitch = headerButtonsBesideSwitch(isWide, showSwitch, inQuiz);
   const changeMode = (next: LearnMode) => {
     if (next === 'write') {
       setSelectedWord(null);
@@ -3080,9 +3081,11 @@ export default function LearnScreen() {
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           {showSwitch && (
-            <Animated.View style={styles.headerSwitch} layout={headerMove}>
+            <Animated.View style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]} layout={headerMove}>
               {/* Short on narrow screens while the search, check and settings buttons sit beside it (hidden in Quiz); wide layouts (web) have the room, so it stays expanded */}
               <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
+              {/* Wide layouts: the buttons sit right next to the switch */}
+              {besideSwitch && headerButtons}
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
@@ -3110,7 +3113,7 @@ export default function LearnScreen() {
               </View>
             )}
           </Animated.View>
-          {!inQuiz && (
+          {!inQuiz && !besideSwitch && (
           <Animated.View
             style={headerCompact || showSwitch ? styles.headerButtonsAside : styles.headerButtonsBelow}
             layout={headerMove}
@@ -3490,6 +3493,11 @@ const styles = StyleSheet.create({
     width: '100%',
     marginBottom: 14,
     alignItems: 'flex-start',
+  },
+  headerSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   headerButtonsBelow: {
     marginTop: 8,

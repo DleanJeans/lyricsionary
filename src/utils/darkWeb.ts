@@ -33,3 +33,21 @@ export function darkWebViewProps(uri?: string | null) {
     injectedJavaScriptBeforeContentLoaded: GOOGLE_DARK_JS,
   };
 }
+
+const WIKTIONARY_HOST = /^(?:[\w-]+\.)*wiktionary\.org$/i;
+
+export function isWiktionaryUrl(uri?: string | null): boolean {
+  if (!uri) return false;
+  try {
+    return WIKTIONARY_HOST.test(new URL(uri).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Wiktionary's ?minervanightmode=1 is gone and its night theme lives in a cookie the web app's
+// cross-origin iframe can't set, so the iframe itself is inverted from outside (pictures flipped
+// back isn't possible from here, but they stay readable).
+export function webFrameDarkFilter(uri?: string | null): string | undefined {
+  return isWiktionaryUrl(uri) ? 'invert(0.92) hue-rotate(180deg)' : undefined;
+}

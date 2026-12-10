@@ -1,4 +1,4 @@
-import { darkWebViewProps, GOOGLE_DARK_JS, isGoogleUrl } from '../src/utils/darkWeb';
+import { webFrameDarkFilter, isWiktionaryUrl, darkWebViewProps, GOOGLE_DARK_JS, isGoogleUrl } from '../src/utils/darkWeb';
 
 describe('isGoogleUrl', () => {
   it('matches Google search and its country domains', () => {
@@ -48,5 +48,15 @@ describe('GOOGLE_DARK_JS', () => {
   it('leaves other sites alone', () => {
     expect(run('genius.com', false)).toHaveLength(0);
     expect(run('notgoogle.com', false)).toHaveLength(0);
+  });
+});
+
+describe('webFrameDarkFilter', () => {
+  it('darkens only Wiktionary frames on web', () => {
+    expect(isWiktionaryUrl('https://en.m.wiktionary.org/wiki/Liebe?minervanightmode=1')).toBe(true);
+    expect(isWiktionaryUrl('https://wiktionary.org.evil.io/')).toBe(false);
+    expect(webFrameDarkFilter('https://en.wiktionary.org/wiki/Liebe')).toContain('invert');
+    expect(webFrameDarkFilter('https://genius.com/x')).toBeUndefined();
+    expect(webFrameDarkFilter(undefined)).toBeUndefined();
   });
 });

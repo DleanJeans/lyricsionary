@@ -1,7 +1,7 @@
 // Web shim for react-native-webview using a native <iframe>
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { WEBVIEW_DARK_BACKGROUND } from '../utils/darkWeb';
+import { WEBVIEW_DARK_BACKGROUND, webFrameDarkFilter } from '../utils/darkWeb';
 
 interface WebViewProps {
   source?: { uri?: string };
@@ -29,7 +29,7 @@ const WebView = React.forwardRef<any, WebViewProps>(
         <iframe
           ref={iframeRef}
           src={source?.uri}
-          style={iframeStyles}
+          style={{ ...iframeStyles, filter: webFrameDarkFilter(source?.uri) }}
           onLoad={() => {
             onLoadEnd?.();
           }}

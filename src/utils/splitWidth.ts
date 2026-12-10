@@ -15,3 +15,11 @@ export function clampSplitWidth(value: unknown, total: number): number {
 export function fixedSplitWidth(width: number) {
   return { flexGrow: 0, flexShrink: 0, flexBasis: width, width };
 }
+
+/**
+ * Max width of the quiz header's name row in a split: the left half minus the header's 16px side padding,
+ * so the song pill ends at the left half's right end instead of the screen's. Null when it spans the screen.
+ */
+export function quizHeaderRowWidth(inWideQuiz: boolean, leftWidth: number): number | null {
+  return inWideQuiz && leftWidth > 32 ? leftWidth - 32 : null;
+}

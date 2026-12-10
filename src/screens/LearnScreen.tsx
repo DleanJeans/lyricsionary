@@ -68,7 +68,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -255,6 +255,8 @@ export default function LearnScreen() {
   // Dragging the line between the lyrics and the right panel resizes it (width kept)
   const [storedRightWidth, setStoredRightWidth] = usePersistedState('@lyricsionary_learn_split_width', 0, (v): v is number => typeof v === 'number');
   const [mainWidth, setMainWidth] = useState(0);
+  // The left half's width: the song pill in the quiz header ends at its right edge, not the screen's
+  const [leftWidth, setLeftWidth] = useState(0);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const rightWidth = clampSplitWidth(dragWidth ?? storedRightWidth, mainWidth);
   const dragStart = useRef(0);
@@ -3094,7 +3096,7 @@ export default function LearnScreen() {
                 artistStyle={styles.headerArtist}
               />
             ) : (
-              <View style={styles.headerNamesRow}>
+              <View style={[styles.headerNamesRow, quizHeaderRowWidth(isWide && inQuiz, leftWidth) != null && { maxWidth: quizHeaderRowWidth(isWide && inQuiz, leftWidth) }]}>
                 <View style={styles.headerNamesFlex}>
                   <SongMetadataHeader
                     songName={namesHidden ? '' : song.songName}
@@ -3218,7 +3220,7 @@ export default function LearnScreen() {
       {isWide ? (
         /* ── Wide: left lyrics panel + right word/controls panel ── */
         <View style={styles.wideMain} onLayout={(e) => setMainWidth(e.nativeEvent.layout.width)}>
-          <View style={styles.wideLeft}>
+          <View style={styles.wideLeft} onLayout={(e) => setLeftWidth(Math.round(e.nativeEvent.layout.width))}>
             {inQuiz ? null : markMode ? markBar : actionBar}
             {levelBar}
             {lyricsView}

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz';
-import { checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
+import { accentPoints, checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
 import { allowReviewReminders } from './reviewReminder';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OPTION_ACTION, quizAction, quizDataFrom, responseKey, TYPE_ACTION, type QuizData, type QuizResponse } from '../utils/wordQuizAnswer';
@@ -182,16 +182,18 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
     const entry = store.words.find((w) => w.id === data.wordId);
     if (!entry) return true;
     let correct: boolean;
+    let slipped = false;
     let shownAnswer: string;
     if ('typed' in action) {
       const result = checkTypedAnswer(action.typed, entry.word, mustCapitalize(entry));
       correct = result === 'right' || result === 'accents';
+      slipped = result === 'accents';
       shownAnswer = entry.word;
     } else {
       correct = action.option === data.answerIndex;
       shownAnswer = data.options[data.answerIndex];
     }
-    await store.recordQuizAnswer(entry.id, data.kind, correct, 1, false, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric'));
+    await store.recordQuizAnswer(entry.id, data.kind, correct, slipped ? accentPoints(1) : 1, slipped, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric'));
     try {
       await ensureChannel();
       await Notifications.scheduleNotificationAsync({

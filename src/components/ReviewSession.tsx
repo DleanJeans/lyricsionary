@@ -1616,15 +1616,15 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
   const missedMeaning = verdict?.given && verdict.part === 'meaning' ? verdict.given : undefined;
   const shownMeaning = meaning ? shownDefinition(meaning, partOfSpeech) : '';
   return (
-    <View style={[styles.wordCard, answered && (correct ? styles.wordCardRight : styles.wordCardWrong)]}>
+    <View style={[styles.wordCard, answered && (verdict?.close ? styles.wordCardClose : correct ? styles.wordCardRight : styles.wordCardWrong)]}>
       <View style={styles.wordCardTop}>
         <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(level) }]}>
           <Text style={styles.levelChipText}>{`${wordScore(entry)}%`}</Text>
         </View>
         {answered && (
-          <View style={[styles.verdictPill, correct ? styles.verdictPillRight : styles.verdictPillWrong]}>
-            <Ionicons name={correct ? 'checkmark' : 'close'} size={14} color={correct ? Colors.success : Colors.danger} />
-            <Text style={[styles.verdictPillText, { color: correct ? Colors.success : Colors.danger }]}>{correct ? 'Correct' : 'Wrong'}</Text>
+          <View style={[styles.verdictPill, verdict?.close ? styles.verdictPillClose : correct ? styles.verdictPillRight : styles.verdictPillWrong]}>
+            <Ionicons name={correct ? 'checkmark' : 'close'} size={14} color={verdict?.close ? Colors.warning : correct ? Colors.success : Colors.danger} />
+            <Text style={[styles.verdictPillText, { color: verdict?.close ? Colors.warning : correct ? Colors.success : Colors.danger }]}>{verdict?.close ? 'Close · ½' : correct ? 'Correct' : 'Wrong'}</Text>
           </View>
         )}
         <View style={{ marginLeft: 'auto' }}>
@@ -1667,9 +1667,11 @@ const styles = StyleSheet.create({
   cardMeaning: { fontSize: 15, color: Colors.text },
   // The answer's verdict, inside the word card so the word shows once
   wordCardRight: { borderColor: 'rgba(0, 184, 148, 0.55)', backgroundColor: '#1F3040' },
+  wordCardClose: { borderColor: 'rgba(253, 203, 110, 0.55)', backgroundColor: '#383A33' },
   wordCardWrong: { borderColor: 'rgba(255, 107, 107, 0.55)', backgroundColor: '#33263A' },
   verdictPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingLeft: 6, paddingRight: 9, paddingVertical: 2 },
   verdictPillRight: { backgroundColor: 'rgba(0, 184, 148, 0.16)' },
+  verdictPillClose: { backgroundColor: 'rgba(253, 203, 110, 0.16)' },
   verdictPillWrong: { backgroundColor: 'rgba(255, 107, 107, 0.16)' },
   verdictPillText: { fontSize: 13, fontWeight: '700' },
   missedWord: { fontSize: 19, fontWeight: '600', color: Colors.danger, textDecorationLine: 'line-through' },

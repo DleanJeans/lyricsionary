@@ -333,3 +333,17 @@ describe('similar-sounding wrong options', () => {
     expect(quiz?.options).not.toContain('strasseish');
   });
 });
+
+import { accentPoints as accentPointsFor } from '../src/utils/wordQuiz';
+
+describe('accent slips', () => {
+  it('flags é vs e as accents, not right', () => {
+    expect(checkTypedAnswer('ete', 'été')).toBe('accents');
+    expect(checkTypedAnswer('été', 'été')).toBe('right');
+  });
+  it('is worth half the points, at least a half', () => {
+    expect(accentPointsFor(1)).toBe(0.5);
+    expect(accentPointsFor(2)).toBe(1);
+    expect(accentPointsFor(4)).toBe(2);
+  });
+});

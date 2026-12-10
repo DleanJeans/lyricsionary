@@ -461,6 +461,9 @@ export function checkTypedAnswer(typed: string, answer: string, mustCapitalize =
   return close ? 'accents' : 'wrong';
 }
 
+/** A typed answer right but for its accents is worth half of what a clean one is (at least a half) */
+export const accentPoints = (points: number) => Math.max(0.5, points / 2);
+
 const spokenForm = (text: string) => withoutAccents(typedForm(text)).replace(/[^\p{L}\p{N}]+/gu, '');
 
 function editDistance(a: string, b: string): number {

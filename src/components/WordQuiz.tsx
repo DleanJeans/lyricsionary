@@ -12,7 +12,7 @@ import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
-import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
+import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accentPoints, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
 import { getFlagForLanguage } from '../constants/languages';
@@ -97,6 +97,8 @@ export interface AnsweredVerdict {
   part: 'word' | 'meaning';
   /** Don't count, or what's left once it's tapped, e.g. "Not counted" or "Again at the end" */
   side: ReactNode;
+  /** Right but for its accents: shown yellow, and worth half the points */
+  close?: boolean;
 }
 
 /**
@@ -253,7 +255,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   );
   // The line's other words as they were before the boost, put back by Don't count
   const boosted = useRef<WordEntry[]>([]);
-  const saveLater = (right: boolean, answerPoints: number) => {
+  const saveLater = (right: boolean, answerPoints: number, slipped = false) => {
     const run = () => {
       pendingQuizSaves.delete(run);
       if (pendingSave.current?.run === run) {
@@ -266,7 +268,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           boosted.current = was;
         });
       }
-      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0, quizType).then((was) => {
+      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, quizType).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -291,9 +293,9 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   // A right Fill in the blank without a hint also gives the line's other saved words a little Meaning
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
-  const predict = (right: boolean) => {
+  const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, hintedPoints(points), hinted, quizType) });
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, quizType) });
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
@@ -348,8 +350,9 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     const right = result === 'right' || result === 'accents';
     onAnswered?.(right);
     if (practice) return;
-    predict(right);
-    saveLater(right, hintedPoints(points));
+    const slipped = result === 'accents';
+    predict(right, slipped);
+    saveLater(right, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), slipped);
   };
 
   /** Listens for the word; a right try answers the quiz, a wrong one can be tried again */
@@ -407,7 +410,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
         {missed && <Text style={styles.verdictNote}>{missedNote}</Text>}
       </View>
     ) : null;
-    const verdict: AnsweredVerdict = { given: !correct && given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
+    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: !correct && given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
     return (
       <View style={styles.answeredContainer}>
         <RevealInstant.Provider value={restored}>
@@ -545,7 +548,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           <Text style={styles.resultText}>
               {typedResult === 'accents' ? (
                 <>
-                  Right! Mind the accents: <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
+                  Mind the accents (half points): <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
                 </>
               ) : typedResult === 'capital' ? (
                 <>

@@ -1,7 +1,7 @@
 import type { WordEntry } from '../src/types';
 import { carryFromLevel } from '../src/utils/skills';
 import type { PartOfSpeech } from '../src/utils/partOfSpeech';
-import { buildLyricQuiz, checkTypedAnswer, compareMostMissed, dueLabel, isTricky, nextDueAt, buildMeaningQuiz, isCoolingDown, lookAlikeScore, meaningsOverlap, QUIZ_RULES, quizKindFor, recordAnswer } from '../src/utils/wordQuiz';
+import { buildLyricQuiz, checkTypedAnswer, compareMostMissed, dueLabel, isTricky, nextDueAt, buildMeaningQuiz, isCoolingDown, ipaSimilarity, lookAlikeScore, meaningsOverlap, QUIZ_RULES, quizKindFor, recordAnswer } from '../src/utils/wordQuiz';
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = new Date(2026, 9, 25, 12).getTime();
@@ -298,5 +298,38 @@ describe('recordAnswer with hints', () => {
   it('does not make a Recalled word Known', () => {
     const quiz = { streak: 0, correct: 3, wrong: 0, lastAnsweredAt: 0 };
     expect(recordAnswer('Recalled', quiz, 'lyric', true, 30 * 86400000, 0.5, true).masteryLevel).toBe('Recalled');
+  });
+});
+
+describe('similar-sounding wrong options', () => {
+  const withIpa = (text: string, ipa: string) => ({ ...word(text, `${text.toLowerCase()}ish`, 'noun'), pronunciation: ipa });
+
+  it('scores identical IPA 1, ignoring slashes, stress and length marks, and unrelated IPA low', () => {
+    expect(ipaSimilarity('/ˈhaʊs/', '[haʊs]')).toBe(1);
+    expect(ipaSimilarity('/ˈhaʊs/', '/ˈmaʊs/')).toBeGreaterThan(0.5);
+    expect(ipaSimilarity('/haʊs/', '/ʃtʁaːsə/')).toBeLessThan(0.3);
+    expect(ipaSimilarity('', '/haʊs/')).toBe(0);
+  });
+
+  it('picks the lyric options that sound closest to the answer', () => {
+    const answer = withIpa('Haus', '/haʊs/');
+    const quiz = buildLyricQuiz(
+      { entry: answer, answer: 'house', partOfSpeech: 'noun' },
+      [answer, withIpa('Maus', '/maʊs/'), withIpa('Laus', '/laʊs/'), withIpa('Strasse', '/ʃtʁaːsə/'), withIpa('Kind', '/kɪnt/'), withIpa('Raus', '/ʁaʊs/')],
+      noShuffle
+    );
+    expect(quiz?.options).toEqual(expect.arrayContaining(['Maus', 'Laus']));
+    expect(quiz?.options).not.toContain('Strasse');
+  });
+
+  it('picks the meanings of words that sound closest in a meaning quiz', () => {
+    const answer = withIpa('Haus', '/haʊs/');
+    const quiz = buildMeaningQuiz(
+      { entry: answer, answer: 'house', partOfSpeech: 'noun' },
+      [answer, withIpa('Maus', '/maʊs/'), withIpa('Laus', '/laʊs/'), withIpa('Strasse', '/ʃtʁaːsə/'), withIpa('Kind', '/kɪnt/'), withIpa('Raus', '/ʁaʊs/')],
+      noShuffle
+    );
+    expect(quiz?.options).toEqual(expect.arrayContaining(['mausish', 'lausish']));
+    expect(quiz?.options).not.toContain('strasseish');
   });
 });

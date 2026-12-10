@@ -1,6 +1,7 @@
 import { languageKey } from '../constants/languages';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from './compoundWords';
+import { firstIpa } from './ipaList';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
 
@@ -237,6 +238,33 @@ const lookAlike = cached((text: string) => {
   };
 });
 
+// The sounds of an IPA, without slashes, brackets, stress, length marks or syllable dots
+const ipaSounds = (pronunciation: string | undefined) =>
+  [...firstIpa(pronunciation).replace(/[/[\]ˈˌː.\s]/g, '')];
+
+/**
+ * How alike two words sound, from 0 (nothing shared) to 1 (the same IPA): one minus the edit distance
+ * between their IPA sounds over the longer one. 0 when either has no IPA.
+ */
+export function ipaSimilarity(a: string | undefined, b: string | undefined): number {
+  const x = ipaSounds(a);
+  const y = ipaSounds(b);
+  if (!x.length || !y.length) return 0;
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return 1 - row[y.length] / Math.max(x.length, y.length);
+}
+
+// Most a similar sound adds to an option's score: under a same-type match (8), over a look-alike spelling
+const IPA_WEIGHT = 6;
+const soundScore = (word: WordEntry, target: WordEntry) => Math.round(ipaSimilarity(word.pronunciation, target.pronunciation) * IPA_WEIGHT);
+
 const shuffle = <T>(items: T[], random: () => number): T[] => {
   const shuffled = [...items];
   for (let i = shuffled.length - 1; i > 0; i--) {
@@ -346,7 +374,7 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
       const sameType = !!target.partOfSpeech && sense.partOfSpeech === target.partOfSpeech;
       candidates.push({
         item: text,
-        score: used + (sameType ? 8 : 0) + lookAlikeScore(text, answer) + (fromSong(word, target.songId) ? 1 : 0),
+        score: used + (sameType ? 8 : 0) + soundScore(word, target.entry) + lookAlikeScore(text, answer) + (fromSong(word, target.songId) ? 1 : 0),
       });
     }
   }
@@ -378,6 +406,7 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
       score:
         (answeredRightToday(word, today) ? ANSWERED_TODAY : 0) +
         (sameType ? 8 : 0) +
+        soundScore(word, target.entry) +
         lookAlikeScore(word.word, answer) +
         (fromSong(word, target.songId) ? 2 : 0) +
         // After an apostrophe only vowel-starting options are as hard to rule out, so they come first

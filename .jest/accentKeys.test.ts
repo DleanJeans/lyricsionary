@@ -44,19 +44,19 @@ describe('Shift key icon', () => {
   });
 });
 
-describe('Alt + number shortcuts', () => {
+describe('Number key shortcuts', () => {
   const french = accentKeysFor('French');
 
   it('maps 1 to 9, then 0, to the first ten keys', () => {
     expect(accentKeyForDigit('Digit1', french)).toBe(french[0]);
     expect(accentKeyForDigit('Digit9', french)).toBe(french[8]);
     expect(accentKeyForDigit('Digit0', french)).toBe(french[9]);
-    expect(accentKeyForDigit('Numpad2', french)).toBe(french[1]);
   });
 
   it('types nothing for a number with no key, or another key', () => {
     expect(accentKeyForDigit('Digit5', accentKeysFor('German'))).toBeNull();
     expect(accentKeyForDigit('KeyA', french)).toBeNull();
+    expect(accentKeyForDigit('Numpad2', french)).toBeNull();
   });
 
   it('labels the first ten keys 1 to 9 then 0', () => {

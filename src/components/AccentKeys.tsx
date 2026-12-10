@@ -17,7 +17,7 @@ interface AccentKeysProps {
 /**
  * A row of special letter keys under a typing quiz's box, on web only (phone keyboards have accents).
  * A key types at the cursor and the box keeps focus; ⇧, or Shift held while clicking, types capitals.
- * Alt + 1 to 9 and 0 type the first ten keys from the keyboard (Shift added types a capital).
+ * The number keys 1 to 9 and 0 type the first ten keys from the keyboard; the numpad still types digits.
  */
 export default function AccentKeys({ language, value, onChange, inputRef }: AccentKeysProps) {
   const [capital, setCapital] = useState(false);
@@ -35,7 +35,7 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
     });
   };
 
-  // Alt + a number key types that key from the answer box, where the cursor already is
+  // A number key types that key from the answer box, where the cursor already is; numbers past the row's keys, or with a modifier held, type as usual
   const latest = useRef(type);
   latest.current = type;
   const keysKey = keys.join('');
@@ -43,11 +43,11 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
     const input = inputRef.current;
     if (Platform.OS !== 'web' || !input?.addEventListener) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
       const key = accentKeyForDigit(event.code, keys);
       if (!key) return;
       event.preventDefault();
-      latest.current(key, event.shiftKey);
+      latest.current(key, false);
     };
     input.addEventListener('keydown', onKeyDown);
     return () => input.removeEventListener('keydown', onKeyDown);
@@ -77,7 +77,7 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
           style={styles.key}
           onPress={(event) => type(key, !!(event?.nativeEvent as any)?.shiftKey)}
           accessibilityRole="button"
-          accessibilityLabel={`${TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}${shortcutLabel(index) ? `, Alt ${shortcutLabel(index)}` : ''}`}
+          accessibilityLabel={`${TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}${shortcutLabel(index) ? `, key ${shortcutLabel(index)}` : ''}`}
           focusable={false}
         >
           <Text style={styles.keyText}>{capital ? capitalKey(key) : key}</Text>

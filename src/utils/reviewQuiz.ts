@@ -334,6 +334,16 @@ export function pauseSpeakingQuizzes(): void {
 
 export const speakingPaused = () => Date.now() < speakPausedUntil;
 
+/**
+ * What replaces a speaking quiz the mic can't answer: the word's next quiz type not done yet (never
+ * a speaking one, call pauseSpeakingQuizzes first), or null when none fits so Pick the meaning is used
+ */
+export function fallbackForSpeaking(item: ReviewItem, words: WordEntry[], songs: ReviewSong[] = [], random = Math.random): ReviewItem | null {
+  const entry = words.find((w) => w.id === item.entry.id) ?? item.entry;
+  const next = reviewItems([entry], words, random, new Map(), songs, undefined, { lines: false }).next().value;
+  return next && !next.speak && !next.lineTyping ? next : null;
+}
+
 export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'speak' | 'line-listen' | 'line-translate';
 
 /**

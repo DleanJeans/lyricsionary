@@ -1,6 +1,6 @@
 import { carryFromLevel } from '../src/utils/skills';
 import type { WordEntry } from '../src/types';
-import { launchReviewWords, buildLaunchReview, buildReviewItems, dueWords, findWordInLine, lineWords, otherSongLines, pickReviewItems, rebuildReviewQuiz, reviewWays } from '../src/utils/reviewQuiz';
+import { fallbackForSpeaking, pauseSpeakingQuizzes, launchReviewWords, buildLaunchReview, buildReviewItems, dueWords, findWordInLine, lineWords, otherSongLines, pickReviewItems, rebuildReviewQuiz, reviewWays } from '../src/utils/reviewQuiz';
 import { isDue } from '../src/utils/wordQuiz';
 
 const HOUR = 60 * 60 * 1000;
@@ -327,5 +327,20 @@ describe('speaking quiz way', () => {
   it('is offered only where speech can be recognized', () => {
     expect(reviewWays('meaning', has)).toEqual(['meaning']);
     expect(reviewWays('lyric', { ...has, canSpeak: true })).toEqual(['lyric', 'speak']);
+  });
+});
+
+describe('fallbackForSpeaking', () => {
+  it('asks a quiz type not done yet, not a speaking one, instead of Pick the meaning', () => {
+    const w = word('amour', 'love', ticked('meaning'), 'Mon amour');
+    const others = [word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house'), word('coeur', 'heart')];
+    const words = [w, ...others];
+    pauseSpeakingQuizzes();
+    const spoken = buildReviewItems([w], words)[0];
+    const next = fallbackForSpeaking(spoken, words, []);
+    expect(next).not.toBeNull();
+    expect(next!.speak).toBeFalsy();
+    expect(next!.typeId).not.toBe('meaning');
+    expect(w.quizTypes?.[next!.typeId!]?.correct).toBeFalsy();
   });
 });

@@ -12,7 +12,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { isRefreshDue, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1195,7 +1195,15 @@ function ReviewQuestion({
   // A voice quiz queued before "Can't use the mic?" was tapped is asked another way while paused,
   // unless it was picked on purpose
   const [noAudio, setNoAudio] = useState(() => !!askedItem.speak && !askedItem.forced && speakingPaused());
-  const item: ReviewItem = noAudio
+  // The quiz type not done yet that replaces a skipped voice quiz; none fitting leaves the pick quiz
+  const [fallback, setFallback] = useState<ReviewItem | null>(() => {
+    if (!askedItem.speak || askedItem.forced || !speakingPaused()) return null;
+    const { words, songs } = useStore.getState();
+    return fallbackForSpeaking(askedItem, words, songs);
+  });
+  const item: ReviewItem = fallback
+    ? fallback
+    : noAudio
     ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric' }
     : askedItem;
   const { entry, kind, line, wordAt, hint, listen, ipa, speak, unsaved } = item;
@@ -1230,7 +1238,12 @@ function ReviewQuestion({
   }, []);
   // A listening quiz switched to another way has no recording to wait for
   useEffect(() => {
-    if (noAudio) startSong();
+    if (!noAudio) return;
+    if (fallback?.listen) void pauseQuizSong();
+    else startSong();
+    return () => {
+      if (fallback?.listen) restoreQuizSongVolume();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noAudio]);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
@@ -1549,7 +1562,7 @@ function ReviewQuestion({
         )}
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
-      {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); setNoAudio(true); }} />}
+      {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) { const { words, songs } = useStore.getState(); setFallback(fallbackForSpeaking(askedItem, words, songs)); } setNoAudio(true); }} />}
     </View>
   );
 }

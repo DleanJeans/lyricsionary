@@ -376,7 +376,8 @@ export const SPOTIFY_AUTOPLAY_KEY = AUTOPLAY_KEY;
 
 /**
  * Starts a song on Spotify when it's opened from Songs, if the setting (on by default) allows. Leaves
- * a song Spotify is already on alone, and fails quietly when Spotify is closed or has no match.
+ * a song Spotify is already on alone, and fails quietly when Spotify is closed or has no match. On a
+ * playlist or album it queues the song and skips to it, so the playlist carries on (see playQuizTrackVia).
  */
 export async function autoPlaySpotifySong(songName: string, artistName: string): Promise<void> {
   try {
@@ -384,7 +385,7 @@ export async function autoPlaySpotifySong(songName: string, artistName: string):
     if (!(await isSpotifyConnected())) return;
     const playback = await getSpotifyPlayback();
     if (playback && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
-    await playSpotifyTrack(await findSpotifyTrackUri(songName, artistName));
+    await playQuizTrack(await findSpotifyTrackUri(songName, artistName), 0, playback);
   } catch {
     // No open Spotify, no Premium or no match: the Play button in Learn says why
   }

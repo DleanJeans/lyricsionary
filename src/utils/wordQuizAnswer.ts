@@ -1,4 +1,5 @@
 import type { QuizKind } from './wordQuiz';
+import { SKILL_NAMES, SKILLS, skillScores, skillType, wordScore, type SkillWord } from './skills';
 
 /** What a word quiz notification carries to be answered later, without the app having to find its quiz again */
 export interface QuizData {
@@ -13,6 +14,8 @@ export interface QuizData {
 
 export const TYPE_ACTION = 'type';
 export const OPTION_ACTION = 'option-';
+/** The result notification's button that sends another quiz right away */
+export const NEXT_ACTION = 'next-quiz';
 
 /** The bits of a notification response the answer needs, from the app's listener or the background task */
 export interface QuizResponse {
@@ -56,4 +59,35 @@ export function quizAction(response: Pick<QuizResponse, 'actionIdentifier' | 'us
 /** Tells one answer apart from another, so the app and the background task don't both count it */
 export function responseKey(response: QuizResponse): string {
   return `${response.notification.request.identifier}:${response.notification.date}`;
+}
+
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
+
+/**
+ * The result notification's text after a quiz answered from a notification: the title says right or
+ * wrong and what each tested skill gained or lost ("Correct · Meaning +25"), so it shows collapsed;
+ * the body has the answer, then each tested skill before → after (or why it didn't move, as the
+ * in-app result says) and the word's score when it changed.
+ */
+export function quizResultText(args: { correct: boolean; answer: string; typeId: string | undefined; before: SkillWord; after: SkillWord }): { title: string; body: string } {
+  const { correct, answer, typeId, before, after } = args;
+  const type = skillType(typeId);
+  const was = skillScores(before);
+  const now = skillScores(after);
+  // The skills the quiz type counts toward, plus any other that moved
+  const skills = SKILLS.filter((s) => (now[s] ?? 0) !== (was[s] ?? 0) || (!!type?.skills.includes(s) && (s in now || s in was)));
+  const stayed = (points: number) =>
+    type?.version === 'easy' && points >= 50 ? 'easy quizzes stop at 50' : type?.version === 'hard' && correct ? 'one hard answer counts a day' : 'no change';
+  const moved = skills.filter((s) => (now[s] ?? 0) !== (was[s] ?? 0));
+  const verdict = correct ? 'Correct' : 'Not quite';
+  const title = moved.length ? `${verdict} · ${moved.map((s) => `${SKILL_NAMES[s]} ${signed((now[s] ?? 0) - (was[s] ?? 0))}`).join(', ')}` : verdict;
+  const lines = skills.map((s) => {
+    const a = was[s] ?? 0;
+    const b = now[s] ?? 0;
+    return a === b ? `${SKILL_NAMES[s]} ${b}% · ${stayed(b)}` : `${SKILL_NAMES[s]} ${a}% → ${b}%`;
+  });
+  const scoreBefore = wordScore(before);
+  const scoreAfter = wordScore(after);
+  if (scoreBefore !== scoreAfter) lines.push(`word ${scoreBefore}% → ${scoreAfter}%`);
+  return { title, body: lines.length ? `${answer}\n${lines.join(' · ')}` : answer };
 }

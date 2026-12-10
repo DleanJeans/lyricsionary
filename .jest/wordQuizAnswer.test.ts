@@ -1,4 +1,5 @@
-import { quizAction, quizDataFrom, responseKey } from '../src/utils/wordQuizAnswer';
+import { quizAction, quizDataFrom, quizResultText, responseKey } from '../src/utils/wordQuizAnswer';
+import { skillPoints, wordScore } from '../src/utils/skills';
 
 const data = { wordId: 'w1', kind: 'meaning', typed: false, options: ['something', 'yourself', 'nothing'], answerIndex: 2 };
 
@@ -28,5 +29,46 @@ describe('word quiz notification answers', () => {
     const response = { actionIdentifier: 'option-0', notification: { date: 123, request: { identifier: 'word-quiz', content: {} } } };
     expect(responseKey(response)).toBe(responseKey({ ...response, actionIdentifier: 'option-1' }));
     expect(responseKey(response)).not.toBe(responseKey({ ...response, notification: { ...response.notification, date: 456 } }));
+  });
+});
+
+describe('word quiz notification result (LYR-25)', () => {
+  const word = { language: 'German', contexts: [{ context: 'Wenn ich dich sehe' }] };
+  const at = (types: Record<string, boolean>) => ({ ...word, quizTypes: Object.fromEntries(Object.entries(types).map(([id, correct]) => [id, { correct, at: 1 }])) });
+  const pts = (w: ReturnType<typeof at>, s: 'meaning' | 'writing') => skillPoints(w, s) ?? 0;
+  const sign = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
+
+  it('puts the skill gained in the title and before → after in the body', () => {
+    const before = at({});
+    const after = at({ meaning: true });
+    const text = quizResultText({ correct: true, answer: 'wenn means if', typeId: 'meaning', before, after });
+    expect(text.title).toBe(`Correct · Meaning ${sign(pts(after, 'meaning') - pts(before, 'meaning'))}`);
+    expect(text.body).toBe(`wenn means if\nMeaning ${pts(before, 'meaning')}% → ${pts(after, 'meaning')}% · word ${wordScore(before)}% → ${wordScore(after)}%`);
+  });
+
+  it('lists both skills a typed answer counts toward', () => {
+    const before = at({ meaning: true });
+    const after = at({ meaning: true, 'lyric-typed': true });
+    const text = quizResultText({ correct: true, answer: 'Herz', typeId: 'lyric-typed', before, after });
+    expect(text.title).toMatch(/^Correct · Meaning \+\d+, Writing \+\d+$/);
+    expect(text.body).toContain(`Writing ${pts(before, 'writing')}% → ${pts(after, 'writing')}%`);
+  });
+
+  it('shows a loss on a wrong answer that takes a tick away', () => {
+    const before = at({ meaning: true, lyric: true });
+    const after = at({ meaning: true, lyric: false });
+    const text = quizResultText({ correct: false, answer: 'wenn means if', typeId: 'lyric', before, after });
+    expect(text.title).toBe(`Not quite · Meaning ${sign(pts(after, 'meaning') - pts(before, 'meaning'))}`);
+    expect(text.title).toContain('−');
+    expect(text.body).toContain(`Meaning ${pts(before, 'meaning')}% → ${pts(after, 'meaning')}%`);
+  });
+
+  it('says why a tested skill did not move', () => {
+    const full = at({ meaning: true, lyric: true });
+    expect(quizResultText({ correct: true, answer: 'Sonne means sun', typeId: 'meaning', before: full, after: full })).toEqual({
+      title: 'Correct',
+      body: `Sonne means sun\nMeaning ${pts(full, 'meaning')}% · easy quizzes stop at 50`,
+    });
+    expect(quizResultText({ correct: false, answer: 'x', typeId: 'meaning', before: at({}), after: at({ meaning: false }) }).body).toBe('x\nMeaning 0% · no change');
   });
 });

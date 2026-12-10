@@ -7,7 +7,7 @@ import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz
 import { accentPoints, checkTypedAnswer, mustCapitalize, type QuizKind } from '../utils/wordQuiz';
 import { allowReviewReminders } from './reviewReminder';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { OPTION_ACTION, quizAction, quizDataFrom, responseKey, TYPE_ACTION, type QuizData, type QuizResponse } from '../utils/wordQuizAnswer';
+import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, responseKey, TYPE_ACTION, type QuizData, type QuizResponse } from '../utils/wordQuizAnswer';
 
 /**
  * A notification that asks one due word, answered from the notification itself: up to 3 option
@@ -20,6 +20,8 @@ import { OPTION_ACTION, quizAction, quizDataFrom, responseKey, TYPE_ACTION, type
 const CHANNEL_ID = 'word-quiz-popup';
 const NOTIFICATION_ID = 'word-quiz';
 const RESULT_ID = 'word-quiz-result';
+/** The result's category, which holds its Next quiz button */
+const RESULT_CATEGORY = 'word-quiz-result';
 const HANDLED_KEY = '@lyricsionary_word_quiz_handled';
 export const WORD_QUIZ_TASK = 'word-quiz-answer';
 /** Android shows 3 action buttons */
@@ -160,11 +162,45 @@ async function ensureLoaded(): Promise<void> {
 }
 
 /**
- * Counts a quiz answered from a button or the reply box, shows whether it was right in a
- * notification that replaces the quiz, and schedules the next one. False for a tap on the
+ * Sends another quiz right away from the result's Next quiz button, in place of the scheduled
+ * one, or says nothing is due. The quiz's answer schedules the next one as usual.
+ */
+async function sendNextQuiz(response: QuizResponse): Promise<void> {
+  const key = responseKey(response);
+  if (answering.has(key)) return;
+  answering.add(key);
+  try {
+    if ((await AsyncStorage.getItem(HANDLED_KEY)) === key) return;
+    await AsyncStorage.setItem(HANDLED_KEY, key);
+    await Notifications.dismissNotificationAsync(RESULT_ID).catch(() => {});
+    await ensureLoaded();
+    const { wordQuizNotification, words } = useStore.getState();
+    if (await scheduleWordQuiz(words, wordQuizNotification, Date.now(), true)) return;
+    await ensureChannel();
+    await Notifications.scheduleNotificationAsync({
+      identifier: RESULT_ID,
+      content: { title: 'All caught up', body: 'No words are due right now.' },
+      trigger: { channelId: CHANNEL_ID },
+    });
+  } catch (error) {
+    console.error('Failed to send the next word quiz:', error);
+  } finally {
+    answering.delete(key);
+  }
+}
+
+/**
+ * Counts a quiz answered from a button or the reply box, shows whether it was right and what it
+ * did to the word's skills in a notification that replaces the quiz, and schedules the next one.
+ * The result's Next quiz button sends another one right away (sendNextQuiz). False for a tap on a
  * notification itself. Runs from the app, or from the background task when the app was closed.
  */
 export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
+  if (response.notification.request.identifier === RESULT_ID) {
+    if (response.actionIdentifier !== NEXT_ACTION) return false;
+    await sendNextQuiz(response);
+    return true;
+  }
   if (response.notification.request.identifier !== NOTIFICATION_ID) return false;
   const action = quizAction(response);
   if (!action) return false;
@@ -193,15 +229,19 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
       correct = action.option === data.answerIndex;
       shownAnswer = data.options[data.answerIndex];
     }
-    await store.recordQuizAnswer(entry.id, data.kind, correct, slipped ? accentPoints(1) : 1, slipped, data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric'));
+    const typeId = data.typeId ?? (data.kind === 'meaning' ? 'meaning' : 'typed' in action ? 'lyric-typed' : 'lyric');
+    await store.recordQuizAnswer(entry.id, data.kind, correct, slipped ? accentPoints(1) : 1, slipped, typeId);
     try {
+      const after = useStore.getState().words.find((w) => w.id === entry.id) ?? entry;
+      const answer = data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer;
+      const text = quizResultText({ correct, answer, typeId, before: entry, after });
       await ensureChannel();
+      await Notifications.setNotificationCategoryAsync(RESULT_CATEGORY, [
+        { identifier: NEXT_ACTION, buttonTitle: 'Next quiz', options: { opensAppToForeground: false } },
+      ]);
       await Notifications.scheduleNotificationAsync({
         identifier: RESULT_ID,
-        content: {
-          title: correct ? 'Correct' : 'Not quite',
-          body: data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer,
-        },
+        content: { ...text, categoryIdentifier: RESULT_CATEGORY },
         trigger: { channelId: CHANNEL_ID },
       });
     } catch (error) {
@@ -229,11 +269,18 @@ export function useWordQuizResponse(ready: boolean, onOpen: () => void): void {
   onOpenRef.current = onOpen;
 
   useEffect(() => {
-    if (!ready || !response || response.notification.request.identifier !== NOTIFICATION_ID) return;
+    if (!ready || !response) return;
+    const id = response.notification.request.identifier;
+    if (id !== NOTIFICATION_ID && id !== RESULT_ID) return;
     const tappedAt = response.notification.date;
     if (handledRef.current === tappedAt) return;
     handledRef.current = tappedAt;
     Notifications.clearLastNotificationResponse();
+    // The result's Next quiz button; a tap on the result itself just opens the app
+    if (id === RESULT_ID) {
+      if (response.actionIdentifier === NEXT_ACTION) void answerWordQuiz(response as unknown as QuizResponse);
+      return;
+    }
     if (!quizAction(response as unknown as QuizResponse)) return onOpenRef.current();
     void answerWordQuiz(response as unknown as QuizResponse);
   }, [response, ready]);

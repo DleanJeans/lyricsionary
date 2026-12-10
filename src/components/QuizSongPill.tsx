@@ -2,12 +2,13 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
-import { openSpotifyAndPlayQuizSong, searchSpotifyForSong } from '../services/spotify';
+import { openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
 import { pillForState, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
 import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
+const DISCONNECTED_ORANGE = '#ff9f43';
 const POPOVER_WIDTH = 260;
 
 /**
@@ -35,9 +36,13 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
       ? { style: styles.pillOpening, color: Colors.warning, label: look.label }
       : look.tone === 'ok'
         ? { style: styles.pillPlaying, color: SPOTIFY_GREEN, label: look.label }
-        : { style: styles.pillOff, color: Colors.danger, label: look.label };
+        : look.tone === 'disconnected'
+          ? { style: styles.pillDisconnected, color: DISCONNECTED_ORANGE, label: look.label }
+          : { style: styles.pillOff, color: Colors.danger, label: look.label };
   const why =
-    state === 'not-found'
+    state === 'signed-out'
+      ? 'Connect it and Lyricsionary can play each quiz\'s song for you.'
+      : state === 'not-found'
       ? `Spotify has no match for ${status.songName}${status.artistName ? ` by ${status.artistName}` : ''}. Search for it there and play it yourself.`
       : state === 'premium'
         ? 'Spotify only lets apps start songs with Spotify Premium.'
@@ -52,12 +57,12 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         onPress={open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? 'Song playing' : 'The song can\'t play on Spotify'}
+        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? 'Song playing' : state === 'signed-out' ? 'Spotify isn\'t connected' : 'The song can\'t play on Spotify'}
       >
         {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />
         ) : (
-          <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : 'music-note-off'} size={14} color={pill.color} />
+          <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : state === 'signed-out' ? 'link-variant-off' : 'music-note-off'} size={14} color={pill.color} />
         )}
         <Text style={[styles.pillText, { color: pill.color, fontSize: 12 }]}>{pill.label}</Text>
       </TouchableOpacity>
@@ -67,9 +72,22 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
           <View style={[styles.pop, { top: anchor.y + anchor.height + 8, left: popLeft }]}>
             <View style={[styles.arrow, { left: anchor.x + anchor.width / 2 - popLeft - 6 }]} />
             <Text style={[styles.popTitle, { fontSize: 14 }]} numberOfLines={2}>
-              {state === 'not-found' ? `${status.songName} isn't on Spotify` : `${status.songName} can't play`}
+              {state === 'signed-out' ? 'Spotify isn\'t connected' : state === 'not-found' ? `${status.songName} isn't on Spotify` : `${status.songName} can't play`}
             </Text>
             <Text style={[styles.popText, { fontSize: 13 }]}>{why}</Text>
+            {state === 'signed-out' && (
+              <TouchableOpacity
+                style={styles.green}
+                onPress={() => {
+                  close();
+                  void startSpotifySignIn().catch(() => {});
+                }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="link" size={16} color="#06140b" />
+                <Text style={[styles.greenText, { fontSize: 14 }]}>Connect Spotify</Text>
+              </TouchableOpacity>
+            )}
             {state === 'no-device' && (
               <TouchableOpacity
                 style={styles.green}
@@ -125,6 +143,7 @@ const styles = StyleSheet.create({
   },
   pillOff: { backgroundColor: 'rgba(255,107,107,0.14)', borderColor: 'rgba(255,107,107,0.4)' },
   pillOpening: { backgroundColor: 'rgba(253,203,110,0.12)', borderColor: 'rgba(253,203,110,0.4)' },
+  pillDisconnected: { backgroundColor: 'rgba(255,159,67,0.14)', borderColor: 'rgba(255,159,67,0.4)' },
   pillPlaying: { backgroundColor: 'rgba(29,185,84,0.14)', borderColor: 'rgba(29,185,84,0.4)' },
   pillText: { fontWeight: '800' },
   pop: {

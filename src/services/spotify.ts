@@ -491,7 +491,12 @@ async function fadeAroundInner(change: () => Promise<void>, fadeBack: boolean): 
 export async function playQuizSong(songName: string, artistName: string, keepPlaying = false, skipPast?: { song: Song; line: string }): Promise<void> {
   let uri: string | undefined;
   try {
-    if (!songName || !(await songModeOn()) || !(await isSpotifyConnected())) return;
+    if (!songName || !(await songModeOn())) return;
+    if (!(await isSpotifyConnected())) {
+      // Song mode is on but Spotify isn't connected: the header pill says to connect it
+      setQuizSongStatus({ songName, artistName, state: 'signed-out' });
+      return;
+    }
     if (keepPlaying) {
       const playback = await getSpotifyPlayback();
       if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) {
@@ -508,7 +513,7 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
   } catch (e) {
     // The quiz goes on without the song; the header pill says why, for the reasons the user can act on
     const kind = e instanceof SpotifyError ? e.kind : null;
-    if (kind === 'no-device' || kind === 'not-found' || kind === 'premium') setQuizSongStatus({ songName, artistName, state: kind, uri });
+    if (kind === 'no-device' || kind === 'not-found' || kind === 'premium' || kind === 'signed-out') setQuizSongStatus({ songName, artistName, state: kind, uri });
     else clearQuizSongStatus();
   }
 }

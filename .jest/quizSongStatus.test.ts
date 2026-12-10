@@ -53,3 +53,15 @@ describe('isQuizSongPlaying', () => {
     expect(isQuizSongPlaying(null, 'Menteuse', 'Lorenzo')).toBe(false);
   });
 });
+
+describe('signed-out', () => {
+  it('shows an orange "Connect Spotify" pill', () => {
+    expect(pillForState('signed-out')).toEqual({ label: 'Connect Spotify', tone: 'disconnected', busy: false });
+  });
+  it('is hidden after "Quiz without the song"', () => {
+    skipQuizSong();
+    setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'signed-out' });
+    expect(getQuizSongStatus()).toBeNull();
+    resetQuizSongSkip();
+  });
+});

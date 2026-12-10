@@ -77,7 +77,7 @@ jobs:
           elif [[ "${{ job.status }}" == "success" ]]; then
             url=$(grep -oE 'Production URL +https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | grep -oE 'https://.*')
             curl -fsS -H "Title: lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
-              -d "${url:-Web deploy done}" "https://ntfy.sh/$NTFY_TOPIC" || true
+              -d "$(echo "$COMMIT_MSG" | head -n1)"$'\n'"${url:-Web deploy done}" "https://ntfy.sh/$NTFY_TOPIC" || true
           else
             run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             curl -fsS -H "Title: lyricsionary: web deploy failed" -H "Tags: x" -H "Click: $run_url" \

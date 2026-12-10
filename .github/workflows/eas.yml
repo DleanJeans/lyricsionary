@@ -139,7 +139,7 @@ jobs:
           run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           if [[ "$OK" == "true" ]]; then
             curl -fsS -H "Title: lyricsionary: preview build ready" -H "Tags: package" -H "Click: $RELEASE_URL" \
-              -d "${{ steps.build-vars.outputs.zip-filename }}" "https://ntfy.sh/$NTFY_TOPIC" || true
+              -d "$commit"$'\n'"${{ steps.build-vars.outputs.zip-filename }}" "https://ntfy.sh/$NTFY_TOPIC" || true
           else
             curl -fsS -H "Title: lyricsionary: preview build failed" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
               -d "$commit - Preview build did not finish." "https://ntfy.sh/$NTFY_TOPIC" || true

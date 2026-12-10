@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { clearLineAt } from '../utils/clearLine';
 import { autoGrowWeb } from '../utils/autoGrowInput';
+import { lineInputRows } from '../utils/lineInputRows';
 import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from './Text'
 import { Text } from './Text';
@@ -312,7 +313,7 @@ export default function LyricsEditor({
     <TextInput
       ref={(el) => { if (el) { inputRefs.current[i] = el; if (Platform.OS === 'web') autoGrowWeb(el); } }}
       style={styles.lineInput}
-      numberOfLines={1}
+      numberOfLines={lineInputRows(Platform.OS)}
       value={line}
       onChangeText={(text) => { handleChangeText(text, i); if (Platform.OS === 'web') autoGrowWeb(inputRefs.current[i]); }}
       onKeyPress={(e) => handleBackspace(e, line, i)}
@@ -403,7 +404,7 @@ export default function LyricsEditor({
             {showLineNumbers && <View style={styles.lineNumberSpacer} />}
             <TextInput
               ref={(el) => { if (Platform.OS === 'web') autoGrowWeb(el); }}
-              numberOfLines={1}
+              numberOfLines={lineInputRows(Platform.OS)}
               style={styles.lineInput}
               value=""
               placeholder="–"

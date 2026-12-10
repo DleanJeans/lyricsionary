@@ -2611,6 +2611,7 @@ export default function LearnScreen() {
     <Dictation
       key={dictation.lineIndex}
       line={lines[dictation.lineIndex].original}
+      language={song.originalLanguages?.[0] ?? ''}
       onPlay={() => void spotify.playLine(dictation.lineIndex)}
       onChecked={(checked) => setDictation({ lineIndex: dictation.lineIndex, checked })}
       onClose={() => setDictation(null)}

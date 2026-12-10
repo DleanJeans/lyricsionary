@@ -16,6 +16,7 @@ import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accent
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
 import { getFlagForLanguage } from '../constants/languages';
+import AccentKeys from './AccentKeys';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
@@ -182,6 +183,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   // A Recalled word is typed instead of picked
   const [typed] = useState(() => spoken || typedProp || (!fixedType && isTypedQuiz(entry.masteryLevel, kind)));
   const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
+  // The answer box, for the special letter keys to type at its cursor
+  const typedInputRef = useRef<any>(null);
   const [listening, setListening] = useState(false);
   // What the speech recognizer made of the last try, when it wasn't the word
   const [speechNote, setSpeechNote] = useState<string | null>(null);
@@ -467,8 +470,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           )}
         </View>
       ) : typed ? (
+        <View>
         <View style={styles.typedRow}>
           <TextInput
+            ref={typedInputRef}
             style={[
               styles.typedInput,
               typedResult && (correct ? styles.optionRight : styles.optionWrong),
@@ -496,6 +501,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
               {checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkButtonText}>Check</Text>}
             </TouchableOpacity>
           )}
+        </View>
+        {!answered && <AccentKeys language={entry.language} value={typedText} onChange={setTypedText} inputRef={typedInputRef} />}
         </View>
       ) : (
         <View ref={optionsRef} style={[styles.options, isWide && styles.optionsWide]}>

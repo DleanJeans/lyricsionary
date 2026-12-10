@@ -298,7 +298,7 @@ function LineQuestion({
     return (
       <>
         {answered && <Text style={styles.line}>{line}</Text>}
-        <Dictation line={line} onPlay={onPlayLine} onChecked={(checked) => checked && onAnswered()} onClose={onSkip} />
+        <Dictation line={line} language={language} onPlay={onPlayLine} onChecked={(checked) => checked && onAnswered()} onClose={onSkip} />
       </>
     );
   }

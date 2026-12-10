@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AccentKeys from './AccentKeys';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import { checkDictation, type DictationMark, type DictationResult } from '../utils/dictation';
@@ -12,6 +13,8 @@ interface DictationProps {
   onPlay: () => void;
   onChecked: (checked: boolean) => void;
   onClose: () => void;
+  /** The song's language, for its special letter keys on web */
+  language?: string;
 }
 
 const MARK_COLORS: Record<DictationMark, string> = {
@@ -21,7 +24,8 @@ const MARK_COLORS: Record<DictationMark, string> = {
 };
 
 /** Listen to a hidden line and type it, then see which words were right */
-export default function Dictation({ line, onPlay, onChecked, onClose }: DictationProps) {
+export default function Dictation({ line, onPlay, onChecked, onClose, language = '' }: DictationProps) {
+  const inputRef = useRef<TextInput>(null);
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState<DictationResult | null>(null);
 
@@ -76,6 +80,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose }: Dictatio
       ) : (
         <>
           <TextInput
+            ref={inputRef}
             style={styles.input}
             value={typed}
             onChangeText={setTyped}
@@ -88,6 +93,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose }: Dictatio
             returnKeyType="done"
             accessibilityLabel="The line you hear"
           />
+          <AccentKeys language={language} value={typed} onChange={setTyped} inputRef={inputRef} />
           <TouchableOpacity
             onPress={check}
             style={[styles.button, styles.checkButton, !typed.trim() && styles.disabled]}

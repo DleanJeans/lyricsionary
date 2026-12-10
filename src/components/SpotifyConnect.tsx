@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { SPOTIFY_ROW_HEIGHT, SPOTIFY_TOGGLE_SIZE } from '../utils/spotifyRows';
+import { musicNeedsService, SPOTIFY_NEEDS_TEXT, SPOTIFY_ROW_HEIGHT, SPOTIFY_TOGGLE_SIZE } from '../utils/spotifyRows';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -62,6 +62,8 @@ export default function SpotifyConnect() {
     }
   };
 
+  const needsService = musicNeedsService(autoplay, songMode, connected);
+
   const disconnect = async () => {
     await signOutOfSpotify();
     setConnected(false);
@@ -69,7 +71,30 @@ export default function SpotifyConnect() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Spotify</Text>
+      {withTooltip(wide, SPOTIFY_TEXTS.tips.autoplay, <TouchableOpacity
+        style={styles.row}
+        onPress={() => setAutoplay(!autoplay)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: autoplay }}
+        accessibilityLabel="Autoplay songs on Spotify"
+      >
+        <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
+        <Text style={styles.text}>{texts.autoplay}</Text>
+        <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? '#1DB954' : Colors.textMuted} />
+      </TouchableOpacity>)}
+      {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
+        style={styles.row}
+        onPress={() => setSongMode(!songMode)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: songMode }}
+        accessibilityLabel="Song mode for quizzes"
+      >
+        <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
+        <Text style={styles.text}>{texts.songMode}</Text>
+        <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? '#1DB954' : Colors.textMuted} />
+      </TouchableOpacity>)}
+      {needsService && <Text style={styles.needs}>{SPOTIFY_NEEDS_TEXT}</Text>}
+      <Text style={[styles.title, styles.spotifyTitle]}>Spotify</Text>
       {connected ? (
         <>
           {withTooltip(wide, SPOTIFY_TEXTS.tips.connected, <View style={styles.row}>
@@ -79,28 +104,6 @@ export default function SpotifyConnect() {
               <Text style={styles.link}>Disconnect</Text>
             </TouchableOpacity>
           </View>)}
-          {withTooltip(wide, SPOTIFY_TEXTS.tips.autoplay, <TouchableOpacity
-            style={styles.row}
-            onPress={() => setAutoplay(!autoplay)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: autoplay }}
-            accessibilityLabel="Autoplay songs on Spotify"
-          >
-            <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
-            <Text style={styles.text}>{texts.autoplay}</Text>
-            <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? '#1DB954' : Colors.textMuted} />
-          </TouchableOpacity>)}
-          {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
-            style={styles.row}
-            onPress={() => setSongMode(!songMode)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: songMode }}
-            accessibilityLabel="Song mode for quizzes"
-          >
-            <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
-            <Text style={styles.text}>{texts.songMode}</Text>
-            <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? '#1DB954' : Colors.textMuted} />
-          </TouchableOpacity>)}
         </>
       ) : (
         <>
@@ -169,6 +172,16 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 13,
     color: Colors.text,
+  },
+  spotifyTitle: { marginTop: 8 },
+  needs: {
+    fontSize: 12,
+    color: '#ff9f43',
+    backgroundColor: 'rgba(255,159,67,0.1)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 4,
   },
   hint: {
     fontSize: 12,

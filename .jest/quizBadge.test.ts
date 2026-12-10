@@ -9,3 +9,16 @@ describe('quizBadgeText', () => {
     expect(quizBadgeText(9, 0)).toBe('9');
   });
 });
+
+import { reviewBadgeLeft } from '../src/utils/quizBadge';
+
+describe('reviewBadgeLeft', () => {
+  it('never falls back to the due total while a review is picking or loading', () => {
+    expect(reviewBadgeLeft(null)).toBe(0);
+    expect(reviewBadgeLeft({ total: 0, index: 0 })).toBe(0);
+    expect(reviewBadgeLeft({ total: 10, index: 1, finished: true })).toBe(0);
+  });
+  it('counts what is left in the running review', () => {
+    expect(reviewBadgeLeft({ total: 10, index: 1 })).toBe(9);
+  });
+});

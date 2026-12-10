@@ -1,4 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
+import { reviewBadgeLeft } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -2267,7 +2268,7 @@ export default function LearnScreen() {
         <LearnModeSwitch
           mode={writing ? 'write' : 'quiz'}
           disabledModes={['song']}
-          quizBadge={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : noSongDue}
+          quizBadge={reviewBadgeLeft(reviewStatus)}
           quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
           onModeChange={(next) => setWriting(next === 'write')}
         />
@@ -2752,7 +2753,7 @@ export default function LearnScreen() {
   // The language and count picker also shows no names, whichever song is open behind it
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
-  const reviewLeft = reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total - reviewStatus.index : 0;
+  const reviewLeft = reviewBadgeLeft(reviewStatus);
   const quizBadge = hostedReview ? reviewLeft : songReviewCount;
   const quizTotal = hostedReview && reviewLeft > 0 ? reviewStatus?.total : undefined;
 

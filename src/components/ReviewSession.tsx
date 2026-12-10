@@ -38,6 +38,8 @@ import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type Ans
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
+import { reviewLevelGains } from '../utils/reviewLevels';
+import ReviewLevelProgress from './ReviewLevelProgress';
 import { segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -597,9 +599,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   useEffect(() => () => { mounted.current = false; }, []);
   // The count picked, which "more words" asks again even when fewer quizzes could be made
   const [pickedSize, setPickedSize] = useState(0);
+  // The saved words as they were when this round started, for the levels Review done moves from
+  const roundStartWords = useRef(words);
+  const beginRound = () => {
+    roundStartWords.current = useStore.getState().words;
+  };
   const startSession = async (size: number) => {
     if (building) return;
     setPickedSize(size);
+    beginRound();
     await songModeOn();
     const picked = groupBySong(pickReviewItems(dueItems, size));
     setBuilding({ done: 0, total: picked.length });
@@ -619,6 +627,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     if (!picked.length) return setTypeNote(`No ${getLanguageNameFromCode(language!) ?? language} words suit "${type.label}" yet`);
     setTypeNote(null);
     setTypePicker(false);
+    beginRound();
     setRetries([]);
     setIndex(0);
     setAnswers([]);
@@ -693,6 +702,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
       next = groupBySong(pickReviewItems(made, moreCount));
     }
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
+    beginRound();
     setSession(next);
     setRetries([]);
     setIndex(0);
@@ -860,6 +870,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     }
     return { up, down };
   }, [finished, words]);
+  // Each language's quizzed skills, their levels before this round and now; retries are practice and don't count
+  const knownLists = useStore((s) => s.knownLists);
+  const levelGains = useMemo(
+    () => (finished && !preview ? reviewLevelGains(roundStartWords.current, words, firstTries.map((it) => ({ language: it.entry.language, typeId: it.typeId })), knownLists) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [finished, preview, words, knownLists]
+  );
   // Every word due in any language, as the review reminder counts them
   const dueLeft = useMemo(() => (finished ? dueCountAt(words, Date.now()) : 0), [finished, words]);
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
@@ -1027,6 +1044,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     <Text style={styles.statText}>{`${dueLeft} due left`}</Text>
                   </View>
                 </View>
+                <ReviewLevelProgress gains={levelGains} />
                 <View style={styles.resultList}>
                   {firstTries.map((it, i) => (
                     <ResultBox

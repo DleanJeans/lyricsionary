@@ -2623,8 +2623,10 @@ export default function LearnScreen() {
   ) : null;
 
   const lookupDirectly = opensLookupDirectly(isWide, inQuiz, !!(dictationPanel || gapPanel));
-  useEffect(() => {
-    if (!lookupDirectly || !selectedWord || !learnFocused) return;
+  // Learn returns early with no song, so this effect lives in a component of its own (OpenLookupDirectly):
+  // a hook here would change the hook count when a song opens (React error #310)
+  const openLookupDirectly = () => {
+    if (!selectedWord) return;
     useEmbeddedLookup.getState().open({
       // A phrase whose words sit apart is looked up with them together, e.g. "hört auf" for hört … auf
       word: isSplitPhrase(selectedWord) ? splitPhraseParts(selectedWord).join(' ') : selectedWord,
@@ -2638,8 +2640,7 @@ export default function LearnScreen() {
       source: 'Learn',
       occurrence: selectedOccurrence,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookupDirectly, selectedWord, selectedLine, selectedOccurrence, learnFocused]);
+  };
 
   // A German verb's particle at the end of its clause, to select the two as one, e.g. auf for hört in
   // "Wann hört all dieser Schmerz auf?" -> hört … auf (aufhören)
@@ -3293,6 +3294,11 @@ export default function LearnScreen() {
           />
         </View>
       )}
+      <OpenLookupDirectly
+        when={lookupDirectly && !!selectedWord && learnFocused}
+        deps={[selectedWord, selectedLine, selectedOccurrence]}
+        open={openLookupDirectly}
+      />
       {/* Write mode over the song, kept once opened so a sentence isn't lost on a look at the song */}
       {writeOpened.current && (
         <View style={writing ? styles.writePane : styles.hiddenPane}>
@@ -3304,6 +3310,15 @@ export default function LearnScreen() {
       )}
     </ScreenWrapper>
   );
+}
+
+/** Opens the selected word in Look Up when Learn opens it directly; a component so its hook comes and goes with it */
+function OpenLookupDirectly({ when, deps, open }: { when: boolean; deps: unknown[]; open: () => void }) {
+  useEffect(() => {
+    if (when) open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [when, ...deps]);
+  return null;
 }
 
 // A gap in the lyrics, the same length whatever the missing word, so it doesn't give it away

@@ -52,7 +52,8 @@ export function speak(text: string, lang: string, onDone: () => void): () => voi
     if (voice) utterance.voice = voice;
     utterance.onend = finish;
     utterance.onerror = finish;
-    s.cancel();
+    // Cancelling when nothing is speaking makes Firefox on macOS click, so only cut off a voice that is still going
+    if (s.speaking || s.pending) s.cancel();
     s.speak(utterance);
     // Some browsers never fire onend, which would leave the button lit
     safety = setTimeout(finish, 4000 + text.length * 150);

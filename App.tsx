@@ -13,7 +13,7 @@ import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { loadReviewProgress, restoreReviewItems } from './src/utils/reviewProgress';
 import { linkingConfig } from './src/navigation/layoutNav';
-import { wordPathFromState, isWordPath, songPathFromState, isSongPath } from './src/navigation/wordUrl';
+import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
@@ -44,7 +44,13 @@ if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
 
-const opensWordPage = () => Platform.OS === 'web' && typeof window !== 'undefined' && (isWordPath(window.location.pathname) || isSongPath(window.location.pathname));
+// Web: the address a reload came back to, without a trailing slash ('' is the home page)
+const webPath = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : undefined);
+// A reload on any screen but home and Learn stays on it, instead of a launch review in Learn
+const reloadedElsewhere = () => {
+  const path = webPath();
+  return path !== undefined && !startsLaunchReview(path);
+};
 
 const linking = {
   prefixes: ['lyricsionary://', 'lyricsionary-dev://', 'exp+lyricsionary://'],
@@ -167,21 +173,22 @@ function AppContent() {
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await takeOtaResume();
       if (resume) setOtaResume(resume);
-      // A reload or shared link of a word or song page (web) stays there, instead of a launch review
-      else if (!opensWordPage()) {
-        // A review left half way (the page reloaded or the app restarted) carries on with the words still to ask
-        const ids = await loadReviewProgress();
+      else {
+        const path = webPath();
+        // A review left half way (the page reloaded or the app restarted) carries on with the words still to
+        // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
+        const ids = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewProgress() : null;
         const left = ids ? restoreReviewItems(ids, words, songs) : [];
         if (left.length) setResumedReview(left);
-        else {
+        else if (!reloadedElsewhere()) {
           const { excludedLanguages } = useStore.getState();
-        const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
-        if (review.length) {
-          const totals: Record<string, number> = {};
-          for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
-          setLaunchTotals(totals);
-          setLaunchReview(review);
-        }
+          const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
+          if (review.length) {
+            const totals: Record<string, number> = {};
+            for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
+            setLaunchTotals(totals);
+            setLaunchReview(review);
+          }
         }
       }
       setDataLoaded(true);

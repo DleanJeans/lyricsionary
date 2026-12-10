@@ -82,3 +82,9 @@ export function songPathFromState(
 export function isSongPath(pathname: string): boolean {
   return /^\/learn\/[^/]+/.test(pathname);
 }
+
+/** Whether a reload at this web path starts the launch review: only the home page and bare /learn do */
+export function startsLaunchReview(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '');
+  return path === '' || path === '/learn';
+}

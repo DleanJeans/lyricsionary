@@ -1,4 +1,4 @@
-import { isSongPath, slugify, songPathFromState, isWordPath, wordPath, wordPathFromState } from '../src/navigation/wordUrl';
+import { startsLaunchReview, isSongPath, slugify, songPathFromState, isWordPath, wordPath, wordPathFromState } from '../src/navigation/wordUrl';
 
 const langOf = (id: string) => (id === 'w1' ? 'French' : undefined);
 const stateWith = (params: any) => ({
@@ -48,5 +48,12 @@ describe('song URL', () => {
   it('recognises song paths only', () => {
     expect(isSongPath('/learn/e6447c43/a-b')).toBe(true);
     expect(isSongPath('/learn')).toBe(false);
+  });
+});
+
+describe('startsLaunchReview', () => {
+  it('only the home page and bare /learn start the launch review on a reload', () => {
+    for (const path of ['/', '', '/learn', '/learn/']) expect(startsLaunchReview(path)).toBe(true);
+    for (const path of ['/songs', '/words', '/editor', '/web', '/word/haus', '/learn/e6447c43/a-b']) expect(startsLaunchReview(path)).toBe(false);
   });
 });

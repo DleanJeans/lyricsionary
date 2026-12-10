@@ -1,3 +1,5 @@
+declare const require: (path: string) => any;
+declare const __dirname: string;
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
   return {
@@ -26,5 +28,14 @@ describe('review progress', () => {
     saveReviewProgress(['a']);
     await flush();
     expect(await loadReviewProgress(Date.now() + 13 * 60 * 60 * 1000)).toBeNull();
+  });
+});
+
+describe('review screen wiring', () => {
+  it('imports the progress helpers it calls', () => {
+    const src: string = require('fs').readFileSync(require('path').join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+    for (const name of ['saveReviewProgress', 'clearReviewProgress']) {
+      expect(src).toMatch(new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '../utils/reviewProgress'`));
+    }
   });
 });

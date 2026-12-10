@@ -78,7 +78,15 @@ const LINE_TYPING_SHARE = 0.5;
 
 const LEVEL_ORDER: Record<MasteryLevel, number> = { Seen: 3, Recognized: 2, Recalled: 1, Known: 0 };
 
-/** The context saved for this line of the song, else for the song, else any with a meaning */
+// A line compared by its words alone, so a saved "Wer kennt's?" is found in "wer kennt's" or "Wer kennt’s"
+const lineKey = (line: string | undefined) =>
+  (line ?? '').toLowerCase().replace(/['’`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * The context saved for this line of the song, else for the same line of another song, else the
+ * meaning its translation shows, else any of the song's, else any with a meaning. The line's own
+ * saved meaning always wins over the word's first one (wer "someone" in one song, "who" in "Wer kennt's?").
+ */
 export function lineContext(entry: WordEntry, songId: string | undefined, line: string, englishTranslation?: string): WordContext | undefined {
   const contexts = entry.contexts ?? [];
   // A line it wasn't saved from: the saved meaning its translation shows (um "around" in "I look
@@ -86,6 +94,8 @@ export function lineContext(entry: WordEntry, songId: string | undefined, line: 
   const shown = englishTranslation ? bestMeaningFor(contexts, englishTranslation) : undefined;
   return (
     contexts.find((c) => c.songId === songId && c.context === line && c.definition?.trim()) ??
+    contexts.find((c) => c.songId === songId && c.definition?.trim() && lineKey(c.context) === lineKey(line) && lineKey(line)) ??
+    contexts.find((c) => c.definition?.trim() && lineKey(c.context) === lineKey(line) && lineKey(line)) ??
     (shown && meaningMatchScore(shown.definition, englishTranslation) >= 2 ? shown : undefined) ??
     contexts.find((c) => c.songId === songId && c.definition?.trim()) ??
     contexts.find((c) => c.definition?.trim())

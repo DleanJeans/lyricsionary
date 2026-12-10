@@ -13,8 +13,20 @@ const SHORT: Record<string, string> = {
 
 const MAX = 8;
 
+/**
+ * Drops the quoted phrase Wiktionary adds to a recording of a phrase, e.g. '; "en plus"' -> '' and
+ * 'France; "en plus"' -> 'France', since it gives the answer away in a listening quiz.
+ */
+export function cleanAudioLabel(label: string): string {
+  return label
+    .replace(/[“"„«][^“”"„»«]*[”"»]/g, '')
+    .replace(/^[\s;,:]+|[\s;,:]+$/g, '')
+    .replace(/\(\s*\)/g, '')
+    .trim();
+}
+
 export function shortAudioLabel(label: string): string {
-  const text = label.trim();
+  const text = cleanAudioLabel(label);
   // "Germany (Berlin)" -> "Germany", "US, New York" -> "US"
   const main = text.replace(/\s*\(.*\)\s*$/, '').split(',')[0].trim();
   const code = SHORT[main.toLowerCase()];

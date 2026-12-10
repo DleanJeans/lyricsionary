@@ -1,4 +1,4 @@
-import { mainAudioFirst, shortAudioLabel, shortAudioLabels } from '../src/utils/audioLabels';
+import { cleanAudioLabel, mainAudioFirst, shortAudioLabel, shortAudioLabels } from '../src/utils/audioLabels';
 
 describe('shortAudioLabel', () => {
   it('turns a country into its code, dropping the city', () => {
@@ -35,5 +35,17 @@ describe('mainAudioFirst', () => {
     expect(mainAudioFirst(audio, undefined)).toBe(audio);
     expect(mainAudioFirst(audio, 'x')).toBe(audio);
     expect(mainAudioFirst(audio, 'a')).toBe(audio);
+  });
+});
+
+describe('cleanAudioLabel', () => {
+  it('drops the quoted phrase a phrase recording is named with', () => {
+    expect(cleanAudioLabel('; “en plus”')).toBe('');
+    expect(cleanAudioLabel('; "en plus"')).toBe('');
+    expect(cleanAudioLabel('France; “en plus”')).toBe('France');
+    expect(cleanAudioLabel('Germany (Berlin)')).toBe('Germany (Berlin)');
+  });
+  it('gives no chip text for a phrase-only label', () => {
+    expect(shortAudioLabels(['; “en plus”'])).toEqual(['']);
   });
 });

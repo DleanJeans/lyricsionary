@@ -1,3 +1,4 @@
+import { cleanAudioLabel } from './audioLabels';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from './portugueseIpa';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
 
@@ -779,7 +780,7 @@ export function parseAudio(html: string, language: string): WiktionaryAudio[] {
       .replace(/:$/, '')
       .replace(/^\((.*)\)$/, '$1')
       .trim();
-    audio.push({ title, url: audioUrl(source.src), label });
+    audio.push({ title, url: audioUrl(source.src), label: cleanAudioLabel(label) });
   }
   // Standard German first: Germany recordings (De-...) before Austrian (De-at-...) and Swiss ones
   const rank = (a: WiktionaryAudio) =>

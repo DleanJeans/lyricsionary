@@ -7,7 +7,7 @@ import { getWiktionaryPronunciation, type WiktionaryAudio } from '../utils/wikti
 import { useStore } from '../store/useStore';
 import AudioPlayer, { type AudioPlayerHandle } from './AudioPlayer';
 import { Text } from './Text';
-import { mainAudioFirst, shortAudioLabels } from '../utils/audioLabels';
+import { cleanAudioLabel, mainAudioFirst, shortAudioLabels } from '../utils/audioLabels';
 import { isSpeechUrl, parseSpeechUrl, speechLang, withSpeechFallback } from '../utils/speechFallback';
 import { speak } from '../services/textToSpeech';
 import { useCanSpeak } from '../hooks/useCanSpeak';
@@ -195,10 +195,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
             accessibilityRole="button"
             accessibilityLabel={
               starring
-                ? `${isMain ? 'Stop autoplaying' : 'Autoplay'} ${item.label || 'this recording'}${isMain ? '' : ' first'}`
+                ? `${isMain ? 'Stop autoplaying' : 'Autoplay'} ${cleanAudioLabel(item.label) || 'this recording'}${isMain ? '' : ' first'}`
                 : voice
                   ? 'Play computer voice (no recording)'
-                  : `Play pronunciation${item.label ? ` (${item.label})` : ''}${isMain ? ', plays first' : ''}`
+                  : `Play pronunciation${cleanAudioLabel(item.label) ? ` (${cleanAudioLabel(item.label)})` : ''}${isMain ? ', plays first' : ''}`
             }
           >
             <Ionicons name={icon} size={compact ? 14 : 16} color={iconColor} />
@@ -214,7 +214,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
               <Text
                 style={[styles.buttonText, compact && styles.buttonTextCompact, playing && styles.buttonTextPlaying]}
               >
-                {item.label || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
+                {cleanAudioLabel(item.label) || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
               </Text>
             )}
           </BusyTouchable>

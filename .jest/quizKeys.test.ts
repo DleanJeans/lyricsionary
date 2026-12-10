@@ -39,12 +39,10 @@ describe('Enter after clicking an option', () => {
   });
 });
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
-
 describe('pick quiz key listener', () => {
   it('listens in the capture phase so a focused, clicked option cannot swallow Enter', () => {
-    const src = readFileSync(join(__dirname, '../src/components/WordQuiz.tsx'), 'utf8');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const src: string = require('fs').readFileSync('src/components/WordQuiz.tsx', 'utf8');
     expect(src).toContain("window.addEventListener('keydown', onKey, true)");
     expect(src).toContain("window.removeEventListener('keydown', onKey, true)");
   });

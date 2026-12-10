@@ -1,4 +1,4 @@
-import { docId, hashText, localRecords, mergeActivity, mergeWords, planSync, type SyncRecord } from '../src/services/sync/records';
+import { docId, hashText, localRecords, mergeActivity, mergeRecord, mergeUsage, mergeWords, planSync, SYNCED_KEYS, type SyncRecord } from '../src/services/sync/records';
 import type { Song, WordEntry } from '../src/types';
 
 const word = (id: string, extra: Partial<WordEntry> = {}): WordEntry => ({
@@ -79,5 +79,22 @@ describe('Cloud sync records', () => {
       d1: { saved: 5, answers: 2 },
       d2: { answers: 1 },
     });
+  });
+});
+
+describe('Synced time stats', () => {
+  it('syncs the usage keys', () => {
+    expect(SYNCED_KEYS).toEqual(expect.arrayContaining(['usage_time', 'usage_languages']));
+  });
+  it('keeps the larger time for each day', () => {
+    expect(mergeUsage({ '2026-12-09': 5, '2026-12-10': 1 }, { '2026-12-09': 3, '2026-12-08': 9 })).toEqual({ '2026-12-09': 5, '2026-12-10': 1, '2026-12-08': 9 });
+  });
+  it('keeps the larger time for each language and day', () => {
+    const merged = mergeUsage({ d: { German: 5, French: 1 } }, { d: { German: 7, Spanish: 2 }, e: { German: 1 } });
+    expect(merged).toEqual({ d: { German: 7, French: 1, Spanish: 2 }, e: { German: 1 } });
+  });
+  it('merges usage when both sides changed', () => {
+    const r = mergeRecord({ kind: 'key', id: 'usage_time', data: '{"a":5}' }, { kind: 'key', id: 'usage_time', data: '{"a":9,"b":1}' });
+    expect(JSON.parse(r.data!)).toEqual({ a: 9, b: 1 });
   });
 });

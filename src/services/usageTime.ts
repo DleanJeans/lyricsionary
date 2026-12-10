@@ -33,8 +33,9 @@ export function markTouched() {
   lastTouch = Date.now();
 }
 
-const load = () =>
-  (loaded ??= Promise.all([AsyncStorage.getItem(USAGE_KEY), AsyncStorage.getItem(LANGUAGE_USAGE_KEY)])
+/** Merges the saved logs into the ones in memory, keeping the larger time for each day (and language) */
+const readSaved = () =>
+  Promise.all([AsyncStorage.getItem(USAGE_KEY), AsyncStorage.getItem(LANGUAGE_USAGE_KEY)])
     .then(([raw, rawLanguages]) => {
       const saved = raw ? (JSON.parse(raw) as UsageLog) : {};
       // Anything counted before the load finished is kept
@@ -47,7 +48,16 @@ const load = () =>
         }
       }
     })
-    .catch(() => {}));
+    .catch(() => {});
+
+const load = () => (loaded ??= readSaved());
+
+/** Takes in what cloud sync just wrote to storage, so the next save doesn't overwrite it */
+export async function reloadUsage() {
+  await load();
+  await readSaved();
+  languageDirty = false;
+}
 
 /** Adds the time since the last tick to the language being studied, when the screen was touched lately */
 function tickLanguage() {

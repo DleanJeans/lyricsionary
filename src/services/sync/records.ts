@@ -38,6 +38,9 @@ export const SYNCED_KEYS = [
   'compound_splits',
   'learn_settings',
   'activity',
+  // Time in the app by day, and by language by day
+  'usage_time',
+  'usage_languages',
   'daily_goal',
   'hidden_translations',
   'write_entries',
@@ -120,6 +123,23 @@ export function mergeActivity(local: ActivityLog, remote: ActivityLog): Activity
   return merged;
 }
 
+/**
+ * Time spent by day (ms), or by day and language: the larger of the two for each day (and language).
+ * A sum would count the same stretch twice each time the same device syncs again, so this may undercount
+ * time spent on two devices on the same day, but never inflates it.
+ */
+export function mergeUsage<T extends Record<string, unknown>>(local: T, remote: T): T {
+  const merged: Record<string, unknown> = { ...remote };
+  for (const [key, value] of Object.entries(local)) {
+    const other = merged[key];
+    if (typeof value === 'number') merged[key] = Math.max(value, typeof other === 'number' ? other : 0);
+    else if (value && typeof value === 'object') {
+      merged[key] = mergeUsage(value as Record<string, unknown>, other && typeof other === 'object' ? (other as Record<string, unknown>) : {});
+    }
+  }
+  return merged as T;
+}
+
 /** The record to keep when both this device and the cloud changed it since the last sync */
 export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
   // An edit beats a delete
@@ -130,6 +150,9 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'song') return { ...local, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'key' && local.id === 'activity') {
       return { ...local, data: JSON.stringify(mergeActivity(JSON.parse(local.data), JSON.parse(remote.data))) };
+    }
+    if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages')) {
+      return { ...local, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
   } catch {
     // Text that isn't JSON: keep this device's

@@ -9,6 +9,7 @@ import { useStore } from '../../store/useStore';
 import { flushWrites, onPersist, persist } from '../storageWrites';
 import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
+import { reloadUsage } from '../usageTime';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
@@ -213,6 +214,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
       store.loadCompoundSplits(),
       store.loadLearnSettings(),
       store.loadActivity(),
+      reloadUsage(),
     ]);
   }
 }

@@ -13,3 +13,16 @@ describe('segmentTone', () => {
     expect(segmentTone(undefined)).toBe('primary');
   });
 });
+
+import { showsCancelReview } from '../src/utils/reviewBar';
+
+describe('showsCancelReview', () => {
+  it('shows while an inline review is running', () => {
+    expect(showsCancelReview(true, true, false)).toBe(true);
+  });
+  it('hides on the picker, once finished, and in dialogs (which have their own close)', () => {
+    expect(showsCancelReview(true, false, false)).toBe(false);
+    expect(showsCancelReview(true, true, true)).toBe(false);
+    expect(showsCancelReview(false, true, false)).toBe(false);
+  });
+});

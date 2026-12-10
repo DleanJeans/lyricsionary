@@ -36,7 +36,7 @@ import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type Ans
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
-import { segmentTone } from '../utils/reviewBar';
+import { segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
 
@@ -901,6 +901,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               {!inline && (
                 <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+              {showsCancelReview(inline, !!session, finished) && (
+                <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel review">
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}

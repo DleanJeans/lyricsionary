@@ -6,3 +6,8 @@ export function segmentTone(correct: boolean | undefined, partial?: 'close' | 'h
   if (!correct) return 'danger';
   return partial ? 'warning' : 'success';
 }
+
+/** Whether the header shows a cancel button: inline (Quiz mode) reviews have no dialog close, so a running session gets one */
+export function showsCancelReview(inline: boolean | undefined, inSession: boolean, finished: boolean): boolean {
+  return !!inline && inSession && !finished;
+}

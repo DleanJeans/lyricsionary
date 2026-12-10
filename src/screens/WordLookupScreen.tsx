@@ -117,7 +117,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const isFocused = embedded ? false : focusedReal;
   // A review that stepped aside for this page comes back once it's left
   useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
-  const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
+  const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages: routeLanguages, lang: routeLang, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
+  const originalLanguages = useMemo(() => routeLanguages ?? (routeLang ? [routeLang] : undefined), [routeLanguages, routeLang]);
   // A line's translation with each translation on its own line, and the icons of their sites
   const senseTranslation = (sId: string | undefined, context: string | undefined, fallback?: string) => {
     const found = contextTranslationLines(useStore.getState().songs.find((song) => song.id === sId), context, fallback);

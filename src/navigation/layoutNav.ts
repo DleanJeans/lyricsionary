@@ -30,6 +30,7 @@ export const linkingConfig = {
         Learn: 'learn/:songId?',
         Songs: 'songs',
         Words: 'words',
+        WordLookup: 'word/:word',
       },
     },
   },

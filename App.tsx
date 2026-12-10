@@ -3,7 +3,7 @@ loadPerfOn();
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Appearance, AppState, Linking, Platform, View } from 'react-native';
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer, getPathFromState } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Updates from 'expo-updates';
@@ -12,6 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { linkingConfig } from './src/navigation/layoutNav';
+import { wordPathFromState } from './src/navigation/wordUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
 import { findSavedSong } from './src/utils/nowPlaying';
@@ -46,6 +47,10 @@ const linking = {
   // Spotify's sign-in comes back to its own handler, not a screen
   filter: (url: string) => !isSpotifyCallback(url),
   config: linkingConfig,
+  // Word Details is /word/<word>?lang=<language>, without the id and source params the default would add
+  getPathFromState: (state: any, options: any) =>
+    wordPathFromState(state, (id) => useStore.getState().words.find((w) => w.id === id)?.language) ??
+    getPathFromState(state, options),
 };
 
 // Anything a screen doesn't cover shows the app background instead of the default light grey

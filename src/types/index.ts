@@ -163,6 +163,8 @@ export type RootTabParamList = {
     lyricsLine?: string;
     translationLine?: string;
     originalLanguages?: string[];
+    // A language from the web address (/word/haus?lang=German), used like originalLanguages
+    lang?: string;
     source?: 'Learn' | 'Words';
     occurrence?: number;
     // IPA the Look Up card already found, so the page doesn't have to be read again

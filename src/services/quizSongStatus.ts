@@ -1,4 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { isSameTrack } from '../utils/syncedLyrics';
+
+/** True when Spotify is already playing this song, e.g. it started when the song opened in Spotify */
+export function isQuizSongPlaying(playback: { isPlaying: boolean; trackName: string; artists: string } | null, songName: string, artistName: string): boolean {
+  return !!playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists);
+}
 
 /**
  * Song mode: why the quiz's song couldn't start on Spotify, so Learn's header can show a "Can't play" pill

@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { AppState, Linking, Platform } from 'react-native';
 import { asciiBytes, base64Url, sha256 } from '../utils/sha256';
-import { getQuizSongStatus, setQuizSongStatus } from './quizSongStatus';
+import { getQuizSongStatus, isQuizSongPlaying, setQuizSongStatus } from './quizSongStatus';
 import { createVolumeDucker } from '../utils/volumeDuck';
 
 /**
@@ -540,7 +540,8 @@ export async function openSpotifyAndPlayQuizSong(): Promise<boolean> {
     // Spotify can take a moment to show up as a device after it opens
     for (let i = 0; i < 4; i++) {
       try {
-        await playSpotifyTrack(uri, 0);
+        // Opening the song in Spotify already starts it: don't restart it
+        if (!isQuizSongPlaying(await getSpotifyPlayback().catch(() => null), songName, artistName)) await playSpotifyTrack(uri, 0);
         setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
         return true;
       } catch (e) {

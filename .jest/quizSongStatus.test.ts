@@ -1,4 +1,4 @@
-import { getQuizSongStatus, pillForState, resetQuizSongSkip, setQuizSongStatus, skipQuizSong } from '../src/services/quizSongStatus';
+import { getQuizSongStatus, isQuizSongPlaying, pillForState, resetQuizSongSkip, setQuizSongStatus, skipQuizSong } from '../src/services/quizSongStatus';
 
 describe('pillForState', () => {
   it('spins "Starting song…" while the first try runs', () => {
@@ -39,5 +39,17 @@ describe('playing', () => {
     expect(getQuizSongStatus()?.state).toBe('playing');
     setQuizSongStatus(null);
     jest.useRealTimers();
+  });
+});
+
+describe('isQuizSongPlaying', () => {
+  const on = { isPlaying: true, trackName: 'Menteuse', artists: 'Lorenzo' };
+  it('is true when Spotify already plays the song', () => {
+    expect(isQuizSongPlaying(on, 'Menteuse', 'Lorenzo')).toBe(true);
+  });
+  it('is false when paused, another song, or nothing', () => {
+    expect(isQuizSongPlaying({ ...on, isPlaying: false }, 'Menteuse', 'Lorenzo')).toBe(false);
+    expect(isQuizSongPlaying({ ...on, trackName: 'Other' }, 'Menteuse', 'Lorenzo')).toBe(false);
+    expect(isQuizSongPlaying(null, 'Menteuse', 'Lorenzo')).toBe(false);
   });
 });

@@ -2289,6 +2289,8 @@ export default function LearnScreen() {
       }
       return (
         <ScreenWrapper noPadding>
+          <View style={styles.noSongRow}>
+          <View style={styles.noSongMain}>
           <View style={styles.noSongHeader}>{reviewSwitch}</View>
           <ReviewSession
             key={hostedReview.key}
@@ -2303,6 +2305,13 @@ export default function LearnScreen() {
             onStatus={onReviewStatus}
             isWide={isWide}
           />
+          </View>
+          {isWide && lookupParams && (
+            <View style={styles.noSongLookupPanel}>
+              <WordLookupScreen embedded />
+            </View>
+          )}
+          </View>
         </ScreenWrapper>
       );
     }
@@ -3431,6 +3440,9 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 8,
   },
+  noSongRow: { flex: 1, flexDirection: 'row' },
+  noSongMain: { flex: 1, minWidth: 0 },
+  noSongLookupPanel: { width: 440, borderLeftWidth: 1, borderLeftColor: Colors.border },
   wideMain: {
     flex: 1,
     flexDirection: 'row',

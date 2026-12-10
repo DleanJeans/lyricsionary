@@ -15,6 +15,8 @@ import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, ski
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accentPoints, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
+import { useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { lookupInPanel, refreshedOption } from '../utils/quizOptionRefresh';
 import { getFlagForLanguage } from '../constants/languages';
 import AccentKeys from './AccentKeys';
 import DueLabel from './DueLabel';
@@ -180,6 +182,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const [undone, setUndone] = useState(saved ? saved.undone : false);
   // The line's other saved words a right Fill in the blank gives Meaning points to, shown under the result
   const [gains, setGains] = useState<LineBoostGain[]>(saved?.gains ?? []);
+  // Options held and looked up (index -> the saved word's id), so an edit there (e.g. lowercase) shows in the choices at once
+  const [lookedUp, setLookedUp] = useState<Record<number, string | null>>(saved?.lookedUp ?? {});
   // A Recalled word is typed instead of picked
   const [typed] = useState(() => spoken || typedProp || (!fixedType && isTypedQuiz(entry.masteryLevel, kind)));
   const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
@@ -193,7 +197,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains } };
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp } };
   const stored = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
   // Until the answer is saved, what it will save; after that (and on Undo) the saved word
   const current = predicted && !before && !undone ? predicted : stored;
@@ -302,11 +306,21 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
+  const shownOptions = useStore((s) => JSON.stringify(Object.entries(lookedUp).map(([i, id]) => [Number(i), refreshedOption(quiz?.options[Number(i)] ?? '', entry.language, s.words, id)])));
+  const optionLabels: Record<number, string> = Object.fromEntries(JSON.parse(shownOptions));
+
   // Holding an option opens its Look Up page (the saved word spelled like it, else a new one in the quiz word's language)
   const lookUpOption = (option: string) => {
     if (answered) return;
     const saved = useStore.getState().words.find((w) => w.word === option && w.language === entry.language);
     flushPendingQuizSaves();
+    const index = quiz?.options.indexOf(option) ?? -1;
+    if (index >= 0) setLookedUp((l) => ({ ...l, [index]: saved?.id ?? null }));
+    // Wide: Look Up opens in Learn's right panel and the review stays put
+    if (lookupInPanel(useEmbeddedLookup.getState().hosted)) {
+      useEmbeddedLookup.getState().open({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Learn' });
+      return;
+    }
     onLookUpWord?.('lookup');
     openWordLookup({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' });
   };
@@ -529,7 +543,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
                 delayLongPress={400}
                 disabled={answered || tapped !== null}
                 accessibilityRole="radio"
-                accessibilityLabel={option}
+                accessibilityLabel={optionLabels[index] ?? option}
                 accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
               >
                 {keyed && (
@@ -538,7 +552,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
                   </View>
                 )}
                 <Text style={[styles.optionText, isWide && styles.optionTextWide, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
-                  {option}
+                  {optionLabels[index] ?? option}
                 </Text>
                 {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
                 {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}

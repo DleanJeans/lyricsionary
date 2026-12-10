@@ -8,3 +8,11 @@ describe('tab buttons share TabSwitch', () => {
     expect(read(f)).toContain('<TabSwitch');
   });
 });
+
+// LYR-19: the Learn mode switch only shrinks to icons on narrow screens; wide layouts keep the labels
+describe('Learn mode switch stays expanded on wide layouts', () => {
+  it('only passes short when not wide', () => {
+    const src = fs.readFileSync(`${root}/src/screens/LearnScreen.tsx`, 'utf8');
+    expect(src).toContain('short={!inQuiz && !isWide}');
+  });
+});

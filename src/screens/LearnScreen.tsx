@@ -3079,8 +3079,8 @@ export default function LearnScreen() {
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           {showSwitch && (
             <Animated.View style={styles.headerSwitch} layout={headerMove}>
-              {/* Short while the search, check and settings buttons sit beside it (they are hidden in Quiz) */}
-              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz} />
+              {/* Short on narrow screens while the search, check and settings buttons sit beside it (hidden in Quiz); wide layouts (web) have the room, so it stays expanded */}
+              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>

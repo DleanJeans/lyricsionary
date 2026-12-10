@@ -9,3 +9,16 @@ describe('lineInputRows', () => {
     expect(lineInputRows('web')).toBe(1);
   });
 });
+
+import { showReferenceRow } from '../src/utils/lineInputRows';
+
+describe('showReferenceRow', () => {
+  it('hides the original row when the original line is empty', () => {
+    expect(showReferenceRow('')).toBe(false);
+    expect(showReferenceRow('   ')).toBe(false);
+    expect(showReferenceRow(undefined)).toBe(false);
+  });
+  it('shows it when there is text', () => {
+    expect(showReferenceRow('Hallo')).toBe(true);
+  });
+});

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { clearLineAt } from '../utils/clearLine';
 import { autoGrowWeb } from '../utils/autoGrowInput';
+import { showReferenceRow } from '../utils/lineInputRows';
 import { lineInputRows } from '../utils/lineInputRows';
 import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from './Text'
@@ -387,6 +388,18 @@ export default function LyricsEditor({
 
     const refLine = referenceLines![i] ?? '';
     const hasLyricsRow = i < lines.length;
+    if (hasLyricsRow && !showReferenceRow(refLine)) {
+      return (
+        <View key={lineKey} style={[styles.lineSoloWrap, revealed && styles.revealedLine]} onLayout={(e) => onLineLayout(i, e.nativeEvent.layout.y)}>
+          <View style={styles.lineSolo}>
+            {renderLineNumber(i)}
+            {renderLineInput(line, i)}
+            {renderDeleteButton(i)}
+          </View>
+          {renderSyncBar(i)}
+        </View>
+      );
+    }
     return (
       <View key={lineKey} style={[styles.linePair, revealed && styles.revealedLine]} onLayout={(e) => onLineLayout(i, e.nativeEvent.layout.y)}>
         <View style={styles.line}>

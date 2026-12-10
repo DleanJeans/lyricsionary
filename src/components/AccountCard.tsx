@@ -7,7 +7,7 @@ import { signIn, signOut, syncNow, useSyncStatus } from '../services/sync/cloudS
 import { Text } from './Text';
 import { describeSyncProgress } from '../utils/syncProgress';
 
-function timeAgo(at: number, now: number): string {
+export function timeAgo(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
@@ -16,7 +16,7 @@ function timeAgo(at: number, now: number): string {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
-/** In the sidebar: sign in with Google to back up and sync songs and words, and how the last sync went */
+/** In Settings' Account: sign in with Google to back up and sync songs and words, and how the last sync went */
 export default function AccountCard() {
   const { user, syncing, progress, lastSyncAt, lastResult, error } = useSyncStatus();
   const [busy, setBusy] = useState(false);
@@ -123,12 +123,9 @@ export default function AccountCard() {
 }
 
 const styles = StyleSheet.create({
+  // Sits inside Settings' Account card, so no box of its own
   card: {
     gap: 12,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   flex: { flex: 1 },

@@ -14,6 +14,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
 import { Colors } from '../constants/theme';
 
+/** The restart button's label: the web app reloads its page */
+export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart app';
+
+/** Updates and Restart (Reload on web), side by side at the bottom of the sidebar and in Settings' App, for a quick reload */
 export default function VersionInfo() {
   const [isChecking, setIsChecking] = useState(false);
 
@@ -90,21 +94,23 @@ export default function VersionInfo() {
         style={[styles.updateButton, isChecking && styles.updateButtonDisabled]}
         onPress={handleUpdateCheck}
         disabled={isChecking}
+        accessibilityRole="button"
+        accessibilityLabel="Check for updates"
       >
         {isChecking ? (
           <ActivityIndicator size="small" color={Colors.text} />
         ) : (
           <>
             <Ionicons name="refresh-outline" size={18} color={Colors.text} />
-            <Text style={styles.updateButtonText}>Check for Updates</Text>
+            <Text style={styles.updateButtonText}>Updates</Text>
           </>
         )}
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity style={styles.restartButton} onPress={handleRestart}>
-        <Ionicons name="power-outline" size={18} color={Colors.text} />
-        <Text style={styles.updateButtonText}>Restart app</Text>
+      <TouchableOpacity style={styles.restartButton} onPress={handleRestart} accessibilityRole="button">
+        <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={18} color={Colors.text} />
+        <Text style={styles.updateButtonText}>{RESTART_LABEL}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -112,7 +118,8 @@ export default function VersionInfo() {
 
 const styles = StyleSheet.create({
   container: {
-    gap: 12,
+    flexDirection: 'row',
+    gap: 8,
   },
   updateButton: {
     backgroundColor: Colors.primary,
@@ -123,9 +130,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 8,
     gap: 8,
-    marginTop: 4,
+    flex: 1,
   },
   restartButton: {
+    flex: 1,
     backgroundColor: Colors.surfaceLight,
     flexDirection: 'row',
     alignItems: 'center',

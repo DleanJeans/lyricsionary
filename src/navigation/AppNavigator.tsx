@@ -8,6 +8,7 @@ import LearnScreen from '../screens/LearnScreen';
 import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 import CustomTabBar from './CustomTabBar';
 import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
@@ -38,6 +39,8 @@ function TabNavigator() {
           tabBarButton: () => null, // Hide from tab bar
         }}
       />
+      {/* Opened by the sidebar's cog or avatar, not a tab of its own */}
+      <Tab.Screen name="Settings" component={SettingsScreen} options={{ tabBarButton: () => null }} />
     </Tab.Navigator>
   );
 }

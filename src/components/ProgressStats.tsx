@@ -1,15 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { allowReviewReminders } from '../services/reviewReminder';
-import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES, sendTestWordQuiz } from '../services/wordQuizNotification';
 import { answersToday, dayStreak, nextDailyGoal, weekDays, weekTotals } from '../utils/activity';
 import { useDailyGoal } from '../hooks/useDailyGoal';
-import { REMINDER_HOUR, STREAK_SAVER_HOUR } from '../utils/reviewReminder';
 import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
 import { LEVEL_RANGES } from '../utils/skills';
@@ -23,8 +20,8 @@ function Stat({ icon, color, value, label }: { icon: keyof typeof Ionicons.glyph
         <Ionicons name={icon} size={18} color={color} />
         <Text style={styles.value}>{value}</Text>
       </View>
-      {/* Each label fits on 2 lines, shrinking a little on a narrow screen */}
-      <Text style={styles.label} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {/* Each label fits on 2 lines, 3 in the narrow wide sidebar, shrinking a little on a narrow screen */}
+      <Text style={styles.label} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
     </View>
@@ -115,30 +112,9 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
   );
 }
 
-/** The day streak and this week's saved words and level ups, from the activity log */
+/** The sidebar's progress: day streak, this week's saved words and answers, the daily goal, words by score and vocabulary level */
 export default function ProgressStats() {
   const activity = useStore((s) => s.activity);
-  const reviewReminder = useStore((s) => s.reviewReminder);
-  const setReviewReminder = useStore((s) => s.setReviewReminder);
-  const toggleReminder = async (on: boolean) => {
-    // Turned on only once notifications are allowed
-    if (on && !(await allowReviewReminders())) return;
-    await setReviewReminder(on);
-  };
-  const quizNotification = useStore((s) => s.wordQuizNotification);
-  const setQuizNotification = useStore((s) => s.setWordQuizNotification);
-  const toggleQuizNotification = async (on: boolean) => {
-    if (on && !(await allowWordQuizzes())) return;
-    await setQuizNotification({ on });
-  };
-  const [testStatus, setTestStatus] = React.useState<string | null>(null);
-  const sendTest = async () => {
-    if (!(await allowWordQuizzes())) return setTestStatus('Allow notifications first');
-    const sent = await sendTestWordQuiz(useStore.getState().words, quizNotification);
-    setTestStatus(sent ? 'Sent, check your notifications' : 'No due word fits a notification');
-  };
-  const clock = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
-  const reminderTime = clock(REMINDER_HOUR);
   const now = Date.now();
   const streak = dayStreak(activity, now);
   const week = weekTotals(activity, now);
@@ -163,6 +139,13 @@ export default function ProgressStats() {
         <Stat icon="bookmark" color={Colors.primaryLight} value={week.saved} label={'words saved\nthis week'} />
         <Stat icon="checkmark-done" color={Colors.success} value={week.answers} label={'quiz answers\nthis week'} />
       </View>
+      <DailyGoal answers={answersToday(activity, now)} />
+      {week.answers > 0 && <WeekChart days={weekDays(activity, now)} />}
+      {week.answers > 0 && (
+        <Text style={styles.caption}>
+          {week.answers} quiz {week.answers === 1 ? 'answer' : 'answers'} in the last 7 days
+        </Text>
+      )}
       <LevelBar counts={counts} />
       {cefrLevels.length > 0 && (
         <View style={styles.cefr}>
@@ -179,63 +162,6 @@ export default function ProgressStats() {
           <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
         </View>
       )}
-      <DailyGoal answers={answersToday(activity, now)} />
-      {week.answers > 0 && <WeekChart days={weekDays(activity, now)} />}
-      {week.answers > 0 && (
-        <Text style={styles.caption}>
-          {week.answers} quiz {week.answers === 1 ? 'answer' : 'answers'} in the last 7 days
-        </Text>
-      )}
-      {Platform.OS !== 'web' && (
-        <View style={styles.reminderRow}>
-          <Ionicons name="notifications-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>Remind me at {reminderTime} when words are due, and at {clock(STREAK_SAVER_HOUR)} before a streak breaks</Text>
-          <Switch
-            value={reviewReminder}
-            onValueChange={(on) => void toggleReminder(on)}
-            trackColor={{ true: Colors.primary, false: Colors.border }}
-            thumbColor={Colors.white}
-            accessibilityLabel="Daily review reminder"
-          />
-        </View>
-      )}
-      {Platform.OS !== 'web' && (
-        <View style={styles.reminderRow}>
-          <Ionicons name="help-circle-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>Ask me one word in a notification I can answer there, between 9 AM and 9 PM</Text>
-          <Switch
-            value={quizNotification.on}
-            onValueChange={(on) => void toggleQuizNotification(on)}
-            trackColor={{ true: Colors.primary, false: Colors.border }}
-            thumbColor={Colors.white}
-            accessibilityLabel="One-word quiz notification"
-          />
-        </View>
-      )}
-      {Platform.OS !== 'web' && quizNotification.on && (
-        <View style={styles.reminderRow}>
-          <Text style={styles.reminderText}>How often</Text>
-          {QUIZ_NOTIFICATION_FREQUENCIES.map((hours) => (
-            <TouchableOpacity
-              key={hours}
-              onPress={() => void setQuizNotification({ everyHours: hours })}
-              style={[styles.frequencyChip, quizNotification.everyHours === hours && styles.frequencyChipOn]}
-              accessibilityLabel={`Every ${hours} hours`}
-            >
-              <Text style={[styles.frequencyText, quizNotification.everyHours === hours && styles.frequencyTextOn]}>{hours}h</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-      {Platform.OS !== 'web' && (
-        <View style={styles.reminderRow}>
-          <Ionicons name="paper-plane-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>{testStatus ?? 'Send a test quiz now. Your answer counts.'}</Text>
-          <TouchableOpacity onPress={() => void sendTest()} style={styles.frequencyChip} accessibilityLabel="Send a test quiz notification">
-            <Text style={styles.frequencyText}>Send</Text>
-          </TouchableOpacity>
-        </View>
-      )}
     </View>
   );
 }
@@ -243,24 +169,6 @@ export default function ProgressStats() {
 const styles = StyleSheet.create({
   skillChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
   skillChipText: { fontSize: 12, color: Colors.text },
-  frequencyChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  frequencyChipOn: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  frequencyText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
-  frequencyTextOn: {
-    color: Colors.white,
-  },
   container: {
     gap: 10,
   },
@@ -296,16 +204,6 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 11,
     color: Colors.textSecondary,
-  },
-  reminderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  reminderText: {
-    flex: 1,
-    fontSize: 13,
-    color: Colors.text,
   },
   goal: {
     gap: 6,

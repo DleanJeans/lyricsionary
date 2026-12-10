@@ -170,4 +170,6 @@ export type RootTabParamList = {
     // The page this one was opened from by tapping a word in a context's line, which back goes to
     from?: NonNullable<RootTabParamList['WordLookup']>;
   } | undefined;
+  /** from: the tab Settings was opened from, to go back to */
+  Settings: { from?: string } | undefined;
 };

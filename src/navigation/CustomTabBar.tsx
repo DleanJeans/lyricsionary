@@ -1,15 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import AccountCard from '../components/AccountCard';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
-import DataTransfer from '../components/DataTransfer';
-import SpotifyConnect from '../components/SpotifyConnect';
-import BrowserExtension from '../components/BrowserExtension';
-import SidebarStreaks from '../components/SidebarStreaks';
+import ProgressPanel from '../components/ProgressPanel';
+import SidebarAccountRow from '../components/SidebarAccountRow';
+import { openSettings } from './navigationRef';
 import { Colors } from '../constants/theme';
 import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -199,31 +197,27 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           );
         })}
 
-        {/* Account, Spotify (sign-in and Song mode) and version at the bottom; scrolls when the window is short */}
+        {/* Progress under the nav, scrolling when the window is short; settings live on their own screen */}
         <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.versionInfoContainer}>
-          <View style={styles.divider} />
-          <SidebarStreaks />
-          <View style={styles.divider} />
-          <AccountCard />
-          <View style={styles.divider} />
-          <SpotifyConnect />
-          {Platform.OS === 'web' && <View style={styles.divider} />}
-          <BrowserExtension />
-          <View style={styles.divider} />
+          <View style={styles.versionInfoContainer}>
+            <View style={styles.divider} />
+            <ProgressPanel onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
+          </View>
+        </ScrollView>
+        {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
+        <View style={styles.sideFooter}>
           <VersionInfo />
           <View style={styles.divider} />
-          <DataTransfer />
+          <SidebarAccountRow onOpenSettings={openSettings} />
         </View>
-        </ScrollView>
         <View {...resizer} style={styles.resizeHandle} />
       </View>
     );
   }
 
   /* ─── Narrow: bottom bar ─────────────────────────────────────── */
-  // Word detail has its own back and Save, and the bar would cover its bottom sections
-  if (state.routes[state.index].name === 'WordLookup') return null;
+  // Word detail has its own back and Save, and the bar would cover its bottom sections; Settings has its own back
+  if (['WordLookup', 'Settings'].includes(state.routes[state.index].name)) return null;
 
   return (
     <View
@@ -351,9 +345,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   versionInfoContainer: {
-    marginTop: 'auto',
     paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 4,
+    gap: 16,
+  },
+  sideFooter: {
     gap: 12,
+    paddingTop: 12,
+    paddingHorizontal: 4,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
 
   /* Bottom bar */

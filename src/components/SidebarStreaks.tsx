@@ -259,7 +259,7 @@ function StreakCalendar({
 }
 
 /**
- * Wide sidebar: each language's day streak, where a day counts once that many different words in it
+ * The sidebar (phone and wide): each language's day streak, where a day counts once that many different words in it
  * were answered in quizzes. Expanded, a row has the last 6 days and today's bar toward the goal;
  * collapsed, a ring around the flag. A row opens its calendar; the sliders set goals and hide languages.
  */

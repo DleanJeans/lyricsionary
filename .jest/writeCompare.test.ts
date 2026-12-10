@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -179,4 +179,14 @@ describe('savedWaitLeft', () => {
   });
   it('is 0 for old sentences', () => expect(savedWaitLeft(at(9), at(9, 12))).toBe(0));
   it('is at least 12 hours', () => expect(savedWaitLeft(at(13), at(13))).toBe(SAVED_WAIT_MS));
+});
+
+describe('formatWaitLeft', () => {
+  it('rounds up to minutes under an hour and to hours above', () => {
+    expect(formatWaitLeft(1000)).toBe('1m');
+    expect(formatWaitLeft(0)).toBe('<1m');
+    expect(formatWaitLeft(35 * 60000)).toBe('35m');
+    expect(formatWaitLeft(60 * 60000)).toBe('1h');
+    expect(formatWaitLeft(3 * 3600000 + 1)).toBe('4h');
+  });
 });

@@ -17,6 +17,7 @@ import {
   nextHint,
   acceptWriting,
   retryCooldownLeft,
+  formatWaitLeft,
   savedWaitLeft,
   builtFromWords,
   scrambleWords,
@@ -789,9 +790,9 @@ function SavedEntry({
   const cooldown = Math.max(retryCooldownLeft(revealedAt.get(entry.id), Date.now()), savedWaitLeft(entry.at, Date.now()));
   useEffect(() => {
     if (!cooldown) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), cooldown + 50);
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(cooldown + 50, 60000));
     return () => clearTimeout(timer);
-  }, [cooldown > 0]);
+  }, [cooldown > 0, Math.floor(Date.now() / 60000)]);
   const reveal = () => {
     revealedAt.set(entry.id, Date.now());
     setRevealed(true);
@@ -828,10 +829,6 @@ function SavedEntry({
           <Text style={[styles.blurred, styles.blurredSmall]} numberOfLines={3}>
             {result.accepted ? entry.guess : entry.translation}
           </Text>
-          <View style={styles.hiddenOver} pointerEvents="none">
-            <Ionicons name="eye-off-outline" size={14} color={Colors.primaryLight} />
-            <Text style={styles.hiddenText}>Tap to reveal</Text>
-          </View>
         </TouchableOpacity>
       )}
       <View style={styles.entryMeta}>
@@ -846,11 +843,16 @@ function SavedEntry({
           <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={14} color={Colors.primaryLight} />
           <Text style={styles.smallButtonText}>{revealed ? 'Hide' : 'Reveal'}</Text>
         </TouchableOpacity>
-        {cooldown === 0 && (
+        {cooldown === 0 ? (
           <TouchableOpacity style={styles.smallButton} onPress={onRetry} hitSlop={6} accessibilityRole="button" accessibilityLabel="Try it again">
             <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
             <Text style={styles.smallButtonText}>Try again</Text>
           </TouchableOpacity>
+        ) : (
+          <View style={[styles.smallButton, styles.smallButtonDisabled]} accessibilityRole="button" accessibilityState={{ disabled: true }} accessibilityLabel={`Try again in ${formatWaitLeft(cooldown)}`}>
+            <Ionicons name="refresh" size={14} color={Colors.textMuted} />
+            <Text style={[styles.smallButtonText, { color: Colors.textMuted }]}>{formatWaitLeft(cooldown)}</Text>
+          </View>
         )}
         <TouchableOpacity onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete from Saved">
           <Ionicons name="trash-outline" size={17} color={Colors.danger} />
@@ -925,6 +927,7 @@ const styles = StyleSheet.create({
   blurred: { fontSize: 16, lineHeight: 24, color: Colors.text, filter: 'blur(5px)' },
   blurredSmall: { fontSize: 15, lineHeight: 21 },
   smallButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 8, paddingVertical: 3 },
+  smallButtonDisabled: { opacity: 0.6 },
   smallButtonText: { fontSize: 12, color: Colors.primaryLight },
   blurredWaiting: { color: Colors.textMuted },
   hiddenOver: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

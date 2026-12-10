@@ -298,3 +298,11 @@ export function savedWaitLeft(savedAt: number, now: number): number {
   nextDay.setHours(24, 0, 0, 0);
   return Math.max(0, Math.max(savedAt + SAVED_WAIT_MS, nextDay.getTime()) - now);
 }
+
+/** Short text for a wait: "4h", "35m", "<1m" (rounded up to the next unit) */
+export function formatWaitLeft(ms: number): string {
+  const minutes = Math.ceil(ms / 60000);
+  if (minutes < 1) return '<1m';
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.ceil(minutes / 60)}h`;
+}

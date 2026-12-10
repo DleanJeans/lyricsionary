@@ -20,7 +20,7 @@ export function injectFlagFont(): void {
   if (injected || typeof document === 'undefined') return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = flagFontCss() + scrollbarCss();
+  style.textContent = flagFontCss() + scrollbarCss() + noFocusOutlineCss();
   document.head.appendChild(style);
 }
 
@@ -32,4 +32,9 @@ export function scrollbarCss(): string {
     '*::-webkit-scrollbar-thumb{background:#2D2D44;border-radius:6px;border:2px solid transparent;background-clip:content-box}' +
     '*::-webkit-scrollbar-thumb:hover{background:#6C5CE7;background-clip:content-box}' +
     '*::-webkit-scrollbar-corner{background:transparent}';
+}
+
+/** No browser focus outline on text inputs (web); caret stays visible */
+export function noFocusOutlineCss(): string {
+  return 'input:focus,textarea:focus,input:focus-visible,textarea:focus-visible{outline:none!important;outline-width:0!important}';
 }

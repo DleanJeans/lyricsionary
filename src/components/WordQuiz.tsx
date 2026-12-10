@@ -224,11 +224,14 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       const action = keys && quizKeyAction(e.key, keys.count);
       if (!keys || !action) return;
       e.preventDefault();
+      // A clicked option keeps focus, and Enter on it would press it again (re-selecting it) before this
+      // handler runs; capturing and stopping the event makes Enter check however the option was picked
+      e.stopPropagation();
       if (action.type === 'pick') keys.pick(action.index);
       else keys.check();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [keyed]);
 
   // The answer is saved once the result has popped in: saving changes the word for every screen, and

@@ -31,3 +31,21 @@ describe('Enter goes to the next quiz on web', () => {
     expect(enterGoesNext({ ...base, inField: true, msSinceAnswer: 800 })).toBe(true);
   });
 });
+
+describe('Enter after clicking an option', () => {
+  it('checks even though the clicked option has focus (target is not a field)', () => {
+    // The listener only skips INPUT/TEXTAREA/contentEditable targets; a focused option is none of them
+    expect(quizKeyAction('Enter', 4)).toEqual({ type: 'check' });
+  });
+});
+
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+describe('pick quiz key listener', () => {
+  it('listens in the capture phase so a focused, clicked option cannot swallow Enter', () => {
+    const src = readFileSync(join(__dirname, '../src/components/WordQuiz.tsx'), 'utf8');
+    expect(src).toContain("window.addEventListener('keydown', onKey, true)");
+    expect(src).toContain("window.removeEventListener('keydown', onKey, true)");
+  });
+});

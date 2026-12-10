@@ -1,6 +1,7 @@
 // Web shim for react-native-webview using a native <iframe>
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import { WEBVIEW_DARK_BACKGROUND } from '../utils/darkWeb';
 
 interface WebViewProps {
   source?: { uri?: string };
@@ -45,12 +46,13 @@ export { WebView };
 export default WebView;
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: WEBVIEW_DARK_BACKGROUND },
 });
 
 const iframeStyles: React.CSSProperties = {
   width: '100%',
   height: '100%',
   border: 'none',
+  colorScheme: 'dark', // hint only: cross-origin pages like Google can't be restyled from here
   flex: 1,
 };

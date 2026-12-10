@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View, type GestureResponderEvent } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
-import { accentKeysFor, capitalKey, TONE_MARKS, typeAccentKey } from '../utils/accentKeys';
+import { accentKeyForDigit, accentKeysFor, capitalKey, shortcutLabel, TONE_MARKS, typeAccentKey } from '../utils/accentKeys';
 import { Text } from './Text';
 
 interface AccentKeysProps {
@@ -17,17 +17,16 @@ interface AccentKeysProps {
 /**
  * A row of special letter keys under a typing quiz's box, on web only (phone keyboards have accents).
  * A key types at the cursor and the box keeps focus; ⇧, or Shift held while clicking, types capitals.
+ * Alt + 1 to 9 and 0 type the first ten keys from the keyboard (Shift added types a capital).
  */
 export default function AccentKeys({ language, value, onChange, inputRef }: AccentKeysProps) {
   const [capital, setCapital] = useState(false);
   const keys = accentKeysFor(language);
-  if (Platform.OS !== 'web' || keys.length === 0) return null;
 
-  const type = (key: string, event: GestureResponderEvent) => {
+  const type = (key: string, shift: boolean) => {
     const input = inputRef.current;
     const start = typeof input?.selectionStart === 'number' ? input.selectionStart : value.length;
     const end = typeof input?.selectionEnd === 'number' ? input.selectionEnd : start;
-    const shift = !!(event?.nativeEvent as any)?.shiftKey;
     const next = typeAccentKey(value, start, end, key, capital || shift);
     onChange(next.text);
     requestAnimationFrame(() => {
@@ -35,6 +34,27 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
       input?.setSelectionRange?.(next.cursor, next.cursor);
     });
   };
+
+  // Alt + a number key types that key from the answer box, where the cursor already is
+  const latest = useRef(type);
+  latest.current = type;
+  const keysKey = keys.join('');
+  useEffect(() => {
+    const input = inputRef.current;
+    if (Platform.OS !== 'web' || !input?.addEventListener) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      const key = accentKeyForDigit(event.code, keys);
+      if (!key) return;
+      event.preventDefault();
+      latest.current(key, event.shiftKey);
+    };
+    input.addEventListener('keydown', onKeyDown);
+    return () => input.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputRef, keysKey]);
+
+  if (Platform.OS !== 'web' || keys.length === 0) return null;
 
   return (
     <View style={styles.row} accessibilityRole="toolbar" accessibilityLabel="Special letters">
@@ -51,16 +71,17 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
       >
         <MaterialCommunityIcons name="apple-keyboard-shift" size={20} color={Colors.text} />
       </TouchableOpacity>
-      {keys.map((key) => (
+      {keys.map((key, index) => (
         <TouchableOpacity
           key={key}
           style={styles.key}
-          onPress={(event) => type(key, event)}
+          onPress={(event) => type(key, !!(event?.nativeEvent as any)?.shiftKey)}
           accessibilityRole="button"
-          accessibilityLabel={TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}
+          accessibilityLabel={`${TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}${shortcutLabel(index) ? `, Alt ${shortcutLabel(index)}` : ''}`}
           focusable={false}
         >
           <Text style={styles.keyText}>{capital ? capitalKey(key) : key}</Text>
+          {shortcutLabel(index) && <Text style={styles.shortcut}>{shortcutLabel(index)}</Text>}
         </TouchableOpacity>
       ))}
     </View>
@@ -88,6 +109,13 @@ const styles = StyleSheet.create({
   keyOn: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
+  },
+  shortcut: {
+    position: 'absolute',
+    top: 2,
+    left: 5,
+    fontSize: 9,
+    color: Colors.textMuted,
   },
   keyText: {
     fontSize: 18,

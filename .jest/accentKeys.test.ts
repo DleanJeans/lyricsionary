@@ -1,4 +1,4 @@
-import { accentKeysFor, capitalKey, typeAccentKey } from '../src/utils/accentKeys';
+import { accentKeyForDigit, accentKeysFor, capitalKey, shortcutLabel, typeAccentKey } from '../src/utils/accentKeys';
 
 describe('accentKeysFor', () => {
   it('gives each language its own keys, by name or code', () => {
@@ -41,5 +41,25 @@ describe('Shift key icon', () => {
   it('uses a plain up arrow glyph that exists in the icon set', () => {
     const glyphs = jest.requireActual('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json');
     expect(glyphs['apple-keyboard-shift']).toBeDefined();
+  });
+});
+
+describe('Alt + number shortcuts', () => {
+  const french = accentKeysFor('French');
+
+  it('maps 1 to 9, then 0, to the first ten keys', () => {
+    expect(accentKeyForDigit('Digit1', french)).toBe(french[0]);
+    expect(accentKeyForDigit('Digit9', french)).toBe(french[8]);
+    expect(accentKeyForDigit('Digit0', french)).toBe(french[9]);
+    expect(accentKeyForDigit('Numpad2', french)).toBe(french[1]);
+  });
+
+  it('types nothing for a number with no key, or another key', () => {
+    expect(accentKeyForDigit('Digit5', accentKeysFor('German'))).toBeNull();
+    expect(accentKeyForDigit('KeyA', french)).toBeNull();
+  });
+
+  it('labels the first ten keys 1 to 9 then 0', () => {
+    expect(Array.from({ length: 12 }, (_, i) => shortcutLabel(i))).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', null, null]);
   });
 });

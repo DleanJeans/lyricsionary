@@ -33,3 +33,9 @@ export function headerButtonsBesideSwitch(isWide: boolean, showSwitch: boolean, 
 export function opensLookupDirectly(isWide: boolean, inQuiz: boolean, hasOtherPanel: boolean): boolean {
   return isWide && !inQuiz && !hasOtherPanel;
 }
+
+/** What Learn does with the right-hand Look Up when a word is tapped: open it, close an open one, or leave it */
+export function lookupEffectAction(opensDirectly: boolean, hasWord: boolean): 'open' | 'close' | 'none' {
+  if (opensDirectly) return 'open';
+  return hasWord ? 'close' : 'none';
+}

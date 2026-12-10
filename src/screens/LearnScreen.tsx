@@ -68,7 +68,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -246,9 +246,7 @@ export default function LearnScreen() {
     useEmbeddedLookup.getState().setHosted(isWide && learnFocused);
     return () => useEmbeddedLookup.getState().setHosted(false);
   }, [isWide, learnFocused]);
-  useEffect(() => {
-    if (selectedWord) useEmbeddedLookup.getState().close();
-  }, [selectedWord]);
+  // (A tapped word closing it, or opening it directly, is done by OpenLookupDirectly)
   useEffect(() => {
     useEmbeddedLookup.getState().close();
   }, [activeSongId]);
@@ -3296,6 +3294,7 @@ export default function LearnScreen() {
       )}
       <OpenLookupDirectly
         when={lookupDirectly && !!selectedWord && learnFocused}
+        closeOnWord={!!selectedWord}
         deps={[selectedWord, selectedLine, selectedOccurrence]}
         open={openLookupDirectly}
       />
@@ -3313,9 +3312,12 @@ export default function LearnScreen() {
 }
 
 /** Opens the selected word in Look Up when Learn opens it directly; a component so its hook comes and goes with it */
-function OpenLookupDirectly({ when, deps, open }: { when: boolean; deps: unknown[]; open: () => void }) {
+function OpenLookupDirectly({ when, closeOnWord, deps, open }: { when: boolean; closeOnWord: boolean; deps: unknown[]; open: () => void }) {
+  // One effect for both, in order: a child's effect runs before its parent's, so a separate close in Learn would undo the open
   useEffect(() => {
-    if (when) open();
+    const action = lookupEffectAction(when, closeOnWord);
+    if (action === 'open') open();
+    else if (action === 'close') useEmbeddedLookup.getState().close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [when, ...deps]);
   return null;

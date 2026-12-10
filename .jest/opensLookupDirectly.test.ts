@@ -12,3 +12,17 @@ describe('opensLookupDirectly', () => {
     expect(opensLookupDirectly(true, false, true)).toBe(false);
   });
 });
+
+import { lookupEffectAction } from '../src/utils/splitWidth';
+
+describe('lookupEffectAction', () => {
+  it('opens Look Up for a tapped word when it opens directly (never closes it after)', () => {
+    expect(lookupEffectAction(true, true)).toBe('open');
+  });
+  it('closes an open Look Up when a word is tapped and it does not open directly', () => {
+    expect(lookupEffectAction(false, true)).toBe('close');
+  });
+  it('leaves it alone with no word', () => {
+    expect(lookupEffectAction(false, false)).toBe('none');
+  });
+});

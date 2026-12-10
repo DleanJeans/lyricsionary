@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 /**
  * Song mode: why the quiz's song couldn't start on Spotify, so Learn's header can show a "Can't play" pill
  * with a way to fix it. 'starting' is the first try as the quiz appears; 'opening' and 'playing' follow
- * a tap on Open Spotify & play (and 'playing' also follows a successful start).
+ * a tap on Open Spotify & play (and 'playing' also follows a successful start, and stays until the review ends).
  */
 export interface QuizSongStatus {
   songName: string;

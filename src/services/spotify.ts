@@ -504,7 +504,7 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
     uri = track.uri;
     const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
     await fadeAround(() => playSpotifyTrack(track.uri, startMs), true);
-    showPlayingThenClear(songName, artistName, uri);
+    showPlaying(songName, artistName, uri);
   } catch (e) {
     // The quiz goes on without the song; the header pill says why, for the reasons the user can act on
     const kind = e instanceof SpotifyError ? e.kind : null;
@@ -513,16 +513,13 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
   }
 }
 
-/** "Playing" for a moment, then the pill goes */
-function showPlayingThenClear(songName: string, artistName: string, uri?: string) {
+/** The pill stays on "Playing" until the review ends or another song starts */
+function showPlaying(songName: string, artistName: string, uri?: string) {
   if (getQuizSongStatus()?.state !== 'starting') return clearQuizSongStatus();
   setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
-  setTimeout(() => {
-    if (getQuizSongStatus()?.state === 'playing') setQuizSongStatus(null);
-  }, 2000);
 }
 
-/** The pill goes, unless it's showing "Playing" for a moment */
+/** The pill goes, unless it's showing "Playing" */
 function clearQuizSongStatus() {
   if (getQuizSongStatus()?.state !== 'playing') setQuizSongStatus(null);
 }
@@ -545,9 +542,6 @@ export async function openSpotifyAndPlayQuizSong(): Promise<boolean> {
       try {
         await playSpotifyTrack(uri, 0);
         setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
-        setTimeout(() => {
-          if (getQuizSongStatus()?.state === 'playing') setQuizSongStatus(null);
-        }, 2000);
         return true;
       } catch (e) {
         if (!(e instanceof SpotifyError) || e.kind !== 'no-device') throw e;

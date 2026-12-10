@@ -1,0 +1,60 @@
+import type { WiktionaryDefinition } from './wiktionary';
+import { meanings, normalizePartOfSpeech, shownDefinition, type PartOfSpeech } from './partOfSpeech';
+
+export interface SavedMeaning {
+  /** Same for definitions that only differ in case, spacing or a verb's "to" */
+  key: string;
+  text: string;
+  /** How many contexts use it */
+  count: number;
+}
+
+export interface SuggestedMeaning {
+  text: string;
+  partOfSpeech?: PartOfSpeech;
+}
+
+// Qualifiers such as "(colloquial)" don't make a meaning different
+const withoutQualifiers = (text: string) => text.replace(/\([^)]*\)/g, ' ');
+
+const parts = (text: string) => meanings(withoutQualifiers(text));
+
+/** The key a context's definition is grouped under, or '' when it has none */
+export function meaningKey(definition: string | undefined): string {
+  return definition?.trim() ? parts(definition).join(';') : '';
+}
+
+/**
+ * The Meanings section of Word Details: the meanings the word's contexts use, most used first,
+ * and the Wiktionary meanings none of them uses yet. A Wiktionary definition lists one sense's
+ * synonyms, so a context using any of them covers it: "someone" saved hides "someone, somebody".
+ */
+export function wordMeanings(
+  contexts: { definition?: string; partOfSpeech?: PartOfSpeech }[],
+  suggestions: WiktionaryDefinition[] = []
+): { saved: SavedMeaning[]; suggested: SuggestedMeaning[] } {
+  const byKey = new Map<string, SavedMeaning>();
+  for (const { definition, partOfSpeech } of contexts) {
+    const key = meaningKey(definition);
+    if (!key) continue;
+    const found = byKey.get(key);
+    if (found) found.count++;
+    else byKey.set(key, { key, text: shownDefinition(definition!.trim(), partOfSpeech), count: 1 });
+  }
+  const saved = [...byKey.values()].sort((a, b) => b.count - a.count);
+
+  const used = new Set(saved.flatMap((m) => m.key.split(';')));
+  const shown = new Set<string>();
+  const suggested: SuggestedMeaning[] = [];
+  for (const { text, partOfSpeech } of suggestions) {
+    if (!text?.trim()) continue;
+    const senses = parts(text);
+    if (senses.length === 0 || senses.some((m) => used.has(m))) continue;
+    const key = senses.join(';');
+    if (shown.has(key)) continue;
+    shown.add(key);
+    const type = normalizePartOfSpeech(partOfSpeech);
+    suggested.push({ text: shownDefinition(text.trim(), partOfSpeech), partOfSpeech: type });
+  }
+  return { saved, suggested };
+}

@@ -33,6 +33,8 @@ import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../utils/portugueseIpa';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
+import WordMeanings from '../components/WordMeanings';
+import { wordMeanings } from '../utils/wordMeanings';
 import { Colors } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
@@ -206,6 +208,11 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  // Meanings section: the meanings the contexts use and Wiktionary's other ones
+  const meaningPills = useMemo(() => wordMeanings(wordSenses, definitionSuggestions), [wordSenses, definitionSuggestions]);
+  const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
+  // A meaning no context uses anymore (edited away, removed) stops highlighting
+  const shownMeaning = meaningPills.saved.some((m) => m.key === highlightedMeaning) ? highlightedMeaning : undefined;
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
 
   const [displayWord, setDisplayWord] = useState(word);
@@ -1297,6 +1304,13 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             </View>
           )}
 
+          <WordMeanings
+            saved={meaningPills.saved}
+            suggested={meaningPills.suggested}
+            selectedKey={shownMeaning}
+            onSelect={setHighlightedMeaning}
+          />
+
           <Text style={styles.fieldLabel}>Contexts</Text>
           <WordSenseList
             language={language}
@@ -1316,6 +1330,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             onRemoveWordSense={removeWordSense}
             onUndoRemove={undoRemoveWordSense}
             openByDefault={!(source === 'Words' && !songId)}
+            highlightedMeaning={shownMeaning}
           />
 
           {existingWord && (

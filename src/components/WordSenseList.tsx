@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
 import { useStore } from '../store/useStore';
+import { Colors } from '../constants/theme';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
+import { meaningKey } from '../utils/wordMeanings';
 
 export interface WordSenseData {
   uid: number;
@@ -52,6 +54,8 @@ interface WordSenseListProps {
   onUndoRemove: () => void;
   /** False when opened from the Words screen: no context is open until one is tapped */
   openByDefault?: boolean;
+  /** A meaning picked in the Meanings section: its contexts are outlined, the others dimmed */
+  highlightedMeaning?: string;
 }
 
 type SenseListItem =
@@ -83,6 +87,7 @@ export default function WordSenseList({
   onRemoveWordSense,
   onUndoRemove,
   openByDefault = true,
+  highlightedMeaning,
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
@@ -168,10 +173,15 @@ export default function WordSenseList({
         }
 
         const { block, senseIndex: currentSenseIndex } = item;
+        const highlighted = !!highlightedMeaning && meaningKey(block.definition) === highlightedMeaning;
         return (
           <View
             key={block.uid}
-            style={styles.wordSenseWrapper}
+            style={[
+              styles.wordSenseWrapper,
+              highlighted && styles.highlighted,
+              highlightedMeaning && !highlighted && styles.dimmed,
+            ]}
           >
             <WordSenseCard
               context={block.context}
@@ -220,5 +230,16 @@ export default function WordSenseList({
 const styles = StyleSheet.create({
   wordSenseWrapper: {
     marginBottom: 4,
+  },
+  // Outside the card's own border, without moving it
+  highlighted: {
+    margin: -2,
+    marginBottom: 2,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: Colors.primaryLight,
+  },
+  dimmed: {
+    opacity: 0.4,
   },
 });

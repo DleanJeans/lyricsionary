@@ -45,7 +45,7 @@ export function normalizePartOfSpeech(heading?: string): PartOfSpeech | undefine
 }
 
 // The meanings of a definition, without a verb's "to", e.g. "to liberate; to free" -> liberate, free
-const meanings = (text: string): string[] =>
+export const meanings = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[;,]/)

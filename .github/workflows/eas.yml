@@ -43,7 +43,7 @@ jobs:
           failed=$(grep -E '^  ● ' "$RUNNER_TEMP/jest.log" | sed 's/^  ● //' | sort -u | head -15 | sed 's/^/- /' || true)
           [[ -z "$failed" ]] && failed="Jest failed before running tests (see the run)."
           curl -fsS -H "Title: Lyricsionary: tests failed, no OTA" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
-            -d "$commit - $failed" "https://ntfy.sh/$NTFY_TOPIC" || true
+            -d "$commit — $failed" "https://ntfy.sh/$NTFY_TOPIC" || true
 
   eas:
     needs: test
@@ -143,5 +143,5 @@ jobs:
               -d "$commit"$'\n'"${{ steps.build-vars.outputs.zip-filename }}" "https://ntfy.sh/$NTFY_TOPIC" || true
           else
             curl -fsS -H "Title: Lyricsionary: preview build failed" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
-              -d "$commit - Preview build did not finish." "https://ntfy.sh/$NTFY_TOPIC" || true
+              -d "$commit — Preview build did not finish." "https://ntfy.sh/$NTFY_TOPIC" || true
           fi

@@ -73,7 +73,7 @@ jobs:
           if [[ "${{ job.status }}" == "cancelled" ]]; then
             # A newer push took this run's place in the concurrency group
             curl -fsS -H "Title: Lyricsionary: web deploy cancelled" -H "Tags: fast_forward" \
-              -d "$commit - cancelled, a newer commit replaced it" "https://ntfy.sh/$NTFY_TOPIC" || true
+              -d "$commit — cancelled, a newer commit replaced it" "https://ntfy.sh/$NTFY_TOPIC" || true
           elif [[ "${{ job.status }}" == "success" ]]; then
             url=$(grep -oE 'Production URL +https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | grep -oE 'https://.*')
             curl -fsS -H "Title: Lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \

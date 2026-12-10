@@ -34,3 +34,9 @@ describe('ntfy titles are capitalized', () => {
     expect(read(f)).not.toContain('Title: lyricsionary:');
   });
 });
+
+describe('ntfy alerts use an em dash after the commit message', () => {
+  it.each(['web.yml', 'eas.yml'])('%s', (f) => {
+    expect(read(f)).not.toContain('$commit - ');
+  });
+});

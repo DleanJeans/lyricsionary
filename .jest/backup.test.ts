@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createBackup, needsBackup, parseBackup, restoreBackup, summarizeBackup } from '../src/services/backup';
+import { createBackup, parseBackup, restoreBackup, summarizeBackup } from '../src/services/backup';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -66,13 +66,12 @@ describe('Backup', () => {
   });
 });
 
-describe('needsBackup', () => {
-  const day = 86_400_000;
-  const now = 100 * day;
-  it('nudges after a week, or when never backed up, once there are enough words', () => {
-    expect(needsBackup(null, 10, now)).toBe(true);
-    expect(needsBackup(null, 9, now)).toBe(false);
-    expect(needsBackup(now - 6 * day, 50, now)).toBe(false);
-    expect(needsBackup(now - 7 * day, 50, now)).toBe(true);
+declare const require: (path: string) => any;
+
+describe('backup reminder banner', () => {
+  it('is gone from the sidebar now that cloud sync covers it', () => {
+    const fs = require('fs');
+    expect(fs.existsSync('src/components/BackupNudge.tsx')).toBe(false);
+    expect(fs.readFileSync('src/navigation/DrawerContent.tsx', 'utf8')).not.toContain('BackupNudge');
   });
 });

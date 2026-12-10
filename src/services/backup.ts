@@ -18,8 +18,6 @@ const DEVICE_ONLY_KEYS = [
   '@lyricsionary_usage_languages',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
-const BACKUP_NUDGE_DAYS = 7;
-const BACKUP_NUDGE_MIN_WORDS = 10;
 const FORMAT = 'lyricsionary-backup';
 const VERSION = 1;
 
@@ -128,6 +126,3 @@ export async function getLastBackupAt(): Promise<number | null> {
 
 export const markBackedUp = (now = Date.now()) => AsyncStorage.setItem(LAST_BACKUP_KEY, String(now));
 
-/** A week without a backup, once there are enough words to lose */
-export const needsBackup = (lastBackupAt: number | null, wordCount: number, now: number) =>
-  wordCount >= BACKUP_NUDGE_MIN_WORDS && (lastBackupAt === null || now - lastBackupAt >= BACKUP_NUDGE_DAYS * 86_400_000);

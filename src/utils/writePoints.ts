@@ -19,7 +19,7 @@ export interface WriteGain {
 
 /**
  * The saved words a checked sentence gives points to: Writing (not when built from DeepL's scrambled
- * words) and Meaning (a small boost, only while it isn't full yet). Only words that go up are listed.
+ * words) and Meaning (a small boost, only while it isn't full yet). Every saved word written right is listed, with +0 on a skill that is already full.
  */
 export function writeGains(words: WordEntry[], result: WriteResult, language: string, now: number): WriteGain[] {
   const seen = new Set<string>();
@@ -33,11 +33,11 @@ export function writeGains(words: WordEntry[], result: WriteResult, language: st
     const add = (skill: Skill, after: WordEntry) => {
       const from = skillPoints(entry, skill) ?? 0;
       const to = skillPoints(after, skill) ?? 0;
-      if (to > from) skills.push({ skill, from, to });
+      skills.push({ skill, from, to });
     };
     if (!result.built) add('writing', { ...entry, ...lineAnswerChanges(entry, 'write-sentence', true, now) });
     add('meaning', { ...entry, ...afterLineBoost(entry, now) });
-    if (skills.length) gains.push({ entry, skills });
+    gains.push({ entry, skills });
   }
   return gains;
 }

@@ -24,11 +24,12 @@ describe('Write mode points under words', () => {
     expect(gains[0].skills.map((s) => s.skill)).toEqual(['meaning']);
   });
 
-  it('skips Meaning once it is full and words not saved', () => {
+  it('lists a maxed word with +0 and skips words not saved', () => {
     const full = { ...word('liebe'), skillCarry: { meaning: { easy: 2, hard: 2 } } } as WordEntry;
     expect(skillPoints(full, 'meaning')).toBe(100);
     const gains = writeGains([full], read, 'German', now);
-    expect(gains[0].skills.map((s) => s.skill)).toEqual(['writing']);
+    // Still listed, with +0 on the full skill
+    expect(gains[0].skills).toEqual([expect.objectContaining({ skill: 'writing' }), { skill: 'meaning', from: 100, to: 100 }]);
     expect(writeGains([], read, 'German', now)).toEqual([]);
   });
 });

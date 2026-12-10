@@ -35,19 +35,23 @@ import { signed, StepBar } from './WordQuiz';
 function WritePoints({ gains }: { gains: WriteGain[] }) {
   return (
     <View style={styles.pointsBox} accessible accessibilityLabel={`Words that got points: ${gains.map((g) => `${g.entry.word} ${g.skills.map((s) => `${SKILL_NAMES[s.skill]} ${s.from} → ${s.to}`).join(', ')}`).join('; ')}`}>
-      <Text style={styles.pointsTitle}>Words that got points</Text>
+      <View style={styles.pointsHeader}>
+        <Text style={styles.pointsTitle}>Words that got points</Text>
+        <Text style={styles.pointsSubtitle} numberOfLines={1}>saved words you wrote right</Text>
+      </View>
       {gains.map(({ entry, skills }) => (
         <View key={entry.id} style={styles.pointsWord}>
           <View style={styles.pointsWordRow}>
             <View style={[styles.pointsDot, { backgroundColor: getMasteryLevelColor(entry.masteryLevel) }]} />
             <Text style={styles.pointsWordText} numberOfLines={1}>{entry.word}</Text>
+            <Text style={styles.pointsMeaning} numberOfLines={1}>{entry.definitions?.[0]?.text ?? entry.contexts?.find((c) => c.definition)?.definition ?? ''}</Text>
           </View>
           {skills.map((s) => (
             <View key={s.skill} style={styles.pointsRow}>
-              <Ionicons name={SKILL_ICONS[s.skill] as any} size={16} color={Colors.success} />
-              <Text style={styles.pointsName} numberOfLines={1}>{`${SKILL_NAMES[s.skill]} ${s.to}%`}</Text>
+              <Ionicons name={SKILL_ICONS[s.skill] as any} size={16} color={s.to > s.from ? Colors.success : Colors.textSecondary} />
+              <Text style={[styles.pointsName, s.to === s.from && styles.pointsNone]} numberOfLines={1}>{`${SKILL_NAMES[s.skill]} ${s.to}%`}</Text>
               <StepBar before={s.from} after={s.to} />
-              <Text style={styles.pointsChip}>{signed(s.to - s.from)}</Text>
+              <Text style={[styles.pointsChip, s.to === s.from && styles.pointsChipNone]}>{signed(s.to - s.from)}</Text>
             </View>
           ))}
         </View>
@@ -233,8 +237,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     // Saved words written right count toward Writing (not when picked from the scrambled words) and give Meaning a little, even before it is full
     const found = writeGains(words, compared, to, Date.now());
     setGains(found);
-    const writing = found.filter((g) => g.skills.some((s) => s.skill === 'writing')).map((g) => ({ id: g.entry.id, correct: true }));
-    const meaning = found.filter((g) => g.skills.some((s) => s.skill === 'meaning')).map((g) => g.entry.id);
+    const writing = found.filter((g) => g.skills.some((s) => s.skill === 'writing' && s.to > s.from)).map((g) => ({ id: g.entry.id, correct: true }));
+    const meaning = found.filter((g) => g.skills.some((s) => s.skill === 'meaning' && s.to > s.from)).map((g) => g.entry.id);
     void (async () => {
       if (writing.length) await recordLineAnswer('write-sentence', writing);
       if (meaning.length) await boostLineMeaning(meaning);
@@ -875,6 +879,11 @@ const tokenTextStyle: Record<string, object> = StyleSheet.create({
 
 const styles = StyleSheet.create({
   pointsBox: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  pointsHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  pointsSubtitle: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
+  pointsMeaning: { flex: 1, fontSize: 12, color: Colors.textMuted },
+  pointsNone: { color: Colors.textSecondary },
+  pointsChipNone: { color: Colors.textSecondary, backgroundColor: 'rgba(160, 160, 184, 0.12)' },
   pointsTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
   pointsWord: { gap: 6 },
   pointsWordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

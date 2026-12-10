@@ -1,5 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
-import { idleDueBadge, reviewBadgeLeft } from '../utils/quizBadge';
+import { idleDueBadge, reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -2268,7 +2268,7 @@ export default function LearnScreen() {
         <LearnModeSwitch
           mode={writing ? 'write' : 'quiz'}
           disabledModes={['song']}
-          quizBadge={reviewBadgeLeft(reviewStatus)}
+          quizBadge={reviewBadgePosition(reviewStatus)}
           quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
           onModeChange={(next) => setWriting(next === 'write')}
         />
@@ -2753,9 +2753,9 @@ export default function LearnScreen() {
   // The language and count picker also shows no names, whichever song is open behind it
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
-  const reviewLeft = reviewBadgeLeft(reviewStatus);
-  const quizBadge = hostedReview ? reviewLeft : songReviewCount;
-  const quizTotal = hostedReview && reviewLeft > 0 ? reviewStatus?.total : undefined;
+  const reviewPosition = reviewBadgePosition(reviewStatus);
+  const quizBadge = hostedReview ? reviewPosition : songReviewCount;
+  const quizTotal = hostedReview && reviewPosition > 0 ? reviewStatus?.total : undefined;
 
   // The song's due words, to review from the Spotify bar while it plays
   const lineStep = lineByLine !== null ? contentLines.indexOf(lineByLine) : -1;

@@ -1,11 +1,11 @@
-/** The Quiz pill's badge: "left/total" while a review runs, just the count outside one */
-export function quizBadgeText(left: number, total?: number): string {
-  return total && total > 0 ? `${left}/${total}` : String(left);
+/** The Quiz pill's badge: "position/total" (1/10) while a review runs, just the due count outside one */
+export function quizBadgeText(count: number, total?: number): string {
+  return total && total > 0 ? `${count}/${total}` : String(count);
 }
 
-/** During a review the badge only counts that review (left/total); the due total never flashes while it's picking or loading */
-export function reviewBadgeLeft(review: { finished?: boolean; total: number; index: number } | null | undefined): number {
-  return review && !review.finished && review.total > 0 ? review.total - review.index : 0;
+/** During a review the badge only counts that review (position/total, like "Review 1 of 10"); the due total never flashes while it's picking or loading */
+export function reviewBadgePosition(review: { finished?: boolean; total: number; index: number } | null | undefined): number {
+  return review && !review.finished && review.total > 0 ? Math.min(review.index + 1, review.total) : 0;
 }
 
 /** With no song and no review, the due total shows only once the screen has settled, so it doesn't flash while the app starts and a launch review opens */

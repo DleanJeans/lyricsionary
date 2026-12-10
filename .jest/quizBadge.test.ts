@@ -1,8 +1,8 @@
 import { quizBadgeText } from '../src/utils/quizBadge';
 
 describe('quizBadgeText', () => {
-  it('shows left/total during a review', () => {
-    expect(quizBadgeText(9, 10)).toBe('9/10');
+  it('shows position/total during a review', () => {
+    expect(quizBadgeText(1, 10)).toBe('1/10');
   });
   it('shows only the count outside a review', () => {
     expect(quizBadgeText(9)).toBe('9');
@@ -10,16 +10,18 @@ describe('quizBadgeText', () => {
   });
 });
 
-import { reviewBadgeLeft } from '../src/utils/quizBadge';
+import { reviewBadgePosition } from '../src/utils/quizBadge';
 
-describe('reviewBadgeLeft', () => {
+describe('reviewBadgePosition', () => {
   it('never falls back to the due total while a review is picking or loading', () => {
-    expect(reviewBadgeLeft(null)).toBe(0);
-    expect(reviewBadgeLeft({ total: 0, index: 0 })).toBe(0);
-    expect(reviewBadgeLeft({ total: 10, index: 1, finished: true })).toBe(0);
+    expect(reviewBadgePosition(null)).toBe(0);
+    expect(reviewBadgePosition({ total: 0, index: 0 })).toBe(0);
+    expect(reviewBadgePosition({ total: 10, index: 1, finished: true })).toBe(0);
   });
-  it('counts what is left in the running review', () => {
-    expect(reviewBadgeLeft({ total: 10, index: 1 })).toBe(9);
+  it('shows the position in the running review', () => {
+    expect(reviewBadgePosition({ total: 10, index: 0 })).toBe(1);
+    expect(reviewBadgePosition({ total: 10, index: 3 })).toBe(4);
+    expect(reviewBadgePosition({ total: 10, index: 12 })).toBe(10);
   });
 });
 

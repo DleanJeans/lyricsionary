@@ -9,7 +9,7 @@ import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { askableTypes } from './skills';
+import { afterLineBoost, askableTypes, skillPoints } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
@@ -435,6 +435,27 @@ export function lineBoostIds(line: string, language: string, words: WordEntry[],
     if (entry && entry.id !== askedId && isSameLanguage(entry.language, language)) ids.add(entry.id);
   }
   return [...ids];
+}
+
+/** A word a right Fill in the blank gives Meaning points to, with its Meaning before and after */
+export interface LineBoostGain {
+  entry: WordEntry;
+  from: number;
+  to: number;
+}
+
+/** What a right Fill in the blank on the asked word gives the line's other saved words: only those whose Meaning goes up */
+export function lineBoostGains(line: string, language: string, words: WordEntry[], askedId: string, now: number): LineBoostGain[] {
+  const byId = new Map(words.map((w) => [w.id, w]));
+  const gains: LineBoostGain[] = [];
+  for (const id of lineBoostIds(line, language, words, askedId)) {
+    const entry = byId.get(id);
+    if (!entry) continue;
+    const from = skillPoints(entry, 'meaning') ?? 0;
+    const to = skillPoints({ ...entry, ...afterLineBoost(entry, now) }, 'meaning') ?? 0;
+    if (to > from) gains.push({ entry, from, to });
+  }
+  return gains;
 }
 
 /** Lines typed whole move at least this many due words along at once */

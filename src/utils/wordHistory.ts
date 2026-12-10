@@ -18,6 +18,10 @@ export const levelChangeEvent = (before: MasteryLevel | undefined, after: Master
   after && after !== (before ?? 'Seen') ? { at, level: after } : null;
 
 export function describeWordEvent(event: WordEvent, quizLabel?: string): string {
+  if (event.boost) {
+    const { from, to, by } = event.boost;
+    return `Meaning +${to - from} (${from}→${to})${by ? `, from filling in ${by}` : ''}`;
+  }
   if (event.saved) return `Saved at ${LEVEL_SCORE[event.level ?? 'Seen']}`;
   if (event.kind) {
     const result = event.correct ? 'right' : 'wrong';

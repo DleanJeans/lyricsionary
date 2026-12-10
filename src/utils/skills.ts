@@ -353,7 +353,7 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
 /** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */
 export const LINE_BOOST_TYPES = ['lyric', 'lyric-blind'];
 /** Meaning points a word gets from a right Fill in the blank answer on another word in its line */
-export const LINE_MEANING_BOOST = 15;
+export const LINE_MEANING_BOOST = 10;
 
 /**
  * A saved word's Meaning after another word in its line was filled in right: a small part of a quiz

@@ -10,7 +10,7 @@ import { listenForWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
-import { lineBoostIds, quizTypeId } from '../utils/reviewQuiz';
+import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
@@ -175,6 +175,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   // The word as the answer will leave it, shown right away since saving can take a few seconds
   const [predicted, setPredicted] = useState<WordEntry | null>(saved ? saved.predicted : null);
   const [undone, setUndone] = useState(saved ? saved.undone : false);
+  // The line's other saved words a right Fill in the blank gives Meaning points to, shown under the result
+  const [gains, setGains] = useState<LineBoostGain[]>(saved?.gains ?? []);
   // A Recalled word is typed instead of picked
   const [typed] = useState(() => spoken || typedProp || (!fixedType && isTypedQuiz(entry.masteryLevel, kind)));
   const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
@@ -186,7 +188,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult } };
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains } };
   const stored = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
   // Until the answer is saved, what it will save; after that (and on Undo) the saved word
   const current = predicted && !before && !undone ? predicted : stored;
@@ -258,9 +260,9 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
         clearTimeout(pendingSave.current.timer);
         pendingSave.current = null;
       }
-      if (right && hints === 0 && boostLine && quizType && LINE_BOOST_TYPES.includes(quizType)) {
+      if (right && boosts && boostLine) {
         const { words, boostLineMeaning } = useStore.getState();
-        void boostLineMeaning(lineBoostIds(boostLine, entry.language, words, entry.id)).then((was) => {
+        void boostLineMeaning(lineBoostIds(boostLine, entry.language, words, entry.id), entry.word).then((was) => {
           boosted.current = was;
         });
       }
@@ -287,8 +289,13 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const hinted = hints > 0;
   const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, blind: noHint || (noAudio && kind === 'meaning') });
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
-  const predict = (right: boolean) =>
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, Date.now(), hintedPoints(points), hinted, quizType) });
+  // A right Fill in the blank without a hint also gives the line's other saved words a little Meaning
+  const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
+  const predict = (right: boolean) => {
+    const now = Date.now();
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, hintedPoints(points), hinted, quizType) });
+    if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
+  };
 
   // Holding an option opens its Look Up page (the saved word spelled like it, else a new one in the quiz word's language)
   const lookUpOption = (option: string) => {
@@ -377,7 +384,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     if (!before) return;
     setUndone(true);
     void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });
-    for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh });
+    for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh, history: w.history });
     boosted.current = [];
     void recordActivity({ answers: -1 });
   };
@@ -411,6 +418,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           {!practice && (
             <Reveal delay={REVEAL.skills}>
               <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
+            </Reveal>
+          )}
+          {!practice && !undone && gains.length > 0 && (
+            <Reveal delay={REVEAL.skills}>
+              <BoostedWords gains={gains} />
             </Reveal>
           )}
         </RevealInstant.Provider>
@@ -566,6 +578,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       )}
       {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
       {answered && !practice && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
+      {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
     </View>
   );
 }
@@ -700,6 +713,37 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
         <ScoreBar from={scoreBefore} to={scoreAfter} />
         <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
       </View>
+    </View>
+  );
+}
+
+/** The line's other saved words a right Fill in the blank gave Meaning points to, each with its Meaning row like LevelTrack's */
+export function BoostedWords({ gains }: { gains: LineBoostGain[] }) {
+  return (
+    <View style={styles.boostBox} accessible accessibilityLabel={`Also got points: ${gains.map((g) => `${g.entry.word} Meaning ${g.from} → ${g.to}/100`).join(', ')}`}>
+      <View style={styles.boostHeader}>
+        <Text style={styles.boostTitle}>Also got points</Text>
+        <Text style={styles.boostSubtitle} numberOfLines={1}>other saved words in this line</Text>
+      </View>
+      {gains.map(({ entry, from, to }) => {
+        const meaning = entry.definitions?.[0]?.text ?? entry.contexts?.find((c) => c.definition)?.definition;
+        return (
+          <View key={entry.id} style={styles.boostWord}>
+            <View style={styles.boostWordRow}>
+              <View style={[styles.boostDot, { backgroundColor: getMasteryLevelColor(entry.masteryLevel) }]} />
+              <Text style={styles.boostWordText} numberOfLines={1}>{entry.word}</Text>
+              {meaning ? <Text style={styles.boostMeaning} numberOfLines={1}>{meaning}</Text> : <View style={styles.boostSpacer} />}
+              <Text style={styles.boostFromTo}>{`${from}→${to}/100`}</Text>
+            </View>
+            <View style={styles.gainRow}>
+              <Ionicons name={SKILL_ICONS.meaning as any} size={16} color={Colors.success} />
+              <Text style={[styles.gainName, { color: Colors.success }]} numberOfLines={1}>{`${SKILL_NAMES.meaning} ${to}%`}</Text>
+              <StepBar before={from} after={to} />
+              <Text style={[styles.gainChip, { color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' }]}>{signed(to - from)}</Text>
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -926,6 +970,17 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     backgroundColor: 'rgba(160, 160, 184, 0.12)',
   },
+  boostBox: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  boostHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  boostTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  boostSubtitle: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
+  boostWord: { gap: 6 },
+  boostWordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  boostDot: { width: 8, height: 8, borderRadius: 4 },
+  boostWordText: { flexShrink: 0, maxWidth: '45%', fontSize: 15, fontWeight: '700', color: Colors.text },
+  boostMeaning: { flex: 1, fontSize: 12, color: Colors.textMuted },
+  boostSpacer: { flex: 1 },
+  boostFromTo: { fontSize: 12, color: Colors.textSecondary },
   gainDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: Colors.border,

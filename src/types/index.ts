@@ -99,6 +99,8 @@ export interface WordEvent {
   level?: MasteryLevel;
   /** The word was saved, at `level` */
   saved?: boolean;
+  /** Meaning points from a right Fill in the blank on another word (`by`) in its line; not a quiz answer */
+  boost?: { skill: 'meaning'; from: number; to: number; by?: string };
 }
 
 export interface WordEntry {

@@ -18,7 +18,7 @@ import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, carryFromLevel, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -230,8 +230,8 @@ interface AppState {
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string) => Promise<WordEntry | undefined>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[]) => Promise<void>;
-  /** Gives the words a little Meaning (a right Fill in the blank on another word in their line); returns them as they were, for Don't count */
-  boostLineMeaning: (ids: string[]) => Promise<WordEntry[]>;
+  /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
+  boostLineMeaning: (ids: string[], by?: string) => Promise<WordEntry[]>;
   /** What was done each day, for the sidebar's progress card */
   activity: ActivityLog;
   loadActivity: () => Promise<void>;
@@ -689,7 +689,7 @@ export const useStore = create<AppState>((set, get) => ({
     await get().recordActivity({ answers: results.length });
   },
 
-  boostLineMeaning: async (ids) => {
+  boostLineMeaning: async (ids, by) => {
     if (!ids.length) return [];
     const now = Date.now();
     const wanted = new Set(ids);
@@ -699,7 +699,8 @@ export const useStore = create<AppState>((set, get) => ({
       const skills = afterLineBoost(w, now);
       if (skills.skillCarry === w.skillCarry) return w;
       before.push(w);
-      return withScoreLevel({ ...w, ...skills });
+      const boost = { skill: 'meaning' as const, from: skillPoints(w, 'meaning') ?? 0, to: skillPoints({ ...w, ...skills }, 'meaning') ?? 0, ...(by ? { by } : {}) };
+      return withScoreLevel({ ...w, ...skills, history: addWordEvent(w.history, { at: now, boost }) });
     });
     if (!before.length) return [];
     set({ words });

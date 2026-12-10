@@ -82,7 +82,7 @@ export function localRecords(songs: Song[], words: WordEntry[], keys: Record<str
 const wordTouchedAt = (w: WordEntry) =>
   Math.max(w.lastLookedUp ?? 0, w.savedAt ?? 0, ...(w.history ?? []).map((e) => e.at));
 
-const eventKey = (e: WordEvent) => `${e.at}|${e.kind ?? ''}|${e.correct ?? ''}|${e.level ?? ''}|${e.saved ?? ''}`;
+const eventKey = (e: WordEvent) => `${e.at}|${e.kind ?? ''}|${e.correct ?? ''}|${e.level ?? ''}|${e.saved ?? ''}${e.boost ? `|boost:${e.boost.to}` : ''}`;
 
 /** A word changed on two devices: the one used last, with the quiz answers and level changes of both */
 export function mergeWords(local: WordEntry, remote: WordEntry): WordEntry {

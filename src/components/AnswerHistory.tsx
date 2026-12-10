@@ -11,6 +11,7 @@ import { describeWordEvent, formatEventDay } from '../utils/wordHistory';
 const SHOWN_AT_FIRST = 5;
 
 function EventIcon({ event }: { event: WordEvent }) {
+  if (event.boost) return <Ionicons name="trending-up" size={16} color={Colors.success} />;
   if (event.kind) {
     return event.correct
       ? <Ionicons name="checkmark-circle" size={16} color={Colors.success} />

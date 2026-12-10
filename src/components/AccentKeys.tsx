@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View, type GestureResponderEvent } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import { accentKeysFor, capitalKey, TONE_MARKS, typeAccentKey } from '../utils/accentKeys';
 import { Text } from './Text';
@@ -49,7 +49,7 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
         accessibilityState={{ selected: capital }}
         focusable={false}
       >
-        <Ionicons name={capital ? 'arrow-up-circle' : 'arrow-up-circle-outline'} size={18} color={Colors.text} />
+        <MaterialCommunityIcons name="apple-keyboard-shift" size={20} color={Colors.text} />
       </TouchableOpacity>
       {keys.map((key) => (
         <TouchableOpacity

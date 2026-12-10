@@ -36,3 +36,10 @@ describe('typeAccentKey', () => {
     expect(typeAccentKey('ma ơi', 2, 2, '◌̀')).toEqual({ text: 'mà ơi', cursor: 2 });
   });
 });
+
+describe('Shift key icon', () => {
+  it('uses a plain up arrow glyph that exists in the icon set', () => {
+    const glyphs = require('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json');
+    expect(glyphs['apple-keyboard-shift']).toBeDefined();
+  });
+});

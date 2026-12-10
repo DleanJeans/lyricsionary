@@ -1,3 +1,4 @@
+export {};
 declare const require: (path: string) => any;
 declare const __dirname: string;
 const { readFileSync } = require('fs');

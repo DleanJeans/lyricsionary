@@ -12,9 +12,9 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderDueWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
-import { isRefreshDue, skillType, wordScore } from '../utils/skills';
+import { askableTypes, isRefreshDue, SKILLS, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -277,6 +277,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
   const [priority, setPriority] = usePersistedState<ReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  // Which skills' quizzes are asked, kept for next time; all four to start with
+  const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
+  const skills = skillFilter(skillsPicked);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number; building?: { done: number; total: number } } | null>(null);
   // Which start the quizzes being built belong to, so going back to the choice stops them
   const startToken = useRef(0);
@@ -294,8 +297,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // change them after this review was opened with its counts
   const excludedLanguages = useStore((s) => s.excludedLanguages);
   const liveDue = useMemo(
-    () => (choosing && props.dueTotals ? dueCountsByLanguage(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l)) : null),
-    [choosing, props.dueTotals, allWords, excludedLanguages]
+    () => (choosing && props.dueTotals ? dueCountsByLanguage(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l), skills) : null),
+    [choosing, props.dueTotals, allWords, excludedLanguages, skillsPicked]
   );
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
@@ -320,7 +323,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   }
 
   const counts: Record<string, number> = Object.fromEntries(
-    languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l).length])
+    languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l && (!skills || askableTypes(i.entry, Date.now(), skills).length > 0)).length])
   );
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
@@ -357,7 +360,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
       const counts = new Map();
       const queues = picked.map((l) => {
         const ordered = prioritizeItems(props.wordsForLanguage!(l).map((entry) => ({ entry })), priority, state.songs, state.words).map((o) => o.entry);
-        return reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true });
+        return reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
       });
       const next = (): ReviewItem | undefined => {
         while (queues.length) {
@@ -392,10 +395,25 @@ export default function ReviewSession(props: ReviewSessionProps) {
       return;
     }
     // Words no longer due since the review opened (e.g. answered on another device and synced) are left out
-    const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words).map((w) => w.id)) : null;
-    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)));
+    const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words, skills).map((w) => w.id)) : null;
+    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || askableTypes(i.entry, Date.now(), skills).length > 0));
     const ordered = prioritizeItems(items, priority, state.songs, state.words);
     await songModeOn();
+    if (skills) {
+      // The listed quizzes were planned for any skill, so each word's quiz is made again from the ticked ones
+      const counts = new Map();
+      const made = picked.flatMap((l) => {
+        const entries = ordered.filter((o) => o.entry.language === l).map((o) => o.entry);
+        const gen = reviewItems(entries, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
+        const out: ReviewItem[] = [];
+        for (let r = gen.next(); !r.done && out.length < share[l]; r = gen.next()) out.push(r.value);
+        return out;
+      });
+      setBuilding(null);
+      const chosenSkilled = groupBySong(interleaveLanguages(made, picked));
+      setStarted({ items: chosenSkilled, size: chosenSkilled.length });
+      return;
+    }
     const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));
     // Each quiz is made when it comes up (the review rebuilds a word's quiz as it shows it), so the first one starts at once
     setBuilding(null);
@@ -477,6 +495,27 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
               </>
             )}
+            <View style={[styles.priorityCard, { marginBottom: 8 }]}>
+              <Text style={styles.sectionLabel}>Skills</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                {SKILLS.map((skill) => {
+                  const on = skillsPicked.includes(skill);
+                  return (
+                    <TouchableOpacity
+                      key={skill}
+                      style={[styles.skillChip, on && { backgroundColor: Colors.primary + '40', borderColor: Colors.primary }]}
+                      onPress={() => setSkillsPicked(toggleSkill(skillsPicked, skill))}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={SKILL_NAMES[skill]}
+                    >
+                      <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={on ? Colors.primaryLight : Colors.textMuted} />
+                      <Text style={[styles.skillChipText, on && { color: Colors.text }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
             <View style={styles.priorityCard}>
               <Text style={styles.sectionLabel}>Prioritize</Text>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
@@ -1944,6 +1983,8 @@ const styles = StyleSheet.create({
   tickText: { fontSize: 12, fontWeight: '700', color: Colors.primaryLight },
   sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textTransform: 'uppercase' },
   priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
+  skillChip: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
+  skillChipText: { fontSize: 11, color: Colors.textSecondary },
   priorityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28 },
   priorityText: { fontSize: 14, color: Colors.text },
   savedSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },

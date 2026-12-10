@@ -223,8 +223,10 @@ export const isRefreshDue = (word: SkillWord, now: number) => !!word.refresh && 
  * isn't full, easy types first while it's under 50, ones answered wrong before ones not asked yet.
  * A refresh asks one of the word's hard types instead. Empty when nothing can count now.
  */
-export function askableTypes(word: SkillWord, now: number): SkillType[] {
-  const types = availableTypes(word);
+export function askableTypes(word: SkillWord, now: number, only?: readonly Skill[]): SkillType[] {
+  const all = availableTypes(word);
+  // The review picker's skill filter: only the types that belong to a ticked skill
+  const types = only ? all.filter((t) => only.includes(t.skills[0])) : all;
   if (isRefreshDue(word, now)) {
     const hard = types.filter((t) => t.version === 'hard');
     const ticked = hard.filter((t) => word.quizTypes?.[t.id]?.correct);

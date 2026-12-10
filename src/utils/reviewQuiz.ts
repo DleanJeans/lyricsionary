@@ -9,7 +9,7 @@ import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { afterLineBoost, askableTypes, skillPoints } from './skills';
+import { afterLineBoost, askableTypes, skillPoints, SKILLS, type Skill } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
@@ -551,7 +551,7 @@ export function* reviewItems(
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
   force?: QuizPlan,
-  { lines = true, keepOrder = false }: { lines?: boolean; keepOrder?: boolean } = {}
+  { lines = true, keepOrder = false, skills }: { lines?: boolean; keepOrder?: boolean; skills?: readonly Skill[] } = {}
 ): Generator<ReviewItem, void, undefined> {
   const now = Date.now();
   // keepOrder: the words come already in the order to ask them (e.g. the review picker's Prioritize)
@@ -564,12 +564,13 @@ export function* reviewItems(
     // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
     const plans: QuizPlan[] = force
       ? [force]
-      : askableTypes(entry, now).flatMap((t) => {
+      : askableTypes(entry, now, skills).flatMap((t) => {
           const type = ALL_QUIZ_TYPES.find((q) => q.id === t.id);
           return type ? [planOf(type)] : [];
         });
     if (!plans.length) continue;
-    if (lines && !force) {
+    // Whole-line quizzes count toward several skills, so they're left out while some skill is unticked
+    if (lines && !force && !skills) {
       const lineItem = lineTypingItem(entry, songs, words, due, covered, counts, random);
       if (lineItem) {
         yield lineItem;
@@ -693,19 +694,21 @@ function phraseWordsOf(words: WordEntry[]): Map<string, Set<string>> {
  * The words due for review. A single word that is part of a saved phrase of the same language
  * (`all` is every saved word, by default `words`) isn't asked on its own: the phrase is.
  */
-export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = words) => {
+export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = words, skills?: readonly Skill[]) => {
   const inPhrases = phraseWordsOf(all);
   return words.filter((w) => {
     if (!isDue(w, now)) return false;
+    // Words whose ticked skills are all full add no points, so they're not asked
+    if (skills && !askableTypes(w, now, skills).length) return false;
     const isPhrase = isCjkWord(w.word) || /\s/.test(w.word.trim());
     return isPhrase || !inPhrases.get(w.language)?.has(phraseWordKey(w.word));
   });
 };
 
 /** How many words are due in each language, as the review picker shows them, leaving out excluded languages */
-export function dueCountsByLanguage(words: WordEntry[], now: number, isExcluded: (language: string) => boolean = () => false): Record<string, number> {
+export function dueCountsByLanguage(words: WordEntry[], now: number, isExcluded: (language: string) => boolean = () => false, skills?: readonly Skill[]): Record<string, number> {
   const due: Record<string, number> = {};
-  for (const w of dueWords(words, now, words)) {
+  for (const w of dueWords(words, now, words, skills)) {
     if (canReview(w) && !isExcluded(w.language)) due[w.language] = (due[w.language] ?? 0) + 1;
   }
   return due;
@@ -1017,3 +1020,16 @@ export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean;
   if (o.typed) return o.blind ? 'lyric-typed-blind' : 'lyric-typed';
   return o.blind ? 'lyric-blind' : 'lyric';
 }
+
+/** The skills the review picker asks about, kept for next time: all four to start with */
+export const DEFAULT_REVIEW_SKILLS: Skill[] = [...SKILLS];
+export const isReviewSkills = (v: unknown): v is Skill[] =>
+  Array.isArray(v) && v.length > 0 && v.every((s) => SKILLS.includes(s as Skill));
+/** The ticked skills in skill order, or undefined (no filter) when all four are ticked */
+export const skillFilter = (picked: readonly Skill[]): Skill[] | undefined => {
+  const ticked = SKILLS.filter((s) => picked.includes(s));
+  return ticked.length === SKILLS.length ? undefined : ticked;
+};
+/** Ticks or unticks a skill; the last ticked one stays on */
+export const toggleSkill = (picked: readonly Skill[], skill: Skill): Skill[] =>
+  picked.includes(skill) ? (picked.length > 1 ? picked.filter((s) => s !== skill) : [...picked]) : SKILLS.filter((s) => s === skill || picked.includes(s));

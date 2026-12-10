@@ -4,8 +4,8 @@ import type { MasteryLevel } from '../types';
 /**
  * What a saved word is known for, each tested by its own quiz types: understanding it (Meaning),
  * knowing it by ear (Listening), spelling it (Writing) and saying it (Speaking). A word works
- * through them in this order: Meaning and Listening from the start, Writing and Speaking once
- * Meaning is full.
+ * through them in this order: Meaning from the start, Listening once Meaning is 25%, Writing and Speaking once
+ * Meaning is 50%.
  */
 export type Skill = 'meaning' | 'listening' | 'writing' | 'speaking';
 export const SKILLS: Skill[] = ['meaning', 'listening', 'writing', 'speaking'];
@@ -193,10 +193,13 @@ export const LEVEL_SCORE: Record<MasteryLevel, string> = { Seen: '0%', Recognize
 export const scoreLevel = (score: number): MasteryLevel =>
   score >= 100 ? 'Known' : score >= 50 ? 'Recalled' : score >= 25 ? 'Recognized' : 'Seen';
 
-/** Whether the skill's quiz types are asked yet: Writing and Speaking wait for Meaning to be full */
+/** Meaning points a skill's quiz types wait for before they are asked */
+export const UNLOCK_MEANING: Record<Skill, number> = { meaning: 0, listening: 25, writing: 50, speaking: 50 };
+
+/** Whether the skill's quiz types are asked yet: Listening waits for Meaning 25%, Writing and Speaking for 50% */
 export function isUnlocked(word: SkillWord, skill: Skill): boolean {
-  if (skill === 'meaning' || skill === 'listening') return true;
-  return (skillPoints(word, 'meaning') ?? 100) >= 100;
+  if (skill === 'meaning') return true;
+  return (skillPoints(word, 'meaning') ?? 100) >= UNLOCK_MEANING[skill];
 }
 
 export const localDayOf = (time: number) => {

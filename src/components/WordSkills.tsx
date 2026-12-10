@@ -7,6 +7,7 @@ import {
   availableTypes,
   countsSkill,
   isUnlocked,
+  UNLOCK_MEANING,
   scoreLevel,
   SKILL_ICONS,
   SKILL_NAMES,
@@ -56,7 +57,7 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
   const locked = counted && !isUnlocked(entry, skill);
   const value = points ?? 0;
   // A locked skill still shows what it carried over from the old levels
-  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? 'Meaning 100% to unlock' : null;
+  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
   const row = (
     <View style={[styles.skillRow, !counted && styles.faded]}>
       <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
@@ -77,7 +78,7 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
         </View>
       )}
       {note ? null : locked ? (
-        <View style={styles.skillValue} accessibilityLabel="Unlocks when Meaning is 100">
+        <View style={styles.skillValue} accessibilityLabel={`Unlocks when Meaning is ${UNLOCK_MEANING[skill]}`}>
           <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
         </View>
       ) : (

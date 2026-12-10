@@ -58,6 +58,13 @@ describe('skills', () => {
     expect(askableTypes(w, start + DAY).some((t) => t.skills[0] === 'writing')).toBe(true);
   });
 
+  it('unlocks Listening at Meaning 25% and Writing and Speaking at 50%', () => {
+    const at = (level: 'Seen' | 'Recognized' | 'Recalled') => base({ skillCarry: carryFromLevel(level) });
+    expect(['listening', 'writing', 'speaking'].map((k) => isUnlocked(at('Seen'), k as any))).toEqual([false, false, false]);
+    expect(['listening', 'writing', 'speaking'].map((k) => isUnlocked(at('Recognized'), k as any))).toEqual([true, false, false]);
+    expect(['listening', 'writing', 'speaking'].map((k) => isUnlocked(at('Recalled'), k as any))).toEqual([true, true, true]);
+  });
+
   it('asks one hard type per skill a day', () => {
     let w = answer(answer(base(), 'meaning'), 'lyric');
     w = answer(w, 'lyric-blind');

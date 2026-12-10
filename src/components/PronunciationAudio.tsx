@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, ToastAndroid, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import { Colors } from '../constants/theme';
 import { getWiktionaryPronunciation, type WiktionaryAudio } from '../utils/wiktionary';
@@ -43,6 +43,11 @@ interface Props {
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
+const VOICE_TIP = 'Text-to-speech';
+const showVoiceTip = () => {
+  if (Platform.OS === 'android') ToastAndroid.show(VOICE_TIP, ToastAndroid.SHORT);
+};
+
 export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, tools = true, speechText, speechLanguage }: Props) {
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
@@ -188,9 +193,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
         const voice = isSpeechUrl(item.url);
         const icon = fixing ? 'close-circle' : starring ? (isMain ? 'star' : 'star-outline') : playing ? 'volume-high' : isMain ? 'star' : 'volume-medium-outline';
         const iconColor = playing ? Colors.white : isMain || starring ? Colors.warning : compact ? Colors.primaryLight : Colors.primary;
-        return (
+        const button = (
           <BusyTouchable spinnerColor={Colors.primaryLight}
             key={item.url}
+            onLongPress={voice && !fixing && !starring ? showVoiceTip : undefined}
             style={[styles.button, compact && styles.buttonCompact, isMain && styles.buttonMain, starring && styles.buttonStarring, playing && styles.buttonPlaying]}
             onPress={fixing && word ? () => void remove(item, index) : starring && word ? () => star(item.url) : () => play(item.url)}
             accessibilityRole="button"
@@ -203,8 +209,8 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
             }
           >
             <Ionicons name={icon} size={compact ? 14 : 16} color={iconColor} />
-            {/* A voice, not a recording of a person */}
-            {voice && <Ionicons name="hardware-chip-outline" size={compact ? 11 : 13} color={playing ? Colors.white : Colors.textSecondary} />}
+            {/* A computer voice, not a recording of a person */}
+            {voice && <MaterialCommunityIcons name="robot-happy-outline" size={compact ? 13 : 15} color={playing ? Colors.white : Colors.textSecondary} />}
             {voice && short ? null : short ? (
               shortLabels[index] ? (
                 <Text style={[styles.buttonText, compact && styles.buttonTextCompact, playing && styles.buttonTextPlaying]}>
@@ -220,6 +226,8 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
             )}
           </BusyTouchable>
         );
+        // Web: a hover tooltip on a layout-neutral div; Android: a toast on long press
+        return voice && Platform.OS === 'web' ? React.createElement('div', { key: item.url, title: VOICE_TIP, style: { display: 'contents' } }, button) : button;
       })}
       {fixing && word && removed && (
         <BusyTouchable spinnerColor={Colors.primaryLight}

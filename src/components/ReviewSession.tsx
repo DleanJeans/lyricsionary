@@ -1175,7 +1175,7 @@ function ReviewQuestion({
 }: {
   onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
-  /** The line was set to another language: this quiz is dropped, another takes its place */
+  /** The quiz is dropped (its line was set to another language, or only speaking types are left and the mic is skipped): another takes its place */
   onWrongLanguage: () => void;
   /** Inline in Learn, the header already names the song */
   inline?: boolean;
@@ -1201,6 +1201,11 @@ function ReviewQuestion({
     const { words, songs } = useStore.getState();
     return fallbackForSpeaking(askedItem, words, songs);
   });
+  // Queued before the mic was skipped and only speaking types are left: another word takes its place
+  useEffect(() => {
+    if (!practice && askedItem.speak && !askedItem.forced && speakingPaused() && !fallback) onWrongLanguage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const item: ReviewItem = fallback
     ? fallback
     : noAudio
@@ -1562,7 +1567,14 @@ function ReviewQuestion({
         )}
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
-      {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) { const { words, songs } = useStore.getState(); setFallback(fallbackForSpeaking(askedItem, words, songs)); } setNoAudio(true); }} />}
+      {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) {
+            const { words, songs } = useStore.getState();
+            const other = fallbackForSpeaking(askedItem, words, songs);
+            // Only speaking types are left for this word: another word takes its place
+            if (!other && !practice) return onWrongLanguage();
+            setFallback(other);
+          }
+          setNoAudio(true); }} />}
     </View>
   );
 }

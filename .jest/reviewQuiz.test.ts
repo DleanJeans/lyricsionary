@@ -343,4 +343,12 @@ describe('fallbackForSpeaking', () => {
     expect(next!.typeId).not.toBe('meaning');
     expect(w.quizTypes?.[next!.typeId!]?.correct).toBeFalsy();
   });
+
+  it('gives nothing when only speaking types are left, so another word is asked', () => {
+    const w = word('amour', 'love', ticked('meaning', 'lyric', 'lyric-blind', 'meaning-listen', 'lyric-listen', 'lyric-listen-typed', 'meaning-ipa', 'lyric-typed', 'lyric-typed-blind', 'lyric-ipa'), 'Mon amour');
+    const words = [w, word('chat', 'cat'), word('chien', 'dog'), word('maison', 'house'), word('coeur', 'heart')];
+    pauseSpeakingQuizzes();
+    const spoken = { ...buildReviewItems([word('x', 'y')], words)[0], entry: w, speak: true };
+    expect(fallbackForSpeaking(spoken, words, [])).toBeNull();
+  });
 });

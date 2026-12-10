@@ -11,7 +11,7 @@ const MARKERS: Record<string, string> = {
   italian: "per sei sono è non mio mia miei mie tuo tua del della dei delle nel nella con ma anche perché cosa come io tu lui lei noi voi loro il lo la le gli un una uno e o che questo questa ci vi mi ti si di da in su più sempre mai già me te se",
   spanish: "de en si por para soy eres es son no mi mis tu tus del al los las con pero también porque qué cómo yo tú él ella nosotros ellos el la lo un una y o que este esta se me te nos más siempre nunca ya muy",
   portuguese: "de em por para sou és é são não meu minha meus minhas teu tua do da dos das no na nos nas com mas também porque quê como eu tu ele ela nós vocês o a os as um uma e ou que este esta se me te mais sempre nunca já muito",
-  german: "ich du er sie es wir ihr nicht und oder aber mit für von zu der die das den dem ein eine mein dein ist bin bist sind war auch noch nur wenn dass wie was",
+  german: "ich du er sie es wir ihr nicht isch han hesch bisch nöd nid kei gsi öppis chli und oder aber mit für von zu der die das den dem ein eine mein dein ist bin bist sind war auch noch nur wenn dass wie was",
   english: "i you he she it we they not and or but with for from to the a an my your is am are was were also still only if that how what",
 };
 // Spellings only some languages have, for words that aren't common or saved: même and paradis aren't Italian,
@@ -107,8 +107,9 @@ const uniqueBest = (votes: number[]): number => {
  * common word only one language has (pourquoi, per) or a spelling (même, spaghetti) tells first; a word common
  * in several (la, te) is in the language of the words around it; else the language it's saved in. A word
  * nothing tells is in the language most words of its part of the line are in, else the nearest word's.
+ * `unsaved` is a word whose saved language doesn't count, e.g. the word a quiz asks about.
  */
-function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxFor) {
+function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string) {
   const found: { lower: string; own: number; clause: number; votes: number[] }[] = [];
   let clause = 0;
   for (const token of splitLyricTokens(text)) {
@@ -116,7 +117,7 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
     if (word && isLyricWord(word)) {
       const { votes: hints, markedIn } = wordHints(word, songLanguages);
       const saved = songLanguages.map(() => 0);
-      share(saved, songLanguages.map((language) => !!ctxFor([language]).findWordEntry(word)), 1);
+      if (word.toLowerCase() !== unsaved) share(saved, songLanguages.map((language) => !!ctxFor([language]).findWordEntry(word)), 1);
       let own = uniqueBest(hints);
       if (own < 0 && markedIn < 2) own = uniqueBest(saved);
       found.push({ lower: word.toLowerCase(), own, clause, votes: hints.map((h, i) => h + saved[i]) });
@@ -140,9 +141,9 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
   return { found, assigned };
 }
 
-function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxFor: CtxFor): LineAnalysis {
+function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string): LineAnalysis {
   const order = (best: number) => (best <= 0 ? songLanguages : [songLanguages[best], ...songLanguages.filter((_, i) => i !== best)]);
-  const { found, assigned } = wordLanguageIndexes(line, songLanguages, ctxFor);
+  const { found, assigned } = wordLanguageIndexes(line, songLanguages, ctxFor, unsaved);
   if (assigned.some((a) => a >= 0)) {
     // The line is in the language most of its words are in, the votes telling a tie apart
     const counts = songLanguages.map(() => 0);
@@ -167,7 +168,7 @@ function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxF
   for (let distance = 1; at >= 0 && distance < all.length; distance++) {
     for (const neighbor of [all[at - distance], all[at + distance]]) {
       if (!neighbor?.trim() || song.lineLanguages?.[lineIgnoreKey(neighbor)]) continue;
-      const near = wordLanguageIndexes(neighbor, songLanguages, ctxFor).assigned;
+      const near = wordLanguageIndexes(neighbor, songLanguages, ctxFor, unsaved).assigned;
       if (!near.some((a) => a >= 0)) continue;
       const counts = songLanguages.map(() => 0);
       near.forEach((a) => { if (a >= 0) counts[a]++; });
@@ -182,16 +183,18 @@ function lineAnalysis(
   line: string | null | undefined,
   words: WordEntry[],
   ctxFor: CtxFor,
-  cache?: LineLanguageCache
+  cache?: LineLanguageCache,
+  unsaved?: string
 ): LineAnalysis {
   const override = line ? song?.lineLanguages?.[lineIgnoreKey(line)] : undefined;
   if (override) return { languages: [override] };
   const songLanguages = song?.originalLanguages;
   if (!line || !song || !songLanguages || songLanguages.length < 2) return { languages: songLanguages };
-  const kept = cache?.get(line);
+  const key = unsaved ? `${line}\u0000${unsaved}` : line;
+  const kept = cache?.get(key);
   if (kept) return kept;
-  const analysis = analyzeLine(song, line, songLanguages, ctxFor);
-  cache?.set(line, analysis);
+  const analysis = analyzeLine(song, line, songLanguages, ctxFor, unsaved);
+  cache?.set(key, analysis);
   return analysis;
 }
 
@@ -214,7 +217,9 @@ export function lineLanguagesOf(
 /**
  * The languages one word of a line is looked up and saved in, its own first. A line that mixes the song's
  * languages has each word in its own: in "Per te, je refuserai le paradis" per and te are Italian and the
- * rest French. Other words are in the line's languages (lineLanguagesOf).
+ * rest French. Other words are in the line's languages (lineLanguagesOf). With `ignoreOwnSaved`, the
+ * language the word is saved in doesn't count, so the other words tell: a word saved as French in a German
+ * line is German there.
  */
 export function wordLanguagesOf(
   song: LineSong | undefined,
@@ -222,9 +227,11 @@ export function wordLanguagesOf(
   word: string | null | undefined,
   words: WordEntry[],
   ctxFor: CtxFor = ctxForWords(words),
-  cache?: LineLanguageCache
+  cache?: LineLanguageCache,
+  ignoreOwnSaved = false
 ): string[] | undefined {
-  const { languages, wordLanguages } = lineAnalysis(song, line, words, ctxFor, cache);
+  const unsaved = ignoreOwnSaved && word ? word.toLowerCase() : undefined;
+  const { languages, wordLanguages } = lineAnalysis(song, line, words, ctxFor, cache, unsaved);
   const own = word ? wordLanguages?.get(word.toLowerCase()) : undefined;
   if (!own || !languages || own === languages[0]) return languages;
   return [own, ...languages.filter((language) => language !== own)];
@@ -236,7 +243,8 @@ const songCaches = new WeakMap<WordEntry[], WeakMap<object, LineLanguageCache>>(
 /**
  * Whether the line is in the language, e.g. not a French line of a Portuguese and French song for the
  * Portuguese de. Given a word, whether that word of the line is: je in "Per te, je refuserai" is French even
- * where the line counts as Italian. Without the saved words to tell a song's languages apart, a line is in
+ * where the line counts as Italian. The word's own saved language doesn't count, only the other words, so a
+ * word saved as French isn't asked in a German line (in any of the song's languages). Without the saved words to tell a song's languages apart, a line is in
  * the song's first language unless it was set to another.
  */
 export function isLineInLanguage(song: LineSong, line: string, language: string, words?: WordEntry[], word?: string): boolean {
@@ -249,7 +257,7 @@ export function isLineInLanguage(song: LineSong, line: string, language: string,
     if (!bySong) songCaches.set(words, (bySong = new WeakMap()));
     let cache = bySong.get(song);
     if (!cache) bySong.set(song, (cache = new Map()));
-    languages = wordLanguagesOf(song, line, word, words, undefined, cache);
+    languages = wordLanguagesOf(song, line, word, words, undefined, cache, true);
   }
   const first = languages?.[0];
   return !first || isSameLanguage(first, language);

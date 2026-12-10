@@ -77,3 +77,25 @@ describe('quizzes on mixed lines', () => {
     expect(wordLanguagesOf({ originalLanguages: ['French'] }, lines[1], 'Per', [])).toEqual(['French']);
   });
 });
+
+describe("a word isn't quizzed in a line in another language (LYR-37)", () => {
+  it('a word saved as French is not in a Swiss German line', () => {
+    const swiss = { originalLanguages: ['German', 'French'], originalLyrics: 'Han kei luck, shit isch tough\nJ’ai pas de chance' };
+    const words = [entry('shit', 'French')];
+    expect(isLineInLanguage(swiss, 'Han kei luck, shit isch tough', 'French', words, 'shit')).toBe(false);
+    expect(isLineInLanguage(swiss, 'Han kei luck, shit isch tough', 'German', words, 'shit')).toBe(true);
+  });
+
+  it('works for languages with no common words listed, by the other saved words', () => {
+    const song2 = { originalLanguages: ['Dutch', 'Swedish'], originalLyrics: 'ik wil fika met jou\nvi ses i morgon' };
+    const words = [entry('fika', 'Swedish'), ...['ik', 'wil', 'met', 'jou'].map((w) => entry(w, 'Dutch'))];
+    expect(isLineInLanguage(song2, 'ik wil fika met jou', 'Swedish', words, 'fika')).toBe(false);
+    expect(isLineInLanguage(song2, 'ik wil fika met jou', 'Dutch', words, 'ik')).toBe(true);
+  });
+
+  it('with nothing else saved in the line, the nearest line tells', () => {
+    const song2 = { originalLanguages: ['Swedish', 'Dutch'], originalLyrics: 'ik wil fika met jou\nik hou van jou' };
+    const words = [entry('fika', 'Swedish'), ...['hou', 'van'].map((w) => entry(w, 'Dutch'))];
+    expect(isLineInLanguage(song2, 'ik wil fika met jou', 'Swedish', words, 'fika')).toBe(false);
+  });
+});

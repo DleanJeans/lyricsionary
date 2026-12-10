@@ -16,3 +16,9 @@ describe('ntfy success alerts carry the commit message', () => {
     expect(line).toContain('$commit');
   });
 });
+
+describe('OTA alert title prefix', () => {
+  it('uses Lyricsionary', () => {
+    expect(read('eas.yml')).toContain('ntfy-title: Lyricsionary');
+  });
+});

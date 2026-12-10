@@ -50,6 +50,7 @@ jobs:
     uses: DleanJeans/expo-workflows/.github/workflows/eas.yml@main
     with:
       app-name: lyricsionary-dev
+      ntfy-title: Lyricsionary
       expo-project-slug: lyricsionary
       ota-label: expo ota
       ota-click-url: lyricsionary://

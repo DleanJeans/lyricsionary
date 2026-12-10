@@ -39,3 +39,46 @@ export function wordPathFromState(state: StateLike, languageOfSavedWord: (id: st
 export function isWordPath(pathname: string): boolean {
   return /^\/word\/[^/]+/.test(pathname);
 }
+
+/** URL-friendly text: lowercase letters and numbers of any script, accents dropped, separated by dashes */
+export function slugify(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Web address of a song open in Learn: /learn/<song id>/<artist>-<song name>. The id is what finds the
+ * song again on a reload (names can repeat); the names are there to read. fillIn is the only other
+ * param kept, as ?fillIn=true.
+ */
+export function songPath(song: { id: string; songName?: string; artistName?: string } | undefined, songId: string, fillIn?: boolean): string {
+  const slug = song ? slugify(`${song.artistName ?? ''} ${song.songName ?? ''}`) : '';
+  return `/learn/${encodeURIComponent(songId)}${slug ? `/${encodeURIComponent(slug)}` : ''}${fillIn ? '?fillIn=true' : ''}`;
+}
+
+/** The path for the Learn route with a song that is open in a navigation state, or undefined */
+export function songPathFromState(
+  state: StateLike,
+  songById: (id: string) => { id: string; songName?: string; artistName?: string } | undefined,
+): string | undefined {
+  let current: StateLike | undefined = state;
+  while (current) {
+    const route: StateLike['routes'][number] | undefined = current.routes[current.index ?? 0];
+    if (!route) return undefined;
+    if (route.name === 'Learn') {
+      const id = route.params?.songId;
+      return typeof id === 'string' && id ? songPath(songById(id), id, route.params?.fillIn === true) : undefined;
+    }
+    current = route.state;
+  }
+  return undefined;
+}
+
+/** Whether a web path is a song open in Learn, /learn/<id>/... (not the bare /learn) */
+export function isSongPath(pathname: string): boolean {
+  return /^\/learn\/[^/]+/.test(pathname);
+}

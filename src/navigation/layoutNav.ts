@@ -27,7 +27,8 @@ export const linkingConfig = {
       screens: {
         Editor: 'editor/:songId?',
         Web: 'web',
-        Learn: 'learn/:songId?',
+        // /learn/<song id>/<artist>-<song name>: the names are only for reading
+        Learn: { path: 'learn/:songId?/:slug?', parse: { fillIn: (value: string) => value === 'true' } },
         Songs: 'songs',
         Words: 'words',
         WordLookup: 'word/:word',

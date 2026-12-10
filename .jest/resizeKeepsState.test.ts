@@ -28,7 +28,7 @@ describe('resizing across the wide breakpoint keeps the app state', () => {
   it('web addresses stay /learn and /words now that the tabs always sit inside the drawer', () => {
     // An empty path for the drawer's screen leaves it out of the address (no /Tabs/ in front)
     expect(linkingConfig.screens.Tabs.path).toBe('');
-    expect(linkingConfig.screens.Tabs.screens).toMatchObject({ Learn: 'learn/:songId?', Words: 'words' });
+    expect(linkingConfig.screens.Tabs.screens).toMatchObject({ Learn: { path: 'learn/:songId?/:slug?' }, Words: 'words' });
     expect(read('App.tsx')).toContain('config: linkingConfig');
   });
 });

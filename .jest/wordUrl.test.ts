@@ -1,4 +1,4 @@
-import { isWordPath, wordPath, wordPathFromState } from '../src/navigation/wordUrl';
+import { isSongPath, slugify, songPathFromState, isWordPath, wordPath, wordPathFromState } from '../src/navigation/wordUrl';
 
 const langOf = (id: string) => (id === 'w1' ? 'French' : undefined);
 const stateWith = (params: any) => ({
@@ -27,5 +27,26 @@ describe('isWordPath', () => {
     expect(isWordPath('/word/enchaines')).toBe(true);
     expect(isWordPath('/words')).toBe(false);
     expect(isWordPath('/learn')).toBe(false);
+  });
+});
+
+describe('song URL', () => {
+  const song = { id: 'e6447c43', songName: 'Chanson d\'été', artistName: 'Tiê, Zaz' };
+  const learn = (params: any) => ({ routes: [{ name: 'Tabs', state: { index: 0, routes: [{ name: 'Learn', params }] } }] });
+  it('slugifies across scripts and accents', () => {
+    expect(slugify("Chanson d'été")).toBe('chanson-d-ete');
+    expect(slugify('三浦大知 – Cry & Fight')).toBe('三浦大知-cry-fight');
+  });
+  it('puts the id and the names in the path, and drops openKey', () => {
+    expect(songPathFromState(learn({ songId: 'e6447c43', fillIn: false, openKey: 1796941169014 }), () => song)).toBe('/learn/e6447c43/tie-zaz-chanson-d-ete');
+    expect(songPathFromState(learn({ songId: 'e6447c43', fillIn: true }), () => song)).toBe('/learn/e6447c43/tie-zaz-chanson-d-ete?fillIn=true');
+  });
+  it('keeps just the id when the song is unknown, and is undefined without a song', () => {
+    expect(songPathFromState(learn({ songId: 'x' }), () => undefined)).toBe('/learn/x');
+    expect(songPathFromState(learn({}), () => song)).toBeUndefined();
+  });
+  it('recognises song paths only', () => {
+    expect(isSongPath('/learn/e6447c43/a-b')).toBe(true);
+    expect(isSongPath('/learn')).toBe(false);
   });
 });

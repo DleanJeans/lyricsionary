@@ -21,50 +21,77 @@ export interface UnsavedLine {
   definition?: string;
 }
 
+export interface UnsavedContext {
+  key: string;
+  song: Song;
+  line: string;
+  translation?: string;
+  /** The meaning the translation seems to use */
+  guess?: string;
+}
+
 /**
- * The word's sentences in other songs of its language that aren't saved as contexts, as see-through
- * dashed cards with a Save this sentence button
+ * The word's sentences in other songs of its language that aren't saved as contexts, with the
+ * meaning each translation seems to use
+ */
+export function useUnsavedContexts(
+  word: string | undefined,
+  language: string | undefined,
+  /** What's saved or being edited as the word's contexts, whose songs and lines are left out */
+  savedContexts: Pick<WordContext, 'context' | 'songId' | 'definition' | 'partOfSpeech'>[],
+  /** Wiktionary's meanings for the word, to guess which one each translation is using */
+  suggestions: WiktionaryDefinition[] = []
+): UnsavedContext[] {
+  const songs = useStore((s) => s.songs);
+  const words = useStore((s) => s.words);
+  return useMemo(() => {
+    if (!word || !language) return [];
+    const lines = otherSongLines({ word, language, contexts: savedContexts } as unknown as WordEntry, songs, words);
+    const known = [
+      ...savedContexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
+      ...suggestions,
+    ] as WiktionaryDefinition[];
+    return lines.map(({ song, line }) => {
+      const full = song as Song;
+      const translation = (full.originalLyrics && full.translations ? lineTranslation(full, line) : null) ?? undefined;
+      const guess = translation ? pickDefinition(known, translation) ?? undefined : undefined;
+      return { key: `${song.id}:${line}`, song: full, line, translation, guess };
+    });
+  }, [word, language, savedContexts, suggestions, songs, words]);
+}
+
+/**
+ * The word's unsaved sentences in other songs as see-through dashed cards with a Save this
+ * sentence button
  */
 export default function UnsavedContextCards({
   word,
-  language,
-  savedContexts,
-  suggestions = [],
+  contexts,
+  highlightedKey,
+  cardRef,
   onSave,
 }: {
   word: string;
-  language: string;
-  /** What's saved or being edited as the word's contexts, whose songs and lines are left out */
-  savedContexts: Pick<WordContext, 'context' | 'songId' | 'definition' | 'partOfSpeech'>[];
-  /** Wiktionary's meanings for the word, to guess which one each translation is using */
-  suggestions?: WiktionaryDefinition[];
+  contexts: UnsavedContext[];
+  /** A card picked from the Meanings section, outlined */
+  highlightedKey?: string;
+  /** Each card's view, to scroll to it */
+  cardRef?: (key: string, view: View | null) => void;
   onSave: (line: UnsavedLine) => void;
 }) {
-  const songs = useStore((s) => s.songs);
-  const words = useStore((s) => s.words);
-  const lines = useMemo(
-    () => otherSongLines({ word, language, contexts: savedContexts } as unknown as WordEntry, songs, words),
-    [word, language, savedContexts, songs, words]
-  );
-  if (!lines.length) return null;
+  if (!contexts.length) return null;
   return (
     <View>
       <Text style={styles.label}>Also in your songs · not saved</Text>
-      {lines.map(({ song, line }) => {
-        const full = song as Song;
-        const translation = (full.originalLyrics && full.translations ? lineTranslation(full, line) : null) ?? undefined;
-        const guess = translation
-          ? pickDefinition(
-              [
-                ...savedContexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
-                ...suggestions,
-              ] as WiktionaryDefinition[],
-              translation
-            )
-          : null;
+      {contexts.map(({ key, song: full, line, translation, guess }) => {
         const name = full.songName || 'Untitled';
         return (
-          <View key={`${song.id}:${line}`} style={styles.card}>
+          <View
+            key={key}
+            ref={cardRef ? (view) => cardRef(key, view) : undefined}
+            collapsable={false}
+            style={[styles.card, key === highlightedKey && styles.cardHighlighted]}
+          >
             <View style={styles.header}>
               <Ionicons name="musical-notes" size={14} color={Colors.primaryLight} />
               <MarqueeRow>
@@ -78,13 +105,13 @@ export default function UnsavedContextCards({
               {translation ? (
                 // Highlights the meaning that fits, even when it's only a guess; not tappable until saved
                 <View pointerEvents="none">
-                  <SelectableTranslation translation={translation} onSelect={() => {}} value={guess ?? undefined} style={styles.translation} />
+                  <SelectableTranslation translation={translation} onSelect={() => {}} value={guess} style={styles.translation} />
                 </View>
               ) : null}
             </View>
             <TouchableOpacity
               style={styles.save}
-              onPress={() => onSave({ line, songId: song.id, songName: name, translation, definition: guess ?? undefined })}
+              onPress={() => onSave({ line, songId: full.id, songName: name, translation, definition: guess })}
               accessibilityRole="button"
               accessibilityLabel="Save this sentence"
             >
@@ -108,6 +135,11 @@ const styles = StyleSheet.create({
     borderColor: '#4a4a6a',
     overflow: 'hidden',
     marginBottom: 12,
+  },
+  cardHighlighted: {
+    borderStyle: 'solid',
+    borderWidth: 2,
+    borderColor: Colors.primaryLight,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(37, 37, 61, 0.35)' },
   title: { fontSize: 13, fontWeight: '600', color: Colors.text },

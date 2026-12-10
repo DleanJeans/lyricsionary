@@ -20,7 +20,7 @@ describe('Word Details Meanings section', () => {
 
   it('suggests only the Wiktionary meanings no context uses', () => {
     const { suggested } = wordMeanings([{ definition: 'someone' }, { definition: 'who' }], wer);
-    expect(suggested).toEqual([{ text: 'whoever, anyone who', partOfSpeech: 'pronoun' }]);
+    expect(suggested).toEqual([{ key: 'whoever;anyone who', text: 'whoever, anyone who', partOfSpeech: 'pronoun' }]);
   });
 
   it('keeps a qualifier but ignores it when matching', () => {
@@ -38,7 +38,7 @@ describe('Word Details Meanings section', () => {
       { partOfSpeech: 'Verb', text: 'to hold' },
       { partOfSpeech: 'Verb', text: 'to hold' },
     ]);
-    expect(suggested).toEqual([{ text: 'hold', partOfSpeech: 'verb' }]);
+    expect(suggested).toEqual([{ key: 'hold', text: 'hold', partOfSpeech: 'verb' }]);
   });
 
   it('groups a verb with and without its "to"', () => {
@@ -50,5 +50,29 @@ describe('Word Details Meanings section', () => {
   it('has no key for an empty definition', () => {
     expect(meaningKey('  ')).toBe('');
     expect(meaningKey(undefined)).toBe('');
+  });
+});
+
+describe('Meanings section dashed pills and unsaved sentences', () => {
+  const wer = [
+    { partOfSpeech: 'Pronoun', text: 'who' },
+    { partOfSpeech: 'Pronoun', text: 'whoever, anyone who' },
+  ];
+
+  it('points a Wiktionary meaning at the first unsaved sentence using it', () => {
+    const { suggested } = wordMeanings([{ definition: 'someone' }], wer, [
+      { key: 'a', guess: undefined },
+      { key: 'b', guess: 'whoever, anyone who' },
+      { key: 'c', guess: 'whoever, anyone who' },
+    ]);
+    expect(suggested).toEqual([
+      { key: 'who', text: 'who', partOfSpeech: 'pronoun' },
+      { key: 'whoever;anyone who', text: 'whoever, anyone who', partOfSpeech: 'pronoun', unsavedKey: 'b' },
+    ]);
+  });
+
+  it('leaves a meaning with no unsaved sentence not tappable', () => {
+    const { suggested } = wordMeanings([], wer, [{ key: 'a', guess: 'someone' }]);
+    expect(suggested.every((s) => !s.unsavedKey)).toBe(true);
   });
 });

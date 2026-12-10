@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
 
@@ -21,14 +22,15 @@ const SHORT_TYPES: Record<string, string> = {
 interface WordMeaningsProps {
   saved: SavedMeaning[];
   suggested: SuggestedMeaning[];
-  /** The saved meaning whose contexts are highlighted */
+  /** The meaning picked: a saved one's contexts, or the unsaved sentence using a Wiktionary one, are outlined */
   selectedKey?: string;
   onSelect: (key: string | undefined) => void;
 }
 
 /**
  * Word Details' Meanings: solid pills for the meanings the contexts use (tap to highlight those
- * contexts), dashed pills for Wiktionary meanings no context uses yet
+ * contexts), dashed pills for Wiktionary meanings no context uses yet (tap to jump to an unsaved
+ * sentence using it, when there is one; nothing is saved)
  */
 export default function WordMeanings({ saved, suggested, selectedKey, onSelect }: WordMeaningsProps) {
   if (saved.length === 0 && suggested.length === 0) return null;
@@ -61,20 +63,40 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect }
             </TouchableOpacity>
           );
         })}
-        {suggested.map((meaning) => (
-          <View
-            key={`${meaning.partOfSpeech}-${meaning.text}`}
-            style={[styles.pill, styles.dashed]}
-            accessibilityLabel={`Wiktionary meaning: ${meaning.text}`}
-          >
-            <Text style={styles.dashedText} numberOfLines={1}>
-              {meaning.text}
-            </Text>
-            {showTypes && meaning.partOfSpeech && SHORT_TYPES[meaning.partOfSpeech] ? (
-              <Text style={styles.type}>{SHORT_TYPES[meaning.partOfSpeech]}</Text>
-            ) : null}
-          </View>
-        ))}
+        {suggested.map((meaning) => {
+          const label = (
+            <>
+              <Text style={styles.dashedText} numberOfLines={1}>
+                {meaning.text}
+              </Text>
+              {showTypes && meaning.partOfSpeech && SHORT_TYPES[meaning.partOfSpeech] ? (
+                <Text style={styles.type}>{SHORT_TYPES[meaning.partOfSpeech]}</Text>
+              ) : null}
+            </>
+          );
+          if (!meaning.unsavedKey) {
+            return (
+              <View key={meaning.key} style={[styles.pill, styles.dashed]} accessibilityLabel={`Wiktionary meaning: ${meaning.text}`}>
+                {label}
+              </View>
+            );
+          }
+          // An unsaved sentence below uses it: tapping scrolls there and outlines it
+          const selected = meaning.key === selectedKey;
+          return (
+            <TouchableOpacity
+              key={meaning.key}
+              style={[styles.pill, styles.dashed, styles.dashedTappable, selected && styles.dashedSelected]}
+              onPress={() => onSelect(selected ? undefined : meaning.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`Wiktionary meaning: ${meaning.text}. Show the unsaved sentence that uses it`}
+            >
+              {label}
+              <Ionicons name="arrow-down" size={13} color={Colors.primaryLight} />
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -145,6 +167,13 @@ const styles = StyleSheet.create({
   dashed: {
     borderStyle: 'dashed',
     borderColor: Colors.textMuted,
+  },
+  dashedTappable: {
+    borderColor: Colors.primaryLight,
+  },
+  dashedSelected: {
+    borderStyle: 'solid',
+    backgroundColor: 'rgba(162, 155, 254, 0.15)',
   },
   dashedText: {
     flexShrink: 1,

@@ -49,7 +49,7 @@ import { lookupIpaViaExtension } from '../utils/extensionIpa';
 import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms from '../components/WordForms';
-import UnsavedContextCards from '../components/UnsavedContextCards';
+import UnsavedContextCards, { useUnsavedContexts } from '../components/UnsavedContextCards';
 import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
@@ -209,11 +209,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  // Meanings section: the meanings the contexts use and Wiktionary's other ones
-  const meaningPills = useMemo(() => wordMeanings(wordSenses, definitionSuggestions), [wordSenses, definitionSuggestions]);
-  const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
-  // A meaning no context uses anymore (edited away, removed) stops highlighting
-  const shownMeaning = meaningPills.saved.some((m) => m.key === highlightedMeaning) ? highlightedMeaning : undefined;
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
 
   const [displayWord, setDisplayWord] = useState(word);
@@ -890,6 +885,29 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   const existingWord = findExistingWord();
 
+  // Meanings section: the meanings the contexts use and Wiktionary's other ones
+  const unsavedContexts = useUnsavedContexts(existingWord?.word, existingWord?.language, wordSenses, definitionSuggestions);
+  const meaningPills = useMemo(
+    () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
+    [wordSenses, definitionSuggestions, unsavedContexts]
+  );
+  // A saved meaning outlines its contexts; a Wiktionary one, the unsaved sentence that uses it
+  const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
+  // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
+  const shownMeaning = meaningPills.saved.some((m) => m.key === highlightedMeaning) ? highlightedMeaning : undefined;
+  const highlightedUnsaved = meaningPills.suggested.find((m) => m.key === highlightedMeaning)?.unsavedKey;
+  const scrollContentRef = useRef<View>(null);
+  const unsavedCardRefs = useRef(new Map<string, View>());
+  const selectMeaning = (key: string | undefined) => {
+    setHighlightedMeaning(key);
+    const unsavedKey = meaningPills.suggested.find((m) => m.key === key)?.unsavedKey;
+    const card = unsavedKey ? unsavedCardRefs.current.get(unsavedKey) : undefined;
+    if (!card || !scrollContentRef.current) return;
+    card.measureLayout(scrollContentRef.current, (_x, y) =>
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true })
+    );
+  };
+
   // A quiz type tapped in the Skills table, asked once with this word as practice
   const isWide = useIsWide();
   const sidebarWidth = useSidebarWidth((s) => s.width);
@@ -1070,6 +1088,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           if (atBottom && contentOffset.y >= dragStartYRef.current) setSheetUp(true);
         }}
       >
+        {/* Measured against to scroll to a card */}
+        <View ref={scrollContentRef} collapsable={false}>
         {word && (
           <View style={styles.wordTransformButtons}>
             <WordTransformButtons
@@ -1308,8 +1328,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           <WordMeanings
             saved={meaningPills.saved}
             suggested={meaningPills.suggested}
-            selectedKey={shownMeaning}
-            onSelect={setHighlightedMeaning}
+            selectedKey={shownMeaning ?? (highlightedUnsaved ? highlightedMeaning : undefined)}
+            onSelect={selectMeaning}
           />
 
           <Text style={styles.fieldLabel}>Contexts</Text>
@@ -1337,9 +1357,12 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           {existingWord && (
             <UnsavedContextCards
               word={existingWord.word}
-              language={existingWord.language}
-              savedContexts={wordSenses}
-              suggestions={definitionSuggestions}
+              contexts={unsavedContexts}
+              highlightedKey={highlightedUnsaved}
+              cardRef={(key, view) => {
+                if (view) unsavedCardRefs.current.set(key, view);
+                else unsavedCardRefs.current.delete(key);
+              }}
               onSave={(saved) => {
                 setUndoData(null);
                 setWordSenses(prev => [
@@ -1366,6 +1389,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             <Ionicons name="add-circle-outline" size={22} color={Colors.primary} />
             <Text style={styles.addContextButtonText}>Add context</Text>
           </TouchableOpacity>
+        </View>
         </View>
 
       </ScrollView>

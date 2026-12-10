@@ -10,8 +10,11 @@ export interface SavedMeaning {
 }
 
 export interface SuggestedMeaning {
+  key: string;
   text: string;
   partOfSpeech?: PartOfSpeech;
+  /** The first unsaved sentence whose translation seems to use it */
+  unsavedKey?: string;
 }
 
 // Qualifiers such as "(colloquial)" don't make a meaning different
@@ -31,7 +34,9 @@ export function meaningKey(definition: string | undefined): string {
  */
 export function wordMeanings(
   contexts: { definition?: string; partOfSpeech?: PartOfSpeech }[],
-  suggestions: WiktionaryDefinition[] = []
+  suggestions: WiktionaryDefinition[] = [],
+  /** The word's unsaved sentences, with the meaning each translation seems to use */
+  unsaved: { key: string; guess?: string }[] = []
 ): { saved: SavedMeaning[]; suggested: SuggestedMeaning[] } {
   const byKey = new Map<string, SavedMeaning>();
   for (const { definition, partOfSpeech } of contexts) {
@@ -54,7 +59,8 @@ export function wordMeanings(
     if (shown.has(key)) continue;
     shown.add(key);
     const type = normalizePartOfSpeech(partOfSpeech);
-    suggested.push({ text: shownDefinition(text.trim(), partOfSpeech), partOfSpeech: type });
+    const unsavedKey = unsaved.find((u) => meaningKey(u.guess) === key)?.key;
+    suggested.push({ key, text: shownDefinition(text.trim(), partOfSpeech), partOfSpeech: type, ...(unsavedKey ? { unsavedKey } : {}) });
   }
   return { saved, suggested };
 }

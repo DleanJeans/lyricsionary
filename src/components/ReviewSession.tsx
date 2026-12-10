@@ -21,6 +21,7 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
+import { reviewResultTarget, type ReviewResultTarget } from '../utils/reviewResult';
 import { currentScreenName, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
 import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
@@ -956,7 +957,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 </View>
                 <View style={styles.resultList}>
                   {firstTries.map((it, i) => (
-                    <ResultBox key={`${it.entry.id}-${i}`} item={it} right={!!answers[i]} />
+                    <ResultBox
+                      key={`${it.entry.id}-${i}`}
+                      item={it}
+                      right={!!answers[i]}
+                      onOpen={(target) => {
+                        stepAside('song');
+                        openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence });
+                      }}
+                    />
                   ))}
                 </View>
               </View>
@@ -1086,13 +1095,21 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
 }
 
 /** One reviewed word on the Review done screen: green when it was right the first time, red when not, with its meaning and the line it was asked from */
-function ResultBox({ item, right }: { item: ReviewItem; right: boolean }) {
+function ResultBox({ item, right, onOpen }: { item: ReviewItem; right: boolean; onOpen: (target: ReviewResultTarget) => void }) {
   const { entry, line, wordAt } = item;
+  const target = reviewResultTarget(item);
   const meaning = item.target?.answer ?? entry.definition ?? '';
   const translation = item.hint && item.hint !== meaning ? item.hint : '';
   const color = right ? Colors.success : Colors.danger;
   return (
-    <View style={[styles.resultBox, { borderColor: color, backgroundColor: right ? 'rgba(0, 184, 148, 0.12)' : 'rgba(255, 107, 107, 0.12)' }]}>
+    <TouchableOpacity
+      activeOpacity={target ? 0.7 : 1}
+      disabled={!target}
+      onPress={() => target && onOpen(target)}
+      accessibilityRole="button"
+      accessibilityLabel={target ? `Open ${entry.word} in its song` : undefined}
+      style={[styles.resultBox, { borderColor: color, backgroundColor: right ? 'rgba(0, 184, 148, 0.12)' : 'rgba(255, 107, 107, 0.12)' }]}
+    >
       <View style={styles.resultBoxTop}>
         <Ionicons name={right ? 'checkmark-circle' : 'close-circle'} size={18} color={color} />
         <Text style={styles.resultWord} numberOfLines={1}>{`${getFlagForLanguage(entry.language)} ${entry.word}`}</Text>
@@ -1112,7 +1129,7 @@ function ResultBox({ item, right }: { item: ReviewItem; right: boolean }) {
         </Text>
       ) : null}
       {line && translation ? <Text style={styles.resultTranslation}>{translation}</Text> : null}
-    </View>
+    </TouchableOpacity>
   );
 }
 

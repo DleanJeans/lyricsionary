@@ -1,5 +1,7 @@
 import { quizKeyAction } from '../src/utils/quizKeys';
 
+declare const require: (id: string) => any;
+
 describe('pick quiz keys on wide web', () => {
   it('picks an option with its number key', () => {
     expect(quizKeyAction('1', 4)).toEqual({ type: 'pick', index: 0 });

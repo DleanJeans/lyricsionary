@@ -28,3 +28,9 @@ describe('ntfy alerts have no commit hash', () => {
     expect(read(f)).not.toContain('GITHUB_SHA:0:7');
   });
 });
+
+describe('ntfy titles are capitalized', () => {
+  it.each(['web.yml', 'eas.yml'])('%s', (f) => {
+    expect(read(f)).not.toContain('Title: lyricsionary:');
+  });
+});

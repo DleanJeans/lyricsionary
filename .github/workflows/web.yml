@@ -72,14 +72,14 @@ jobs:
           commit="$(echo "$COMMIT_MSG" | head -n1)"
           if [[ "${{ job.status }}" == "cancelled" ]]; then
             # A newer push took this run's place in the concurrency group
-            curl -fsS -H "Title: lyricsionary: web deploy cancelled" -H "Tags: fast_forward" \
+            curl -fsS -H "Title: Lyricsionary: web deploy cancelled" -H "Tags: fast_forward" \
               -d "$commit - cancelled, a newer commit replaced it" "https://ntfy.sh/$NTFY_TOPIC" || true
           elif [[ "${{ job.status }}" == "success" ]]; then
             url=$(grep -oE 'Production URL +https://[a-z0-9.-]+\.expo\.app' "$RUNNER_TEMP/deploy.log" | grep -oE 'https://.*')
-            curl -fsS -H "Title: lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
+            curl -fsS -H "Title: Lyricsionary: web deployed" -H "Tags: globe_with_meridians" -H "Click: ${url:-https://lyricsionary.expo.app}" \
               -d "$commit" "https://ntfy.sh/$NTFY_TOPIC" || true
           else
             run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            curl -fsS -H "Title: lyricsionary: web deploy failed" -H "Tags: x" -H "Click: $run_url" \
+            curl -fsS -H "Title: Lyricsionary: web deploy failed" -H "Tags: x" -H "Click: $run_url" \
               -d "$commit" "https://ntfy.sh/$NTFY_TOPIC" || true
           fi

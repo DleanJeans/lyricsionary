@@ -3240,17 +3240,21 @@ export default function LearnScreen() {
         />
       )}
 
-      {isWide ? (
-        /* ── Wide: left lyrics panel + right word/controls panel ── */
-        <View style={styles.wideMain} onLayout={(e) => setMainWidth(e.nativeEvent.layout.width)}>
-          <View style={styles.wideLeft} onLayout={(e) => setLeftWidth(Math.round(e.nativeEvent.layout.width))}>
-            {inQuiz ? null : markMode ? markBar : actionBar}
-            {levelBar}
-            {lyricsView}
-          </View>
+      {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
+          stay mounted when a browser window is resized across the breakpoint */}
+      <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
+        <View style={isWide ? styles.wideLeft : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
+          {inQuiz ? null : markMode ? markBar : actionBar}
+          {levelBar}
+          {lyricsView}
+        </View>
+        {isWide && (
+          /* ── Wide: right word/controls panel beside the lyrics ── */
           <View {...splitResizer} style={styles.wideResizeHandle}>
             <View style={styles.wideRightDivider} />
           </View>
+        )}
+        {isWide && (
           <View style={[styles.wideRight, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && styles.wideRightLookup]}>
             {lookupParams ? <WordLookupScreen embedded /> : wordPanel ?? (
               <View style={styles.wordPlaceholder}>
@@ -3259,27 +3263,20 @@ export default function LearnScreen() {
               </View>
             )}
           </View>
-        </View>
-      ) : (
-        /* ── Narrow: stacked ── */
-        <View style={styles.narrowMain}>
-          {inQuiz ? null : markMode ? markBar : actionBar}
-          {levelBar}
-          {lyricsView}
-          {/* The word opens in a sheet sliding over the bottom of the lyrics, so nothing above them moves */}
-          {wordPanel && (
-            <WordSheet
-              resetKey={selectedWord}
-              closing={closingWordCard}
-              onClosed={() => setSelectedWord(null)}
-              onHeight={setSheetHeight}
-              onClose={dictationPanel ? () => setDictation(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
-            >
-              {wordPanel}
-            </WordSheet>
-          )}
-        </View>
-      )}
+        )}
+        {/* ── Narrow: the word opens in a sheet sliding over the bottom of the lyrics, so nothing above them moves */}
+        {!isWide && wordPanel && (
+          <WordSheet
+            resetKey={selectedWord}
+            closing={closingWordCard}
+            onClosed={() => setSelectedWord(null)}
+            onHeight={setSheetHeight}
+            onClose={dictationPanel ? () => setDictation(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
+          >
+            {wordPanel}
+          </WordSheet>
+        )}
+      </View>
       {markedToast && (
         <View style={styles.toastStack} pointerEvents="box-none">
           <Toast message={markedToast} />
@@ -3453,6 +3450,10 @@ const styles = StyleSheet.create({
     flex: 1,
     // The word sheet starts below, out of sight, and slides up
     overflow: 'hidden',
+  },
+  // Holds the bars and lyrics on phones as the wide layout's left panel does, so they keep their place in the tree
+  narrowLeft: {
+    flex: 1,
   },
   wordPlaceholder: {
     flex: 1,

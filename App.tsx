@@ -11,6 +11,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
+import { linkingConfig } from './src/navigation/layoutNav';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
 import { findSavedSong } from './src/utils/nowPlaying';
@@ -44,15 +45,7 @@ const linking = {
   prefixes: ['lyricsionary://', 'lyricsionary-dev://', 'exp+lyricsionary://'],
   // Spotify's sign-in comes back to its own handler, not a screen
   filter: (url: string) => !isSpotifyCallback(url),
-  config: {
-    screens: {
-      Editor: 'editor/:songId?',
-      Web: 'web',
-      Learn: 'learn/:songId?',
-      Songs: 'songs',
-      Words: 'words',
-    },
-  },
+  config: linkingConfig,
 };
 
 // Anything a screen doesn't cover shows the app background instead of the default light grey

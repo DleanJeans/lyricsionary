@@ -1,7 +1,7 @@
-import React from 'react';
-import { useWindowDimensions } from 'react-native';
+import React, { useContext, useEffect } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createDrawerNavigator } from '@react-navigation/drawer';
+import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
 import EditorScreen from '../screens/EditorScreen';
 import WebScreen from '../screens/WebScreen';
 import LearnScreen from '../screens/LearnScreen';
@@ -12,7 +12,8 @@ import SettingsScreen from '../screens/SettingsScreen';
 import CustomTabBar from './CustomTabBar';
 import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
-import { WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { useIsWide } from '../hooks/useLayout';
+import { drawerScreenOptions } from './layoutNav';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
@@ -45,33 +46,32 @@ function TabNavigator() {
   );
 }
 
+// The drawer's one screen: the tabs. On wide layouts the drawer stays closed and the tab bar's sidebar
+// counts as open (its storage bar measures when shown)
+function TabsScreen() {
+  const navigation = useNavigation<DrawerNavigationProp<Record<string, undefined>>>();
+  const isWide = useIsWide();
+  const status = useContext(DrawerStatusContext);
+  useEffect(() => {
+    if (isWide) navigation.closeDrawer();
+  }, [isWide, navigation]);
+  return (
+    <DrawerStatusContext.Provider value={isWide ? 'open' : status}>
+      <TabNavigator />
+    </DrawerStatusContext.Provider>
+  );
+}
+
 export default function AppNavigator() {
-  const { width } = useWindowDimensions();
-  const isWide = width >= WIDE_BREAKPOINT;
-
-  // On wide screens, use tab navigator with built-in sidebar
-  // On narrow screens, wrap with drawer navigator
-  if (isWide) {
-    return <TabNavigator />;
-  }
-
+  const isWide = useIsWide();
+  // One tree for every width (see layoutNav): swapping navigators at the breakpoint would rebuild every
+  // screen, losing the open tab and an ongoing review or Write session
   return (
     <Drawer.Navigator
-      drawerContent={(props) => <DrawerContent {...props} />}
-      screenOptions={{
-        headerShown: false,
-        drawerType: 'front',
-        drawerPosition: 'right',
-        drawerStyle: {
-          width: 280,
-        },
-        swipeEdgeWidth: 60,
-        // The overlay is always mounted (even when closed) and accessibility apps
-        // read its default "Close drawer" label on every tap; keep it blank.
-        overlayAccessibilityLabel: '',
-      }}
+      drawerContent={(props) => (isWide ? null : <DrawerContent {...props} />)}
+      screenOptions={drawerScreenOptions(isWide)}
     >
-      <Drawer.Screen name="Tabs" component={TabNavigator} />
+      <Drawer.Screen name="Tabs" component={TabsScreen} />
     </Drawer.Navigator>
   );
 }

@@ -7,7 +7,7 @@ const read = (f: string) => readFileSync(join(__dirname, '..', '.github', 'workf
 describe('ntfy success alerts carry the commit message', () => {
   it('web deployed shows the commit and no URL in the body', () => {
     const lines = read('web.yml').split('\n');
-    const i = lines.findIndex((l) => l.includes('Title: lyricsionary: web deployed'));
+    const i = lines.findIndex((l) => l.includes('Title: Lyricsionary: web deployed'));
     expect(lines[i + 1]).toContain('-d "$commit"');
     expect(lines[i + 1]).not.toContain('url');
   });

@@ -1542,7 +1542,7 @@ function ReviewQuestion({
         renderAnswered={(current, correct, verdict) => (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} />
+              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
@@ -1702,7 +1702,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict }: { entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp }: { onLookUp?: () => void; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   const missedWord = verdict?.given && verdict.part === 'word' ? verdict.given : undefined;
@@ -1726,7 +1726,9 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
       </View>
       <View style={styles.wordRow}>
         {missedWord ? <Text style={styles.missedWord}>{missedWord}</Text> : null}
-        <Text style={styles.cardWord}>{entry.word}</Text>
+        <Text style={styles.cardWord} onPress={onLookUp} suppressHighlighting accessibilityRole={onLookUp ? 'link' : undefined} accessibilityLabel={onLookUp ? `Look up ${entry.word}` : undefined}>
+          {entry.word}
+        </Text>
         {ipa ? <Text style={styles.cardIpa}>{formatIpa(ipa, true)}</Text> : null}
       </View>
       {shownMeaning || missedMeaning || verdict?.side ? (

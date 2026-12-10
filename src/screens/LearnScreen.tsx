@@ -1,4 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
+import { clearAutoSaved, markAutoSaved } from '../utils/autoSavedWord';
 import { idleDueBadge, reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
@@ -960,6 +961,7 @@ export default function LearnScreen() {
     }
     const cleaned = isSplitPhrase(word) ? word : cleanLyricWord(word);
     autoSavedWordRef.current = null;
+    clearAutoSaved();
     if (isTappableLyric(cleaned)) {
       setSelectedWord(cleaned);
       setSelectedLine(line);
@@ -1892,9 +1894,11 @@ export default function LearnScreen() {
       if (job.cancelled) return;
       setFetchingWord((word) => (word === job.word ? null : word));
       // Saved or ignored from elsewhere while it loaded in the background
-      if (!stillSelected()) {
+      {
         const { words: savedWords, ignoredWords: ignored } = useStore.getState();
-        if (findSavedWord(savedWords, savedWord, wordLanguage) || isWordIgnored(ignored, job.word, songLanguage)) return;
+        // Ignored while it loaded, even with the word still selected: it isn't saved after all
+        if (isWordIgnored(ignored, job.word, songLanguage)) return;
+        if (!stillSelected() && findSavedWord(savedWords, savedWord, wordLanguage)) return;
       }
       // A phrase of two or more words, e.g. "give up", is saved only when Wiktionary has it; otherwise
       // its card stays unsaved for the NEW badge to save it
@@ -1911,7 +1915,10 @@ export default function LearnScreen() {
         occurrence: selectedOccurrence,
       };
       // Without Wiktionary's answer the saved word's card fetches the IPA and recordings itself
-      if (stillSelected()) autoSavedWordRef.current = savedWord;
+      if (stillSelected()) {
+        autoSavedWordRef.current = savedWord;
+        markAutoSaved(savedWord, wordLanguage);
+      }
       const { updateWordEntry } = useStore.getState();
       const addForm = async () => {
         const entry = phraseForm && findSavedWord(useStore.getState().words, savedWord, wordLanguage);
@@ -2553,6 +2560,7 @@ export default function LearnScreen() {
             // shows it as ignored, with the button to unignore it, so no toast covers it
             void toggleIgnoredWord(item.word, ignoreLanguage);
             void deleteWord(item.id);
+            clearAutoSaved();
           }}
           onLowercase={async (item) => {
             const kept = await lowercaseWord(item.id);

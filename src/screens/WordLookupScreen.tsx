@@ -2,6 +2,7 @@ import { setStudyLanguage } from '../services/usageTime';
 import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
+import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1442,7 +1443,14 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                 style={styles.menuItem}
                 onPress={() => {
                   setMenuOpen(false);
-                  void toggleIgnoredWord(existingWord?.word ?? displayWord, existingWord?.language ?? language);
+                  const ignoreWord = existingWord?.word ?? displayWord;
+                  const ignoreLanguage = existingWord?.language ?? language;
+                  // A word Learn just saved by selecting it goes along with ignoring it
+                  if (!isWordIgnored(ignoredWords, ignoreWord, ignoreLanguage)) {
+                    void ignoreAndDropAutoSaved(ignoreWord, ignoreLanguage, existingWord, () => toggleIgnoredWord(ignoreWord, ignoreLanguage), deleteWord);
+                  } else {
+                    void toggleIgnoredWord(ignoreWord, ignoreLanguage);
+                  }
                 }}
                 accessibilityRole="menuitem"
               >

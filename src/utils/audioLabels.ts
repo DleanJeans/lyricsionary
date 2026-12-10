@@ -17,8 +17,17 @@ const MAX = 8;
  * Drops the quoted phrase Wiktionary adds to a recording of a phrase, e.g. '; "en plus"' -> '' and
  * 'France; "en plus"' -> 'France', since it gives the answer away in a listening quiz.
  */
-export function cleanAudioLabel(label: string): string {
-  return label
+export function cleanAudioLabel(label: string, word?: string): string {
+  let text = label;
+  // A label word that contains the headword, e.g. "l'amore" on amore, is the answer too
+  const head = word?.trim().toLowerCase();
+  if (head) {
+    text = text
+      .split(/\s+/)
+      .filter((token) => !token.replace(/[^\p{L}\p{N}'’\-]/gu, '').toLowerCase().includes(head))
+      .join(' ');
+  }
+  return text
     .replace(/[“"„«][^“”"„»«]*[”"»]/g, '')
     .replace(/^[\s;,:]+|[\s;,:]+$/g, '')
     .replace(/\(\s*\)/g, '')
@@ -48,11 +57,11 @@ export function mainAudioFirst<T extends { url: string }>(audio: T[], mainUrl?: 
   return [audio[index], ...audio.slice(0, index), ...audio.slice(index + 1)];
 }
 
-export function shortAudioLabels(labels: string[]): string[] {
+export function shortAudioLabels(labels: string[], word?: string): string[] {
   const seen = new Map<string, number>();
   return labels.map((label) => {
-    if (!label.trim()) return '';
-    const short = shortAudioLabel(label);
+    if (!cleanAudioLabel(label, word)) return '';
+    const short = shortAudioLabel(cleanAudioLabel(label, word));
     const count = (seen.get(short) ?? 0) + 1;
     seen.set(short, count);
     return count > 1 ? `${short} ${count}` : short;

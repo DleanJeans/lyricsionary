@@ -57,6 +57,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   const recordings = mainAudioFirst(savedAudio, mainUrl);
   // No recording: one button the device's voice says the word on, marked as a voice
   const voiceText = speechText ?? (word?.audio ? word.word : undefined);
+  const headword = word?.word ?? speechText;
   const voiceLanguage = speechLanguage ?? word?.language;
   const voiceOk = useCanSpeak(voiceText ? voiceLanguage : undefined);
   const audio = useMemo(() => withSpeechFallback(recordings, voiceText, voiceLanguage, voiceOk), [recordings, voiceText, voiceLanguage, voiceOk]);
@@ -127,7 +128,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   );
 
   useEffect(() => setPlayingUrl(null), [audio]);
-  const shortLabels = short ? shortAudioLabels(audio.map((item) => item.label)) : [];
+  const shortLabels = short ? shortAudioLabels(audio.map((item) => item.label), headword) : [];
 
   // Once per first recording shown
   const firstUrl = audio[0]?.url;
@@ -195,10 +196,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
             accessibilityRole="button"
             accessibilityLabel={
               starring
-                ? `${isMain ? 'Stop autoplaying' : 'Autoplay'} ${cleanAudioLabel(item.label) || 'this recording'}${isMain ? '' : ' first'}`
+                ? `${isMain ? 'Stop autoplaying' : 'Autoplay'} ${cleanAudioLabel(item.label, headword) || 'this recording'}${isMain ? '' : ' first'}`
                 : voice
                   ? 'Play computer voice (no recording)'
-                  : `Play pronunciation${cleanAudioLabel(item.label) ? ` (${cleanAudioLabel(item.label)})` : ''}${isMain ? ', plays first' : ''}`
+                  : `Play pronunciation${cleanAudioLabel(item.label, headword) ? ` (${cleanAudioLabel(item.label, headword)})` : ''}${isMain ? ', plays first' : ''}`
             }
           >
             <Ionicons name={icon} size={compact ? 14 : 16} color={iconColor} />
@@ -214,7 +215,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
               <Text
                 style={[styles.buttonText, compact && styles.buttonTextCompact, playing && styles.buttonTextPlaying]}
               >
-                {cleanAudioLabel(item.label) || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
+                {cleanAudioLabel(item.label, headword) || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
               </Text>
             )}
           </BusyTouchable>

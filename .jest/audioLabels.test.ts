@@ -49,3 +49,12 @@ describe('cleanAudioLabel', () => {
     expect(shortAudioLabels(['; “en plus”'])).toEqual(['']);
   });
 });
+
+describe('cleanAudioLabel with the word', () => {
+  it('drops a label word that contains the word', () => {
+    expect(cleanAudioLabel("l'amore", 'amore')).toBe('');
+    expect(cleanAudioLabel("France l'amore", 'amore')).toBe('France');
+    expect(cleanAudioLabel('Germany (Berlin)', 'amore')).toBe('Germany (Berlin)');
+    expect(shortAudioLabels(["l'amore"], 'amore')).toEqual(['']);
+  });
+});

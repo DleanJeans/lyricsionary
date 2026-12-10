@@ -13,6 +13,7 @@ import { MasteryLevel } from '../types';
 import MasteryLevelBadge from './MasteryLevelBadge';
 import MasteryLevelSelector from './MasteryLevelSelector';
 import PronunciationAudio from './PronunciationAudio';
+import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import WordTransformButtons from './WordTransformButtons';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
@@ -60,6 +61,10 @@ export default function NewWordCard({
   const ipaKept = isIgnored && isIpaKept(ignoredWords, word, language);
   const wiktionary = useWiktionaryPronunciation(word, originalLanguages?.[0]);
 
+  // No recording: the device's voice says the word (or phrase) instead, once Wiktionary has answered
+  const voiceLanguage = originalLanguages?.[0];
+  const voiceText = !wiktionary.pending && wiktionary.audio.length === 0 ? word : undefined;
+  const voiceOk = useCanSpeak(voiceText ? voiceLanguage : undefined);
   const words = useStore((s) => s.words);
   // Saved while the card is open, e.g. at a level picked from its NEW badge
   const saved = findSavedWord(words, word, language);
@@ -148,9 +153,9 @@ export default function NewWordCard({
           </TouchableOpacity>
         </View>
       </View>
-      {(wiktionary.audio.length > 0 || isFetching) && (
+      {(wiktionary.audio.length > 0 || isFetching || (!!voiceText && voiceOk)) && (
         <View style={styles.ipaRow}>
-          <PronunciationAudio audio={wiktionary.audio} wordId={saved?.id} tools={false} compact short autoPlay={autoPlayAudio} />
+          <PronunciationAudio audio={wiktionary.audio} wordId={saved?.id} tools={false} compact short autoPlay={autoPlayAudio} speechText={voiceText} speechLanguage={voiceLanguage} />
           {isFetching && (
             <View style={styles.loadingRow} accessibilityLabel="Loading from Wiktionary">
               <ActivityIndicator size="small" color={Colors.textSecondary} />

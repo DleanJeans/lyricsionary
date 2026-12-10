@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import { Colors } from '../constants/theme';
@@ -8,6 +8,9 @@ import { useStore } from '../store/useStore';
 import AudioPlayer, { type AudioPlayerHandle } from './AudioPlayer';
 import { Text } from './Text';
 import { mainAudioFirst, shortAudioLabels } from '../utils/audioLabels';
+import { isSpeechUrl, parseSpeechUrl, speechLang, withSpeechFallback } from '../utils/speechFallback';
+import { speak } from '../services/textToSpeech';
+import { useCanSpeak } from '../hooks/useCanSpeak';
 
 interface Props {
   audio: WiktionaryAudio[];
@@ -30,10 +33,17 @@ interface Props {
   big?: boolean;
   /** Shows the star and flag buttons for a saved word; off in Learn's word cards, which still play the starred one first */
   tools?: boolean;
+  /**
+   * The word or phrase a voice says when there's no recording (or it won't play), in its language.
+   * Pass it once the recordings have loaded, so the voice button doesn't flash up first. A saved word
+   * whose recordings were fetched uses its own.
+   */
+  speechText?: string;
+  speechLanguage?: string;
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
-export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, tools = true }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, tools = true, speechText, speechLanguage }: Props) {
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
   const setWordAudio = useStore((s) => s.setWordAudio);
@@ -44,7 +54,12 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   const savedAudio = tools ? (word?.audio ?? audioProp) : word?.audio?.length ? word.audio : audioProp;
   // The starred recording goes first, so it's the one that autoplays (and the one a collapsed row shows)
   const mainUrl = word?.mainAudio && savedAudio.some((a) => a.url === word.mainAudio) ? word.mainAudio : undefined;
-  const audio = mainAudioFirst(savedAudio, mainUrl);
+  const recordings = mainAudioFirst(savedAudio, mainUrl);
+  // No recording: one button the device's voice says the word on, marked as a voice
+  const voiceText = speechText ?? (word?.audio ? word.word : undefined);
+  const voiceLanguage = speechLanguage ?? word?.language;
+  const voiceOk = useCanSpeak(voiceText ? voiceLanguage : undefined);
+  const audio = useMemo(() => withSpeechFallback(recordings, voiceText, voiceLanguage, voiceOk), [recordings, voiceText, voiceLanguage, voiceOk]);
   // Recordings shown from a fetch (Look Up, word cards) but not saved on the word yet: save them, so the
   // Listening skill and the listening quizzes see them too
   const wordId2 = word?.id;
@@ -91,7 +106,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
     setRemoved({ item, index: at >= 0 ? at : index });
     await removeWordAudio(word.id, item.url);
     // Look for the next recording right away, so the word isn't left without one
-    if (audio.length <= 1) void reload();
+    if (recordings.length <= 1) void reload();
   };
   const playerRef = useRef<AudioPlayerHandle>(null);
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
@@ -101,8 +116,11 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   replayEndRef.current = onReplayEnd;
   // A tapped recording still playing, so its end (or unmount) is reported once
   const replayingRef = useRef<string | null>(null);
+  // Stops the voice this row started, without reporting its end
+  const stopVoiceRef = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
+      stopVoiceRef.current?.();
       if (replayingRef.current) replayEndRef.current?.();
     },
     [],
@@ -116,13 +134,40 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   useEffect(() => {
     if (!autoPlay || !firstUrl) return;
     setPlayingUrl(firstUrl);
-    playerRef.current?.play(firstUrl);
+    start(firstUrl);
     // A recording that never reports its end must not hold the song back for ever
     const timer = setTimeout(() => autoDoneRef.current?.(), 15000);
     return () => clearTimeout(timer);
   }, [autoPlay, firstUrl]);
 
-  if (audio.length === 0 && !word) return null;
+  // A recording ended (or a voice finished saying it)
+  function finished(url: string) {
+    setPlayingUrl((current) => (current === url ? null : current));
+    if (replayingRef.current === url) {
+      replayingRef.current = null;
+      replayEndRef.current?.();
+    }
+    if (autoPlay && url === firstUrl) autoDoneRef.current?.();
+  }
+
+  function say(text: string, lang: string, url: string) {
+    stopVoiceRef.current?.();
+    stopVoiceRef.current = speak(text, lang, () => {
+      stopVoiceRef.current = null;
+      finished(url);
+    });
+  }
+
+  function start(url: string) {
+    stopVoiceRef.current?.();
+    stopVoiceRef.current = null;
+    const spoken = parseSpeechUrl(url);
+    if (spoken) say(spoken.text, spoken.lang, url);
+    else playerRef.current?.play(url);
+  }
+
+  // Nothing to play, and no Fetch audio button either
+  if (audio.length === 0 && (!word || !tools)) return null;
 
   const play = (url: string) => {
     if (onReplay) {
@@ -130,15 +175,16 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
       onReplay();
     }
     setPlayingUrl(url);
-    playerRef.current?.play(url);
+    start(url);
   };
 
   const compact = compactProp || (big && audio.length > 0);
   const row = (
     <View style={[styles.row, compact && styles.rowCompact, big && styles.rowBig]}>
-      {(collapsed && !expanded && !fixing && !starring ? audio.slice(0, 1) : audio).map((item, index) => {
+      {(fixing || starring ? recordings : collapsed && !expanded ? audio.slice(0, 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         const isMain = item.url === mainUrl;
+        const voice = isSpeechUrl(item.url);
         const icon = fixing ? 'close-circle' : starring ? (isMain ? 'star' : 'star-outline') : playing ? 'volume-high' : isMain ? 'star' : 'volume-medium-outline';
         const iconColor = playing ? Colors.white : isMain || starring ? Colors.warning : compact ? Colors.primaryLight : Colors.primary;
         return (
@@ -150,11 +196,15 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
             accessibilityLabel={
               starring
                 ? `${isMain ? 'Stop autoplaying' : 'Autoplay'} ${item.label || 'this recording'}${isMain ? '' : ' first'}`
-                : `Play pronunciation${item.label ? ` (${item.label})` : ''}${isMain ? ', plays first' : ''}`
+                : voice
+                  ? 'Play computer voice (no recording)'
+                  : `Play pronunciation${item.label ? ` (${item.label})` : ''}${isMain ? ', plays first' : ''}`
             }
           >
             <Ionicons name={icon} size={compact ? 14 : 16} color={iconColor} />
-            {short ? (
+            {/* A voice, not a recording of a person */}
+            {voice && <Ionicons name="hardware-chip-outline" size={compact ? 11 : 13} color={playing ? Colors.white : Colors.textSecondary} />}
+            {voice && short ? null : short ? (
               shortLabels[index] ? (
                 <Text style={[styles.buttonText, compact && styles.buttonTextCompact, playing && styles.buttonTextPlaying]}>
                   {shortLabels[index]}
@@ -185,7 +235,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           <Text style={[styles.buttonText, compact && styles.buttonTextCompact]}>Undo</Text>
         </BusyTouchable>
       )}
-      {(audio.length === 0 || fixing) && word && tools && (
+      {(recordings.length === 0 || fixing) && word && tools && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => void reload()}
@@ -194,12 +244,12 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           accessibilityLabel="Fetch the recordings from Wiktionary again"
         >
           {reloading ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="refresh" size={14} color={Colors.primaryLight} />}
-          {audio.length === 0 && (
+          {recordings.length === 0 && (
             <Text style={[styles.buttonText, compact && styles.buttonTextCompact]}>{none ? 'No audio found, retry' : 'Fetch audio'}</Text>
           )}
         </BusyTouchable>
       )}
-      {tools && word && audio.length > 1 && !fixing && (
+      {tools && word && recordings.length > 1 && !fixing && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton, starring && styles.starOn]}
           onPress={() => setStarring((on) => !on)}
@@ -210,7 +260,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           <Ionicons name={starring ? 'star' : 'star-outline'} size={14} color={starring ? Colors.background : Colors.primaryLight} />
         </BusyTouchable>
       )}
-      {tools && word && audio.length > 0 && !starring && (
+      {tools && word && recordings.length > 0 && !starring && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => setFixing((on) => !on)}
@@ -234,13 +284,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
       )}
       <AudioPlayer
         ref={playerRef}
-        onFinished={(url) => {
-          setPlayingUrl((current) => (current === url ? null : current));
-          if (replayingRef.current === url) {
-            replayingRef.current = null;
-            replayEndRef.current?.();
-          }
-          if (autoPlay && url === firstUrl) autoDoneRef.current?.();
+        onFinished={(url, failed) => {
+          // A recording that won't play (blocked, gone from Commons) is said by the voice instead
+          if (failed && voiceOk && voiceText && voiceLanguage && playingUrl === url) say(voiceText, speechLang(voiceLanguage), url);
+          else finished(url);
         }}
       />
     </View>

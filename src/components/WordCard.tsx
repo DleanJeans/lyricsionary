@@ -28,6 +28,7 @@ import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
 import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
+import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import { wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
@@ -117,6 +118,10 @@ export default function WordCard({
     savedAudio: item.audio,
     needsIpa: !item.pronunciation || (isPortugueseLanguage(item.language) && !brAndPt(item).pt),
   });
+  // No recording: the device's voice says the word instead, on the selected card once Wiktionary has answered
+  const voiceText = showClose && !wiktionary.pending && wiktionary.audio.length === 0 ? item.word : undefined;
+  const voiceOk = useCanSpeak(voiceText ? item.language : undefined);
+  const hasAudio = wiktionary.audio.length > 0 || (!!voiceText && voiceOk);
   // Look up opens without first reading every emoji's name for its suggestions
   useEffect(() => {
     if (!showClose) return;
@@ -265,7 +270,7 @@ export default function WordCard({
                   {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
                 </Text>
                 <LanguagePill language={item.language} languages={originalLanguages} />
-                {inSheet && wiktionary.audio.length > 0 && <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} />}
+                {inSheet && hasAudio && <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} speechText={voiceText} speechLanguage={item.language} />}
                 {justSaved && <SavedPill />}
               </View>
               {!inBar && toolsEl}
@@ -285,9 +290,9 @@ export default function WordCard({
                 })}
               </View>
             )}
-            {!inSheet && wiktionary.audio.length > 0 && (
+            {!inSheet && hasAudio && (
               <View style={styles.ipaRow}>
-                <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} />
+                <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} speechText={voiceText} speechLanguage={item.language} />
               </View>
             )}
             {choosingLevel && (

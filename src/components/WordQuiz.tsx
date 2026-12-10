@@ -588,12 +588,13 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
   useEffect(() => {
     if (!entry.audio && wiktionary.loaded) void setWordAudio(entry.id, wiktionary.audio);
   }, [entry.id, entry.audio, wiktionary.loaded, wiktionary.audio, setWordAudio]);
-  // A saved word with none keeps a Fetch audio button
+  // A saved word with none keeps a Fetch audio button, and the device's voice says it
   if (wiktionary.audio.length === 0 && !entry.audio) return null;
-  if (collapsed) return <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short compact collapsed autoPlay={autoPlay} />;
+  const voiceText = wiktionary.pending ? undefined : entry.word;
+  if (collapsed) return <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short compact collapsed autoPlay={autoPlay} speechText={voiceText} speechLanguage={entry.language} />;
   return (
     <View style={{ alignItems: 'flex-start' }}>
-      <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short autoPlay={autoPlay} />
+      <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short autoPlay={autoPlay} speechText={voiceText} speechLanguage={entry.language} />
     </View>
   );
 }

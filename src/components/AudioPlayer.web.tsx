@@ -6,7 +6,7 @@ export interface AudioPlayerHandle {
 }
 
 interface Props {
-  onFinished: (url: string) => void;
+  onFinished: (url: string, failed: boolean) => void;
 }
 
 const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) => {
@@ -19,10 +19,18 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
       audioRef.current?.pause();
       const audio = new Audio(url);
       audioRef.current = audio;
-      const finish = () => onFinished(url);
-      audio.onended = finish;
-      audio.onerror = finish;
-      audio.play().catch(finish);
+      // A failed load fires onerror and rejects play(): report it once
+      let reported = false;
+      const finish = (failed: boolean) => {
+        if (reported || audioRef.current !== audio) return;
+        reported = true;
+        onFinished(url, failed);
+      };
+      audio.onended = () => finish(false);
+      audio.onerror = () => finish(true);
+      audio.play().catch((e: unknown) => {
+        if ((e as { name?: string } | null)?.name !== 'AbortError') finish(true);
+      });
     },
   }));
 

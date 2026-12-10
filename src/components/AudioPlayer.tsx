@@ -8,8 +8,8 @@ export interface AudioPlayerHandle {
 }
 
 interface Props {
-  /** Called when a recording ends or fails to play */
-  onFinished: (url: string) => void;
+  /** Called when a recording ends, or fails to play (failed), e.g. so a voice can say the word instead */
+  onFinished: (url: string, failed: boolean) => void;
 }
 
 // Plays in a hidden WebView so it needs no native audio module, and upload.wikimedia.org gets the same
@@ -17,14 +17,22 @@ interface Props {
 const PLAYER_HTML = `<!DOCTYPE html><html><body><script>
   var audio = new Audio();
   var current = '';
-  function finish() { window.ReactNativeWebView.postMessage(current); }
-  audio.onended = finish;
-  audio.onerror = finish;
+  var reported = false;
+  function finish(failed) {
+    // A failed load fires onerror and rejects play(): tell the app once
+    if (reported) return;
+    reported = true;
+    window.ReactNativeWebView.postMessage(JSON.stringify({ url: current, failed: failed === true }));
+  }
+  audio.onended = function () { finish(false); };
+  audio.onerror = function () { finish(true); };
   window.playAudio = function (url) {
     audio.pause();
     current = url;
+    reported = false;
     audio.src = url;
-    audio.play().catch(finish);
+    // play() of a recording cut off by the next one rejects too: only this one's own failure counts
+    audio.play().catch(function (e) { if (current === url && !(e && e.name === 'AbortError')) finish(true); });
   };
 </script></body></html>`;
 
@@ -51,7 +59,10 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
       style={styles.player}
       javaScriptEnabled
       mediaPlaybackRequiresUserAction={false}
-      onMessage={(event) => onFinished(event.nativeEvent.data)}
+      onMessage={(event) => {
+        const { url, failed } = parseFinished(event.nativeEvent.data);
+        onFinished(url, failed);
+      }}
       onLoadEnd={() => {
         loadedRef.current = true;
         if (pendingRef.current) inject(pendingRef.current);
@@ -60,6 +71,15 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
     />
   );
 });
+
+/** The page's message: { url, failed } as JSON */
+function parseFinished(data: string): { url: string; failed: boolean } {
+  try {
+    const parsed = JSON.parse(data);
+    if (parsed && typeof parsed.url === 'string') return { url: parsed.url, failed: !!parsed.failed };
+  } catch {}
+  return { url: data, failed: false };
+}
 
 AudioPlayer.displayName = 'AudioPlayer';
 export default AudioPlayer;

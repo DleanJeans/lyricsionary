@@ -1156,7 +1156,13 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                 )}
               </>
             )}
-            <PronunciationAudio audio={pronunciationAudio} wordId={savedWord?.id} />
+            {/* No recording: the device's voice says the word or phrase, once Wiktionary has answered */}
+            <PronunciationAudio
+              audio={pronunciationAudio}
+              wordId={savedWord?.id}
+              speechText={wiktionaryPronunciation.pending ? undefined : displayWord}
+              speechLanguage={language}
+            />
           </View>
 
           {existingWord && (

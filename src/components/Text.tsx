@@ -7,7 +7,6 @@ import {
   TextInputProps,
   TextStyle,
   Platform,
-  Image,
 } from 'react-native';
 import { injectFlagFont, withFlagFont } from '../utils/flagFont';
 
@@ -25,7 +24,7 @@ function defaultFont(flatStyle: TextStyle | undefined) {
   const fontSize = flatStyle?.fontSize ?? DEFAULT_FONT_SIZE;
   let fontFamily = getFontFamily(flatStyle);
   if (Platform.OS === 'web') {
-    injectFlagFont(Image.resolveAssetSource(require('../../assets/fonts/IpaFallback.ttf'))?.uri);
+    injectFlagFont();
     fontFamily = withFlagFont(fontFamily);
   }
   return {

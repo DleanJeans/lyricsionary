@@ -143,6 +143,7 @@ function AppContent() {
   const [fontsLoaded, fontError] = useFonts({
     GoogleSans: require('./assets/fonts/GoogleSans.ttf'),
     'GoogleSans-Bold': require('./assets/fonts/GoogleSans-Bold.ttf'),
+    'IPA Fallback': require('./assets/fonts/IpaFallback.ttf'),
   });
 
   useEffect(() => {

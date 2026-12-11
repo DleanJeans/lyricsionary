@@ -1,5 +1,6 @@
 import type { WordEntry, WordContext } from '../types';
 import { shownDefinition } from './partOfSpeech';
+import { isSameLanguage } from '../constants/languages';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {
@@ -15,4 +16,12 @@ export function meaningAbove(entry: WordEntry, ctx?: WordContext | null, fitting
     || '';
   // Saved verbs keep their "to"; it's hidden here like in Look Up
   return text ? shortMeaning(shownDefinition(text, ctx?.partOfSpeech)) : '';
+}
+
+/** The meaning of a wrong word that was picked or typed, when it's a saved word in the quiz's language (case ignored), else '' */
+export function givenWordMeaning(given: string, language: string, words: WordEntry[]): string {
+  const lower = given.trim().toLowerCase();
+  if (!lower) return '';
+  const saved = words.find((w) => w.word.toLowerCase() === lower && isSameLanguage(w.language, language));
+  return saved ? meaningAbove(saved) : '';
 }

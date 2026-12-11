@@ -1823,6 +1823,12 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           {verdict?.side}
         </View>
       ) : null}
+      {missedWord && verdict?.givenMeaning ? (
+        <Text style={styles.givenMeaning} numberOfLines={2}>
+          <Text style={styles.givenWord}>{missedWord}</Text>
+          {` means ${verdict.givenMeaning}`}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -1852,6 +1858,8 @@ const styles = StyleSheet.create({
   // The meaning keeps its width, and a long note (Not counted · Again at the end) goes under it, to the right
   meaningRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 8, rowGap: 4 },
   meaningText: { flexGrow: 1, flexShrink: 1 },
+  givenMeaning: { fontSize: 13, color: Colors.textSecondary },
+  givenWord: { color: Colors.danger, fontWeight: '600' },
   missedMeaning: { color: Colors.danger, textDecorationLine: 'line-through' },
   rightMeaning: { color: Colors.success, fontWeight: '700' },
   lineCard: { backgroundColor: Colors.background, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },

@@ -14,6 +14,7 @@ import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '..
 import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
+import { givenWordMeaning } from '../utils/meaningDisplay';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
@@ -98,6 +99,8 @@ interface WordQuizProps {
 export interface AnsweredVerdict {
   /** What was picked, typed or said, when it isn't the answer as it stands: struck through in front of it */
   given?: string;
+  /** What the wrong word given means, when it's a saved word */
+  givenMeaning?: string;
   /** Which part of the card the pick was for: the word (picked, typed or said) or its meaning */
   part: 'word' | 'meaning';
   /** Don't count, or what's left once it's tapped, e.g. "Not counted" or "Again at the end" */
@@ -430,7 +433,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
         {missed && <Text style={styles.verdictNote}>{missedNote}</Text>}
       </View>
     ) : null;
-    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: !correct && given && given !== answer ? given : undefined, part: typed || kind !== 'meaning' ? 'word' : 'meaning', side };
+    const shownGiven = !correct && given && given !== answer ? given : undefined;
+    const part = typed || kind !== 'meaning' ? 'word' : 'meaning';
+    const givenMeaning = shownGiven && part === 'word' ? givenWordMeaning(shownGiven, entry.language, useStore.getState().words) || undefined : undefined;
+    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side };
     return (
       <View style={styles.answeredContainer}>
         <RevealInstant.Provider value={restored}>

@@ -11,7 +11,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
-import { loadReviewProgress, restoreReviewItems } from './src/utils/reviewProgress';
+import { loadReviewState, restoreReviewItems } from './src/utils/reviewProgress';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
@@ -110,7 +110,7 @@ function AppContent() {
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
   // The words still to ask of a review left half way, which opens again in Learn's Quiz mode
-  const [resumedReview, setResumedReview] = useState<ReviewItem[] | null>(null);
+  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; done: number } | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
@@ -128,7 +128,7 @@ function AppContent() {
   }, [navigationReady, launchReview]);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;
-    startReview({ dueItems: resumedReview, startSize: resumedReview.length, resume: true });
+    startReview({ dueItems: resumedReview.items, startSize: resumedReview.items.length, doneBefore: resumedReview.done, resume: true });
     setResumedReview(null);
   }, [navigationReady, resumedReview]);
   useUsageTracker();
@@ -178,9 +178,9 @@ function AppContent() {
         const path = webPath();
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
-        const ids = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewProgress() : null;
-        const left = ids ? restoreReviewItems(ids, words, songs) : [];
-        if (left.length) setResumedReview(left);
+        const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewState() : null;
+        const left = saved ? restoreReviewItems(saved.ids, words, songs) : [];
+        if (left.length && saved) setResumedReview({ items: left, done: saved.done });
         else if (!reloadedElsewhere()) {
           const { excludedLanguages } = useStore.getState();
           const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);

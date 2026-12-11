@@ -7,25 +7,30 @@ const KEY = '@lyricsionary_review_progress';
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 /** The words of the running review that are still to ask, in order, kept so a reload (web) or restart can carry on */
-export function saveReviewProgress(ids: string[]) {
-  AsyncStorage.setItem(KEY, JSON.stringify({ ids, savedAt: Date.now() })).catch(() => {});
+export function saveReviewProgress(ids: string[], done = 0) {
+  AsyncStorage.setItem(KEY, JSON.stringify({ ids, done, savedAt: Date.now() })).catch(() => {});
 }
 
 export function clearReviewProgress() {
   AsyncStorage.removeItem(KEY).catch(() => {});
 }
 
-/** The remembered words still to ask, or null when there are none or they are too old */
-export async function loadReviewProgress(now = Date.now()): Promise<string[] | null> {
+/** The remembered words still to ask and how many of the review were already answered, or null when there are none or they are too old */
+export async function loadReviewState(now = Date.now()): Promise<{ ids: string[]; done: number } | null> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return null;
-    const { ids, savedAt } = JSON.parse(raw);
+    const { ids, savedAt, done } = JSON.parse(raw);
     if (!Array.isArray(ids) || !ids.length || typeof savedAt !== 'number' || now - savedAt > MAX_AGE_MS) return null;
-    return ids.filter((id): id is string => typeof id === 'string');
+    return { ids: ids.filter((id): id is string => typeof id === 'string'), done: typeof done === 'number' && done > 0 ? Math.floor(done) : 0 };
   } catch {
     return null;
   }
+}
+
+/** The remembered words still to ask, or null when there are none or they are too old */
+export async function loadReviewProgress(now = Date.now()): Promise<string[] | null> {
+  return (await loadReviewState(now))?.ids ?? null;
 }
 
 /** The quizzes of the remembered words (those still saved), in their order, to carry on the review */

@@ -11,7 +11,7 @@ jest.mock('@react-native-async-storage/async-storage', () => {
     },
   };
 });
-import { saveReviewProgress, clearReviewProgress, loadReviewProgress } from '../src/utils/reviewProgress';
+import { saveReviewProgress, clearReviewProgress, loadReviewProgress, loadReviewState } from '../src/utils/reviewProgress';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -28,6 +28,25 @@ describe('review progress', () => {
     saveReviewProgress(['a']);
     await flush();
     expect(await loadReviewProgress(Date.now() + 13 * 60 * 60 * 1000)).toBeNull();
+  });
+});
+
+describe('review progress count', () => {
+  it('remembers how many words were already answered, so a reload keeps counting from them', async () => {
+    saveReviewProgress(['b', 'c'], 18);
+    await flush();
+    expect(await loadReviewState()).toEqual({ ids: ['b', 'c'], done: 18 });
+    expect(await loadReviewProgress()).toEqual(['b', 'c']);
+  });
+  it('counts none answered for a review saved without a count', async () => {
+    saveReviewProgress(['a']);
+    await flush();
+    expect(await loadReviewState()).toEqual({ ids: ['a'], done: 0 });
+  });
+  it('the review screen saves the answered count and offsets its numbers by it', () => {
+    const src: string = require('fs').readFileSync(require('path').join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+    expect(src).toMatch(/saveReviewProgress\(toAsk\.split\(','\), doneBefore \+ askedBefore\)/);
+    expect(src).toMatch(/`Review \$\{index \+ 1 \+ doneBefore\} of \$\{plannedTotal \+ doneBefore\}`/);
   });
 });
 

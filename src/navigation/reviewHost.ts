@@ -20,6 +20,8 @@ export interface HostedReview {
   scope?: 'song';
   dueItems: ReviewItem[];
   startSize?: number;
+  /** A review carried on after a reload: how many of its words were answered before the reload */
+  doneBefore?: number;
   dueTotals?: Record<string, number>;
   /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
   wordsForLanguage?: (language: string) => WordEntry[];

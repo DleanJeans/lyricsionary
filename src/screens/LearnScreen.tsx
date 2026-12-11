@@ -2329,6 +2329,7 @@ export default function LearnScreen() {
             inline
             dueItems={hostedReview.dueItems}
             startSize={hostedReview.startSize}
+            doneBefore={hostedReview.doneBefore}
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
             hostBuilding={hostedReview.building}
@@ -3002,6 +3003,7 @@ export default function LearnScreen() {
             inline
             dueItems={hostedReview.dueItems}
             startSize={hostedReview.startSize}
+            doneBefore={hostedReview.doneBefore}
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
             hostBuilding={hostedReview.building}

@@ -54,6 +54,8 @@ interface ReviewSessionProps {
   isWide?: boolean;
   /** Starts a session of this many right away, without asking (a daily batch); the rest of dueItems is for more */
   startSize?: number;
+  /** A review carried on after a reload: how many of its words were already answered, so "Review 2 of 20" keeps counting the whole review */
+  doneBefore?: number;
   /** Every word due in each language, when dueItems is only a part of them (the launch review) */
   dueTotals?: Record<string, number>;
   /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
@@ -581,7 +583,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, doneBefore = 0, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills }: ReviewSessionProps) {
   usePerfRender('Review');
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
@@ -833,12 +835,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   // The words still to ask are remembered while the review runs, so a reload carries on with them
+  const askedBefore = answered ? index + 1 : index;
   const toAsk = session && !finished && !preview && inline ? firstTries.slice(answered ? index + 1 : index).map((i) => i.entry.id).join(',') : null;
   useEffect(() => {
     if (toAsk === null) return;
-    if (toAsk) saveReviewProgress(toAsk.split(','));
+    if (toAsk) saveReviewProgress(toAsk.split(','), doneBefore + askedBefore);
     else clearReviewProgress();
-  }, [toAsk]);
+  }, [toAsk, askedBefore]);
   useEffect(() => {
     if (finished && !preview) clearReviewProgress();
   }, [finished, preview]);
@@ -853,10 +856,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
     return () => endReviewLog();
   }, [roundRunning]);
   useEffect(() => {
-    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${plannedTotal}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: Math.max(items.length, plannedTotal), finished, answered, label, counting: !session });
+    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: Math.max(items.length, plannedTotal) + doneBefore, finished, answered, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items.length, plannedTotal, finished, answered, !!session, typePicker]);
+  }, [item, index, doneBefore, items.length, plannedTotal, finished, answered, !!session, typePicker]);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
   const levelChanges = useMemo(() => {
@@ -934,7 +937,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                   ? 'Review done'
                   : isRetry
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
-                    : `Review ${index + 1} of ${plannedTotal}`}
+                    : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`}
             </Text>
             {typeTag && session && !finished && !typePicker ? (
               <View style={styles.typeTagRow}>
@@ -992,7 +995,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             </ScrollView>
           )}
           {session && !finished && !typePicker && (
-            <SegmentedProgress done={answers.length} answers={answers} partials={partials} total={Math.max(items.length, plannedTotal)} />
+            <SegmentedProgress
+              done={answers.length + doneBefore}
+              answers={[...Array<boolean>(doneBefore).fill(true), ...answers]}
+              partials={Object.fromEntries(Object.entries(partials).map(([k, v]) => [Number(k) + doneBefore, v]))}
+              total={Math.max(items.length, plannedTotal) + doneBefore}
+            />
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {!session && building ? (
@@ -1187,7 +1195,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
               >
                 <Text style={styles.buttonText}>
-                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1}/${Math.max(items.length, plannedTotal)}` : 'Finish'}
+                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${Math.max(items.length, plannedTotal) + doneBefore}` : 'Finish'}
                 </Text>
               </BusyTouchable>
             </View>

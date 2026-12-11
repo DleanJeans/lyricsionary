@@ -34,6 +34,7 @@ import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
 import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
+import { withTooltip } from '../components/SpotifyConnect';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
@@ -101,16 +102,13 @@ const googleNumberUrl = (number: string, language: string) =>
 
 /** A header action as an icon, with its name as a tooltip on hover (web) */
 function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; color?: string }) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={styles.headerIcon}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      {...(Platform.OS === 'web' ? ({ title: label } as object) : null)}
-    >
+  // On web the name shows on hover through a native title on a layout-neutral div (a title on the touchable is dropped)
+  return withTooltip(
+    true,
+    label,
+    <TouchableOpacity onPress={onPress} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel={label}>
       <Ionicons name={icon} size={20} color={color} />
-    </TouchableOpacity>
+    </TouchableOpacity>,
   );
 }
 

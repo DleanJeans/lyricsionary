@@ -28,6 +28,9 @@ interface LearnSettingsMenuProps {
   onToggleShowIpaBrackets: () => void;
   showEmoji: boolean;
   onShowEmojiChange: (show: boolean) => void;
+  /** Flags in front of the lines of a multilingual song */
+  showLineFlags: boolean;
+  onToggleLineFlags: () => void;
   showMeaning: boolean;
   onShowMeaningChange: (show: boolean) => void;
   blurTranslations: boolean;
@@ -163,6 +166,8 @@ export default function LearnSettingsMenu({
   onToggleShowIpaBrackets,
   showEmoji,
   onShowEmojiChange,
+  showLineFlags,
+  onToggleLineFlags,
   showMeaning,
   onShowMeaningChange,
   blurTranslations,
@@ -406,6 +411,7 @@ export default function LearnSettingsMenu({
 
             <View style={styles.tiles}>
               <Tile label="Blur translations" icon="eye-off-outline" on={blurTranslations} onPress={onToggleBlur} />
+              <Tile label="Line flags" icon="flag-outline" on={showLineFlags} onPress={onToggleLineFlags} />
               <Tile
                 label="Mastery colors"
                 icon="color-palette-outline"

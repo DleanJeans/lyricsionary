@@ -31,6 +31,7 @@ describe('Learn settings', () => {
       showIpa: false,
       showIpaBrackets: true,
       showEmoji: true,
+      showLineFlags: true,
       showSections: false,
       reverseLyrics: true,
       wideWordSpacing: false,

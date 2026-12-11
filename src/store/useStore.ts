@@ -95,7 +95,7 @@ export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): (word: stri
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
 // current song's selected translation languages.
-const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
+const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
 export type LearnSettings = Pick<AppState, (typeof LEARN_SETTINGS)[number]>;
 
 interface AppState {
@@ -130,6 +130,9 @@ interface AppState {
   showIpa: boolean;
   showIpaBrackets: boolean;  // Slashes or brackets around the IPA above words
   showEmoji: boolean;
+  /** Multilingual songs: a flag in front of each line, and around words in another language (LYR-70) */
+  showLineFlags: boolean;
+  setShowLineFlags: (show: boolean) => void;
   showMeaning: boolean;  // The word's first saved meaning above it, cut short
   showSections: boolean;
   /** Learn shows the translation and blurs the original, to recall it from the meaning */
@@ -329,6 +332,7 @@ export const useStore = create<AppState>((set, get) => ({
   showIpa: true,
   showIpaBrackets: true,
   showEmoji: true,
+  showLineFlags: true,
   showMeaning: false,
   showSections: true,
   reverseLyrics: false,
@@ -462,6 +466,7 @@ export const useStore = create<AppState>((set, get) => ({
   toggleShowIpaBrackets: () => setLearnSettings({ showIpaBrackets: !get().showIpaBrackets }),
 
   setShowEmoji: (showEmoji) => setLearnSettings({ showEmoji }),
+  setShowLineFlags: (showLineFlags) => setLearnSettings({ showLineFlags }),
   setShowMeaning: (showMeaning) => setLearnSettings({ showMeaning }),
 
   toggleShowSections: () => setLearnSettings({ showSections: !get().showSections }),

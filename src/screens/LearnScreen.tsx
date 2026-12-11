@@ -40,6 +40,7 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
+import { isMultilingualSong, lineFlagRuns } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
@@ -157,6 +158,8 @@ export default function LearnScreen() {
   const showIpaBrackets = useStore((s) => s.showIpaBrackets);
   const toggleShowIpaBrackets = useStore((s) => s.toggleShowIpaBrackets);
   const showEmoji = useStore((s) => s.showEmoji);
+  const showLineFlags = useStore((s) => s.showLineFlags);
+  const setShowLineFlags = useStore((s) => s.setShowLineFlags);
   const setShowEmoji = useStore((s) => s.setShowEmoji);
   const showMeaning = useStore((s) => s.showMeaning);
   const setShowMeaning = useStore((s) => s.setShowMeaning);
@@ -1121,7 +1124,7 @@ export default function LearnScreen() {
     };
   }, [ctxFor, isIgnoredWord, isListedWord, markMode, marked, gapEntry, compoundSplits, knownGermanWords]);
   // Anything else the lines show from: a change to it redraws every line
-  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, selectedWord, selectedLineIndex, selectedOccurrence, showIpa, showIpaBrackets, showEmoji, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, dragRange, loadingWords, markMode, lines, ignoredLineSet]);
+  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, selectedWord, selectedLineIndex, selectedOccurrence, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, dragRange, loadingWords, markMode, lines, ignoredLineSet]);
   const renderPressableText = useCallback((text: string, lineIndex: number) => {
     // Each lookup about the line's words is noted down, so a change to the saved, ignored or picked words
     // redraws only the lines whose answers change (lineVersions)
@@ -1262,6 +1265,16 @@ export default function LearnScreen() {
         dragStartRef.current = -1;
         setDragRange(null);
       });
+    // A multilingual song's line starts with its main language's flag, and a run of words in another of the
+    // song's languages is bracketed by small raised flags of it (LYR-70)
+    const flagsOn = showLineFlags && isMultilingualSong(song);
+    const flagRuns = flagsOn
+      ? lineFlagRuns(textWords.map((w) => {
+          const cleaned = w.trim() ? cleanLyricWord(w) : '';
+          return cleaned ? (wordLanguagesOf(text, cleaned) ?? lineLanguages)?.[0] : undefined;
+        }), lineLanguages?.[0])
+      : lineFlagRuns([], undefined);
+    const lineFlag = flagsOn && lineLanguages?.[0] ? getFlagForLanguage(lineLanguages[0]) : undefined;
     return (
       <GestureDetector gesture={drag}>
       <View
@@ -1272,7 +1285,22 @@ export default function LearnScreen() {
           rowGap: wideWordSpacing ? fontSize * 0.4 : 0,
         }}
       >
+        {!!lineFlag && <Text style={[styles.lineFlag, { fontSize: fontSize - 4, lineHeight: fontSize * 1.6 }]}>{lineFlag}</Text>}
         {textWords.map((word, i) => {
+          const runStart = flagRuns.starts.get(i);
+          const runEnd = flagRuns.ends.get(i);
+          return (
+            <React.Fragment key={i}>
+              {!!runStart && <Text style={[styles.runFlag, { fontSize: fontSize * 0.5 }]}>{getFlagForLanguage(runStart)}</Text>}
+              {renderWord(word, i)}
+              {!!runEnd && <Text style={[styles.runFlag, { fontSize: fontSize * 0.5 }]}>{getFlagForLanguage(runEnd)}</Text>}
+            </React.Fragment>
+          );
+        })}
+      </View>
+      </GestureDetector>
+    );
+    function renderWord(word: string, i: number) {
           if (!word.trim()) {
             // Wide spacing: more room between words, so a tap lands on the one meant
             return (
@@ -1692,11 +1720,8 @@ export default function LearnScreen() {
               </Text>
             </View>
           );
-        })}
-      </View>
-      </GestureDetector>
-    );
-  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines]);
+    }
+  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines, showLineFlags]);
 
   // A number per line that changes when the line has to be drawn again: all of them when anything but the
   // words changes, else only for the lines whose lookups now get other answers
@@ -3007,6 +3032,8 @@ export default function LearnScreen() {
         showTranslations={showTranslations}
         selectedLanguages={localSelectedLanguages}
         blurTranslations={blurTranslations}
+        showLineFlags={showLineFlags}
+        multilingualSong={isMultilingualSong(song)}
         unblurredTranslations={unblurredTranslations}
         renderPressableText={renderPressableText}
         lineVersions={lineVersions}
@@ -3234,6 +3261,8 @@ export default function LearnScreen() {
           onToggleShowIpaBrackets={toggleShowIpaBrackets}
           showEmoji={showEmoji}
           onShowEmojiChange={setShowEmoji}
+          showLineFlags={showLineFlags}
+          onToggleLineFlags={() => setShowLineFlags(!showLineFlags)}
           showMeaning={showMeaning}
           onShowMeaningChange={setShowMeaning}
           showSections={showSections}
@@ -3362,6 +3391,8 @@ function renderEdge(text: string, color: string, fontSize: number): React.ReactN
 }
 
 const styles = StyleSheet.create({
+  lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false },
+  runFlag: { alignSelf: 'flex-start', marginHorizontal: 1, includeFontPadding: false },
   sheetTopRow: {
     flexDirection: 'row',
     alignItems: 'center',

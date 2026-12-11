@@ -31,6 +31,9 @@ interface LearnLyricsViewProps {
   showTranslations: boolean;
   selectedLanguages: string[];
   blurTranslations: boolean;
+  /** The Line flags setting (on by default): translations of a multilingual song, or several at once, start with their language's flag */
+  showLineFlags?: boolean;
+  multilingualSong?: boolean;
   unblurredTranslations: Set<string>;
   renderPressableText: (text: string, lineIndex: number) => ReactNode;
   /**
@@ -154,6 +157,8 @@ export function LearnLyricsLine({
   showTranslations,
   selectedLanguages,
   blurTranslations,
+  showLineFlags,
+  multilingualSong,
   unblurredTranslations,
   renderPressableText,
   onTranslationPress,
@@ -223,8 +228,8 @@ export function LearnLyricsLine({
             <TranslationLine
               key={translationIndex}
               text={translation.text}
-              icon={several ? translation.icon : undefined}
-              flag={several ? getFlagForLanguage(translation.language) : undefined}
+              icon={several && showLineFlags !== false ? translation.icon : undefined}
+              flag={showLineFlags !== false && (several || multilingualSong) ? getFlagForLanguage(translation.language) : undefined}
               fontSize={fontSize}
               isBlurred={!reverse && blurTranslations && !unblurredTranslations.has(translationKey)}
               onPress={() => onTranslationPress(lineIndex, translationIndex)}

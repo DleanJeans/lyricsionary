@@ -14,6 +14,7 @@ The owner is Nhọm (GitHub: DleanJeans). Times in Linear comments are GMT+7.
 
 ## Building and shipping
 - New UI: show a mockup first (HTML artifact) and wait for Nhọm's approval before coding.
+- Once a change is built and tested, push it without waiting for an OK (Nhọm, 2026-12-12). Only the mockup approval for new UI is a gate.
 - Commit straight to main, no branches or PRs. Run `git pull --rebase` before pushing (threads push in parallel).
 - Commit message: `LYR-n: [screen or UI element] — [description]` (em dash, issue key first).
 - Every fix or feature needs a Jest test in `.jest/`; run `pnpm test:unit` before pushing. CI skips the build if Jest fails.

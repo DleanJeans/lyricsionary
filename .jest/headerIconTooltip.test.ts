@@ -1,3 +1,5 @@
+declare const __dirname: string;
+export {};
 declare const require: (path: string) => any;
 const fs = require('fs');
 const path = require('path');

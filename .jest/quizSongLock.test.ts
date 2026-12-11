@@ -1,4 +1,4 @@
-import { getQuizLockedSong, isQuizSongLocked, lockedSongFor, setQuizLockedSong } from '../src/utils/quizSongLock';
+import { getQuizLockedSong, isQuizSongLocked, lockedSongFor, setQuizLockedSong, songButtonLocked } from '../src/utils/quizSongLock';
 
 describe('lockedSongFor', () => {
   it('locks the asked question\'s song while it is unanswered', () => {
@@ -28,5 +28,16 @@ describe('quiz song lock', () => {
     setQuizLockedSong('s1');
     setQuizLockedSong(null);
     expect(isQuizSongLocked('s1')).toBe(false);
+  });
+});
+
+describe('songButtonLocked', () => {
+  it('keeps Song enabled in the line-by-line quiz even with a stale lock', () => {
+    expect(songButtonLocked('s1', 's1', false)).toBe(false);
+  });
+  it('locks Song only for the asked question\'s song during a review', () => {
+    expect(songButtonLocked('s1', 's1', true)).toBe(true);
+    expect(songButtonLocked('s1', 's2', true)).toBe(false);
+    expect(songButtonLocked(null, 's1', true)).toBe(false);
   });
 });

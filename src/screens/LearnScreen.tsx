@@ -64,7 +64,7 @@ import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
-import { lockedSongFor, setQuizLockedSong, useQuizLockedSong } from '../utils/quizSongLock';
+import { lockedSongFor, setQuizLockedSong, songButtonLocked, useQuizLockedSong } from '../utils/quizSongLock';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -621,7 +621,7 @@ export default function LearnScreen() {
   const hostedReview = useHostedReview();
   // The song of the question being asked can't be read until it's answered: its Song button stays off
   const quizLockedSong = useQuizLockedSong();
-  const songLocked = !!song && quizLockedSong === song.id;
+  const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
   const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() ? 'quiz' : 'song'));
@@ -2834,6 +2834,7 @@ export default function LearnScreen() {
   };
   const reviewToLineQuiz = () => {
     endReview();
+    setQuizLockedSong(null);
     startLineQuiz();
   };
   // The review's language and count picker (or, with no song selected, the wait for its first quiz) shows no header

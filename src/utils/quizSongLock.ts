@@ -29,3 +29,7 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useQuizLockedSong = () => useSyncExternalStore(subscribe, () => lockedSongId, () => lockedSongId);
+
+/** The Song button is locked only while a review question hides its song: never in the line-by-line quiz, which has no review to lock it */
+export const songButtonLocked = (lockedId: string | null, songId: string | undefined | null, reviewRunning: boolean) =>
+  reviewRunning && !!songId && songId === lockedId;

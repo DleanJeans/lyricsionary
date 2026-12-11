@@ -8,7 +8,7 @@ import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningIn
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
-import { buildLyricQuiz, buildMeaningQuiz, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
 import { afterLineBoost, askableTypes, skillPoints, SKILLS, type Skill } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
@@ -392,6 +392,20 @@ export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], w
       tier.get(b.id)! - tier.get(a.id)! ||
       (a.quiz?.lastAnsweredAt ?? 0) - (b.quiz?.lastAnsweredAt ?? 0)
   );
+}
+
+/**
+ * The order "more words" asks saved words that aren't due: the ones not answered in the last few
+ * hours first (orderDueWords), then the ones still cooling down, answered longest ago first, so
+ * words just asked (and missed) don't come straight back
+ */
+export function orderExtraWords(words: WordEntry[], songs: ReviewSong[] = [], all?: WordEntry[], now = Date.now()): WordEntry[] {
+  const cooling = words.filter((w) => isCoolingDown(w.quiz, now));
+  const rested = words.filter((w) => !isCoolingDown(w.quiz, now));
+  return [
+    ...orderDueWords(rested, songs, all),
+    ...cooling.sort((a, b) => (a.quiz?.lastAnsweredAt ?? 0) - (b.quiz?.lastAnsweredAt ?? 0)),
+  ];
 }
 
 /** What the review picker puts first: missed words, words in more sentences and songs, then by saved date */

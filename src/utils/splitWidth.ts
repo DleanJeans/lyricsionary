@@ -45,3 +45,8 @@ export function headerActionsFit(headerWidth: number, actionCount: number): bool
   // The close button, the menu button and a title of about 160px, then 36px an icon
   return headerWidth >= 56 + 56 + 160 + actionCount * 36;
 }
+
+/** The header's ⋮ menu shows when the actions are collapsed into it, or for what has no icon (Keep IPA on an ignored word) */
+export function headerHasOverflow(actionsAsIcons: boolean, hasMenuOnlyItem: boolean): boolean {
+  return !actionsAsIcons || hasMenuOnlyItem;
+}

@@ -15,3 +15,15 @@ describe('headerActionsFit', () => {
     expect(headerActionsFit(0, 3)).toBe(false);
   });
 });
+
+import { headerHasOverflow } from '../src/utils/splitWidth';
+
+describe('headerHasOverflow', () => {
+  it('hides the ⋮ menu when every action has an icon', () => {
+    expect(headerHasOverflow(true, false)).toBe(false);
+  });
+  it('shows it when the actions collapsed or an ignored word has Keep IPA', () => {
+    expect(headerHasOverflow(false, false)).toBe(true);
+    expect(headerHasOverflow(true, true)).toBe(true);
+  });
+});

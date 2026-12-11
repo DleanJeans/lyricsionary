@@ -33,7 +33,7 @@ import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
 import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
 import { isGermanLanguage } from '../languages/german';
-import { headerActionsFit } from '../utils/splitWidth';
+import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
@@ -100,7 +100,7 @@ const googleNumberUrl = (number: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`how is the number ${number} written out in ${language} words, with IPA pronunciation`)}`;
 
 /** A header action as an icon, with its name as a tooltip on hover (web) */
-function HeaderIcon({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void }) {
+function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; color?: string }) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -109,7 +109,7 @@ function HeaderIcon({ icon, label, onPress }: { icon: React.ComponentProps<typeo
       accessibilityLabel={label}
       {...(Platform.OS === 'web' ? ({ title: label } as object) : null)}
     >
-      <Ionicons name={icon} size={20} color={Colors.textSecondary} />
+      <Ionicons name={icon} size={20} color={color} />
     </TouchableOpacity>
   );
 }
@@ -1098,9 +1098,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     }
   };
   const closeEmbedded = () => useEmbeddedLookup.getState().close();
-  const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2;
+  const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2 + (existingWord ? 1 : 0);
   const actionsAsIcons = embedded && headerActionsFit(headerWidth, actionCount);
-  const hasOverflow = !actionsAsIcons || (isIgnoredNow && !!displayWord) || !!existingWord;
+  // Only what has no icon is left for the menu: Keep IPA on an ignored word
+  const hasOverflow = headerHasOverflow(actionsAsIcons, isIgnoredNow && !!displayWord);
 
   const nothingToSave = !hasChanges && !isNewWord;
 
@@ -1142,6 +1143,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             {!!displayWord && (
               <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
             )}
+            {existingWord && <HeaderIcon icon="trash-outline" label="Delete word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
           </>
         )}
         {hasOverflow && (
@@ -1571,7 +1573,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                 </Text>
               </TouchableOpacity>
             )}
-            {existingWord && (
+            {!actionsAsIcons && existingWord && (
               <TouchableOpacity
                 style={styles.menuItem}
                 onPress={() => {

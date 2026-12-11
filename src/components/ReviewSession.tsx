@@ -22,8 +22,9 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
+import { beginReviewLog, endReviewLog } from '../utils/reviewLog';
 import { reviewResultTarget, type ReviewResultTarget } from '../utils/reviewResult';
-import { currentScreenName, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
+import { currentScreenName, openReviewHistory, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
 import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
@@ -430,6 +431,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
           {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
           <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -12 }]}>
             <Text style={styles.title}>Choose languages to review</Text>
+            {/* A dialog would stay over the history, so only the inline review (Learn) offers it */}
+            {props.inline && <HistoryButton onPress={openReviewHistory} />}
             {!props.inline && (
               <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
@@ -830,6 +833,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   useEffect(() => {
     if (preview && finished) onClose();
   }, [preview, finished, onClose]);
+  // Each round's first tries are saved as one past review (Review history); a new round, once this one is done, starts another
+  const roundRunning = !!session && !preview && !finished;
+  useEffect(() => {
+    if (!roundRunning) return;
+    beginReviewLog();
+    return () => endReviewLog();
+  }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${plannedTotal}`;
     onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: Math.max(items.length, plannedTotal), finished, label, counting: !session });
@@ -916,6 +926,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
             ) : null}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+              {!session && <HistoryButton onPress={() => { stepAside(); openReviewHistory(); }} />}
               {!inline && (
                 <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
@@ -1029,6 +1040,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                     />
                   ))}
                 </View>
+                <TouchableOpacity
+                  style={styles.historyLink}
+                  onPress={() => {
+                    stepAside();
+                    openReviewHistory();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.historyLinkText}>See all past reviews</Text>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
+                </TouchableOpacity>
               </View>
             ) : item.lineTyping ? (
               <ReviewLineQuestion
@@ -1190,6 +1212,15 @@ function ResultBox({ item, right, onOpen }: { item: ReviewItem; right: boolean; 
         </Text>
       ) : null}
       {line && translation ? <Text style={styles.resultTranslation}>{translation}</Text> : null}
+    </TouchableOpacity>
+  );
+}
+
+/** Opens Review history (LYR-67) from the review's setup */
+function HistoryButton({ onPress }: { onPress: () => void }) {
+  return (
+    <TouchableOpacity onPress={onPress} hitSlop={8} style={styles.historyButton} accessibilityRole="button" accessibilityLabel="Review history">
+      <Ionicons name="time-outline" size={20} color={Colors.primaryLight} />
     </TouchableOpacity>
   );
 }
@@ -1769,6 +1800,9 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
 }
 
 const styles = StyleSheet.create({
+  historyButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceLight },
+  historyLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 4 },
+  historyLinkText: { fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
   wordCard: { backgroundColor: Colors.surfaceLight, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
   wordCardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 },
   levelChip: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },

@@ -13,17 +13,36 @@ import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm }
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../utils/portugueseIpa';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
+import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
 const SKILLS_MIGRATED_KEY = '@lyricsionary_skills_migrated';
 const SPEAKING_OFF_KEY = '@lyricsionary_speaking_off';
+
+/** An answer as the review log keeps it */
+const logItem = (w: WordEntry, at: number, correct: boolean, type?: string, hinted?: boolean) => ({
+  wordId: w.id,
+  word: w.word,
+  language: w.language,
+  ...(wordMeaning(w) ? { meaning: wordMeaning(w) } : {}),
+  ...(type ? { type } : {}),
+  correct,
+  ...(hinted ? { hinted } : {}),
+  at,
+});
+
+/** The skill points an answer moved a word by, all its skills added up */
+const pointsMoved = (before: WordEntry, after: WordEntry) => {
+  const sum = (w: WordEntry) => Object.values(skillScores(w)).reduce((a, b) => a + (b ?? 0), 0);
+  return sum(after) - sum(before);
+};
 
 /** The word with the level its score stands for (skills.ts) */
 const withScoreLevel = (w: WordEntry): WordEntry => {
@@ -671,6 +690,8 @@ export const useStore = create<AppState>((set, get) => ({
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType);
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
     await get().updateWordEntry(id, { ...after, history });
+    const saved = get().words.find((w) => w.id === id);
+    void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
     await get().recordActivity({ answers: 1 });
     return before;
   },
@@ -684,7 +705,13 @@ export const useStore = create<AppState>((set, get) => ({
       const history = addWordEvent(w.history, { at: now, kind: 'lyric', correct, type: lineTypeId });
       return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now), history });
     });
+    const before = new Map(get().words.map((w) => [w.id, w]));
     set({ words });
+    for (const w of words) {
+      const was = before.get(w.id);
+      const correct = byId.get(w.id);
+      if (was && correct !== undefined) void logReviewAnswer({ ...logItem(was, now, correct, lineTypeId), points: pointsMoved(was, w) });
+    }
     await persist(WORDS_KEY, () => JSON.stringify(words));
     await get().recordActivity({ answers: results.length });
   },

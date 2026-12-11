@@ -44,7 +44,7 @@ describe('sidebar', () => {
   });
 
   it('the bottom bar hides on Settings, which has its own back', () => {
-    expect(tabBar).toMatch(/\['WordLookup', 'Settings'\]\.includes/);
+    expect(tabBar).toMatch(/\['WordLookup', 'Settings', 'ReviewHistory'\]\.includes/);
   });
 });
 

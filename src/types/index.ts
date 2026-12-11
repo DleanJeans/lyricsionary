@@ -174,4 +174,6 @@ export type RootTabParamList = {
   } | undefined;
   /** from: the tab Settings was opened from, to go back to */
   Settings: { from?: string } | undefined;
+  /** Past reviews (LYR-67); id: the one opened; from: the tab to go back to */
+  ReviewHistory: { id?: string; from?: string } | undefined;
 };

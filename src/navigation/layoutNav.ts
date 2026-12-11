@@ -32,6 +32,7 @@ export const linkingConfig = {
         Songs: 'songs',
         Words: 'words',
         WordLookup: 'word/:word',
+        ReviewHistory: 'reviews/:id?',
       },
     },
   },

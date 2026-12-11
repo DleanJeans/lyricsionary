@@ -9,6 +9,7 @@ import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
 import CustomTabBar from './CustomTabBar';
 import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
@@ -42,6 +43,8 @@ function TabNavigator() {
       />
       {/* Opened by the sidebar's cog or avatar, not a tab of its own */}
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ tabBarButton: () => null }} />
+      {/* Opened from Review setup and Review done, not a tab of its own */}
+      <Tab.Screen name="ReviewHistory" component={ReviewHistoryScreen} options={{ tabBarButton: () => null }} />
     </Tab.Navigator>
   );
 }

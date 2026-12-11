@@ -30,6 +30,16 @@ export function openSettings() {
   else nav.navigate('Settings', params);
 }
 
+/** Opens Review history (LYR-67), remembering the tab to go back to */
+export function openReviewHistory() {
+  if (!navigationRef.isReady()) return;
+  const nav = navigationRef as any;
+  const from = navigationRef.getCurrentRoute()?.name;
+  const params = { from: from === 'ReviewHistory' ? undefined : from, id: undefined };
+  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: 'ReviewHistory', params });
+  else nav.navigate('ReviewHistory', params);
+}
+
 /** The name of the screen shown now, e.g. Words, to come back to later with returnToScreen */
 export const currentScreenName = (): string | undefined =>
   navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;

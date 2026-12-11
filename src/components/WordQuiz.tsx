@@ -12,6 +12,7 @@ import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
+import { unlogReviewAnswer } from '../utils/reviewLog';
 import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accentPoints, mustCapitalize, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { Text, TextInput } from './Text';
 import { openWordLookup } from '../navigation/navigationRef';
@@ -407,6 +408,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh, history: w.history });
     boosted.current = [];
     void recordActivity({ answers: -1 });
+    unlogReviewAnswer(entry.id);
   };
 
 

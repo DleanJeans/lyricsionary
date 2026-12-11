@@ -217,7 +217,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 
   /* ─── Narrow: bottom bar ─────────────────────────────────────── */
   // Word detail has its own back and Save, and the bar would cover its bottom sections; Settings has its own back
-  if (['WordLookup', 'Settings'].includes(state.routes[state.index].name)) return null;
+  if (['WordLookup', 'Settings', 'ReviewHistory'].includes(state.routes[state.index].name)) return null;
 
   return (
     <View

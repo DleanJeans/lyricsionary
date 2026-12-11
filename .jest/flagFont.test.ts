@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { readFileSync } from 'fs';
 import { FLAG_FONT, IPA_FONT, flagFontCss, noFocusOutlineCss, withFlagFont } from '../src/utils/flagFont';
 

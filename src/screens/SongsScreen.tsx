@@ -34,6 +34,7 @@ import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
 import { buildReviewItems, canReview, dueWords } from '../utils/reviewQuiz';
+import { isQuizSongLocked, useQuizLockedSong } from '../utils/quizSongLock';
 import { resumeReview } from '../navigation/reviewResume';
 import { resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { lyricsToLearn } from '../utils/ignoredLines';
@@ -116,6 +117,7 @@ export default function SongsScreen() {
   const route = useRoute<RouteProp<RootTabParamList, 'Songs'>>();
   const songs = useStoreWhileShown((s) => s.songs);
   const excludedLanguages = useStoreWhileShown((s) => s.excludedLanguages);
+  const quizLockedSong = useQuizLockedSong();
   const setCurrentSongId = useStore((s) => s.setCurrentSongId);
   const deleteSong = useStore((s) => s.deleteSong);
   const updateSong = useStore((s) => s.updateSong);
@@ -195,6 +197,8 @@ export default function SongsScreen() {
 
   // fillIn opens the song with its saved words to recall as gaps
   const handlePressSong = (song: Song, fillIn = false) => {
+    // The song of the quiz question being asked stays shut until it's answered
+    if (isQuizSongLocked(song.id)) return;
     setIsLoadingSong(true);
     setLoadingSongId(song.id);
     // Defer expensive operations to next tick to avoid blocking navigation
@@ -461,14 +465,16 @@ export default function SongsScreen() {
     const matchedLine = searchInLyrics && searchQuery.trim() ? findMatchedLine(item, searchQuery) : null;
     const isLoadingThisSong = loadingSongId === item.id;
     const isAnySongLoading = loadingSongId !== null;
+    const quizLocked = quizLockedSong === item.id;
 
     return (
       <TouchableOpacity
-        style={[styles.card, isWide && styles.cardWide]}
+        style={[styles.card, isWide && styles.cardWide, quizLocked && styles.cardLocked]}
         onPress={() => handlePressSong(item)}
         onLongPress={() => handleDeleteSong(item)}
         activeOpacity={0.7}
-        disabled={isAnySongLoading}
+        disabled={isAnySongLoading || quizLocked}
+        accessibilityState={{ disabled: quizLocked }}
       >
         <View style={styles.cardTop}>
           {isLoadingThisSong ? (
@@ -509,6 +515,12 @@ export default function SongsScreen() {
               style={styles.artistName}
               numberOfLines={2}
             />
+            {quizLocked && (
+              <View style={styles.lockedRow}>
+                <Ionicons name="lock-closed" size={12} color={Colors.warning} />
+                <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>
+              </View>
+            )}
             <View style={styles.meta}>
               {getFaviconUrl(item.sourceUrl ?? '') && (
                 <Image source={{ uri: getFaviconUrl(item.sourceUrl ?? '')! }} style={styles.sourceFavicon} />
@@ -733,6 +745,7 @@ export default function SongsScreen() {
           key={numColumns}
           numColumns={numColumns}
           data={filteredSongs}
+          extraData={quizLockedSong}
           keyExtractor={(item) => item.id}
           renderItem={renderSong}
           columnWrapperStyle={isWide ? styles.row : undefined}
@@ -843,6 +856,9 @@ const styles = StyleSheet.create({
   cardWide: {
     flex: 1,
   },
+  cardLocked: { opacity: 0.55 },
+  lockedRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  lockedText: { fontSize: 12, fontWeight: '600', color: Colors.warning },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',

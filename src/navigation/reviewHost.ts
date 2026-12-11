@@ -4,6 +4,7 @@ import type { ReviewSong } from '../utils/reviewQuiz';
 import type { WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
 import { clearReviewProgress } from '../utils/reviewProgress';
+import { setQuizLockedSong } from '../utils/quizSongLock';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
 /**
@@ -86,6 +87,7 @@ export function endReview() {
   current = null;
   clearReviewProgress();
   setQuizSongStatus(null);
+  setQuizLockedSong(null);
   notify();
 }
 

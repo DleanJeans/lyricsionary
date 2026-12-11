@@ -84,6 +84,8 @@ export interface ReviewStatus {
   index: number;
   total: number;
   finished: boolean;
+  /** The shown quiz is answered (its song is no longer locked) */
+  answered?: boolean;
   /** Where the review is, as its header says it, e.g. Review 3 of 20 */
   label: string;
   /** Asking how many (a single language's count screen), where Learn keeps its header */
@@ -852,9 +854,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
   }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1} of ${plannedTotal}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: Math.max(items.length, plannedTotal), finished, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index, total: Math.max(items.length, plannedTotal), finished, answered, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items.length, plannedTotal, finished, !!session, typePicker]);
+  }, [item, index, items.length, plannedTotal, finished, answered, !!session, typePicker]);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
   const levelChanges = useMemo(() => {

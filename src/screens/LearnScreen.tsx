@@ -64,6 +64,7 @@ import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
+import { lockedSongFor, setQuizLockedSong, useQuizLockedSong } from '../utils/quizSongLock';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -618,6 +619,9 @@ export default function LearnScreen() {
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
   const hostedReview = useHostedReview();
+  // The song of the question being asked can't be read until it's answered: its Song button stays off
+  const quizLockedSong = useQuizLockedSong();
+  const songLocked = !!song && quizLockedSong === song.id;
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
   const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() ? 'quiz' : 'song'));
@@ -686,6 +690,7 @@ export default function LearnScreen() {
     setReviewStatus(status);
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
+    setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));
     const switchSong = !!songId && songId !== activeSongRef.current;
     if (switchSong) reviewDrivenSong.current = songId;
     // Only when another quiz shows (or none), not when the same one reports again
@@ -2797,7 +2802,7 @@ export default function LearnScreen() {
     else startLineQuiz();
   };
   const showSong = () => {
-    if (!inQuiz) return;
+    if (!inQuiz || songLocked) return;
     setMode('song');
     // Mid-review, the song opens at the quizzed line
     const line = reviewStatus?.item?.line?.trim();
@@ -3141,7 +3146,7 @@ export default function LearnScreen() {
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
         <View style={styles.noSongHeader}>
-          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
+          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
         </View>
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
@@ -3151,7 +3156,7 @@ export default function LearnScreen() {
           {showSwitch && (
             <Animated.View style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]} layout={headerMove}>
               {/* Short on narrow screens while the search, check and settings buttons sit beside it (hidden in Quiz); wide layouts (web) have the room, so it stays expanded */}
-              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
+              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
               {/* Wide layouts: the buttons sit right next to the switch */}
               {besideSwitch && headerButtons}
             </Animated.View>
@@ -3361,7 +3366,7 @@ export default function LearnScreen() {
         <View style={writing ? styles.writePane : styles.hiddenPane}>
           <WriteMode
             songLanguage={song.originalLanguages?.[0]}
-            modeSwitch={<LearnModeSwitch mode="write" disabledModes={namesHidden && placeholderSong === song.id ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />}
+            modeSwitch={<LearnModeSwitch mode="write" disabledModes={(namesHidden && placeholderSong === song.id) || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />}
           />
         </View>
       )}

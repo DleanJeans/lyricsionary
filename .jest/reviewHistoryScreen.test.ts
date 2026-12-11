@@ -28,4 +28,8 @@ describe('Review history screen (LYR-67)', () => {
     expect(detail.indexOf('</ScrollView>')).toBeLessThan(detail.indexOf('styles.dock'));
     expect(detail.indexOf('styles.dock')).toBeLessThan(detail.indexOf('Review the ${wrongWords.length}'));
   });
+
+  it("draws the info bubble over the card's chips", () => {
+    expect(screen).toMatch(/cardTop: \{[^}]*zIndex: 2/);
+  });
 });

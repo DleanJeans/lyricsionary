@@ -8,7 +8,7 @@ import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningIn
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage } from './lineLanguage';
-import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
+import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
 import { afterLineBoost, askableTypes, skillPoints, SKILLS, type Skill } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
@@ -382,12 +382,20 @@ export function rebuildReviewQuiz(item: ReviewItem, words: WordEntry[], random =
  */
 export const canReview = (entry: WordEntry) => !!answerFor(entry, pickContext(entry));
 
-/** Due words in the order they're asked: tricky ones first, then the ones not quizzed for longest */
+/**
+ * Whether the word was already quizzed today. Due words not asked yet today come before these, so
+ * the words a review puts first (missed, common) don't take every session while the rest wait.
+ */
+export const answeredToday = (entry: WordEntry, now: number) =>
+  entry.quiz?.lastAnsweredAt !== undefined && localDay(entry.quiz.lastAnsweredAt) === localDay(now);
+
+/** Due words in the order they're asked: ones not asked yet today first, then tricky ones, then the ones not quizzed for longest */
 export function orderDueWords(dueWords: WordEntry[], songs: ReviewSong[] = [], words?: WordEntry[]): WordEntry[] {
   const now = Date.now();
   const tier = new Map(dueWords.map((w) => [w.id, frequencyTier(w, songs, words)]));
   return [...dueWords].sort(
     (a, b) =>
+      Number(answeredToday(a, now)) - Number(answeredToday(b, now)) ||
       Number(isTricky(b.quiz, now)) - Number(isTricky(a.quiz, now)) ||
       tier.get(b.id)! - tier.get(a.id)! ||
       (a.quiz?.lastAnsweredAt ?? 0) - (b.quiz?.lastAnsweredAt ?? 0)
@@ -430,6 +438,7 @@ export function prioritizeItems<T extends { entry: WordEntry }>(items: T[], prio
   const dir = priority.saved === 'newest' ? -1 : 1;
   return [...items].sort(
     (a, b) =>
+      Number(answeredToday(a.entry, now)) - Number(answeredToday(b.entry, now)) ||
       (priority.missed ? Number(isTricky(b.entry.quiz, now)) - Number(isTricky(a.entry.quiz, now)) : 0) ||
       (priority.common ? tier.get(b.entry.id)! - tier.get(a.entry.id)! : 0) ||
       dir * (saved(a.entry) - saved(b.entry)) ||

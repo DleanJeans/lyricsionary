@@ -39,3 +39,8 @@ export function lookupEffectAction(opensDirectly: boolean, hasWord: boolean): 'o
   if (opensDirectly) return 'open';
   return hasWord ? 'close' : 'none';
 }
+
+/** Wide Learn's right panel stacks the slim Split / "Also look up" strip above Word Details when Look Up opened by itself */
+export function stripAboveLookup(lookupOpen: boolean, opensDirectly: boolean, hasStrip: boolean): boolean {
+  return lookupOpen && opensDirectly && hasStrip;
+}

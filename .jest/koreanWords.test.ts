@@ -1,4 +1,4 @@
-import { getKoreanStem } from '../src/utils/koreanWords';
+import { getKoreanStem } from '../src/languages/korean';
 import { splitLyricTokens } from '../src/utils/cleanLyrics';
 
 describe('getKoreanStem', () => {

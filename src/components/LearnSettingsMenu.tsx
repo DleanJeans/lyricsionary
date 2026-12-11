@@ -1,4 +1,4 @@
-import { PORTUGUESE_VARIANT_LABELS, type PortugueseVariant } from '../utils/portugueseIpa';
+import { PORTUGUESE_VARIANT_LABELS, type PortugueseVariant } from '../languages/portuguese';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState, type ReactNode } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';

@@ -1,4 +1,5 @@
-import { getLanguageSection, getWiktionaryPronunciation, joinIpa, parseAudio, affixIpaFromWord, parseEtymologyParts, parseIpa, parseChineseSeeTarget } from '../src/utils/wiktionary';
+import { getLanguageSection, getWiktionaryPronunciation, joinIpa, parseAudio, affixIpaFromWord, parseEtymologyParts, parseIpa } from '../src/utils/wiktionary';
+import { parseChineseSeeTarget } from '../src/languages/chinese';
 import { endingIpa, stemIpa } from '../src/languages/german/ipa';
 import amour from './fixtures/wiktionary/parse-amour.json';
 import corazon from './fixtures/wiktionary/parse-corazón.json';

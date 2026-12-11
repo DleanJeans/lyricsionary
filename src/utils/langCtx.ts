@@ -1,10 +1,11 @@
+import { hasLanguage } from '../languages';
 import { isRtlLanguage, isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
-import { getKoreanStem, isKoreanLanguage } from './koreanWords';
+import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { songWordIndex } from './lyricGaps';
-import { getRomanceBaseWord } from './romanceClitics';
-import { isStressLanguage } from './russianStress';
+import { getRomanceBaseWord } from '../languages/romance';
+import { isStressLanguage } from '../languages/russian';
 import { isSplitPhrase } from './splitPhrases';
 import { isCapitalizedWord, spellingsOf } from './wordForms';
 import { germanTrailingElisionRegex } from '../languages/german/clipped';
@@ -42,9 +43,8 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
       !spellingsOf(entry).some((s) => !isCapitalizedWord(s) && s.toLowerCase() === candidate.toLowerCase())) return undefined;
     return entry;
   };
-  const songLanguages = (languages ?? []).map((language) => language.toLowerCase());
-  const hasFrenchLanguage = songLanguages.some((language) => language === 'french' || language === 'fr');
-  const hasItalianLanguage = songLanguages.some((language) => language === 'italian' || language === 'it');
+  const hasFrenchLanguage = hasLanguage(languages, 'French');
+  const hasItalianLanguage = hasLanguage(languages, 'Italian');
   const isGermanSong = isGermanLanguage(languages);
   const isKoreanSong = isKoreanLanguage(languages);
   const isStressSong = isStressLanguage(languages);

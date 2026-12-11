@@ -10,8 +10,9 @@ import { findWordOccurrences } from '../utils/wordOccurrences';
 import { formatIpa } from '../utils/ipaDisplay';
 import { firstIpa } from '../utils/ipaList';
 import { getPreloadedIpa, loadPreloadedIpa } from '../utils/preloadedIpa';
-import { elisionDisplayParts, isElidingLanguage } from '../utils/wordTransform';
-import { removeStressMarks } from '../utils/russianStress';
+import { elisionDisplayParts } from '../utils/wordTransform';
+import { isElidingLanguage } from '../languages/romance';
+import { removeStressMarks } from '../languages/russian';
 import { makeKnownListChecker } from '../utils/knownList';
 
 interface ContextLyricLineProps {

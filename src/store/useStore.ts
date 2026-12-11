@@ -11,7 +11,7 @@ import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/w
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
 import { isSameLanguage, languageKey } from '../constants/languages';
-import type { PortugueseVariant } from '../utils/portugueseIpa';
+import type { PortugueseVariant } from '../languages/portuguese';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';

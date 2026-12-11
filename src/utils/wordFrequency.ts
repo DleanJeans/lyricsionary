@@ -3,8 +3,8 @@ import { getLanguageNameFromCode } from '../constants/languages';
 import { cjkCharacterCount, groupCjkTokens, groupSpacedWords, isCjkWord } from './cjkWords';
 import { cleanLyricWord, isLyricWord, removeSpecialChars, splitLyricTokens } from './cleanLyrics';
 import { isGermanLanguage } from '../languages/german';
-import { getKoreanStem, isKoreanLanguage } from './koreanWords';
-import { getRomanceBaseWord } from './romanceClitics';
+import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
+import { getRomanceBaseWord, isElidingLanguage } from '../languages/romance';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { splitElisionParts } from './wordTransform';
 
@@ -23,7 +23,6 @@ interface SongLyrics {
   originalLanguages?: string[];
 }
 
-const ELISION_LANGUAGES = new Set(['french', 'fr', 'italian', 'it']);
 
 /** A lyric token without punctuation, e.g. "dich" for "dich,"; trailing apostrophes stay for getFullWord ("hab'") */
 function cleanToken(token: string): string {
@@ -47,7 +46,7 @@ function getFullWord(word: string, languages: string[] | undefined): string | nu
   // dímelo or de for del
   const romance = getRomanceBaseWord(word, languages, { contractions: false });
   if (romance) return romance;
-  if (!languages?.some((language) => ELISION_LANGUAGES.has(language.toLowerCase()))) return null;
+  if (!languages?.some((language) => isElidingLanguage(language))) return null;
   const parts = splitElisionParts(word);
   return parts ? parts[parts.length - 1] : null;
 }

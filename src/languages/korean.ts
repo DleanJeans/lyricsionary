@@ -1,3 +1,5 @@
+import { hasLanguage } from '.';
+
 // Korean attaches particles to the word they follow, e.g. 너를 is 너 + 를 ("you" as the object), so the
 // word to look up, save and count is the word without them
 
@@ -49,5 +51,4 @@ export function getKoreanStem(word: string, { loose = false } = {}): string | nu
   return stem;
 }
 
-export const isKoreanLanguage = (languages?: string[]): boolean =>
-  !!languages?.some((language) => ['korean', 'ko'].includes(language.toLowerCase()));
+export const isKoreanLanguage = (languages?: readonly string[]): boolean => hasLanguage(languages, 'Korean');

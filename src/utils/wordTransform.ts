@@ -1,8 +1,10 @@
 import { cleanLyricWord } from './cleanLyrics';
+import { isLanguage } from '../languages';
+import { frenchFullForms, isClippedWord, isFrenchApostropheWord, normalizeClipped } from '../languages/french';
 import { isGermanLanguage } from '../languages/german';
 import { germanFullForms, getGermanExpandedForm } from '../languages/german/clipped';
-import { getKoreanStem, isKoreanLanguage } from './koreanWords';
-import { getRomanceBaseWord } from './romanceClitics';
+import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
+import { getRomanceBaseWord } from '../languages/romance';
 import { accentedAlphabet, contractedPrefixRegex, hyphenatedPrefixRegex } from './regex';
 
 /**
@@ -77,66 +79,17 @@ export function isCapitalized(word: string): boolean {
   return firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase();
 }
 
-// French words whose apostrophe is part of the word rather than an elision
-const APOSTROPHE_WORDS = new Set(["aujourd'hui", "prud'homme", "presqu'île", "presqu'ile", "entr'acte"]);
-
-// Colloquial French words written with an apostrophe where a vowel is dropped, not an elision of a short word
-// before another one: d'jà is déjà, so it stays whole, saved as written and looked up as its full form
-const FRENCH_CLIPPED_WORDS: Record<string, string[]> = {
-  "d'jà": ['déjà'],
-  "d'puis": ['depuis'],
-  "d'vant": ['devant'],
-  "d'main": ['demain'],
-  "d'mande": ['demande'],
-  "d'mander": ['demander'],
-  "p'tit": ['petit'],
-  "p'tite": ['petite'],
-  "p'tits": ['petits'],
-  "p'tites": ['petites'],
-  "p'têtre": ['peut-être'],
-  "p't'être": ['peut-être'],
-  "s'maine": ['semaine'],
-};
-
-const normalizeClipped = (word: string) => word.toLowerCase().replace(/[\u2018\u2019\u2032\u02BC`\u00B4]/g, "'");
-
-// Short words that elide before another word, so they can have a consonant after the apostrophe: m'veut, j'te
-const ELIDING_CLITICS = new Set(['j', 't', 'm', 's', 'n', 'c', 'l', 'd', 'qu', 'jusqu', 'lorsqu', 'puisqu', 'quoiqu']);
-
-/**
- * A word with one apostrophe where a mute vowel was dropped inside the word, not an elision before another word:
- * lend'main (lendemain), r'garde (regarde), d'jà (déjà). An elision is followed by a vowel or h (l'amour), and
- * a short clitic can take a consonant word (m'veut, j'te), so neither is clipped.
- */
-export function isClippedWord(word: string): boolean {
-  if (!word) return false;
-  const lower = normalizeClipped(word);
-  if (FRENCH_CLIPPED_WORDS[lower]) return true;
-  const match = lower.match(new RegExp(`^([${accentedAlphabet}]+)'([${accentedAlphabet}]+)$`));
-  if (!match || ELIDING_CLITICS.has(match[1])) return false;
-  return !/^[aeiouyàâäéèêëîïôöùûüœæh]/.test(match[2]);
-}
-
 export function hasContractedPrefix(word: string): boolean {
   if (!word || word.length < 2) return false;
   const lower = normalizeClipped(word);
-  return contractedPrefixRegex.test(word) && !APOSTROPHE_WORDS.has(lower) && !isClippedWord(word);
-}
-
-/** Full forms to look a clipped French word like d'jà up as when Wiktionary has no page for it, e.g. déjà; else empty */
-export function frenchFullForms(word: string): string[] {
-  const lower = normalizeClipped(word);
-  if (FRENCH_CLIPPED_WORDS[lower]) return FRENCH_CLIPPED_WORDS[lower];
-  if (!isClippedWord(word)) return [];
-  // The apostrophe stands for a dropped e: lend'main -> lendemain, r'garde -> regarde, d'jà -> déjà
-  return ['e', 'é', 'è'].map((vowel) => lower.replace("'", vowel));
+  return contractedPrefixRegex.test(word) && !isFrenchApostropheWord(lower) && !isClippedWord(word);
 }
 
 /** The full forms of a clipped word in German (kauf' -> kaufe) or French (d'jà -> déjà); empty for any other language */
 export function clippedFullForms(word: string, language?: string): string[] {
   if (!language) return [];
   if (isGermanLanguage([language])) return germanFullForms(word);
-  if (['french', 'fr'].includes(language.toLowerCase())) return frenchFullForms(word);
+  if (isLanguage(language, 'French')) return frenchFullForms(word);
   return [];
 }
 
@@ -250,11 +203,6 @@ export function getWithoutHyphenatedPrefix(word: string): string {
  */
 export function getWithoutHyphens(word: string): string {
   return word.replace(/-/g, '');
-}
-
-/** Whether a language (as a song or word language name or code) elides word starts, e.g. French j'ai, Italian dell'umanità */
-export function isElidingLanguage(language?: string): boolean {
-  return ['french', 'fr', 'italian', 'it'].includes((language || '').toLowerCase());
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useRef } from 'react';
-import { removeStressMarks } from '../utils/russianStress';
+import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import { makeIgnoredWordChecker, type IgnoredWord } from '../store/useStore';
 import { Song, WordEntry } from '../types';

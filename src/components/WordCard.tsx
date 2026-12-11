@@ -12,7 +12,7 @@ import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
 import { prepareEmojiSuggestions } from '../utils/emojiSuggestion';
 import { splitIpas } from '../utils/ipaList';
-import { brAndPt, isPortugueseLanguage } from '../utils/portugueseIpa';
+import { brAndPt, isPortugueseLanguage } from '../languages/portuguese';
 import { findSearchMatches } from '../utils/search';
 import { nextDueAt } from '../utils/wordQuiz';
 import { emojisByCategory } from 'rn-emoji-keyboard';

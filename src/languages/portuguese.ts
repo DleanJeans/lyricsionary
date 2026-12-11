@@ -1,5 +1,6 @@
 import type { WordEntry } from '../types';
-import { splitIpas } from './ipaList';
+import { splitIpas } from '../utils/ipaList';
+import { isLanguage } from '.';
 
 /** Which Portuguese a word is pronounced in: Brazilian (BR) or European (PT) */
 export type PortugueseVariant = 'br' | 'pt';
@@ -16,7 +17,7 @@ export interface RegionalIpa {
 
 /** Portuguese is the only language with two pronunciation boxes */
 export function isPortugueseLanguage(language: string | undefined): boolean {
-  return ['portuguese', 'pt'].includes((language ?? '').trim().toLowerCase());
+  return isLanguage(language, 'Portuguese');
 }
 
 const BRAZIL = /\b(?:Brazil(?:ian)?|S[ãa]o Paulo|Rio de Janeiro|Carioca|Paulistano|Caipira|Ga[úu]cho)\b/gi;
@@ -90,4 +91,31 @@ export function withPreferredVariant<T extends WordEntry>(word: T, variant: Port
 export function brAndPt(word: Pick<WordEntry, 'pronunciation' | 'pronunciationPT' | 'ptFirst'>): { br: string; pt: string } {
   const [br, pt] = word.ptFirst ? [word.pronunciationPT ?? '', word.pronunciation] : [word.pronunciation, word.pronunciationPT ?? ''];
   return { br, pt };
+}
+
+// Portuguese attaches object pronouns to verbs after a hyphen, e.g. amo-te (amo + te), and joins
+// prepositions to articles, e.g. na (em + a). The word to look up, save and count is the verb or the preposition.
+
+const PORTUGUESE_PRONOUNS = ['me', 'te', 'se', 'lhe', 'lhes', 'nos', 'vos', 'o', 'a', 'os', 'as', 'lo', 'la', 'los', 'las', 'no', 'na', 'nas'];
+
+/** Prepositions joined to an article, e.g. do (de + o) or na (em + a) */
+export const PORTUGUESE_CONTRACTIONS: Record<string, string> = {
+  do: 'de', da: 'de', dos: 'de', das: 'de',
+  no: 'em', na: 'em', nas: 'em', num: 'em', numa: 'em',
+  ao: 'a', aos: 'a', 'à': 'a', 'às': 'a',
+  pelo: 'por', pela: 'por', pelos: 'por', pelas: 'por',
+};
+
+/** The verb of a Portuguese verb with a pronoun after a hyphen, e.g. amo for amo-te, fazer for fazê-lo */
+export function getPortugueseVerb(word: string): string | null {
+  const parts = word.toLowerCase().split('-');
+  if (parts.length < 2 || !parts[0]) return null;
+  const pronoun = parts[parts.length - 1];
+  if (!PORTUGUESE_PRONOUNS.includes(pronoun)) return null;
+  const verb = parts[0];
+  // -lo, -la, -los and -las take the infinitive's r, e.g. fazê-lo for fazer, amá-la for amar
+  if (/^l(o|a|os|as)$/.test(pronoun) && /[áêéíô]$/.test(verb)) {
+    return `${verb.slice(0, -1)}${({ 'á': 'a', 'ê': 'e', 'é': 'e', 'í': 'i', 'ô': 'o' } as Record<string, string>)[verb.slice(-1)]}r`;
+  }
+  return verb;
 }

@@ -1,4 +1,4 @@
-import { getRomanceBaseWord } from '../src/utils/romanceClitics';
+import { getRomanceBaseWord } from '../src/languages/romance';
 
 const es = (word: string) => getRomanceBaseWord(word, ['Spanish']);
 const pt = (word: string) => getRomanceBaseWord(word, ['Portuguese']);

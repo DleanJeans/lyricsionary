@@ -1,6 +1,6 @@
 import type { Song, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
-import { removeStressMarks } from './russianStress';
+import { removeStressMarks } from '../languages/russian';
 import { spellingsOf } from './wordForms';
 
 /**

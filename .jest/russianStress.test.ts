@@ -1,4 +1,4 @@
-import { addStressMark, removeStressMarks } from '../src/utils/russianStress';
+import { addStressMark, removeStressMarks } from '../src/languages/russian';
 
 describe('addStressMark', () => {
   it('marks the vowel the IPA stresses', () => {

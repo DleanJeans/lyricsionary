@@ -1,6 +1,9 @@
+import { isLanguage } from '../languages';
+import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, parseChineseSeeTarget } from '../languages/chinese';
+import { FRENCH_SILENT_ENDINGS } from '../languages/french';
 import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../languages/german/ipa';
 import { germanEszettForms } from '../languages/german/spelling';
-import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from './portugueseIpa';
+import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
 
 // Wikimedia rejects requests with generic user agents (e.g. okhttp on Android), so send the device's
@@ -522,7 +525,7 @@ function pluralizeDefinition(d: WiktionaryDefinition): WiktionaryDefinition {
 async function getDefinitionsForTitle(title: string, language: string, depth: number): Promise<WiktionaryDefinition[]> {
   const entry = parseEntry(await fetchDefinitionResponse(title), language);
   // A simplified Chinese word's page only points to its traditional form, e.g. 财 -> 財
-  if (depth < MAX_LEMMA_DEPTH && isChinese(language) && !entry.glosses.length && !entry.definitions.length && !entry.lemmas.length) {
+  if (depth < MAX_LEMMA_DEPTH && isChineseLanguage(language) && !entry.glosses.length && !entry.definitions.length && !entry.lemmas.length) {
     const target = await getChineseSeeTarget(title, language);
     if (target && target !== title) return getDefinitionsForTitle(target, language, depth + 1);
   }
@@ -658,60 +661,6 @@ async function fetchWiktionaryDefinitions(word: string, language: string): Promi
     console.warn(`Wiktionary definitions failed for "${word}":`, error);
     return null;
   }
-}
-
-function isChinese(language: string): boolean {
-  return getWiktionaryLanguage(language) === 'Chinese';
-}
-
-/**
- * The page a simplified Chinese entry sends readers to, from its Chinese section's box "For
- * pronunciation and definitions of 财 – see 財 (“wealth”). (This character is the simplified form of 財)".
- */
-export function parseChineseSeeTarget(html: string): string | undefined {
-  const section = getLanguageSection(html, 'Chinese');
-  if (!section) return undefined;
-  const titleOf = (anchors: string) => {
-    for (const [, attributes] of anchors.matchAll(/<a\b([^>]*)>/gi)) {
-      const title = attributes.match(/\btitle="([^"]+)"/)?.[1];
-      if (title && !/^(Appendix|Wiktionary|Category|Special|Template):/.test(title)) {
-        return stripDefinitionHtml(title).replace(/\s*\(page does not exist\)$/, '') || undefined;
-      }
-    }
-    return undefined;
-  };
-  const dash = '(?:–|—|-|&#8211;|&#8212;|&ndash;|&mdash;)';
-  const see = section.match(new RegExp(`definitions\\s+of\\b[\\s\\S]{0,800}?${dash}\\s*see\\b([\\s\\S]{0,800})`, 'i'));
-  if (see) {
-    const target = titleOf(see[1]);
-    if (target) return target;
-  }
-  const simplified = section.match(/(?:simplified|traditional)\s+form\s+of\b([\s\S]{0,400})/i);
-  return simplified ? titleOf(simplified[1]) : undefined;
-}
-
-/** The traditional page a simplified Chinese word's page points to, or undefined when it has its own entry */
-export async function getChineseSeeTarget(word: string, language: string): Promise<string | undefined> {
-  if (!isChinese(language)) return undefined;
-  try {
-    const html = await fetchPageHtml(word);
-    return html ? parseChineseSeeTarget(html) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Traditional spellings to try for a Chinese word with no page, each character swapped for the
- * one its own page points to, e.g. 财富 -> 財富
- */
-async function chineseTraditionalSpellings(word: string, language: string): Promise<string[]> {
-  const chars = [...word];
-  if (!isChinese(language) || chars.length < 2) return [];
-  const mapped = await Promise.all(chars.map(async (char) => (await getChineseSeeTarget(char, language)) ?? char));
-  // Only single characters count, a character can point to several
-  const spelling = mapped.every((m) => [...m].length === 1) ? mapped.join('') : '';
-  return spelling && spelling !== word ? [spelling] : [];
 }
 
 const PARSE_API_URL =
@@ -969,20 +918,9 @@ export function fetchPageHtml(title: string): Promise<string | null> {
   return request;
 }
 
-// Endings an inflection adds without changing how the word sounds, by language. French plurals of
-// nouns often have no IPA on Wiktionary (rires, pleurs, regards, choux, nuits) though they sound like
-// the singular; verb forms like parlent (parle) and adjective forms usually have their own.
-const SILENT_ENDINGS: Record<string, [ending: string, replacement: string][]> = {
-  french: [
-    ['ent', 'e'],
-    ['s', ''],
-    ['x', ''],
-  ],
-};
-
 /** Forms an inflected word sounds the same as, without its silent ending, e.g. "rire" for "rires" */
 export function soundAlikeForms(word: string, language: string): string[] {
-  const endings = SILENT_ENDINGS[getWiktionaryLanguage(language).trim().toLowerCase()] ?? [];
+  const endings = isLanguage(language, 'French') ? FRENCH_SILENT_ENDINGS : [];
   return endings
     .filter(([ending]) => word.length > ending.length + 1 && word.endsWith(ending))
     .map(([ending, replacement]) => word.slice(0, -ending.length) + replacement);
@@ -1031,7 +969,7 @@ export async function getWiktionaryPronunciation(word: string, language: string,
   const section = found && getLanguageSection(found.html, language);
   if (pronunciation.ipa.length > 0) return pronunciation;
   // A simplified Chinese word's page sends readers to the traditional one for its pronunciation, e.g. 财 -> 財
-  if (found && followed < 2 && isChinese(language)) {
+  if (found && followed < 2 && isChineseLanguage(language)) {
     const target = parseChineseSeeTarget(found.html);
     if (target && target !== word) {
       const traditional = await getWiktionaryPronunciation(target, language, followed + 1);

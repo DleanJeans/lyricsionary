@@ -1,3 +1,4 @@
+import { isLanguage } from '../languages';
 // A romanized line, made offline, for a song in a script with simple letter-by-letter romanization:
 // Cyrillic, Greek, Korean Hangul, Devanagari (Hindi) and Arabic. Japanese and Chinese need a dictionary,
 // so they keep a Romanized version saved with the song.
@@ -107,7 +108,7 @@ const matchCase = (source: string, latin: string) =>
 
 function romanizeWord(word: string, language: string): string {
   if (/[Ѐ-ӿ]/.test(word)) {
-    const map = ['ukrainian', 'uk'].includes(language.toLowerCase()) ? UKRAINIAN : RUSSIAN;
+    const map = isLanguage(language, 'Ukrainian') ? UKRAINIAN : RUSSIAN;
     return [...word].map((char) => matchCase(char, map[char.toLowerCase()] ?? char)).join('');
   }
   if (/[Ͱ-Ͽ]/.test(word)) {

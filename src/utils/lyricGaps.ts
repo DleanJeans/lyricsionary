@@ -1,4 +1,4 @@
-import { removeStressMarks } from './russianStress';
+import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { removeSpecialChars } from './cleanLyrics';

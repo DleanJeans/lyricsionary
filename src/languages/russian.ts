@@ -1,3 +1,5 @@
+import { hasLanguage } from '.';
+
 // Russian, Ukrainian and Belarusian don't write which syllable is stressed, though learners need it, so
 // Learn marks it on saved words from their IPA, as dictionaries do: любо́вь for /lʲʊˈbofʲ/
 
@@ -7,10 +9,11 @@ const CYRILLIC_VOWEL = /[аеёиоуыэюяіїєАЕЁИОУЫЭЮЯІЇЄ]/;
 const IPA_VOWEL = /[aeiouyɐəɛɪɨɔʊʉæɵʌɑɒøœɯɤɘɜ]/;
 
 /** Whether the song's language writes stress only in dictionaries */
-export const isStressLanguage = (languages?: string[]): boolean =>
-  !!languages?.some((language) =>
-    ['russian', 'ru', 'ukrainian', 'uk', 'belarusian', 'be'].includes(language.toLowerCase())
-  );
+export const isStressLanguage = (languages?: readonly string[]): boolean =>
+  hasLanguage(languages, 'Russian') ||
+  hasLanguage(languages, 'Ukrainian') ||
+  // Belarusian isn't in the language list, so its code isn't known by name
+  !!languages?.some((language) => ['belarusian', 'be'].includes(language.trim().toLowerCase()));
 
 /** The text without the stress marks some lyrics and dictionaries write, e.g. любовь for любо́вь */
 export const removeStressMarks = (text: string): string => text.replace(/([Ѐ-ӿ])́/g, '$1');

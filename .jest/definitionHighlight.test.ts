@@ -149,3 +149,25 @@ describe('repeated word with fewer matches in the translation', () => {
     expect(findDefinitionHighlight(t, ['the'], 2)).toBeNull();
   });
 });
+
+describe('English contractions of would, had, is and has', () => {
+  it("highlights just the 'd of I'd for would and had", () => {
+    expect(highlighted("I'd go up to her", 'would')).toEqual(["'d"]);
+    expect(highlighted("I'd gone already", 'had')).toEqual(["'d"]);
+    expect(highlighted("She'd say so", 'would')).toEqual(["'d"]);
+  });
+
+  it('still prefers the plain word', () => {
+    expect(highlighted('I would go', 'would')).toEqual(['would']);
+  });
+
+  it("highlights 's after a pronoun for is and has, not a possessive", () => {
+    expect(highlighted("It's late", 'is')).toEqual(["'s"]);
+    expect(highlighted("He's gone home", 'has')).toEqual(["'s"]);
+    expect(highlighted("John's car", 'is')).toBeNull();
+  });
+
+  it("highlights 'll for shall", () => {
+    expect(highlighted("We'll see", 'shall')).toEqual(["'ll"]);
+  });
+});

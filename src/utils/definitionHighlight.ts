@@ -34,14 +34,21 @@ function indexOfWhole(haystack: string, needle: string, from = 0): number {
 
 // Contracted spellings of a word, as [before, word, after]: the word only matches between the two,
 // e.g. "will" as the "wo" of "won't", "not" as the "not" of "cannot"
-const CONTRACTIONS: Record<string, Array<[string, string, string]>> = {
+// A fourth item `true` highlights just the word's piece ("'d" of "I'd"), not the whole word around it.
+// "'s" only counts after a pronoun-like word, so a possessive ("John's") isn't taken for "is".
+const S_HOSTS = ['it', 'he', 'she', 'that', 'there', 'here', 'what', 'who', 'where', 'how', 'when', 'why', 'this'];
+const CONTRACTIONS: Record<string, Array<[string, string, string] | [string, string, string, boolean]>> = {
   not: [['', "n't", ''], ['can', 'not', '']],
   can: [['', 'can', 'not']],
   will: [['', 'wo', "n't"], ['', "'ll", '']],
-  shall: [['', 'sha', "n't"]],
   am: [['', "'m", '']],
   are: [['', "'re", '']],
   have: [['', "'ve", '']],
+  would: [['', "'d", '', true]],
+  had: [['', "'d", '', true]],
+  shall: [['', 'sha', "n't"], ['', "'ll", '', true]],
+  is: S_HOSTS.map((host): [string, string, string, boolean] => [host, "'s", '', true]),
+  has: S_HOSTS.map((host): [string, string, string, boolean] => [host, "'s", '', true]),
 };
 
 // The range of a needle as whole words from position `from`, also in its contracted spellings, e.g.
@@ -53,8 +60,9 @@ function findWhole(haystack: string, needle: string, from = 0): [number, number]
     // n't highlights its whole word (don't); a piece starting with an apostrophe ('s, 'll) stays just the piece
     return needle.startsWith("n't") ? wholeWordAround(haystack, range) : range;
   }
-  for (const [before, word, after] of CONTRACTIONS[needle] ?? []) {
+  for (const [before, word, after, pieceOnly] of CONTRACTIONS[needle] ?? []) {
     const contracted = indexOfWhole(haystack, before + word + after, Math.max(0, from - before.length));
+    if (contracted >= 0 && pieceOnly) return [contracted + before.length, contracted + before.length + word.length];
     if (contracted >= 0) return wholeWordAround(haystack, [contracted, contracted + (before + word + after).length]);
   }
   return null;

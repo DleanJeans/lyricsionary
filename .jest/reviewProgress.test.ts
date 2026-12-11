@@ -43,6 +43,10 @@ describe('review progress count', () => {
     await flush();
     expect(await loadReviewState()).toEqual({ ids: ['a'], done: 0 });
   });
+  it('the tab badge total matches the header: a missed word queued for a retry does not add to it', () => {
+    const src: string = require('fs').readFileSync(require('path').join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+    expect(src).toMatch(/total: \(isRetry \? items\.length : plannedTotal\) \+ doneBefore, finished/);
+  });
   it('the review screen saves the answered count and offsets its numbers by it', () => {
     const src: string = require('fs').readFileSync(require('path').join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
     expect(src).toMatch(/saveReviewProgress\(toAsk\.split\(','\), doneBefore \+ askedBefore\)/);

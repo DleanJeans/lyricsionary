@@ -857,7 +857,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, doneBefore = 0, 
   }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: Math.max(items.length, plannedTotal) + doneBefore, finished, answered, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: (isRetry ? items.length : plannedTotal) + doneBefore, finished, answered, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, doneBefore, items.length, plannedTotal, finished, answered, !!session, typePicker]);
   // The score is the first tries; retries are practice
@@ -1195,7 +1195,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, doneBefore = 0, 
                 accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
               >
                 <Text style={styles.buttonText}>
-                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${Math.max(items.length, plannedTotal) + doneBefore}` : 'Finish'}
+                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
                 </Text>
               </BusyTouchable>
             </View>

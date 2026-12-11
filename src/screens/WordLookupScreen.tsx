@@ -31,6 +31,9 @@ import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronuncia
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
 import WordTransformButtons from '../components/WordTransformButtons';
+import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
+import { isGermanLanguage } from '../languages/german';
+import { headerActionsFit } from '../utils/splitWidth';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -94,6 +97,21 @@ const isNumberWord = (word: string) => /^\p{N}+(?:[.,]\p{N}+)*$/u.test(word);
 const googleNumberUrl = (number: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`how is the number ${number} written out in ${language} words, with IPA pronunciation`)}`;
 
+/** A header action as an icon, with its name as a tooltip on hover (web) */
+function HeaderIcon({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={styles.headerIcon}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      {...(Platform.OS === 'web' ? ({ title: label } as object) : null)}
+    >
+      <Ionicons name={icon} size={20} color={Colors.textSecondary} />
+    </TouchableOpacity>
+  );
+}
+
 export default function WordLookupScreen({ embedded = false }: { embedded?: boolean }) {
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
@@ -153,6 +171,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   // The browser sheet pulled up over the details
   const [sheetUp, setSheetUp] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Beside the lyrics the header shows its actions as icons when they fit, otherwise in the menu
+  const [headerWidth, setHeaderWidth] = useState(0);
   // Where the details were when a drag began, to tell a drag down past their bottom
   const dragStartYRef = useRef(0);
   const setWebUrl = useStore((s) => s.setWebUrl);
@@ -1060,6 +1080,26 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     if (displayWord) await Clipboard.setStringAsync(displayWord);
   };
 
+  // Beside the lyrics (landscape): German words can be split, and the header's actions sit in it as icons
+  const ignoreKey = existingWord?.word ?? displayWord;
+  const ignoreLang = existingWord?.language ?? language;
+  const isIgnoredNow = !!displayWord && isWordIgnored(ignoredWords, ignoreKey, ignoreLang);
+  const showSplit = embedded && !!displayWord && isGermanLanguage([language]) && !isIgnoredNow;
+  const split = useCompoundSplit(displayWord ?? '', showSplit);
+  const toggleIgnore = () => {
+    setMenuOpen(false);
+    // A word Learn just saved by selecting it goes along with ignoring it
+    if (!isIgnoredNow) {
+      void ignoreAndDropAutoSaved(ignoreKey, ignoreLang, existingWord, () => toggleIgnoredWord(ignoreKey, ignoreLang), deleteWord);
+    } else {
+      void toggleIgnoredWord(ignoreKey, ignoreLang);
+    }
+  };
+  const closeEmbedded = () => useEmbeddedLookup.getState().close();
+  const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2;
+  const actionsAsIcons = embedded && headerActionsFit(headerWidth, actionCount);
+  const hasOverflow = !actionsAsIcons || (isIgnoredNow && !!displayWord) || !!existingWord;
+
   const nothingToSave = !hasChanges && !isNewWord;
 
   return (
@@ -1070,20 +1110,45 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       keyboardVerticalOffset={0}
     >
       <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={Colors.text} />
-        </TouchableOpacity>
+      <View
+        style={[styles.header, { paddingTop: insets.top + 12 }]}
+        onLayout={embedded ? (e) => setHeaderWidth(e.nativeEvent.layout.width) : undefined}
+      >
+        {embedded ? (
+          <TouchableOpacity onPress={closeEmbedded} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Close">
+            <Ionicons name="close" size={24} color={Colors.text} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          </TouchableOpacity>
+        )}
         <Text style={styles.headerTitle}>{displayWord}</Text>
-        <TouchableOpacity
-          onPress={() => setMenuOpen((open) => !open)}
-          style={styles.backButton}
-          accessibilityRole="button"
-          accessibilityLabel="More actions"
-        >
-          <Ionicons name="ellipsis-vertical" size={22} color={Colors.text} />
-        </TouchableOpacity>
+        {actionsAsIcons && (
+          <>
+            {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
+            {!!currentUrl && <HeaderIcon icon="open-outline" label="Open in Web tab" onPress={openInWebTab} />}
+            <HeaderIcon icon="copy-outline" label="Copy word" onPress={copyWord} />
+            {!!displayWord && (
+              <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
+            )}
+          </>
+        )}
+        {hasOverflow && (
+          <TouchableOpacity
+            onPress={() => setMenuOpen((open) => !open)}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="More actions"
+          >
+            <Ionicons name="ellipsis-vertical" size={22} color={Colors.text} />
+          </TouchableOpacity>
+        )}
       </View>
+      {embedded && showSplit && !split.editing && split.parts && (
+        <Text style={styles.compoundParts}>{split.parts.map((part) => part.text).join(' · ')}</Text>
+      )}
+      {embedded && split.editing && displayWord ? <CompoundSplitEditor word={displayWord} split={split} /> : null}
 
       <PullUpSheet
         expanded={sheetUp}
@@ -1123,6 +1188,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
               source={source}
               occurrence={routeOccurrence}
               hideOriginalWord
+              compact={embedded}
+              extraWords={embedded && showSplit ? split.parts?.map((part) => part.lookup) : undefined}
             />
           </View>
         )}
@@ -1437,17 +1504,25 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         <>
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} accessibilityLabel="Close menu" />
           <View style={[styles.menu, { top: insets.top + 56 }]}>
-            {!!currentUrl && (
-              <TouchableOpacity style={styles.menuItem} onPress={openInWebTab} accessibilityRole="menuitem">
-                <Ionicons name="open-outline" size={18} color={Colors.text} />
-                <Text style={styles.menuText}>Open page in Web tab</Text>
+            {!actionsAsIcons && showSplit && !split.editing && (
+              <TouchableOpacity style={styles.menuItem} onPress={() => { setMenuOpen(false); split.start(); }} accessibilityRole="menuitem">
+                <Ionicons name="cut-outline" size={18} color={Colors.text} />
+                <Text style={styles.menuText}>Split compound word</Text>
               </TouchableOpacity>
             )}
+            {!actionsAsIcons && !!currentUrl && (
+              <TouchableOpacity style={styles.menuItem} onPress={openInWebTab} accessibilityRole="menuitem">
+                <Ionicons name="open-outline" size={18} color={Colors.text} />
+                <Text style={styles.menuText}>{embedded ? 'Open in Web tab' : 'Open page in Web tab'}</Text>
+              </TouchableOpacity>
+            )}
+            {!actionsAsIcons && (
             <TouchableOpacity style={styles.menuItem} onPress={copyWord} accessibilityRole="menuitem">
               <Ionicons name="copy-outline" size={18} color={Colors.text} />
               <Text style={styles.menuText}>Copy word</Text>
             </TouchableOpacity>
-            {!!displayWord && (
+            )}
+            {!actionsAsIcons && !!displayWord && (
               <TouchableOpacity
                 style={styles.menuItem}
                 onPress={() => {
@@ -1575,6 +1650,15 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 4,
+  },
+  headerIcon: {
+    padding: 6,
+  },
+  compoundParts: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
   headerTitle: {
     fontSize: 20,

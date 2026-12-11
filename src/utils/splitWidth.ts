@@ -40,7 +40,8 @@ export function lookupEffectAction(opensDirectly: boolean, hasWord: boolean): 'o
   return hasWord ? 'close' : 'none';
 }
 
-/** Wide Learn's right panel stacks the slim Split / "Also look up" strip above Word Details when Look Up opened by itself */
-export function stripAboveLookup(lookupOpen: boolean, opensDirectly: boolean, hasStrip: boolean): boolean {
-  return lookupOpen && opensDirectly && hasStrip;
+/** Beside the lyrics, Word Details' header shows its actions (Split, Web tab, Copy, Ignore) as icons when they fit, else in the menu */
+export function headerActionsFit(headerWidth: number, actionCount: number): boolean {
+  // The close button, the menu button and a title of about 160px, then 36px an icon
+  return headerWidth >= 56 + 56 + 160 + actionCount * 36;
 }

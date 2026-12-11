@@ -72,7 +72,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, stripAboveLookup, quizHeaderRowWidth } from '../utils/splitWidth';
+import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -2582,23 +2582,8 @@ export default function LearnScreen() {
     );
   })() : null;
 
-  // Wide layouts (web) have no word card: tapping a word opens Word Details on the right, under a slim strip
-  // with just the Split button and "Also look up"
-  const wordCardPanel = isWide ? (selectedWord ? (
-    <NewWordCard
-      word={selectedWord}
-      songId={song.id}
-      songName={song.songName}
-      artistName={song.artistName}
-      lyricsLine={selectedLine ?? undefined}
-      translationLine={selectedTranslationLine}
-      originalLanguages={activeLanguages}
-      onClose={closeWordCard}
-      isWide
-      occurrence={selectedOccurrence}
-      slim
-    />
-  ) : null) : (
+  // Wide layouts (web) have no word card: tapping a word opens Word Details on the right
+  const wordCardPanel = isWide ? null : (
     selectedWord && selectedWordEntry ? (
       <View style={[styles.wordCardContainer, !isWide && styles.wordCardInSheet]}>
         <WordCard
@@ -3336,12 +3321,13 @@ export default function LearnScreen() {
         )}
         {isWide && (
           <View style={[styles.wideRight, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && styles.wideRightLookup]}>
-            {stripAboveLookup(!!lookupParams, lookupDirectly, !!wordPanel) ? (
+            {lookupParams ? (
               <View style={styles.wideRightStack}>
-                {wordPanel}
+                {/* "Part of hört … auf?" and a dragged phrase's words to leave out stay above Word Details */}
+                {lookupDirectly && splitPhraseHint}
                 <View style={styles.wideRightStackLookup}><WordLookupScreen embedded /></View>
               </View>
-            ) : lookupParams ? <WordLookupScreen embedded /> : wordPanel ?? (
+            ) : wordPanel ?? (
               <View style={styles.wordPlaceholder}>
                 <Ionicons name="finger-print-outline" size={40} color={Colors.textMuted} />
                 <Text style={styles.wordPlaceholderText}>Tap a word to look it up</Text>

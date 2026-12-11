@@ -34,8 +34,6 @@ interface NewWordCardProps {
   loading?: boolean;
   /** Learn on a phone: the card sits in a sheet under the lyrics, so it drops its own box */
   inSheet?: boolean;
-  /** Wide Learn, above Word Details on the right: only the Split button and the "Also look up" chips */
-  slim?: boolean;
 }
 
 export default function NewWordCard({
@@ -51,7 +49,6 @@ export default function NewWordCard({
   occurrence,
   loading = false,
   inSheet = false,
-  slim = false,
 }: NewWordCardProps) {
   const navigation = useNavigation<any>();
   const setWordLevelButton = useStore((s) => s.setWordLevelButton);
@@ -100,35 +97,6 @@ export default function NewWordCard({
 
   const showSplit = isGerman && !isIgnored;
   const isFetching = loading || wiktionary.pending;
-
-  if (slim) {
-    return (
-      <View style={styles.slimPanel}>
-        {showSplit && !split.editing && (
-          <View style={styles.slimSplit}>
-            <SplitButton style={styles.toolButton} onPress={split.start} />
-          </View>
-        )}
-        {showSplit && compoundParts && !split.editing && (
-          <Text style={styles.compoundText}>{compoundParts.map((p) => p.text).join(' · ')}</Text>
-        )}
-        {split.editing && <CompoundSplitEditor word={word} split={split} />}
-        <WordTransformButtons
-          word={word}
-          songId={songId}
-          songName={songName}
-          artistName={artistName}
-          lyricsLine={lyricsLine}
-          translationLine={translationLine}
-          originalLanguages={originalLanguages}
-          source="Learn"
-          hideOriginalWord
-          compact
-          extraWords={showSplit ? compoundParts?.map((p) => p.lookup) : undefined}
-        />
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.wordPanel, styles.wordPanelPadded, isWide && styles.wordPanelWide, inSheet && styles.wordPanelInSheet]}>
@@ -242,8 +210,6 @@ export default function NewWordCard({
 const webWordBreak = Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {};
 
 const styles = StyleSheet.create({
-  slimPanel: { paddingHorizontal: 16, paddingTop: 12, gap: 6 },
-  slimSplit: { flexDirection: 'row' },
   wordPanel: {
     backgroundColor: Colors.surface,
     marginHorizontal: 16,

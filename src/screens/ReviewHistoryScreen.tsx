@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
@@ -265,6 +266,7 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
   const points = review.items.reduce((n, i) => n + (i.points ?? 0), 0);
   const hasPoints = review.items.some((i) => i.points !== undefined);
   const shown = review.items.filter((i) => filter === 'all' || (filter === 'right') === i.correct);
+  const insets = useSafeAreaInsets();
   const wrongWords = review.items.filter((i) => !i.correct).map((i) => byId.get(i.wordId)).filter((w): w is WordEntry => !!w);
   const reviewWrong = () => {
     const st = useStore.getState();
@@ -272,7 +274,8 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
     if (items.length) startReview({ dueItems: items, startSize: items.length });
   };
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <View style={styles.detail}>
+    <ScrollView style={styles.detailScroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.subtitle}>
         {`${reviewDurationLabel(review)} · ${reviewLanguages(review).map(([l]) => languageName(l)).join(', ')}`}
       </Text>
@@ -296,12 +299,16 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
           ))}
         </View>
       )}
-      {wrongWords.length > 0 && (
+    </ScrollView>
+    {/* Docked under the list, so it's at hand however long the review was */}
+    {wrongWords.length > 0 && (
+      <View style={[styles.dock, { paddingBottom: 12 + insets.bottom }]}>
         <TouchableOpacity style={styles.again} onPress={reviewWrong} accessibilityRole="button">
           <Text style={styles.againText}>{`Review the ${wrongWords.length} wrong ${wrongWords.length === 1 ? 'word' : 'words'} again`}</Text>
         </TouchableOpacity>
-      )}
-    </ScrollView>
+      </View>
+    )}
+    </View>
   );
 }
 
@@ -417,6 +424,9 @@ const styles = StyleSheet.create({
   rowQuiz: { fontSize: 12, color: Colors.textMuted, flexShrink: 1 },
   repeatTag: { fontSize: 12, color: Colors.warning },
   points: { fontSize: 13, fontWeight: '600' },
+  detail: { flex: 1, maxWidth: 640, width: '100%' },
+  detailScroll: { flex: 1 },
+  dock: { paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.background },
   again: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   againText: { fontSize: 15, fontWeight: '600', color: Colors.primaryLight },
 });

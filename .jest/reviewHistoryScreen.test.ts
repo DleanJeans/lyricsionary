@@ -22,4 +22,10 @@ describe('Review history screen (LYR-67)', () => {
   it('keeps the rebuilt note in an info button beside the duration', () => {
     expect(screen).toMatch(/review\.rebuilt && <InfoTip text=\{REBUILT_NOTE\} \/>/);
   });
+
+  it('docks "Review the wrong words again" under the scrolling list', () => {
+    const detail = screen.slice(screen.indexOf('function ReviewDetail'));
+    expect(detail.indexOf('</ScrollView>')).toBeLessThan(detail.indexOf('styles.dock'));
+    expect(detail.indexOf('styles.dock')).toBeLessThan(detail.indexOf('Review the ${wrongWords.length}'));
+  });
 });

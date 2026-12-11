@@ -8,6 +8,7 @@ import VersionInfo from '../components/VersionInfo';
 import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import { openSettings } from './navigationRef';
+import { sidebarRoutes } from './sidebarOrder';
 import { Colors } from '../constants/theme';
 import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -156,10 +157,10 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         <View style={styles.divider} />
 
         {/* Nav items */}
-        {state.routes.map((route, index) => {
+        {sidebarRoutes(state.routes).map((route) => {
           const meta = TAB_META[route.name];
           if (!meta) return null;
-          const focused = index === state.index;
+          const focused = state.routes[state.index].key === route.key;
           return (
             <Pressable
               key={route.key}

@@ -1,18 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useMemo, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
+import { useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { openWordLookup } from '../navigation/navigationRef';
+import { useIsWide } from '../hooks/useLayout';
+import WordLookupScreen from './WordLookupScreen';
 import { startReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
 import type { RootTabParamList, WordEntry } from '../types';
 import { buildReviewItems, QUIZ_TYPES } from '../utils/reviewQuiz';
 import {
   allReviews,
+  chipsThatFit,
   groupReviewsByDay,
   loadReviewLogs,
   REPEAT_TAG_MIN,
@@ -29,8 +33,12 @@ import {
 } from '../utils/reviewLog';
 import { settingsBackTarget } from '../utils/settingsNav';
 
-/** Word chips a review's card shows before "+n more" */
-const CHIPS_SHOWN = 5;
+/** Word chips a card measures to fill its row; more than this never fit one row */
+const CHIPS_MEASURED = 16;
+const CHIP_GAP = 6;
+/** Room kept for "+nn more" */
+const MORE_WIDTH = 84;
+const REBUILT_NOTE = 'Rebuilt from answers, before reviews were saved';
 
 const toneColor = { good: Colors.success, ok: Colors.warning, bad: Colors.danger } as const;
 const languageName = (lang: string) => getLanguageNameFromCode(lang) ?? lang;
@@ -48,7 +56,79 @@ function usePastReviews(): ReviewLog[] | null {
       unsubscribe();
     };
   }, []);
-  return useMemo(() => (saved ? allReviews(saved, words) : null), [saved, words]);
+  // Worked out after the screen has painted, so its spinner shows at once instead of an empty screen
+  const [reviews, setReviews] = useState<ReviewLog[] | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setReviews(allReviews(saved, words)), 0);
+    return () => clearTimeout(timer);
+  }, [saved, words]);
+  return reviews;
+}
+
+// A day's heading sits closer to its first review than reviews to each other
+const ListGap = ({ leadingItem }: { leadingItem?: { review?: ReviewLog } }) => <View style={{ height: leadingItem && !leadingItem.review ? 8 : 12 }} />;
+
+/** An info button that shows its text in a bubble while tapped (or hovered, on web) */
+function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.tipWrap}>
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        onHoverIn={() => setOpen(true)}
+        onHoverOut={() => setOpen(false)}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={text}
+      >
+        <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
+      </Pressable>
+      {open && (
+        <View style={styles.tip} pointerEvents="none">
+          <Text style={styles.tipText}>{text}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The word chips, as many as fill one row with room for "+n more" */
+function WordChips({ items }: { items: ReviewLogItem[] }) {
+  const measured = items.slice(0, CHIPS_MEASURED);
+  const [width, setWidth] = useState(0);
+  const [widths, setWidths] = useState<(number | undefined)[]>([]);
+  const ready = width > 0 && measured.every((_, i) => widths[i] !== undefined);
+  const count = ready ? chipsThatFit(widths as number[], items.length, width, CHIP_GAP, MORE_WIDTH) : 0;
+  const chip = (i: ReviewLogItem) => [styles.wordChip, { borderColor: i.correct ? Colors.success : Colors.danger }];
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {/* Laid out unseen to measure each chip; the shown row then holds as many as fit */}
+      <View style={styles.measureRow} pointerEvents="none" aria-hidden>
+        {measured.map((i, n) => (
+          <Text
+            key={`${i.wordId}-${n}`}
+            style={chip(i)}
+            numberOfLines={1}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              setWidths((prev) => (prev[n] === w ? prev : Object.assign([...prev], { [n]: w })));
+            }}
+          >
+            {i.word}
+          </Text>
+        ))}
+      </View>
+      <View style={[styles.wordChips, !ready && { opacity: 0 }]}>
+        {(ready ? items.slice(0, count) : measured.slice(0, 1)).map((i, n) => (
+          <Text key={`${i.wordId}-${n}`} style={chip(i)} numberOfLines={1}>
+            {i.word}
+          </Text>
+        ))}
+        {ready && items.length > count && <Text style={styles.moreChip}>{`+${items.length - count} more`}</Text>}
+      </View>
+    </View>
+  );
 }
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
@@ -65,10 +145,13 @@ function ReviewCard({ review, onOpen }: { review: ReviewLog; onOpen: () => void 
   return (
     <TouchableOpacity onPress={onOpen} style={[styles.card, review.rebuilt && styles.cardRebuilt]} accessibilityRole="button" accessibilityLabel={`Review at ${reviewTimeLabel(review.startedAt)}, ${right} of ${total} right`}>
       <View style={styles.cardTop}>
-        <Text style={styles.cardTime}>
-          {reviewTimeLabel(review.startedAt)}
-          <Text style={styles.cardDuration}>{` · ${reviewDurationLabel(review)}`}</Text>
-        </Text>
+        <View style={styles.cardWhen}>
+          <Text style={styles.cardTime}>
+            {reviewTimeLabel(review.startedAt)}
+            <Text style={styles.cardDuration}>{` · ${reviewDurationLabel(review)}`}</Text>
+          </Text>
+          {review.rebuilt && <InfoTip text={REBUILT_NOTE} />}
+        </View>
         <Text style={[styles.cardScore, { color: toneColor[scoreTone(right, total)] }]}>{`${right} of ${total} right`}</Text>
       </View>
       {langs.length > 1 && (
@@ -78,15 +161,7 @@ function ReviewCard({ review, onOpen }: { review: ReviewLog; onOpen: () => void 
           ))}
         </View>
       )}
-      <View style={styles.wordChips}>
-        {review.items.slice(0, CHIPS_SHOWN).map((i) => (
-          <Text key={i.wordId} style={[styles.wordChip, { borderColor: i.correct ? Colors.success : Colors.danger }]} numberOfLines={1}>
-            {i.word}
-          </Text>
-        ))}
-        {review.items.length > CHIPS_SHOWN && <Text style={styles.moreChip}>{`+${review.items.length - CHIPS_SHOWN} more`}</Text>}
-      </View>
-      {review.rebuilt && <Text style={styles.rebuiltNote}>Rebuilt from answers, before reviews were saved</Text>}
+      <WordChips items={review.items} />
     </TouchableOpacity>
   );
 }
@@ -98,11 +173,16 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
     for (const r of reviews) for (const i of r.items) counts.set(i.language, (counts.get(i.language) ?? 0) + 1);
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
   }, [reviews]);
-  const shown = language ? reviews.filter((r) => r.items.some((i) => i.language === language)) : reviews;
+  const shown = useMemo(() => (language ? reviews.filter((r) => r.items.some((i) => i.language === language)) : reviews), [reviews, language]);
   const now = Date.now();
   const monthAgo = now - 30 * 86400000;
   const lastMonth = reviews.filter((r) => r.startedAt > monthAgo);
   const wordsLastMonth = lastMonth.reduce((n, r) => n + r.items.length, 0);
+  const rows = useMemo(
+    () => groupReviewsByDay(shown, now).flatMap(({ day, reviews: dayReviews }) => [{ key: `day-${day}`, day, review: undefined as ReviewLog | undefined }, ...dayReviews.map((r) => ({ key: r.id, day, review: r }))]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown]
+  );
   return (
     <>
       <Text style={styles.subtitle}>{`${lastMonth.length} ${lastMonth.length === 1 ? 'review' : 'reviews'} · ${wordsLastMonth} words in the last 30 days`}</Text>
@@ -114,17 +194,20 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
           ))}
         </ScrollView>
       )}
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {!shown.length && <Text style={styles.empty}>No reviews yet. Finish a review and it shows up here.</Text>}
-        {groupReviewsByDay(shown, now).map(({ day, reviews: dayReviews }) => (
-          <View key={day} style={styles.day}>
-            <Text style={styles.dayLabel}>{day}</Text>
-            {dayReviews.map((r) => (
-              <ReviewCard key={r.id} review={r} onOpen={() => onOpen(r.id)} />
-            ))}
-          </View>
-        ))}
-      </ScrollView>
+      {/* A list that draws only what's on screen: months of reviews are hundreds of cards */}
+      <FlatList
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={({ item: row }) =>
+          row.review ? <ReviewCard review={row.review} onOpen={() => onOpen(row.review!.id)} /> : <Text style={styles.dayLabel}>{row.day}</Text>
+        }
+        contentContainerStyle={styles.content}
+        ItemSeparatorComponent={ListGap}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        windowSize={7}
+        ListEmptyComponent={<Text style={styles.empty}>No reviews yet. Finish a review and it shows up here.</Text>}
+      />
     </>
   );
 }
@@ -140,7 +223,14 @@ function ItemRow({ item, word, first }: { item: ReviewLogItem; word?: WordEntry;
     <TouchableOpacity
       style={[styles.row, !first && styles.rowDivider]}
       disabled={!word}
-      onPress={() => word && openWordLookup({ word: word.word, wordId: word.id, originalLanguages: [word.language], source: 'Words' })}
+      onPress={() => {
+        if (!word) return;
+        const params = { word: word.word, wordId: word.id, originalLanguages: [word.language], source: 'Words' as const };
+        // Wide: in the right panel, beside the list (as in Words and Learn); else as its own screen
+        const lookup = useEmbeddedLookup.getState();
+        if (lookup.hosted === 'ReviewHistory') lookup.open(params);
+        else openWordLookup(params);
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${item.word}, ${item.correct ? 'right' : 'wrong'}`}
     >
@@ -239,39 +329,67 @@ export default function ReviewHistoryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused, id, from]);
 
+  const isWide = useIsWide();
+  const lookupParams = useEmbeddedLookup((s) => s.params);
+  useEffect(() => {
+    useEmbeddedLookup.getState().setHosted(isWide && focused ? 'ReviewHistory' : null);
+    return () => useEmbeddedLookup.getState().setHosted(null);
+  }, [isWide, focused]);
+
   const title = open ? `${reviewDayLabel(open.startedAt)}, ${reviewTimeLabel(open.startedAt)}` : 'Review history';
   return (
     <ScreenWrapper>
+      <View style={styles.splitRow}>
+      <View style={styles.splitMain}>
       <View style={styles.header}>
         <TouchableOpacity onPress={back} style={styles.back} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
           <Ionicons name="chevron-back" size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.heading} accessibilityRole="header">{title}</Text>
       </View>
-      {!reviews ? null : open ? (
+      {!reviews ? (
+        <ActivityIndicator style={styles.loading} color={Colors.primaryLight} accessibilityLabel="Loading reviews" />
+      ) : open ? (
         <ReviewDetail review={open} />
       ) : (
         <ReviewList reviews={reviews} onOpen={(reviewId) => navigation.setParams({ id: reviewId })} />
       )}
+      </View>
+      {isWide && lookupParams && (
+        <View style={styles.lookupPanel}>
+          <WordLookupScreen embedded />
+        </View>
+      )}
+      </View>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
+  splitRow: { flex: 1, flexDirection: 'row' },
+  splitMain: { flex: 1, minWidth: 0 },
+  // Full-bleed to the right edge, past the screen's padding, like Words' right panel
+  lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
   heading: { fontSize: 22, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   subtitle: { fontSize: 13, color: Colors.textSecondary, marginBottom: 12 },
   content: { gap: 12, paddingBottom: 40, maxWidth: 640, width: '100%' },
-  chipScroll: { flexGrow: 0, marginBottom: 12 },
-  chips: { flexDirection: 'row', gap: 8 },
+  // Kept at the chips' full height: in a column with the list, a scroll view would otherwise shrink and cut them
+  chipScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 12 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  loading: { marginTop: 48 },
+  cardWhen: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  tipWrap: { position: 'relative', zIndex: 10 },
+  tip: { position: 'absolute', top: 22, left: -100, width: 220, padding: 8, borderRadius: 8, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, zIndex: 10 },
+  tipText: { fontSize: 12, color: Colors.text },
+  measureRow: { position: 'absolute', opacity: 0, flexDirection: 'row', left: 0, top: 0 },
   chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, justifyContent: 'center' },
   chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   chipText: { fontSize: 13, color: Colors.textSecondary },
   chipTextOn: { color: Colors.white, fontWeight: '600' },
   empty: { fontSize: 14, color: Colors.textSecondary, paddingVertical: 24, textAlign: 'center' },
-  day: { gap: 10 },
-  dayLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: Colors.textMuted, marginTop: 4 },
+  dayLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: Colors.textMuted, marginTop: 8 },
   card: { gap: 10, padding: 14, borderRadius: 12, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
   cardRebuilt: { borderStyle: 'dashed' },
   cardTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
@@ -280,7 +398,7 @@ const styles = StyleSheet.create({
   cardScore: { fontSize: 15, fontWeight: '700' },
   langRow: { flexDirection: 'row', gap: 6 },
   langTag: { fontSize: 12, color: Colors.textSecondary, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  wordChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  wordChips: { flexDirection: 'row', alignItems: 'center', gap: CHIP_GAP, overflow: 'hidden' },
   wordChip: { fontSize: 13, color: Colors.text, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, maxWidth: 160 },
   moreChip: { fontSize: 13, color: Colors.primaryLight, paddingHorizontal: 6, paddingVertical: 5 },
   rebuiltNote: { fontSize: 12, color: Colors.textSecondary },

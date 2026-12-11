@@ -230,6 +230,22 @@ export function timesAskedThisWeek(word: Pick<WordEntry, 'history'> | undefined,
 /** A word asked this often in a week gets the "asked n times this week" tag */
 export const REPEAT_TAG_MIN = 3;
 
+/**
+ * How many word chips fit one row of `available` px, in order, given the measured widths of the first
+ * ones; when not all of the `total` fit, "+n more" (`moreWidth`) takes room too. Always at least one.
+ */
+export function chipsThatFit(widths: number[], total: number, available: number, gap: number, moreWidth: number): number {
+  let used = 0;
+  let fit = 0;
+  for (let k = 1; k <= widths.length; k++) {
+    used += widths[k - 1] + (k > 1 ? gap : 0);
+    const room = k < total ? available - gap - moreWidth : available;
+    // No break: the last chip needs no room for "+n more", so it can fit where the one before didn't
+    if (used <= room) fit = k;
+  }
+  return Math.max(1, Math.min(fit, total));
+}
+
 /** The languages of a review with how many words each, most first */
 export function reviewLanguages(review: ReviewLog): [string, number][] {
   const counts = new Map<string, number>();

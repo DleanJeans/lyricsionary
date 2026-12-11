@@ -13,6 +13,7 @@ import {
   reviewScore,
   scoreTone,
   timesAskedThisWeek,
+  chipsThatFit,
   unlogReviewAnswer,
 } from '../src/utils/reviewLog';
 import type { WordEntry, WordEvent } from '../src/types';
@@ -110,5 +111,15 @@ describe('review history (LYR-67)', () => {
     expect(logs).toHaveLength(1);
     expect(logs[0].items[0]).toMatchObject({ wordId: 'amour', meaning: 'love', type: 'meaning', correct: true });
     expect(typeof logs[0].items[0].points).toBe('number');
+  });
+
+  it('fits as many word chips as one row holds, with room for "+n more"', () => {
+    // 3 chips of 50 with gaps of 6 take 162; "+n more" needs 6 + 80 more
+    expect(chipsThatFit([50, 50, 50, 50], 10, 240, 6, 80)).toBe(2);
+    expect(chipsThatFit([50, 50, 50, 50], 10, 260, 6, 80)).toBe(3);
+    // All of them fit: no room kept for "+n more"
+    expect(chipsThatFit([50, 50, 50], 3, 162, 6, 80)).toBe(3);
+    // Even a too-wide first chip shows
+    expect(chipsThatFit([400], 5, 300, 6, 80)).toBe(1);
   });
 });

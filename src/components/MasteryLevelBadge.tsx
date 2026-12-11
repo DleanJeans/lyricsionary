@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { StyleProp, StyleSheet, TouchableOpacity, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MasteryLevel } from '../types';
 import { Text } from './Text';
+import { masteryBadgeLabel } from '../utils/masteryBadge';
 
 interface MasteryLevelBadgeProps {
   level?: MasteryLevel;
@@ -12,13 +13,23 @@ interface MasteryLevelBadgeProps {
   /** An unsaved word, whose picker saves it at the level picked */
   isNew?: boolean;
   /** Whether the level picker it opens is showing */
-  open: boolean;
-  onPress: () => void;
+  open?: boolean;
+  /** Without one the pill only shows the level, with no picker to open */
+  onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
 /** A saved word's level in its color, tapped to show or hide a level picker in the card */
 export default function MasteryLevelBadge({ level = 'Seen', score, isNew = false, open, onPress, style }: MasteryLevelBadgeProps) {
+  const label = masteryBadgeLabel(isNew, score, level);
+  const backgroundColor = isNew ? Colors.success : getMasteryLevelColor(level);
+  if (!onPress) {
+    return (
+      <View style={[styles.badge, { backgroundColor }, style]} accessibilityLabel={isNew ? 'New word' : score !== undefined ? `Score ${score}%` : `Level: ${level}`}>
+        <Text style={[styles.text, isNew && styles.newText]}>{label}</Text>
+      </View>
+    );
+  }
   return (
     <TouchableOpacity
       style={[styles.badge, { backgroundColor: isNew ? Colors.success : getMasteryLevelColor(level) }, style]}
@@ -26,9 +37,9 @@ export default function MasteryLevelBadge({ level = 'Seen', score, isNew = false
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={isNew ? 'New word: save at a level' : score !== undefined ? `Score ${score}%` : `Level: ${level}`}
-      accessibilityState={{ expanded: open }}
+      accessibilityState={{ expanded: !!open }}
     >
-      <Text style={[styles.text, isNew && styles.newText]}>{isNew ? 'NEW' : score !== undefined ? `${score}%` : level.toUpperCase()}</Text>
+      <Text style={[styles.text, isNew && styles.newText]}>{label}</Text>
       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={10} color={isNew ? Colors.white : Colors.background} />
     </TouchableOpacity>
   );

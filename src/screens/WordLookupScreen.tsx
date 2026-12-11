@@ -34,6 +34,8 @@ import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
 import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit } from '../utils/splitWidth';
+import MasteryLevelBadge from '../components/MasteryLevelBadge';
+import { wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -1123,7 +1125,15 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             <Ionicons name="arrow-back" size={24} color={Colors.text} />
           </TouchableOpacity>
         )}
-        <Text style={styles.headerTitle}>{displayWord}</Text>
+        {embedded && !!displayWord ? (
+          // Beside the lyrics the level pill sits by the word, as it did on the word card
+          <View style={styles.headerTitleRow}>
+            <MasteryLevelBadge level={existingWord?.masteryLevel} score={existingWord ? wordScore(existingWord) : undefined} isNew={!existingWord} />
+            <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={2}>{displayWord}</Text>
+          </View>
+        ) : (
+          <Text style={styles.headerTitle}>{displayWord}</Text>
+        )}
         {actionsAsIcons && (
           <>
             {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
@@ -1650,6 +1660,19 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 4,
+  },
+  headerTitleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginHorizontal: 8,
+  },
+  headerTitleInRow: {
+    flex: 0,
+    flexShrink: 1,
+    marginHorizontal: 0,
   },
   headerIcon: {
     padding: 6,

@@ -464,6 +464,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const pronunciationAudio = wiktionaryPronunciation.audio;
 
   const entryCheckedWordRef = useRef<string | undefined>(undefined);
+  // The Explain in Google query; the source effect keeps it instead of the define search when it reruns
+  // because the Google tab just became the source (otherwise the first press shows the define search)
+  const explainUrlRef = useRef('');
 
   // Choosing another language scrolls the open Wiktionary page to that language's section
   useEffect(() => {
@@ -478,7 +481,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
     const open = (source: 'google' | 'wiktionary') => {
       const url = source === 'google'
-        ? (isNumberWord(displayWord) ? googleNumberUrl(displayWord, languageRef.current)
+        ? (explainUrlRef.current ? explainUrlRef.current : isNumberWord(displayWord) ? googleNumberUrl(displayWord, languageRef.current)
           : ipaSearchRef.current ? googleIpaUrl(displayWord, languageRef.current) : googleDefineUrl(displayWord, languageRef.current))
         : `${wiktionaryPageUrl(wiktionaryWord!, languageRef.current)}#${wiktionarySectionId(languageRef.current)}`;
       setCurrentUrl(url);
@@ -488,6 +491,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     // Start each new word on Wiktionary when it has an entry, otherwise on Google; tapping a tab still switches
     if (entryCheckedWordRef.current !== displayWord) {
       entryCheckedWordRef.current = displayWord;
+      explainUrlRef.current = '';
       ipaSearchRef.current = false;
       setIpaSearch(false);
       if (isNumberWord(displayWord)) {
@@ -740,11 +744,13 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   };
 
   const switchToGoogle = () => {
+    explainUrlRef.current = '';
     setIpaSearch(false);
     setLookupSource('google');
   };
 
   const switchToWiktionary = () => {
+    explainUrlRef.current = '';
     setIpaSearch(false);
     setLookupSource('wiktionary');
   };
@@ -755,16 +761,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     ipaSearchRef.current = false;
     setIpaSearch(false);
     setScrapedIpaResults([]);
+    const url = `https://www.google.com/search?igu=1&q=${encodeURIComponent(`What does "${displayWord}" mean in this ${language} lyric line: "${line}"? Explain it in context.`)}`;
+    explainUrlRef.current = url;
     setLookupSource('google');
-    setCurrentUrl(
-      `https://www.google.com/search?igu=1&q=${encodeURIComponent(`What does "${displayWord}" mean in this ${language} lyric line: "${line}"? Explain it in context.`)}`
-    );
+    setCurrentUrl(url);
     setSheetUp(true);
   };
 
   const searchGoogleForIpa = () => {
     if (!displayWord) return;
     setIpaSearchGaveUp(false);
+    explainUrlRef.current = '';
     ipaSearchRef.current = true;
     setIpaSearch(true);
     setScrapedIpaResults([]);

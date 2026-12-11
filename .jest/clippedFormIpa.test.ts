@@ -1,4 +1,4 @@
-import { clippedFormIpa } from '../src/utils/wiktionary';
+import { clippedFormIpa } from '../src/languages/german/ipa';
 
 describe('clippedFormIpa', () => {
   it('drops only the schwa of clipped -n forms', () => {

@@ -7,7 +7,7 @@ import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, Text a
 import { Colors } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
-import { isGermanLanguage } from '../utils/compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSplitEditor';
 import { MasteryLevel } from '../types';
 import MasteryLevelBadge from './MasteryLevelBadge';

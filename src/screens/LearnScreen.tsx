@@ -46,7 +46,8 @@ import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils
 import { formatSongSections } from '../utils/songSections';
 import { formatIpa } from '../utils/ipaDisplay';
 import { meaningAbove } from '../utils/meaningDisplay';
-import { buildKnownGermanWords, getCompoundParts, isGermanLanguage, joinCompoundIpa } from '../utils/compoundWords';
+import { buildKnownGermanWords, getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
+import { isGermanLanguage } from '../languages/german';
 import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { draggedPhrase, groupCjkTokens, groupSpacedWords, isCjkWord } from '../utils/cjkWords';
@@ -73,8 +74,10 @@ import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffe
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
-import { clippedFormIpa, getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
-import { clippedFullForms, elisionDisplayParts, getGermanExpandedForm, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
+import { clippedFormIpa } from '../languages/german/ipa';
+import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
+import { clippedFullForms, elisionDisplayParts, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
+import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
@@ -87,9 +90,8 @@ import { withPreferredVariant } from '../utils/portugueseIpa';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
 import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedIpa, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
-import {
-  findSplitPhrases, germanSeparableVerb, isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts,
-} from '../utils/splitPhrases';
+import { findSplitPhrases, isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
+import { germanSeparableVerb } from '../languages/german/separableVerbs';
 
 const PREVIEW_MAX_WORDS = 8;
 // Words looked up together while preloading, and the delay before the next one starts, so each one's spinner pops up in turn and Wiktionary isn't hammered

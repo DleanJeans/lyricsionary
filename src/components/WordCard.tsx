@@ -16,7 +16,7 @@ import { brAndPt, isPortugueseLanguage } from '../utils/portugueseIpa';
 import { findSearchMatches } from '../utils/search';
 import { nextDueAt } from '../utils/wordQuiz';
 import { emojisByCategory } from 'rn-emoji-keyboard';
-import { isGermanLanguage } from '../utils/compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import AlsoInSongs from './AlsoInSongs';
 import WordTransformButtons from './WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSplitEditor';

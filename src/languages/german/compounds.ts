@@ -1,3 +1,5 @@
+import { isGermanLanguage } from '.';
+
 export interface CompoundPart {
   // Segment as it appears in the word (keeps original casing and any linking element)
   text: string;
@@ -21,10 +23,6 @@ const DERIVING_PREFIXES = new Set(['ein', 'an', 'ab', 'auf', 'aus', 'bei', 'mit'
 
 // German linking elements (Fugenelemente) that can join compound parts, e.g. Liebe+s+brief
 const LINKING_ELEMENTS = ['es', 'en', 's', 'n', 'e'];
-
-export function isGermanLanguage(languages?: string[]): boolean {
-  return !!languages?.some((l) => ['german', 'de'].includes(l.toLowerCase()));
-}
 
 /**
  * Parse a user-entered split like "Liebes-brief" or "Liebes brief" into parts.

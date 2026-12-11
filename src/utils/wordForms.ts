@@ -3,7 +3,7 @@ import type { QuizStats } from './wordQuiz';
 import { mergeHistories } from './wordHistory';
 import { findWordSpots } from './wordLines';
 import { isSameLanguage } from '../constants/languages';
-import { isGermanLanguage } from './compoundWords';
+import { isGermanLanguage } from '../languages/german';
 
 /** How a saved word is written: as saved, then the forms merged into it, e.g. vouloir, veux, voulez */
 export const spellingsOf = (entry: WordEntry): string[] => [entry.word, ...(entry.forms ?? [])];

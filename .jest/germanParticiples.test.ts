@@ -1,5 +1,6 @@
 import gewartet from './fixtures/wiktionary/parse-gewartet.json';
-import { germanParticipleLemmas, getWiktionaryDefinitions, getWiktionaryPronunciation, participleIpa } from '../src/utils/wiktionary';
+import { germanParticipleLemmas, participleIpa } from '../src/languages/german/ipa';
+import { getWiktionaryDefinitions, getWiktionaryPronunciation } from '../src/utils/wiktionary';
 
 const german = (body: string) => `<div class="mw-heading mw-heading2"><h2 id="German">German</h2></div>${body}`;
 const ipaList = (...ipa: string[]) => `<ul><li>IPA: ${ipa.map((i) => `<span class="IPA nowrap">${i}</span>`).join(', ')}</li></ul>`;

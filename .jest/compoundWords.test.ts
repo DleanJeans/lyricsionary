@@ -1,4 +1,5 @@
-import { getCompoundParts, getSplitPositions, isGermanLanguage, joinCompoundIpa, parseManualSplit, splitAtPositions, splitCompound } from '../src/utils/compoundWords';
+import { getCompoundParts, getSplitPositions, joinCompoundIpa, parseManualSplit, splitAtPositions, splitCompound } from '../src/languages/german/compounds';
+import { isGermanLanguage } from '../src/languages/german';
 
 const known = new Set(['liebe', 'brief', 'hand', 'schuh', 'haus', 'tür', 'arbeit', 'zimmer', 'kinder', 'garten']);
 

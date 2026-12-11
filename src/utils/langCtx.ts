@@ -1,14 +1,15 @@
 import { isRtlLanguage, isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { isGermanLanguage } from './compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import { getKoreanStem, isKoreanLanguage } from './koreanWords';
 import { songWordIndex } from './lyricGaps';
 import { getRomanceBaseWord } from './romanceClitics';
 import { isStressLanguage } from './russianStress';
 import { isSplitPhrase } from './splitPhrases';
 import { isCapitalizedWord, spellingsOf } from './wordForms';
-import { germanTrailingElisionRegex } from './regex';
-import { getGermanExpandedForm, hasHyphenatedPrefix, splitElisionParts } from './wordTransform';
+import { germanTrailingElisionRegex } from '../languages/german/clipped';
+import { getGermanExpandedForm } from '../languages/german/clipped';
+import { hasHyphenatedPrefix, splitElisionParts } from './wordTransform';
 
 /** What Learn looks up about a lyric word for one set of languages: a song's, or a line set to another language */
 export type LangCtx = ReturnType<typeof buildLangCtx>;

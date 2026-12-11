@@ -1,7 +1,6 @@
 import { splitLyricTokens } from '../src/utils/cleanLyrics';
-import {
-  findSplitPhrases, germanSeparableVerb, joinLineWords, phraseLookupWords, phraseOccurrenceAt,
-} from '../src/utils/splitPhrases';
+import { findSplitPhrases, joinLineWords, phraseLookupWords, phraseOccurrenceAt } from '../src/utils/splitPhrases';
+import { germanSeparableVerb } from '../src/languages/german/separableVerbs';
 
 jest.mock('../src/utils/wiktionary', () => ({
   getWiktionaryLemmas: async (word: string) => ({ hört: ['hören'], steh: ['stehen'] } as Record<string, string[]>)[word] ?? [],

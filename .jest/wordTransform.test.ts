@@ -1,4 +1,5 @@
-import { germanFullForms, getGermanExpandedForm, getWordTransforms, splitElisionParts, splitContractedPrefix } from '../src/utils/wordTransform';
+import { germanFullForms, getGermanExpandedForm } from '../src/languages/german/clipped';
+import { getWordTransforms, splitElisionParts, splitContractedPrefix } from '../src/utils/wordTransform';
 
 describe('getWordTransforms', () => {
   it('returns empty array for empty input', () => {

@@ -1,17 +1,4 @@
-import {
-  getFormOfGloss,
-  getFormOfLemma,
-  getPlainFormOfLemma,
-  getShortGlosses,
-  pluralizeGloss,
-  getWiktionaryDefinitions,
-  isMissingPage,
-  parseDefinitions,
-  parseEntry,
-  getSpellingOfLemma,
-  soundAlikeForms,
-  stripDefinitionHtml,
-} from '../src/utils/wiktionary';
+import { getFormOfGloss, getFormOfLemma, getPlainFormOfLemma, getShortGlosses, pluralizeGloss, getWiktionaryDefinitions, isMissingPage, parseDefinitions, parseEntry, getSpellingOfLemma, soundAlikeForms, stripDefinitionHtml } from '../src/utils/wiktionary';
 
 describe('isMissingPage', () => {
   it('detects a missing page', () => {

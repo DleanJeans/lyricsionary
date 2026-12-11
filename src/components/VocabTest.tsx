@@ -9,7 +9,7 @@ import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { makeKnownListChecker } from '../utils/knownList';
 import { skillPoints, wordScore } from '../utils/skills';
 import { findSavedWord } from '../utils/wordForms';
-import { isGermanLanguage } from '../utils/compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import { songWordIndex } from '../utils/lyricGaps';
 import { checkWiktionaryWords } from '../utils/wiktionary';
 import {

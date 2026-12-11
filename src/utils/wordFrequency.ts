@@ -2,10 +2,11 @@ import { lyricsToLearn } from './ignoredLines';
 import { getLanguageNameFromCode } from '../constants/languages';
 import { cjkCharacterCount, groupCjkTokens, groupSpacedWords, isCjkWord } from './cjkWords';
 import { cleanLyricWord, isLyricWord, removeSpecialChars, splitLyricTokens } from './cleanLyrics';
-import { isGermanLanguage } from './compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import { getKoreanStem, isKoreanLanguage } from './koreanWords';
 import { getRomanceBaseWord } from './romanceClitics';
-import { getGermanExpandedForm, splitElisionParts } from './wordTransform';
+import { getGermanExpandedForm } from '../languages/german/clipped';
+import { splitElisionParts } from './wordTransform';
 
 export interface WordFrequency {
   word: string;  // Most common spelling in the lyrics

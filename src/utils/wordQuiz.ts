@@ -1,6 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { MasteryLevel, WordEntry } from '../types';
-import { isGermanLanguage } from './compoundWords';
+import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
@@ -548,16 +548,6 @@ export function alignSpoken(heard: string, answer: string): { heard: { char: str
     heard: a.map((x) => ({ char: x.char, hit: hitA.has(x) })),
     word: b.map((x) => ({ char: x.char, hit: !x.key || hitB.has(x) })),
   };
-}
-
-/** Whether a typed answer must start with a capital: a German noun, or when its type is unknown a word saved capitalized */
-export function mustCapitalize(entry: { word: string; language: string; contexts: { partOfSpeech?: string }[] }): boolean {
-  if (!isGermanLanguage([entry.language])) return false;
-  // A word saved in lowercase (jetzt, even if one of its entries is a noun) is asked as written
-  if (/^\p{Ll}/u.test(entry.word.trim())) return false;
-  const types = entry.contexts.map((c) => c.partOfSpeech).filter(Boolean);
-  if (types.length) return types.includes('noun');
-  return /^\p{Lu}/u.test(entry.word.trim());
 }
 
 /** A Recalled word's lyric quiz is typed, since picking it out of a few is what Recognized proved */

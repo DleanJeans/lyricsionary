@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { buildKnownGermanWords, getCompoundParts, getSplitPositions, splitAtPositions } from '../utils/compoundWords';
+import { buildKnownGermanWords, getCompoundParts, getSplitPositions, splitAtPositions } from '../languages/german/compounds';
 import { Text } from './Text';
 
 /** A German word's manual split: its parts, and the state of the editor that sets them */

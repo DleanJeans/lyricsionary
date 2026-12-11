@@ -26,3 +26,12 @@ describe('showsCancelReview', () => {
     expect(showsCancelReview(false, true, false)).toBe(false);
   });
 });
+
+import { cancelReviewLabel } from '../src/utils/reviewBar';
+
+describe('cancelReviewLabel', () => {
+  it('names the setup step it returns to', () => {
+    expect(cancelReviewLabel(true)).toContain('languages');
+    expect(cancelReviewLabel(false)).toContain('how many');
+  });
+});

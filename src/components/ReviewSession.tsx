@@ -40,7 +40,7 @@ import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { reviewLevelGains } from '../utils/reviewLevels';
 import ReviewLevelProgress from './ReviewLevelProgress';
-import { segmentTone, showsCancelReview } from '../utils/reviewBar';
+import { cancelReviewLabel, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
 
@@ -950,7 +950,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, preview, inline,
                 </TouchableOpacity>
               )}
               {showsCancelReview(inline, !!session, finished) && (
-                <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel review">
+                <TouchableOpacity onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose)}>
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}

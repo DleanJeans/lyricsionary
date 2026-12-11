@@ -30,6 +30,7 @@ The owner is Nhọm (GitHub: DleanJeans). Times in Linear comments are GMT+7.
   - [Mobile OTA](run url) ⏳
   ```
   When a run ends, change its line to `- [Mobile OTA](run url) ✅ 3:29 AM` (also `- [Web](run url) ✅ 3:28 AM`). Icons: ✅ passed, ❌ failed, ⏳ running, ⏭️ skipped. The icon is the only status; no separate "CI passed" comment. Add `- [Mobile APK](run url) …` when a build-apk run exists. The run label is always a link.
+- When you report a result with screenshots from your own testing (e.g. Playwright shots of a web build), also post them as a comment on the Linear issue (Nhọm, 2026-12-12). Upload with `prepare_file_upload`, copying the file off `/mnt/project-files` to `/tmp` first.
 
 ## UI conventions
 - Settings go in `src/screens/SettingsScreen.tsx` (opened by the cog in the sidebar account row), not in the sidebar. The sidebar shows progress only, plus Updates and Restart/Reload.

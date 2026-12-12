@@ -1,0 +1,33 @@
+# Stopgap while GitHub Actions minutes are used up: run Jest + OTA on EAS Workflows (Expo's servers).
+# Delete this file once Actions works again, or every push publishes two OTAs.
+name: OTA update
+
+defaults:
+  tools:
+    pnpm: '10'
+    corepack: true
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  unit_tests:
+    name: Unit tests
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Run Jest
+        run: pnpm test:unit
+
+  ota:
+    name: OTA update
+    needs: [unit_tests]
+    type: update
+    environment: preview
+    env:
+      APP_VARIANT: preview
+    params:
+      platform: android
+      branch: preview
+      message: ${{ github.event.head_commit.message || github.sha }}

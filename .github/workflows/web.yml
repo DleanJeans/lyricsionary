@@ -16,7 +16,7 @@ permissions:
 jobs:
   deploy:
     name: Deploy web to EAS Hosting
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

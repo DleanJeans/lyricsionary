@@ -50,6 +50,7 @@ jobs:
     uses: DleanJeans/expo-workflows/.github/workflows/eas.yml@main
     with:
       app-name: lyricsionary-dev
+      runner: ${{ vars.RUNNER || 'ubuntu-latest' }}
       ntfy-title: Lyricsionary
       expo-project-slug: lyricsionary
       ota-label: expo ota

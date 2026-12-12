@@ -25,3 +25,10 @@ export function givenWordMeaning(given: string, language: string, words: WordEnt
   const saved = words.find((w) => w.word.toLowerCase() === lower && isSameLanguage(w.language, language));
   return saved ? meaningAbove(saved) : '';
 }
+
+/** The share of a split phrase's meaning shown above one of its words: with as many meaning words as phrase words each gets one ("feel like" -> feel, like), else the first word shows it all */
+export function splitPhraseMeaning(meaning: string, part: number, partCount: number): string {
+  const words = meaning.split(/\s+/).filter(Boolean);
+  if (partCount > 1 && words.length === partCount) return words[part] ?? '';
+  return part === 0 ? meaning : '';
+}

@@ -46,7 +46,7 @@ import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, split
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
 import { formatIpa } from '../utils/ipaDisplay';
-import { meaningAbove } from '../utils/meaningDisplay';
+import { meaningAbove, splitPhraseMeaning } from '../utils/meaningDisplay';
 import { buildKnownGermanWords, getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
 import { isGermanLanguage } from '../languages/german';
 import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
@@ -1195,10 +1195,12 @@ export default function LearnScreen() {
     // Words of a phrase that sit apart, e.g. hört and auf of hört … auf, show and select as the phrase
     const wordOccurrences = { ...occurrenceMap };
     const splitParts = new Map<number, { phrase: string; part: number }>();
+    const splitPartCounts = new Map<string, number>();
     const splitCandidates = isSelectedLine && selectedWord && isSplitPhrase(selectedWord) ? [selectedWord, ...savedSplitPhrases] : savedSplitPhrases;
     for (const hit of splitCandidates.length ? findSplitPhrases(textWords, splitCandidates) : []) {
       hit.indices.forEach((index, part) => {
         splitParts.set(index, { phrase: hit.phrase, part });
+        splitPartCounts.set(hit.phrase, hit.indices.length);
         occurrenceMap[index] = hit.occurrence;
       });
     }
@@ -1464,7 +1466,8 @@ export default function LearnScreen() {
 
           // Known words go without IPA and emoji, unless tapped. A phrase whose words sit apart shows its emoji
           // over its first word only, and each word its own IPA
-          const quiet = (quietKnownWords && wordEntry?.masteryLevel === 'Known' && !isActiveOccurrence) || !!split?.part;
+          const knownQuiet = quietKnownWords && wordEntry?.masteryLevel === 'Known' && !isActiveOccurrence;
+          const quiet = knownQuiet || !!split?.part;
           let displayContent = '';
           if (showIpa && split) {
             // Each word of a phrase whose words sit apart shows its own IPA, as any word does
@@ -1592,7 +1595,7 @@ export default function LearnScreen() {
                 },
                 !!wordEntry && {
                   textDecorationLine: 'underline' as const,
-                  textDecorationStyle: 'dotted' as const,
+                  textDecorationStyle: 'solid' as const,
                   textDecorationColor: wordColor,
                 },
               ];
@@ -1626,7 +1629,11 @@ export default function LearnScreen() {
             loadingWords.has(loadingWordKey(cleanedWord, lineIndex, occurrenceMap[i] || 1)) ||
             (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
               preloadPendingRef.current.has(preloadKey((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord))));
-          const meaningText = showMeaning && wordEntry && !quiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
+          // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
+          const fullMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
+          const meaningText = split
+            ? splitPhraseMeaning(fullMeaning, split.part, splitPartCounts.get(split.phrase) ?? 1)
+            : quiet ? '' : fullMeaning;
           const hasAnnotation = !!shouldShowEmoji || !!displayContent || !!meaningText || isLoadingWord;
           const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
 
@@ -1712,7 +1719,7 @@ export default function LearnScreen() {
                         // A saved phrase, from this song or another, reads as one: tout à fait
                         isPhrase && !!wordEntry && {
                           textDecorationLine: 'underline',
-                          textDecorationStyle: 'dotted',
+                          textDecorationStyle: 'solid',
                           textDecorationColor: wordColor,
                         },
                       ]}

@@ -4,7 +4,6 @@ name: Preview APK
 
 defaults:
   tools:
-    pnpm: '10'
     corepack: true
 
 on:

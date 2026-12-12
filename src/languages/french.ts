@@ -61,13 +61,21 @@ export const FRENCH_SILENT_ENDINGS: [ending: string, replacement: string][] = [
   ['x', ''],
 ];
 
+// Object pronouns that elide before a verb: they come before the verb in French but after it in English
+const REFLEXIVE_CLITICS = new Set(["s'", "m'", "t'"]);
+// What l' is shown as when it is the object pronoun, not the article ("the"): l'émeut reads "her moves"
+const OBJECT_MEANINGS = new Set(['her', 'him', 'it', 'them', 'you']);
+
 /**
- * The meanings above an elided French word in reading order. The reflexive s' comes before the verb in French but
- * after it in English, so s'oublier reads "lose yourself", not "yourself lose". `parts` are the elision parts
- * (s', oublier) and `meanings` the meaning of each, in the same order.
+ * The meanings above an elided French word in reading order. An object pronoun comes before the verb in French
+ * but after it in English, so s'oublier reads "lose yourself" and l'émeut "moves her", not "yourself lose". `parts`
+ * are the elision parts (s', oublier) and `meanings` the meaning of each, in the same order. l' is also the article
+ * (l'amour, "the love"), so it only swaps when its own meaning is an object pronoun like "her".
  */
 export function orderElisionMeanings(parts: string[], meanings: string[]): string[] {
   if (parts.length !== 2 || meanings.length !== 2) return meanings;
-  if (normalizeClipped(parts[0]) !== "s'") return meanings;
+  const clitic = normalizeClipped(parts[0]);
+  const objectL = clitic === "l'" && OBJECT_MEANINGS.has(meanings[0].trim().toLowerCase());
+  if (!REFLEXIVE_CLITICS.has(clitic) && !objectL) return meanings;
   return [meanings[1], meanings[0]];
 }

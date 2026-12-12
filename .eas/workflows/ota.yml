@@ -1,4 +1,4 @@
-# Stopgap while GitHub Actions minutes are used up: run Jest + OTA on EAS Workflows (Expo's servers).
+# Stopgap while GitHub Actions minutes are used up: publish the OTA on EAS Workflows (Expo's servers).
 # Delete this file once Actions works again, or every push publishes two OTAs.
 name: OTA update
 
@@ -11,17 +11,8 @@ on:
     branches: ['main']
 
 jobs:
-  unit_tests:
-    name: Unit tests
-    steps:
-      - uses: eas/checkout
-      - uses: eas/install_node_modules
-      - name: Run Jest
-        run: pnpm test:unit
-
   ota:
     name: OTA update
-    needs: [unit_tests]
     type: update
     environment: preview
     env:

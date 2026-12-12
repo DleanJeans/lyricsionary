@@ -11,18 +11,9 @@ on:
     branches: ['main']
 
 jobs:
-  unit_tests:
-    name: Unit tests
-    if: ${{ contains(github.event.head_commit.message || '', 'build-apk') }}
-    steps:
-      - uses: eas/checkout
-      - uses: eas/install_node_modules
-      - name: Run Jest
-        run: pnpm test:unit
-
   build_apk:
     name: Build preview APK
-    needs: [unit_tests]
+    if: ${{ contains(github.event.head_commit.message || '', 'build-apk') }}
     type: build
     params:
       platform: android

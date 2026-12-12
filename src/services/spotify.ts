@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { AppState, Linking, Platform } from 'react-native';
 import { asciiBytes, base64Url, sha256 } from '../utils/sha256';
-import { getQuizSongStatus, isQuizSongPlaying, setQuizSongStatus } from './quizSongStatus';
+import { getQuizSongStatus, isQuizSongLoaded, isQuizSongPlaying, setQuizSongStatus } from './quizSongStatus';
 import { createVolumeDucker } from '../utils/volumeDuck';
 
 /**
@@ -531,7 +531,9 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
     }
     if (keepPlaying) {
       const playback = await getSpotifyPlayback();
-      if (playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists)) {
+      if (isQuizSongLoaded(playback, songName, artistName)) {
+        // Back-to-back quizzes from one song: carry on instead of restarting (paused by a listening quiz)
+        if (!playback?.isPlaying) await resumeSpotify().catch(() => {});
         clearQuizSongStatus();
         return;
       }

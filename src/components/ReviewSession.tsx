@@ -1726,7 +1726,7 @@ function ReviewLineQuestion({
   const [missed, setMissed] = useState<string[]>([]);
   // Song mode plays the song for a line typed from its translation; a heard line plays on its own
   useEffect(() => {
-    if (!practice && mode === 'translate' && song) void playQuizSong(song.songName, song.artistName ?? '');
+    if (!practice && mode === 'translate' && song) void playQuizSong(song.songName, song.artistName ?? '', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
   // Look up opens the first word missed, else the word the line was picked for

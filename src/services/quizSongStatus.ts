@@ -6,6 +6,11 @@ export function isQuizSongPlaying(playback: { isPlaying: boolean; trackName: str
   return !!playback?.isPlaying && isSameTrack(songName, artistName, playback.trackName, playback.artists);
 }
 
+/** True when Spotify has this song loaded, playing or paused (a listening quiz pauses it), so it needn't restart */
+export function isQuizSongLoaded(playback: { trackName: string; artists: string } | null, songName: string, artistName: string): boolean {
+  return !!playback && isSameTrack(songName, artistName, playback.trackName, playback.artists);
+}
+
 /**
  * Song mode: why the quiz's song couldn't start on Spotify, so Learn's header can show a "Can't play" pill
  * with a way to fix it. 'starting' is the first try as the quiz appears; 'opening' and 'playing' follow

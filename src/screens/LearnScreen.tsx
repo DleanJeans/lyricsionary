@@ -93,6 +93,7 @@ import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
 import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedIpa, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
 import { findSplitPhrases, isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
+import { orderElisionMeanings } from '../languages/french';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
 
 const PREVIEW_MAX_WORDS = 8;
@@ -1375,12 +1376,15 @@ export default function LearnScreen() {
 
             // Every saved part adds its own meaning, e.g. j' (I) and te (you) read "I you"
             const meaningText = showMeaning && mainEntry && !quiet
-              ? partEntries.map((entry, pi) => {
-                  if (!entry) return '';
-                  if (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known') return '';
-                  const partCtx = entry === mainEntry ? ctx : findWordContext(entry, text, occurrenceMap[i] || 1);
-                  return meaningAbove(entry, partCtx, fittingMeaning(entry, partCtx, lineIndex));
-                }).filter(Boolean).join(' ')
+              ? (() => {
+                  const partMeanings = partEntries.map((entry, pi) => {
+                    if (!entry) return '';
+                    if (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known') return '';
+                    const partCtx = entry === mainEntry ? ctx : findWordContext(entry, text, occurrenceMap[i] || 1);
+                    return meaningAbove(entry, partCtx, fittingMeaning(entry, partCtx, lineIndex));
+                  });
+                  return (hasFrenchLanguage ? orderElisionMeanings(elisionParts, partMeanings) : partMeanings).filter(Boolean).join(' ');
+                })()
               : '';
 
             return (

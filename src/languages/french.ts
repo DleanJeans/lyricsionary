@@ -60,3 +60,14 @@ export const FRENCH_SILENT_ENDINGS: [ending: string, replacement: string][] = [
   ['s', ''],
   ['x', ''],
 ];
+
+/**
+ * The meanings above an elided French word in reading order. The reflexive s' comes before the verb in French but
+ * after it in English, so s'oublier reads "lose yourself", not "yourself lose". `parts` are the elision parts
+ * (s', oublier) and `meanings` the meaning of each, in the same order.
+ */
+export function orderElisionMeanings(parts: string[], meanings: string[]): string[] {
+  if (parts.length !== 2 || meanings.length !== 2) return meanings;
+  if (normalizeClipped(parts[0]) !== "s'") return meanings;
+  return [meanings[1], meanings[0]];
+}

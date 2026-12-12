@@ -53,6 +53,8 @@ export interface WordContext {
   emoji?: string;
   ipa?: string;
   definition?: string;
+  /** The meaning isn't shown above this line's word in Learn, though quizzes still use it */
+  hideAbove?: boolean;
   songId?: string;
   songName?: string;
   fromSong?: boolean;

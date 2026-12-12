@@ -8,7 +8,8 @@ export function shortMeaning(text: string): string {
 }
 
 /** The meaning picked (or the one that fits the line's translation, when given) for the word in this line, else the first one saved */
-export function meaningAbove(entry: WordEntry, ctx?: WordContext | null, fitting?: string | null): string {
+export function meaningAbove(entry: WordEntry, ctx?: Pick<WordContext, 'definition' | 'partOfSpeech' | 'hideAbove'> | null, fitting?: string | null): string {
+  if (ctx?.hideAbove) return '';
   const text = fitting
     || ctx?.definition
     || entry.contexts.find((c) => c.definition)?.definition

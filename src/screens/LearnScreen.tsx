@@ -385,6 +385,7 @@ export default function LearnScreen() {
     partOfSpeech?: PartOfSpeech;
     /** Where the definition was picked in the line's translation; only for this line's own context */
     definitionAt?: number;
+    hideAbove?: boolean;
   } | null => {
     if (!wordEntry.contexts || wordEntry.contexts.length === 0) return null;
     const occ = occurrence || 1;
@@ -393,14 +394,14 @@ export default function LearnScreen() {
       c.songId === song?.id && c.context === line && (c.occurrence || 1) === occ
     );
     if (bySongLineOcc) {
-      return { emoji: bySongLineOcc.emoji, ipa: bySongLineOcc.ipa, definition: bySongLineOcc.definition, partOfSpeech: bySongLineOcc.partOfSpeech, definitionAt: bySongLineOcc.definitionAt };
+      return { emoji: bySongLineOcc.emoji, ipa: bySongLineOcc.ipa, definition: bySongLineOcc.definition, partOfSpeech: bySongLineOcc.partOfSpeech, definitionAt: bySongLineOcc.definitionAt, hideAbove: bySongLineOcc.hideAbove };
     }
     // Try matching by songId + context line (no occurrence)
     const bySongAndLine = wordEntry.contexts.find(c =>
       c.songId === song?.id && c.context === line && !c.occurrence
     );
     if (bySongAndLine) {
-      return { emoji: bySongAndLine.emoji, ipa: bySongAndLine.ipa, definition: bySongAndLine.definition, partOfSpeech: bySongAndLine.partOfSpeech, definitionAt: bySongAndLine.definitionAt };
+      return { emoji: bySongAndLine.emoji, ipa: bySongAndLine.ipa, definition: bySongAndLine.definition, partOfSpeech: bySongAndLine.partOfSpeech, definitionAt: bySongAndLine.definitionAt, hideAbove: bySongAndLine.hideAbove };
     }
     // Try matching by songId only
     const bySong = wordEntry.contexts.find(c => c.songId === song?.id);

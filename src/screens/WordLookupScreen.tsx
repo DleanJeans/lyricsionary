@@ -325,6 +325,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             ...senseTranslation(c.songId, c.context, c.translation || (c.songId === songId && c.context === lyricsLine ? translationLine : undefined)),
             partOfSpeech: c.partOfSpeech,
             definitionAt: c.definitionAt,
+            hideAbove: c.hideAbove,
           });
 
           if (exactMatchIndex >= 0) {
@@ -380,7 +381,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     if (pronunciation !== existing.pronunciation) return true;
     if (isPortuguese && pronunciationPT !== (existing.pronunciationPT ?? '')) return true;
     if (note.trim() !== (existing.note ?? '')) return true;
-    const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}`;
+    const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}|${s.hideAbove ? 1 : ''}`;
     const currentNormalized = wordSenses
       .filter(b => b.context || b.emoji || b.ipa || b.definition)
       .map(normalizeSense)
@@ -606,7 +607,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, [menuOpen, sheetUp, isFocused, navigation, source, songId]);
 
   // `at` is where a definition was picked in the line's translation
-  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number, at?: number) => {
+  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {
     setUndoData(null);
     if (field === 'definition') setNote((current) => withAbbreviationNote(current, String(value)));
     setWordSenses(prev => prev.map((b, i) => {
@@ -670,6 +671,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         occurrence: b.occurrence || 1,
         translation: b.translation || undefined,
         definitionAt: b.definition ? b.definitionAt : undefined,
+        hideAbove: b.hideAbove && b.definition ? true : undefined,
         partOfSpeech: b.definition
           ? b.partOfSpeech ?? findPartOfSpeech(b.definition, definitionSuggestions)
           : undefined,

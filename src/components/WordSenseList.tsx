@@ -23,6 +23,8 @@ export interface WordSenseData {
   definitionAt?: number;
   // The saved or chosen word type; left out, it's found from the definition when saving
   partOfSpeech?: PartOfSpeech;
+  /** Not shown above the lyrics, still used by quizzes */
+  hideAbove?: boolean;
   isNew?: boolean;
   /** The base or form this context is saved on, when it isn't the word shown; saving keeps it there */
   ownerId?: string;
@@ -48,7 +50,7 @@ interface WordSenseListProps {
   wordIpas?: string[];
   isNewWord: boolean;
   definitionSuggestions?: WiktionaryDefinition[];
-  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number, at?: number) => void;
+  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => void;
   onEmojiPress: (index: number) => void;
   onRemoveWordSense: (index: number) => void;
   onUndoRemove: () => void;
@@ -199,6 +201,8 @@ export default function WordSenseList({
               definitionSuggestions={definitionSuggestions}
               partOfSpeech={block.partOfSpeech}
               onPartOfSpeechChange={(value) => onUpdateWordSense(currentSenseIndex, 'partOfSpeech', value)}
+              hideAbove={block.hideAbove}
+              onHideAboveChange={(value) => onUpdateWordSense(currentSenseIndex, 'hideAbove', value)}
               onRemove={() => onRemoveWordSense(currentSenseIndex)}
               word={displayWord}
               occurrence={block.occurrence}

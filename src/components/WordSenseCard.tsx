@@ -33,6 +33,9 @@ interface WordSenseCardProps {
   definitionSuggestions?: WiktionaryDefinition[];
   partOfSpeech?: PartOfSpeech;
   onPartOfSpeechChange?: (value: PartOfSpeech) => void;
+  /** The meaning is left off the lyrics in Learn, but quizzes still ask it */
+  hideAbove?: boolean;
+  onHideAboveChange?: (value: boolean) => void;
   onRemove?: () => void;
   onUndoRemove?: () => void;
   word?: string;
@@ -77,6 +80,8 @@ export default function WordSenseCard({
   definitionSuggestions,
   partOfSpeech,
   onPartOfSpeechChange,
+  hideAbove = false,
+  onHideAboveChange,
   onRemove,
   onUndoRemove,
   word,
@@ -331,6 +336,19 @@ export default function WordSenseCard({
               <Text style={styles.typeChipText}>{type}</Text>
             </TouchableOpacity>
           ))}
+          {onHideAboveChange && definition.trim() !== '' && (
+            <TouchableOpacity
+              style={[styles.typeChip, hideAbove && styles.typeChipUnset]}
+              onPress={() => onHideAboveChange(!hideAbove)}
+              accessibilityRole="button"
+              accessibilityLabel={hideAbove ? 'Meaning hidden above the lyrics' : 'Meaning shown above the lyrics'}
+              accessibilityHint="Hidden meanings are still used in quizzes"
+              accessibilityState={{ checked: !hideAbove }}
+            >
+              <Ionicons name={hideAbove ? 'eye-off-outline' : 'eye-outline'} size={12} color={hideAbove ? Colors.primary : Colors.textSecondary} />
+              <Text style={[styles.typeChipText, hideAbove && styles.typeChipTextUnset]}>{hideAbove ? 'hidden above' : 'above'}</Text>
+            </TouchableOpacity>
+          )}
           {editingIpa ? (
             <TextInput
               style={[styles.typeChip, styles.ipaInput]}

@@ -21,3 +21,9 @@ jobs:
       platform: android
       branch: preview
       message: ${{ github.event.head_commit.message || github.sha }}
+
+  web:
+    name: Deploy web
+    type: deploy
+    params:
+      prod: true

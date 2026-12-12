@@ -22,10 +22,10 @@ The owner is Nhọm (GitHub: DleanJeans). Times in Linear comments are GMT+7.
 - Add `build-apk` to the commit message when the APK needs an update (new native deps or permissions). The APK job only reads the pushed head commit's message; if that run fails, start `eas.yml` with workflow_dispatch on main.
 - CI: `web.yml` deploys the web app on main; `eas.yml` does OTA/APK. Find your run with `gh api repos/DleanJeans/lyricsionary/actions/runs?head_sha=<sha>`.
 - After pushing, check CI: OTA first at 2 min, then every 2 min until done (usually under 2–3 min, max about 5). APK takes about 28 min (max 30), so check at about 32 min. Jest failures die early (1–1.5 min). Fix failures and push again until green. A web run shown as "cancelled" because a newer push superseded it is normal.
-- After each push, comment once on the Linear issue and edit that comment as runs finish. Format (12-hour time, no zone label, no issue title, commit message without the `LYR-n: ` prefix):
+- After each push, comment once on the Linear issue and edit that comment as runs finish. Format (12-hour time, no zone label, no issue title, commit message without the `LYR-n: ` prefix, with the hash link after the message in parentheses, Nhọm 2026-12-12):
 
   ```
-  [hash](commit url): message
+  message ([hash](commit url))
   Pushed: 3:26 AM
   - [Mobile OTA](run url) ⏳
   ```

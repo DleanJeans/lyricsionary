@@ -1,4 +1,5 @@
 import type { QuizKind } from './wordQuiz';
+import { getFlagForLanguage } from '../constants/languages';
 import { SKILL_NAMES, SKILLS, skillScores, skillType, wordScore, type SkillWord } from './skills';
 
 /** What a word quiz notification carries to be answered later, without the app having to find its quiz again */
@@ -69,8 +70,13 @@ const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
  * the body has the answer, then each tested skill before → after (or why it didn't move, as the
  * in-app result says) and the word's score when it changed.
  */
-export function quizResultText(args: { correct: boolean; answer: string; typeId: string | undefined; before: SkillWord; after: SkillWord }): { title: string; body: string } {
-  const { correct, answer, typeId, before, after } = args;
+/** A notification title led by the flag of the word's language, or as is when it has none */
+export function withLanguageFlag(title: string, language: string | undefined): string {
+  return language ? `${getFlagForLanguage(language)} ${title}` : title;
+}
+
+export function quizResultText(args: { language?: string; correct: boolean; answer: string; typeId: string | undefined; before: SkillWord; after: SkillWord }): { title: string; body: string } {
+  const { correct, answer, typeId, before, after, language } = args;
   const type = skillType(typeId);
   const was = skillScores(before);
   const now = skillScores(after);
@@ -80,7 +86,8 @@ export function quizResultText(args: { correct: boolean; answer: string; typeId:
     type?.version === 'easy' && points >= 50 ? 'easy quizzes stop at 50' : type?.version === 'hard' && correct ? 'one hard answer counts a day' : 'no change';
   const moved = skills.filter((s) => (now[s] ?? 0) !== (was[s] ?? 0));
   const verdict = correct ? 'Correct' : 'Not quite';
-  const title = moved.length ? `${verdict} · ${moved.map((s) => `${SKILL_NAMES[s]} ${signed((now[s] ?? 0) - (was[s] ?? 0))}`).join(', ')}` : verdict;
+  const plain = moved.length ? `${verdict} · ${moved.map((s) => `${SKILL_NAMES[s]} ${signed((now[s] ?? 0) - (was[s] ?? 0))}`).join(', ')}` : verdict;
+  const title = withLanguageFlag(plain, language);
   const lines = skills.map((s) => {
     const a = was[s] ?? 0;
     const b = now[s] ?? 0;

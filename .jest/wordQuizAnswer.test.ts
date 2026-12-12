@@ -1,4 +1,4 @@
-import { quizAction, quizDataFrom, quizResultText, readyQuizFrom, readyQuizJson, responseKey } from '../src/utils/wordQuizAnswer';
+import { quizAction, quizDataFrom, quizResultText, readyQuizFrom, readyQuizJson, responseKey, withLanguageFlag } from '../src/utils/wordQuizAnswer';
 import { skillPoints, wordScore } from '../src/utils/skills';
 
 const data = { wordId: 'w1', kind: 'meaning', typed: false, options: ['something', 'yourself', 'nothing'], answerIndex: 2 };
@@ -88,5 +88,14 @@ describe('the quiz kept ready for Next quiz (LYR-25)', () => {
     expect(readyQuizFrom(null)).toBeNull();
     expect(readyQuizFrom('{oops')).toBeNull();
     expect(readyQuizFrom(JSON.stringify({ title: 'x' }))).toBeNull();
+  });
+
+  it('leads the notification title with the language flag of the word', () => {
+    expect(withLanguageFlag('Quick word', 'German')).toBe('🇩🇪 Quick word');
+    expect(withLanguageFlag('Quick word', 'de')).toBe('🇩🇪 Quick word');
+    expect(withLanguageFlag('Quick word', undefined)).toBe('Quick word');
+    const before = { id: 'w', word: 'hat', language: 'German', meaningScore: 35 } as never;
+    const after = { id: 'w', word: 'hat', language: 'German', meaningScore: 50 } as never;
+    expect(quizResultText({ language: 'German', correct: true, answer: 'x', typeId: 'meaning', before, after }).title.startsWith('🇩🇪 Correct')).toBe(true);
   });
 });

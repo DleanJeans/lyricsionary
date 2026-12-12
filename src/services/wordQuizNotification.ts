@@ -8,7 +8,7 @@ import { accentPoints, answerChanges, checkTypedAnswer, type QuizKind } from '..
 import { mustCapitalize } from '../languages/german/nouns';
 import { allowReviewReminders } from './reviewReminder';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, readyQuizFrom, readyQuizJson, responseKey, TYPE_ACTION, type QuizData, type QuizResponse, type ReadyQuiz } from '../utils/wordQuizAnswer';
+import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, readyQuizFrom, withLanguageFlag, readyQuizJson, responseKey, TYPE_ACTION, type QuizData, type QuizResponse, type ReadyQuiz } from '../utils/wordQuizAnswer';
 
 /**
  * A notification that asks one due word, answered from the notification itself: up to 3 option
@@ -106,7 +106,7 @@ async function prepareQuiz(words: WordEntry[], time: number, prefix: string): Pr
       : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
   );
   const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown };
-  return { title: 'Quick word', body: questionFor(item, typed), categoryIdentifier: category, data };
+  return { title: withLanguageFlag('Quick word', item.entry.language), body: questionFor(item, typed), categoryIdentifier: category, data };
 }
 
 /** Replaces the scheduled quiz with one for the next time, or none when it's off or nothing's due */
@@ -294,7 +294,7 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
       // Worked out the way the store will save it, so the result shows before the save
       const after = { ...entry, ...answerChanges(entry, data.kind, correct, Date.now(), points, slipped, typeId) };
       const answer = data.kind === 'meaning' ? `${entry.word} means ${shownAnswer}` : shownAnswer;
-      await showResult(quizResultText({ correct, answer, typeId, before: entry, after }));
+      await showResult(quizResultText({ language: entry.language, correct, answer, typeId, before: entry, after }));
     } catch (error) {
       console.error('Failed to show the word quiz result:', error);
     }

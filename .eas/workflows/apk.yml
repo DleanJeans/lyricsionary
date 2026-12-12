@@ -4,7 +4,7 @@ name: Preview APK
 
 defaults:
   tools:
-    corepack: true
+    pnpm: '12.14.0'
 
 on:
   push:

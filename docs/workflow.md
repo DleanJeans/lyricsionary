@@ -30,6 +30,8 @@ The owner is Nhọm (GitHub: DleanJeans). Times in Linear comments are GMT+7.
   - [Mobile OTA](run url) ⏳
   ```
   When a run ends, change its line to `- [Mobile OTA](run url) ✅ 3:29 AM` (also `- [Web](run url) ✅ 3:28 AM`). Icons: ✅ passed, ❌ failed, ⏳ running, ⏭️ skipped. The icon is the only status; no separate "CI passed" comment. Add `- [Mobile APK](run url) …` when a build-apk run exists. The run label is always a link.
+- Push comment: no extra words or parentheses. Only the lines in the format above; do not add notes like "(Expo Workflows tab)" (Nhọm, 2026-12-12). With EAS Workflows, label each run line `Mobile OTA` / `Web` and link it to the run (or the Workflows page if the run URL is unknown).
+- Nhọm's follow-up prompts on an In Review issue: post his words as-is (no explanation, no mention of what you did) in one comment, with his screenshots attached to that comment (Nhọm, 2026-12-12).
 - When you report a result with screenshots from your own testing (e.g. Playwright shots of a web build), also post them as a comment on the Linear issue (Nhọm, 2026-12-12). Upload with `prepare_file_upload`, copying the file off `/mnt/project-files` to `/tmp` first.
 
 ## UI conventions

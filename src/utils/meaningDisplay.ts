@@ -1,6 +1,8 @@
 import type { WordEntry, WordContext } from '../types';
 import { shownDefinition } from './partOfSpeech';
 import { isSameLanguage } from '../constants/languages';
+import { pickDefinition } from './definitionHighlight';
+import type { WiktionaryDefinition } from './wiktionary';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {
@@ -32,4 +34,25 @@ export function splitPhraseMeaning(meaning: string, part: number, partCount: num
   const words = meaning.split(/\s+/).filter(Boolean);
   if (partCount > 1 && words.length === partCount) return words[part] ?? '';
   return part === 0 ? meaning : '';
+}
+
+// Picked meanings by word and translation, so drawing a line again doesn't search its translation again
+const unsavedPicks = new Map<string, string>();
+
+/**
+ * The meaning above a word not saved yet, from the meanings Wiktionary gave when its IPA was read: the one
+ * found in the line's translation (or the only one), e.g. ancora -> "still" in "That you're still on my mind".
+ * '' when none of them is in it, so a guess never shows
+ */
+export function unsavedMeaningAbove(definitions: WiktionaryDefinition[] | undefined, translation: string | undefined): string {
+  if (!definitions?.length || !translation) return '';
+  const key = `${translation}\u0000${definitions.map((d) => d.text).join('\u0001')}`;
+  const cached = unsavedPicks.get(key);
+  if (cached !== undefined) return cached;
+  const picked = pickDefinition(definitions, translation);
+  const partOfSpeech = picked ? definitions.find((d) => d.text === picked)?.partOfSpeech : undefined;
+  const shown = picked ? shortMeaning(shownDefinition(picked, partOfSpeech)) : '';
+  if (unsavedPicks.size > 5000) unsavedPicks.clear();
+  unsavedPicks.set(key, shown);
+  return shown;
 }

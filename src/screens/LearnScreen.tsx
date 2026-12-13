@@ -46,7 +46,7 @@ import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, split
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
 import { formatIpa } from '../utils/ipaDisplay';
-import { meaningAbove, splitPhraseMeaning } from '../utils/meaningDisplay';
+import { meaningAbove, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
 import { buildKnownGermanWords, getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
 import { isGermanLanguage } from '../languages/german';
 import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
@@ -1142,6 +1142,11 @@ export default function LearnScreen() {
     // A line set to another language is drawn with that language's lookups
     const lineLanguages = lineLanguagesOf(text);
     const lineCtx = ctxFor(lineLanguages);
+    // The line's translation, which picks the meaning shown above a word not saved yet
+    const lineTranslation = lines[lineIndex]?.translations
+      .filter((tl) => !isRomanized(tl.language) && tl.text)
+      .map((tl) => tl.text)
+      .join(' / ');
     const { hasFrenchLanguage, hasItalianLanguage, isGermanSong, isStressSong, isRtlSong } = lineCtx;
     const looked = noteLookups(lookupsFor(lineLanguages), notes);
     const findSavedEntry = looked.saved as (word: string) => WordEntry | undefined;
@@ -1635,7 +1640,13 @@ export default function LearnScreen() {
             (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
               preloadPendingRef.current.has(preloadKey((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord))));
           // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
-          const fullMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
+          const savedMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
+          // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still
+          const fullMeaning = savedMeaning || (
+            showMeaning && !wordEntry && !isIgnored && !listed && !split && !isPhrase && !compoundParts && cleanedWord
+              ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation)
+              : ''
+          );
           const meaningText = split
             ? splitPhraseMeaning(fullMeaning, split.part, splitPartCounts.get(split.phrase) ?? 1)
             : quiet ? '' : fullMeaning;
@@ -2032,7 +2043,8 @@ export default function LearnScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!preloadCacheLoaded || !showIpa || !visibleRange || !preloadSongLanguage || !song) return;
+    // Read for the IPA and the meaning above a word not saved yet, so either one turned on needs it
+    if (!preloadCacheLoaded || (!showIpa && !showMeaning) || !visibleRange || !preloadSongLanguage || !song) return;
     const language = preloadSongLanguage;
     const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; languages: string[] }>();
     // Top to bottom, and left to right within a line
@@ -2148,7 +2160,7 @@ export default function LearnScreen() {
         preloadActiveRef.current--;
         // The spinner goes even when there's no IPA
         started.lines.forEach((i) => preloadDirtyRef.current.add(i));
-        if (ipa) lines.forEach((l, i) => { if (!started.lines.includes(i) && l.original.includes(started.word)) preloadDirtyRef.current.add(i); });
+        if (ipa || definitions?.length) lines.forEach((l, i) => { if (!started.lines.includes(i) && l.original.includes(started.word)) preloadDirtyRef.current.add(i); });
         flushSoon(60);
         pump();
       });
@@ -2160,7 +2172,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preloadCacheLoaded, visibleRange, lines, showIpa, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
+  }, [preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

@@ -3,7 +3,8 @@ import { buildReviewItems, type ReviewItem } from '../utils/reviewQuiz';
 import type { ReviewSong } from '../utils/reviewQuiz';
 import type { WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
-import { clearReviewProgress } from '../utils/reviewProgress';
+import { clearReviewProgress, type ReviewPast } from '../utils/reviewProgress';
+import type { Skill } from '../utils/skills';
 import { setQuizLockedSong } from '../utils/quizSongLock';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
@@ -20,8 +21,12 @@ export interface HostedReview {
   scope?: 'song';
   dueItems: ReviewItem[];
   startSize?: number;
-  /** A review carried on after a reload: how many of its words were answered before the reload */
-  doneBefore?: number;
+  /** A review carried on after a reload: how its words answered before the reload went */
+  past?: ReviewPast;
+  /** A review carried on after a reload: the skills it was set to, when only some were ticked */
+  skills?: Skill[];
+  /** A review carried on after a reload: the review Back to setup opens (the usual setup, for the words due now), or null with none due */
+  setup?: () => Omit<HostedReview, 'key' | 'shown'> | null;
   dueTotals?: Record<string, number>;
   /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
   wordsForLanguage?: (language: string) => WordEntry[];

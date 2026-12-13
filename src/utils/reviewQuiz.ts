@@ -1034,6 +1034,28 @@ export function buildPreviewItem(typeId: string, entry: WordEntry, words: WordEn
   return item ? { ...item, forced: true } : null;
 }
 
+/**
+ * One remembered word of a review carried on after a reload or restart: asked as the quiz type it was
+ * going to be asked as when the word still takes it, else as its next one. Never a whole-line quiz,
+ * which would ask several remembered words at once and shrink the review's count.
+ */
+export function resumedReviewItem(
+  entry: WordEntry,
+  typeId: string | undefined,
+  words: WordEntry[],
+  songs: ReviewSong[],
+  counts: Map<ReviewWay, number> = new Map(),
+  skills?: readonly Skill[]
+): ReviewItem | null {
+  const type = typeId ? ALL_QUIZ_TYPES.find((t) => t.id === typeId) : undefined;
+  if (type) {
+    const same = reviewItems([entry], words, Math.random, counts, songs, planOf(type)).next();
+    if (!same.done) return same.value;
+  }
+  const next = reviewItems([entry], words, Math.random, counts, songs, undefined, { lines: false, keepOrder: true, skills }).next();
+  return next.done ? null : next.value;
+}
+
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
 export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';

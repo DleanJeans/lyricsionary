@@ -11,7 +11,8 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
-import { loadReviewState, restoreReviewItems } from './src/utils/reviewProgress';
+import { loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
+import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
@@ -25,7 +26,7 @@ import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import CrashGuard from './src/components/CrashGuard';
-import { startReview } from './src/navigation/reviewHost';
+import { startReview, type HostedReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, launchReviewWords, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
@@ -110,13 +111,27 @@ function AppContent() {
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
   // The words still to ask of a review left half way, which opens again in Learn's Quiz mode
-  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; done: number } | null>(null);
+  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; past: ReviewPast; skills?: Skill[] } | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
   const launchWordsFor = (language: string) => {
     const { songs, words } = useStore.getState();
     return launchReviewWords(songs, words.filter((w) => w.language === language), Date.now(), PICK_WORDS_PER_LANGUAGE);
+  };
+  // The review the app opens with, for the words due now: its first words and each language's due count
+  const launchReviewNow = () => {
+    const { songs, words, excludedLanguages } = useStore.getState();
+    const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
+    if (!review.length) return null;
+    const totals: Record<string, number> = {};
+    for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
+    return { review, totals };
+  };
+  // Back to setup from a review carried on after a reload opens the launch review's setup
+  const launchSetup = (): Omit<HostedReview, 'key' | 'shown'> | null => {
+    const launch = launchReviewNow();
+    return launch ? { dueItems: launch.review, dueTotals: launch.totals, wordsForLanguage: launchWordsFor } : null;
   };
   // The launch review runs in Learn's Quiz mode, once the tabs are there to go to
   useEffect(() => {
@@ -128,7 +143,7 @@ function AppContent() {
   }, [navigationReady, launchReview]);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;
-    startReview({ dueItems: resumedReview.items, startSize: resumedReview.items.length, doneBefore: resumedReview.done, resume: true });
+    startReview({ dueItems: resumedReview.items, startSize: resumedReview.items.length, past: resumedReview.past, skills: resumedReview.skills, resume: true, setup: launchSetup });
     setResumedReview(null);
   }, [navigationReady, resumedReview]);
   useUsageTracker();
@@ -179,16 +194,13 @@ function AppContent() {
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
         const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewState() : null;
-        const left = saved ? restoreReviewItems(saved.ids, words, songs) : [];
-        if (left.length && saved) setResumedReview({ items: left, done: saved.done });
+        const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];
+        if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials }, skills: saved.skills });
         else if (!reloadedElsewhere()) {
-          const { excludedLanguages } = useStore.getState();
-          const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
-          if (review.length) {
-            const totals: Record<string, number> = {};
-            for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
-            setLaunchTotals(totals);
-            setLaunchReview(review);
+          const launch = launchReviewNow();
+          if (launch) {
+            setLaunchTotals(launch.totals);
+            setLaunchReview(launch.review);
           }
         }
       }

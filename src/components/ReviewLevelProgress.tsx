@@ -5,11 +5,10 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { cefrColor } from '../utils/cefr';
-import { gainBarAt, levelsMoved, type LanguageLevelGain, type SkillLevelGain } from '../utils/reviewLevels';
+import { gainBarAt, levelsMoved, signedWords, type LanguageLevelGain, type SkillLevelGain } from '../utils/reviewLevels';
 import { SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { CefrPill } from './CefrLevel';
 import { Text } from './Text';
-import { signed } from './WordQuiz';
 
 /** When the bars start moving, after the screen has come in, and how long they take (ms) */
 const START_MS = 400;
@@ -59,7 +58,7 @@ function SkillRow({ row }: { row: SkillLevelGain }) {
     <View
       style={[styles.row, average && styles.averageRow]}
       accessible
-      accessibilityLabel={`${name} ${row.before.level === row.after.level ? row.after.level : `${row.before.level} to ${row.after.level}`}${average ? '' : `, ${signed(row.points)} points`}`}
+      accessibilityLabel={`${name} ${row.before.level === row.after.level ? row.after.level : `${row.before.level} to ${row.after.level}`}${average ? '' : `, ${signedWords(row.words)} words`}`}
     >
       <Ionicons name={(average ? 'stats-chart-outline' : SKILL_ICONS[row.skill as keyof typeof SKILL_ICONS]) as any} size={14} color={Colors.primaryLight} />
       <Text style={[styles.skillName, average && styles.averageName, leveled && { color: cefrColor(row.after.level), fontWeight: '700' }]} numberOfLines={1}>
@@ -70,7 +69,7 @@ function SkillRow({ row }: { row: SkillLevelGain }) {
       {average ? (
         <View style={styles.chipSpace} />
       ) : (
-        <Text style={[styles.chip, row.points < 0 && styles.chipLost, row.points === 0 && styles.chipNone]}>{signed(row.points)}</Text>
+        <Text style={[styles.chip, row.points < 0 && styles.chipLost, row.points === 0 && styles.chipNone]}>{signedWords(row.words)}</Text>
       )}
     </View>
   );
@@ -83,14 +82,14 @@ export default function ReviewLevelProgress({ gains }: { gains: LanguageLevelGai
     <View style={styles.box}>
       <View style={styles.header}>
         <Text style={styles.title}>Level progress</Text>
-        <Text style={styles.subtitle} numberOfLines={1}>the skills this review quizzed</Text>
+        <Text style={styles.subtitle} numberOfLines={1}>words gained in the skills this review quizzed</Text>
       </View>
       {gains.map((g) => (
         <View key={g.language} style={styles.language}>
-          <View style={styles.languageRow}>
+          <View style={styles.languageRow} accessible accessibilityLabel={`${getLanguageNameFromCode(g.language) ?? g.language}, ${signedWords(g.words)} words`}>
             <Text style={styles.flag}>{getFlagForLanguage(g.language)}</Text>
             <Text style={styles.languageName} numberOfLines={1}>{getLanguageNameFromCode(g.language) ?? g.language}</Text>
-            <Text style={[styles.chip, g.points < 0 && styles.chipLost, g.points === 0 && styles.chipNone]}>{signed(g.points)}</Text>
+            <Text style={[styles.chip, g.points < 0 && styles.chipLost, g.points === 0 && styles.chipNone]}>{signedWords(g.words)}</Text>
           </View>
           {g.skills.map((row) => (
             <SkillRow key={row.skill} row={row} />

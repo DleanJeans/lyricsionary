@@ -11,6 +11,8 @@ export interface SkillLevelGain {
   after: CefrProgress;
   /** The points the language's words gained in this skill, less any lost; 0 for the average */
   points: number;
+  /** The same in words: a word is 100 points in one skill */
+  words: number;
 }
 
 /** A language of the review: a row for each skill it quizzed, then the average of all its skills */
@@ -18,9 +20,20 @@ export interface LanguageLevelGain {
   language: string;
   /** Every quizzed skill's points added up */
   points: number;
+  /** The same in words: a word is 100 points in each of the language's skills (400 with all four) */
+  words: number;
   skills: SkillLevelGain[];
   average: SkillLevelGain;
 }
+
+/** Points in one skill that make a word: a word counts whole in a skill's level at 100 */
+export const WORD_POINTS = 100;
+
+/** Words gained, rounded to hundredths, e.g. +2.5 or +0.06 */
+export const signedWords = (words: number) => {
+  const n = Math.round(words * 100) / 100;
+  return `${n < 0 ? '\u2212' : '+'}${Math.abs(n)}`;
+};
 
 /** How many levels up (or down, below 0) the review moved a row; A0 counts as -1 */
 export const levelsMoved = (g: Pick<SkillLevelGain, 'before' | 'after'>) =>
@@ -68,12 +81,17 @@ export function reviewLevelGains(
       before: cefrProgress(before, name, skill, lists),
       after: cefrProgress(after, name, skill, lists),
       points: points.get(`${key}|${skill}`) ?? 0,
+      words: (points.get(`${key}|${skill}`) ?? 0) / WORD_POINTS,
     }));
+    const total = rows.reduce((sum, r) => sum + r.points, 0);
+    // A word is known in the language when it is known in every skill, as the Average bar counts it
+    const skillCount = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(name)).length;
     return {
       language: name,
-      points: rows.reduce((sum, r) => sum + r.points, 0),
+      points: total,
+      words: total / (WORD_POINTS * skillCount),
       skills: rows,
-      average: { skill: 'average' as const, before: cefrSkills(before, name, lists).average, after: cefrSkills(after, name, lists).average, points: 0 },
+      average: { skill: 'average' as const, before: cefrSkills(before, name, lists).average, after: cefrSkills(after, name, lists).average, points: 0, words: 0 },
     };
   });
 }

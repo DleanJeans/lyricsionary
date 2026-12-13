@@ -1,4 +1,4 @@
-import { gainBarAt, levelsMoved, reviewLevelGains } from '../src/utils/reviewLevels';
+import { gainBarAt, levelsMoved, reviewLevelGains, signedWords } from '../src/utils/reviewLevels';
 import { afterTypeAnswer, setSpeakingOff } from '../src/utils/skills';
 
 const start = new Date(2026, 11, 10, 10).getTime();
@@ -45,5 +45,28 @@ describe('Review done level progress (LYR-65)', () => {
     expect(gainBarAt(0.4, 0.5, 0, 1).seg).toBeCloseTo(0.1);
     // Lost ground shrinks away
     expect(gainBarAt(0.5, 0.4, 0, 1).seg).toBe(0);
+  });
+
+  it('shows the gains in words: 100 points in a skill, 400 across all four skills for the language', () => {
+    const before = [word('a', 'French'), word('b', 'French')];
+    const after = [answer(before[0], 'meaning'), answer(before[1], 'meaning')];
+    const [french] = reviewLevelGains(before, after, [
+      { language: 'French', typeId: 'meaning' },
+      { language: 'French', typeId: 'meaning' },
+    ]);
+    const meaning = french.skills.find((s) => s.skill === 'meaning')!;
+    expect(meaning.words).toBeCloseTo(meaning.points / 100);
+    expect(french.words).toBeCloseTo(french.points / 400);
+    // With Speaking off, a word is known in three skills
+    setSpeakingOff(['French']);
+    const [noSpeaking] = reviewLevelGains(before, after, [{ language: 'French', typeId: 'meaning' }]);
+    expect(noSpeaking.words).toBeCloseTo(noSpeaking.points / 300);
+  });
+
+  it('writes words gained with up to two decimals', () => {
+    expect(signedWords(2.5)).toBe('+2.5');
+    expect(signedWords(0.0625)).toBe('+0.06');
+    expect(signedWords(0)).toBe('+0');
+    expect(signedWords(-0.25)).toBe('\u22120.25');
   });
 });

@@ -13,7 +13,7 @@ import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
-import { closestHeard, checkSpokenAnswer, answerPoints, checkTypedAnswer, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
+import { closestHeard, checkSpokenAnswer, answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
@@ -192,6 +192,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   // A Recalled word is typed instead of picked
   const [typed] = useState(() => spoken || typedProp || (!fixedType && isTypedQuiz(entry.masteryLevel, kind)));
   const [typedText, setTypedText] = useState(saved ? saved.typedText : '');
+  // What's in the box right now, read by Check: a handler from the render before the last letter would
+  // still hold the shorter text and mark a right answer wrong (LYR-1)
+  const typedBox = useRef(typedAnswerBox(saved ? saved.typedText : '', !!saved?.typedResult));
+  const changeTyped = (text: string) => {
+    if (typedBox.current.change(text)) setTypedText(text);
+  };
   // The answer box, for the special letter keys to type at its cursor
   const typedInputRef = useRef<any>(null);
   const [listening, setListening] = useState(false);
@@ -355,7 +361,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   // Shows a spinner on Check first, as the answer can take a few seconds while other quizzes build
   const [checking, setChecking] = useState(false);
   const checkTyped = async () => {
-    if (checking || answered || !typedText.trim()) return;
+    if (checking || answered || !typedBox.current.text.trim()) return;
     setChecking(true);
     await afterPaint();
     try {
@@ -366,8 +372,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   };
 
   const submitTyped = async (giveUp = false, result?: 'right' | 'accents' | 'capital' | 'wrong') => {
-    if (answered || (!giveUp && !result && !typedText.trim())) return;
-    result = giveUp ? 'wrong' : result ?? checkTypedAnswer(typedText, entry.word, mustCapitalize(entry));
+    const box = typedBox.current;
+    if (answered || (!giveUp && !result && !box.text.trim())) return;
+    if (giveUp || result) box.lock();
+    result = giveUp ? 'wrong' : result ?? box.check(entry.word, mustCapitalize(entry)).result;
+    // The box as it was checked, so the answer card shows the text the verdict is for
+    setTypedText(box.text);
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
     onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined);
@@ -502,7 +512,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
               typedResult && (correct ? styles.optionRight : styles.optionWrong),
             ]}
             value={typedText}
-            onChangeText={setTypedText}
+            onChangeText={changeTyped}
             onSubmitEditing={() => void checkTyped()}
             editable={!answered}
             autoCapitalize="none"
@@ -525,7 +535,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
             </TouchableOpacity>
           )}
         </View>
-        {!answered && <AccentKeys language={entry.language} value={typedText} onChange={setTypedText} inputRef={typedInputRef} />}
+        {!answered && <AccentKeys language={entry.language} value={typedText} onChange={changeTyped} inputRef={typedInputRef} />}
         </View>
       ) : (
         <View ref={optionsRef} style={[styles.options, isWide && styles.optionsWide]}>

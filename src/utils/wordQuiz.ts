@@ -461,6 +461,49 @@ export function checkTypedAnswer(typed: string, answer: string, mustCapitalize =
   return close ? 'accents' : 'wrong';
 }
 
+export type TypedResult = ReturnType<typeof checkTypedAnswer>;
+
+/**
+ * The text in a typed quiz's answer box, kept outside React state so Check always reads what's in the
+ * box now. On a phone the last letter (or the keyboard's word being composed, committed when the box
+ * loses focus) can land after Check or Done was pressed, and a handler made on the render before it
+ * still held the shorter text: "senz" was checked and marked Wrong while the box, and the answer
+ * card, showed "senza" (LYR-1). Once checked, the text is locked, so the shown answer is always the
+ * one that was checked.
+ */
+export interface TypedAnswerBox {
+  readonly text: string;
+  /** Takes a change from the box; false once the answer is checked, when it's ignored */
+  change(text: string): boolean;
+  /** Checks what's in the box now against the word, and locks it */
+  check(answer: string, mustCapitalize?: boolean): { text: string; result: TypedResult };
+  /** Locks the box without checking it (I don't remember, or a spoken answer) */
+  lock(): string;
+}
+
+export function typedAnswerBox(initial = '', locked = false): TypedAnswerBox {
+  let text = initial;
+  let done = locked;
+  return {
+    get text() {
+      return text;
+    },
+    change(next) {
+      if (done) return false;
+      text = next;
+      return true;
+    },
+    check(answer, mustCapitalize = false) {
+      done = true;
+      return { text, result: checkTypedAnswer(text, answer, mustCapitalize) };
+    },
+    lock() {
+      done = true;
+      return text;
+    },
+  };
+}
+
 /** A typed answer right but for its accents is worth half of what a clean one is (at least a half) */
 export const accentPoints = (points: number) => Math.max(0.5, points / 2);
 

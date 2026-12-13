@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 import {
@@ -14,6 +15,7 @@ import {
   subscribeToCrashes,
   toReport,
 } from '../services/crashReport';
+import { clearReviewProgress } from '../utils/reviewProgress';
 
 installGlobalCrashHandlers();
 
@@ -101,6 +103,15 @@ export default function CrashGuard({ children }: { children: React.ReactNode }) 
       unsubscribe();
     };
   }, []);
+
+  // The crash screen takes the app's place, so it hides the launch screen itself: the app's own hide
+  // never runs when it crashed before opening, which left it stuck on the launch screen (LYR-87)
+  useEffect(() => {
+    if (!report) return;
+    SplashScreen.hideAsync().catch(() => {});
+    // A review remembered across restarts would open into the same crash again, so it starts over
+    clearReviewProgress();
+  }, [report]);
 
   const retry = useCallback(() => {
     setReport(null);

@@ -11,7 +11,8 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
-import { loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
+import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
+import { saveCrash, toReport } from './src/services/crashReport';
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
@@ -182,6 +183,20 @@ function AppContent() {
 
     let mounted = true;
     async function initialize() {
+      try {
+        await loadAndPickStart();
+      } catch (error) {
+        // Whatever fails here, the app still opens, so the splash never stays up
+        console.error('Startup failed:', error);
+        void saveCrash(toReport(error, 'rejection', { shown: false }));
+      }
+      if (!mounted) return;
+      setDataLoaded(true);
+      // Syncs with the cloud once the saved data is loaded, when signed in
+      startCloudSync();
+      await checkForUpdates();
+    }
+    async function loadAndPickStart() {
       await Promise.all([loadSongs(), loadWords(), loadIgnoredWords(), loadKnownLists(), loadExcludedLanguages(), loadCompoundSplits(), loadLearnSettings(), loadActivity()]);
       if (!mounted) return;
       await useStore.getState().moveBareKnownWords();
@@ -194,7 +209,14 @@ function AppContent() {
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
         const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewState() : null;
-        const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];
+        let left: ReviewItem[] = [];
+        try {
+          left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];
+        } catch (error) {
+          // A remembered review that can't be built again is dropped, and the usual launch review opens
+          console.error('Could not carry on the saved review:', error);
+          clearReviewProgress();
+        }
         if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials }, skills: saved.skills });
         else if (!reloadedElsewhere()) {
           const launch = launchReviewNow();
@@ -204,10 +226,6 @@ function AppContent() {
           }
         }
       }
-      setDataLoaded(true);
-      // Syncs with the cloud once the saved data is loaded, when signed in
-      startCloudSync();
-      await checkForUpdates();
     }
 
     void initialize();

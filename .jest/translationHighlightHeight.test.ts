@@ -1,0 +1,19 @@
+export {};
+declare const require: (path: string) => any;
+declare const __dirname: string;
+const { readFileSync } = require('fs');
+const { join } = require('path');
+
+const source = readFileSync(join(__dirname, '../src/components/SelectableTranslation.tsx'), 'utf8');
+
+describe('SelectableTranslation highlight height', () => {
+  it('draws a part-of-word highlight as a padded box, like a whole word, not an inline text background', () => {
+    expect(source).toMatch(/partBox: \{[^}]*paddingVertical: 1[^}]*backgroundColor/);
+    expect(source).not.toContain('partSelected');
+  });
+
+  it('does not stack the word padding on the part box', () => {
+    expect(source).toMatch(/wordPart: \{\s*paddingVertical: 0/);
+    expect(source).toContain('covered && !whole && styles.wordPart');
+  });
+});

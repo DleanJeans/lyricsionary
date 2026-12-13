@@ -141,18 +141,22 @@ export default function SelectableTranslation({ translation, onSelect, value, va
               }}
               style={[
                 styles.word,
+                covered && !whole && styles.wordPart,
                 whole && styles.wordSelected,
                 startsRun && styles.wordSelectedStart,
                 endsRun && styles.wordSelectedEnd,
               ]}
             >
               {covered && !whole ? (
-                // Part of a word, like the 've in I've
-                <Text style={flatStyle}>
-                  {token.text.slice(0, from)}
-                  <Text style={[flatStyle, styles.textSelected, styles.partSelected]}>{token.text.slice(from, to)}</Text>
-                  {token.text.slice(to)}
-                </Text>
+                // Part of a word, like the 've in I've. The marked piece is a box like a whole
+                // word's, so its highlight is as tall as the others and not just the text line.
+                <View style={styles.partRow}>
+                  {from > 0 ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(0, from)}</Text> : null}
+                  <View style={[styles.partBox,]}>
+                    <Text style={[flatStyle, styles.textSelected]}>{token.text.slice(from, to)}</Text>
+                  </View>
+                  {to < token.text.length ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(to)}</Text> : null}
+                </View>
               ) : (
                 <Text style={[flatStyle, whole && styles.textSelected]}>{token.text}</Text>
               )}
@@ -184,6 +188,9 @@ const styles = StyleSheet.create({
   word: {
     paddingHorizontal: 2,
     paddingVertical: 1,
+  },
+  wordPart: {
+    paddingVertical: 0,
   },
   wordSelected: {
     backgroundColor: 'rgba(108, 92, 231, 0.35)',
@@ -219,7 +226,16 @@ const styles = StyleSheet.create({
   textSelected: {
     color: Colors.text,
   },
-  partSelected: {
+  partRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  partEdge: {
+    paddingVertical: 1,
+  },
+  partBox: {
+    paddingVertical: 1,
     backgroundColor: 'rgba(108, 92, 231, 0.35)',
+    borderRadius: 4,
   },
 });

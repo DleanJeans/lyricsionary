@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
-# Publish the OTA (and web deploy) from a thread's cloud container, for when GitHub Actions / EAS Workflows can't.
+# Fallback: publish the OTA and web deploy by hand, when .eas/workflows/ota.yml didn't.
 # Run after pushing to main:  pnpm ota
-# Needs EXPO_TOKEN in the environment and network access to expo.dev, api.expo.dev, u.expo.dev.
+# Needs `eas login` (the Mac) or EXPO_TOKEN, and network access to expo.dev, api.expo.dev, u.expo.dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-if [[ -z "${EXPO_TOKEN:-}" ]]; then
-  echo "EXPO_TOKEN is not set. Add it to the cloud environment's variables (Project settings > Cloud environment)." >&2
-  exit 1
-fi
 
 msg="$(git log -1 --pretty=%s)"
 export APP_VARIANT=preview
 eas() { pnpm dlx eas-cli@latest "$@"; }
+eas whoami >/dev/null || { echo "Not signed in to Expo: run 'eas login', or set EXPO_TOKEN." >&2; exit 1; }
 
 status=ok
 notify() {
@@ -28,9 +24,10 @@ else
   status=failed; notify "OTA failed" x
 fi
 
-# Web deploy (same as the web job in .eas/workflows/ota.yml)
+# Web deploy, with the browser extension zips the site links to (as in .github/workflows/web.yml)
 if [[ "${SKIP_WEB:-}" != 1 ]]; then
-  pnpm exec expo export --platform web && eas deploy --prod --non-interactive || { echo "Web deploy failed" >&2; status=failed; }
+  pnpm exec expo export --platform web && pnpm build:extension && mkdir -p dist/extension &&
+    cp extension/dist/lyricsionary-{chrome,firefox}.zip dist/extension/ && eas deploy --prod --non-interactive || { echo "Web deploy failed" >&2; status=failed; }
 fi
 
 [[ $status == ok ]]

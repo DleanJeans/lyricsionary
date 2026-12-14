@@ -3,6 +3,8 @@
 //   pnpm verify:web                 -> https://lyricsionary.expo.app
 //   pnpm verify:web <url>           -> another deployment
 //   pnpm verify:web --dist          -> the local dist/ folder (after expo export), served on localhost
+//   pnpm verify:web --seed backup.json -> first load the data of a Settings > Export file into the page
+//     (written to localStorage before the app starts; the web storage moves it into IndexedDB on first load)
 // Checks: page loads and renders the app, no uncaught page errors or console errors, and the extension
 // zips are real zips (not the HTML fallback). Exit code 1 on any failure.
 // Needs Playwright (require('playwright')) and network access to the host being tested.
@@ -11,8 +13,10 @@ const http = require('http');
 const path = require('path');
 
 const args = process.argv.slice(2);
+const seedIdx = args.indexOf('--seed');
+const seedFile = seedIdx >= 0 ? args[seedIdx + 1] : null;
 const useDist = args.includes('--dist');
-let base = args.find((a) => !a.startsWith('--')) || process.env.WEB_URL || 'https://lyricsionary.expo.app';
+let base = args.find((a, i) => !a.startsWith('--') && i !== seedIdx + 1) || process.env.WEB_URL || 'https://lyricsionary.expo.app';
 const failures = [];
 const fail = (msg) => { failures.push(msg); console.error('FAIL:', msg); };
 const pass = (msg) => console.log('ok:', msg);
@@ -41,6 +45,14 @@ function serveDist() {
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  if (seedFile) {
+    const backup = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
+    if (backup.format !== 'lyricsionary-backup' || !backup.data) throw new Error(`${seedFile} is not a Lyricsionary export`);
+    await page.addInitScript((data) => {
+      for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+    }, backup.data);
+    console.log(`Seeded ${Object.keys(backup.data).length} keys from ${seedFile}`);
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });

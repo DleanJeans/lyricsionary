@@ -13,8 +13,8 @@ import { Text } from './Text';
 
 const appName = Constants.expoConfig?.name ?? 'Lyricsionary';
 
-/** Export / Import buttons; off while DJ uses only the main build (2026-12-08) */
-const SHOW_TRANSFER = false;
+/** Export / Import buttons: a file of all data, e.g. to hand to Claude to test on real data (LYR-88) */
+const SHOW_TRANSFER = true;
 
 type Status = {
   text: string;
@@ -110,11 +110,9 @@ export default function DataTransfer() {
     <View style={styles.container}>
       <Text style={styles.label}>Your data</Text>
       <StorageUsage />
-      {/* Export / Import between Lyricsionary and Lyricsionary Dev, hidden while only one build is used;
-          cloud sync moves data between devices now */}
       {SHOW_TRANSFER && (
         <>
-        <Text style={styles.description}>Move songs, words and settings between Lyricsionary and Lyricsionary Dev.</Text>
+        <Text style={styles.description}>Export every song, word and setting to a file, or import one. Handy for moving data between builds or testing on your real data.</Text>
 
         <View style={styles.row}>
           <TouchableOpacity

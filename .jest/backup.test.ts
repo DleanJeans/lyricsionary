@@ -75,3 +75,14 @@ describe('backup reminder banner', () => {
     expect(fs.readFileSync('src/navigation/DrawerContent.tsx', 'utf8')).not.toContain('BackupNudge');
   });
 });
+
+describe('Backup file for seeding the web build (LYR-88)', () => {
+  it('is a JSON file whose data values are all strings, as scripts/verify-web.js --seed expects', async () => {
+    await AsyncStorage.clear();
+    await AsyncStorage.setItem('@lyricsionary_songs', '[{"id":"a"}]');
+    const file = JSON.parse(JSON.stringify(await createBackup('Lyricsionary')));
+    expect(file.format).toBe('lyricsionary-backup');
+    expect(Object.values(file.data).every((v) => typeof v === 'string')).toBe(true);
+    expect(parseBackup(JSON.stringify(file)).data).toEqual(file.data);
+  });
+});

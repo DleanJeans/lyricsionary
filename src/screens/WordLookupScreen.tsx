@@ -839,21 +839,11 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, []);
 
   const [pasteHint, setPasteHint] = useState('');
-  const pasteIpaFromClipboard = async () => {
-    setPasteHint('');
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!takeCopiedIpa(text, true)) setPasteHint('No IPA in what you copied. Copy the /…/ part from Google.');
-    } catch {
-      setPasteHint('The browser blocked reading the clipboard. Press Ctrl+V here instead.');
-    }
-  };
-
   const webIpaPaste = isWebApp && ipaSearch && lookupSource === 'google' && !isPortuguese && !extensionSearching && !viaExtension;
   useEffect(() => {
     if (!webIpaPaste || typeof window === 'undefined') return;
     // Coming back from the Google tab reads what was copied there (Chrome asks once to allow it;
-    // Firefox doesn't allow it, so the Paste button or Ctrl+V does it there)
+    // Firefox doesn't allow it, so Ctrl+V does it there)
     const onFocus = () => {
       navigator.clipboard?.readText?.()
         .then((text) => {
@@ -1263,33 +1253,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                   </TouchableOpacity>
                 )}
                 {viaExtension && !!pasteHint && ipaSearch && <Text style={styles.webIpaPasteHint}>{pasteHint}</Text>}
-                {webIpaPaste && (
-                  <View style={styles.webIpaPaste}>
-                    <View style={styles.webIpaPasteRow}>
-                      <TouchableOpacity
-                        style={styles.ipaSearchButton}
-                        onPress={pasteIpaFromClipboard}
-                        accessibilityRole="button"
-                        accessibilityLabel="Paste the IPA copied from Google"
-                      >
-                        <Ionicons name="clipboard-outline" size={14} color={Colors.primary} />
-                        <Text style={styles.ipaSearchButtonText}>Paste IPA from Google</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.ipaSearchButton}
-                        onPress={() => window.open(googleIpaTabUrl(googleIpaQuery(displayWord ?? '', language)), '_blank', 'noopener')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Open the Google search again in a new tab"
-                      >
-                        <Ionicons name="open-outline" size={14} color={Colors.textSecondary} />
-                        <Text style={[styles.ipaSearchButtonText, { color: Colors.textSecondary }]}>Open Google again</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <Text style={styles.webIpaPasteHint}>
-                      {pasteHint || 'Google opened in a new tab. Copy the IPA (or the whole AI answer) there and come back: it fills in here.'}
-                    </Text>
-                  </View>
-                )}
                 {ipaOptions.length > 0 && (
                   <View style={styles.ipaResultsRow}>
                     {ipaOptions.filter(ipa => ipa && !pronunciation.includes(ipa)).map((ipa, index) => (
@@ -1788,14 +1751,6 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 8,
     paddingVertical: 6,
-  },
-  webIpaPaste: {
-    marginTop: 2,
-  },
-  webIpaPasteRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 16,
   },
   webIpaPasteHint: {
     color: Colors.textSecondary,

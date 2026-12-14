@@ -262,3 +262,30 @@ export function isLineInLanguage(song: LineSong, line: string, language: string,
   const first = languages?.[0];
   return !first || isSameLanguage(first, language);
 }
+
+/** A line's saved-word lookup where each word is found in its own language (wordLanguagesOf) */
+export interface LineWordFinder {
+  /** The word's language in the line, its own first */
+  languageOf: (word: string) => string | undefined;
+  /** The saved word a lyric word of the line stands for, in that language */
+  findEntry: (word: string) => WordEntry | undefined;
+}
+
+/**
+ * Finds each word of a line in its own language: in "Per te, je refuserai le paradis" of an Italian and
+ * French song, te among Italian words and refuserai among French ones (LYR-13). Lines of a song in one
+ * language find every word in it.
+ */
+export function lineWordFinder(
+  song: LineSong | undefined,
+  line: string,
+  words: WordEntry[],
+  ctxFor: CtxFor = ctxForWords(words),
+  cache?: LineLanguageCache
+): LineWordFinder {
+  const languagesOf = (word: string) => wordLanguagesOf(song, line, word, words, ctxFor, cache);
+  return {
+    languageOf: (word) => languagesOf(word)?.[0],
+    findEntry: (word) => ctxFor(languagesOf(word)).findSavedEntry(word),
+  };
+}

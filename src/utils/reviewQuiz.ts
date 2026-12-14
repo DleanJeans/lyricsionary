@@ -7,7 +7,7 @@ import { contextTranslation, lineTranslation } from './wordOfTheDay';
 import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
 import { hasSpeechModule } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
-import { isLineInLanguage } from './lineLanguage';
+import { isLineInLanguage, lineWordFinder } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
 import { afterLineBoost, askableTypes, skillPoints, SKILLS, type Skill } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
@@ -515,9 +515,11 @@ function lineTypingItem(
     const song = context.songId ? songs.find((x) => x.id === context.songId) : undefined;
     const line = context.context?.trim();
     if (!song || !line || song.archivedAt || found.some((f) => f.line === line && f.song.id === song.id)) continue;
-    if (!isLineInLanguage(song, line, entry.language, words)) continue;
-    const language = song.originalLanguages?.[0] ?? entry.language;
-    const setup = lineTypingSetup(line, langCtxFor(words, language).findSavedEntry, (w) => isIgnoredForLines(w, language));
+    if (!isLineInLanguage(song, line, entry.language, words, entry.word)) continue;
+    const language = entry.language;
+    // Each word of a line that mixes the song's languages is found and ignored in its own (LYR-13)
+    const finder = lineWordFinder(song, line, words);
+    const setup = lineTypingSetup(line, finder.findEntry, (w) => isIgnoredForLines(w, finder.languageOf(w) ?? language));
     if (!setup || !setup.graded.some((g) => g.entry.id === entry.id)) continue;
     if (setup.graded.filter((g) => due.has(g.entry.id) && !covered.has(g.entry.id)).length < LINE_MIN_DUE) continue;
     const translation = contextTranslation(song as Song, line, context.translation) || undefined;

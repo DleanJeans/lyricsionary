@@ -41,7 +41,7 @@ import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { isMultilingualSong, lineFlagRuns } from '../utils/lineFlags';
-import { lineLanguagesOf as lineLanguagesFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
+import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
@@ -226,6 +226,11 @@ export default function LearnScreen() {
   const wordLanguagesOf = useCallback(
     (line: string | null | undefined, word: string | null | undefined): string[] | undefined =>
       wordLanguagesFor(song, line, word, words, ctxFor, lineLanguageCache),
+    [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, lineLanguageCache, ctxFor, words]
+  );
+  // Each word of a line found in its own language, for Quiz mode's line quizzes (LYR-13)
+  const lineWordFinderOf = useCallback(
+    (line: string) => lineWordFinderFor(song, line, words, ctxFor, lineLanguageCache),
     [song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, lineLanguageCache, ctxFor, words]
   );
   const baseCtx = ctxFor(song?.originalLanguages);
@@ -906,7 +911,7 @@ export default function LearnScreen() {
     // Picks on a line set to another language are saved in it
     const byLanguage = new Map<string, Parameters<typeof setPickedWordsLevel>[0]>();
     for (const item of marked.values()) {
-      const languages = lineLanguagesOf(item.line);
+      const languages = wordLanguagesOf(item.line, item.word);
       const language = languages?.[0];
       if (!language) continue;
       const saved = ctxFor(languages).findSavedEntry(item.word);
@@ -945,7 +950,7 @@ export default function LearnScreen() {
     const byLanguage = new Map<string, string[]>();
     let skipped = 0;
     for (const item of all) {
-      const languages = lineLanguagesOf(item.line);
+      const languages = wordLanguagesOf(item.line, item.word);
       const language = languages?.[0] || 'unknown';
       if (ctxFor(languages).findSavedEntry(item.word)) skipped++;
       else if (!isIgnoredWord(item.word, language)) byLanguage.set(language, [...(byLanguage.get(language) ?? []), item.word]);
@@ -1088,7 +1093,7 @@ export default function LearnScreen() {
       if (!line || !line.translations.some((tl) => tl.text)) continue;
       for (const token of splitLyricTokens(line.original)) {
         const word = cleanLyricWord(token);
-        const entry = word ? ctxFor(lineLanguagesOf(line.original)).findSavedEntry(word) : undefined;
+        const entry = word ? ctxFor(wordLanguagesOf(line.original, word)).findSavedEntry(word) : undefined;
         if (!entry) continue;
         const key = `${entry.language}\u0000${entry.word}`;
         if (fittingRequestedRef.current.has(key) || peekWiktionaryDefinitions(entry.word, entry.language)) continue;
@@ -2244,11 +2249,12 @@ export default function LearnScreen() {
   // Lines whose words are all ignored have nothing to quiz
   const quizLines = useMemo(() => {
     return contentLines.filter((i) => {
-      const language = lineLanguagesOf(lines[i]?.original)?.[0] || 'unknown';
-      const found = lineWordsAt(lines[i]?.original ?? '', () => false);
-      return !ignoredLineSet.has(lineIgnoreKey(lines[i]?.original ?? '')) && (!found.length || !found.every((w) => isIgnoredWord(w.text, language)));
+      const text = lines[i]?.original ?? '';
+      const found = lineWordsAt(text, () => false);
+      // Each word of a mixed line is ignored in its own language (LYR-13)
+      return !ignoredLineSet.has(lineIgnoreKey(text)) && (!found.length || !found.every((w) => isIgnoredWord(w.text, wordLanguagesOf(text, w.text)?.[0] || 'unknown')));
     });
-  }, [contentLines, lines, isIgnoredWord, ignoredLineSet, lineLanguagesOf]);
+  }, [contentLines, lines, isIgnoredWord, ignoredLineSet, wordLanguagesOf]);
 
   // Hooks below stay above the no-song return, so deleting the open song doesn't change their count
   const songReviewCount = useMemo(() => (song ? Math.min(songDueWords(song.id, words).length, SONG_REVIEW_SIZE) : 0), [song, words]);
@@ -3053,7 +3059,7 @@ export default function LearnScreen() {
           contentLines={quizLines.length ? quizLines : contentLines}
           startLine={quizMode.startLine}
           translationLanguages={localSelectedLanguages}
-          findEntry={findSavedEntry}
+          finderFor={lineWordFinderOf}
           spotify={spotify}
           isWide={isWide}
         />

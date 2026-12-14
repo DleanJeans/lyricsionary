@@ -1,5 +1,5 @@
 import type { WordEntry } from '../src/types';
-import { isLineInLanguage, lineLanguagesOf, wordLanguagesOf } from '../src/utils/lineLanguage';
+import { isLineInLanguage, lineLanguagesOf, lineWordFinder, wordLanguagesOf } from '../src/utils/lineLanguage';
 
 const entry = (word: string, language: string): WordEntry => ({
   id: `${language}-${word}`,
@@ -97,5 +97,27 @@ describe("a word isn't quizzed in a line in another language (LYR-37)", () => {
     const song2 = { originalLanguages: ['Swedish', 'Dutch'], originalLyrics: 'ik wil fika met jou\nik hou van jou' };
     const words = [entry('fika', 'Swedish'), ...['hou', 'van'].map((w) => entry(w, 'Dutch'))];
     expect(isLineInLanguage(song2, 'ik wil fika met jou', 'Swedish', words, 'fika')).toBe(false);
+  });
+});
+
+describe('each word of a mixed line found in its own language (LYR-13)', () => {
+  it('te is found among Italian words and paradis among French ones, both saved in both', () => {
+    const words = [entry('te', 'Italian'), entry('te', 'French'), entry('paradis', 'French'), entry('paradis', 'Italian')];
+    const finder = lineWordFinder(song, lines[1], words);
+    expect(finder.languageOf('te')).toBe('Italian');
+    expect(finder.findEntry('te')?.language).toBe('Italian');
+    expect(finder.languageOf('paradis')).toBe('French');
+    expect(finder.findEntry('paradis')?.language).toBe('French');
+  });
+
+  it('a word saved only in the other language is still found', () => {
+    const finder = lineWordFinder(song, lines[1], [entry('je', 'Italian')]);
+    expect(finder.findEntry('je')?.language).toBe('Italian');
+  });
+
+  it('a song in one language finds every word in it', () => {
+    const finder = lineWordFinder({ originalLanguages: ['French'] }, lines[1], [entry('per', 'French')]);
+    expect(finder.languageOf('per')).toBe('French');
+    expect(finder.findEntry('per')?.language).toBe('French');
   });
 });

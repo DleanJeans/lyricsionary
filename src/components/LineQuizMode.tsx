@@ -13,6 +13,7 @@ import { removeSpecialChars } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
 import type { ReviewWay } from '../utils/reviewQuiz';
+import type { LineWordFinder } from '../utils/lineLanguage';
 import Dictation from './Dictation';
 import LineTypingQuiz from './LineTypingQuiz';
 import { makeIgnoredWordChecker } from '../store/useStore';
@@ -34,8 +35,8 @@ interface LineQuizModeProps {
   startLine: number;
   /** The translations shown in Learn, the first of which is the line's hint */
   translationLanguages: string[];
-  /** The saved word a lyric word stands for */
-  findEntry: (word: string) => WordEntry | undefined;
+  /** Each word of a line found and ignored in its own language, for lines that mix the song's (LYR-13) */
+  finderFor: (line: string) => LineWordFinder;
   spotify: SpotifyLyricsSync;
   isWide?: boolean;
 }
@@ -51,7 +52,7 @@ export default function LineQuizMode({
   contentLines,
   startLine,
   translationLanguages,
-  findEntry,
+  finderFor,
   spotify,
   isWide,
 }: LineQuizModeProps) {
@@ -77,22 +78,23 @@ export default function LineQuizMode({
   const startAt = (target: number, step: 1 | -1 = 1, followingSpotify = false) => {
     const { words, ignoredWords } = useStore.getState();
     const ignored = makeIgnoredWordChecker(ignoredWords);
-    const language = song.originalLanguages?.[0] ?? '';
+    const songLanguage = song.originalLanguages?.[0] ?? '';
     let at = target;
     let item: LineQuizItem | null = null;
     for (let tries = 0; tries < contentLines.length; tries++) {
+      const finder = finderFor(lines[at]?.original ?? '');
       item = pickLineQuiz({
         line: lines[at]?.original ?? '',
         lineIndex: at,
         songId: song.id,
-        findEntry,
+        findEntry: finder.findEntry,
         words,
         asked: asked.current,
         counts: wayCounts.current,
         canDictate: spotify.isThisSong && spotify.times[at] != null,
         hasTranslation: !!translationOf(at),
         englishTranslation: lines[at]?.translations.find((t) => t.language === 'English' && t.text.trim())?.text.trim(),
-        isIgnored: (word) => ignored(word, language),
+        isIgnored: (word) => ignored(word, finder.languageOf(word) ?? songLanguage),
       });
       if (item || followingSpotify) break;
       at = stepQuizLine(contentLines, at, step) ?? at;
@@ -124,6 +126,7 @@ export default function LineQuizMode({
   const creditRebuilt = (pieces: string[], slips: number[]) => {
     const right = new Map<string, WordEntry>();
     const slipped = new Set<string>();
+    const { findEntry } = finderFor(quiz ? lines[quiz.lineIndex]?.original ?? '' : '');
     pieces.forEach((piece, i) => {
       const entry = findEntry(removeSpecialChars(piece));
       if (!entry) return;

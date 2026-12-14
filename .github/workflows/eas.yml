@@ -22,10 +22,10 @@ jobs:
         with:
           expo-token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Run Jest
+      - name: Run Vitest
         run: |
           set -o pipefail
-          pnpm test:unit 2>&1 | tee "$RUNNER_TEMP/jest.log"
+          pnpm test:unit 2>&1 | tee "$RUNNER_TEMP/vitest.log"
 
       - name: Notify
         if: ${{ failure() }}
@@ -36,9 +36,9 @@ jobs:
           [[ -z "$NTFY_TOPIC" ]] && exit 0
           commit="$(echo "$COMMIT_MSG" | head -n1)"
           run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          # Names of the failing tests, e.g. "German shortened words › expands hab'n to haben"
-          failed=$(grep -E '^  ● ' "$RUNNER_TEMP/jest.log" | sed 's/^  ● //' | sort -u | head -15 | sed 's/^/- /' || true)
-          [[ -z "$failed" ]] && failed="Jest failed before running tests (see the run)."
+          # Names of the failing tests, e.g. ".jest/germanShortened.test.ts > German shortened words > expands hab'n to haben"
+          failed=$(grep -E '^ FAIL ' "$RUNNER_TEMP/vitest.log" | sed -E 's/^ FAIL +//; s/\x1b\[[0-9;]*m//g' | sort -u | head -15 | sed 's/^/- /' || true)
+          [[ -z "$failed" ]] && failed="Vitest failed before running tests (see the run)."
           curl -fsS -H "Title: Lyricsionary: tests failed, no OTA" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
             -d "$commit — $failed" "https://ntfy.sh/$NTFY_TOPIC" || true
 

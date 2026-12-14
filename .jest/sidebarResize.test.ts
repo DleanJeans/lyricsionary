@@ -1,7 +1,9 @@
-jest.mock('react-native', () => ({ useWindowDimensions: () => ({ width: 1000 }) }));
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(() => Promise.resolve(null)),
-  setItem: jest.fn(() => Promise.resolve()),
+vi.mock('react-native', () => ({ useWindowDimensions: () => ({ width: 1000 }) }));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(() => Promise.resolve(null)),
+    setItem: vi.fn(() => Promise.resolve()),
+  },
 }));
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clampSidebarWidth, useSidebarWidth, SIDE_NAV_WIDTH, SIDEBAR_WIDTH_KEY } from '../src/hooks/useLayout';

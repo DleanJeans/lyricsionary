@@ -1,4 +1,4 @@
-jest.mock('react-native', () => ({ useWindowDimensions: () => ({ width: 1000 }) }));
+vi.mock('react-native', () => ({ useWindowDimensions: () => ({ width: 1000 }) }));
 import * as layout from '../src/hooks/useLayout';
 
 describe('web layout', () => {

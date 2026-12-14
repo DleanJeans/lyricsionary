@@ -1,4 +1,4 @@
-const fs: any = jest.requireActual('fs');
+const fs: any = require('fs');
 const root: string = (globalThis as any).process.cwd();
 
 // Every tab row (Learn modes, Words views, Look Up sources) shares one TabSwitch so they look the same

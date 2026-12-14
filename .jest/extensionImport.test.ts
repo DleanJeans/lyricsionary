@@ -233,8 +233,8 @@ describe('build-extension', () => {
 });
 
 describe('EXTENSION_STEPS', () => {
-  it('has install steps for Chrome and Firefox', () => {
-    const { EXTENSION_STEPS } = require('../src/constants/extension');
+  it('has install steps for Chrome and Firefox', async () => {
+    const { EXTENSION_STEPS } = await import('../src/constants/extension');
     expect(EXTENSION_STEPS.chrome.length).toBeGreaterThan(0);
     expect(EXTENSION_STEPS.firefox.length).toBeGreaterThan(0);
   });

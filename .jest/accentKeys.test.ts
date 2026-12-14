@@ -39,7 +39,7 @@ describe('typeAccentKey', () => {
 
 describe('Shift key icon', () => {
   it('uses a plain up arrow glyph that exists in the icon set', () => {
-    const glyphs = jest.requireActual('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json');
+    const glyphs = require('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json');
     expect(glyphs['apple-keyboard-shift']).toBeDefined();
   });
 });

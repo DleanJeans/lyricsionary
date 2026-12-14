@@ -57,7 +57,7 @@ describe('each language check takes a name, a code or a regional code', () => {
 
 describe('language rules live in src/languages', () => {
   it('loads the German IPA rules before Wiktionary without losing either', async () => {
-    jest.resetModules();
+    vi.resetModules();
     const ipa = await import('../src/languages/german/ipa');
     const wiktionary = await import('../src/utils/wiktionary');
     expect(ipa.participleIpa('gewartet', 'warten', '/ˈvaʁtn̩/')).toBe('/ɡəˈvaʁtət/');

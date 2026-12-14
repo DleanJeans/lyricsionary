@@ -33,12 +33,12 @@ describe('skip', () => {
 
 describe('playing', () => {
   it('stays shown, with no timer to clear it', () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'playing' });
-    jest.advanceTimersByTime(60000);
+    vi.advanceTimersByTime(60000);
     expect(getQuizSongStatus()?.state).toBe('playing');
     setQuizSongStatus(null);
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 });
 

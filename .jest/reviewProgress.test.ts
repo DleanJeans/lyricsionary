@@ -1,6 +1,6 @@
 declare const require: (path: string) => any;
 declare const __dirname: string;
-jest.mock('@react-native-async-storage/async-storage', () => {
+vi.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
   return {
     __esModule: true,

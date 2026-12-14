@@ -330,7 +330,7 @@ describe('inflected forms', () => {
         ia: [section('Interlingua', 'Verb', ['to see'])],
       },
     };
-    const fetchMock = jest.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string) => {
       const page = pages[decodeURIComponent(url.split('/').pop() ?? '')];
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     });
@@ -348,7 +348,7 @@ describe('inflected forms', () => {
       fragt: { de: [section('German', 'Verb', FRAGT)] },
       fragen: { de: [section('German', 'Verb', FRAGEN)] },
     };
-    const fetchMock = jest.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string) => {
       const page = pages[decodeURIComponent(url.split('/').pop() ?? '')];
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     });
@@ -368,7 +368,7 @@ describe('plural forms', () => {
       beinen: { de: [section('German', 'Noun', ['<span class="form-of-definition use-with-mention">inflection of <span class="form-of-definition-link"><i class="Latn mention" lang="de"><a href="/wiki/Bein#German" title="Bein">Bein</a></i></span>:</span><ol><li><span class="form-of-definition use-with-mention">dative plural</span></li></ol>'])] },
       bein: { de: [section('German', 'Noun', ['leg of a person', 'bone'])] },
     };
-    const fetchMock = jest.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string) => {
       const page = pages[decodeURIComponent(url.split('/').pop() ?? '').toLowerCase()];
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     });
@@ -405,7 +405,7 @@ describe('a word with several etymologies', () => {
   };
   const originalFetch = globalThis.fetch;
   beforeEach(() => {
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const page = pages[decodeURIComponent(url.split('/').pop() ?? '')];
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     }) as unknown as typeof fetch;
@@ -453,7 +453,7 @@ describe('a verb with many senses next to a form of an adjective', () => {
         ],
       },
     };
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const page = pages[decodeURIComponent(url.split('/').pop() ?? '')];
       return { ok: !!page, status: page ? 200 : 404, json: async () => page };
     }) as unknown as typeof fetch;

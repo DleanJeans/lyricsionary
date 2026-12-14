@@ -27,21 +27,21 @@ describe('lookupIpaViaExtension', () => {
     location: { origin: 'https://x.test' },
     addEventListener: (_: string, l: any) => listeners.push(l),
     removeEventListener: (_: string, l: any) => listeners.splice(listeners.indexOf(l), 1),
-    postMessage: jest.fn(),
+    postMessage: vi.fn(),
   };
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     (globalThis as any).window = win;
     win.postMessage.mockClear();
   });
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
     delete (globalThis as any).window;
   });
 
   it('resolves null when no extension acknowledges', async () => {
     const p = lookupIpaViaExtension('https://www.google.com/search?q=x');
-    jest.advanceTimersByTime(EXTENSION_ACK_MS + 1);
+    vi.advanceTimersByTime(EXTENSION_ACK_MS + 1);
     await expect(p).resolves.toBeNull();
     expect(listeners).toHaveLength(0);
   });
@@ -51,7 +51,7 @@ describe('lookupIpaViaExtension', () => {
     const { id } = win.postMessage.mock.calls[0][0];
     const send = (data: object) => listeners.forEach((l) => l({ source: win, origin: win.location.origin, data }));
     send(ext({ type: 'ipa-ack', id }));
-    jest.advanceTimersByTime(EXTENSION_ACK_MS + 1);
+    vi.advanceTimersByTime(EXTENSION_ACK_MS + 1);
     send(ext({ type: 'ipa-result', id, results: ['/a.muʁ/'] }));
     await expect(p).resolves.toEqual(['/a.muʁ/']);
   });

@@ -46,7 +46,7 @@ describe('resize handle pointer drag (Firefox/Zen)', () => {
 
   it('ignores right clicks', () => {
     const win = fakeWindow();
-    const onEnd = jest.fn();
+    const onEnd = vi.fn();
     startPointerDrag({ clientX: 100, button: 2 }, { onMove: () => {}, onEnd }, win as never);
     win.fire('pointerup', 50);
     expect(onEnd).not.toHaveBeenCalled();

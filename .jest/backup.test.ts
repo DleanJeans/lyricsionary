@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createBackup, parseBackup, restoreBackup, summarizeBackup } from '../src/services/backup';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
 
 describe('Backup', () => {
   beforeEach(() => AsyncStorage.clear());

@@ -70,7 +70,7 @@ describe('a German participle on Wiktionary', () => {
     globalThis.fetch = originalFetch;
   });
   const serve = (texts: Record<string, string>, definitions: Record<string, unknown> = {}) => {
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       if (url.includes('/page/definition/')) {
         const title = decodeURIComponent(url.split('/').pop() ?? '');
         const body = definitions[title];
@@ -126,7 +126,7 @@ describe('a German participle on Wiktionary', () => {
       warten: german(ipaList('/ˈvartən/', '[ˈvaʁ.tn̩]') + headword),
     });
     // A fresh copy of the module, since warten's page is cached from the test above
-    jest.resetModules();
+    vi.resetModules();
     const fresh = await import('../src/utils/wiktionary');
     expect(await fresh.getWiktionaryPronunciation('gewartet', 'German')).toMatchObject({ ipa: ['/ɡəˈvartət/'], derivedFrom: ['warten'] });
   });

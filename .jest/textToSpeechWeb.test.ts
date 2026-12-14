@@ -3,10 +3,10 @@ import { speak } from '../src/services/textToSpeech.web';
 function fakeSynth(state: { speaking: boolean; pending: boolean }) {
   return {
     ...state,
-    cancel: jest.fn(),
-    speak: jest.fn(),
+    cancel: vi.fn(),
+    speak: vi.fn(),
     getVoices: () => [{ lang: 'de-DE' }],
-    addEventListener: jest.fn(),
+    addEventListener: vi.fn(),
   };
 }
 

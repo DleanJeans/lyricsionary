@@ -21,8 +21,8 @@ const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
 
-beforeEach(() => jest.useFakeTimers());
-afterEach(() => jest.useRealTimers());
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 describe('volume ducking for listening replays', () => {
   it('lowers the volume and restores the original after the clip ends', async () => {
@@ -30,7 +30,7 @@ describe('volume ducking for listening replays', () => {
     await ducker.duck();
     expect(volume()).toBe(24);
     await ducker.restore();
-    jest.advanceTimersByTime(700);
+    vi.advanceTimersByTime(700);
     await flush();
     expect(volume()).toBe(80);
     expect(sets).toEqual([24, 80]);
@@ -41,14 +41,14 @@ describe('volume ducking for listening replays', () => {
     await ducker.duck();
     await ducker.duck();
     await ducker.restore();
-    jest.advanceTimersByTime(300);
+    vi.advanceTimersByTime(300);
     await ducker.duck(); // replayed right after the clip ended: stays ducked
-    jest.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(1000);
     await flush();
     expect(volume()).toBe(18);
     expect(ducker.saved()).toBe(60);
     await ducker.restore();
-    jest.advanceTimersByTime(700);
+    vi.advanceTimersByTime(700);
     await flush();
     expect(volume()).toBe(60);
   });
@@ -64,7 +64,7 @@ describe('volume ducking for listening replays', () => {
   it('restores on its own if the clip never reports its end', async () => {
     const { ducker, volume } = setup(90);
     await ducker.duck();
-    jest.advanceTimersByTime(20000);
+    vi.advanceTimersByTime(20000);
     await flush();
     expect(volume()).toBe(90);
   });

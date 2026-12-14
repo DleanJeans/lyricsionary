@@ -1,5 +1,5 @@
-jest.mock('../src/store/useStore', () => ({ useStore: jest.fn(), makeIgnoredWordChecker: jest.fn() }));
-jest.mock('../src/hooks/useStoreWhileShown', () => ({ useStoreWhileShown: jest.fn() }));
+vi.mock('../src/store/useStore', () => ({ useStore: vi.fn(), makeIgnoredWordChecker: vi.fn() }));
+vi.mock('../src/hooks/useStoreWhileShown', () => ({ useStoreWhileShown: vi.fn() }));
 import { pickNextLine } from '../src/hooks/useWordProgress';
 
 describe('pickNextLine', () => {

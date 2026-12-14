@@ -2,12 +2,12 @@ import { useStore } from '../src/store/useStore';
 import { flushWrites } from '../src/services/storageWrites';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
 let n = 0;
 // uuid ships ES modules only, which Jest doesn't transform
-jest.mock('uuid', () => ({ v4: () => `id${++n}` }));
+vi.mock('uuid', () => ({ v4: () => `id${++n}` }));
 
 const saved = (id: string, word: string, masteryLevel: 'Seen' | 'Known' = 'Seen') => ({
   id, word, language: 'de', pronunciation: '', contexts: [], lastLookedUp: 0, masteryLevel,

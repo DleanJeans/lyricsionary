@@ -18,10 +18,10 @@ import {
 } from '../src/utils/reviewLog';
 import type { WordEntry, WordEvent } from '../src/types';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
-jest.mock('uuid', () => ({ v4: () => 'id' }));
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
+vi.mock('uuid', () => ({ v4: () => 'id' }));
 
 const MIN = 60 * 1000;
 const word = (id: string, history: WordEvent[] = []): WordEntry => ({

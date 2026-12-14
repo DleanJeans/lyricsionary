@@ -33,8 +33,8 @@ describe('Review "+n more words"', () => {
 describe('due words already asked today go last', () => {
   // Noon, so 5 hours ago is still today
   const today = new Date(2026, 11, 11, 12).getTime();
-  beforeAll(() => jest.useFakeTimers().setSystemTime(today));
-  afterAll(() => jest.useRealTimers());
+  beforeAll(() => vi.useFakeTimers().setSystemTime(today));
+  afterAll(() => vi.useRealTimers());
   const day = 24 * HOUR;
   // Missed this morning (and due again 4 hours on): Tricky, which used to put it first every session
   const missedToday = word('1', { streak: 0, correct: 0, wrong: 1, lastAnsweredAt: today - 5 * HOUR, lastWrongAt: today - 5 * HOUR });

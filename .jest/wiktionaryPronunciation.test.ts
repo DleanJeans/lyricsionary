@@ -100,7 +100,7 @@ describe('getWiktionaryPronunciation', () => {
       liebe: { parse: { title: 'liebe', text: '<div class="mw-heading mw-heading2"><h2 id="German">German</h2></div><p>no audio</p>' } },
       Liebe: { parse: { title: 'Liebe', text: page('Liebe') } },
     };
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const title = decodeURIComponent(url.split('page=').pop() ?? '');
       return { ok: true, status: 200, json: async () => pages[title] ?? { error: { code: 'missingtitle' } } };
     }) as unknown as typeof fetch;
@@ -110,10 +110,10 @@ describe('getWiktionaryPronunciation', () => {
   });
 
   it('resolves an empty list for a missing page and null on failure', async () => {
-    globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'missingtitle' } }) })) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'missingtitle' } }) })) as unknown as typeof fetch;
     expect(await getWiktionaryPronunciation('xyzzy', 'German')).toEqual({ ipa: [], audio: [] });
-    globalThis.fetch = jest.fn(async () => ({ ok: false, status: 500 })) as unknown as typeof fetch;
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 500 })) as unknown as typeof fetch;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await getWiktionaryPronunciation('qwerty', 'German')).toBeNull();
   });
 });
@@ -170,7 +170,7 @@ describe('getWiktionaryPronunciation from etymology parts', () => {
     globalThis.fetch = originalFetch;
   });
   const serve = (texts: Record<string, string>) => {
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const title = decodeURIComponent(url.split('page=').pop() ?? '');
       const text = texts[title];
       return { ok: true, status: 200, json: async () => (text ? { parse: { title, text } } : { error: { code: 'missingtitle' } }) };
@@ -260,7 +260,7 @@ describe('getWiktionaryPronunciation of a verb form', () => {
       fang: german(`<div class="mw-heading mw-heading3"><h3 id="Verb">Verb</h3></div>${formOf('fangen')}`),
       fangen: german(ipaList('/ˈfaŋən/', '[ˈfaŋŋ̩]')),
     };
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const title = decodeURIComponent(url.split('page=').pop() ?? '');
       const text = texts[title];
       return { ok: true, status: 200, json: async () => (text ? { parse: { title, text } } : { error: { code: 'missingtitle' } }) };
@@ -317,7 +317,7 @@ describe('getWiktionaryPronunciation through an affix’s etymology', () => {
       Scheiß: german(etymology(`Clipping of ${mention('Scheiße')}.`) + ipaList('/ʃaɪ̯s/')),
       kalt: german(ipaList('/kalt/')),
     };
-    globalThis.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
       const title = decodeURIComponent(url.split('page=').pop() ?? '');
       const text = texts[title];
       return { ok: true, status: 200, json: async () => (text ? { parse: { title, text } } : { error: { code: 'missingtitle' } }) };

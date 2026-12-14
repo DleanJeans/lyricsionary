@@ -2,11 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '../src/store/useStore';
 import { flushWrites } from '../src/services/storageWrites';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
 // uuid ships ES modules only, which Jest doesn't transform
-jest.mock('uuid', () => ({ v4: () => 'id' }));
+vi.mock('uuid', () => ({ v4: () => 'id' }));
 
 const KEY = '@lyricsionary_learn_settings';
 // Saves wait a moment before they're written

@@ -5,7 +5,7 @@ describe('embedded Word Details address', () => {
   it('follows the side panel and restores the screen path on close', () => {
     const g = globalThis as any;
     const location = { pathname: '/words', search: '' };
-    const replaceState = jest.fn((_state: unknown, _title: string, url: string) => {
+    const replaceState = vi.fn((_state: unknown, _title: string, url: string) => {
       const [pathname, search = ''] = url.split('?');
       location.pathname = pathname;
       location.search = search ? `?${search}` : '';

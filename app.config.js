@@ -19,6 +19,8 @@ module.exports = {
   },
   android: {
     ...expo.android,
+    // Firebase config (FCM for Expo push) only matches the prod/preview package
+    ...(isDevelopment ? {} : { googleServicesFile: './google-services.json' }),
     package: isDevelopment ? `${expo.android.package}.dev` : expo.android.package,
   },
 };

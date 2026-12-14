@@ -12,6 +12,13 @@ eas whoami >/dev/null || { echo "Not signed in to Expo: run 'eas login', or set 
 
 status=ok
 notify() {
+  # Expo push to the phone (EXPO_PUSH_TOKEN: Settings > Notifications > copy push token), ntfy as fallback
+  if [[ -n "${EXPO_PUSH_TOKEN:-}" ]]; then
+    local title="Lyricsionary: $1" body="$msg"
+    curl -fsS -m 10 -H "Content-Type: application/json" https://api.expo.dev/v2/push/send \
+      -d "$(printf '{"to":"%s","title":"%s","body":"%s","sound":"default"}' "$EXPO_PUSH_TOKEN" "${title//\"/\\\"}" "${body//\"/\\\"}")" >/dev/null && return 0
+    echo "Expo push failed, trying ntfy" >&2
+  fi
   [[ -z "${NTFY_TOPIC:-}" ]] && return 0
   local auth=()
   [[ -n "${NTFY_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")

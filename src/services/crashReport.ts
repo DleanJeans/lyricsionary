@@ -73,6 +73,9 @@ const publish = (report: CrashReport) => {
   listeners.forEach((l) => l(report));
 };
 
+/** Shows a problem on the crash screen without an error being thrown (e.g. a start that never finishes) */
+export const reportCrash = (report: CrashReport) => publish(report);
+
 // Catches what a render boundary can't: errors thrown in handlers, timers and promises
 export const installGlobalCrashHandlers = () => {
   if (installed) return;

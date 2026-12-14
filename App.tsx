@@ -1,6 +1,6 @@
 import { loadPerfOn, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Appearance, AppState, Linking, Platform, View } from 'react-native';
 import { DefaultTheme, NavigationContainer, getPathFromState } from '@react-navigation/native';
@@ -12,7 +12,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
-import { saveCrash, toReport } from './src/services/crashReport';
+import { reportCrash, saveCrash, toReport } from './src/services/crashReport';
+import { createStartupTracker, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS } from './src/utils/startupWatchdog';
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
@@ -68,6 +69,9 @@ const linking = {
 
 // Anything a screen doesn't cover shows the app background instead of the default light grey
 const navigationTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Colors.background } };
+
+// The steps of the start still running, named on the crash screen when it never finishes
+const startup = createStartupTracker();
 
 function AppContent() {
   usePerfRender('App root');
@@ -162,6 +166,28 @@ function AppContent() {
     'IPA Fallback': require('./assets/fonts/IpaFallback.ttf'),
   });
 
+  // A start that never finishes shows the crash screen with the steps still running, instead of the launch
+  // screen staying up for good (LYR-87)
+  const opened = (fontsLoaded || !!fontError) && dataLoaded;
+  const openedRef = useRef(opened);
+  openedRef.current = opened;
+  const fontsRef = useRef(fontsLoaded || !!fontError);
+  fontsRef.current = fontsLoaded || !!fontError;
+  useEffect(
+    () =>
+      startStartupWatchdog({
+        isOpen: () => openedRef.current,
+        onStuck: () => {
+          const running = startup.running();
+          if (!fontsRef.current) running.push({ name: 'fonts', ms: STARTUP_TIMEOUT_MS });
+          const report = toReport(new Error(stuckMessage(running, STARTUP_TIMEOUT_MS)), 'global');
+          console.error(report.message);
+          reportCrash(report);
+        },
+      }),
+    []
+  );
+
   useEffect(() => {
     setupNowPlayingNotifications();
 
@@ -197,18 +223,28 @@ function AppContent() {
       await checkForUpdates();
     }
     async function loadAndPickStart() {
-      await Promise.all([loadSongs(), loadWords(), loadIgnoredWords(), loadKnownLists(), loadExcludedLanguages(), loadCompoundSplits(), loadLearnSettings(), loadActivity()]);
+      const { track } = startup;
+      await Promise.all([
+        track('songs', loadSongs),
+        track('words', loadWords),
+        track('ignored words', loadIgnoredWords),
+        track('known lists', loadKnownLists),
+        track('excluded languages', loadExcludedLanguages),
+        track('compound splits', loadCompoundSplits),
+        track('Learn settings', loadLearnSettings),
+        track('activity', loadActivity),
+      ]);
       if (!mounted) return;
-      await useStore.getState().moveBareKnownWords();
+      await track('known words move', () => useStore.getState().moveBareKnownWords());
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
-      const resume = await takeOtaResume();
+      const resume = await track('update resume', takeOtaResume);
       if (resume) setOtaResume(resume);
       else {
         const path = webPath();
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
-        const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await loadReviewState() : null;
+        const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await track('saved review', loadReviewState) : null;
         let left: ReviewItem[] = [];
         try {
           left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];

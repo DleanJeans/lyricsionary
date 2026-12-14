@@ -14,3 +14,8 @@ export function wordsTableColumns(showLyricLine: boolean): WordsTableColumns {
     ? { word: 240, score: 64, meaning: 210, line: 'flex', song: 170, due: 84 }
     : { word: 240, score: 64, meaning: 'flex', line: null, song: null, due: 84 };
 }
+
+/** Words delete by swiping a card open, except in web's table rows, which have a trash button instead */
+export function usesSwipeDelete(tableRow: boolean, os: string): boolean {
+  return !(tableRow && os === 'web');
+}

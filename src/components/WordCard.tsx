@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { openLookup } from '../navigation/embeddedLookup';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
+import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
@@ -32,7 +32,7 @@ import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import { wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
-import { wordsTableColumns } from '../utils/wordsTable';
+import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
 
 interface WordCardProps {
   item: WordEntry;
@@ -233,12 +233,8 @@ export default function WordCard({
               </View>
   );
 
-  return (
-    <Swipeable
-      ref={swipeableRef}
-      renderRightActions={renderDeleteActions}
-      overshootRight={false}
-    >
+  const swipeDelete = usesSwipeDelete(tableRow, Platform.OS);
+  const card = (
       <TouchableOpacity
         style={[styles.card, !showClose && styles.cardWords, isWide && styles.cardWide, inSheet && styles.cardInSheet, tableRow && styles.cardRow]}
         // Learn's card opens Look Up only from its Look up button, so a stray tap doesn't leave the song
@@ -354,6 +350,7 @@ export default function WordCard({
             artistName={contextArtist}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
+            onDelete={!swipeDelete && showDelete && onDelete ? () => onDelete(item, () => {}) : undefined}
           />
         ) : (
           <WordsCardContent
@@ -366,6 +363,16 @@ export default function WordCard({
           />
         )}
       </TouchableOpacity>
+  );
+  // Wide web rows have no swipe: the trash button at the row's end deletes instead (the Words screen's 5 s Undo covers a stray click)
+  if (!swipeDelete) return card;
+  return (
+    <Swipeable
+      ref={swipeableRef}
+      renderRightActions={renderDeleteActions}
+      overshootRight={false}
+    >
+      {card}
     </Swipeable>
   );
 }
@@ -405,7 +412,7 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
 }
 
 /** Words on wide web: one row across the width, with word + IPA, score, meaning, lyric line, song and next quiz in columns */
-function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, onDelete }: WordsCardContentProps & { onDelete?: () => void }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const cols = wordsTableColumns(showLyricLine);
   const width = (w: number | 'flex' | null) => (w === 'flex' ? styles.rowFlex : { width: w ?? 0 });
@@ -464,6 +471,18 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
       <View style={[styles.rowCell, styles.rowDue, width(cols.due)]}>
         {due && <Text style={[styles.rowDueText, due.due && styles.wordsDueNow]} numberOfLines={1}>{due.text}</Text>}
       </View>
+      {onDelete && (
+        <Pressable
+          onPress={onDelete}
+          style={({ hovered, focused }: any) => [styles.rowDelete, (hovered || focused) && styles.rowDeleteActive]}
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${item.word}`}
+        >
+          {({ hovered, focused }: any) => (
+            <Ionicons name="trash-outline" size={18} color={hovered || focused ? Colors.danger : Colors.textMuted} />
+          )}
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -537,6 +556,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  rowDelete: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  rowDeleteActive: { backgroundColor: 'rgba(229,72,77,0.12)' },
   rowCell: {
     flexDirection: 'row',
     alignItems: 'center',

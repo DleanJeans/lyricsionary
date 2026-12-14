@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import { findDefinitionHighlight, findDefinitionHighlightAt, findDefinitionOccurrences, withWordForms } from '../utils/definitionHighlight';
 import { splitDashedWords } from '../utils/cleanLyrics';
+import { solidRunBoxes } from '../utils/solidRunBoxes';
 
 interface SelectableTranslationProps {
   translation: string;
@@ -53,6 +54,8 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   const dragStart = useRef(-1);
   const [selection, setSelection] = useState<[number, number] | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Bumped when a word's box moves, so the solid highlight boxes are drawn again from the new positions
+  const [, setLayoutTick] = useState(0);
 
   const commit = (start: number, end: number) => {
     const [from, to] = start <= end ? [start, end] : [end, start];
@@ -123,9 +126,23 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     onSelect(value, next);
   };
 
+  // One solid box behind each run of highlighted whole words on a line, so two or more selected words
+  // read as a single rectangle and not separate boxes with a seam between them.
+  const runBoxes = solidRunBoxes(
+    tokens.map((token, index) => {
+      const end = token.start + token.text.length;
+      const range = highlights?.find(([start, stop]) => start < end && stop > token.start);
+      const whole = !!range && Math.max(range[0], token.start) === token.start && Math.min(range[1], end) === end;
+      return whole ? rects.current[index] : undefined;
+    }),
+  );
+
   return (
     <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View style={styles.container} accessibilityHint="Tap or drag across words to use them as the definition">
+        {runBoxes.map((box, index) => (
+          <View key={`run${index}`} pointerEvents="none" style={[styles.runBox, { left: box.x, top: box.y, width: box.width, height: box.height }]} />
+        ))}
         {tokens.map((token, index) => {
           const end = token.start + token.text.length;
           // Split phrases like "give much away" have a range per word
@@ -134,20 +151,18 @@ export default function SelectableTranslation({ translation, onSelect, value, va
           const to = highlight ? Math.min(highlight[1], end) - token.start : 0;
           const covered = from < to;
           const whole = covered && from === 0 && to === token.text.length;
-          const startsRun = whole && highlight![0] >= token.start;
-          const endsRun = whole && highlight![1] <= end;
           return (
             <View
               key={index}
               onLayout={(event) => {
-                rects.current[index] = event.nativeEvent.layout;
+                const next = event.nativeEvent.layout;
+                const old = rects.current[index];
+                rects.current[index] = next;
+                if (!old || old.x !== next.x || old.y !== next.y || old.width !== next.width || old.height !== next.height) setLayoutTick((tick) => tick + 1);
               }}
               style={[
                 styles.word,
                 covered && !whole && styles.wordPart,
-                whole && styles.wordSelected,
-                startsRun && styles.wordSelectedStart,
-                endsRun && styles.wordSelectedEnd,
               ]}
             >
               {covered && !whole ? (
@@ -196,16 +211,10 @@ const styles = StyleSheet.create({
   wordPart: {
     paddingVertical: 0,
   },
-  wordSelected: {
+  runBox: {
+    position: 'absolute',
     backgroundColor: 'rgba(108, 92, 231, 0.35)',
-  },
-  wordSelectedStart: {
-    borderTopLeftRadius: 4,
-    borderBottomLeftRadius: 4,
-  },
-  wordSelectedEnd: {
-    borderTopRightRadius: 4,
-    borderBottomRightRadius: 4,
+    borderRadius: 4,
   },
   matchNext: {
     flexDirection: 'row',

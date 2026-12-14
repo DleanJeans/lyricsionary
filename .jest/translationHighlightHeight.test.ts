@@ -22,4 +22,9 @@ describe('SelectableTranslation highlight height', () => {
     expect(source).toContain('includeFontPadding: false');
     expect(source).toMatch(/container: \{[^}]*alignItems: 'stretch'/);
   });
+
+  it('draws neighboring highlighted words as one solid box', () => {
+    expect(source).toContain('solidRunBoxes(');
+    expect(source).not.toContain('wordSelectedStart');
+  });
 });

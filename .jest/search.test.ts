@@ -22,3 +22,22 @@ describe('search', () => {
     expect(matched('abc', '')).toEqual([]);
   });
 });
+
+import { findLyricMatch } from '../src/utils/search';
+
+describe('findLyricMatch', () => {
+  const song = {
+    originalLyrics: 'Mi corazón\nTe quiero',
+    translations: [{ lyrics: 'My heart\nI love you' }],
+  };
+  it('finds a line of the lyrics ignoring accents', () => {
+    expect(findLyricMatch(song, 'CORAZON')).toEqual({ line: 'Mi corazón', original: 'Mi corazón' });
+  });
+  it('finds a translation line and gives the song line at the same place', () => {
+    expect(findLyricMatch(song, 'love you')).toEqual({ line: 'I love you', original: 'Te quiero' });
+  });
+  it('finds nothing for no match or an empty query', () => {
+    expect(findLyricMatch(song, 'xyz')).toBeNull();
+    expect(findLyricMatch(song, '  ')).toBeNull();
+  });
+});

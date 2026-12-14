@@ -26,7 +26,7 @@ import { useBackToQuit } from '../hooks/useBackToQuit';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import HighlightedText from '../components/HighlightedText';
 import LanguageTabButtons from '../components/LanguageTabButtons';
-import { matchesSearch } from '../utils/search';
+import { findLyricMatch, matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useKnownWords, useWordProgress } from '../hooks/useWordProgress';
 import SongLevelBar from '../components/SongLevelBar';
@@ -134,7 +134,6 @@ export default function SongsScreen() {
   const [songToDelete, setSongToDelete] = useState<Song | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchInLyrics, setSearchInLyrics] = useState(false);
   const [sortMode, setSortMode] = usePersistedState('@lyricsionary_songs_sort', 'lastOpened', isSortMode);
   const [showLanguageTabs, setShowLanguageTabs] = useState(true);
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
@@ -179,21 +178,9 @@ export default function SongsScreen() {
     };
   }, [songs, showArchived]);
 
-  // Helper function to find matched line in lyrics
-  // The first line with the search, and the song's own line there, as a translation's lines follow the song's
-  const findMatch = (song: Song, query: string): { line: string; original: string } | null => {
-    if (!query.trim()) return null;
-    const originalLines = song.originalLyrics.split('\n');
-    const lyricSources = [song.originalLyrics, ...song.translations.map((translation) => translation.lyrics)];
-    for (const lyrics of lyricSources) {
-      const lines = lyrics.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        if (matchesSearch(lines[i], query)) return { line: lines[i].trim(), original: originalLines[i] ?? '' };
-      }
-    }
-    return null;
-  };
-  const findMatchedLine = (song: Song, query: string): string | null => findMatch(song, query)?.line ?? null;
+  // The line found by the search in the lyrics or a translation, when the title and artist don't have it
+  const findMatch = (song: Song, query: string) =>
+    matchesSearch(song.songName, query) || matchesSearch(song.artistName, query) ? null : findLyricMatch(song, query);
 
   // fillIn opens the song with its saved words to recall as gaps
   const handlePressSong = (song: Song, fillIn = false) => {
@@ -207,7 +194,7 @@ export default function SongsScreen() {
       void trackSongOpen(song.id);
       void autoPlaySpotifySong(song.songName, song.artistName ?? '');
       // Found by searching the lyrics: opens at the line
-      const match = searchInLyrics && !fillIn ? findMatch(song, searchQuery) : null;
+      const match = searchQuery.trim() && !fillIn ? findLyricMatch(song, searchQuery) : null;
       const focus = match?.original.trim() ? { line: match.original } : undefined;
       navigation.navigate('Learn', { songId: song.id, fillIn, focus, openKey: Date.now() });
     }, 0);
@@ -399,22 +386,17 @@ export default function SongsScreen() {
 
   // Apply search filter
   const filteredSongs = searchQuery.trim()
-    ? languageFilteredSongs.filter((s) => {
-        if (searchInLyrics) {
-          // Search in lyrics
-          return findMatchedLine(s, searchQuery) !== null;
-        } else {
-          // Search in song name and artist
-
-          return matchesSearch(s.songName, searchQuery) || matchesSearch(s.artistName, searchQuery);
-        }
-      })
+    ? languageFilteredSongs.filter(
+        (s) =>
+          matchesSearch(s.songName, searchQuery) ||
+          matchesSearch(s.artistName, searchQuery) ||
+          findLyricMatch(s, searchQuery) !== null,
+      )
     : languageFilteredSongs;
 
   const toggleSearch = () => {
     if (showSearch) {
       setSearchQuery('');
-      setSearchInLyrics(false);
     }
     setShowSearch((v) => !v);
   };
@@ -462,7 +444,7 @@ export default function SongsScreen() {
   };
 
   const renderSong = ({ item }: { item: Song }) => {
-    const matchedLine = searchInLyrics && searchQuery.trim() ? findMatchedLine(item, searchQuery) : null;
+    const matchedLine = searchQuery.trim() ? (findMatch(item, searchQuery)?.line ?? null) : null;
     const isLoadingThisSong = loadingSongId === item.id;
     const isAnySongLoading = loadingSongId !== null;
     const quizLocked = quizLockedSong === item.id;
@@ -505,13 +487,13 @@ export default function SongsScreen() {
             {/* Title and artist get the whole width, so long names show (more of) themselves */}
             <HighlightedText
               text={item.songName}
-              query={searchInLyrics ? '' : searchQuery}
+              query={searchQuery}
               style={styles.songName}
               numberOfLines={2}
             />
             <HighlightedText
               text={item.artistName || 'Unknown Artist'}
-              query={searchInLyrics ? '' : searchQuery}
+              query={searchQuery}
               style={styles.artistName}
               numberOfLines={2}
             />
@@ -616,20 +598,11 @@ export default function SongsScreen() {
   const searchInput = (
     <TextInput
       style={styles.searchInput}
-      placeholder={searchInLyrics ? 'Search lyrics' : 'Search title or artist'}
+      placeholder={'Search title, artist, lyrics or translation'}
       placeholderTextColor={Colors.textMuted}
       value={searchQuery}
       onChangeText={setSearchQuery}
       autoFocus={showSearch}
-    />
-  );
-
-  const lyricsSearchToggle = (
-    <IconButton
-      icon={searchInLyrics ? 'musical-notes' : 'musical-notes-outline'}
-      label={searchInLyrics ? 'Searching in lyrics' : 'Search in lyrics'}
-      onPress={() => setSearchInLyrics(!searchInLyrics)}
-      selected={searchInLyrics}
     />
   );
 
@@ -658,7 +631,6 @@ export default function SongsScreen() {
           <>
             {searchInput}
             {closeSearchButton}
-            {lyricsSearchToggle}
           </>
         ) : (
           <>
@@ -735,8 +707,7 @@ export default function SongsScreen() {
             actionLabel="Clear filters"
             onAction={() => {
               setSearchQuery('');
-              setSearchInLyrics(false);
-              setSelectedLanguages([]);
+                      setSelectedLanguages([]);
             }}
           />
         )

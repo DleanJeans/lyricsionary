@@ -44,3 +44,39 @@ export function matchesSearch(text: string | undefined, query: string): boolean 
   const q = fold(query.trim()).folded;
   return !q || fold(text).folded.includes(q);
 }
+
+type LyricSource = { originalLyrics: string; translations: Array<{ lyrics: string }> };
+
+// Each song's lyrics folded once, so a search typed over many songs doesn't fold every line again per key
+const foldedCache = new WeakMap<object, { original: string[]; sources: string[][] }>();
+
+function foldedLines(song: LyricSource) {
+  let cached = foldedCache.get(song);
+  if (!cached) {
+    const original = song.originalLyrics.split('\n');
+    const sources = [original, ...song.translations.map((t) => t.lyrics.split('\n'))].map((lines) =>
+      lines.map((line) => fold(line).folded),
+    );
+    cached = { original, sources };
+    foldedCache.set(song, cached);
+  }
+  return cached;
+}
+
+/**
+ * The first line of the song's lyrics or of one of its translations containing the query,
+ * with the song's own line at the same place (translations follow the song's lines)
+ */
+export function findLyricMatch(song: LyricSource, query: string): { line: string; original: string } | null {
+  const q = fold(query.trim()).folded;
+  if (!q) return null;
+  const { original, sources } = foldedLines(song);
+  const texts = [song.originalLyrics, ...song.translations.map((t) => t.lyrics)];
+  for (let s = 0; s < sources.length; s++) {
+    const folded = sources[s];
+    for (let i = 0; i < folded.length; i++) {
+      if (folded[i].includes(q)) return { line: texts[s].split('\n')[i].trim(), original: original[i] ?? '' };
+    }
+  }
+  return null;
+}

@@ -11,10 +11,11 @@ Several people may work on a project. Times in Linear comments are GMT+7.
 - Write issue keys as links: `[<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n)`.
 - Put screenshots and mockup images from the original prompt at the top of the issue description. For later prompts while the issue is In Review, post the requester's text (and images) as a comment. Post their words as-is (no explanation, no mention of what you did) in one comment, with their screenshots attached to it.
 - Backlink the Claude thread on the issue, labeled with the requester's name (e.g. "<name>'s Claude thread"), so threads of different people can be told apart. Mention the requester as @name.
-- If one thread takes on several issues, put every key in the thread title: "<TEAM>-28 <TEAM>-32: …".
+- Name threads `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
 
 ## Status
 - In Progress when coding starts, In Review after pushing. Never mark Done; the requester does.
+- In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked.
 
 ## Shipping
 - New UI: show a mockup first (HTML artifact) and wait for the requester's approval before coding.

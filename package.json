@@ -13,6 +13,7 @@
     "emulator:stop": "adb emu kill",
     "android:rebuild": "npx expo run:android",
     "test:unit": "jest",
+    "ota": "bash scripts/ota.sh",
     "build:extension": "node scripts/build-extension.js"
   },
   "dependencies": {

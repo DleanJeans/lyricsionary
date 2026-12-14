@@ -5,7 +5,7 @@ The Linear workflow (issues, status, push comments, commit format) is in [linear
 
 ## Building and shipping
 - Commit straight to main, no branches or PRs.
-- Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`); run `pnpm test:unit` before pushing. CI skips the build if a test fails.
+- Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`; vitest.config.ts runs files that mock modules or change globals in isolation and the rest in shared workers, so a test that changes shared state in another way needs `vi.stubGlobal` or `vi.mock` to be isolated too); run `pnpm test:unit` before pushing. CI skips the build if a test fails.
 - pnpm only: never commit `package-lock.json`; update `pnpm-lock.yaml` when `package.json` changes.
 - Add `build-apk` to the commit message when the APK needs an update (new native deps or permissions). The APK job only reads the pushed head commit's message; if that run fails, start `eas.yml` with workflow_dispatch on main.
 - While GitHub Actions is out of minutes, `.eas/workflows` does the OTA, web deploy and `build-apk` APK (`eas workflow:runs`); `pnpm ota` is the manual fallback.

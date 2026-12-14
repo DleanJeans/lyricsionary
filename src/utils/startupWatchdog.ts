@@ -69,3 +69,34 @@ export function startStartupWatchdog({
     clearTimer(handle);
   };
 }
+
+/**
+ * Where the last start got to, kept in storage as it goes. A start that froze (a long synchronous step
+ * holds back every timer, so the watchdog above never fires) leaves it unfinished, and the next start
+ * skips the steps that can be skipped and says where the last one stopped (LYR-87).
+ */
+export interface StartupProgress {
+  step: string;
+  at: number;
+  done: boolean;
+}
+
+export const STARTUP_PROGRESS_KEY = '@lyricsionary_startup_progress';
+
+/** The last start's progress when it never finished, else null */
+export function unfinishedStart(raw: string | null | undefined): StartupProgress | null {
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object' || p.done !== false || typeof p.step !== 'string') return null;
+    return { step: p.step, at: typeof p.at === 'number' ? p.at : 0, done: false };
+  } catch {
+    return null;
+  }
+}
+
+/** What the start that follows an unfinished one says */
+export function safeStartMessage(last: StartupProgress): string {
+  const when = last.at ? ` (${new Date(last.at).toLocaleString()})` : '';
+  return `The last start didn't finish: it stopped at "${last.step}"${when}. This start skipped the saved review and the launch review so the app could open.`;
+}

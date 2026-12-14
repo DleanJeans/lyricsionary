@@ -1,4 +1,4 @@
-import { createStartupTracker, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS } from '../src/utils/startupWatchdog';
+import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, unfinishedStart, STARTUP_TIMEOUT_MS } from '../src/utils/startupWatchdog';
 
 declare const require: (path: string) => any;
 declare const __dirname: string;
@@ -59,5 +59,23 @@ describe('startup watchdog', () => {
     for (const step of ["track('songs', loadSongs)", "track('words', loadWords)", "track('saved review', loadReviewState)"]) {
       expect(app).toContain(step);
     }
+  });
+
+  it('a start that never finished is found from what it left in storage', () => {
+    expect(unfinishedStart(JSON.stringify({ step: 'launch review', at: 5, done: false }))).toEqual({ step: 'launch review', at: 5, done: false });
+    expect(unfinishedStart(JSON.stringify({ step: 'open', at: 5, done: true }))).toBeNull();
+    expect(unfinishedStart(null)).toBeNull();
+    expect(unfinishedStart('not json')).toBeNull();
+    expect(safeStartMessage({ step: 'saved review', at: 0, done: false })).toContain('stopped at "saved review"');
+  });
+
+  it('after an unfinished start the app skips the saved review and the launch review, and says so once', () => {
+    const app = read('App.tsx');
+    const pick = app.slice(app.indexOf('async function loadAndPickStart()'));
+    expect(pick).toMatch(/if \(!safeStart\) \{\s*markStartupStep\('known words move'\)/);
+    expect(pick).toMatch(/else if \(safeStart\) \{[\s\S]*?clearReviewProgress\(\);\s*\} else \{/);
+    expect(pick.indexOf("markStartupStep('launch review')")).toBeLessThan(pick.indexOf('launchReviewNow()'));
+    expect(app).toMatch(/setNavigationReady\(true\);\s*markStartupDone\(\);/);
+    expect(app).toMatch(/safeStartShown = true;\s*reportCrash\(/);
   });
 });

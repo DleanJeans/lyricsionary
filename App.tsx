@@ -13,7 +13,8 @@ import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
 import { reportCrash, saveCrash, toReport } from './src/services/crashReport';
-import { createStartupTracker, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS } from './src/utils/startupWatchdog';
+import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS, type StartupProgress } from './src/utils/startupWatchdog';
+import { loadUnfinishedStart, markStartupDone, markStartupStep } from './src/services/startupProgress';
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
@@ -72,6 +73,9 @@ const navigationTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, bac
 
 // The steps of the start still running, named on the crash screen when it never finishes
 const startup = createStartupTracker();
+// The last start when it never finished (undefined until read): this start then skips what it can (LYR-87)
+let safeStart: StartupProgress | null | undefined;
+let safeStartShown = false;
 
 function AppContent() {
   usePerfRender('App root');
@@ -152,6 +156,12 @@ function AppContent() {
     setResumedReview(null);
   }, [navigationReady, resumedReview]);
   useUsageTracker();
+  // After a start that never finished, say where it stopped (on the crash screen, which can be copied)
+  useEffect(() => {
+    if (!navigationReady || !safeStart || safeStartShown) return;
+    safeStartShown = true;
+    reportCrash(toReport(new Error(safeStartMessage(safeStart)), 'global'));
+  }, [navigationReady]);
   const [otaResume, setOtaResume] = useState<{ songId: string; screen: string } | null>(null);
   useEffect(() => {
     if (!navigationReady || !otaResume) return;
@@ -217,6 +227,7 @@ function AppContent() {
         void saveCrash(toReport(error, 'rejection', { shown: false }));
       }
       if (!mounted) return;
+      markStartupStep('first screen');
       setDataLoaded(true);
       // Syncs with the cloud once the saved data is loaded, when signed in
       startCloudSync();
@@ -224,6 +235,10 @@ function AppContent() {
     }
     async function loadAndPickStart() {
       const { track } = startup;
+      // Web reloads mid-load too often for this to mean anything there
+      if (safeStart === undefined) safeStart = Platform.OS === 'web' ? null : await loadUnfinishedStart();
+      if (safeStart) console.warn(safeStartMessage(safeStart));
+      markStartupStep('loading saved data');
       await Promise.all([
         track('songs', loadSongs),
         track('words', loadWords),
@@ -235,17 +250,24 @@ function AppContent() {
         track('activity', loadActivity),
       ]);
       if (!mounted) return;
-      await track('known words move', () => useStore.getState().moveBareKnownWords());
+      if (!safeStart) {
+        markStartupStep('known words move');
+        await track('known words move', () => useStore.getState().moveBareKnownWords());
+      }
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await track('update resume', takeOtaResume);
       if (resume) setOtaResume(resume);
-      else {
+      else if (safeStart) {
+        // A remembered review may be what froze the last start, so it starts over
+        clearReviewProgress();
+      } else {
         const path = webPath();
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
         const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await track('saved review', loadReviewState) : null;
         let left: ReviewItem[] = [];
+        if (saved) markStartupStep('saved review');
         try {
           left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];
         } catch (error) {
@@ -255,6 +277,7 @@ function AppContent() {
         }
         if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials }, skills: saved.skills });
         else if (!reloadedElsewhere()) {
+          markStartupStep('launch review');
           const launch = launchReviewNow();
           if (launch) {
             setLaunchTotals(launch.totals);
@@ -363,7 +386,10 @@ function AppContent() {
       <StatusBar style="light" />
       <SafeAreaProvider>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>
-        <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => setNavigationReady(true)}>
+        <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => {
+          setNavigationReady(true);
+          markStartupDone();
+        }}>
           <AppNavigator />
         </NavigationContainer>
         </View>

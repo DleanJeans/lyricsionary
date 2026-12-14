@@ -193,7 +193,13 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
       hashes[id] = remoteHash;
       continue;
     }
-    const changedHere = (lastHashes[id] ?? 'deleted') !== myHash;
+    const lastHash = lastHashes[id] ?? 'deleted';
+    // A pull also brings back what this device itself sent last time (each pull starts at the newest
+    // record it pulled, before this device's own sends, and overlaps a minute). Such a record didn't
+    // change in the cloud, so it mustn't count as an edit there: merging it with a delete made here
+    // would keep the "edit" and bring the deleted record back.
+    if (lastHash === remoteHash) continue;
+    const changedHere = lastHash !== myHash;
     const keep = changedHere ? mergeRecord(mine, r) : r;
     if (hashText(keep.data) !== myHash) {
       apply.push(keep);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fallback: publish the OTA and web deploy by hand, when .eas/workflows/ota.yml didn't.
+# Publish the OTA and web deploy by hand (no CI workflow does this).
 # Run after pushing to main:  pnpm ota
 # Needs `eas login` (the Mac) or EXPO_TOKEN, and network access to expo.dev, api.expo.dev, u.expo.dev.
 set -euo pipefail

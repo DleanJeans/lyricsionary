@@ -14,7 +14,8 @@
     "android:rebuild": "npx expo run:android",
     "test:unit": "vitest run",
     "ota": "bash scripts/ota.sh",
-    "build:extension": "node scripts/build-extension.js"
+    "build:extension": "node scripts/build-extension.js",
+    "verify:web": "node scripts/verify-web.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "^55.0.10",

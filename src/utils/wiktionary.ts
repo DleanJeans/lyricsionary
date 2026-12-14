@@ -147,7 +147,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 3;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 4;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -387,6 +387,30 @@ export interface WiktionaryEntry {
   lemmasWithoutGloss: string[];
   /** Base forms this word is a plural of, e.g. Bein for Beinen, so their meanings are suggested as plurals */
   pluralLemmas?: string[];
+  /** Verbs this word is a compound of with a reflexive pronoun, e.g. amare -> "yourself" for amati, so their meanings get it added */
+  reflexiveLemmas?: Record<string, string>;
+}
+
+// Italian clitic pronouns a verb can end in, and the English they add to its meanings
+const ITALIAN_REFLEXIVES: Record<string, string> = { mi: 'myself', ti: 'yourself', si: 'oneself', ci: 'ourselves', vi: 'yourselves' };
+
+/**
+ * The verb and the reflexive English of an Italian 'compound of ama, the second-person singular imperative form
+ * of amare, with ti' or 'compound of the infinitive scoprire with ti' definition, e.g. amare and "yourself"
+ */
+export function getReflexiveCompound(html: string): { lemma: string; reflexive: string } | undefined {
+  const text = stripDefinitionHtml(html).trim();
+  const match = text.match(/^compound of\s+(.+?),?\s+with\s+([\p{L}]+)\.?$/iu);
+  const reflexive = match && ITALIAN_REFLEXIVES[match[2].toLowerCase()];
+  if (!match || !reflexive) return undefined;
+  // The verb is the one the imperative is a form of, otherwise the infinitive, which is the only word
+  const lemma = match[1].match(/\bform of\s+([\p{L}'’-]+)$/iu)?.[1] ?? match[1].match(/^(?:the\s+[\p{L}-]+\s+)?([\p{L}'’-]+)$/iu)?.[1];
+  return lemma ? { lemma, reflexive } : undefined;
+}
+
+/** "love" -> "love yourself", "to love" -> "to love yourself" */
+export function addReflexive(gloss: string, reflexive: string): string {
+  return /\s(?:myself|yourself|oneself|ourselves|yourselves)$/.test(gloss) ? gloss : `${gloss} ${reflexive}`;
 }
 
 /** The base form a form-of definition links to, e.g. fragen in 'inflection of <a>fragen</a>:' */
@@ -450,6 +474,14 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           if (lemma && !formOfGloss && /\bplural\b/i.test(definition.replace(/<[^>]*>/g, ' ')) && partOfSpeech.toLowerCase() === 'noun') {
             (entry.pluralLemmas ??= []).includes(lemma) || entry.pluralLemmas.push(lemma);
           }
+          continue;
+        }
+        // Italian amati / scoprirti: the verb's meanings with "yourself"
+        const compound = getReflexiveCompound(definition);
+        if (compound) {
+          if (!entry.lemmas.includes(compound.lemma)) entry.lemmas.push(compound.lemma);
+          if (!entry.lemmasWithoutGloss.includes(compound.lemma)) entry.lemmasWithoutGloss.push(compound.lemma);
+          (entry.reflexiveLemmas ??= {})[compound.lemma] = compound.reflexive;
           continue;
         }
         // "zu-infinitive of umdrehen" says nothing about the meaning, so umdrehen's meanings are used
@@ -533,6 +565,13 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
   if (depth < MAX_LEMMA_DEPTH) {
     for (const lemma of entry.lemmasWithoutGloss.filter((l) => l !== title).slice(0, MAX_LEMMAS)) {
       const list = await getDefinitionsForTitle(lemma, language, depth + 1);
+      const reflexive = entry.reflexiveLemmas?.[lemma];
+      if (reflexive) {
+        // The verb's senses only, e.g. not a noun amare
+        const verbs = list.filter((d) => d.partOfSpeech.toLowerCase() === 'verb');
+        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addReflexive(d.text, reflexive) })));
+        continue;
+      }
       lemmaLists.push(entry.pluralLemmas?.includes(lemma) ? list.map(pluralizeDefinition) : list);
     }
   }

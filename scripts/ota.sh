@@ -13,7 +13,9 @@ eas whoami >/dev/null || { echo "Not signed in to Expo: run 'eas login', or set 
 status=ok
 notify() {
   [[ -z "${NTFY_TOPIC:-}" ]] && return 0
-  curl -fsS -m 10 -H "Title: Lyricsionary: $1" -H "Tags: $2" -d "$msg" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true
+  local auth=()
+  [[ -n "${NTFY_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
+  curl -fsS -m 10 "${auth[@]}" -H "Title: Lyricsionary: $1" -H "Tags: $2" -d "$msg" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || echo "ntfy failed (rate limit? set NTFY_TOKEN)" >&2
 }
 
 pnpm test:unit || { notify "tests failed, no OTA" x; exit 1; }

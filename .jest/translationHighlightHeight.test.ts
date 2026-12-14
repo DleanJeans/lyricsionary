@@ -16,4 +16,10 @@ describe('SelectableTranslation highlight height', () => {
     expect(source).toMatch(/wordPart: \{\s*paddingVertical: 0/);
     expect(source).toContain('covered && !whole && styles.wordPart');
   });
+
+  it('gives every word the same fixed line height so neighboring highlights match (two words selected)', () => {
+    expect(source).toMatch(/lineHeight: baseStyle\.lineHeight \?\? Math\.round/);
+    expect(source).toContain('includeFontPadding: false');
+    expect(source).toMatch(/container: \{[^}]*alignItems: 'stretch'/);
+  });
 });

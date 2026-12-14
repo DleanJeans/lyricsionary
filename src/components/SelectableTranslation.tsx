@@ -109,7 +109,10 @@ export default function SelectableTranslation({ translation, onSelect, value, va
       ? (valueAt !== undefined ? findDefinitionHighlightAt(translation, value, valueAt) : null) ??
         findDefinitionHighlight(translation, withWordForms([value]))
       : null;
-  const flatStyle = StyleSheet.flatten([styles.text, style]);
+  // Every word gets the same fixed line height, so the boxes of neighboring highlighted words are as
+  // tall as each other. Without it Android sizes each word's text by its own glyphs (LYR-86).
+  const baseStyle: TextStyle = StyleSheet.flatten([styles.text, style]) as TextStyle;
+  const flatStyle = { ...baseStyle, lineHeight: baseStyle.lineHeight ?? Math.round((baseStyle.fontSize ?? 13) * 1.4), includeFontPadding: false };
 
   // A pick that appears more than once (the 's of "It's" and "there's") can move to its next match
   const occurrences = value && !dragging ? findDefinitionOccurrences(translation, value) : [];
@@ -152,7 +155,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
                 // word's, so its highlight is as tall as the others and not just the text line.
                 <View style={styles.partRow}>
                   {from > 0 ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(0, from)}</Text> : null}
-                  <View style={[styles.partBox,]}>
+                  <View style={styles.partBox}>
                     <Text style={[flatStyle, styles.textSelected]}>{token.text.slice(from, to)}</Text>
                   </View>
                   {to < token.text.length ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(to)}</Text> : null}
@@ -184,6 +187,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'stretch',
   },
   word: {
     paddingHorizontal: 2,

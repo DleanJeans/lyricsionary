@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addReflexive, getReflexiveCompound, getWiktionaryDefinitions } from '../src/utils/wiktionary';
+import { addPersonPrefix, addReflexive, getPersonForm, getReflexiveCompound, getWiktionaryDefinitions } from '../src/utils/wiktionary';
 
 const link = (t: string) => `<a rel="mw:WikiLink" href="./${t}#Italian" title="${t}">${t}</a>`;
 // Definitions as in Wiktionary's amati and scoprirti pages
@@ -55,5 +55,29 @@ describe('Italian -ti compounds', () => {
     });
     const result = await getWiktionaryDefinitions('scoprirti', 'Italian');
     expect(result?.map((d) => d.text)).toEqual(['discover yourself', 'uncover yourself']);
+  });
+});
+
+describe('Italian person forms', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const CAMBIERAI = `<a href="./Appendix:Glossary#second_person">second-person</a> <a href="./Appendix:Glossary#singular_number">singular</a> <a href="./Appendix:Glossary#future_tense">future</a> of ${link('cambiare')}`;
+
+  it('reads the person, tense and verb', () => {
+    expect(getPersonForm(CAMBIERAI)).toEqual({ lemma: 'cambiare', prefix: 'you will' });
+    expect(getPersonForm('first-person singular present of cambiare')).toEqual({ lemma: 'cambiare', prefix: 'I' });
+    expect(getPersonForm('third-person singular future of cambiare')).toBeUndefined();
+    expect(getPersonForm('second-person singular imperfect of cambiare')).toBeUndefined();
+  });
+  it('puts the pronoun in front and drops "to"', () => {
+    expect(addPersonPrefix('to change', 'you will')).toBe('you will change');
+  });
+  it('suggests "you will change" for cambierai', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'cambierai' ? page('Verb', CAMBIERAI) : title === 'cambiare' ? page('Verb', 'to <a title="change">change</a>', 'to <a title="exchange">exchange</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('cambierai', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['you will change', 'you will exchange']);
   });
 });

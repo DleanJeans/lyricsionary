@@ -147,7 +147,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 4;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 5;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -389,6 +389,29 @@ export interface WiktionaryEntry {
   pluralLemmas?: string[];
   /** Verbs this word is a compound of with a reflexive pronoun, e.g. amare -> "yourself" for amati, so their meanings get it added */
   reflexiveLemmas?: Record<string, string>;
+  /** Verbs this word is a conjugated form of, with what goes before their meanings, e.g. amare -> "you will" for amerai */
+  personLemmas?: Record<string, string>;
+}
+
+const PERSON_PRONOUNS: Record<string, string> = { 'first-person singular': 'I', 'second-person singular': 'you', 'first-person plural': 'we', 'second-person plural': 'you' };
+
+/**
+ * The verb and what goes before its meanings for a definition like 'second-person singular future of cambiare':
+ * "you will" ("you will change"). Third persons have no one pronoun, so only the first and second are done.
+ */
+export function getPersonForm(html: string): { lemma: string; prefix: string } | undefined {
+  const text = stripDefinitionHtml(html).trim();
+  const match = text.match(/^((?:first|second|third)-person (?:singular|plural))\s+([\p{L} -]*?)\s*of\s+([\p{L}'’-]+)\b/iu);
+  if (!match) return undefined;
+  const pronoun = PERSON_PRONOUNS[match[1].toLowerCase()];
+  const future = /\bfuture\b/i.test(match[2]);
+  if (!pronoun || (!future && match[2].trim() && !/^(?:present|indicative|present indicative)$/i.test(match[2].trim()))) return undefined;
+  return { lemma: match[3], prefix: future ? `${pronoun} will` : pronoun };
+}
+
+/** "to change" -> "you will change" */
+export function addPersonPrefix(gloss: string, prefix: string): string {
+  return `${prefix} ${gloss.replace(/^to\s+/i, '')}`;
 }
 
 // Italian clitic pronouns a verb can end in, and the English they add to its meanings
@@ -453,6 +476,13 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
       for (const { definition: rawDefinition } of section.definitions ?? []) {
         if (!rawDefinition) continue;
         const definition = removeQuotations(rawDefinition);
+        const person = getPersonForm(definition);
+        if (person) {
+          if (!entry.lemmas.includes(person.lemma)) entry.lemmas.push(person.lemma);
+          if (!entry.lemmasWithoutGloss.includes(person.lemma)) entry.lemmasWithoutGloss.push(person.lemma);
+          (entry.personLemmas ??= {})[person.lemma] = person.prefix;
+          continue;
+        }
         const spellingOf = getSpellingOfLemma(definition);
         if (spellingOf) {
           if (!entry.lemmas.includes(spellingOf)) entry.lemmas.push(spellingOf);
@@ -565,6 +595,12 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
   if (depth < MAX_LEMMA_DEPTH) {
     for (const lemma of entry.lemmasWithoutGloss.filter((l) => l !== title).slice(0, MAX_LEMMAS)) {
       const list = await getDefinitionsForTitle(lemma, language, depth + 1);
+      const prefix = entry.personLemmas?.[lemma];
+      if (prefix) {
+        const verbs = list.filter((d) => d.partOfSpeech.toLowerCase() === 'verb');
+        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPersonPrefix(d.text, prefix) })));
+        continue;
+      }
       const reflexive = entry.reflexiveLemmas?.[lemma];
       if (reflexive) {
         // The verb's senses only, e.g. not a noun amare

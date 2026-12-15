@@ -1,9 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
+import { persist } from '../services/storageWrites';
+
+/** Every mounted hook by key, so two screens (or two sidebars) showing the same setting stay in step */
+const listeners = new Map<string, Set<(json: string | null) => void>>();
+
+const notify = (key: string, json: string | null) => listeners.get(key)?.forEach((l) => l(json));
+
+/**
+ * Reads these keys again into every hook showing them, e.g. after a cloud sync wrote new values.
+ */
+export async function reloadPersistedKeys(keys: string[]): Promise<void> {
+  const watched = keys.filter((k) => listeners.get(k)?.size);
+  if (!watched.length) return;
+  const entries = await AsyncStorage.multiGet(watched);
+  for (const [key, json] of entries) notify(key, json);
+}
 
 /**
  * useState that's saved to AsyncStorage under `key` and restored on the next app start, for small
  * screen preferences like a sort order. `isValid` drops saved values the screen no longer supports.
+ * Every hook with the same key shares the value: setting it in one updates the others.
  */
 export function usePersistedState<T>(
   key: string,
@@ -14,21 +31,34 @@ export function usePersistedState<T>(
 
   useEffect(() => {
     let cancelled = false;
-    AsyncStorage.getItem(key)
-      .then((json) => {
-        if (cancelled || json === null) return;
+    const apply = (json: string | null) => {
+      if (cancelled || json === null) return;
+      try {
         const saved: unknown = JSON.parse(json);
         if (isValid(saved)) setValue(saved);
-      })
+      } catch (e) {
+        console.error(`Failed to read ${key}`, e);
+      }
+    };
+    let set = listeners.get(key);
+    if (!set) listeners.set(key, (set = new Set()));
+    set.add(apply);
+    AsyncStorage.getItem(key)
+      .then(apply)
       .catch((e) => console.error(`Failed to load ${key}`, e));
     return () => {
       cancelled = true;
+      set.delete(apply);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const update = (next: T) => {
     setValue(next);
-    AsyncStorage.setItem(key, JSON.stringify(next)).catch((e) => console.error(`Failed to save ${key}`, e));
+    const json = JSON.stringify(next);
+    notify(key, json);
+    // Through persist, so cloud sync hears of a change to a synced setting
+    persist(key, json).catch((e) => console.error(`Failed to save ${key}`, e));
   };
 
   return [value, update];

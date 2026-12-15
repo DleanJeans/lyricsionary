@@ -32,6 +32,8 @@ describe('streak goals', () => {
   it('sync to the cloud with the other settings', () => {
     expect(SYNCED_KEYS).toContain('streak_goals');
     expect(SYNCED_KEYS).toContain('hidden_streaks');
+    // The overall daily goal is gone: each language's streak goal is the daily goal
+    expect(SYNCED_KEYS).not.toContain('daily_goal');
   });
 
   it('set in one sidebar show in the other, so its old copy cannot write 10 back', async () => {

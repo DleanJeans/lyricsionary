@@ -5,40 +5,12 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { answersToday, nextDailyGoal, weekCaption, weekDays, weekTotals } from '../utils/activity';
-import { useDailyGoal } from '../hooks/useDailyGoal';
+import { weekCaption, weekDays, weekTotals } from '../utils/activity';
 import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
 import { LEVEL_RANGES } from '../utils/skills';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 import { SKILL_ICONS, SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
-
-/** Today's quiz answers toward a goal of a few a day; tapping the goal changes it */
-function DailyGoal({ answers }: { answers: number }) {
-  const [goal, setGoal] = useDailyGoal();
-  const done = goal > 0 && answers >= goal;
-  return (
-    <TouchableOpacity
-      style={styles.goal}
-      onPress={() => setGoal(nextDailyGoal(goal))}
-      accessibilityRole="button"
-      accessibilityLabel={goal ? `Daily goal: ${answers} of ${goal} answers. Tap to change it` : 'Set a daily goal'}
-    >
-      <View style={styles.goalRow}>
-        <Ionicons name={done ? 'checkmark-circle' : 'flag-outline'} size={16} color={done ? Colors.success : Colors.textSecondary} />
-        <Text style={styles.goalText}>
-          {goal ? `${Math.min(answers, goal)} of ${goal} answers today` : 'Set a daily goal'}
-        </Text>
-        <Text style={styles.goalChange}>{goal ? 'Change' : 'Off'}</Text>
-      </View>
-      {goal > 0 && (
-        <View style={styles.goalTrack}>
-          <View style={[styles.goalFill, { width: `${Math.min(100, (answers / goal) * 100)}%` }, done && styles.goalFillDone]} />
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-}
 
 /** All saved words as one bar split by score range, each range with its count */
 function LevelBar({ counts }: { counts: Record<MasteryLevel, number> }) {
@@ -104,7 +76,7 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
   );
 }
 
-/** The sidebar's progress: the daily goal, the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
+/** The sidebar's progress: the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
 export default function ProgressStats() {
   const activity = useStore((s) => s.activity);
   const now = Date.now();
@@ -125,7 +97,6 @@ export default function ProgressStats() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Your progress</Text>
-      <DailyGoal answers={answersToday(activity, now)} />
       {week.answers > 0 && <WeekChart days={weekDays(activity, now)} />}
       {/* The week in one line, in place of the old stat tiles; each language's streak is in Streaks above */}
       {(week.answers > 0 || week.saved > 0) && <Text style={styles.caption}>{weekCaption(week)}</Text>}
@@ -162,39 +133,10 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  goal: {
-    gap: 6,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: Colors.surfaceLight,
-  },
-  goalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   goalText: {
     flex: 1,
     fontSize: 13,
     color: Colors.text,
-  },
-  goalChange: {
-    fontSize: 12,
-    color: Colors.primaryLight,
-  },
-  goalTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.border,
-    overflow: 'hidden',
-  },
-  goalFill: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.primary,
-  },
-  goalFillDone: {
-    backgroundColor: Colors.success,
   },
   levels: {
     gap: 8,

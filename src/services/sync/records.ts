@@ -41,7 +41,6 @@ export const SYNCED_KEYS = [
   // Time in the app by day, and by language by day
   'usage_time',
   'usage_languages',
-  'daily_goal',
   // Words a day per language for streaks, and the languages whose streak is hidden
   'streak_goals',
   'hidden_streaks',

@@ -15,9 +15,7 @@ import SpotifyConnect from '../components/SpotifyConnect';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import { Colors } from '../constants/theme';
-import { useDailyGoal } from '../hooks/useDailyGoal';
 import type { RootTabParamList } from '../types';
-import { nextDailyGoal } from '../utils/activity';
 import { settingsBackTarget } from '../utils/settingsNav';
 
 /** One group of settings in a card, with its title when the part inside doesn't have one */
@@ -30,27 +28,8 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
   );
 }
 
-/** Daily goals: quiz answers a day to aim for, the same goal the sidebar's progress bar shows */
-function AnswersADay() {
-  const [goal, setGoal] = useDailyGoal();
-  return (
-    <TouchableOpacity
-      style={styles.row}
-      onPress={() => setGoal(nextDailyGoal(goal))}
-      accessibilityRole="button"
-      accessibilityLabel={goal ? `Daily goal: ${goal} answers. Tap to change it` : 'Daily goal off. Tap to set one'}
-    >
-      <View style={styles.flex}>
-        <Text style={styles.rowLabel}>Answers a day</Text>
-        <Text style={styles.rowHint}>Tap to change. Each language's streak goal is in the sidebar's Streaks.</Text>
-      </View>
-      <Text style={styles.rowValue}>{goal || 'Off'}</Text>
-    </TouchableOpacity>
-  );
-}
-
 /**
- * Settings, opened from the sidebar's cog or avatar: account, goals, quiz, notifications, Spotify, the
+ * Settings, opened from the sidebar's cog or avatar: account, quiz, notifications, Spotify, the
  * browser extension, your data and the app. The sidebar keeps only progress (plus Updates and Restart).
  */
 export default function SettingsScreen() {
@@ -86,9 +65,6 @@ export default function SettingsScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Section title="Account">
             <AccountCard />
-          </Section>
-          <Section title="Daily goals">
-            <AnswersADay />
           </Section>
           <Section title="Quiz">
             <LevelButtonSkills />

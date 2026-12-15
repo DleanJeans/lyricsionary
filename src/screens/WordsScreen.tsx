@@ -32,13 +32,8 @@ import IconButton from '../components/IconButton';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
 import { matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { useDailyGoal } from '../hooks/useDailyGoal';
-import { answersToday } from '../utils/activity';
 import BulkEditBar from '../components/BulkEditBar';
 import SongFilter from '../components/SongFilter';
-import { buildReviewItems, canReview, dueWords, MORE_REVIEW_SIZE, orderDueWords, pickDailyBatch, ReviewItem } from '../utils/reviewQuiz';
-import { resumeReview } from '../navigation/reviewResume';
-import { buildRestInBackground, resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
@@ -156,8 +151,6 @@ export default function WordsScreen() {
   // Only words answered wrong lately
   const [trickyOnly, setTrickyOnly] = useState(false);
   const [thisWeekOnly, setThisWeekOnly] = useState(false);
-  const [dailyGoal] = useDailyGoal();
-  const answeredToday = useStore((s) => answersToday(s.activity, Date.now()));
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
   const deleteTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -363,13 +356,6 @@ export default function WordsScreen() {
     const level = w.masteryLevel || 'Seen';
     levelCounts[level] = (levelCounts[level] ?? 0) + 1;
   }
-  // The words in the chosen languages that a quiz now would move toward their next level. Their quizzes
-  // are built when Review is tapped: building them here took seconds with many saved words.
-  const due = React.useMemo(
-    () => dueWords(languageFilteredWords, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)),
-    // languageFilteredWords comes from these
-    [words, selectedLanguages, pendingDeletions, songFilterId, excludedLanguages],
-  );
   const now = Date.now();
   const trickyCount = languageFilteredWords.filter((w) => isTricky(w.quiz, now)).length;
   // Saved in the last 7 days, like the sidebar's count
@@ -830,39 +816,6 @@ export default function WordsScreen() {
                 }}
                 style={[styles.selectButton, selecting && styles.selectButtonOn]}
               />
-              {!selecting && due.length > 0 && (
-                <TouchableOpacity
-                  style={[styles.reviewButton, !!dailyGoal && answeredToday >= dailyGoal && styles.reviewButtonDone]}
-                  onPress={() => {
-                    // A review stepped aside (e.g. for the quizzed line's song) comes back instead of a new one
-                    if (resumeReview() || resumeHostedReview()) return;
-                    // The quizzes of the words needed first are built now so the dialog opens at once; the
-                    // rest are built right after it shows, since building them all took seconds
-                    const songs = useStore.getState().songs;
-                    const ordered = orderDueWords(due, songs, words);
-                    const FIRST = Math.max(60, (dailyGoal ?? 0) * 3);
-                    const totals: Record<string, number> = {};
-                    for (const w of due) totals[w.language] = (totals[w.language] ?? 0) + 1;
-                    const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
-                    if (!first.length) return;
-                    if (!dailyGoal) {
-                      const key = startReview({ dueItems: first, dueTotals: totals });
-                      buildRestInBackground(key, ordered.slice(FIRST), words, songs);
-                      return;
-                    }
-                    // A daily batch first, then the rest of the due words for more sessions
-                    const left = dailyGoal - answeredToday;
-                    const { batch, rest } = pickDailyBatch(first, dailyGoal, left);
-                    const key = startReview({ dueTotals: totals, dueItems: [...batch, ...rest], startSize: batch.length || Math.min(MORE_REVIEW_SIZE, rest.length) });
-                    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={dailyGoal ? `Review today's batch, ${Math.min(answeredToday, dailyGoal)} of ${dailyGoal} done` : `Review ${due.length} due ${due.length === 1 ? 'word' : 'words'}`}
-                >
-                  <Ionicons name={dailyGoal && answeredToday >= dailyGoal ? 'checkmark' : 'flash'} size={15} color={Colors.white} />
-                  <Text style={styles.reviewButtonText}>{dailyGoal ? `${Math.min(answeredToday, dailyGoal)}/${dailyGoal}` : due.length}</Text>
-                </TouchableOpacity>
-              )}
             </View>
           </>
         )
@@ -988,25 +941,6 @@ const styles = StyleSheet.create({
   selectButtonOn: {
     borderColor: Colors.primary,
     backgroundColor: Colors.primary + '30',
-  },
-  reviewButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginLeft: 'auto',
-    flexShrink: 0,
-    height: 32,
-    paddingHorizontal: 9,
-    borderRadius: 10,
-    backgroundColor: Colors.primary,
-  },
-  reviewButtonDone: {
-    backgroundColor: Colors.success,
-  },
-  reviewButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.white,
   },
   flagIcon: {
     fontSize: 22,

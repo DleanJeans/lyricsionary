@@ -1,4 +1,4 @@
-import { addActivity, answersToday, dayStreak, nextDailyGoal, weekDays, weekTotals } from '../src/utils/activity';
+import { addActivity, answersToday, dayStreak, weekDays, weekTotals } from '../src/utils/activity';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date(2026, 9, 31, 9).getTime();
@@ -35,10 +35,7 @@ describe('activity', () => {
   });
 });
 
-describe('daily goal', () => {
-  it('cycles through the goals and back to off', () => {
-    expect([0, 10, 20, 30, 50].map(nextDailyGoal)).toEqual([10, 20, 30, 50, 0]);
-  });
+describe('answers today', () => {
   it("counts today's answers", () => {
     const now = new Date(2026, 9, 31, 15).getTime();
     const log = addActivity(addActivity({}, { answers: 3 }, now - 86400000), { answers: 4 }, now);

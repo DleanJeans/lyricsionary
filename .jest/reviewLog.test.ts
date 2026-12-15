@@ -10,6 +10,7 @@ import {
   resetReviewLogs,
   reviewDayLabel,
   reviewDurationLabel,
+  reviewLanguages,
   reviewScore,
   scoreTone,
   timesAskedThisWeek,
@@ -65,6 +66,16 @@ describe('review history (LYR-67)', () => {
     expect(logs[0].items).toEqual([item('a', 10)]);
     unlogReviewAnswer('a');
     expect(await loadReviewLogs()).toEqual([]);
+  });
+
+  it('counts a word once in a rebuilt review, by its first answer (LYR-96)', () => {
+    const t0 = 1_000_000;
+    const words = [word('a', [answer(t0, false), answer(t0 + MIN, true)]), word('b', [answer(t0 + 2 * MIN)])];
+    const [review] = rebuildReviews(words);
+    expect(review.items.map((i) => [i.wordId, i.correct])).toEqual([['a', false], ['b', true]]);
+    expect(review.endedAt).toBe(t0 + 2 * MIN);
+    expect(reviewScore(review)).toEqual({ right: 1, wrong: 1, total: 2 });
+    expect(reviewLanguages(review)).toEqual([['fr', 2]]);
   });
 
   it('rebuilds older reviews from answers less than 10 minutes apart', () => {

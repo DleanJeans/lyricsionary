@@ -150,14 +150,17 @@ export function rebuildReviews(words: WordEntry[], before: number = Infinity): R
   answers.sort((a, b) => a.at - b.at);
   const out: ReviewLog[] = [];
   let group: ReviewLogItem[] = [];
+  let lastAt = 0;
   const flush = () => {
     if (!group.length) return;
-    out.push({ id: `rebuilt-${group[0].at}`, startedAt: group[0].at, endedAt: group[group.length - 1].at, items: group, rebuilt: true });
+    out.push({ id: `rebuilt-${group[0].at}`, startedAt: group[0].at, endedAt: lastAt, items: group, rebuilt: true });
     group = [];
   };
   for (const a of answers) {
-    if (group.length && a.at - group[group.length - 1].at > REBUILD_GAP_MS) flush();
-    group.push(a);
+    if (group.length && a.at - lastAt > REBUILD_GAP_MS) flush();
+    // A word asked again in the same review (e.g. re-asked after a miss) counts once, by its first answer, like saved reviews
+    if (!group.some((g) => g.wordId === a.wordId)) group.push(a);
+    lastAt = a.at;
   }
   flush();
   return out.reverse();

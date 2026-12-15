@@ -42,35 +42,53 @@ function GainBar({ row }: { row: SkillLevelGain }) {
   );
 }
 
-function SkillRow({ row }: { row: SkillLevelGain }) {
+/** The level shown in the pill: it turns to the new level halfway, when the bar has filled up */
+function useShownLevel(row: SkillLevelGain) {
   const moved = levelsMoved(row);
-  // The pill turns to the new level halfway, when the bar has filled up
   const [shown, setShown] = React.useState(moved > 0 ? row.before.level : row.after.level);
   React.useEffect(() => {
     if (moved <= 0) return;
     const timer = setTimeout(() => setShown(row.after.level), START_MS + MOVE_MS / 2);
     return () => clearTimeout(timer);
   }, [moved, row.after.level]);
-  const average = row.skill === 'average';
-  const name = average ? 'Average' : SKILL_NAMES[row.skill as keyof typeof SKILL_NAMES];
+  return shown;
+}
+
+function SkillRow({ row }: { row: SkillLevelGain }) {
+  const moved = levelsMoved(row);
+  const shown = useShownLevel(row);
+  const name = SKILL_NAMES[row.skill as keyof typeof SKILL_NAMES];
   const leveled = moved > 0 && shown === row.after.level;
   return (
     <View
-      style={[styles.row, average && styles.averageRow]}
+      style={styles.row}
       accessible
-      accessibilityLabel={`${name} ${row.before.level === row.after.level ? row.after.level : `${row.before.level} to ${row.after.level}`}${average ? '' : `, ${signedWords(row.words)} words`}`}
+      accessibilityLabel={`${name} ${row.before.level === row.after.level ? row.after.level : `${row.before.level} to ${row.after.level}`}, ${signedWords(row.words)} words`}
     >
-      <Ionicons name={(average ? 'stats-chart-outline' : SKILL_ICONS[row.skill as keyof typeof SKILL_ICONS]) as any} size={14} color={Colors.primaryLight} />
-      <Text style={[styles.skillName, average && styles.averageName, leveled && { color: cefrColor(row.after.level), fontWeight: '700' }]} numberOfLines={1}>
+      <Ionicons name={SKILL_ICONS[row.skill as keyof typeof SKILL_ICONS] as any} size={14} color={Colors.primaryLight} />
+      <Text style={[styles.skillName, leveled && { color: cefrColor(row.after.level), fontWeight: '700' }]} numberOfLines={1}>
         {leveled ? `${name} ↑` : name}
       </Text>
       <CefrPill level={shown} small />
       <GainBar row={row} />
-      {average ? (
-        <View style={styles.chipSpace} />
-      ) : (
-        <Text style={[styles.chip, row.points < 0 && styles.chipLost, row.points === 0 && styles.chipNone]}>{signedWords(row.words)}</Text>
-      )}
+      <Text style={[styles.chip, row.points < 0 && styles.chipLost, row.points === 0 && styles.chipNone]}>{signedWords(row.words)}</Text>
+    </View>
+  );
+}
+
+/** The language line: flag, name, the language's average level pill and bar, and its words gained */
+function LanguageRow({ gain }: { gain: LanguageLevelGain }) {
+  const shown = useShownLevel(gain.average);
+  const name = getLanguageNameFromCode(gain.language) ?? gain.language;
+  const { before, after } = gain.average;
+  const label = before.level === after.level ? after.level : `${before.level} to ${after.level}`;
+  return (
+    <View style={styles.languageRow} accessible accessibilityLabel={`${name}, average ${label}, ${signedWords(gain.words)} words`}>
+      <Text style={styles.flag}>{getFlagForLanguage(gain.language)}</Text>
+      <Text style={styles.languageName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{name}</Text>
+      <CefrPill level={shown} small />
+      <GainBar row={gain.average} />
+      <Text style={[styles.chip, gain.points < 0 && styles.chipLost, gain.points === 0 && styles.chipNone]}>{signedWords(gain.words)}</Text>
     </View>
   );
 }
@@ -86,15 +104,10 @@ export default function ReviewLevelProgress({ gains }: { gains: LanguageLevelGai
       </View>
       {gains.map((g) => (
         <View key={g.language} style={styles.language}>
-          <View style={styles.languageRow} accessible accessibilityLabel={`${getLanguageNameFromCode(g.language) ?? g.language}, ${signedWords(g.words)} words`}>
-            <Text style={styles.flag}>{getFlagForLanguage(g.language)}</Text>
-            <Text style={styles.languageName} numberOfLines={1}>{getLanguageNameFromCode(g.language) ?? g.language}</Text>
-            <Text style={[styles.chip, g.points < 0 && styles.chipLost, g.points === 0 && styles.chipNone]}>{signedWords(g.words)}</Text>
-          </View>
+          <LanguageRow gain={g} />
           {g.skills.map((row) => (
             <SkillRow key={row.skill} row={row} />
           ))}
-          <SkillRow row={g.average} />
         </View>
       ))}
     </View>
@@ -108,15 +121,12 @@ const styles = StyleSheet.create({
   subtitle: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
   language: { gap: 7 },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  flag: { fontSize: 17 },
-  languageName: { flex: 1, fontSize: 15, fontWeight: '700', color: Colors.text },
+  flag: { fontSize: 17, width: 22 },
+  languageName: { width: 80, fontSize: 15, fontWeight: '700', color: Colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
-  averageRow: { paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
   skillName: { width: 84, fontSize: 13, color: Colors.textSecondary },
-  averageName: { fontWeight: '700', color: Colors.text },
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
-  chipSpace: { minWidth: 44 },
   chip: { minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' },
   chipLost: { color: Colors.danger, backgroundColor: 'rgba(255, 107, 107, 0.15)' },
   chipNone: { color: Colors.textSecondary, backgroundColor: 'rgba(160, 160, 184, 0.12)' },

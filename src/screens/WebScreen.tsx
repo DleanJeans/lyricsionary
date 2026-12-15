@@ -39,6 +39,7 @@ const faviconJS = `(function () {
     window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'favicon', href: href }));
   } catch (e) {}
 })(); true;`;
+import { canOpenInNewTab, openInNewTab } from '../utils/openInNewTab';
 import { pasteIntoDeepLJS } from '../utils/pasteIntoDeepLJS';
 import { scrapeLyricsJS } from '../utils/scrapeLyricsJS';
 import { scrapeTranslationJS } from '../utils/scrapeTranslationJS';
@@ -517,6 +518,16 @@ export default function WebScreen() {
                 {pageTitle || addressText}
               </Text>
             </TouchableOpacity>
+            {Platform.OS === 'web' && canOpenInNewTab(currentUrl) && (
+              <TouchableOpacity
+                onPress={() => openInNewTab(currentUrl)}
+                style={styles.backButton}
+                accessibilityRole="button"
+                accessibilityLabel="Open in new tab"
+              >
+                <Ionicons name="open-outline" size={22} color={Colors.primary} />
+              </TouchableOpacity>
+            )}
           </>
         )}
       </View>

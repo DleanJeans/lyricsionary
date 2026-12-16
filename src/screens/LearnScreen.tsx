@@ -300,6 +300,16 @@ export default function LearnScreen() {
     },
   });
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
+  // Word Details' X in the right panel lets go of the word, so its highlight in the lyrics and translation clears
+  const lookupDismissals = useEmbeddedLookup((s) => s.dismissals);
+  const seenDismissals = useRef(lookupDismissals);
+  useEffect(() => {
+    if (lookupDismissals === seenDismissals.current) return;
+    seenDismissals.current = lookupDismissals;
+    setSelectedWord(null);
+    setSelectedLine(null);
+    setSelectedLineIndex(null);
+  }, [lookupDismissals]);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
   // The words of the selected line are looked up, saved and ignored in the line's language, or in the tapped

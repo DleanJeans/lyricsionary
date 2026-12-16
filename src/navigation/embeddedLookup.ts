@@ -10,6 +10,10 @@ interface EmbeddedLookupState {
   setHosted: (hosted: string | null) => void;
   open: (params: LookupParams) => void;
   close: () => void;
+  /** Goes up each time the panel's X closes it, so the screen clears the word it shows (LYR-13) */
+  dismissals: number;
+  /** Closes the panel from its X: the screen behind it lets go of the word too */
+  dismiss: () => void;
 }
 
 /** Wide Learn and Words show Look Up beside the lyrics instead of as a full screen; this holds what it shows */
@@ -19,6 +23,8 @@ export const useEmbeddedLookup = create<EmbeddedLookupState>((set) => ({
   setHosted: (hosted) => set(hosted ? { hosted } : { hosted: null, params: null }),
   open: (params) => set({ params }),
   close: () => set({ params: null }),
+  dismissals: 0,
+  dismiss: () => set((s) => ({ params: null, dismissals: s.dismissals + 1 })),
 }));
 
 /** Opens Look Up in the right panel of Learn or Words when it is there, otherwise as a screen */

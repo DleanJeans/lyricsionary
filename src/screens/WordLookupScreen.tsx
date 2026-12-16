@@ -1087,7 +1087,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       void toggleIgnoredWord(ignoreKey, ignoreLang);
     }
   };
-  const closeEmbedded = () => useEmbeddedLookup.getState().close();
+  // The X lets go of the word in Learn or Words too, so its highlight in the lyrics and translation clears
+  const closeEmbedded = () => useEmbeddedLookup.getState().dismiss();
   const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2 + (existingWord ? 1 : 0);
   const actionsAsIcons = embedded && headerActionsFit(headerWidth, actionCount);
   // Only what has no icon is left for the menu: Keep IPA on an ignored word

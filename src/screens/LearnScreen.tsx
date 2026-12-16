@@ -41,7 +41,8 @@ import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { isMultilingualSong, lineFlagRuns, runFlagBox } from '../utils/lineFlags';
-import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
+import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
+import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
@@ -204,7 +205,16 @@ export default function LearnScreen() {
   const isListedWord = useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const langCtxCache = useMemo(() => ({ ctxs: new Map<string, LangCtx>() }), [words]);
   // Each line's languages (and its words' in a line that mixes them), worked out again when the words or the song change
-  const lineLanguageCache = useMemo((): LineLanguageCache => new Map(), [words, song?.lineLanguages, song?.originalLanguages, song?.originalLyrics]);
+  // Meanings read to tell a mixed line's words apart by its translation (LYR-13) work the lines out again
+  const [meaningsTick, setMeaningsTick] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = subscribeMeanings(() => {
+      if (!timer) timer = setTimeout(() => { timer = null; setMeaningsTick((t) => t + 1); }, 150);
+    });
+    return () => { stop(); if (timer) clearTimeout(timer); };
+  }, []);
+  const lineLanguageCache = useMemo((): LineLanguageCache => new Map(), [words, song?.lineLanguages, song?.originalLanguages, song?.originalLyrics, song?.translations, meaningsTick]);
   const ctxFor = useCallback(
     (languages?: string[]): LangCtx => {
       const key = (languages ?? []).join('\u0000');
@@ -1060,6 +1070,26 @@ export default function LearnScreen() {
   const preloadPendingRef = useRef(new Set<string>());
   const [preloadedLines, setPreloadedLines] = useState<Record<number, number>>({});
   const [visibleRange, setVisibleRange] = useState<{ from: number; to: number } | null>(null);
+  // A mixed line's words that common words and spellings don't tell apart have their meanings read in each of the
+  // song's languages, so the line's translation tells which one they're in: ma "but" is Italian (LYR-13)
+  const meaningsRequestedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!song || !visibleRange || (song.originalLanguages?.length ?? 0) < 2) return;
+    for (let i = Math.max(0, visibleRange.from - 5); i <= Math.min(lines.length - 1, visibleRange.to + 5); i++) {
+      const text = lines[i]?.original;
+      if (!text?.trim()) continue;
+      for (const { word, languages } of wordsNeedingMeanings(song, text)) {
+        for (const language of languages) {
+          const key = `${language}\u0000${word.toLowerCase()}`;
+          if (meaningsRequestedRef.current.has(key)) continue;
+          meaningsRequestedRef.current.add(key);
+          getWiktionaryDefinitions(word, language)
+            .then((defs) => noteMeanings(word, language, (defs ?? []).map((d) => d.text).filter(Boolean)))
+            .catch(() => meaningsRequestedRef.current.delete(key));
+        }
+      }
+    }
+  }, [song, visibleRange, lines]);
 
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.

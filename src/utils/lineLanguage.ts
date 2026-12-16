@@ -1,8 +1,9 @@
-import { isSameLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { isRomanized, isSameLanguage, getLanguageNameFromCode } from '../constants/languages';
 import type { Song, WordEntry } from '../types';
 import { cleanLyricWord, isLyricWord, splitLyricTokens } from './cleanLyrics';
 import { lineIgnoreKey } from './ignoredLines';
 import { buildLangCtx, type LangCtx } from './langCtx';
+import { knownMeanings as knownMeaningsOf, meaningLookupWord, meaningsVersion, translationLanguageIndex } from './translationLanguage';
 
 // Common words that tell Romance, German and English apart, for lines with no saved words (or few). A word in
 // several languages shares its vote.
@@ -63,7 +64,27 @@ function wordHints(word: string, songLanguages: string[]): { votes: number[]; ma
   return { votes, markedIn };
 }
 
-type LineSong = Partial<Pick<Song, 'originalLanguages' | 'originalLyrics' | 'lineLanguages'>>;
+type LineSong = Partial<Pick<Song, 'originalLanguages' | 'originalLyrics' | 'lineLanguages' | 'translations'>>;
+
+// Each song's English translation by its original line, for telling a word's language by its meaning
+const englishBySong = new WeakMap<object, Map<string, string>>();
+/** The line's English translation, which a word's meanings are compared with (translationLanguage.ts) */
+export function englishLineTranslation(song: LineSong | undefined, line: string): string | undefined {
+  if (!song?.translations?.length || !song.originalLyrics) return undefined;
+  let byLine = englishBySong.get(song);
+  if (!byLine) {
+    byLine = new Map();
+    const originals = song.originalLyrics.split('\n');
+    const english = song.translations.filter((t) => t.language === 'English' && !isRomanized(t.language) && !!t.lyrics?.trim()).map((t) => t.lyrics.split('\n'));
+    originals.forEach((original, i) => {
+      const key = lineIgnoreKey(original);
+      const text = english.map((rows) => rows[i]?.trim() ?? '').filter(Boolean).join(' / ');
+      if (key && text && !byLine!.has(key)) byLine!.set(key, text);
+    });
+    englishBySong.set(song, byLine);
+  }
+  return byLine.get(lineIgnoreKey(line));
+}
 type CtxFor = (languages?: string[]) => LangCtx;
 
 // One language context per language for each list of saved words (the store makes a new list when a word changes)
@@ -109,7 +130,7 @@ const uniqueBest = (votes: number[]): number => {
  * nothing tells is in the language most words of its part of the line are in, else the nearest word's.
  * `unsaved` is a word whose saved language doesn't count, e.g. the word a quiz asks about.
  */
-function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string) {
+function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string, translation?: string) {
   const found: { lower: string; own: number; clause: number; votes: number[] }[] = [];
   let clause = 0;
   for (const token of splitLyricTokens(text)) {
@@ -119,6 +140,9 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
       const saved = songLanguages.map(() => 0);
       if (word.toLowerCase() !== unsaved) share(saved, songLanguages.map((language) => !!ctxFor([language]).findWordEntry(word)), 1);
       let own = uniqueBest(hints);
+      // Else the language whose meanings are in the line's translation: ma "but" is Italian in "But you are
+      // the island", isola "island" too (LYR-13)
+      if (own < 0) own = translationLanguageIndex(word, songLanguages, translation);
       if (own < 0 && markedIn < 2) own = uniqueBest(saved);
       found.push({ lower: word.toLowerCase(), own, clause, votes: hints.map((h, i) => h + saved[i]) });
     }
@@ -126,6 +150,12 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
   }
   const assigned = found.map((w, i) => {
     if (w.own >= 0) return w.own;
+    // Between two words in the same language, it's in theirs: tu in "Ma tu sei" is Italian
+    let before = -1;
+    let after = -1;
+    for (let j = i - 1; j >= 0 && before < 0; j--) before = found[j].own;
+    for (let j = i + 1; j < found.length && after < 0; j++) after = found[j].own;
+    if (before >= 0 && before === after) return before;
     const counts = songLanguages.map(() => 0);
     for (const other of found) if (other.clause === w.clause && other.own >= 0) counts[other.own]++;
     const inClause = uniqueBest(counts);
@@ -143,7 +173,7 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
 
 function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string): LineAnalysis {
   const order = (best: number) => (best <= 0 ? songLanguages : [songLanguages[best], ...songLanguages.filter((_, i) => i !== best)]);
-  const { found, assigned } = wordLanguageIndexes(line, songLanguages, ctxFor, unsaved);
+  const { found, assigned } = wordLanguageIndexes(line, songLanguages, ctxFor, unsaved, englishLineTranslation(song, line));
   if (assigned.some((a) => a >= 0)) {
     // The line is in the language most of its words are in, the votes telling a tie apart
     const counts = songLanguages.map(() => 0);
@@ -158,6 +188,9 @@ function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxF
     found.forEach((w, i) => {
       const language = assigned[i] >= 0 ? songLanguages[assigned[i]] : lineLanguage;
       if (!wordLanguages.has(w.lower)) wordLanguages.set(w.lower, language);
+      // The word after an elided start too: isola in l'isola
+      const rest = meaningLookupWord(w.lower);
+      if (rest !== w.lower && !wordLanguages.has(rest)) wordLanguages.set(rest, language);
     });
     const mixed = [...wordLanguages.values()].some((language) => language !== lineLanguage);
     return { languages: order(best), wordLanguages: mixed ? wordLanguages : undefined };
@@ -168,7 +201,7 @@ function analyzeLine(song: LineSong, line: string, songLanguages: string[], ctxF
   for (let distance = 1; at >= 0 && distance < all.length; distance++) {
     for (const neighbor of [all[at - distance], all[at + distance]]) {
       if (!neighbor?.trim() || song.lineLanguages?.[lineIgnoreKey(neighbor)]) continue;
-      const near = wordLanguageIndexes(neighbor, songLanguages, ctxFor, unsaved).assigned;
+      const near = wordLanguageIndexes(neighbor, songLanguages, ctxFor, unsaved, englishLineTranslation(song, neighbor)).assigned;
       if (!near.some((a) => a >= 0)) continue;
       const counts = songLanguages.map(() => 0);
       near.forEach((a) => { if (a >= 0) counts[a]++; });
@@ -190,7 +223,8 @@ function lineAnalysis(
   if (override) return { languages: [override] };
   const songLanguages = song?.originalLanguages;
   if (!line || !song || !songLanguages || songLanguages.length < 2) return { languages: songLanguages };
-  const key = unsaved ? `${line}\u0000${unsaved}` : line;
+  // Meanings read since (translationLanguage.ts) can tell words apart that couldn't be before
+  const key = `${meaningsVersion()}\u0000${line}${unsaved ? `\u0000${unsaved}` : ''}`;
   const kept = cache?.get(key);
   if (kept) return kept;
   const analysis = analyzeLine(song, line, songLanguages, ctxFor, unsaved);
@@ -288,4 +322,29 @@ export function lineWordFinder(
     languageOf: (word) => languagesOf(word)?.[0],
     findEntry: (word) => ctxFor(languagesOf(word)).findSavedEntry(word),
   };
+}
+
+/**
+ * The words of a mixed line whose language the common words and spellings don't tell, with the song's
+ * languages their meanings aren't read in yet: Learn reads them from Wiktionary so the line's English
+ * translation can tell (translationLanguage.ts). Nothing for a song in one language, a line set to a
+ * language, or a line with no English translation.
+ */
+export function wordsNeedingMeanings(song: LineSong | undefined, line: string): { word: string; languages: string[] }[] {
+  const songLanguages = song?.originalLanguages;
+  if (!song || !songLanguages || songLanguages.length < 2 || song.lineLanguages?.[lineIgnoreKey(line)]) return [];
+  if (!englishLineTranslation(song, line)) return [];
+  const out: { word: string; languages: string[] }[] = [];
+  const seen = new Set<string>();
+  for (const token of splitLyricTokens(line)) {
+    const word = cleanLyricWord(token);
+    if (!word || !isLyricWord(word)) continue;
+    const lookup = meaningLookupWord(word).toLowerCase();
+    if (seen.has(lookup) || lookup.length < 2) continue;
+    seen.add(lookup);
+    if (uniqueBest(wordHints(word, songLanguages).votes) >= 0) continue;
+    const missing = songLanguages.filter((language) => !knownMeaningsOf(word, language));
+    if (missing.length) out.push({ word: meaningLookupWord(word), languages: missing });
+  }
+  return out;
 }

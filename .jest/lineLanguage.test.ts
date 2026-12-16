@@ -1,5 +1,6 @@
 import type { WordEntry } from '../src/types';
-import { isLineInLanguage, lineLanguagesOf, lineWordFinder, wordLanguagesOf } from '../src/utils/lineLanguage';
+import { isLineInLanguage, lineLanguagesOf, lineWordFinder, wordLanguagesOf, wordsNeedingMeanings } from '../src/utils/lineLanguage';
+import { clearMeanings, noteMeanings } from '../src/utils/translationLanguage';
 
 const entry = (word: string, language: string): WordEntry => ({
   id: `${language}-${word}`,
@@ -119,5 +120,50 @@ describe('each word of a mixed line found in its own language (LYR-13)', () => {
     const finder = lineWordFinder({ originalLanguages: ['French'] }, lines[1], [entry('per', 'French')]);
     expect(finder.languageOf('per')).toBe('French');
     expect(finder.findEntry('per')?.language).toBe('French');
+  });
+});
+
+describe("a word's meanings in the line's translation tell its language (LYR-13)", () => {
+  const line = "Ma tu sei l'isola sur laquelle je veux m'échouer";
+  const mixed = {
+    originalLanguages: ['French', 'Italian'],
+    originalLyrics: line,
+    translations: [{ language: 'English', lyrics: 'But you are the island on which I want to run aground' }],
+  } as any;
+  const wordLanguage = (word: string) => wordLanguagesOf(mixed, line, word, [])?.[0];
+
+  beforeEach(() => {
+    clearMeanings();
+    noteMeanings('ma', 'Italian', ['but', 'however']);
+    noteMeanings('ma', 'French', ['feminine singular of mon', 'my']);
+    noteMeanings('isola', 'Italian', ['island']);
+    noteMeanings('isola', 'French', []);
+  });
+  afterAll(() => clearMeanings());
+
+  it('ma and isola are Italian, tu between Italian words too', () => {
+    expect(wordLanguage('Ma')).toBe('Italian');
+    expect(wordLanguage('isola')).toBe('Italian');
+    expect(wordLanguage("l'isola")).toBe('Italian');
+    expect(wordLanguage('tu')).toBe('Italian');
+    expect(wordLanguage('sei')).toBe('Italian');
+  });
+
+  it('the French end of the line stays French', () => {
+    for (const w of ['sur', 'laquelle', 'je', 'veux']) expect(wordLanguage(w)).toBe('French');
+  });
+
+  it("asks for the meanings of words nothing else tells, in the languages they aren't read in", () => {
+    clearMeanings();
+    const asked = wordsNeedingMeanings(mixed, line);
+    expect(asked.map((a) => a.word)).toEqual(expect.arrayContaining(['Ma', 'isola']));
+    expect(asked.map((a) => a.word)).not.toContain('sei');
+    noteMeanings('isola', 'Italian', ['island']);
+    expect(wordsNeedingMeanings(mixed, line).find((a) => a.word === 'isola')?.languages).toEqual(['French']);
+  });
+
+  it('a line with no English translation asks nothing', () => {
+    clearMeanings();
+    expect(wordsNeedingMeanings({ ...mixed, translations: [] }, line)).toEqual([]);
   });
 });

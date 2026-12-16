@@ -1054,6 +1054,20 @@ export function resumedReviewItem(
   return next.done ? null : next.value;
 }
 
+/** The picked version of each typed gap quiz, which its Hint can switch to (same word and line) */
+const PICK_VERSIONS: Record<string, string> = { 'lyric-typed': 'lyric', 'lyric-typed-blind': 'lyric-blind', 'lyric-listen-typed': 'lyric-listen' };
+
+/**
+ * The same quiz asked as picking from 4 options, for a typed one that has options to pick from; null
+ * when it can't be (not typed, spelled from IPA, said aloud, a whole line, or no other words for options).
+ * The answer is then a hinted one: it's worth less and ticks no quiz type off.
+ */
+export function pickVersionOf<T extends { typeId?: string; typed?: boolean; speak?: boolean; lineTyping?: unknown; quiz: Quiz }>(item: T): T | null {
+  const typeId = item.typeId && PICK_VERSIONS[item.typeId];
+  if (!typeId || !item.typed || item.speak || item.lineTyping || item.quiz.options.length < 2) return null;
+  return { ...item, typed: false, typeId };
+}
+
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
 export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';

@@ -14,7 +14,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1354,11 +1354,15 @@ function ReviewQuestion({
     if (!practice && askedItem.speak && !askedItem.forced && speakingPaused() && !fallback) onWrongLanguage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const item: ReviewItem = fallback
+  const baseItem: ReviewItem = fallback
     ? fallback
     : noAudio
     ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric' }
     : askedItem;
+  // A typed quiz's Hint can switch it to picking from 4 for the same word and line
+  const [pickSwitched, setPickSwitched] = useState(false);
+  const pickVersion = pickVersionOf(baseItem);
+  const item: ReviewItem = pickSwitched && pickVersion ? pickVersion : baseItem;
   const { entry, kind, line, wordAt, hint, listen, ipa, speak, unsaved } = item;
   const lineWord = line && wordAt ? line.slice(wordAt.start, wordAt.end) : null;
   // A line from another song the word wasn't saved from has no saved context
@@ -1485,6 +1489,7 @@ function ReviewQuestion({
   // A hinted answer doesn't tick its quiz type off, and on a refresh it takes the tick away (skills.ts)
   const [refreshing] = useState(() => !practice && isRefreshDue(entry, Date.now()));
   const hintCostsLevel = nextHint !== null && hints === 0 && !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
+  const hintCostsPick = !practice && (refreshing || !entry.quizTypes?.[baseItem.typeId ?? '']?.correct);
   const hintedTranslation = (text: string) => {
     if (!highlighted || !hintRanges) return text;
     // Text sets its own font size on nested Text, so the parts are given this one
@@ -1590,10 +1595,28 @@ function ReviewQuestion({
           </Text>
         </BusyTouchable>
       ) : null}
+      {pickVersion && !pickSwitched && !answered && !practice ? (
+        <BusyTouchable spinnerColor={Colors.primaryLight}
+          onPress={() => {
+            setHints((h) => Math.max(h, 1));
+            setPickSwitched(true);
+          }}
+          hitSlop={8}
+          style={styles.hintButton}
+          accessibilityRole="button"
+          accessibilityLabel={`Hint: switch to picking from 4${hints === 0 && hintCostsPick ? ". This answer won't count" : ''}`}
+        >
+          <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.hintButtonText}>
+            Hint · pick from 4
+            {hints === 0 && hintCostsPick ? " · won't count" : ''}
+          </Text>
+        </BusyTouchable>
+      ) : null}
       <WordQuiz
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
-        key={noAudio ? 'swapped' : 'asked'}
+        key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}
         entry={entry}
         kind={kind}
         boostLine={kind === 'lyric' && line ? line : undefined}

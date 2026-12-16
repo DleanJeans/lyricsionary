@@ -55,13 +55,22 @@ describe('isQuizSongPlaying', () => {
 });
 
 describe('signed-out', () => {
-  it('shows an orange "Connect Spotify" pill', () => {
-    expect(pillForState('signed-out')).toEqual({ label: 'Connect Spotify', tone: 'disconnected', busy: false });
+  it('shows an orange "Connect to autoplay" pill', () => {
+    expect(pillForState('signed-out')).toEqual({ label: 'Connect to autoplay', tone: 'disconnected', busy: false });
   });
   it('is hidden after "Quiz without the song"', () => {
     skipQuizSong();
     setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'signed-out' });
     expect(getQuizSongStatus()).toBeNull();
     resetQuizSongSkip();
+  });
+});
+
+describe('Connect to autoplay pill', () => {
+  it('shows for a signed-out status even when song mode is off', () => {
+    resetQuizSongSkip();
+    setQuizSongStatus({ songName: 'a', artistName: 'b', state: 'signed-out' });
+    expect(getQuizSongStatus()?.state).toBe('signed-out');
+    setQuizSongStatus(null);
   });
 });

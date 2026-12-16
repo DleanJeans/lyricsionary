@@ -35,7 +35,7 @@ export function pillForState(state: QuizSongStatus['state']): { label: string; t
   if (state === 'starting') return { label: 'Starting song…', tone: 'busy', busy: true };
   if (state === 'opening') return { label: 'Opening', tone: 'busy', busy: true };
   if (state === 'playing') return { label: 'Playing', tone: 'ok', busy: false };
-  if (state === 'signed-out') return { label: 'Connect Spotify', tone: 'disconnected', busy: false };
+  if (state === 'signed-out') return { label: 'Connect to autoplay', tone: 'disconnected', busy: false };
   return { label: "Can't play", tone: 'warn', busy: false };
 }
 

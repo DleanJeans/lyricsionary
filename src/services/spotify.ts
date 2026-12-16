@@ -523,12 +523,14 @@ async function fadeAroundInner(change: () => Promise<void>, fadeBack: boolean): 
 export async function playQuizSong(songName: string, artistName: string, keepPlaying = false, skipPast?: { song: Song; line: string }): Promise<void> {
   let uri: string | undefined;
   try {
-    if (!songName || !(await songModeOn())) return;
+    if (!songName) return;
+    const songMode = await songModeOn();
     if (!(await isSpotifyConnected())) {
-      // Song mode is on but Spotify isn't connected: the header pill says to connect it
+      // Spotify isn't connected, so the song can't autoplay: the header pill says to connect it
       setQuizSongStatus({ songName, artistName, state: 'signed-out' });
       return;
     }
+    if (!songMode) return;
     if (keepPlaying) {
       const playback = await getSpotifyPlayback();
       if (isQuizSongLoaded(playback, songName, artistName)) {

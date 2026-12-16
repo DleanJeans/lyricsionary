@@ -2,7 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
-import { openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SPOTIFY_SONG_MODE_KEY, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
 import { pillForState, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
 import { Text } from './Text';
@@ -41,7 +42,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
           : { style: styles.pillOff, color: Colors.danger, label: look.label };
   const why =
     state === 'signed-out'
-      ? 'Connect it and Lyricsionary can play each quiz\'s song for you.'
+      ? 'Connect it and Lyricsionary plays each quiz\'s song for you.'
       : state === 'not-found'
       ? `Spotify has no match for ${status.songName}${status.artistName ? ` by ${status.artistName}` : ''}. Search for it there and play it yourself.`
       : state === 'premium'
@@ -62,7 +63,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />
         ) : (
-          <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : state === 'signed-out' ? 'link-variant-off' : 'music-note-off'} size={14} color={pill.color} />
+          <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : state === 'signed-out' ? 'link-variant' : 'music-note-off'} size={14} color={pill.color} />
         )}
         <Text style={[styles.pillText, { color: pill.color, fontSize: 12 }]}>{pill.label}</Text>
       </TouchableOpacity>
@@ -80,6 +81,8 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
                 style={styles.green}
                 onPress={() => {
                   close();
+                  // The pill promises autoplay, so connecting turns song mode on
+                  void AsyncStorage.setItem(SPOTIFY_SONG_MODE_KEY, 'true').catch(() => {});
                   void startSpotifySignIn().catch(() => {});
                 }}
                 accessibilityRole="button"

@@ -4,6 +4,7 @@ import { idleDueBadge, reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
+import { findShortcutAction } from '../utils/findShortcut';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
 import { ActivityIndicator, I18nManager, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
@@ -788,6 +789,25 @@ export default function LearnScreen() {
     if (inQuiz && searchOpen) closeSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inQuiz]);
+  const searchInputRef = useRef<TextInput>(null);
+  // Web: Ctrl+F / Cmd+F opens the lyrics search (and Esc closes it) instead of the browser's find
+  const findState = { web: Platform.OS === 'web', focused: learnFocused, inQuiz, hasLyrics: lines.length > 0, searchOpen };
+  const findStateRef = useRef(findState);
+  findStateRef.current = findState;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      const action = findShortcutAction(e, findStateRef.current);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'close') closeSearch();
+      else if (action === 'open') setSearchOpen(true);
+      else searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const closeSearch = () => {
     setSearchOpen(false);
     setSearchText('');
@@ -3197,6 +3217,34 @@ export default function LearnScreen() {
   );
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
   const besideSwitch = headerButtonsBesideSwitch(isWide, showSwitch, inQuiz);
+  // Wide layouts: the search input sits in the toolbar row between the switch and the buttons; phones keep it above the lyrics
+  const searchBar = (
+      <View style={[styles.searchBar, besideSwitch && styles.searchBarInline]}>
+        <TextInput
+          ref={searchInputRef}
+          style={styles.searchInput}
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholder="Search lyrics"
+          placeholderTextColor={Colors.textMuted}
+          autoFocus
+          returnKeyType="search"
+          onSubmitEditing={() => stepSearch(1)}
+        />
+        <Text style={styles.searchCount}>
+          {searchText.trim() ? (searchMatches.length ? `${searchPos + 1}/${searchMatches.length}` : '0') : ''}
+        </Text>
+        <TouchableOpacity onPress={() => stepSearch(-1)} disabled={searchMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
+          <Ionicons name="chevron-up" size={22} color={searchMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => stepSearch(1)} disabled={searchMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
+          <Ionicons name="chevron-down" size={22} color={searchMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={closeSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
+          <Ionicons name="close" size={22} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+  );
   const changeMode = (next: LearnMode) => {
     if (next === 'write') {
       setSelectedWord(null);
@@ -3225,6 +3273,7 @@ export default function LearnScreen() {
             <Animated.View style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]} layout={headerMove}>
               {/* Short on narrow screens while the search, check and settings buttons sit beside it (hidden in Quiz); wide layouts (web) have the room, so it stays expanded */}
               <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
+              {besideSwitch && searchOpen && searchBar}
               {/* Wide layouts: the buttons sit right next to the switch */}
               {besideSwitch && headerButtons}
             </Animated.View>
@@ -3276,32 +3325,7 @@ export default function LearnScreen() {
     <ScreenWrapper noPadding>
       {!isWide && learnHeader}
 
-      {searchOpen && (
-        <View style={styles.searchBar}>
-          <TextInput
-            style={styles.searchInput}
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholder="Search lyrics"
-            placeholderTextColor={Colors.textMuted}
-            autoFocus
-            returnKeyType="search"
-            onSubmitEditing={() => stepSearch(1)}
-          />
-          <Text style={styles.searchCount}>
-            {searchText.trim() ? (searchMatches.length ? `${searchPos + 1}/${searchMatches.length}` : '0') : ''}
-          </Text>
-          <TouchableOpacity onPress={() => stepSearch(-1)} disabled={searchMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
-            <Ionicons name="chevron-up" size={22} color={searchMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => stepSearch(1)} disabled={searchMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
-            <Ionicons name="chevron-down" size={22} color={searchMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={closeSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
-            <Ionicons name="close" size={22} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      )}
+      {searchOpen && !besideSwitch && searchBar}
 
       {/* Loading overlay - positioned below header */}
       {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
@@ -3771,10 +3795,13 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 6,
     paddingLeft: 12,
+    minWidth: 0,
+    overflow: 'hidden',
     borderRadius: 10,
     backgroundColor: Colors.surface,
   },
-  searchInput: { flex: 1, paddingVertical: 8, color: Colors.text, fontSize: 15 },
+  searchBarInline: { flex: 1, marginHorizontal: 0, marginBottom: 0, paddingLeft: 10 },
+  searchInput: { minWidth: 0, flex: 1, paddingVertical: 8, color: Colors.text, fontSize: 15 },
   searchCount: { color: Colors.textMuted, fontSize: 13, minWidth: 28, textAlign: 'right' },
   searchBtn: { padding: 8 },
   // Pills like the Aa / 1 by 1 / Quiz row below, so the two rows look alike

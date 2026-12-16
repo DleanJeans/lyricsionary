@@ -1662,6 +1662,7 @@ function ReviewQuestion({
         onSpeechMode={setSpeechMode}
         force={item.forced || !!item.typeId}
         noHint={item.noTranslation}
+        switchedHint={pickSwitched && !!pickVersion}
         hints={hints}
         noAudio={!!item.blindAudio}
         ipaShown={!!speakIpa || !!ipa}

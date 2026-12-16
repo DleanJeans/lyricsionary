@@ -52,6 +52,8 @@ interface WordQuizProps {
   force?: boolean;
   /** Asked without the translation to go by, so a picked answer is worth 2 */
   noHint?: boolean;
+  /** Switched from a typed quiz by its Hint: a right answer leaves the quiz type's tick as it is (a hint would otherwise take a tick away) */
+  switchedHint?: boolean;
   /** Hints taken: each halves what a right answer is worth, down to half a point, and it can't level the word up */
   hints?: number;
   /** Said without the recording to hear, so worth 4 points instead of 3 */
@@ -163,7 +165,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -299,7 +301,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           boosted.current = was;
         });
       }
-      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, quizType).then((was) => {
+      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -326,7 +328,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, quizType) });
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType) });
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 

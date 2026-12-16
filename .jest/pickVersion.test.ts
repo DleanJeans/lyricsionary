@@ -22,3 +22,15 @@ describe('pickVersionOf', () => {
     expect(pickVersionOf({ ...base, lineTyping: {} })).toBeNull();
   });
 });
+
+import { answerChanges } from '../src/utils/wordQuiz';
+
+describe('a right answer after the Hint switched to Pick from 4', () => {
+  const word: any = { id: 'w', word: 'Herz', language: 'German', masteryLevel: 'seen', contexts: [], quizTypes: { lyric: { correct: true, at: 1 } } };
+  it('keeps the quiz type tick, where a plain hinted answer takes it away', () => {
+    const plain = answerChanges(word, 'lyric', true, 5, 0.5, true, 'lyric');
+    expect(plain.quizTypes?.lyric.correct).toBe(false);
+    const switched = answerChanges(word, 'lyric', true, 5, 0.5, true, undefined);
+    expect(switched.quizTypes?.lyric.correct).toBe(true);
+  });
+});

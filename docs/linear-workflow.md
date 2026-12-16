@@ -7,14 +7,17 @@ Several people may work on a project. Times in Linear comments are GMT+7.
 
 ## Issues
 - Issues live in Linear team `<TEAM>` (https://linear.app/<workspace>/team/<TEAM>/all), not in GitHub issues.
-- When someone reports an app bug or feature, file a `<TEAM>` issue first (unless a similar one exists), then work on it. Skip this for questions (read the code first; file an issue only if a change is needed) and for ops work such as docs or project setup.
+- Every working thread owns its Linear issue. At the start, search Linear (`list_issues`, query by keywords) for an existing `<TEAM>` issue for the request. If none exists, create one yourself, then set it In Progress. Skip this for questions (read the code first; file an issue only if a change is needed) and for ops work such as docs or project setup.
+- A new issue gets: a label (Bug, Feature or Improvement), a project where one fits, links to related issues, and the requester's words as-is. Never write `#N` in descriptions (Linear and GitHub turn it into a wrong link).
+- Once you have the issue number, rename your own thread to `<TEAM>-n: …` with `rename_thread` (if your tools lack it, tell the coordinator the number so it renames the thread). Use the key in every commit.
+- Only touch your own issue. Other issues may only get a "related" link, never edits, comments or status changes.
 - Write issue keys as links: `[<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n)`.
 - Put screenshots and mockup images from the original prompt at the top of the issue description. For later prompts while the issue is In Review, post the requester's text (and images) as a comment. Post their words as-is (no explanation, no mention of what you did) in one comment, with their screenshots attached to it.
 - Backlink the Claude thread on the issue, labeled with the requester's name (e.g. "<name>'s Claude thread"), so threads of different people can be told apart. Mention the requester as @name.
-- Name threads `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
+- Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
 
 ## Status
-- In Progress when coding starts, In Review after pushing. Never mark Done; the requester does.
+- In Progress when coding starts (the thread sets it). Keep it In Progress while the thread is working or has a push whose CI is not yet green. Set In Review only when the thread is finished and waiting on the requester (the thread sets it, together with the final push comment). Mark Done only when the requester resolves the thread; the coordinator sync does this for resolved threads (DJ, 2026-12-16).
 - In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked.
 
 ## Shipping
@@ -30,12 +33,24 @@ After each push, comment once on the Linear issue and edit that comment as runs 
 
 ```
 message ([hash](commit url))
-Pushed: 3:26 AM
+Pushed: 3:26 AM · [Claude thread](thread url)
 - [Build name](run url) ⏳
 ```
+
+- `thread url` is the link to the working Claude thread: `https://claude.ai/code/project/<project id>?thread=<thread id>` (the cmsg_… id of your own thread). Never link just the project, which does not open the thread. No separate session link: it opens the same thing as the thread link.
+- Next to the thread link add `[Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<thread id>)`, i.e. the thread url with `https` replaced by `claude`, e.g. `Pushed: 3:26 AM · [Claude thread](thread url) · [Open in Claude Desktop](claude url)`.
 
 - When a run ends, change its line to `- [Build name](run url) ✅ 3:29 AM`.
 - Icons: ✅ passed, ❌ failed, ⏳ running, ⏭️ skipped. The icon is the only status; no separate "CI passed" comment.
 - The run label is always a link (to the Workflows page if the run URL is unknown).
-- No extra words or parentheses; only the lines above.
+- No extra words or parentheses; only the lines above and the bullets above.
 - When you report a result with screenshots from your own testing (e.g. Playwright shots of a web build), also post them as a comment on the issue. Upload with `prepare_file_upload`, copying the file off `/mnt/project-files` to `/tmp` first.
+
+## Coordinator sync
+- Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.
+- Whenever a new message from the requester arrives in the project and at least 5 minutes have passed since the last sync (not since their previous message), the coordinator first runs the Linear sync for team `<TEAM>` via the thread "Run Linear sync for <TEAM>".
+- The sync thread only: starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done.
+- It never resolves a thread just because its work finished. Nothing runs while the requester is away.
+- The sync also sets any In Review issue back to In Progress while its thread is still working.
+- When the requester resolves a `<TEAM>-n` thread, the sync sets its Linear issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
+- Reports: concise, grouped by status (Set to Done, Thread resolved, In Progress, In Review), one bullet per issue, issue and thread both linked. Issues with no matching thread (another team member worked on them) go in a separate "No thread" section, linked to the issue only.

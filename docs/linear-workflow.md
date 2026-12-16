@@ -53,4 +53,9 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
 - The sync also sets any In Review issue back to In Progress while its thread is still working.
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Linear issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
-- Reports: concise, grouped by status (Set to Done, Thread resolved, In Progress, In Review), one bullet per issue, issue and thread both linked. Issues with no matching thread (another team member worked on them) go in a separate "No thread" section, linked to the issue only.
+- Reports (DJ, 2026-12-16): concise, one bullet per issue, with this layout:
+  - First line in bold: `**Linear sync, 16 Dec 12:06 PM**` (the requester's local time, 12-hour).
+  - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.
+  - Bullet: `- [<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n): [Thread title without the "<TEAM>-n: " prefix](#cmsg_…) · [Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<cmsg id>)`.
+  - "No thread" bullets link only the issue: `- [<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n): short issue title`.
+  - Close with one plain line: what the coordinator must start, reopen or resolve (or that nothing is needed), "No Todo issues" when true, and any request from the requester that has no issue yet.

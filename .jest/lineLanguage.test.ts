@@ -149,6 +149,13 @@ describe("a word's meanings in the line's translation tell its language (LYR-13)
     expect(wordLanguage('sei')).toBe('Italian');
   });
 
+  it("tu goes by its Italian neighbors even when only French tu's meaning is in the translation", () => {
+    noteMeanings('tu', 'French', ['you (singular)', 'past participle of taire']);
+    noteMeanings('tu', 'Italian', ['thou']);
+    expect(wordLanguage('tu')).toBe('Italian');
+    expect(wordLanguage('Ma')).toBe('Italian');
+  });
+
   it('the French end of the line stays French', () => {
     for (const w of ['sur', 'laquelle', 'je', 'veux']) expect(wordLanguage(w)).toBe('French');
   });

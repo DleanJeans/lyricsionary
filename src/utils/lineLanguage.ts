@@ -131,7 +131,9 @@ const uniqueBest = (votes: number[]): number => {
  * `unsaved` is a word whose saved language doesn't count, e.g. the word a quiz asks about.
  */
 function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxFor, unsaved?: string, translation?: string) {
-  const found: { lower: string; own: number; clause: number; votes: number[] }[] = [];
+  // own: what the word itself tells; byMeaning: the language its meaning in the translation tells, for a
+  // common word several languages have (ma, tu), which goes by the words around it first
+  const found: { lower: string; own: number; byMeaning: number; clause: number; votes: number[] }[] = [];
   let clause = 0;
   for (const token of splitLyricTokens(text)) {
     const word = cleanLyricWord(token);
@@ -140,22 +142,27 @@ function wordLanguageIndexes(text: string, songLanguages: string[], ctxFor: CtxF
       const saved = songLanguages.map(() => 0);
       if (word.toLowerCase() !== unsaved) share(saved, songLanguages.map((language) => !!ctxFor([language]).findWordEntry(word)), 1);
       let own = uniqueBest(hints);
-      // Else the language whose meanings are in the line's translation: ma "but" is Italian in "But you are
-      // the island", isola "island" too (LYR-13)
-      if (own < 0) own = translationLanguageIndex(word, songLanguages, translation);
+      // Else the language whose meanings are in the line's translation: isola "island" is Italian in "But you
+      // are the island" (LYR-13). A common word in several languages (ma, tu) goes by its neighbors first
+      const byMeaning = own < 0 ? translationLanguageIndex(word, songLanguages, translation) : -1;
+      if (own < 0 && markedIn < 2) own = byMeaning;
       if (own < 0 && markedIn < 2) own = uniqueBest(saved);
-      found.push({ lower: word.toLowerCase(), own, clause, votes: hints.map((h, i) => h + saved[i]) });
+      found.push({ lower: word.toLowerCase(), own, byMeaning, clause, votes: hints.map((h, i) => h + saved[i]) });
     }
     if (clauseEndRegex.test(token.trim())) clause++;
   }
   const assigned = found.map((w, i) => {
     if (w.own >= 0) return w.own;
-    // Between two words in the same language, it's in theirs: tu in "Ma tu sei" is Italian
+    // Between two words in the same language, it's in theirs: tu in "Ma tu sei" is Italian, ma counting by
+    // its meaning "but"
+    const told = (j: number) => (found[j].own >= 0 ? found[j].own : found[j].byMeaning);
     let before = -1;
     let after = -1;
-    for (let j = i - 1; j >= 0 && before < 0; j--) before = found[j].own;
-    for (let j = i + 1; j < found.length && after < 0; j++) after = found[j].own;
+    for (let j = i - 1; j >= 0 && before < 0; j--) before = told(j);
+    for (let j = i + 1; j < found.length && after < 0; j++) after = told(j);
     if (before >= 0 && before === after) return before;
+    // Else its meaning in the translation: ma "but" at the start of "Ma tu sei" is Italian
+    if (w.byMeaning >= 0) return w.byMeaning;
     const counts = songLanguages.map(() => 0);
     for (const other of found) if (other.clause === w.clause && other.own >= 0) counts[other.own]++;
     const inClause = uniqueBest(counts);

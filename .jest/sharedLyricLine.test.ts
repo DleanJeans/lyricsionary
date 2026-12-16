@@ -1,0 +1,152 @@
+import { vi } from 'vitest';
+import React from 'react';
+
+// Draw components as plain tags, so the line's element tree can be read without a renderer
+vi.mock('react-native', () => ({
+  View: 'View',
+  Text: 'RNText',
+  ActivityIndicator: 'ActivityIndicator',
+  StyleSheet: { create: (s: unknown) => s, flatten: (s: unknown) => s },
+  I18nManager: { isRTL: false },
+  Platform: { OS: 'web', select: (o: Record<string, unknown>) => o.web ?? o.default },
+}));
+vi.mock('../src/components/Text', () => ({ Text: 'Text', TextInput: 'TextInput' }));
+vi.mock('../src/utils/preloadedIpa', () => ({
+  getPreloadedIpa: (_language: string, word: string) => (word === 'feuille' ? 'fœj' : undefined),
+  getPreloadedWord: (_language: string, word: string) =>
+    word === 'feuille' ? { ipa: 'fœj', definitions: [{ text: 'leaf', partOfSpeech: 'noun' }, { text: 'sheet of paper, page', partOfSpeech: 'noun' }] } : undefined,
+}));
+
+import { renderLyricLine, type LyricLineInput } from '../src/components/LyricLineWords';
+import { buildLangCtx } from '../src/utils/langCtx';
+import { pickWordContext } from '../src/utils/meaningDisplay';
+import { fittingMeaning } from '../src/utils/fittingMeaning';
+import { getMasteryLevelColor, Colors } from '../src/constants/theme';
+import type { WordEntry } from '../src/types';
+
+const entry = (word: string, masteryLevel: WordEntry['masteryLevel'], definition: string, extra: Partial<WordEntry['contexts'][0]> = {}): WordEntry => ({
+  id: word, word, language: 'French', pronunciation: `/${word}/`, lastLookedUp: 0, masteryLevel,
+  contexts: [{ context: 'Une feuille qui se gondole', songId: 's1', definition, ...extra } as WordEntry['contexts'][0]],
+});
+
+const line = 'Une feuille qui se gondole';
+const translation = 'A page that curls';
+
+function draw(words: WordEntry[], overrides: Partial<LyricLineInput> = {}) {
+  const ctx = buildLangCtx(words, ['French']);
+  return renderLyricLine({
+    text: line,
+    lineIndex: 0,
+    lineLanguages: ['French'],
+    wordLanguagesOf: () => ['French'],
+    ctx,
+    lookups: {
+      saved: ctx.findSavedEntry,
+      entry: ctx.findWordEntry,
+      ignored: () => false,
+      listed: () => false,
+      picked: () => false,
+      gap: () => undefined,
+      compound: () => null,
+      splits: () => ctx.savedSplitPhrases,
+    },
+    lineTranslation: translation,
+    findWordContext: (e, text, at) => pickWordContext(e.contexts, 's1', text, at),
+    fittingMeaning: (e, c) => fittingMeaning(e, c, translation),
+    settings: {
+      fontSize: 16, showIpa: true, showIpaBrackets: true, showEmoji: true, showMeaning: true,
+      showMasteryLevelColors: true, quietKnownWords: false, highlightNewWords: false, wideWordSpacing: false, annotationGap: 0,
+    },
+    flagsOn: false,
+    selectedWord: 'gondole',
+    selectedLineIndex: 0,
+    selectedOccurrence: 1,
+    ...overrides,
+  });
+}
+
+// Every text drawn, with its color and press handler, in order
+type Drawn = { text: string; color?: string; onPress?: unknown };
+function texts(node: unknown, inherited?: string, out: Drawn[] = [], press?: unknown): Drawn[] {
+  if (node == null || typeof node === 'boolean') return out;
+  if (typeof node === 'string' || typeof node === 'number') {
+    if (String(node).trim()) out.push({ text: String(node), color: inherited, onPress: press });
+    return out;
+  }
+  if (Array.isArray(node)) {
+    node.forEach((child) => texts(child, inherited, out, press));
+    return out;
+  }
+  const el = node as React.ReactElement<any>;
+  const style = [el.props?.style].flat(3).reduce((acc: any, s: any) => ({ ...acc, ...(s || {}) }), {});
+  const color = style.color ?? inherited;
+  const onPress = el.props?.onPress ?? press;
+  if (el.type === 'Text' && typeof el.props.children === 'string' && el.props.children.trim()) {
+    out.push({ text: el.props.children, color, onPress });
+    return out;
+  }
+  texts(el.props?.children, color, out, onPress);
+  return out;
+}
+
+describe('a lyric line drawn by the shared code (Learn and Look Up context cards)', () => {
+  const words = [
+    entry('une', 'Seen', 'a'),
+    entry('se', 'Recognized', 'if'),
+    entry('gondole', 'Recalled', 'curls'),
+    entry('qui', 'Known', 'that'),
+  ];
+
+  it('colors each saved word by its level and the page word as selected', () => {
+    const drawn = texts(draw(words));
+    const colorOf = (text: string) => drawn.find((d) => d.text === text)?.color;
+    expect(colorOf('Une')).toBe(getMasteryLevelColor('Seen'));
+    expect(colorOf('se')).toBe(getMasteryLevelColor('Recognized'));
+    expect(colorOf('qui')).toBe(getMasteryLevelColor('Known'));
+    expect(colorOf('gondole')).toBe(Colors.primary);
+  });
+
+  it('shows the meaning and IPA above saved words, and a meaning from the translation above an unsaved one', () => {
+    const all = texts(draw(words)).map((d) => d.text);
+    expect(all).toEqual(expect.arrayContaining(['a', '/une/', 'if', 'curls', '/gondole/']));
+    // feuille isn't saved: its preloaded IPA and the meaning the translation has ("page")
+    expect(all).toEqual(expect.arrayContaining(['/fœj/', 'sheet of paper']));
+  });
+
+  it('leaves out a meaning hidden above (hideAbove)', () => {
+    const hidden = [entry('se', 'Recognized', 'if', { hideAbove: true }), ...words.filter((w) => w.word !== 'se')];
+    expect(texts(draw(hidden)).map((d) => d.text)).not.toContain('if');
+  });
+
+  it('makes words tappable only when a press handler is given', () => {
+    expect(texts(draw(words)).some((d) => d.onPress)).toBe(false);
+    const onWordPress = vi.fn();
+    const une = texts(draw(words, { onWordPress })).find((d) => d.text === 'Une');
+    (une?.onPress as () => void)();
+    expect(onWordPress).toHaveBeenCalledWith('Une', 1, undefined);
+  });
+});
+
+describe('fittingMeaning', () => {
+  it('picks the saved meaning the translation has when the context one is not in it', () => {
+    const auch: WordEntry = {
+      id: 'auch', word: 'auch', language: 'German', pronunciation: '', lastLookedUp: 0,
+      contexts: [{ context: 'x', definition: 'even' } as WordEntry['contexts'][0], { context: 'y', definition: 'too' } as WordEntry['contexts'][0]],
+    };
+    expect(fittingMeaning(auch, { definition: 'even' }, 'I think you are, too')).toBe('too');
+    expect(fittingMeaning(auch, { definition: 'even' }, 'even now')).toBeNull();
+    expect(fittingMeaning(auch, { definition: 'even' }, undefined)).toBeNull();
+  });
+});
+
+describe('Look Up context cards', () => {
+  it('draw their line with the shared code, not a copy of Learn', () => {
+    const { readFileSync } = require('fs') as typeof import('fs');
+    const { join } = require('path') as typeof import('path');
+    const card = readFileSync(join(__dirname, '../src/components/ContextLyricLine.tsx'), 'utf8');
+    const learn = readFileSync(join(__dirname, '../src/screens/LearnScreen.tsx'), 'utf8');
+    expect(card).toContain('renderLyricLine(');
+    expect(learn).toContain('renderLyricLine(');
+    expect(card).not.toContain('getMasteryLevelColor');
+  });
+});

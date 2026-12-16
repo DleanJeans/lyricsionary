@@ -21,8 +21,10 @@ interface SongContextBlockProps {
   onTranslationSelect?: (text: string, at: number) => void;
   selectedTranslation?: string;
   selectedTranslationAt?: number;
-  /** The song's languages: the line is then drawn as in Learn, with colors, IPA and tappable words */
+  /** The song's languages: the line is then drawn as in Learn, with colors, meanings, IPA and tappable words */
   languages?: string[];
+  /** The line's song, so its words are in the languages, and use the contexts, Learn draws them with */
+  song?: React.ComponentProps<typeof ContextLyricLine>['song'];
   onWordPress?: (word: string, occurrence: number) => void;
 }
 
@@ -41,19 +43,22 @@ export default function SongContextBlock({
   selectedTranslation,
   selectedTranslationAt,
   languages,
+  song,
   onWordPress,
 }: SongContextBlockProps) {
   const ranges = useMemo(() => findWordOccurrences(context, word || ''), [context, word]);
   const computedOccurrenceCount = occurrenceCount ?? ranges.length;
 
   const renderHighlightedText = () => {
-    if (languages && context) {
+    if ((languages || song) && context) {
       return (
         <ContextLyricLine
           line={context}
           word={word}
           occurrence={occurrence}
           languages={languages}
+          song={song}
+          translation={translation}
           onWordPress={onWordPress}
           onOccurrencePress={onOccurrenceChange}
         />

@@ -89,7 +89,7 @@ type CtxFor = (languages?: string[]) => LangCtx;
 
 // One language context per language for each list of saved words (the store makes a new list when a word changes)
 const ctxCaches = new WeakMap<WordEntry[], Map<string, LangCtx>>();
-const ctxForWords = (words: WordEntry[]): CtxFor => {
+export const ctxForWords = (words: WordEntry[]): CtxFor => {
   let cache = ctxCaches.get(words);
   if (!cache) ctxCaches.set(words, (cache = new Map()));
   return (languages) => {

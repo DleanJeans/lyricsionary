@@ -192,7 +192,7 @@ export default function WordSenseCard({
           accessibilityLabel={`Edit context: ${shown || context}`}
         >
           {fromSong && context ? (
-            <SongContextBlock context={context} word={word} occurrence={occurrence} translation={translation} translationIcons={translationIcons} showSongName={false} languages={lineLanguages} />
+            <SongContextBlock context={context} word={word} occurrence={occurrence} translation={translation} translationIcons={translationIcons} showSongName={false} languages={lineLanguages} song={song} />
           ) : (
             <>
               {context ? <Text style={styles.foldedContext}>{context}</Text> : null}
@@ -236,6 +236,7 @@ export default function WordSenseCard({
               translationIcons={translationIcons}
               showSongName={false}
               languages={lineLanguages}
+              song={song}
               onWordPress={isRemoved || !onWordPress ? undefined : (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, song?.id)}
               onTranslationSelect={isRemoved ? undefined : onDefinitionChange}
               selectedTranslation={definition}

@@ -6,7 +6,7 @@ import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigat
 import * as Clipboard from 'expo-clipboard';
 import { findShortcutAction } from '../utils/findShortcut';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, I18nManager, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import SongLevelBar from '../components/SongLevelBar';
@@ -41,22 +41,21 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
-import { isMultilingualSong, lineFlagRuns, runFlagBox } from '../utils/lineFlags';
+import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
-import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
+import { pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
-import { formatIpa } from '../utils/ipaDisplay';
-import { meaningAbove, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
-import { buildKnownGermanWords, getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
+import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
+import { renderLyricLine } from '../components/LyricLineWords';
+import { fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
 import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
-import { draggedPhrase, groupCjkTokens, groupSpacedWords, isCjkWord } from '../utils/cjkWords';
+import { draggedPhrase, isCjkWord } from '../utils/cjkWords';
 import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { getRomanceBaseWord } from '../languages/romance';
-import { addStressMark, isStressLanguage, removeStressMarks } from '../languages/russian';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
@@ -81,7 +80,7 @@ import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech'
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { pickWordContext } from '../utils/meaningDisplay';
-import { onlyStartSaved, clippedFullForms, elisionDisplayParts, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
+import { clippedFullForms, hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
@@ -89,14 +88,12 @@ import LemmaMergeHint from '../components/LemmaMergeHint';
 import WordSheet from '../components/WordSheet';
 import Dictation from '../components/Dictation';
 import SplitPhraseHint from '../components/SplitPhraseHint';
-import { findSavedWord, formIpa, hasExactSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
-import { firstIpa } from '../utils/ipaList';
+import { findSavedWord, hasExactSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
 import { withPreferredVariant } from '../languages/portuguese';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
-import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedIpa, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
-import { findSplitPhrases, isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
-import { orderElisionMeanings } from '../languages/french';
+import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
+import { isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
 
 const PREVIEW_MAX_WORDS = 8;
@@ -1096,25 +1093,12 @@ export default function LearnScreen() {
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.
   // Uses the saved meanings and Wiktionary's, once read; null keeps the saved one
-  const fittingMeaning = (entry: WordEntry, ctx: { definition?: string } | null, lineIndex: number): string | null => {
-    const translation = lines[lineIndex]?.translations
-      .filter((tl) => !isRomanized(tl.language) && tl.text)
-      .map((tl) => tl.text)
-      .join(' / ');
-    if (!translation) return null;
-    const saved = ctx?.definition || entry.contexts.find((c) => c.definition)?.definition;
-    if (saved && findDefinitionHighlight(translation, [saved])) return null;
-    const wiktionary = peekWiktionaryDefinitions(entry.word, entry.language) ?? [];
-    const candidates = [
-      ...entry.contexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
-      ...(entry.definitions ?? []).map((d) => ({ text: d.text, partOfSpeech: '' })),
-      ...wiktionary,
-    ] as Parameters<typeof pickDefinition>[0];
-    const unique = new Set(candidates.map((d) => d.text));
-    if (unique.size < 2) return null;
-    const picked = pickDefinition(candidates, translation);
-    return picked && picked !== saved ? picked : null;
-  };
+  const lineTranslationOf = (lineIndex: number): string | undefined => lines[lineIndex]?.translations
+    .filter((tl) => !isRomanized(tl.language) && tl.text)
+    .map((tl) => tl.text)
+    .join(' / ');
+  const fittingMeaning = (entry: WordEntry, ctx: { definition?: string } | null, lineIndex: number): string | null =>
+    fittingMeaningFor(entry, ctx, lineTranslationOf(lineIndex), peekWiktionaryDefinitions(entry.word, entry.language) ?? []);
 
   // Saved words in view have their Wiktionary meanings read, so the line's translation can pick the one it's about
   const fittingRequestedRef = useRef(new Set<string>());
@@ -1180,617 +1164,110 @@ export default function LearnScreen() {
     const lineLanguages = lineLanguagesOf(text);
     const lineCtx = ctxFor(lineLanguages);
     // The line's translation, which picks the meaning shown above a word not saved yet
-    const lineTranslation = lines[lineIndex]?.translations
-      .filter((tl) => !isRomanized(tl.language) && tl.text)
-      .map((tl) => tl.text)
-      .join(' / ');
-    const { hasFrenchLanguage, hasItalianLanguage, isGermanSong, isStressSong, isRtlSong } = lineCtx;
+    const lineTranslation = lineTranslationOf(lineIndex);
     const looked = noteLookups(lookupsFor(lineLanguages), notes);
-    const findSavedEntry = looked.saved as (word: string) => WordEntry | undefined;
-    const findWordEntry = looked.entry as (word: string) => WordEntry | undefined;
-    const isIgnoredWord = (word: string, _language: string) => looked.ignored(word);
-    const isListed = looked.listed;
-    const isPicked = looked.picked;
-    const gapEntry = looked.gap as (word: string) => WordEntry | undefined;
-    const compoundPartsOf = looked.compound as (word: string) => ReturnType<typeof getCompoundParts>;
-    const savedSplitPhrases = looked.splits() as string[];
     // A line not drawn again keeps its handlers, so they call the latest ones
     const handleWordPress = (...args: Parameters<typeof pressHandlersRef.current.handleWordPress>) =>
       pressHandlersRef.current.handleWordPress(...args);
     const selectPhrase = (...args: Parameters<typeof pressHandlersRef.current.selectPhrase>) =>
       pressHandlersRef.current.selectPhrase(...args);
-    // An ignored line, e.g. English lines in a Portuguese song, is plain muted text: hold it to unignore
-    if (ignoredLineSet.has(lineIgnoreKey(text))) {
-      return (
-        <Text
-          onLongPress={() => setHeldLine(lineIndex)}
-          style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.textMuted }}
-        >
-          {text}
-        </Text>
-      );
-    }
-    // CJK scripts do not separate words with spaces, so each CJK character is a selectable token, joined
-    // back into a word when the characters are a saved word, or the word being selected, e.g. 二人
-    // Words written apart join into a saved or selected phrase the same way, e.g. "give up" or yêu thương
-    const isSelectedLine = lineIndex === selectedLineIndex;
-    const isWord = (candidate: string) => (isSelectedLine && candidate === selectedWord) || !!findSavedEntry(candidate);
-    const cjkGrouped = groupCjkTokens(splitLyricTokens(text), isWord);
-    const spaced = groupSpacedWords(cjkGrouped, isWord);
-    // A phrase can start after an elided start, e.g. aurai l'air of j'aurai l'air
-    const textWords = hasFrenchLanguage || hasItalianLanguage ? splitElidedPhraseStarts(spaced, isWord) : spaced;
-    const occurrenceMap: Record<number, number> = {};
-    const wordCountMap: Record<string, number> = {};
-    // How many times each elided start, e.g. j', has come up so far in the line
-    const elidedStartCounts: Record<string, number> = {};
-    // Where each token ends in the line, so a grown selection knows which occurrence it is
-    const tokenEnds: number[] = [];
-    let offset = 0;
-    textWords.forEach((w, i) => {
-      offset += w.length;
-      tokenEnds[i] = offset;
-      if (!w.trim()) return;
-      const cleaned = cleanLyricWord(w);
-      if (cleaned) {
-        wordCountMap[cleaned.toLowerCase()] = (wordCountMap[cleaned.toLowerCase()] || 0) + 1;
-        occurrenceMap[i] = wordCountMap[cleaned.toLowerCase()];
-      }
-    });
-    // Words of a phrase that sit apart, e.g. hört and auf of hört … auf, show and select as the phrase
-    const wordOccurrences = { ...occurrenceMap };
-    const splitParts = new Map<number, { phrase: string; part: number }>();
-    const splitPartCounts = new Map<string, number>();
-    const splitCandidates = isSelectedLine && selectedWord && isSplitPhrase(selectedWord) ? [selectedWord, ...savedSplitPhrases] : savedSplitPhrases;
-    for (const hit of splitCandidates.length ? findSplitPhrases(textWords, splitCandidates) : []) {
-      hit.indices.forEach((index, part) => {
-        splitParts.set(index, { phrase: hit.phrase, part });
-        splitPartCounts.set(hit.phrase, hit.indices.length);
-        occurrenceMap[index] = hit.occurrence;
-      });
-    }
-    // Dragging across words selects them as one, Chinese, Japanese or Thai characters as a word, e.g. 二人,
-    // others as a phrase, e.g. "give up". Vertical drags fall through to scrolling
     const rects = (wordRectsRef.current[lineIndex] ??= []);
-    const onWordLayout = (i: number) => (event: LayoutChangeEvent) => {
-      rects[i] = event.nativeEvent.layout;
-    };
-    const wordAt = (x: number, y: number) =>
-      findWordIndex(textWords.map((w, i) => (w.trim() && cleanLyricWord(w) ? rects[i] : undefined)), x, y);
-    const dragTo = (x: number, y: number) => {
-      const end = wordAt(x, y);
-      return end < 0 ? null : draggedPhrase(textWords, dragStartRef.current, end);
-    };
-    const isDragged = (i: number) => dragRange?.lineIndex === lineIndex && i >= dragRange.from && i <= dragRange.to;
-    const drag = Gesture.Pan()
-      .runOnJS(true)
-      .activeOffsetX([-8, 8])
-      .failOffsetY([-12, 12])
-      .onStart((event) => {
-        dragStartRef.current = wordAt(event.x - event.translationX, event.y - event.translationY);
-        if (dragStartRef.current < 0) return;
-        // A drag starting on the rest of an elided word, e.g. aurai of j'aurai, leaves the start out
-        dragCutRef.current = 0;
-        const startToken = textWords[dragStartRef.current];
-        const startRect = rects[dragStartRef.current];
-        const startCut = startToken.search(/['’]/) + 1;
-        if (startRect && startCut > 0 && startCut < startToken.length && hasContractedPrefix(cleanLyricWord(startToken).replace(/’/g, "'"))) {
-          const x = event.x - event.translationX;
-          if (x > startRect.x + startRect.width * (startCut / startToken.length)) dragCutRef.current = startCut;
-        }
-        const range = dragTo(event.x, event.y);
-        if (range) setDragRange({ lineIndex, from: range.from, to: range.to });
-      })
-      .onUpdate((event) => {
-        if (dragStartRef.current < 0) return;
-        const range = dragTo(event.x, event.y);
-        if (range) setDragRange((prev) =>
-          prev?.from === range.from && prev.to === range.to ? prev : { lineIndex, from: range.from, to: range.to });
-      })
-      .onEnd((event) => {
-        if (dragStartRef.current < 0) return;
-        const range = dragTo(event.x, event.y) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
-        if (range.from === range.to) handleWordPress(textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
-        else if (markMode) {
-          for (let j = range.from; j <= range.to; j++) pickWord(textWords[j], text, lineIndex, occurrenceMap[j] || 1, false);
-        } else if (isTappableLyric(range.word)) {
-          const cut = dragStartRef.current === range.from ? dragCutRef.current : 0;
-          const tokens = textWords.slice(range.from, range.to + 1);
-          tokens[0] = tokens[0].slice(cut);
-          // A drag ending on the start of an elided word, e.g. j' of j'aurai, leaves the rest out
-          const endToken = tokens[tokens.length - 1];
-          const endRect = rects[range.to];
-          const endCut = endToken.search(/['’]/) + 1;
-          let endTrim = 0;
-          if (tokens.length > 1 && dragStartRef.current === range.from && endRect && endCut > 0 && endCut < endToken.length &&
-              hasContractedPrefix(cleanLyricWord(endToken).replace(/’/g, "'")) &&
-              event.x < endRect.x + endRect.width * (endCut / endToken.length)) {
-            endTrim = endToken.length - endCut;
-            tokens[tokens.length - 1] = endToken.slice(0, endCut);
-          }
-          const words = tokens.map(cleanLyricWord).filter(Boolean);
-          const start = tokenEnds[range.from] - textWords[range.from].length + cut;
-          selectPhrase(cut || endTrim ? cleanLyricWord(tokens.join('')) : range.word, text, lineIndex, tokenEnds[range.to] - endTrim, { words, start });
-        }
-      })
-      .onFinalize(() => {
-        dragStartRef.current = -1;
-        setDragRange(null);
-      });
-    // A multilingual song's line starts with its main language's flag, and a run of words in another of the
-    // song's languages is bracketed by small raised flags of it (LYR-70)
-    const flagsOn = showLineFlags && isMultilingualSong(song);
-    const flagRuns = flagsOn
-      ? lineFlagRuns(textWords.map((w) => {
-          const cleaned = w.trim() ? cleanLyricWord(w) : '';
-          return cleaned ? (wordLanguagesOf(text, cleaned) ?? lineLanguages)?.[0] : undefined;
-        }), lineLanguages?.[0])
-      : lineFlagRuns([], undefined);
-    const lineFlag = flagsOn && lineLanguages?.[0] ? getFlagForLanguage(lineLanguages[0]) : undefined;
-    return (
-      <GestureDetector gesture={drag}>
-      <View
-        style={{
-          flexDirection: isRtlSong !== !!I18nManager.isRTL ? 'row-reverse' : 'row',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          rowGap: wideWordSpacing ? fontSize * 0.4 : 0,
-        }}
-      >
-        {!!lineFlag && <Text style={[styles.lineFlag, { fontSize: fontSize - 4, lineHeight: fontSize * 1.6 }]}>{lineFlag}</Text>}
-        {textWords.map((word, i) => {
-          const runStart = flagRuns.starts.get(i);
-          const runEnd = flagRuns.ends.get(i);
-          // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
-          if (!runStart && !runEnd) return <React.Fragment key={i}>{renderWord(word, i)}</React.Fragment>;
-          return (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-              {!!runStart && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runStart)}</Text>}
-              {renderWord(word, i)}
-              {!!runEnd && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runEnd)}</Text>}
-            </View>
-          );
-        })}
-      </View>
-      </GestureDetector>
-    );
-    function renderWord(word: string, i: number) {
-          if (!word.trim()) {
-            // Wide spacing: more room between words, so a tap lands on the one meant
-            return (
-              <Text key={i} style={{ fontSize, lineHeight: fontSize * 1.6, marginHorizontal: wideWordSpacing ? fontSize * 0.3 : 0 }}>
-                {word}
-              </Text>
-            );
-          }
-
-          const split = splitParts.get(i);
-          const cleanedWord = split?.phrase ?? cleanLyricWord(word);
-          // Tapping a part of a selected phrase whose words sit apart selects the word on its own
-          const single = split ? { word, occurrence: wordOccurrences[i] || 1 } : undefined;
-
-          // A phrase like "tout à fait" shows whole, as saved or being selected
-          const isPhrase = cleanedWord.includes(' ');
-          const hasContractedPrefixWord = !isPhrase && hasContractedPrefix(cleanedWord);
-
-          // Check if this word should be split for elision rendering (e.g., l'essence → l' + essence, dell'umanità → dell' + umanità),
-          // unless the whole word is saved (e.g., c'est)
-          const elisionParts = cleanedWord && hasContractedPrefixWord && (hasFrenchLanguage || hasItalianLanguage) && !findWordEntry(cleanedWord)
-            ? splitElisionParts(cleanedWord)
-            : null;
-
-          if (elisionParts && elisionParts.length > 1) {
-            // Compute display parts by splitting the original text to match the cleaned parts
-            // The punctuation around the word stays uncolored, e.g. the comma in l'amour,
-            const { leading, trailing } = splitEdgePunctuation(word);
-            const cleanStart = leading.length;
-            const cleanEnd = word.length - trailing.length;
-
-            const displayParts = elisionDisplayParts(cleanedWord, word.slice(cleanStart, cleanEnd))?.display ?? elisionParts;
-
-            const isElisionIgnored = isIgnoredWord(cleanedWord, lineLanguages?.[0] || 'unknown');
-            const partEntries = elisionParts.map(part =>
-              part ? findWordEntry(part) ?? null : null
-            );
-
-            const mainEntry = [...partEntries].reverse().find(e => e !== null) || null;
-
-            const ctx = mainEntry ? findWordContext(mainEntry, text, occurrenceMap[i] || 1) : null;
-
-            // Known words go without IPA and emoji
-            const quiet = quietKnownWords && mainEntry?.masteryLevel === 'Known';
-            let displayContent = '';
-            if (showIpa && mainEntry && !quiet) {
-              // Every saved part adds its own IPA, e.g. n' (/n‿/) and passe (/pas/) read /n‿pas/
-              const partIpas = partEntries.map((entry, pi) => {
-                if (!entry || (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known')) return '';
-                const value = pi === partEntries.length - 1
-                  ? formIpa(entry, cleanedWord) || ctx?.ipa || entry.pronunciation
-                  : formIpa(entry, elisionParts[pi]) || entry.pronunciation;
-                return value ? formatIpa(value, false) : '';
-              }).filter(Boolean);
-              const fallback = formIpa(mainEntry, cleanedWord) || ctx?.ipa || mainEntry.pronunciation;
-              if (partIpas.length > 1) displayContent = formatIpa(partIpas.join(''), showIpaBrackets);
-              else if (fallback) displayContent = formatIpa(fallback, showIpaBrackets);
+    return renderLyricLine({
+      text,
+      lineIndex,
+      lineLanguages,
+      wordLanguagesOf: (line, word) => wordLanguagesOf(line, word),
+      ctx: lineCtx,
+      lookups: looked,
+      lineTranslation,
+      findWordContext,
+      fittingMeaning: (entry, ctx) => fittingMeaning(entry, ctx, lineIndex),
+      settings: { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap },
+      flagsOn: !!showLineFlags && isMultilingualSong(song),
+      selectedWord,
+      selectedLineIndex,
+      selectedOccurrence,
+      ignoredLine: ignoredLineSet.has(lineIgnoreKey(text)),
+      markMode,
+      onWordPress: (word, occurrence, single) => handleWordPress(word, text, lineIndex, occurrence, single),
+      onLongPress: () => setHeldLine(lineIndex),
+      onGapPress: (gap, word, occurrence) => {
+        setGapTarget({ entryId: gap.id, lineIndex, occurrence });
+        handleWordPress(word, text, lineIndex, occurrence);
+      },
+      isDragged: (i) => dragRange?.lineIndex === lineIndex && i >= dragRange.from && i <= dragRange.to,
+      isLoadingWord: (word, occurrence) => loadingWords.has(loadingWordKey(word, lineIndex, occurrence)),
+      isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
+      onWordLayout: (i) => (event: LayoutChangeEvent) => {
+        rects[i] = event.nativeEvent.layout;
+      },
+      // Dragging across words selects them as one, Chinese, Japanese or Thai characters as a word, e.g. 二人,
+      // others as a phrase, e.g. "give up". Vertical drags fall through to scrolling
+      wrap: (drawn, { textWords, occurrenceMap, tokenEnds }) => {
+        const wordAt = (x: number, y: number) =>
+          findWordIndex(textWords.map((w, i) => (w.trim() && cleanLyricWord(w) ? rects[i] : undefined)), x, y);
+        const dragTo = (x: number, y: number) => {
+          const end = wordAt(x, y);
+          return end < 0 ? null : draggedPhrase(textWords, dragStartRef.current, end);
+        };
+        const drag = Gesture.Pan()
+          .runOnJS(true)
+          .activeOffsetX([-8, 8])
+          .failOffsetY([-12, 12])
+          .onStart((event) => {
+            dragStartRef.current = wordAt(event.x - event.translationX, event.y - event.translationY);
+            if (dragStartRef.current < 0) return;
+            // A drag starting on the rest of an elided word, e.g. aurai of j'aurai, leaves the start out
+            dragCutRef.current = 0;
+            const startToken = textWords[dragStartRef.current];
+            const startRect = rects[dragStartRef.current];
+            const startCut = startToken.search(/['’]/) + 1;
+            if (startRect && startCut > 0 && startCut < startToken.length && hasContractedPrefix(cleanLyricWord(startToken).replace(/’/g, "'"))) {
+              const x = event.x - event.translationX;
+              if (x > startRect.x + startRect.width * (startCut / startToken.length)) dragCutRef.current = startCut;
             }
-
-            const contextEmoji = ctx?.emoji;
-            const globalEmoji = mainEntry?.emoji;
-            const effectiveEmoji = contextEmoji || globalEmoji;
-            const shouldShowEmoji = showEmoji && mainEntry && !quiet && effectiveEmoji &&
-              effectiveEmoji !== getFlagForLanguage(mainEntry.language);
-
-            // Every saved part adds its own meaning, e.g. j' (I) and te (you) read "I you"
-            const meaningText = showMeaning && mainEntry && !quiet
-              ? (() => {
-                  const partMeanings = partEntries.map((entry, pi) => {
-                    if (!entry) return '';
-                    if (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known') return '';
-                    const partCtx = entry === mainEntry ? ctx : findWordContext(entry, text, occurrenceMap[i] || 1);
-                    return meaningAbove(entry, partCtx, fittingMeaning(entry, partCtx, lineIndex));
-                  });
-                  return (hasFrenchLanguage ? orderElisionMeanings(elisionParts, partMeanings) : partMeanings).filter(Boolean).join(' ');
-                })()
-              : '';
-
-            // The start is saved but the rest isn't yet (s' of s'amarrer): its meaning and IPA sit over the start, not centered
-            const startOnly = onlyStartSaved(partEntries);
-
-            return (
-              <View key={i} onLayout={onWordLayout(i)} style={{ alignItems: 'center' }}>
-                <View style={[styles.annotationSpace, startOnly && { alignSelf: 'flex-start' }]}>
-                  {shouldShowEmoji && (
-                    <Text style={styles.wordAnnotation}>
-                      {effectiveEmoji}
-                    </Text>
-                  )}
-                  {(!!meaningText || !!displayContent) && (
-                    <View style={[styles.annotationStack, startOnly && { alignItems: 'flex-start' }, { paddingHorizontal: annotationGap }]}>
-                      {!!meaningText && (
-                        <Text style={styles.wordAnnotation}>
-                          {meaningText}
-                        </Text>
-                      )}
-                      {!!displayContent && (
-                        <Text style={styles.wordAnnotation}>
-                          {displayContent}
-                        </Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-                <Text style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.text }}>
-                  {leading}
-                  {elisionParts.map((part, pi) => {
-                    const partEntry = partEntries[pi];
-                    // The start of the word, e.g. j', is selected on its own; the rest selects the whole word
-                    const isElidedStart = true;
-                    const startOccurrence = isElidedStart ? (elidedStartCounts[part.toLowerCase()] = (elidedStartCounts[part.toLowerCase()] || 0) + 1) : 0;
-                    const isStartSelected = isElidedStart && !!selectedWord && part.toLowerCase() === selectedWord.toLowerCase() &&
-                      lineIndex === selectedLineIndex && startOccurrence === selectedOccurrence;
-                    const isPartSelected = (selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase()) || isStartSelected;
-                    const isPartActiveOccurrence = isStartSelected ||
-                      (isPartSelected && lineIndex === selectedLineIndex && (occurrenceMap[i] || 1) === selectedOccurrence);
-                    // Picking words to mark picks a word like c'est, I'm or l'envers whole, not its parts
-                    const isPartMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
-                    const partColor = isPartSelected || isDragged(i) || isPartMarked
-                      ? Colors.primary
-                      : isElisionIgnored
-                      ? Colors.textMuted
-                      : highlightNewWords
-                      ? (partEntry || isListed(part) ? Colors.textMuted : Colors.text)
-                      : (showMasteryLevelColors && partEntry?.masteryLevel)
-                        ? getMasteryLevelColor(partEntry.masteryLevel)
-                        : showMasteryLevelColors && !partEntry && isListed(part)
-                        ? getMasteryLevelColor('Known')
-                        : Colors.text;
-                    const displayPart = displayParts[pi] || part;
-                    return (
-                      <Text
-                        key={pi}
-                        onPress={() => isElidedStart && !markMode
-                          ? handleWordPress(part, text, lineIndex, startOccurrence)
-                          : handleWordPress(word, text, lineIndex, occurrenceMap[i] || 1)}
-                        onLongPress={() => setHeldLine(lineIndex)}
-                        style={{
-                          color: partColor,
-                          fontWeight: isPartActiveOccurrence ? '700' : '400',
-                          fontSize,
-                          lineHeight: fontSize * 1.6,
-                        }}
-                      >
-                        {displayPart}
-                      </Text>
-                    );
-                  })}
-                  {trailing}
-                </Text>
-              </View>
-            );
-          }
-
-          // Standard rendering for non-elision words
-          const wordEntry = cleanedWord ? findSavedEntry(cleanedWord) ?? null : null;
-
-          const isSelected = selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase();
-          const isActiveOccurrence = isSelected && lineIndex === selectedLineIndex && (occurrenceMap[i] || 1) === selectedOccurrence;
-
-          const wordCtx = wordEntry ? findWordContext(wordEntry, text, occurrenceMap[i] || 1) : null;
-
-          // Known words go without IPA and emoji, unless tapped. A phrase whose words sit apart shows its emoji
-          // over its first word only, and each word its own IPA
-          const knownQuiet = quietKnownWords && wordEntry?.masteryLevel === 'Known' && !isActiveOccurrence;
-          const quiet = knownQuiet || !!split?.part;
-          let displayContent = '';
-          if (showIpa && split) {
-            // Each word of a phrase whose words sit apart shows its own IPA, as any word does
-            const ownWord = cleanLyricWord(word);
-            const ownEntry = ownWord ? findSavedEntry(ownWord) ?? null : null;
-            const ownQuiet = quietKnownWords && ownEntry?.masteryLevel === 'Known' && !isActiveOccurrence;
-            if (ownEntry && !ownQuiet) {
-              const ownCtx = findWordContext(ownEntry, text, wordOccurrences[i] || 1);
-              const ownIpa = formIpa(ownEntry, ownWord) || ownCtx?.ipa || ownEntry.pronunciation;
-              if (ownIpa) displayContent = formatIpa(ownIpa, showIpaBrackets);
+            const range = dragTo(event.x, event.y);
+            if (range) setDragRange({ lineIndex, from: range.from, to: range.to });
+          })
+          .onUpdate((event) => {
+            if (dragStartRef.current < 0) return;
+            const range = dragTo(event.x, event.y);
+            if (range) setDragRange((prev) =>
+              prev?.from === range.from && prev.to === range.to ? prev : { lineIndex, from: range.from, to: range.to });
+          })
+          .onEnd((event) => {
+            if (dragStartRef.current < 0) return;
+            const range = dragTo(event.x, event.y) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
+            if (range.from === range.to) handleWordPress(textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
+            else if (markMode) {
+              for (let j = range.from; j <= range.to; j++) pickWord(textWords[j], text, lineIndex, occurrenceMap[j] || 1, false);
+            } else if (isTappableLyric(range.word)) {
+              const cut = dragStartRef.current === range.from ? dragCutRef.current : 0;
+              const tokens = textWords.slice(range.from, range.to + 1);
+              tokens[0] = tokens[0].slice(cut);
+              // A drag ending on the start of an elided word, e.g. j' of j'aurai, leaves the rest out
+              const endToken = tokens[tokens.length - 1];
+              const endRect = rects[range.to];
+              const endCut = endToken.search(/['’]/) + 1;
+              let endTrim = 0;
+              if (tokens.length > 1 && dragStartRef.current === range.from && endRect && endCut > 0 && endCut < endToken.length &&
+                  hasContractedPrefix(cleanLyricWord(endToken).replace(/’/g, "'")) &&
+                  event.x < endRect.x + endRect.width * (endCut / endToken.length)) {
+                endTrim = endToken.length - endCut;
+                tokens[tokens.length - 1] = endToken.slice(0, endCut);
+              }
+              const words = tokens.map(cleanLyricWord).filter(Boolean);
+              const start = tokenEnds[range.from] - textWords[range.from].length + cut;
+              selectPhrase(cut || endTrim ? cleanLyricWord(tokens.join('')) : range.word, text, lineIndex, tokenEnds[range.to] - endTrim, { words, start });
             }
-          } else if (showIpa && wordEntry && !quiet) {
-            const ipaValue = formIpa(wordEntry, cleanedWord) || wordCtx?.ipa || wordEntry.pronunciation;
-            if (ipaValue) {
-              displayContent = formatIpa(ipaValue, showIpaBrackets);
-            }
-          }
-
-          const contextEmoji = wordCtx?.emoji;
-          const globalEmoji = wordEntry?.emoji;
-          let effectiveEmoji = contextEmoji || globalEmoji;
-          let shouldShowEmoji = showEmoji && wordEntry && !quiet && effectiveEmoji &&
-            effectiveEmoji !== getFlagForLanguage(wordEntry.language);
-
-          const isIgnored = !!cleanedWord && isIgnoredWord(cleanedWord, lineLanguages?.[0] || 'unknown');
-          // Ignored words show their IPA too, so the lyrics read the same all through
-          const ipaKept = isIgnored;
-          // A word on the known list reads like a saved Known word: its color, and no IPA when known words go quiet
-          const listed = !wordEntry && !isIgnored && !!cleanedWord && !isPhrase && isListed(cleanedWord);
-
-          const compoundParts = !wordEntry && !isIgnored && isGermanSong && cleanedWord && !isPhrase
-            ? compoundPartsOf(cleanedWord)
-            : null;
-          const compoundStart = compoundParts ? word.indexOf(cleanedWord) : -1;
-          const compoundEntries = compoundParts?.map((part) => findWordEntry(part.lemma));
-
-          // A split compound shows its parts' IPA joined, e.g. Liebesbrief -> /ˈliːbəsbʁiːf/,
-          if (showIpa && compoundParts && compoundEntries) {
-            const compoundIpa = joinCompoundIpa(
-              compoundParts,
-              compoundEntries.map((entry) => entry && firstIpa(findWordContext(entry, text)?.ipa || entry.pronunciation))
-            );
-            if (compoundIpa) displayContent = formatIpa(compoundIpa, showIpaBrackets);
-          }
-
-          // and its parts' emojis side by side, e.g. Liebesbrief -> 💕✉️ (parts without one are skipped)
-          if (showEmoji && compoundParts && compoundEntries) {
-            const compoundEmoji = compoundEntries
-              .map((entry) => {
-                const emoji = entry && (findWordContext(entry, text)?.emoji || entry.emoji);
-                return emoji && emoji !== getFlagForLanguage(entry.language) ? emoji : '';
-              })
-              .join('');
-            if (compoundEmoji) {
-              effectiveEmoji = compoundEmoji;
-              shouldShowEmoji = true;
-            }
-          }
-
-          // A new word shows the IPA preloaded for it, in white like any word not saved, without saving it
-          if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !(listed && quietKnownWords && !isActiveOccurrence) && !split && !isPhrase && cleanedWord) {
-            const preloaded = getPreloadedIpa((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord);
-            if (preloaded) displayContent = formatIpa(preloaded, showIpaBrackets);
-          }
-
-          const gap = !compoundParts && !split ? gapEntry(cleanedWord) : undefined;
-          if (gap) {
-            const isGapSelected = isActiveOccurrence;
-            return (
-              <View key={i} style={{ alignItems: 'center' }}>
-                <View style={styles.annotationSpace} />
-                <Text
-                  onPress={() => {
-                    setGapTarget({ entryId: gap.id, lineIndex, occurrence: occurrenceMap[i] || 1 });
-                    handleWordPress(word, text, lineIndex, occurrenceMap[i] || 1);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Gap to fill in"
-                  style={[styles.gap, isGapSelected && styles.gapSelected, { fontSize, lineHeight: fontSize * 1.6 }]}
-                >
-                  {GAP}
-                </Text>
-              </View>
-            );
-          }
-
-          const edgePunctuation = splitEdgePunctuation(word);
-          // A saved Russian or Ukrainian word shows its stress from its IPA, e.g. любо́вь
-          const stressIpa = firstIpa((wordEntry && formIpa(wordEntry, cleanedWord)) || wordCtx?.ipa || wordEntry?.pronunciation);
-          const stressedWord = isStressSong && showIpa && stressIpa && wordEntry &&
-            removeStressMarks(cleanedWord.toLowerCase()) === removeStressMarks(wordEntry.word.toLowerCase())
-            ? addStressMark(edgePunctuation.core, stressIpa)
-            : edgePunctuation.core;
-          const isMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
-          const wordColor = isSelected || isDragged(i) || isMarked
-            ? Colors.primary
-            : isIgnored
-              ? Colors.textMuted
-              : highlightNewWords
-              // Only the words left to learn stand out
-              ? (wordEntry || listed ? Colors.textMuted : Colors.text)
-              : (showMasteryLevelColors && wordEntry?.masteryLevel)
-              ? getMasteryLevelColor(wordEntry.masteryLevel)
-              : showMasteryLevelColors && listed
-              ? getMasteryLevelColor('Known')
-              : Colors.text;
-
-          // A phrase written apart, e.g. viel zu viel, with no IPA of its own shows each of its words' own IPA
-          if (isPhrase && showIpa && !split && !displayContent && !compoundParts) {
-            const phraseWordList = edgePunctuation.core.split(/\s+/).filter(Boolean);
-            const ownIpas = phraseWordList.map((pw) => {
-              const ownWord = cleanLyricWord(pw);
-              const ownEntry = ownWord ? findSavedEntry(ownWord) ?? null : null;
-              if (!ownEntry || (quietKnownWords && ownEntry.masteryLevel === 'Known' && !isActiveOccurrence)) return '';
-              const ownIpa = formIpa(ownEntry, ownWord) || findWordContext(ownEntry, text)?.ipa || ownEntry.pronunciation;
-              return ownIpa ? formatIpa(ownIpa, showIpaBrackets) : '';
-            });
-            if (ownIpas.some(Boolean)) {
-              const phraseStyle = [
-                {
-                  color: wordColor,
-                  fontWeight: isActiveOccurrence ? ('700' as const) : ('400' as const),
-                  fontSize,
-                  lineHeight: fontSize * 1.6,
-                },
-                !!wordEntry && {
-                  textDecorationLine: 'underline' as const,
-                  textDecorationStyle: 'solid' as const,
-                  textDecorationColor: wordColor,
-                },
-              ];
-              return (
-                <View key={i} onLayout={onWordLayout(i)} style={{ flexDirection: 'row' }}>
-                  {phraseWordList.map((pw, pi) => (
-                    <View key={pi} style={{ alignItems: 'center' }}>
-                      <View style={styles.annotationSpace}>
-                        {!!ownIpas[pi] && <Text style={styles.wordAnnotation}>{ownIpas[pi]}</Text>}
-                      </View>
-                      <Text
-                        onPress={() => handleWordPress(word, text, lineIndex, occurrenceMap[i] || 1, single)}
-                        onLongPress={() => setHeldLine(lineIndex)}
-                        style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.text }}
-                      >
-                        {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize)}
-                        <Text style={phraseStyle}>{pw}</Text>
-                        {pi < phraseWordList.length - 1 && <Text style={phraseStyle}>{' '}</Text>}
-                        {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              );
-            }
-          }
-
-          // Japanese characters keep no empty space above them, so a line with nothing to show
-          // above it stays as tight as the lyrics themselves
-          const isLoadingWord = !displayContent && !!cleanedWord && (
-            loadingWords.has(loadingWordKey(cleanedWord, lineIndex, occurrenceMap[i] || 1)) ||
-            (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
-              preloadPendingRef.current.has(preloadKey((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord))));
-          // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
-          const savedMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx, lineIndex)) : '';
-          // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still
-          const fullMeaning = savedMeaning || (
-            showMeaning && !wordEntry && !isIgnored && !listed && !split && !isPhrase && !compoundParts && cleanedWord
-              ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation)
-              : ''
-          );
-          const meaningText = split
-            ? splitPhraseMeaning(fullMeaning, split.part, splitPartCounts.get(split.phrase) ?? 1)
-            : quiet ? '' : fullMeaning;
-          const hasAnnotation = !!shouldShowEmoji || !!displayContent || !!meaningText || isLoadingWord;
-          const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
-
-          return (
-            <View key={i} onLayout={onWordLayout(i)} style={{ alignItems: 'center' }}>
-              {keepAnnotationSpace && (
-                <View style={styles.annotationSpace}>
-                  {shouldShowEmoji && (
-                    <Text style={styles.wordAnnotation}>
-                      {effectiveEmoji}
-                    </Text>
-                  )}
-                  {(!!meaningText || !!displayContent) && (
-                    <View style={[styles.annotationStack, { paddingHorizontal: annotationGap }]}>
-                      {!!meaningText && (
-                        <Text style={styles.wordAnnotation}>
-                          {meaningText}
-                        </Text>
-                      )}
-                      {!!displayContent && (
-                        <Text style={styles.wordAnnotation}>
-                          {displayContent}
-                        </Text>
-                      )}
-                    </View>
-                  )}
-                  {isLoadingWord && (
-                    <ActivityIndicator size={10} color={Colors.textSecondary} accessibilityLabel="Loading IPA" />
-                  )}
-                </View>
-              )}
-              <Text
-                onPress={() => handleWordPress(split ? split.phrase : word, text, lineIndex, occurrenceMap[i] || 1, single)}
-                onLongPress={() => setHeldLine(lineIndex)}
-                style={{
-                  fontSize,
-                  lineHeight: fontSize * 1.6,
-                  color: Colors.text,
-                  fontWeight: isActiveOccurrence ? '700' : '400',
-                }}
-              >
-                {compoundParts && compoundStart >= 0 ? (
-                  <>
-                    {word.slice(0, compoundStart)}
-                    {compoundParts.map((part, pi) => {
-                      const partEntry = compoundEntries?.[pi];
-                      const partColor = isSelected || isDragged(i) || isMarked
-                        ? Colors.primary
-                        : highlightNewWords
-                        ? (partEntry ? Colors.textMuted : Colors.text)
-                        : (showMasteryLevelColors && partEntry?.masteryLevel)
-                          ? getMasteryLevelColor(partEntry.masteryLevel)
-                          : Colors.text;
-                      return (
-                        <React.Fragment key={pi}>
-                          <Text
-                            style={{
-                              color: partColor,
-                              fontWeight: isActiveOccurrence ? '700' : '400',
-                              fontSize,
-                              lineHeight: fontSize * 1.6,
-                            }}
-                          >
-                            {part.text}{part.after}
-                          </Text>
-                        </React.Fragment>
-                      );
-                    })}
-                    {word.slice(compoundStart + cleanedWord.length)}
-                  </>
-                ) : (
-                  // The punctuation around the word takes its color, e.g. the brackets in (Amore) and the question mark in mich?
-                  <>
-                    {renderEdge(edgePunctuation.leading, wordColor, fontSize)}
-                    <Text
-                      style={[
-                        {
-                          color: wordColor,
-                          fontWeight: isActiveOccurrence ? '700' : '400',
-                          fontSize,
-                          lineHeight: fontSize * 1.6,
-                        },
-                        // A saved phrase, from this song or another, reads as one: tout à fait
-                        isPhrase && !!wordEntry && {
-                          textDecorationLine: 'underline',
-                          textDecorationStyle: 'solid',
-                          textDecorationColor: wordColor,
-                        },
-                      ]}
-                    >
-                      {stressedWord}
-                    </Text>
-                    {renderEdge(edgePunctuation.trailing, wordColor, fontSize)}
-                  </>
-                )}
-              </Text>
-            </View>
-          );
-    }
+          })
+          .onFinalize(() => {
+            dragStartRef.current = -1;
+            setDragRange(null);
+          });
+        return <GestureDetector gesture={drag}>{drawn}</GestureDetector>;
+      },
+    });
   }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines, showLineFlags]);
 
   // A number per line that changes when the line has to be drawn again: all of them when anything but the
@@ -3469,15 +2946,7 @@ function OpenLookupDirectly({ when, closeOnWord, deps, open }: { when: boolean; 
 // A gap in the lyrics, the same length whatever the missing word, so it doesn't give it away
 const GAP = '_____';
 
-// Punctuation next to a word (brackets, quotes, commas, ?) is colored like the word
-function renderEdge(text: string, color: string, fontSize: number): React.ReactNode {
-  if (!text) return text;
-  return <Text style={{ color, fontSize, lineHeight: fontSize * 1.6 }}>{text}</Text>;
-}
-
 const styles = StyleSheet.create({
-  lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false },
-  runFlag: { alignSelf: 'flex-end', marginHorizontal: 1, includeFontPadding: false },
   sheetTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3485,8 +2954,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
   },
-  gap: { color: Colors.primary },
-  gapSelected: { fontWeight: '700', backgroundColor: 'rgba(108, 92, 231, 0.18)' },
   gapCard: {
     alignSelf: 'stretch',
     backgroundColor: Colors.surface,
@@ -3820,18 +3287,5 @@ const styles = StyleSheet.create({
   savedAlsoLookUp: {
     paddingHorizontal: 16,
     paddingBottom: 8,
-  },
-  annotationSpace: {
-    minHeight: 14,
-    marginBottom: -6,
-    flexDirection: 'row',
-    gap: 4,
-  },
-  annotationStack: {
-    alignItems: 'center',
-  },
-  wordAnnotation: {
-    fontSize: 10,
-    color: Colors.textSecondary,
   },
 });

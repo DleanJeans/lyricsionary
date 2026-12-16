@@ -20,6 +20,7 @@ import {
   loadReviewState,
   reviewSnapshot,
   pastAndNow,
+  languageProgress,
   restoreReviewItems,
   NO_PAST,
   type SavedReview,
@@ -65,7 +66,23 @@ describe('LYR-72: a restart keeps the wrong answers on the bar', () => {
       types: ['meaning', 'lyric'],
       results: [true, false, true, false],
       partials: { 0: 'hinted', 2: 'close' },
+      languages: ['', '', '', ''],
     });
+  });
+  it('the language pills keep their counts and order after a reload', async () => {
+    const langs = ['Italian', 'German', 'Portuguese', 'French'];
+    // 20 quizzes, 5 per language, taken in turns; 8 answered (2 each) before the reload
+    const tries = Array.from({ length: 20 }, (_, i) => ({ entry: { id: `w${i}`, language: langs[i % 4] } as WordEntry }));
+    const before = languageProgress(NO_PAST, tries, 8);
+    expect(before).toEqual(langs.map((l) => [l, 2, 5]));
+    const snap = reviewSnapshot(tries, Array(8).fill(true), {}, 8, NO_PAST);
+    saveReviewProgress(snap);
+    await new Promise((r) => setTimeout(r, 0));
+    const saved = (await loadReviewState())!;
+    expect(saved.languages).toEqual(langs.concat(langs));
+    // The rest come back in another order (French first); the pills still read 2/5 in the first order
+    const left = saved.ids.map((id) => tries.find((t) => t.entry.id === id)!).sort((a, b) => (a.entry.language === 'French' ? -1 : b.entry.language === 'French' ? 1 : 0));
+    expect(languageProgress({ results: saved.results, partials: saved.partials, languages: saved.languages }, left, 0)).toEqual(langs.map((l) => [l, 2, 5]));
   });
   it('the snapshot leaves out answers to the retries of missed words', () => {
     const tries = ['a', 'b'].map((id) => ({ entry: { id } as WordEntry }));

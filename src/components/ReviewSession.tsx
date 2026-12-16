@@ -12,7 +12,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
+import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
@@ -940,13 +940,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   };
 
   // Each language's words answered so far out of the session's, when the session mixes languages
-  const langProgress: [string, number, number][] = [];
-  firstTries.forEach((it, n) => {
-    let row = langProgress.find((r) => r[0] === it.entry.language);
-    if (!row) langProgress.push((row = [it.entry.language, 0, 0]));
-    row[2]++;
-    if (n < answers.length) row[1]++;
-  });
+  const langProgress = languageProgress(earlier, firstTries, answers.length);
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);

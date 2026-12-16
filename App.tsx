@@ -275,7 +275,7 @@ function AppContent() {
           console.error('Could not carry on the saved review:', error);
           clearReviewProgress();
         }
-        if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials }, skills: saved.skills });
+        if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
         else if (!reloadedElsewhere()) {
           markStartupStep('launch review');
           const launch = launchReviewNow();

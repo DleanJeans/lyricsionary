@@ -15,6 +15,8 @@ export interface ReviewPast {
   results: boolean[];
   /** Which right answers were only partly right, by position in results */
   partials: Record<number, PartlyRight>;
+  /** The language of each answered word, by position in results, so a mixed review's language pills keep their counts and order */
+  languages?: string[];
 }
 
 export const NO_PAST: ReviewPast = { results: [], partials: {} };
@@ -34,7 +36,7 @@ export interface SavedReview extends ReviewPast {
  * went, after the ones from before a reload (`past`)
  */
 export function reviewSnapshot(
-  firstTries: Pick<ReviewItem, 'entry' | 'typeId'>[],
+  firstTries: { entry: Pick<ReviewItem['entry'], 'id' | 'language'>; typeId?: ReviewItem['typeId'] }[],
   answers: boolean[],
   partials: Record<number, PartlyRight>,
   asked: number,
@@ -45,8 +47,32 @@ export function reviewSnapshot(
   const results = [...past.results, ...answers.slice(0, done)];
   const all: Record<number, PartlyRight> = { ...past.partials };
   for (const [k, v] of Object.entries(partials)) if (Number(k) < done) all[Number(k) + past.results.length] = v;
+  const languages = [...pastLanguages(past), ...firstTries.slice(0, done).map((i) => i.entry.language ?? '')];
   const left = firstTries.slice(done);
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, ...(skills ? { skills: [...skills] } : {}) };
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}) };
+}
+
+/** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
+export function pastLanguages(past: ReviewPast): string[] {
+  return past.results.map((_, i) => past.languages?.[i] ?? '');
+}
+
+/**
+ * Each language's words answered out of the whole review's, in the order the languages first come up: the
+ * answers from before a reload count too, so the pills read the same after one
+ */
+export function languageProgress(past: ReviewPast, firstTries: { entry: { language?: string } }[], answered: number): [string, number, number][] {
+  const rows: [string, number, number][] = [];
+  const add = (lang: string, done: boolean) => {
+    if (!lang) return;
+    let row = rows.find((r) => r[0] === lang);
+    if (!row) rows.push((row = [lang, 0, 0]));
+    row[2]++;
+    if (done) row[1]++;
+  };
+  pastLanguages(past).forEach((lang) => add(lang, true));
+  firstTries.forEach((it, n) => add(it.entry.language ?? '', n < answered));
+  return rows;
 }
 
 /** The bar of a review carried on after a reload: the earlier answers, right or wrong, then this part's */
@@ -83,8 +109,9 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     if (saved.partials && typeof saved.partials === 'object') {
       for (const [k, v] of Object.entries(saved.partials)) if (isPartlyRight(v) && Number(k) >= 0 && Number(k) < results.length) partials[Number(k)] = v;
     }
+    const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
     const skills: Skill[] = Array.isArray(saved.skills) ? saved.skills.filter((s: unknown): s is Skill => SKILLS.includes(s as Skill)) : [];
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(skills.length ? { skills } : {}) };
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}) };
   } catch {
     return null;
   }

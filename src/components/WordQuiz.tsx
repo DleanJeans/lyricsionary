@@ -110,6 +110,8 @@ export interface AnsweredVerdict {
   side: ReactNode;
   /** Right but for its accents: shown yellow, and worth half the points */
   close?: boolean;
+  /** What was typed (not said), when it isn't the word exactly: lined up with it letter by letter */
+  typed?: string;
 }
 
 /**
@@ -462,7 +464,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     const shownGiven = !correct && given && given !== answer ? given : undefined;
     const part = typed || kind !== 'meaning' ? 'word' : 'meaning';
     const givenMeaning = shownGiven && part === 'word' ? givenWordMeaning(shownGiven, entry.language, useStore.getState().words) || undefined : undefined;
-    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side };
+    const typedSlip = typed && !spoken && typedResult !== 'right' && given ? given : undefined;
+    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip };
     return (
       <View style={styles.answeredContainer}>
         <RevealInstant.Provider value={restored}>

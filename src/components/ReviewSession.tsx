@@ -20,6 +20,8 @@ import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAME
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { formatIpa } from '../utils/ipaDisplay';
+import { slipDiff } from '../utils/letterDiff';
+import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
@@ -1817,6 +1819,8 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   const missedWord = verdict?.given && verdict.part === 'word' ? verdict.given : undefined;
+  // A typing slip: the word with what was missed marked, and what was typed under it
+  const diff = verdict?.typed ? slipDiff(verdict.typed, entry.word) : null;
   const missedMeaning = verdict?.given && verdict.part === 'meaning' ? verdict.given : undefined;
   const shownMeaning = meaning ? shownDefinition(meaning, partOfSpeech) : '';
   return (
@@ -1836,12 +1840,20 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
         </View>
       </View>
       <View style={styles.wordRow}>
-        {missedWord ? <Text style={styles.missedWord}>{missedWord}</Text> : null}
+        {missedWord && !diff ? <Text style={styles.missedWord}>{missedWord}</Text> : null}
         <Text style={styles.cardWord} onPress={onLookUp} suppressHighlighting accessibilityRole={onLookUp ? 'link' : undefined} accessibilityLabel={onLookUp ? `Look up ${entry.word}` : undefined}>
-          {entry.word}
+          {diff ? <TypedDiff ops={diff} side="answer" fontSize={24} bold /> : entry.word}
         </Text>
         {ipa ? <Text style={styles.cardIpa}>{formatIpa(ipa, true)}</Text> : null}
       </View>
+      {diff ? (
+        <View style={styles.typedRow} accessibilityLabel={`You typed ${verdict?.typed}`}>
+          <Ionicons name="pencil" size={12} color={Colors.textMuted} />
+          <Text style={styles.typedWord}>
+            <TypedDiff ops={diff} side="typed" fontSize={15} />
+          </Text>
+        </View>
+      ) : null}
       {shownMeaning || missedMeaning || verdict?.side ? (
         <View style={styles.meaningRow}>
           <Text style={[styles.cardMeaning, styles.meaningText]}>
@@ -1889,6 +1901,8 @@ const styles = StyleSheet.create({
   verdictPillClose: { backgroundColor: 'rgba(253, 203, 110, 0.16)' },
   verdictPillWrong: { backgroundColor: 'rgba(255, 107, 107, 0.16)' },
   verdictPillText: { fontSize: 13, fontWeight: '700' },
+  typedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  typedWord: { fontSize: 15, color: Colors.text, letterSpacing: 0.3, flexShrink: 1 },
   missedWord: { fontSize: 19, fontWeight: '600', color: Colors.danger, textDecorationLine: 'line-through' },
   // The meaning keeps its width, and a long note (Not counted · Again at the end) goes under it, to the right
   meaningRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 8, rowGap: 4 },

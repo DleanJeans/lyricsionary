@@ -78,7 +78,7 @@ import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
-import { clippedFullForms, elisionDisplayParts, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
+import { onlyStartSaved, clippedFullForms, elisionDisplayParts, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
@@ -1400,16 +1400,19 @@ export default function LearnScreen() {
                 })()
               : '';
 
+            // The start is saved but the rest isn't yet (s' of s'amarrer): its meaning and IPA sit over the start, not centered
+            const startOnly = onlyStartSaved(partEntries);
+
             return (
               <View key={i} onLayout={onWordLayout(i)} style={{ alignItems: 'center' }}>
-                <View style={styles.annotationSpace}>
+                <View style={[styles.annotationSpace, startOnly && { alignSelf: 'flex-start' }]}>
                   {shouldShowEmoji && (
                     <Text style={styles.wordAnnotation}>
                       {effectiveEmoji}
                     </Text>
                   )}
                   {(!!meaningText || !!displayContent) && (
-                    <View style={[styles.annotationStack, { paddingHorizontal: annotationGap }]}>
+                    <View style={[styles.annotationStack, startOnly && { alignItems: 'flex-start' }, { paddingHorizontal: annotationGap }]}>
                       {!!meaningText && (
                         <Text style={styles.wordAnnotation}>
                           {meaningText}

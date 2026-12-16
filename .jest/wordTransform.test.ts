@@ -1,5 +1,6 @@
 import { germanFullForms, getGermanExpandedForm } from '../src/languages/german/clipped';
 import { getWordTransforms, splitElisionParts, splitContractedPrefix } from '../src/utils/wordTransform';
+import { onlyStartSaved } from '../src/utils/wordTransform';
 
 describe('getWordTransforms', () => {
   it('returns empty array for empty input', () => {
@@ -176,5 +177,16 @@ describe('germanFullForms clipped -n', () => {
     expect(germanFullForms('geh’n')).toEqual(['gehen']);
     expect(germanFullForms("unser'm")).toEqual(['unserem']);
     expect(germanFullForms('kauf’')).toEqual(['kaufe', 'kaufen']);
+  });
+});
+
+describe('onlyStartSaved', () => {
+  it('is true when only the start of s\'amarrer is saved', () => {
+    expect(onlyStartSaved([{ word: "s'" }, null])).toBe(true);
+  });
+  it('is false when the rest is saved or nothing is', () => {
+    expect(onlyStartSaved([{ word: "s'" }, { word: 'amarrer' }])).toBe(false);
+    expect(onlyStartSaved([null, null])).toBe(false);
+    expect(onlyStartSaved([null, { word: 'amarrer' }])).toBe(false);
   });
 });

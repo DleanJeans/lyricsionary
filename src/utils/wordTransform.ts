@@ -281,3 +281,8 @@ function splitElidedPhraseEnds(tokens: string[], isWord: (word: string) => boole
   }
   return out;
 }
+
+// True when an elided word's last part isn't saved but an earlier one is (s' of s'amarrer)
+export function onlyStartSaved(partEntries: unknown[]): boolean {
+  return partEntries.length > 1 && !partEntries[partEntries.length - 1] && partEntries.slice(0, -1).some(Boolean);
+}

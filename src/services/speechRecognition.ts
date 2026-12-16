@@ -10,8 +10,35 @@ try {
   Module = null;
 }
 
-/** Whether this build has speech recognition at all (an old APK doesn't) */
-export const hasSpeechModule = () => !!Module && typeof Module.start === 'function';
+// Read lazily, so unit tests (which can't load react-native) can still import this file
+const platformOS = (): string => {
+  try {
+    return require('react-native').Platform.OS;
+  } catch {
+    return 'android';
+  }
+};
+
+/**
+ * Whether this build has speech recognition at all (an old APK doesn't). On web the library is always
+ * there, but only some browsers have the Web Speech API (Chrome, Edge, Safari; not Firefox or forks
+ * such as Brave), so voice quizzes are asked only where the browser has it.
+ */
+export const hasSpeechModule = () => canRecognizeWith(Module, platformOS());
+
+/** hasSpeechModule for a given speech module and platform */
+export function canRecognizeWith(module: any, os: string): boolean {
+  if (!module || typeof module.start !== 'function') return false;
+  if (os !== 'web') return true;
+  try {
+    return !!module.isRecognitionAvailable?.();
+  } catch {
+    return false;
+  }
+}
+
+/** The words for what can't recognize speech: the browser's device on web, the phone in the app */
+export const speechDeviceWord = () => (platformOS() === 'web' ? 'device' : 'phone');
 
 /** The recognizer's locale for a saved word's language, given as a name or a code */
 export function speechLocale(language: string): string {
@@ -59,7 +86,8 @@ export function listenForWord(language: string, word: string, onDone: (outcome: 
           if (event?.error === 'not-allowed') finish({ type: 'denied' });
           else if (event?.error === 'no-speech' || event?.error === 'speech-timeout' || event?.error === 'aborted') finish({ type: 'nothing' });
           else if (heard.length) finish({ type: 'heard', alternatives: heard });
-          else finish({ type: event?.error === 'language-not-supported' || event?.error === 'service-not-allowed' ? 'unavailable' : 'nothing' });
+          // 'network': a Chromium browser that can't reach Google's speech servers (e.g. Brave) never will
+          else finish({ type: ['language-not-supported', 'service-not-allowed', 'network'].includes(event?.error) ? 'unavailable' : 'nothing' });
         }),
         Module.addListener('end', () => finish(heard.length ? { type: 'heard', alternatives: heard } : { type: 'nothing' }))
       );

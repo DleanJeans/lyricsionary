@@ -6,7 +6,7 @@ import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { listenForWord } from '../services/speechRecognition';
+import { listenForWord, speechDeviceWord } from '../services/speechRecognition';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
@@ -396,8 +396,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     stopListening.current = listenForWord(entry.language, entry.word, (outcome) => {
       stopListening.current = null;
       setListening(false);
-      if (outcome.type === 'denied') return setSpeechNote('Allow the microphone for Lyricsionary in Settings to say words.');
-      if (outcome.type === 'unavailable') return setSpeechNote("This phone can't recognize speech here. Try another quiz.");
+      if (outcome.type === 'denied') return setSpeechNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
+      if (outcome.type === 'unavailable') return setSpeechNote(`This ${speechDeviceWord()} can't recognize speech here. Try another quiz.`);
       if (outcome.type === 'nothing') return setSpeechNote("Didn't catch that. Tap the mic and try again.");
       if (checkSpokenAnswer(outcome.alternatives, entry.word)) void submitTyped(false, 'right');
       else {

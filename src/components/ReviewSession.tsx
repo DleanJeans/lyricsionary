@@ -14,7 +14,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -661,9 +661,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // Words from earlier sessions of this review, which "more" skips
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
-  // A quiz dropped (its line was set to another language): the next due word of the same language takes its place, else the next one
+  // A quiz dropped (its line set to another language, or a voice quiz the mic can't answer): another word
+  // of the same language takes its place, so the review's total and each language's count stay the same
   const skipQuiz = () => {
-    const swap = remaining.find((d) => d.entry.language === listed?.entry.language) ?? remaining[0];
+    const language = listed?.entry.language ?? '';
+    const extras = function* () {
+      const st = useStore.getState();
+      const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id), ...remaining.map((d) => d.entry.id)]);
+      const pool = extraPool(st.words, asked, new Set([language]), (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
+      yield* reviewItems(orderExtraWords(pool, st.songs, st.words), st.words, Math.random, new Map(), st.songs, undefined, { keepOrder: true, skills, lines: false });
+    };
+    const swap = pickSwapItem(language, remaining, extras);
     setSession((prev) => {
       const next = [...(prev ?? [])];
       if (swap) next[index] = swap;

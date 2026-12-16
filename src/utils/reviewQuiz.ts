@@ -344,6 +344,21 @@ export function fallbackForSpeaking(item: ReviewItem, words: WordEntry[], songs:
   return next && !next.speak && !next.lineTyping ? next : null;
 }
 
+/**
+ * What takes the place of a quiz dropped from a review (its line set to another language, or a voice
+ * quiz the mic can't answer), so the review keeps its size and each language its count: the next due
+ * word of the same language, else another saved word of that language (`extras`, made only when
+ * needed), else the next due word of any language. Speaking quizzes are passed over while paused.
+ */
+export function pickSwapItem(language: string, remaining: readonly ReviewItem[], extras: () => Iterable<ReviewItem>, avoidSpeak = speakingPaused()): ReviewItem | null {
+  const fits = (i: ReviewItem) => !(avoidSpeak && i.speak);
+  const sameLanguage = (i: ReviewItem) => isSameLanguage(i.entry.language, language);
+  const due = remaining.find((i) => sameLanguage(i) && fits(i));
+  if (due) return due;
+  for (const extra of extras()) if (sameLanguage(extra) && fits(extra)) return extra;
+  return remaining.find(fits) ?? null;
+}
+
 export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'speak' | 'line-listen' | 'line-translate';
 
 /**

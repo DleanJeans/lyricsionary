@@ -56,3 +56,24 @@ export function unsavedMeaningAbove(definitions: WiktionaryDefinition[] | undefi
   unsavedPicks.set(key, shown);
   return shown;
 }
+
+/** The saved context that best fits a word on a line: this song's line and occurrence, then looser matches. Every pick keeps hideAbove */
+export function pickWordContext(contexts: WordContext[] | undefined, songId: string | undefined, line: string, occurrence?: number) {
+  if (!contexts || contexts.length === 0) return null;
+  const occ = occurrence || 1;
+  const exact = contexts.find((c) => c.songId === songId && c.context === line && (c.occurrence || 1) === occ);
+  const found = exact
+    || contexts.find((c) => c.songId === songId && c.context === line && !c.occurrence)
+    || contexts.find((c) => c.songId === songId)
+    || contexts.find((c) => c.context === line)
+    || contexts[0];
+  const full = !!exact || (found.songId === songId && found.context === line);
+  return {
+    emoji: found.emoji,
+    ipa: found.ipa,
+    definition: found.definition,
+    partOfSpeech: found.partOfSpeech,
+    definitionAt: full ? found.definitionAt : undefined,
+    hideAbove: found.hideAbove,
+  };
+}

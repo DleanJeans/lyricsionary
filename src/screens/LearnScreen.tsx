@@ -80,6 +80,7 @@ import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
+import { pickWordContext } from '../utils/meaningDisplay';
 import { onlyStartSaved, clippedFullForms, elisionDisplayParts, hasContractedPrefix, hasHyphenatedPrefix, splitElidedPhraseStarts, splitElisionParts } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
@@ -403,36 +404,7 @@ export default function LearnScreen() {
     definitionAt?: number;
     hideAbove?: boolean;
   } | null => {
-    if (!wordEntry.contexts || wordEntry.contexts.length === 0) return null;
-    const occ = occurrence || 1;
-    // Try matching by songId + context line + occurrence first
-    const bySongLineOcc = wordEntry.contexts.find(c =>
-      c.songId === song?.id && c.context === line && (c.occurrence || 1) === occ
-    );
-    if (bySongLineOcc) {
-      return { emoji: bySongLineOcc.emoji, ipa: bySongLineOcc.ipa, definition: bySongLineOcc.definition, partOfSpeech: bySongLineOcc.partOfSpeech, definitionAt: bySongLineOcc.definitionAt, hideAbove: bySongLineOcc.hideAbove };
-    }
-    // Try matching by songId + context line (no occurrence)
-    const bySongAndLine = wordEntry.contexts.find(c =>
-      c.songId === song?.id && c.context === line && !c.occurrence
-    );
-    if (bySongAndLine) {
-      return { emoji: bySongAndLine.emoji, ipa: bySongAndLine.ipa, definition: bySongAndLine.definition, partOfSpeech: bySongAndLine.partOfSpeech, definitionAt: bySongAndLine.definitionAt, hideAbove: bySongAndLine.hideAbove };
-    }
-    // Try matching by songId only
-    const bySong = wordEntry.contexts.find(c => c.songId === song?.id);
-    if (bySong) {
-      return { emoji: bySong.emoji, ipa: bySong.ipa, definition: bySong.definition, partOfSpeech: bySong.partOfSpeech };
-    }
-    // Try matching by context line text only
-    const byLine = wordEntry.contexts.find(c => c.context === line);
-    if (byLine) {
-      return { emoji: byLine.emoji, ipa: byLine.ipa, definition: byLine.definition, partOfSpeech: byLine.partOfSpeech };
-    }
-    // Fall back to first context
-    const first = wordEntry.contexts[0];
-    if (!first) return { emoji: undefined, ipa: undefined, definition: undefined, partOfSpeech: undefined };
-    return { emoji: first.emoji, ipa: first.ipa, definition: first.definition, partOfSpeech: first.partOfSpeech };
+    return pickWordContext(wordEntry.contexts, song?.id, line, occurrence);
   }, [song?.id]);
 
   // Compute lines asynchronously to avoid blocking initial render

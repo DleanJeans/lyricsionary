@@ -37,6 +37,21 @@ export function canRecognizeWith(module: any, os: string): boolean {
   }
 }
 
+/**
+ * How a word can be said here: the recognizer listens; in a browser without one, the computer's own
+ * Dictation types it into a box (utils/osDictation.ts); on a phone without one, it can't be said at all.
+ */
+export type SpeechMode = 'recognizer' | 'dictation' | 'none';
+export function speechModeFor(module: any, os: string): SpeechMode {
+  if (canRecognizeWith(module, os)) return 'recognizer';
+  return os === 'web' ? 'dictation' : 'none';
+}
+export const speechMode = (): SpeechMode => speechModeFor(Module, platformOS());
+/** After the recognizer turned out not to work: a browser falls back to Dictation */
+export const speechFallbackMode = (): SpeechMode => (platformOS() === 'web' ? 'dictation' : 'none');
+/** Whether voice quizzes can be asked at all */
+export const canAskSpeaking = () => speechMode() !== 'none';
+
 /** The words for what can't recognize speech: the browser's device on web, the phone in the app */
 export const speechDeviceWord = () => (platformOS() === 'web' ? 'device' : 'phone');
 

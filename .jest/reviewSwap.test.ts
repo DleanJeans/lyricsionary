@@ -1,6 +1,7 @@
 import type { ReviewItem } from '../src/utils/reviewQuiz';
 import { pickSwapItem } from '../src/utils/reviewQuiz';
-import { canRecognizeWith } from '../src/services/speechRecognition';
+import { canRecognizeWith, speechModeFor } from '../src/services/speechRecognition';
+import { dictationKeys, isBlockedInput, isTypingKey } from '../src/utils/osDictation';
 
 const item = (id: string, language: string, speak = false) => ({ entry: { id, word: id, language }, kind: 'meaning', speak }) as unknown as ReviewItem;
 
@@ -49,10 +50,50 @@ describe('Say the word quiz when speech cannot be recognized', () => {
   const session = readFileSync('src/components/ReviewSession.tsx', 'utf8');
   it('greys the mic out and hides the note and "I can\'t say it"', () => {
     expect(quiz).toMatch(/speechOff \? 'mic-off'/);
-    expect(quiz).toMatch(/!answered && !speechOff && <Text style=\{styles\.speakHint\}/);
+    expect(quiz).toMatch(/!answered && mode === 'recognizer' && <Text style=\{styles\.speakHint\}/);
     expect(quiz).toMatch(/typed && !answered && !speechOff &&/);
   });
   it('says why on the switch button, with "device" on web', () => {
-    expect(session).toMatch(/speechOff \? `This \$\{speechDeviceWord\(\)\} can't recognize speech here\. Try another quiz\.`/);
+    expect(session).toMatch(/speechMode === 'none' \? `This \$\{speechDeviceWord\(\)\} can't recognize speech here\. Try another quiz\.`/);
+    expect(session).toMatch(/speechMode === 'dictation' \? "Can't use dictation\? Try another quiz"/);
+  });
+  it('shows the dictation box in a browser without a recognizer', () => {
+    expect(quiz).toMatch(/mode === 'dictation' && <DictationBox/);
+  });
+});
+
+describe('speech mode', () => {
+  const mod = (available: boolean) => ({ start: () => {}, isRecognitionAvailable: () => available });
+  it('listens where it can, falls back to Dictation in a browser, and nothing on a phone without it', () => {
+    expect(speechModeFor(mod(true), 'web')).toBe('recognizer');
+    expect(speechModeFor(mod(false), 'web')).toBe('dictation');
+    expect(speechModeFor(null, 'web')).toBe('dictation');
+    expect(speechModeFor(mod(false), 'android')).toBe('recognizer');
+    expect(speechModeFor(null, 'android')).toBe('none');
+  });
+});
+
+describe('dictation box', () => {
+  it('names the Dictation keys on Mac and Windows only', () => {
+    expect(dictationKeys('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit')).toEqual(['fn', 'fn']);
+    expect(dictationKeys('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toEqual(['Win', 'H']);
+    expect(dictationKeys('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBeNull();
+    expect(dictationKeys('Mozilla/5.0 (X11; Linux x86_64)')).toBeNull();
+  });
+  it('refuses typed letters and the paste shortcut, but not editing keys or Dictation', () => {
+    expect(isTypingKey({ key: 's' })).toBe(true);
+    expect(isTypingKey({ key: ' ' })).toBe(true);
+    expect(isTypingKey({ key: 'v', metaKey: true })).toBe(true);
+    expect(isTypingKey({ key: 'V', ctrlKey: true })).toBe(true);
+    expect(isTypingKey({ key: 'Backspace' })).toBe(false);
+    expect(isTypingKey({ key: 'Escape' })).toBe(false);
+    expect(isTypingKey({ key: 'a', metaKey: true })).toBe(false);
+  });
+  it('refuses pasted and dropped text, but not dictated text', () => {
+    expect(isBlockedInput('insertFromPaste')).toBe(true);
+    expect(isBlockedInput('insertFromDrop')).toBe(true);
+    expect(isBlockedInput('insertText')).toBe(false);
+    expect(isBlockedInput('insertReplacementText')).toBe(false);
+    expect(isBlockedInput(undefined)).toBe(false);
   });
 });

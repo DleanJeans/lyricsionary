@@ -5,7 +5,7 @@ import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
 import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
-import { hasSpeechModule } from '../services/speechRecognition';
+import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
@@ -651,7 +651,7 @@ export function* reviewItems(
       if (!ready) {
         const target = targetFor(kind);
         const built = buildQuiz(kind, target, words, random, now);
-        const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: !!entry.audio?.length, hasIpa: !!ipaText, canSpeak: hasSpeechModule() && !!built && !speakingPaused() });
+        const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: !!entry.audio?.length, hasIpa: !!ipaText, canSpeak: canAskSpeaking() && !!built && !speakingPaused() });
         builtFor.set(kind, (ready = { target, built, ways }));
       }
       return ready;

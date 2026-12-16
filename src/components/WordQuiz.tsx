@@ -6,7 +6,8 @@ import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { hasSpeechModule, listenForWord, speechDeviceWord } from '../services/speechRecognition';
+import { listenForWord, speechDeviceWord, speechFallbackMode, speechMode, type SpeechMode } from '../services/speechRecognition';
+import DictationBox from './DictationBox';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
@@ -67,8 +68,8 @@ interface WordQuizProps {
   fixedType?: boolean;
   /** Said out loud instead of picked: the speech recognizer listens and what it hears is checked like a typed answer */
   spoken?: boolean;
-  /** Speech can't be recognized on this device: the switch button below the quiz says so instead */
-  onSpeechUnavailable?: () => void;
+  /** How the word is said, once known (the switch button below the quiz words itself by it) */
+  onSpeechMode?: (mode: SpeechMode) => void;
   /** The IPA was shown as a hint, so a typed or spoken answer is worth a point like a picked one */
   ipaShown?: boolean;
   /** Shows the word's recordings once answered; off where they already show, e.g. in a listening quiz */
@@ -160,7 +161,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechUnavailable, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -205,12 +206,14 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const [listening, setListening] = useState(false);
   // What the speech recognizer made of the last try, when it wasn't the word
   const [speechNote, setSpeechNote] = useState<string | null>(null);
-  // Known before the mic is tapped when this build or browser has no recognizer, else found on a try
-  const [speechOff, setSpeechOff] = useState(() => spoken && !hasSpeechModule());
+  // The recognizer, or Dictation in a browser without one; found to be missing before the mic is tapped
+  // or on a try (a browser then falls back to Dictation, a phone can't say it at all)
+  const [mode, setMode] = useState<SpeechMode>(() => (spoken ? speechMode() : 'none'));
+  const speechOff = spoken && mode === 'none';
   useEffect(() => {
-    if (speechOff) onSpeechUnavailable?.();
+    if (spoken) onSpeechMode?.(mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [speechOff]);
+  }, [mode]);
   // The closest thing the recognizer heard on a wrong try, shown as plain text: coloring it against the word, or showing the word, would give the answer away
   const [heardTry, setHeardTry] = useState<string | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
@@ -405,14 +408,19 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       stopListening.current = null;
       setListening(false);
       if (outcome.type === 'denied') return setSpeechNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
-      if (outcome.type === 'unavailable') return setSpeechOff(true);
+      if (outcome.type === 'unavailable') return setMode(speechFallbackMode());
       if (outcome.type === 'nothing') return setSpeechNote("Didn't catch that. Tap the mic and try again.");
-      if (checkSpokenAnswer(outcome.alternatives, entry.word)) void submitTyped(false, 'right');
-      else {
-        setSpeechNote('Not quite. Tap the mic and try again.');
-        setHeardTry(closestHeard(outcome.alternatives, entry.word));
-      }
+      heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
     });
+  };
+  /** What was said (heard or dictated): right answers the quiz, wrong can be tried again */
+  const heard = (alternatives: string[], wrongNote: string) => {
+    if (answered) return;
+    if (checkSpokenAnswer(alternatives, entry.word)) void submitTyped(false, 'right');
+    else {
+      setSpeechNote(wrongNote);
+      setHeardTry(closestHeard(alternatives, entry.word));
+    }
   };
 
   const undo = () => {
@@ -492,7 +500,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       </View>
       {spoken ? (
         <View style={styles.speakBox}>
-          {!answered && (
+          {!answered && mode === 'dictation' && <DictationBox onHeard={(text) => heard([text], 'Not quite.')} heard={heardTry} note={speechNote} />}
+          {!answered && mode !== 'dictation' && (
             <TouchableOpacity
               style={[styles.micButton, listening && styles.micButtonOn, speechOff && styles.micButtonOff]}
               onPress={listening ? () => stopListening.current?.() : listen}
@@ -504,8 +513,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
               <Ionicons name={speechOff ? 'mic-off' : listening ? 'stop' : 'mic'} size={28} color={speechOff ? Colors.textMuted : Colors.white} />
             </TouchableOpacity>
           )}
-          {!answered && !speechOff && <Text style={styles.speakHint}>{listening ? 'Listening…' : speechNote ?? 'Tap the mic and say it'}</Text>}
-          {!answered && !listening && heardTry && (
+          {!answered && mode === 'recognizer' && <Text style={styles.speakHint}>{listening ? 'Listening…' : speechNote ?? 'Tap the mic and say it'}</Text>}
+          {!answered && !listening && heardTry && mode === 'recognizer' && (
             <View style={styles.heardBox}>
               <Text style={styles.heardLabel}>Heard</Text>
               <Text style={[styles.heardText, { color: Colors.text }]}>{heardTry}</Text>

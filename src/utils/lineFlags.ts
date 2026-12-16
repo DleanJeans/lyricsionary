@@ -45,3 +45,13 @@ export function lineFlagRuns(tokenLanguages: (string | undefined)[], main: strin
 /** Whether a song is in more than one language, so its lines show flags */
 export const isMultilingualSong = (song?: { originalLanguages?: string[] } | null): boolean =>
   (song?.originalLanguages?.length ?? 0) > 1;
+
+/**
+ * Size and lift of a run's raised flag. The flag sits at the bottom of the row like the words, lifted to the top of
+ * the word's text line, so meaning/IPA above the words never drags it up with them (LYR-103).
+ */
+export function runFlagBox(fontSize: number): { fontSize: number; lineHeight: number; marginBottom: number } {
+  const flag = fontSize * 0.5;
+  const lineHeight = flag * 1.6;
+  return { fontSize: flag, lineHeight, marginBottom: fontSize * 1.6 - lineHeight };
+}

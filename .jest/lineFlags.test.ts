@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { isMultilingualSong, lineFlagRuns } from '../src/utils/lineFlags';
+import { isMultilingualSong, lineFlagRuns, runFlagBox } from '../src/utils/lineFlags';
 
 describe('line flags (LYR-70)', () => {
   it('brackets a run of another language with flags', () => {
@@ -21,5 +21,13 @@ describe('line flags (LYR-70)', () => {
     expect(isMultilingualSong({ originalLanguages: ['French', 'Italian'] })).toBe(true);
     expect(isMultilingualSong({ originalLanguages: ['French'] })).toBe(false);
     expect(isMultilingualSong(undefined)).toBe(false);
+  });
+});
+
+describe('runFlagBox', () => {
+  it('lifts the flag to the top of the word line, not above the meaning/IPA', () => {
+    const b = runFlagBox(20);
+    expect(b.fontSize).toBe(10);
+    expect(b.marginBottom + b.lineHeight).toBeCloseTo(20 * 1.6);
   });
 });

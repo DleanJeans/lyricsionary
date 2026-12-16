@@ -40,7 +40,7 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
-import { isMultilingualSong, lineFlagRuns } from '../utils/lineFlags';
+import { isMultilingualSong, lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, type LineLanguageCache } from '../utils/lineLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from '../utils/definitionHighlight';
@@ -1308,12 +1308,14 @@ export default function LearnScreen() {
         {textWords.map((word, i) => {
           const runStart = flagRuns.starts.get(i);
           const runEnd = flagRuns.ends.get(i);
+          // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
+          if (!runStart && !runEnd) return <React.Fragment key={i}>{renderWord(word, i)}</React.Fragment>;
           return (
-            <React.Fragment key={i}>
-              {!!runStart && <Text style={[styles.runFlag, { fontSize: fontSize * 0.5 }]}>{getFlagForLanguage(runStart)}</Text>}
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+              {!!runStart && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runStart)}</Text>}
               {renderWord(word, i)}
-              {!!runEnd && <Text style={[styles.runFlag, { fontSize: fontSize * 0.5 }]}>{getFlagForLanguage(runEnd)}</Text>}
-            </React.Fragment>
+              {!!runEnd && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runEnd)}</Text>}
+            </View>
           );
         })}
       </View>
@@ -3436,7 +3438,7 @@ function renderEdge(text: string, color: string, fontSize: number): React.ReactN
 
 const styles = StyleSheet.create({
   lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false },
-  runFlag: { alignSelf: 'flex-start', marginHorizontal: 1, includeFontPadding: false },
+  runFlag: { alignSelf: 'flex-end', marginHorizontal: 1, includeFontPadding: false },
   sheetTopRow: {
     flexDirection: 'row',
     alignItems: 'center',

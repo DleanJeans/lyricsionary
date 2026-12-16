@@ -44,6 +44,7 @@ import ReviewLevelProgress from './ReviewLevelProgress';
 import { cancelReviewLabel, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { speechDeviceWord } from '../services/speechRecognition';
 
 const isReviewPriority = (v: unknown): v is ReviewPriority =>
   !!v && typeof v === 'object' && typeof (v as ReviewPriority).missed === 'boolean' && typeof (v as ReviewPriority).common === 'boolean' && ((v as ReviewPriority).saved === 'newest' || (v as ReviewPriority).saved === 'oldest');
@@ -1480,6 +1481,8 @@ function ReviewQuestion({
   const revealed = translationHidden && hints >= 1;
   const highlighted = hints >= (translationHidden ? 2 : 1);
   // Saying a word without its audio: a hint plays it
+  // The mic can't work here: the switch button says why, in place of a note under the mic
+  const [speechOff, setSpeechOff] = useState(false);
   const audioHidden = !!item.blindAudio && speak && kind === 'meaning' && !answered && hints < 1;
   const nextHint: 'reveal' | 'highlight' | 'audio' | null =
     audioHidden ? 'audio' : !hintable || answered || practice ? null : translationHidden && hints === 0 ? 'reveal' : !highlighted && hintRanges ? 'highlight' : null;
@@ -1513,7 +1516,7 @@ function ReviewQuestion({
   return (
     <View style={styles.question}>
       {showLine && !answered && (
-        <Text style={styles.line}>
+        <Text style={[styles.line, speak && styles.lineCentered]}>
           {lineWord && wordAt ? (
             <>
               {kind === 'lyric' && !answered && !listen ? gapRepeats(line!.slice(0, wordAt.start), lineWord) : line!.slice(0, wordAt.start)}
@@ -1580,7 +1583,7 @@ function ReviewQuestion({
         <BusyTouchable spinnerColor={Colors.primaryLight}
           onPress={() => setHints(hints + 1)}
           hitSlop={8}
-          style={styles.hintButton}
+          style={[styles.hintButton, speak && styles.hintButtonCentered]}
           accessibilityRole="button"
           accessibilityLabel={`${nextHint === 'audio' ? 'Hint: hear the word' : nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? (refreshing ? '. Costs this quiz type its 25 points' : ". This answer won't count") : ''}`}
         >
@@ -1637,6 +1640,7 @@ function ReviewQuestion({
         typed={(!!ipa && kind === 'lyric') || !!item.typed}
         fixedType={!!item.typeId}
         spoken={speak}
+        onSpeechUnavailable={() => setSpeechOff(true)}
         force={item.forced || !!item.typeId}
         noHint={item.noTranslation}
         hints={hints}
@@ -1718,7 +1722,7 @@ function ReviewQuestion({
         )}
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
-      {speak && !answered && <SwitchQuizButton label="Can't use the mic? Try another quiz" onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) {
+      {speak && !answered && <SwitchQuizButton label={speechOff ? `This ${speechDeviceWord()} can't recognize speech here. Try another quiz.` : "Can't use the mic? Try another quiz"} onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) {
             const { words, songs } = useStore.getState();
             const other = fallbackForSpeaking(askedItem, words, songs);
             // Only speaking types are left for this word: another word takes its place
@@ -2006,6 +2010,12 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   hintMatch: { fontWeight: '700', fontStyle: 'normal', color: Colors.text },
+  lineCentered: {
+    textAlign: 'center',
+  },
+  hintButtonCentered: {
+    alignSelf: 'center',
+  },
   hintButton: {
     flexDirection: 'row',
     alignItems: 'center',

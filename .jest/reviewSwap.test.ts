@@ -42,3 +42,17 @@ describe('canRecognizeWith (voice quizzes only where speech can be recognized)',
     expect(canRecognizeWith({ start: () => {}, isRecognitionAvailable: () => { throw new Error('x'); } }, 'web')).toBe(false);
   });
 });
+
+describe('Say the word quiz when speech cannot be recognized', () => {
+  const { readFileSync } = require('node:fs') as typeof import('node:fs');
+  const quiz = readFileSync('src/components/WordQuiz.tsx', 'utf8');
+  const session = readFileSync('src/components/ReviewSession.tsx', 'utf8');
+  it('greys the mic out and hides the note and "I can\'t say it"', () => {
+    expect(quiz).toMatch(/speechOff \? 'mic-off'/);
+    expect(quiz).toMatch(/!answered && !speechOff && <Text style=\{styles\.speakHint\}/);
+    expect(quiz).toMatch(/typed && !answered && !speechOff &&/);
+  });
+  it('says why on the switch button, with "device" on web', () => {
+    expect(session).toMatch(/speechOff \? `This \$\{speechDeviceWord\(\)\} can't recognize speech here\. Try another quiz\.`/);
+  });
+});

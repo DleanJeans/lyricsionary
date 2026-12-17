@@ -355,6 +355,14 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
   return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh };
 }
 
+/**
+ * A word missed a second time, in a review's Once more round: its last tick for each skill of the
+ * missed quiz type is taken away (or a step of carried points), so it loses points. Right answers there stay practice.
+ */
+export function afterRetryMiss(word: SkillWord, typeId: string, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+  return afterLineAnswer(word, typeId, false, now);
+}
+
 /** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */
 export const LINE_BOOST_TYPES = ['lyric', 'lyric-blind'];
 /** Meaning points a word gets from a right Fill in the blank answer on another word in its line */

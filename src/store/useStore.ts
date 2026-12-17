@@ -19,7 +19,7 @@ import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -254,6 +254,8 @@ interface AppState {
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[]) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
   boostLineMeaning: (ids: string[], by?: string) => Promise<WordEntry[]>;
+  /** A word missed again in a review's Once more round: takes away its last tick for the missed quiz type's skills (skills.ts afterRetryMiss) */
+  recordRetryMiss: (id: string, typeId: string) => Promise<void>;
   /** What was done each day, for the sidebar's progress card */
   activity: ActivityLog;
   loadActivity: () => Promise<void>;
@@ -727,6 +729,14 @@ export const useStore = create<AppState>((set, get) => ({
     }
     await persist(WORDS_KEY, () => JSON.stringify(words));
     await get().recordActivity({ answers: results.length });
+  },
+
+  recordRetryMiss: async (id, typeId) => {
+    const before = get().words.find((w) => w.id === id);
+    if (!before) return;
+    const now = Date.now();
+    const skills = afterRetryMiss(before, typeId, now);
+    await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })) });
   },
 
   boostLineMeaning: async (ids, by) => {

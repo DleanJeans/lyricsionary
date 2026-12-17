@@ -1,4 +1,4 @@
-import { afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForChosenSkills, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
+import { afterRetryMiss, afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForChosenSkills, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = new Date(2026, 11, 3, 10).getTime();
@@ -146,5 +146,16 @@ describe('level buttons with chosen skills', () => {
     expect(skillPoints(half, 'meaning')).toBe(50);
     expect(set('Seen', ['meaning'], half).skillCarry?.meaning).toEqual({ easy: 0, hard: 0 });
     expect(skillPoints(set('Recognized', ['meaning', 'listening']), 'listening')).toBe(25);
+  });
+
+  it('takes points away when a word is missed again in Once more', () => {
+    let w = base();
+    w = answer(w, 'meaning');
+    w = answer(w, 'meaning', false); // first miss: the tick is already gone
+    w = answer(w, 'lyric');
+    const before = skillPoints(w, 'meaning') ?? 0;
+    expect(before).toBeGreaterThan(0);
+    const after = { ...w, ...afterRetryMiss(w, 'meaning', start + 1) };
+    expect(skillPoints(after, 'meaning') ?? 0).toBeLessThan(before);
   });
 });

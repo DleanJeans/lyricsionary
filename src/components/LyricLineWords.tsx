@@ -306,7 +306,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 )}
               </View>
               <Text style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.text }}>
-                {leading}
                 {elisionParts.map((part, pi) => {
                   const partEntry = partEntries[pi];
                   // The start of the word, e.g. j', is selected on its own; the rest selects the whole word
@@ -333,8 +332,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   lastWordColor = partColor;
                   const displayPart = displayParts[pi] || part;
                   return (
+                    <React.Fragment key={pi}>
+                    {pi === 0 && renderEdge(leading, partColor, fontSize)}
                     <Text
-                      key={pi}
                       onPress={onWordPress && (() => isElidedStart && !markMode
                         ? onWordPress(part, startOccurrence)
                         : onWordPress(word, occurrenceMap[i] || 1))}
@@ -348,9 +348,10 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     >
                       {displayPart}
                     </Text>
+                    </React.Fragment>
                   );
                 })}
-                {trailing}
+                {renderEdge(trailing, lastWordColor ?? Colors.text, fontSize)}
               </Text>
             </View>
           );

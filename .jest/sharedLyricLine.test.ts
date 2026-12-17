@@ -163,4 +163,11 @@ describe('Look Up context cards', () => {
     expect(colorOf('?')).toBe(getMasteryLevelColor('Known'));
     expect(colorOf('»')).toBe(getMasteryLevelColor('Known'));
   });
+
+  it('colors punctuation after a saved French phrase with an elision like the phrase', () => {
+    const drawn = texts(draw([entry('je t\'aime', 'Recalled', 'I love you')], { text: 'Lui dire « je t\'aime »,', selectedWord: undefined }));
+    const last = drawn[drawn.length - 1];
+    expect(last.text.trim()).toContain('»');
+    expect(last.color).toBe(getMasteryLevelColor('Recalled'));
+  });
 });

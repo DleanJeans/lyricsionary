@@ -169,6 +169,8 @@ export type RootTabParamList = {
     lang?: string;
     source?: 'Learn' | 'Words';
     occurrence?: number;
+    // Opened from a review quiz's line, so the line counts as the word's context like one from Learn
+    quizLine?: boolean;
     // IPA the Look Up card already found, so the page doesn't have to be read again
     ipa?: string[];
     // The page this one was opened from by tapping a word in a context's line, which back goes to

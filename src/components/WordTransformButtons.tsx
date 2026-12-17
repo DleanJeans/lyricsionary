@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { openLookup } from '../navigation/embeddedLookup';
+import { openWordDetails } from '../navigation/embeddedLookup';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
@@ -86,7 +86,7 @@ export default function WordTransformButtons({
   const wordsToShow = hideOriginalWord ? transforms : [word, ...transforms];
 
   const handleLookup = (transformedWord: string) => {
-    openLookup(navigation, {
+    openWordDetails({
       word: transformedWord,
       songId,
       songName,
@@ -96,7 +96,7 @@ export default function WordTransformButtons({
       originalLanguages,
       source,
       occurrence,
-    });
+    }, { navigation });
   };
 
   if (compact && wordsToShow.length === 0) return null;

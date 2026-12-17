@@ -28,8 +28,9 @@ import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog } from '../utils/reviewLog';
 import { reviewResultTarget, type ReviewResultTarget } from '../utils/reviewResult';
-import { currentScreenName, openReviewHistory, openSongAtLine, openWordLookup, returnToScreen } from '../navigation/navigationRef';
-import { clearReviewResume, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
+import { currentScreenName, openReviewHistory, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
+import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../navigation/embeddedLookup';
+import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
@@ -785,6 +786,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     if (!inline) setHidden(true);
   };
   useEffect(() => () => clearReviewResume(show), [show]);
+  // Look up: in the right panel when wide (LYR-123), the inline review staying put; a review dialog steps
+  // aside until the panel closes. Else it steps aside for Look Up's own screen.
+  const lookUp = (params: LookupParams) => {
+    if (openWordDetails(params, { beforeScreen: () => stepAside() }) === 'screen' || inline) return;
+    stepAside();
+    const stop = useEmbeddedLookup.subscribe((state) => {
+      if (state.params) return;
+      stop();
+      resumeReview('lookup');
+    });
+  };
   const isRetry = index >= firstTries.length;
   // A first try's quiz is built again when it's shown, so a word answered right earlier today, also
   // in this session, isn't one of its wrong options. A retry keeps the options it was missed with.
@@ -1130,10 +1142,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 quizState={quizState}
                 onTypeTag={setTypeTag}
                 onAnswered={onLineAnswered}
-                onLookUp={(entry, line, songId, songName) => {
-                  stepAside();
-                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line });
-                }}
+                onLookUp={(entry, line, songId, songName) =>
+                  lookUp({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line })
+                }
               />
             ) : (
               <ReviewQuestion
@@ -1150,10 +1161,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 onTypeTag={setTypeTag}
                 onWrongLanguage={skipQuiz}
                 inline={inline}
-                onLookUp={(entry, line, songId, songName) => {
-                  stepAside();
-                  openWordLookup({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line });
-                }}
+                onLookUp={(entry, line, songId, songName) =>
+                  lookUp({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line })
+                }
               />
             )}
           </ScrollView>

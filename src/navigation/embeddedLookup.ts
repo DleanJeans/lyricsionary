@@ -39,11 +39,34 @@ export const useEmbeddedLookup = create<EmbeddedLookupState>((set) => ({
   dismiss: () => set((s) => ({ params: null, dismissals: s.dismissals + 1 })),
 }));
 
-/** Opens Look Up in the right panel of Learn or Words when it is there, otherwise as a screen */
-export function openLookup(navigation: { navigate: (name: string, params?: any) => void }, params: LookupParams) {
+// Shows Look Up as a full screen; navigationRef.ts sets it when it loads (importing that here would pull
+// React Navigation into every test of this store)
+let showScreen: (params: LookupParams) => void = () => {};
+export function setWordLookupScreen(show: (params: LookupParams) => void) {
+  showScreen = show;
+}
+
+/**
+ * THE way to open Word Details (Look Up), from anywhere (LYR-123): in the right panel whenever a screen
+ * shows one (wide web: Learn, Words, Review history), else as its own screen. Never navigate to
+ * 'WordLookup' by hand: that opened it full screen beside an empty panel more than once (LYR-112, LYR-123),
+ * and .jest/wordDetailsPanel.test.ts fails on it.
+ * `navigation` is the caller's, when it has one (a panel's own navigation keeps "back" inside the panel);
+ * `beforeScreen` runs only when it opens as a screen, e.g. a review stepping aside for it.
+ */
+export function openWordDetails(
+  params: LookupParams,
+  options: { navigation?: { navigate: (name: string, params?: any) => void }; beforeScreen?: () => void } = {},
+): 'panel' | 'screen' {
   const { hosted, open } = useEmbeddedLookup.getState();
-  if (hosted && hosted === params.source) open(params);
-  else navigation.navigate('WordLookup', params);
+  if (hosted) {
+    open(params);
+    return 'panel';
+  }
+  options.beforeScreen?.();
+  if (options.navigation) options.navigation.navigate('WordLookup', params);
+  else showScreen(params);
+  return 'screen';
 }
 
 /** Saving a word leaves Look Up as a screen, but keeps it open when it sits in Learn's right panel */

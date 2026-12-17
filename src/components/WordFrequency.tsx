@@ -3,7 +3,8 @@ import React, { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { openSongAtLine, openWordLookup } from '../navigation/navigationRef';
+import { openWordDetails } from '../navigation/embeddedLookup';
+import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -97,8 +98,8 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
                         onWordPress={(tapped, occurrence) => {
                           const saved = findSavedWord(useStore.getState().words, tapped, entry.language);
                           setOpen(false);
-                          onLookUpWord?.();
-                          openWordLookup({
+                          // In the right panel when wide (LYR-123), else a screen the review steps aside for
+                          openWordDetails({
                             word: tapped,
                             wordId: saved?.id,
                             songId: main.id || undefined,
@@ -109,7 +110,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
                             originalLanguages: main.song?.originalLanguages ?? [entry.language],
                             source: 'Words',
                             occurrence,
-                          });
+                          }, { beforeScreen: () => onLookUpWord?.() });
                         }}
                       />
                       {translation ? <Text style={styles.translation}>{translationParts(translation)}</Text> : null}

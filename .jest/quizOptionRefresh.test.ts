@@ -1,4 +1,4 @@
-import { lookupInPanel, refreshedOption } from '../src/utils/quizOptionRefresh';
+import { refreshedOption } from '../src/utils/quizOptionRefresh';
 
 const words = [
   { id: 'a', word: 'faire', language: 'fr' },
@@ -18,10 +18,5 @@ describe('quizOptionRefresh', () => {
   });
   it('keeps the option when the saved word is gone', () => {
     expect(refreshedOption('Faire', 'fr', words, 'zzz')).toBe('Faire');
-  });
-  it('opens in the panel only when Learn hosts one', () => {
-    expect(lookupInPanel('Learn')).toBe(true);
-    expect(lookupInPanel('Words')).toBe(false);
-    expect(lookupInPanel(null)).toBe(false);
   });
 });

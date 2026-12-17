@@ -18,9 +18,8 @@ import { closestHeard, checkSpokenAnswer, answerPoints, typedAnswerBox, accentPo
 import { givenWordMeaning } from '../utils/meaningDisplay';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
-import { openWordLookup } from '../navigation/navigationRef';
-import { useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { lookupInPanel, refreshedOption } from '../utils/quizOptionRefresh';
+import { openWordDetails } from '../navigation/embeddedLookup';
+import { refreshedOption } from '../utils/quizOptionRefresh';
 import { getFlagForLanguage } from '../constants/languages';
 import AccentKeys from './AccentKeys';
 import DueLabel from './DueLabel';
@@ -342,13 +341,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     flushPendingQuizSaves();
     const index = quiz?.options.indexOf(option) ?? -1;
     if (index >= 0) setLookedUp((l) => ({ ...l, [index]: saved?.id ?? null }));
-    // Wide: Look Up opens in Learn's right panel and the review stays put
-    if (lookupInPanel(useEmbeddedLookup.getState().hosted)) {
-      useEmbeddedLookup.getState().open({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Learn' });
-      return;
-    }
-    onLookUpWord?.('lookup');
-    openWordLookup({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' });
+    // Wide: Look Up opens in the right panel and the review stays put; else the review steps aside for its screen
+    openWordDetails({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' }, { beforeScreen: () => onLookUpWord?.('lookup') });
   };
 
   const select = (index: number) => {

@@ -1,4 +1,4 @@
-import { hostLookupWhile, openLookup, useEmbeddedLookup } from '../src/navigation/embeddedLookup';
+import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../src/navigation/embeddedLookup';
 
 // LYR-112: going Words -> Learn on wide web, Words letting go of the panel after Learn took it left
 // Learn with no host, so Also look up chips opened Look Up full screen
@@ -19,7 +19,7 @@ describe('hostLookupWhile', () => {
     hostLookupWhile('Learn', true);
     releaseWords();
     const navigate = vi.fn();
-    openLookup({ navigate }, { word: 'bavarder', source: 'Learn' });
+    openWordDetails({ word: 'bavarder', source: 'Learn' }, { navigation: { navigate } });
     expect(navigate).not.toHaveBeenCalled();
     expect(useEmbeddedLookup.getState().params?.word).toBe('bavarder');
   });
@@ -34,7 +34,7 @@ describe('hostLookupWhile', () => {
   it('a phone-width screen never hosts', () => {
     hostLookupWhile('Learn', false);
     const navigate = vi.fn();
-    openLookup({ navigate }, { word: 'sans', source: 'Learn' });
+    openWordDetails({ word: 'sans', source: 'Learn' }, { navigation: { navigate } });
     expect(navigate).toHaveBeenCalledWith('WordLookup', { word: 'sans', source: 'Learn' });
   });
 });

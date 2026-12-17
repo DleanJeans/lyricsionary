@@ -10,8 +10,3 @@ export function refreshedOption(option: string, language: string, words: Pick<Wo
   const lower = option.toLowerCase();
   return words.find((w) => w.language === language && w.word.toLowerCase() === lower)?.word ?? option;
 }
-
-/** Holding an option opens Look Up in the right panel when Learn shows one (wide), else as a full screen */
-export function lookupInPanel(hosted: string | null): boolean {
-  return hosted === 'Learn';
-}

@@ -18,7 +18,7 @@ import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
-import { hostLookupWhile, useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard from '../components/WordCard';
@@ -279,7 +279,7 @@ export default function WordsScreen() {
     return (
       <TouchableOpacity
         style={styles.frequencyRow}
-        onPress={() => openLookup(navigation, { word: item.word, originalLanguages: [item.language], source: 'Words' })}
+        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
         // A long press ignores the word, e.g. a name or a filler like "oh"
         onLongPress={() => ignoreFrequencyWord(item)}
         accessibilityHint="Long press to ignore"
@@ -723,7 +723,7 @@ export default function WordsScreen() {
       {lookUpWord && (
         <TouchableOpacity
           style={styles.lookUpRow}
-          onPress={() => openLookup(navigation, { word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' })}
+          onPress={() => openWordDetails({ word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' }, { navigation })}
           accessibilityRole="button"
           accessibilityLabel={`Look up ${lookUpWord} on Wiktionary`}
         >

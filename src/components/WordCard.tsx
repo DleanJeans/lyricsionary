@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { openLookup } from '../navigation/embeddedLookup';
+import { openWordDetails } from '../navigation/embeddedLookup';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
@@ -165,7 +165,7 @@ export default function WordCard({
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
-    openLookup(navigation, {
+    openWordDetails({
       word: item.word,
       wordId: item.id,
       songId,
@@ -176,7 +176,7 @@ export default function WordCard({
       originalLanguages,
       source,
       occurrence,
-    });
+    }, { navigation });
   };
 
   const renderDeleteActions = () => {

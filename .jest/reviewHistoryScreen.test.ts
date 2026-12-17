@@ -7,7 +7,7 @@ const screen = readFileSync(join(__dirname, '../src/screens/ReviewHistoryScreen.
 describe('Review history screen (LYR-67)', () => {
   it('opens a tapped word in the right panel on wide web, like Words', () => {
     expect(screen).toMatch(/hostLookupWhile\('ReviewHistory', isWide && focused\)/);
-    expect(screen).toMatch(/lookup\.hosted === 'ReviewHistory'\) lookup\.open\(params\)/);
+    expect(screen).toMatch(/openWordDetails\(params\)/);
     expect(screen).toMatch(/<WordLookupScreen embedded \/>/);
   });
 

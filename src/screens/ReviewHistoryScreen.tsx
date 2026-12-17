@@ -7,8 +7,7 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
-import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { openWordLookup } from '../navigation/navigationRef';
+import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
 import { startReview } from '../navigation/reviewHost';
@@ -228,9 +227,7 @@ function ItemRow({ item, word, first }: { item: ReviewLogItem; word?: WordEntry;
         if (!word) return;
         const params = { word: word.word, wordId: word.id, originalLanguages: [word.language], source: 'Words' as const };
         // Wide: in the right panel, beside the list (as in Words and Learn); else as its own screen
-        const lookup = useEmbeddedLookup.getState();
-        if (lookup.hosted === 'ReviewHistory') lookup.open(params);
-        else openWordLookup(params);
+        openWordDetails(params);
       }}
       accessibilityRole="button"
       accessibilityLabel={`${item.word}, ${item.correct ? 'right' : 'wrong'}`}

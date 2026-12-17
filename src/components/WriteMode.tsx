@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { openWordLookup } from '../navigation/navigationRef';
+import { openWordDetails } from '../navigation/embeddedLookup';
 import { useStore } from '../store/useStore';
 import { localDayOf, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { getMasteryLevelColor } from '../constants/theme';
@@ -362,7 +362,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const lookUp = (word: string) => {
     if (!result) return;
     const saved = findSavedWord(words, word, to);
-    openWordLookup({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: result.source, originalLanguages: [to], source: 'Learn' });
+    openWordDetails({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: result.source, originalLanguages: [to], source: 'Learn' });
   };
 
   const savedHere = useMemo(() => entries.filter((e) => isSameLanguage(e.to, to)).sort((a, b) => b.at - a.at), [entries, to]);

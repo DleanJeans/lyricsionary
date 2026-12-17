@@ -66,7 +66,7 @@ import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
-import { useEmbeddedLookup, openLookup, shouldLeaveAfterSave } from '../navigation/embeddedLookup';
+import { useEmbeddedLookup, openWordDetails, shouldLeaveAfterSave } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
@@ -732,7 +732,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const openLineWord = (tapped: string, tappedOccurrence: number, block: WordSenseData) => {
     const blockSong = block.songId ? useStore.getState().songs.find((song) => song.id === block.songId) : undefined;
     const saved = findSavedWord(useStore.getState().words, tapped, language);
-    openLookup(navigation, {
+    openWordDetails({
       word: tapped,
       wordId: saved?.id,
       songId: block.songId ?? songId,
@@ -744,7 +744,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       source: block.songId || songId ? 'Learn' : source,
       occurrence: tappedOccurrence,
       from: route.params,
-    });
+    }, { navigation });
   };
 
   const handleCancel = () => {

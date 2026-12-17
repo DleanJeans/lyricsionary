@@ -1,5 +1,5 @@
 import LanguagePill from './LanguagePill';
-import { openLookup } from '../navigation/embeddedLookup';
+import { openWordDetails } from '../navigation/embeddedLookup';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useState } from 'react';
@@ -84,7 +84,7 @@ export default function NewWordCard({
   };
 
   const handleLookupOriginalWord = () => {
-    openLookup(navigation, {
+    openWordDetails({
       // A phrase whose words sit apart is looked up with them together, e.g. "hört auf" for hört … auf
       word: isSplitPhrase(word) ? splitPhraseParts(word).join(' ') : word,
       songId,
@@ -96,7 +96,7 @@ export default function NewWordCard({
       source: 'Learn',
       occurrence,
       ipa: wiktionary.ipa,
-    });
+    }, { navigation });
   };
 
   const showSplit = isGerman && !isIgnored;

@@ -56,3 +56,13 @@ describe('due words already asked today go last', () => {
     expect(orderDueWords([askedYesterday, missedYesterday])[0].id).toBe('4');
   });
 });
+
+describe('moreRoundSize', () => {
+  it('follows a round under 5 instead of always 5', async () => {
+    const { moreRoundSize } = await import('../src/utils/reviewQuiz');
+    expect(moreRoundSize(3, 0, 3)).toBe(3);
+    expect(moreRoundSize(1, 0, 0)).toBe(1);
+    expect(moreRoundSize(10, 0, 10)).toBe(10);
+    expect(moreRoundSize(0, 0, 0)).toBe(5);
+  });
+});

@@ -15,7 +15,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -706,7 +706,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     const pool = extraPool(st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
     return orderExtraWords(pool, st.songs, st.words);
   };
-  const roundSize = Math.max(session?.length ?? 0, startSize ?? 0, pickedSize, MORE_REVIEW_SIZE);
+  const roundSize = moreRoundSize(session?.length ?? 0, startSize ?? 0, pickedSize);
   const extraCount = useMemo(() => Math.min(roundSize, extraWords().length), [session, words, remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const moreCount = remaining.length > 0 ? Math.min(roundSize, remaining.length) : extraCount;
   const startMore = () => {

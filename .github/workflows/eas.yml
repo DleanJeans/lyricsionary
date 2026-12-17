@@ -1,8 +1,7 @@
 name: EAS
 
+# Manual only: OTA, web and APK builds run from the cloud env (pnpm ota) and EAS Workflows (.eas/workflows/apk.yml), so pushes must not trigger Actions emails
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

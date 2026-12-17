@@ -1,9 +1,7 @@
 name: Web
 
-# Deploys the web version to EAS Hosting (https://lyricsionary.expo.app) on each push to main
+# Deploys the web version to EAS Hosting (https://lyricsionary.expo.app) (manual only; `pnpm ota` deploys on push)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

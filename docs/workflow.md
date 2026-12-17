@@ -23,3 +23,8 @@ The Linear workflow (issues, status, push comments, commit format) is in [linear
 - Rules unique to one language go in `src/languages`: `german/`, `french.ts`, `spanish.ts`, `portuguese.ts`, `korean.ts`, `russian.ts`, `chinese.ts`, and `romance.ts` for rules shared by Romance languages.
 - Check languages only with `isLanguage` / `hasLanguage` from `src/languages/index.ts`, never with hand-written lists like `['french','fr']`. `.jest/languageRules.test.ts` guards this.
 - Tables covering many languages (accent keys, CEFR, lineLanguage words) stay in one place.
+
+## Model choice
+- Pick the model per thread by complexity, and say why in the thread.
+- Opus: a new design or redesign (big overhaul), and complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).
+- Sonnet: contained bugs and features.

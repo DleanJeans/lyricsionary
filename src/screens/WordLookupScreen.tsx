@@ -1648,8 +1648,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   headerTitleInRow: {
-    flex: 0,
+    // Not `flex: 0`: on web that sets flex-basis 0 and, with one line, the word shrinks to nothing
+    flexGrow: 0,
     flexShrink: 1,
+    flexBasis: 'auto',
     marginHorizontal: 0,
   },
   headerIcon: {

@@ -18,7 +18,7 @@ import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
-import { useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, useEmbeddedLookup, openLookup } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard from '../components/WordCard';
@@ -118,8 +118,7 @@ export default function WordsScreen() {
   const wordsFocused = useIsFocused();
   const lookupParams = useEmbeddedLookup((s) => s.params);
   React.useEffect(() => {
-    useEmbeddedLookup.getState().setHosted(isWide && wordsFocused ? 'Words' : null);
-    return () => useEmbeddedLookup.getState().setHosted(null);
+    return hostLookupWhile('Words', isWide && wordsFocused);
   }, [isWide, wordsFocused]);
   useBackToQuit();
   // Recently saved first, most missed first (by the share of quiz answers that were wrong) or the

@@ -7,7 +7,7 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
-import { useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { openWordLookup } from '../navigation/navigationRef';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
@@ -339,8 +339,7 @@ export default function ReviewHistoryScreen() {
   const isWide = useIsWide();
   const lookupParams = useEmbeddedLookup((s) => s.params);
   useEffect(() => {
-    useEmbeddedLookup.getState().setHosted(isWide && focused ? 'ReviewHistory' : null);
-    return () => useEmbeddedLookup.getState().setHosted(null);
+    return hostLookupWhile('ReviewHistory', isWide && focused);
   }, [isWide, focused]);
 
   const title = open ? `${reviewDayLabel(open.startedAt)}, ${reviewTimeLabel(open.startedAt)}` : 'Review history';

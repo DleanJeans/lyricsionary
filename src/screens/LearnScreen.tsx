@@ -73,7 +73,7 @@ import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
-import { useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
@@ -266,8 +266,7 @@ export default function LearnScreen() {
   const learnFocused = useIsFocused();
   const lookupParams = useEmbeddedLookup((s) => s.params);
   useEffect(() => {
-    useEmbeddedLookup.getState().setHosted(isWide && learnFocused ? 'Learn' : null);
-    return () => useEmbeddedLookup.getState().setHosted(null);
+    return hostLookupWhile('Learn', isWide && learnFocused);
   }, [isWide, learnFocused]);
   // (A tapped word closing it, or opening it directly, is done by OpenLookupDirectly)
   useEffect(() => {

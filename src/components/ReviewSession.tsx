@@ -45,7 +45,7 @@ import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { reviewLevelGains } from '../utils/reviewLevels';
 import ReviewLevelProgress from './ReviewLevelProgress';
-import { cancelReviewLabel, segmentTone, showsCancelReview } from '../utils/reviewBar';
+import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { speechDeviceWord, type SpeechMode } from '../services/speechRecognition';
@@ -158,8 +158,9 @@ function SegmentFill({ filled, color }: { filled: boolean; color: string }) {
   return <Animated.View style={[styles.progressFill, { backgroundColor: color }, style]} />;
 }
 
-/** The review's progress, one segment per quiz; past 30 quizzes the segments would be slivers, so it is one continuous bar */
-function SegmentedProgress({ done, total, answers, partials }: { done: number; total: number; answers: boolean[]; partials: Record<number, 'close' | 'hinted'> }) {
+/** The review's progress, one segment per quiz; past 30 quizzes the segments would be slivers, so it is one continuous bar.
+ * Missed words' "Once more" bars sit in a second row, each under its own red bar */
+function SegmentedProgress({ done, total, answers, partials, firstTotal, retryCount }: { done: number; total: number; answers: boolean[]; partials: Record<number, 'close' | 'hinted'>; firstTotal: number; retryCount: number }) {
   if (total > 30) {
     return (
       <View style={styles.progressBar}>
@@ -167,13 +168,33 @@ function SegmentedProgress({ done, total, answers, partials }: { done: number; t
       </View>
     );
   }
+  const perColumn = retryColumns(answers.slice(0, firstTotal), firstTotal, retryCount);
+  let next = firstTotal;
   return (
-    <View style={styles.segments} accessibilityLabel={`${Math.min(done, total)} of ${total} quizzes answered`}>
-      {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={styles.segment}>
-          <SegmentFill filled={i < done} color={Colors[segmentTone(answers[i], partials[i])]} />
+    <View style={{ gap: 3 }} accessibilityLabel={`${Math.min(done, total)} of ${total} quizzes answered`}>
+      <View style={styles.segments}>
+        {Array.from({ length: firstTotal }, (_, i) => (
+          <View key={i} style={styles.segment}>
+            <SegmentFill filled={i < done} color={Colors[segmentTone(answers[i], partials[i])]} />
+          </View>
+        ))}
+      </View>
+      {retryCount > 0 && (
+        <View style={styles.segments}>
+          {perColumn.map((n, i) => (
+            <View key={i} style={{ flex: 1, flexDirection: 'row', gap: 3 }}>
+              {Array.from({ length: n }, (_, k) => {
+                const at = next++;
+                return (
+                  <View key={k} style={styles.segment}>
+                    <SegmentFill filled={at < done} color={Colors[segmentTone(answers[at], partials[at])]} />
+                  </View>
+                );
+              })}
+            </View>
+          ))}
         </View>
-      ))}
+      )}
     </View>
   );
 }
@@ -1053,6 +1074,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               answers={bar.results}
               partials={bar.partials}
               total={Math.max(items.length, plannedTotal) + doneBefore}
+              firstTotal={plannedTotal + doneBefore}
+              retryCount={retries.length}
             />
           )}
           <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

@@ -35,3 +35,17 @@ describe('cancelReviewLabel', () => {
     expect(cancelReviewLabel(false)).toContain('how many');
   });
 });
+
+import { retryColumns } from '../src/utils/reviewBar';
+
+describe('retryColumns', () => {
+  it('puts each retry under its own red bar, in order', () => {
+    expect(retryColumns([true, false, true, false], 5, 2)).toEqual([0, 1, 0, 1, 0]);
+  });
+  it('shares a red bar when a line missed several words', () => {
+    expect(retryColumns([false, true], 2, 3)).toEqual([3, 0]);
+  });
+  it('has no retries without a miss', () => {
+    expect(retryColumns([true, true], 2, 0)).toEqual([0, 0]);
+  });
+});

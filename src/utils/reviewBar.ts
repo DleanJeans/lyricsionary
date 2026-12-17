@@ -16,3 +16,15 @@ export function showsCancelReview(inline: boolean | undefined, inSession: boolea
 export function cancelReviewLabel(hasLanguagePicker: boolean): string {
   return hasLanguagePicker ? 'Cancel review: back to choosing languages' : 'Cancel review: back to choosing how many';
 }
+
+/**
+ * How many "Once more" bars sit under each first-try bar: each missed word's retry goes under its own red bar, in the order they were missed;
+ * a line that missed several words has more retries than red bars, so the extra ones share its bar
+ */
+export function retryColumns(firstResults: boolean[], firstTotal: number, retryCount: number): number[] {
+  const columns = Array<number>(firstTotal).fill(0);
+  const reds = firstResults.flatMap((ok, i) => (ok || i >= firstTotal ? [] : [i]));
+  if (!reds.length) return columns;
+  for (let r = 0; r < retryCount; r++) columns[reds[Math.min(r, reds.length - 1)]]++;
+  return columns;
+}

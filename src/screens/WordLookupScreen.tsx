@@ -29,6 +29,7 @@ import { WebView } from '../components/WebView';
 import { getChineseSeeTarget } from '../languages/chinese';
 import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, type WiktionaryDefinition } from '../utils/wiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
 import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
@@ -479,8 +480,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const wiktionaryPronunciation = useWiktionaryPronunciation(wiktionaryWord, language, {
     // The saved recordings are for the saved word's language
     savedAudio: savedWord && isSameLanguage(savedWord.language, language) ? savedWord.audio : undefined,
-    // The Wiktionary tab reads the IPA itself, except Portuguese, whose Brazilian and European IPA come from the page
-    needsIpa: isPortuguese,
+    // The Wiktionary tab reads the IPA itself, except Portuguese, whose Brazilian and European IPA come from the page,
+    // and on web, where the iframe can't be read
+    needsIpa: isPortuguese || isWebApp,
   });
   const pronunciationAudio = wiktionaryPronunciation.audio;
 
@@ -884,7 +886,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     const timer = setTimeout(() => setIpaSearchGaveUp(true), 25000);
     return () => clearTimeout(timer);
   }, [searchingGoogleIpa]);
-  const pageIpa = lookupSource === 'wiktionary' || ipaSearch || numberWord ? scrapedIpaResults : [];
+  const pageIpa = lookupPageIpa({
+    scraped: scrapedIpaResults,
+    pageShown: lookupSource === 'wiktionary' || ipaSearch || numberWord,
+    api: wiktionaryPronunciation,
+    isWeb: isWebApp,
+  });
+  // On web the API's IPA stands in for the page's, so it fills an empty pronunciation the same way
+  const firstWebIpa = isWebApp && !isPortuguese && !cardIpa ? pageIpa[0] : undefined;
+  useEffect(() => {
+    if (firstWebIpa) setPronunciation((current) => current || firstWebIpa);
+  }, [firstWebIpa]);
   const ipaOptions = isPortuguese ? [] : cardIpa ?? (pageIpa.length > 0 ? pageIpa : derivedIpa);
   // Wiktionary's IPA tagged Brazil and Portugal fills in the two empty boxes and is offered for adding
   const regionalIpa = isPortuguese ? wiktionaryPronunciation.regional : undefined;

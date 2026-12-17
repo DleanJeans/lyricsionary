@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { cefrColor } from '../utils/cefr';
-import { gainBarAt, levelsMoved, signedWords, type LanguageLevelGain, type SkillLevelGain } from '../utils/reviewLevels';
+import { gainBarAt, levelsMoved, signedWords, type LanguageLevelRows, type LevelGainRow } from '../utils/reviewLevels';
 import { SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { CefrPill } from './CefrLevel';
 import { Text } from './Text';
@@ -15,7 +15,7 @@ const START_MS = 400;
 const MOVE_MS = 1100;
 
 /** A level bar that slides from where the skill was before the review to where it is now */
-function GainBar({ row }: { row: SkillLevelGain }) {
+function GainBar({ row }: { row: LevelGainRow }) {
   const moved = levelsMoved(row);
   const before = row.before.fraction;
   const after = row.after.fraction;
@@ -43,7 +43,7 @@ function GainBar({ row }: { row: SkillLevelGain }) {
 }
 
 /** The level shown in the pill: it turns to the new level halfway, when the bar has filled up */
-function useShownLevel(row: SkillLevelGain) {
+function useShownLevel(row: LevelGainRow) {
   const moved = levelsMoved(row);
   const [shown, setShown] = React.useState(moved > 0 ? row.before.level : row.after.level);
   React.useEffect(() => {
@@ -54,7 +54,7 @@ function useShownLevel(row: SkillLevelGain) {
   return shown;
 }
 
-function SkillRow({ row }: { row: SkillLevelGain }) {
+function SkillRow({ row, wordsOnly }: { row: LevelGainRow; wordsOnly?: boolean }) {
   const moved = levelsMoved(row);
   const shown = useShownLevel(row);
   const name = SKILL_NAMES[row.skill as keyof typeof SKILL_NAMES];
@@ -69,47 +69,51 @@ function SkillRow({ row }: { row: SkillLevelGain }) {
       <Text style={[styles.skillName, leveled && { color: cefrColor(row.after.level), fontWeight: '700' }]} numberOfLines={1}>
         {leveled ? `${name} ↑` : name}
       </Text>
-      <CefrPill level={shown} small />
-      <GainBar row={row} />
+      {wordsOnly ? <View style={styles.spacer} /> : <CefrPill level={shown} small />}
+      {!wordsOnly && <GainBar row={row} />}
       <Text style={[styles.chip, row.points < 0 && styles.chipLost, row.points === 0 && styles.chipNone]}>{signedWords(row.words)}</Text>
     </View>
   );
 }
 
 /** The language line: flag, name, the language's average level pill and bar, and its words gained */
-function LanguageRow({ gain }: { gain: LanguageLevelGain }) {
+function LanguageRow({ gain, wordsOnly }: { gain: LanguageLevelRows; wordsOnly?: boolean }) {
   const shown = useShownLevel(gain.average);
   const name = getLanguageNameFromCode(gain.language) ?? gain.language;
   const { before, after } = gain.average;
   const label = before.level === after.level ? after.level : `${before.level} to ${after.level}`;
   return (
-    <View style={styles.languageRow} accessible accessibilityLabel={`${name}, average ${label}, ${signedWords(gain.words)} words`}>
+    <View style={styles.languageRow} accessible accessibilityLabel={wordsOnly ? `${name}, ${signedWords(gain.words)} words` : `${name}, average ${label}, ${signedWords(gain.words)} words`}>
       <Text style={styles.flag}>{getFlagForLanguage(gain.language)}</Text>
       <Text style={styles.languageName}>{name}</Text>
-      <CefrPill level={shown} small />
-      <GainBar row={gain.average} />
+      {wordsOnly ? <View style={styles.spacer} /> : <CefrPill level={shown} small />}
+      {!wordsOnly && <GainBar row={gain.average} />}
       <Text style={[styles.chip, gain.points < 0 && styles.chipLost, gain.points === 0 && styles.chipNone]}>{signedWords(gain.words)}</Text>
     </View>
   );
 }
 
-/** Review done: each language of the review with its quizzed skills' levels and the average, moving from before to now */
-export default function ReviewLevelProgress({ gains }: { gains: LanguageLevelGain[] }) {
+/**
+ * Review done: each language of the review with its quizzed skills' levels and the average, moving from
+ * before to now. `wordsOnly` is for past reviews saved before their levels were kept (LYR-122): just the words gained.
+ */
+export default function ReviewLevelProgress({ gains, wordsOnly }: { gains: LanguageLevelRows[]; wordsOnly?: boolean }) {
   if (!gains.length) return null;
   return (
     <View style={styles.box}>
       <View style={styles.header}>
         <Text style={styles.title}>Level progress</Text>
-        <Text style={styles.subtitle} numberOfLines={1}>words gained in the skills this review quizzed</Text>
+        <Text style={styles.subtitle} numberOfLines={1}>{wordsOnly ? 'words gained in each skill' : 'words gained in the skills this review quizzed'}</Text>
       </View>
       {gains.map((g) => (
         <View key={g.language} style={styles.language}>
-          <LanguageRow gain={g} />
+          <LanguageRow gain={g} wordsOnly={wordsOnly} />
           {g.skills.map((row) => (
-            <SkillRow key={row.skill} row={row} />
+            <SkillRow key={row.skill} row={row} wordsOnly={wordsOnly} />
           ))}
         </View>
       ))}
+      {wordsOnly && <Text style={styles.note}>This review was saved before levels were kept, so only the words gained are shown.</Text>}
     </View>
   );
 }
@@ -128,6 +132,8 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   chip: { minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' },
+  spacer: { flex: 1 },
+  note: { fontSize: 12, color: Colors.textMuted },
   chipLost: { color: Colors.danger, backgroundColor: 'rgba(255, 107, 107, 0.15)' },
   chipNone: { color: Colors.textSecondary, backgroundColor: 'rgba(160, 160, 184, 0.12)' },
 });

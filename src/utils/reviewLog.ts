@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WordEntry } from '../types';
+import type { LanguageLevelRows } from './reviewLevels';
 
 /** One word answered in a review: its first try (practice retries at the end aren't saved) */
 export interface ReviewLogItem {
@@ -14,6 +15,13 @@ export interface ReviewLogItem {
   /** The skill points the answer moved the word by; unknown for reviews rebuilt from answers */
   points?: number;
   at: number;
+  /** The lyric line it was asked from, where the word sits in it, and the line's translation (LYR-122; saved when the review ends) */
+  line?: string;
+  wordAt?: { start: number; end: number };
+  translation?: string;
+  /** The song the line is from, and which time the word comes up in it, so the card opens the song there */
+  songId?: string;
+  occurrence?: number;
 }
 
 /** A past review: the words asked in one round of a review, in order */
@@ -24,7 +32,22 @@ export interface ReviewLog {
   items: ReviewLogItem[];
   /** Pieced together from the words' answer history, from before reviews were saved */
   rebuilt?: boolean;
+  /** What Review done showed when the round ended (LYR-122), so a past review opens as the same page */
+  result?: ReviewLogResult;
 }
+
+/** Review done's summary of a round, kept with its log */
+export interface ReviewLogResult {
+  /** Missed words asked once more at the end, and how many of those were right */
+  retries?: { right: number; total: number };
+  leveledUp?: number;
+  dropped?: number;
+  /** The Level progress rows (compactLevelGains) */
+  levels?: LanguageLevelRows[];
+}
+
+/** What a word's card shows besides its answer: the line it was asked from */
+export type ReviewLogLine = Pick<ReviewLogItem, 'line' | 'wordAt' | 'translation' | 'songId' | 'occurrence'>;
 
 const KEY = '@lyricsionary_review_log';
 /** Reviews kept, newest first; older ones are dropped */
@@ -37,6 +60,8 @@ let loading: Promise<ReviewLog[]> | null = null;
 /** True from a review's start to its end: only then are answers saved to the log */
 let open = false;
 let current: ReviewLog | null = null;
+/** The log of the round that ended last, which Review done adds its result to */
+let lastEnded: ReviewLog | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
@@ -77,12 +102,33 @@ function save() {
 export function beginReviewLog() {
   open = true;
   current = null;
+  lastEnded = null;
 }
 
 /** The round is over (done, closed, or another round starts) */
 export function endReviewLog() {
   open = false;
+  if (current) lastEnded = current;
   current = null;
+}
+
+/**
+ * Keeps Review done's result with the round that just ended (LYR-122): the summary, and each word's
+ * line by its id. Returns the log's id, or undefined when the round saved no answers.
+ */
+export function saveReviewResult(result: ReviewLogResult, lines: Map<string, ReviewLogLine>): string | undefined {
+  const review = lastEnded ?? current;
+  if (!review) return undefined;
+  review.result = result;
+  review.items = review.items.map((i) => {
+    const l = lines.get(i.wordId);
+    if (!l) return i;
+    const extra = Object.fromEntries(Object.entries(l).filter(([, v]) => v !== undefined && v !== ''));
+    return { ...i, ...extra };
+  });
+  if (logs && !logs.includes(review)) logs = logs.map((l) => (l.id === review.id ? review : l));
+  save();
+  return review.id;
 }
 
 export const isReviewLogOpen = () => open;
@@ -133,6 +179,7 @@ export function resetReviewLogs(list: ReviewLog[] = []) {
   loading = null;
   open = false;
   current = null;
+  lastEnded = null;
 }
 
 /**

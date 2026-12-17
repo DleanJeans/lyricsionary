@@ -8,18 +8,21 @@ import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { openSongAtLine } from '../navigation/navigationRef';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
 import { startReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
 import type { RootTabParamList, WordEntry } from '../types';
-import { buildReviewItems, QUIZ_TYPES } from '../utils/reviewQuiz';
+import { buildReviewItems } from '../utils/reviewQuiz';
+import ReviewDoneView from '../components/ReviewDoneView';
+import { pastDoneCards, reviewPoints, type ReviewDoneCard } from '../utils/reviewDone';
+import { levelGainsFromPoints } from '../utils/reviewLevels';
 import {
   allReviews,
   chipsThatFit,
   groupReviewsByDay,
   loadReviewLogs,
-  REPEAT_TAG_MIN,
   reviewDayLabel,
   reviewDurationLabel,
   reviewLanguages,
@@ -27,7 +30,6 @@ import {
   reviewTimeLabel,
   scoreTone,
   subscribeReviewLogs,
-  timesAskedThisWeek,
   type ReviewLog,
   type ReviewLogItem,
 } from '../utils/reviewLog';
@@ -212,63 +214,27 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
   );
 }
 
-function quizLabel(type?: string) {
-  return type ? QUIZ_TYPES.find((t) => t.id === type)?.label ?? type : 'Quiz';
-}
-
-function ItemRow({ item, word, first }: { item: ReviewLogItem; word?: WordEntry; first: boolean }) {
-  const asked = timesAskedThisWeek(word);
-  const points = item.points;
-  return (
-    <TouchableOpacity
-      style={[styles.row, !first && styles.rowDivider]}
-      disabled={!word}
-      onPress={() => {
-        if (!word) return;
-        const params = { word: word.word, wordId: word.id, originalLanguages: [word.language], source: 'Words' as const };
-        // Wide: in the right panel, beside the list (as in Words and Learn); else as its own screen
-        openWordDetails(params);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.word}, ${item.correct ? 'right' : 'wrong'}`}
-    >
-      <Ionicons name={item.correct ? 'checkmark-circle-outline' : 'close-circle-outline'} size={20} color={item.correct ? Colors.success : Colors.danger} />
-      <View style={styles.rowMain}>
-        <Text style={styles.rowWord} numberOfLines={1}>
-          {item.word}
-          {item.meaning ? <Text style={styles.rowMeaning}>{`  ${item.meaning}`}</Text> : null}
-        </Text>
-        <View style={styles.rowMeta}>
-          <Text style={styles.rowFlag}>{getFlagForLanguage(item.language)}</Text>
-          <Text style={styles.rowQuiz} numberOfLines={1}>{`${quizLabel(item.type)}${item.hinted ? ', hint' : ''}`}</Text>
-          {asked >= REPEAT_TAG_MIN && <Text style={styles.repeatTag}>{`· asked ${asked} times this week`}</Text>}
-        </View>
-      </View>
-      {points !== undefined && (
-        <Text style={[styles.points, { color: points > 0 ? Colors.success : points < 0 ? Colors.danger : Colors.textMuted }]}>
-          {points > 0 ? `+${points}` : `${points}`}
-        </Text>
-      )}
-    </TouchableOpacity>
-  );
-}
-
-type Filter = 'all' | 'wrong' | 'right';
-
+/** A past review, opened as the Review done page it ended on (LYR-122), with "Review the wrong words again" docked under it */
 function ReviewDetail({ review }: { review: ReviewLog }) {
   const words = useStore((s) => s.words);
   const byId = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
-  const [filter, setFilter] = useState<Filter>('all');
-  const { right, wrong, total } = reviewScore(review);
-  const points = review.items.reduce((n, i) => n + (i.points ?? 0), 0);
-  const hasPoints = review.items.some((i) => i.points !== undefined);
-  const shown = review.items.filter((i) => filter === 'all' || (filter === 'right') === i.correct);
+  const { right, total } = reviewScore(review);
+  const cards = useMemo(() => pastDoneCards(review), [review]);
+  // Reviews saved before their levels were kept show the words gained from their answers' points
+  const kept = review.result?.levels;
+  const levels = useMemo(() => kept ?? levelGainsFromPoints(review.items), [kept, review.items]);
   const insets = useSafeAreaInsets();
   const wrongWords = review.items.filter((i) => !i.correct).map((i) => byId.get(i.wordId)).filter((w): w is WordEntry => !!w);
   const reviewWrong = () => {
     const st = useStore.getState();
     const items = buildReviewItems(wrongWords, st.words, undefined, undefined, st.songs);
     if (items.length) startReview({ dueItems: items, startSize: items.length });
+  };
+  const openWord = (card: ReviewDoneCard) => {
+    const word = byId.get(card.wordId);
+    const params = { word: word?.word ?? card.word, wordId: card.wordId, originalLanguages: [word?.language ?? card.language], source: 'Words' as const };
+    // Wide: in the right panel, beside the review (as in Words and Learn); else as its own screen
+    openWordDetails(params);
   };
   return (
     <View style={styles.detail}>
@@ -277,25 +243,19 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
         {`${reviewDurationLabel(review)} · ${reviewLanguages(review).map(([l]) => languageName(l)).join(', ')}`}
       </Text>
       {review.rebuilt && <Text style={styles.rebuiltNote}>Rebuilt from answers, before reviews were saved, so it may hold answers from notifications too</Text>}
-      <View style={styles.stats}>
-        <View style={styles.stat}><Text style={[styles.statValue, { color: Colors.success }]}>{right}</Text><Text style={styles.statLabel}>right</Text></View>
-        <View style={styles.stat}><Text style={[styles.statValue, { color: Colors.danger }]}>{wrong}</Text><Text style={styles.statLabel}>wrong</Text></View>
-        {hasPoints && (
-          <View style={styles.stat}><Text style={[styles.statValue, { color: Colors.primaryLight }]}>{points > 0 ? `+${points}` : `${points}`}</Text><Text style={styles.statLabel}>points</Text></View>
-        )}
-      </View>
-      <View style={styles.chips}>
-        <Chip label={`All ${total}`} on={filter === 'all'} onPress={() => setFilter('all')} />
-        <Chip label={`Wrong ${wrong}`} on={filter === 'wrong'} onPress={() => setFilter('wrong')} />
-        <Chip label={`Right ${right}`} on={filter === 'right'} onPress={() => setFilter('right')} />
-      </View>
-      {shown.length > 0 && (
-        <View style={styles.list}>
-          {shown.map((i, n) => (
-            <ItemRow key={`${i.wordId}-${i.at}`} item={i} word={byId.get(i.wordId)} first={n === 0} />
-          ))}
-        </View>
-      )}
+      <ReviewDoneView
+        right={right}
+        total={total}
+        retries={review.result?.retries}
+        points={reviewPoints(review.items)}
+        leveledUp={review.result?.leveledUp}
+        dropped={review.result?.dropped}
+        levels={levels}
+        levelsWordsOnly={!kept}
+        cards={cards}
+        onOpenLine={(target) => openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence })}
+        onOpenWord={openWord}
+      />
     </ScrollView>
     {/* Docked under the list, so it's at hand however long the review was */}
     {wrongWords.length > 0 && (
@@ -406,24 +366,9 @@ const styles = StyleSheet.create({
   wordChip: { fontSize: 13, color: Colors.text, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, maxWidth: 160 },
   moreChip: { fontSize: 13, color: Colors.primaryLight, paddingHorizontal: 6, paddingVertical: 5 },
   rebuiltNote: { fontSize: 12, color: Colors.textSecondary },
-  stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
-  statValue: { fontSize: 20, fontWeight: '700' },
-  statLabel: { fontSize: 12, color: Colors.textSecondary },
-  list: { borderRadius: 12, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 52 },
-  rowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
-  rowMain: { flex: 1, minWidth: 0, gap: 3 },
-  rowWord: { fontSize: 15, fontWeight: '600', color: Colors.text },
-  rowMeaning: { fontSize: 15, fontWeight: '400', color: Colors.textSecondary },
-  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowFlag: { fontSize: 12 },
-  rowQuiz: { fontSize: 12, color: Colors.textMuted, flexShrink: 1 },
-  repeatTag: { fontSize: 12, color: Colors.warning },
-  points: { fontSize: 13, fontWeight: '600' },
   detail: { flex: 1, maxWidth: 640, width: '100%' },
   detailScroll: { flex: 1 },
   dock: { paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.background },
-  again: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-  againText: { fontSize: 15, fontWeight: '600', color: Colors.primaryLight },
+  again: { height: 48, borderRadius: 12, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  againText: { fontSize: 15, fontWeight: '700', color: Colors.white },
 });

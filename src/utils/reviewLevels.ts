@@ -35,8 +35,29 @@ export const signedWords = (words: number) => {
   return `${n < 0 ? '\u2212' : '+'}${Math.abs(n)}`;
 };
 
+/** Where a level bar stands: the level reached and how far toward the next one (0 to 1) */
+export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'>;
+
+/** A Level progress row as Review done draws it, and as a past review keeps it (LYR-122) */
+export interface LevelGainRow {
+  skill: Skill | 'average';
+  before: LevelPoint;
+  after: LevelPoint;
+  points: number;
+  words: number;
+}
+
+/** A language's Level progress rows, as Review done draws them and a past review keeps them */
+export interface LanguageLevelRows {
+  language: string;
+  points: number;
+  words: number;
+  skills: LevelGainRow[];
+  average: LevelGainRow;
+}
+
 /** How many levels up (or down, below 0) the review moved a row; A0 counts as -1 */
-export const levelsMoved = (g: Pick<SkillLevelGain, 'before' | 'after'>) =>
+export const levelsMoved = (g: Pick<LevelGainRow, 'before' | 'after'>) =>
   CEFR_LEVELS.indexOf(g.after.level as never) - CEFR_LEVELS.indexOf(g.before.level as never);
 
 /**
@@ -93,6 +114,41 @@ export function reviewLevelGains(
       skills: rows,
       average: { skill: 'average' as const, before: cefrSkills(before, name, lists).average, after: cefrSkills(after, name, lists).average, points: 0, words: 0 },
     };
+  });
+}
+
+const point = (p: LevelPoint): LevelPoint => ({ level: p.level, fraction: Math.round(p.fraction * 1000) / 1000 });
+const row = (r: LevelGainRow): LevelGainRow => ({ skill: r.skill, before: point(r.before), after: point(r.after), points: r.points, words: r.words });
+
+/** Level progress rows with only what the bars need, small enough to keep with each past review */
+export function compactLevelGains(gains: LanguageLevelRows[]): LanguageLevelRows[] {
+  return gains.map((g) => ({ language: g.language, points: g.points, words: g.words, skills: g.skills.map(row), average: row(g.average) }));
+}
+
+/**
+ * Words gained per language and skill from a past review's answers alone, for reviews saved before
+ * their levels were kept: each answer's points go to its quiz type's skills, shared evenly. The rows
+ * have no levels (A0, empty bar), so they're drawn as words gained only.
+ */
+export function levelGainsFromPoints(items: { language: string; type?: string; points?: number }[]): LanguageLevelRows[] {
+  const none: LevelPoint = { level: 'A0' as LevelPoint['level'], fraction: 0 };
+  const languages = new Map<string, { name: string; points: Map<Skill, number> }>();
+  for (const i of items) {
+    const skills = skillType(i.type)?.skills ?? [];
+    if (i.points === undefined || !skills.length) continue;
+    const key = languageKey(i.language);
+    if (!languages.has(key)) languages.set(key, { name: i.language, points: new Map() });
+    const lang = languages.get(key)!;
+    for (const s of skills) lang.points.set(s, (lang.points.get(s) ?? 0) + i.points / skills.length);
+  }
+  return [...languages.values()].map(({ name, points }) => {
+    const rows = SKILLS.filter((s) => points.has(s)).map((skill) => {
+      const p = Math.round(points.get(skill)!);
+      return { skill, before: none, after: none, points: p, words: p / WORD_POINTS };
+    });
+    const total = rows.reduce((sum, r) => sum + r.points, 0);
+    const skillCount = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(name)).length;
+    return { language: name, points: total, words: total / (WORD_POINTS * skillCount), skills: rows, average: { skill: 'average' as const, before: none, after: none, points: 0, words: 0 } };
   });
 }
 

@@ -26,8 +26,10 @@ import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
-import { beginReviewLog, endReviewLog } from '../utils/reviewLog';
-import { reviewResultTarget, type ReviewResultTarget } from '../utils/reviewResult';
+import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
+import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
+import { useReviewLog } from '../hooks/useReviewLog';
+import ReviewDoneView from './ReviewDoneView';
 import { currentScreenName, openReviewHistory, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
 import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../navigation/embeddedLookup';
 import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
@@ -43,8 +45,7 @@ import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type Ans
 import { MASTERY_LEVELS, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
-import { reviewLevelGains } from '../utils/reviewLevels';
-import ReviewLevelProgress from './ReviewLevelProgress';
+import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -963,6 +964,28 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   );
   // Every word due in any language, as the review reminder counts them
   const dueLeft = useMemo(() => (finished ? dueCountAt(words, Date.now()) : 0), [finished, words]);
+  // The round's result is kept with its log, so Review history opens it as this same page (LYR-122)
+  const [doneLogId, setDoneLogId] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!finished || preview) {
+      setDoneLogId(undefined);
+      return;
+    }
+    const retried = answers.slice(firstTries.length);
+    setDoneLogId(
+      saveReviewResult(
+        {
+          ...(retries.length ? { retries: { right: retried.filter(Boolean).length, total: retries.length } } : {}),
+          leveledUp: levelChanges.up,
+          dropped: levelChanges.down,
+          levels: compactLevelGains(levelGains),
+        },
+        reviewDoneLines(firstTries)
+      )
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished, preview]);
+  const doneLog = useReviewLog(doneLogId);
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
   // else every question after it would start already answered
   const answeredItem = useRef<ReviewItem | undefined>(undefined);
@@ -1107,43 +1130,22 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </View>
             ) : finished ? (
               <View style={[styles.summary, { paddingBottom: 8 }]}>
-                <Ionicons name="trophy-outline" size={40} color={Colors.primaryLight} />
-                <Text style={styles.summaryText}>{`${right} of ${firstTries.length} right`}</Text>
-                {retries.length > 0 && (
-                  <Text style={styles.sizeHint}>
-                    {`${answers.slice(firstTries.length).filter(Boolean).length} of ${retries.length} missed ${retries.length === 1 ? 'word' : 'words'} right the second time`}
-                  </Text>
-                )}
-                <View style={styles.statsRow}>
-                  <View style={styles.stat}>
-                    <Ionicons name="trending-up" size={18} color={Colors.primaryLight} />
-                    <Text style={styles.statText}>{`${levelChanges.up} leveled up`}</Text>
-                  </View>
-                  {levelChanges.down > 0 && (
-                    <View style={styles.stat}>
-                      <Ionicons name="trending-down" size={18} color={Colors.textSecondary} />
-                      <Text style={styles.statText}>{`${levelChanges.down} dropped`}</Text>
-                    </View>
-                  )}
-                  <View style={styles.stat}>
-                    <Ionicons name="time-outline" size={18} color={Colors.textSecondary} />
-                    <Text style={styles.statText}>{`${dueLeft} due left`}</Text>
-                  </View>
-                </View>
-                <ReviewLevelProgress gains={levelGains} />
-                <View style={styles.resultList}>
-                  {firstTries.map((it, i) => (
-                    <ResultBox
-                      key={`${it.entry.id}-${i}`}
-                      item={it}
-                      right={!!answers[i]}
-                      onOpen={(target) => {
-                        stepAside('song');
-                        openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence });
-                      }}
-                    />
-                  ))}
-                </View>
+                <ReviewDoneView
+                  right={right}
+                  total={firstTries.length}
+                  retries={retries.length ? { right: answers.slice(firstTries.length).filter(Boolean).length, total: retries.length } : undefined}
+                  points={doneLog ? reviewPoints(doneLog.items) : undefined}
+                  leveledUp={levelChanges.up}
+                  dropped={levelChanges.down}
+                  dueLeft={dueLeft}
+                  levels={levelGains}
+                  cards={liveDoneCards(firstTries, answers, doneLog?.items)}
+                  onOpenLine={(target) => {
+                    stepAside('song');
+                    openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence });
+                  }}
+                  onOpenWord={(card) => lookUp({ word: card.word, wordId: card.wordId, originalLanguages: [card.language], source: 'Words' })}
+                />
                 <TouchableOpacity
                   style={styles.historyLink}
                   onPress={() => {
@@ -1276,45 +1278,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             </Reveal>
           )}
     </Shell>
-  );
-}
-
-/** One reviewed word on the Review done screen: green when it was right the first time, red when not, with its meaning and the line it was asked from */
-function ResultBox({ item, right, onOpen }: { item: ReviewItem; right: boolean; onOpen: (target: ReviewResultTarget) => void }) {
-  const { entry, line, wordAt } = item;
-  const target = reviewResultTarget(item);
-  const meaning = item.target?.answer ?? entry.definition ?? '';
-  const translation = item.hint && item.hint !== meaning ? item.hint : '';
-  const color = right ? Colors.success : Colors.danger;
-  return (
-    <TouchableOpacity
-      activeOpacity={target ? 0.7 : 1}
-      disabled={!target}
-      onPress={() => target && onOpen(target)}
-      accessibilityRole="button"
-      accessibilityLabel={target ? `Open ${entry.word} in its song` : undefined}
-      style={[styles.resultBox, { borderColor: color, backgroundColor: right ? 'rgba(0, 184, 148, 0.12)' : 'rgba(255, 107, 107, 0.12)' }]}
-    >
-      <View style={styles.resultBoxTop}>
-        <Ionicons name={right ? 'checkmark-circle' : 'close-circle'} size={18} color={color} />
-        <Text style={styles.resultWord} numberOfLines={1}>{`${getFlagForLanguage(entry.language)} ${entry.word}`}</Text>
-        {meaning ? <Text style={styles.resultMeaning} numberOfLines={1}>{meaning}</Text> : null}
-      </View>
-      {line ? (
-        <Text style={styles.resultLine}>
-          {wordAt ? (
-            <>
-              {line.slice(0, wordAt.start)}
-              <Text style={[styles.resultLine, { color, fontWeight: '700' }]}>{line.slice(wordAt.start, wordAt.end)}</Text>
-              {line.slice(wordAt.end)}
-            </>
-          ) : (
-            line
-          )}
-        </Text>
-      ) : null}
-      {line && translation ? <Text style={styles.resultTranslation}>{translation}</Text> : null}
-    </TouchableOpacity>
   );
 }
 
@@ -2111,13 +2074,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
-  resultList: { alignSelf: 'stretch', gap: 8 },
-  resultBox: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
-  resultBoxTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  resultWord: { fontSize: 15, fontWeight: '700', color: Colors.text, flexShrink: 0, maxWidth: '55%' },
-  resultMeaning: { flex: 1, fontSize: 13, color: Colors.textSecondary, textAlign: 'right' },
-  resultLine: { fontSize: 14, color: Colors.text, lineHeight: 20 },
-  resultTranslation: { fontSize: 12, color: Colors.textSecondary, fontStyle: 'italic' },
   finishedDock: { gap: 8, paddingTop: 8 },
   dockRow: { flexDirection: 'row', gap: 8 },
   dockRowButton: { flex: 1, paddingHorizontal: 8 },

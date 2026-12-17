@@ -65,6 +65,7 @@ import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
+import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, useQuizLockedSong } from '../utils/quizSongLock';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
@@ -1813,11 +1814,13 @@ export default function LearnScreen() {
   const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
   const excludedLanguages = useStore((s) => s.excludedLanguages);
+  // Counted only where the "Review all due words" strip can show: a song's own review, or the line-by-line quiz
+  const lineQuizShown = inQuiz && !hostedReview && !!quizMode;
+  const countAllDue = hostedReview?.scope === 'song' || lineQuizShown;
   const allDueCount = useMemo(
-    () => (hostedReview?.scope === 'song' ? dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length : 0),
-    [hostedReview?.scope, words, excludedLanguages]
+    () => (countAllDue ? dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length : 0),
+    [countAllDue, words, excludedLanguages]
   );
-
   // Every due word, not just the opened song's (what the Words screen's review does)
   const reviewAllDue = () => {
     const excluded = useStore.getState().excludedLanguages;
@@ -1830,6 +1833,17 @@ export default function LearnScreen() {
     const key = startReview({ dueItems: first, dueTotals: totals });
     buildRestInBackground(key, ordered.slice(FIRST), words, songs);
   };
+  const allDueStrip = (
+    <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
+      <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
+      <Text style={styles.reviewStripText} numberOfLines={1}>
+        <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>Review all {allDueCount} due words</Text>
+        {' · not just this song'}
+      </Text>
+      <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+    </TouchableOpacity>
+  );
+
   // No song open: the Song | Quiz | Write switch still shows, Song off, with every due word for Quiz
   const noSongDue = useMemo(
     () => (song ? 0 : dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length),
@@ -2533,16 +2547,7 @@ export default function LearnScreen() {
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
         <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
-          {hostedReview.scope === 'song' && allDueCount > 0 && (
-            <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
-              <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
-              <Text style={styles.reviewStripText} numberOfLines={1}>
-                <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>Review all {allDueCount} due words</Text>
-                {' · not just this song'}
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-            </TouchableOpacity>
-          )}
+          {allDueStripShown({ reviewScope: hostedReview.scope, reviewRunning: true, lineQuiz: false, allDueCount }) && allDueStrip}
           <ReviewSession
             key={hostedReview.key}
             inline
@@ -2566,6 +2571,9 @@ export default function LearnScreen() {
           <Text style={styles.quizEmptyText}>Nothing to quiz in this song yet. Save some of its words first.</Text>
         </View>
       ) : inQuiz && quizMode ? (
+        <>
+        {/* The way out of the line-by-line quiz to the review of every due word (its language picker) */}
+        {allDueStripShown({ reviewRunning: false, lineQuiz: true, allDueCount }) && allDueStrip}
         <LineQuizMode
           key={song.id}
           song={song}
@@ -2577,6 +2585,7 @@ export default function LearnScreen() {
           spotify={spotify}
           isWide={isWide}
         />
+        </>
       ) : (
       <LearnLyricsView
         lines={lines}

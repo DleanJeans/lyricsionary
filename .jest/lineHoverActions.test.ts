@@ -11,7 +11,7 @@ describe('Learn line hover buttons (LYR-106)', () => {
     expect(src).toContain('onEditLine={');
     expect(src).toMatch(/onPlayLine=\{spotifyConnected && spotify\.timings === 'ready'/);
   });
-  it('the line view wraps each line in LineHoverActions, which only shows on web while hovered', () => {
+  it('the line view wraps each original line in LineHoverActions, which only shows on web while hovered', () => {
     expect(read('components/LearnLyricsView.tsx')).toContain('<LineHoverActions');
     const hover = read('components/LineHoverActions.tsx');
     expect(hover).toContain("Platform.OS !== 'web'");

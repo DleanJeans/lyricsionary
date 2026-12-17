@@ -174,6 +174,8 @@ export function LearnLyricsLine({
   reverse = false,
   revealedOriginals,
   onRevealOriginal,
+  onEditLine,
+  onPlayLine,
   dictationLineIndex,
   lineNotes,
 }: LearnLyricsViewProps & {
@@ -220,7 +222,12 @@ export function LearnLyricsLine({
           <Text style={[styles.hiddenLine, { fontSize }, styles.blurredText]}>{line.original}</Text>
         </TouchableOpacity>
       ) : (
-        renderPressableText(line.original, lineIndex)
+        <LineHoverActions
+          onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
+          onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
+        >
+          {renderPressableText(line.original, lineIndex)}
+        </LineHoverActions>
       )}
       {!!romanized && !hidden && (
         <Text style={[styles.romanizedLine, { fontSize: fontSize - 2 }]}>{romanized}</Text>
@@ -295,6 +302,8 @@ function sameLine(prev: LineProps, next: LineProps): boolean {
       case 'scrollToLine':
       case 'onEditLine':
       case 'onPlayLine':
+        if (!!prev[key] !== !!next[key]) return false;
+        break;
       case 'playingLineIndex':
       case 'foundLineIndex':
       case 'onlyLines':
@@ -479,6 +488,8 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const onTranslationPress = useCallback((lineIndex: number, translationIndex: number) => latest.current.onTranslationPress(lineIndex, translationIndex), []);
+  const onEditLine = useCallback((lineIndex: number) => latest.current.onEditLine?.(lineIndex), []);
+  const onPlayLine = useCallback((lineIndex: number) => latest.current.onPlayLine?.(lineIndex), []);
   const onRevealOriginal = useCallback((lineIndex: number) => latest.current.onRevealOriginal?.(lineIndex), []);
 
   const renderLine = (lineIndex: number) => props.onlyLines && !props.onlyLines.has(lineIndex) ? null : (
@@ -491,18 +502,15 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         else lineRefs.current.delete(lineIndex);
       }}
     >
-      <LineHoverActions
-        onEdit={props.onEditLine ? () => latest.current.onEditLine?.(lineIndex) : undefined}
-        onPlay={props.onPlayLine && lines[lineIndex].original.trim() ? () => latest.current.onPlayLine?.(lineIndex) : undefined}
-      >
-        <MemoLyricsLine
-          {...props}
-          onTranslationPress={onTranslationPress}
-          onRevealOriginal={onRevealOriginal}
-          line={lines[lineIndex]}
-          lineIndex={lineIndex}
-        />
-      </LineHoverActions>
+      <MemoLyricsLine
+        {...props}
+        onTranslationPress={onTranslationPress}
+        onRevealOriginal={onRevealOriginal}
+        onEditLine={props.onEditLine ? onEditLine : undefined}
+        onPlayLine={props.onPlayLine ? onPlayLine : undefined}
+        line={lines[lineIndex]}
+        lineIndex={lineIndex}
+      />
     </View>
   );
 

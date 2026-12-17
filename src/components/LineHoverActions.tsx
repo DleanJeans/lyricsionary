@@ -52,13 +52,13 @@ function HoverButton({ icon, tip, onPress }: { icon: React.ComponentProps<typeof
   );
 }
 
-// Up to six 28px buttons with a 2px gap and the 8px of space before them
-const BUTTONS_WIDTH = 8 + 6 * 28 + 5 * 2;
+// Up to six 28px buttons with no gap and the 8px of space before them
+const BUTTONS_WIDTH = 8 + 6 * 28;
 
 const styles = StyleSheet.create({
   // Shrinks to the line's width so the buttons sit right at its end; the room left on the right keeps them on screen
   wrap: { position: 'relative', alignSelf: 'flex-start', maxWidth: '100%', paddingRight: BUTTONS_WIDTH },
   // At the bottom, where the lyric row is, below the IPA and meaning
-  buttons: { position: 'absolute', bottom: 0, right: 0, width: BUTTONS_WIDTH, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 8 },
+  buttons: { position: 'absolute', bottom: 0, right: 0, width: BUTTONS_WIDTH, flexDirection: 'row', alignItems: 'center', gap: 0, paddingLeft: 8 },
   button: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
 });

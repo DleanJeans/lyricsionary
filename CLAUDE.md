@@ -1,7 +1,7 @@
 @AGENTS.md
 
 ## Model choice
-- Pick the AI model per thread by complexity, and say why in the thread.
+- Pick the AI model per thread by complexity. The coordinator must explain in its reply why it chose Sonnet or Opus for every thread it starts (one short sentence).
 - Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes). Opus also for research and planning of big features.
 - Use the faster, cheaper model (Claude: Sonnet) for contained bugs and features, doc edits and minor tweaks (not Opus for those).
 - If a different company's models are used, apply the same split with their strongest and their faster/cheaper tiers.

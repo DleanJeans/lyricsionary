@@ -11,3 +11,6 @@
 
 ## Design mockups
 Publish HTML designs and mockups as an artifact (a published page the requester can open and annotate), not as a bare HTML file or attachment.
+
+## Design mockups
+- Send HTML designs and mockups as an artifact, not just as a raw HTML file, so the requester can annotate them.

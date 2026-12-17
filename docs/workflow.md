@@ -32,3 +32,6 @@ The Linear workflow (issues, status, push comments, commit format) is in [linear
 
 ## Project phase
 - The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
+
+## Design mockups
+- Send HTML designs and mockups as an artifact, not just as a raw HTML file, so the requester can annotate them.

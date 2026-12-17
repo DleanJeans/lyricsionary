@@ -1353,6 +1353,9 @@ export default function LearnScreen() {
   }, [selectedWord]);
   useEffect(() => {
     if (!selectedWord || selectedWordSaved || selectedWordIgnored || !songLanguage || !song) return;
+    // A word on the known list, e.g. marked known by a vocabulary test, isn't saved by a tap: only its card's
+    // Save word or level picker saves it, at 100% on every skill
+    if (makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;
     // An elided word, e.g. j'vois or l'abîme, isn't saved whole: its parts are tapped and saved on their own
     if (elidedStartsOf(selectedWord).length > 1) return;
     const job = { word: selectedWord, cancelled: false };
@@ -1488,6 +1491,8 @@ export default function LearnScreen() {
         fromSong: !!selectedLine,
         occurrence: selectedOccurrence,
       };
+      // Its dictionary form on the known list isn't saved by a tap either, e.g. a lowercase word opening a line
+      if (makeKnownListChecker(useStore.getState().knownLists)(savedWord, wordLanguage)) return;
       // Without Wiktionary's answer the saved word's card fetches the IPA and recordings itself
       if (stillSelected()) {
         autoSavedWordRef.current = savedWord;
@@ -1505,18 +1510,7 @@ export default function LearnScreen() {
         void updateWordEntry(saved.id, { contexts: [...saved.contexts, context] }).then(addForm).then(() => stillSelected() && setJustSavedWord(savedWord));
         return;
       }
-      // A word on the known list, e.g. marked known from a vocabulary test, is saved at 100% and leaves the list
-      const isListed = makeKnownListChecker(useStore.getState().knownLists);
-      const listed = isListed(job.word, songLanguage) || isListed(savedWord, wordLanguage);
       void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], 'Seen', pronunciation?.audio)
-        .then(async () => {
-          if (!listed) return;
-          // A word on the known list is known by meaning only: the other skills start from the beginning
-          const entry = findSavedWord(useStore.getState().words, savedWord, wordLanguage);
-          if (entry) await useStore.getState().setWordSkill(entry.id, 'meaning', 100);
-          await useStore.getState().unlistKnownWords(wordLanguage, [job.word, savedWord]);
-          if (!isSameLanguage(wordLanguage, songLanguage)) await useStore.getState().unlistKnownWords(songLanguage, [job.word]);
-        })
         .then(addForm)
         .then(() => stillSelected() && setJustSavedWord(savedWord));
     }, doneLoading);

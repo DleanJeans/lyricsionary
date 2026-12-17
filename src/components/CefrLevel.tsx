@@ -340,7 +340,7 @@ function KnownWordList({ language }: { language: string }) {
           <Text style={styles.testButtonText}>{count ? 'Test my vocabulary again' : 'Test my vocabulary'}</Text>
         </TouchableOpacity>
       )}
-      <Text style={styles.speakHint}>Words you already know, kept as a plain list: they show as known in Learn and stay out of Review. Tapping one in Learn saves it.</Text>
+      <Text style={styles.speakHint}>Words you already know, kept as a plain list: they show as known in Learn and stay out of Review. Saving one from its card in Learn makes it a word at 100%, and deleting it puts it back.</Text>
       {testing && <VocabTest language={language} onClose={() => setTesting(false)} />}
     </View>
   );

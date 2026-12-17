@@ -77,3 +77,22 @@ export function isBareKnownWord(entry: WordEntry, words: WordEntry[]): boolean {
   if (words.some((w) => w.baseId === entry.id)) return false;
   return true;
 }
+
+/**
+ * Whether a word was marked known by one of a language's batches still kept, e.g. a vocabulary test:
+ * a saved word that came off the list goes back on it when deleted
+ */
+export function isInKnownBatch(batches: KnownBatch[], word: string, language: string): boolean {
+  const key = languageKey(language);
+  const spelling = knownListSpelling(word);
+  return batches.some((b) => b.language === key && b.words.includes(spelling));
+}
+
+/** The lists with the deleted words that came from a kept batch put back, so they show as known again */
+export function relistDeletedWords(lists: KnownLists, batches: KnownBatch[], deleted: { word: string; language: string }[]): KnownLists {
+  let next = lists;
+  for (const { word, language } of deleted) {
+    if (isInKnownBatch(batches, word, language)) next = addToKnownList(next, language, [word]);
+  }
+  return next;
+}

@@ -47,6 +47,7 @@ import { wordMeanings } from '../utils/wordMeanings';
 import { Colors } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
+import { makeKnownListChecker } from '../utils/knownList';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { pickDefinition } from '../utils/definitionHighlight';
@@ -688,7 +689,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       if (moved && isSameLanguage(moved.language, language)) await updateWordEntry(moved.id, { language });
       await addOrUpdateWord(
         // The level follows the skills, set on the Skills card, so a saved word keeps the one it has
-        displayWord, language, pronunciation, contexts, findExistingWord()?.masteryLevel ?? masteryLevel,
+        displayWord, language, pronunciation, contexts,
+        findExistingWord()?.masteryLevel ?? (makeKnownListChecker(useStore.getState().knownLists)(displayWord, language) ? 'Known' : masteryLevel),
         wiktionaryPronunciation.loaded ? pronunciationAudio : undefined,
         isPortuguese ? pronunciationPT : undefined
       );
@@ -927,6 +929,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     : 'IPA';
 
   const existingWord = findExistingWord();
+  // On the known list (e.g. from a vocabulary test) though not saved: shown at 100%, and saved at 100% on every skill
+  const knownLists = useStore((s) => s.knownLists);
+  const listedKnown = !existingWord && !!displayWord && makeKnownListChecker(knownLists)(displayWord, language);
 
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
   const unsavedContexts = useUnsavedContexts(existingWord?.word, existingWord?.language, wordSenses, definitionSuggestions);
@@ -1132,7 +1137,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         {embedded && !!displayWord ? (
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
-            <MasteryLevelBadge level={existingWord?.masteryLevel} score={existingWord ? wordScore(existingWord) : undefined} isNew={!existingWord} />
+            <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
             <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={1}>{displayWord}</Text>
           </View>
         ) : (

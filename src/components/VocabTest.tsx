@@ -485,8 +485,8 @@ function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
         )}
         <Text style={styles.note}>
           {done
-            ? 'They show as known in Learn and count toward your level. Tapping one in Learn saves it as a word with Meaning at 100% and the other skills from the start.'
-            : 'Marked words are kept as a plain list, not saved words, and stay out of Review. Tapping one in Learn saves it as a word with Meaning at 100% and the other skills from the start.'}
+            ? 'They show as known in Learn and count toward your level. Saving one from its card in Learn makes it a word at 100% on every skill, and deleting it puts it back.'
+            : 'Marked words are kept as a plain list, not saved words, and stay out of Review. Saving one from its card in Learn makes it a word at 100% on every skill, and deleting it puts it back.'}
         </Text>
       </ScrollView>
       <View style={styles.buttons}>

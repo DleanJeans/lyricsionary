@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, Text a
 import { Colors } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
+import { makeKnownListChecker } from '../utils/knownList';
 import { isGermanLanguage } from '../languages/german';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSplitEditor';
 import { MasteryLevel } from '../types';
@@ -68,6 +69,9 @@ export default function NewWordCard({
   const words = useStore((s) => s.words);
   // Saved while the card is open, e.g. at a level picked from its NEW badge
   const saved = findSavedWord(words, word, language);
+  // On the known list (e.g. from a vocabulary test): shown at 100% though not saved, its picker saves it
+  const knownLists = useStore((s) => s.knownLists);
+  const listed = !saved && makeKnownListChecker(knownLists)(word, language);
   const isGerman = isGermanLanguage(originalLanguages);
   const split = useCompoundSplit(word, isGerman);
   const compoundParts = split.parts;
@@ -109,8 +113,8 @@ export default function NewWordCard({
             </View>
           ) : (
             <MasteryLevelBadge
-              level={saved?.masteryLevel}
-              isNew={!saved}
+              level={saved?.masteryLevel ?? (listed ? 'Known' : undefined)}
+              isNew={!saved && !listed}
               open={choosingLevel}
               onPress={() => setChoosingLevel((v) => !v)}
             />

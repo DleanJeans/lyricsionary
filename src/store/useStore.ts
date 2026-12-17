@@ -16,7 +16,7 @@ import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
-import { addToKnownList, isBareKnownWord, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
+import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
 import { afterLineBoost, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
@@ -283,6 +283,8 @@ interface AppState {
   addKnownWords: (language: string, words: string[], source: string) => Promise<KnownBatch | null>;
   /** Takes a batch's words off the known list (the ones still on it) */
   removeKnownBatch: (id: string) => Promise<void>;
+  /** The known lists with deleted words that came off them put back (knownList.ts), given the words left */
+  relistedLists: (left: WordEntry[], deleted: { word: string; language: string }[]) => KnownLists;
   /** Takes words off a language's known list, e.g. one tapped in Learn and saved as a real word */
   unlistKnownWords: (language: string, words: string[]) => Promise<void>;
   /** Once: saved words at 100% with nothing of their own (isBareKnownWord) move to the known lists */
@@ -603,7 +605,7 @@ export const useStore = create<AppState>((set, get) => ({
         lastLookedUp: Date.now(),
         savedAt: Date.now(),
         masteryLevel: masteryLevel || 'Seen',
-        ...(masteryLevel && masteryLevel !== 'Seen' ? { skillCarry: carryFromLevel(masteryLevel) } : {}),
+        ...(masteryLevel && masteryLevel !== 'Seen' ? skillsForLevel({ language }, masteryLevel, Date.now()) : {}),
         history: [{ at: Date.now(), level: masteryLevel || 'Seen', saved: true }],
         audio,
       };
@@ -611,14 +613,20 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
-    if (!existing) await get().recordActivity({ saved: 1 });
+    if (!existing) {
+      // A word on the known list is now a saved word of its own, and leaves the list
+      if (makeKnownListChecker(get().knownLists)(word, language)) await get().unlistKnownWords(language, [word]);
+      await get().recordActivity({ saved: 1 });
+    }
   },
 
   setWordLevelButton: async (word, language, level, audio) => {
     await loadLevelButtonSkills();
     const chosen = getLevelButtonSkills();
     if (chosen.length >= SKILLS.length) return get().addOrUpdateWord(word, language, undefined, undefined, level, audio);
-    if (!findSavedWord(get().words, word, language)) await get().addOrUpdateWord(word, language, undefined, undefined, 'Seen', audio);
+    // A word on the known list starts from 100% on every skill, and only the chosen skills are set to the level
+    const listed = makeKnownListChecker(get().knownLists)(word, language);
+    if (!findSavedWord(get().words, word, language)) await get().addOrUpdateWord(word, language, undefined, undefined, listed ? 'Known' : 'Seen', audio);
     const existing = findSavedWord(get().words, word, language);
     if (!existing) return;
     const now = Date.now();
@@ -781,12 +789,16 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteWord: async (id) => {
+    const before = get().knownLists;
     const deleted = get().words.find((w) => w.id === id);
     const words = get()
       .words.filter((w) => w.id !== id)
       .map((w) => (w.baseId === id ? { ...w, baseId: undefined } : w));
-    set({ words });
+    // Put back on the known list in the same change, so Learn never sees it unsaved and off the list
+    const knownLists = get().relistedLists(words, deleted ? [deleted] : []);
+    set({ words, knownLists });
     await persist(WORDS_KEY, () => JSON.stringify(words));
+    if (knownLists !== before) await persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists));
     // A word saved and removed the same day, e.g. replaced by a phrase grown from it, wasn't learned
     if (deleted?.savedAt && localDay(deleted.savedAt) === localDay(Date.now())) await get().recordActivity({ saved: -1 });
   },
@@ -795,11 +807,15 @@ export const useStore = create<AppState>((set, get) => ({
     const remove = new Set(ids);
     const today = localDay(Date.now());
     const savedToday = get().words.filter((w) => remove.has(w.id) && w.savedAt && localDay(w.savedAt) === today).length;
+    const deleted = get().words.filter((w) => remove.has(w.id));
     const words = get()
       .words.filter((w) => !remove.has(w.id))
       .map((w) => (w.baseId && remove.has(w.baseId) ? { ...w, baseId: undefined } : w));
-    set({ words });
+    const before = get().knownLists;
+    const knownLists = get().relistedLists(words, deleted);
+    set({ words, knownLists });
     await persist(WORDS_KEY, () => JSON.stringify(words));
+    if (knownLists !== before) await persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists));
     if (savedToday) await get().recordActivity({ saved: -savedToday });
   },
 
@@ -914,6 +930,7 @@ export const useStore = create<AppState>((set, get) => ({
     const words = [...get().words, entry];
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
+    await get().unlistKnownWords(entry.language, [entry.word]);
     if (entry.savedAt && localDay(entry.savedAt) === localDay(Date.now())) await get().recordActivity({ saved: 1 });
   },
 
@@ -970,6 +987,13 @@ export const useStore = create<AppState>((set, get) => ({
       persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)),
       persist(KNOWN_BATCHES_KEY, () => JSON.stringify(knownBatches)),
     ]);
+  },
+
+  relistedLists: (left, deleted) => {
+    // A deleted word that came off the known list, e.g. from a vocabulary test, shows as known again,
+    // unless another saved word of the same spelling is still there or it was deleted to be ignored
+    const gone = deleted.filter((d) => !findSavedWord(left, d.word, d.language) && !isWordIgnored(get().ignoredWords, d.word, d.language));
+    return relistDeletedWords(get().knownLists, get().knownBatches, gone);
   },
 
   unlistKnownWords: async (language, words) => {

@@ -22,7 +22,7 @@ import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
 import * as Clipboard from 'expo-clipboard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PullUpSheet from '../components/PullUpSheet';
-import { SHEET_BACK_LABEL, SHEET_PEEK_HEIGHT } from '../constants/lookupSheet';
+import { SHEET_PEEK_HEIGHT } from '../constants/lookupSheet';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
@@ -995,14 +995,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           accessibilityRole="button"
           accessibilityLabel="Back to the word's details"
         >
-          {isWebApp ? (
-            <View style={styles.sheetBackRow}>
-              <Ionicons name="arrow-back" size={18} color={Colors.primary} />
-              <Text style={styles.sheetBackText}>{SHEET_BACK_LABEL}</Text>
-            </View>
-          ) : (
-            <Ionicons name="chevron-down" size={22} color={Colors.text} />
-          )}
+          <Ionicons name="chevron-down" size={22} color={Colors.text} />
         </TouchableOpacity>
       )}
       <View style={{ flex: 1 }}>
@@ -1886,17 +1879,6 @@ const styles = StyleSheet.create({
   },
   sheetDownButton: {
     padding: 4,
-  },
-  sheetBackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingRight: 4,
-  },
-  sheetBackText: {
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
   },
   saveBar: {
     paddingHorizontal: 16,

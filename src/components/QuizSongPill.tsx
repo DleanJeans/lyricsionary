@@ -1,9 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SPOTIFY_SONG_MODE_KEY, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
+import { SPOTIFY_SONG_MODE_KEY, getSpotifyPlayback, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
 import { pillForState, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
 import { Text } from './Text';
@@ -22,6 +22,26 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
   const pillRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const { width: screenWidth } = useWindowDimensions();
+  const [paused, setPaused] = useState(false);
+  const isPlayingState = status?.state === 'playing';
+  useEffect(() => {
+    if (!isPlayingState) {
+      setPaused(false);
+      return;
+    }
+    let alive = true;
+    const check = () =>
+      getSpotifyPlayback().then(
+        (p) => alive && setPaused(!!p && !p.isPlaying),
+        () => {},
+      );
+    void check();
+    const id = setInterval(check, 3000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [isPlayingState]);
   if (!status || !isSameTrack(status.songName, status.artistName, songName, artistName ?? '')) return null;
   const { state } = status;
 
@@ -31,12 +51,14 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
   };
   const close = () => setAnchor(null);
 
-  const look = pillForState(state);
+  const look = pillForState(state, paused);
   const pill =
     look.tone === 'busy'
       ? { style: styles.pillOpening, color: Colors.warning, label: look.label }
       : look.tone === 'ok'
         ? { style: styles.pillPlaying, color: SPOTIFY_GREEN, label: look.label }
+        : look.tone === 'disconnected' && state === 'playing'
+          ? { style: styles.pillDisconnected, color: Colors.textSecondary, label: look.label }
         : look.tone === 'disconnected'
           ? { style: styles.pillDisconnected, color: DISCONNECTED_ORANGE, label: look.label }
           : { style: styles.pillOff, color: Colors.danger, label: look.label };
@@ -63,7 +85,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />
         ) : (
-          <MaterialCommunityIcons name={state === 'playing' ? 'music-note' : state === 'signed-out' ? 'link-variant' : 'music-note-off'} size={14} color={pill.color} />
+          <MaterialCommunityIcons name={state === 'playing' ? (paused ? 'pause' : 'music-note') : state === 'signed-out' ? 'link-variant' : 'music-note-off'} size={14} color={pill.color} />
         )}
         <Text style={[styles.pillText, { color: pill.color, fontSize: 12 }]}>{pill.label}</Text>
       </TouchableOpacity>

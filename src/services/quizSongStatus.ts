@@ -31,9 +31,10 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
 /** The pill's look for a state: busy ones spin, "playing" is green, the rest warn */
-export function pillForState(state: QuizSongStatus['state']): { label: string; tone: 'busy' | 'ok' | 'warn' | 'disconnected'; busy: boolean } {
+export function pillForState(state: QuizSongStatus['state'], paused = false): { label: string; tone: 'busy' | 'ok' | 'warn' | 'disconnected'; busy: boolean } {
   if (state === 'starting') return { label: 'Starting song…', tone: 'busy', busy: true };
   if (state === 'opening') return { label: 'Opening', tone: 'busy', busy: true };
+  if (state === 'playing' && paused) return { label: 'Paused', tone: 'disconnected', busy: false };
   if (state === 'playing') return { label: 'Playing', tone: 'ok', busy: false };
   if (state === 'signed-out') return { label: 'Connect to autoplay', tone: 'disconnected', busy: false };
   return { label: "Can't play", tone: 'warn', busy: false };

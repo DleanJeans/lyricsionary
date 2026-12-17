@@ -74,3 +74,11 @@ describe('Connect to autoplay pill', () => {
     setQuizSongStatus(null);
   });
 });
+
+describe('pillForState paused', () => {
+  it('shows "Paused" when Spotify paused the playing song', () => {
+    expect(pillForState('playing', true).label).toBe('Paused');
+    expect(pillForState('playing', false).label).toBe('Playing');
+    expect(pillForState('opening', true).label).toBe('Opening');
+  });
+});

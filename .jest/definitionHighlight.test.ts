@@ -80,7 +80,11 @@ describe('withWordForms', () => {
     expect(find('Loving you', ['to cherish; to love'])).toEqual(['Loving']);
     expect(find('I want to love you', ['to love'])).toEqual(['to love']);
     expect(find('All my worries', ['worry; care'])).toEqual(['worries']);
-    expect(withWordForms(['love'])).toEqual(['love', 'loves']);
+    expect(withWordForms(['love'])).toEqual(['love', 'loves', 'loving']);
+    expect(find('Without ever impressing her', ['impress'])).toEqual(['impressing']);
+    expect(find('You keep making me cry', ['make'])).toEqual(['making']);
+    expect(find('Keep running away', ['run'])).toEqual(['running']);
+    expect(find('He is dying', ['die'])).toEqual(['dying']);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { WordEntry } from '../types';
-import { findDefinitionHighlight, pickDefinition } from './definitionHighlight';
+import { findDefinitionHighlight, pickDefinition, withWordForms } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
 
 /**
@@ -16,7 +16,7 @@ export function fittingMeaning(
 ): string | null {
   if (!translation) return null;
   const saved = ctx?.definition || entry.contexts.find((c) => c.definition)?.definition;
-  if (saved && findDefinitionHighlight(translation, [saved])) return null;
+  if (saved && findDefinitionHighlight(translation, withWordForms([saved]))) return null;
   const candidates = [
     ...entry.contexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
     ...(entry.definitions ?? []).map((d) => ({ text: d.text, partOfSpeech: '' })),

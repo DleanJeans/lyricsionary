@@ -308,12 +308,13 @@ function pastFormsOf(definition: string): string[] {
 
 // Definitions plus the forms they take in a translation, for highlighting saved definitions: a verb
 // "to love" also as "love", "loving" and "loved", anything else also as a plural, e.g. "worries" for
-// "worry". The definitions themselves still match first.
+// "worry". A meaning saved without its "to" ("impress") may be a verb too, so it also gets its -ing form
+// ("impressing"). The definitions themselves still match first.
 export function withWordForms(definitions: string[]): string[] {
   const forms = definitions.flatMap((definition) =>
     /^to\s/i.test(definition.trim())
       ? [...futuresOf(definition), withoutInfinitiveTo(definition), ...gerundsOf(definition), ...pastFormsOf(definition), ...thirdPersonsOf(definition)]
-      : pluralsOf(definition)
+      : [...pluralsOf(definition), ...gerundsOf(definition)]
   );
   return [...new Set([...definitions, ...forms])];
 }

@@ -2,6 +2,7 @@ import { languageKey } from '../constants/languages';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
+import { peekWiktionaryDefinitions } from './wiktionary';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
 
@@ -353,6 +354,8 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
   const ownMeanings = [
     ...(target.entry.contexts ?? []).map((c) => c.definition),
     ...(target.entry.definitions ?? []).map((d) => d.text),
+    // What Wiktionary lists for the word (when already read) is right too, e.g. "forget" for oublier
+    ...(peekWiktionaryDefinitions(target.entry.word, target.entry.language ?? '') ?? []).map((d) => d.text),
   ].filter((d): d is string => !!d?.trim());
   // A meaning sharing a content word with one of the word's own would be right too (meaningsOverlap)
   const ownWords = new Set(ownMeanings.flatMap(contentWords));

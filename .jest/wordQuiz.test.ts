@@ -347,3 +347,26 @@ describe('accent slips', () => {
     expect(accentPointsFor(4)).toBe(2);
   });
 });
+
+describe('buildMeaningQuiz with Wiktionary meanings', () => {
+  it('never offers a meaning Wiktionary also lists for the word as a wrong answer', async () => {
+    const { seedWiktionaryDefinitions } = await import('../src/utils/wiktionary');
+    seedWiktionaryDefinitions('oublier', 'fr', [
+      { partOfSpeech: 'verb', text: 'to forget' },
+      { partOfSpeech: 'verb', text: 'to neglect' },
+    ]);
+    const target = word('oublier', 'to lose', 'verb', 's1', 'fr');
+    const others = [
+      word('a', 'to slip', 'verb', 's1', 'fr'),
+      word('b', 'to forget', 'verb', 's1', 'fr'),
+      word('c', 'broken', 'adjective', 's1', 'fr'),
+      word('d', 'to neglect', 'verb', 's1', 'fr'),
+      word('e', 'to break', 'verb', 's1', 'fr'),
+    ];
+    const quiz = buildMeaningQuiz({ entry: target, answer: 'to lose', partOfSpeech: 'verb' }, [target, ...others]);
+    expect(quiz).not.toBeNull();
+    expect(quiz!.options).not.toContain('forget');
+    expect(quiz!.options).not.toContain('neglect');
+    expect(quiz!.options).toContain('lose');
+  });
+});

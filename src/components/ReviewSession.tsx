@@ -14,6 +14,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
+import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, MORE_REVIEW_SIZE, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -813,8 +814,19 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   useEffect(() => {
     if (!upNext || prebuilt.current.has(upNext)) return;
     // Right after the answer is drawn, while its result pops in, so it's done long before Next is tapped
-    const timer = setTimeout(() => prebuilt.current.set(upNext, perfTime('prebuild next quiz', () => rebuildReviewQuiz(upNext, useStore.getState().words))), 250);
-    return () => clearTimeout(timer);
+    // The word's Wiktionary meanings are read first, so none of them is offered as a wrong answer
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const build = () => {
+      if (!cancelled && !prebuilt.current.has(upNext)) prebuilt.current.set(upNext, perfTime('prebuild next quiz', () => rebuildReviewQuiz(upNext, useStore.getState().words)));
+    };
+    timer = setTimeout(() => {
+      Promise.race([getWiktionaryDefinitions(upNext.entry.word, upNext.entry.language ?? ''), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(build);
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [upNext]);
   // Quizzes built after the first one join the ones not asked yet, shuffled like the rest of a session
   const indexNow = useRef(index);

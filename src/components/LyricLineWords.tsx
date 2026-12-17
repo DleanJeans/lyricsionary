@@ -172,6 +172,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
       }), lineLanguages?.[0])
     : lineFlagRuns([], undefined);
   const lineFlag = flagsOn && lineLanguages?.[0] ? getFlagForLanguage(lineLanguages[0]) : undefined;
+  // The color of the last word drawn, for spaced punctuation after it (French "fait ?" and "fait »")
+  let lastWordColor: string | undefined;
   const line = (
     <View
       style={{
@@ -328,6 +330,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       : showMasteryLevelColors && !partEntry && isListed(part)
                       ? getMasteryLevelColor('Known')
                       : Colors.text;
+                  lastWordColor = partColor;
                   const displayPart = displayParts[pi] || part;
                   return (
                     <Text
@@ -456,7 +459,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           ? addStressMark(edgePunctuation.core, stressIpa)
           : edgePunctuation.core;
         const isMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
-        const wordColor = isSelected || isDragged(i) || isMarked
+        const ownColor = isSelected || isDragged(i) || isMarked
           ? Colors.primary
           : isIgnored
             ? Colors.textMuted
@@ -468,6 +471,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             : showMasteryLevelColors && listed
             ? getMasteryLevelColor('Known')
             : Colors.text;
+        // Punctuation on its own after a space (French "fait ?", "fait »") takes the word before it
+        const wordColor = !cleanedWord && isSpacedClosingPunctuation(word) && lastWordColor ? lastWordColor : ownColor;
+        if (cleanedWord) lastWordColor = ownColor;
 
         // A phrase written apart, e.g. viel zu viel, with no IPA of its own shows each of its words' own IPA
         if (isPhrase && showIpa && !split && !displayContent && !compoundParts) {
@@ -637,6 +643,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
 
 // A gap in the lyrics, the same length whatever the missing word, so it doesn't give it away
 const GAP = '_____';
+
+// A token of only closing punctuation, e.g. ? ! : ; » ” ) …
+export const isSpacedClosingPunctuation = (token: string) => /^[?!:;»”’)\]}….,]+$/.test(token);
 
 // Punctuation next to a word (brackets, quotes, commas, ?) is colored like the word
 function renderEdge(text: string, color: string, fontSize: number): React.ReactNode {

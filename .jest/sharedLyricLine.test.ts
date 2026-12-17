@@ -149,4 +149,18 @@ describe('Look Up context cards', () => {
     expect(learn).toContain('renderLyricLine(');
     expect(card).not.toContain('getMasteryLevelColor');
   });
+
+  it('colors French spaced punctuation like the word before it', () => {
+    // fait is only in the known-words list, not saved, so it doesn't group with the ? and » after it
+    const ctx = buildLangCtx([], ['French']);
+    const drawn = texts(draw([], {
+      text: 'Tu as fait ? »',
+      selectedWord: undefined,
+      lookups: { saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: () => false, listed: (w: string) => w === 'fait', picked: () => false, gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
+    }));
+    const colorOf = (text: string) => drawn.find((d) => d.text === text)?.color;
+    expect(colorOf('fait')).toBe(getMasteryLevelColor('Known'));
+    expect(colorOf('?')).toBe(getMasteryLevelColor('Known'));
+    expect(colorOf('»')).toBe(getMasteryLevelColor('Known'));
+  });
 });

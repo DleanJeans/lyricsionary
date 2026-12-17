@@ -41,6 +41,10 @@ describe('song URL', () => {
     expect(songPathFromState(learn({ songId: 'e6447c43', fillIn: false, openKey: 1796941169014 }), () => song)).toBe('/learn/e6447c43/tie-zaz-chanson-d-ete');
     expect(songPathFromState(learn({ songId: 'e6447c43', fillIn: true }), () => song)).toBe('/learn/e6447c43/tie-zaz-chanson-d-ete?fillIn=true');
   });
+  it('stays at /learn while the song was opened by the review, not by the user (LYR-16)', () => {
+    expect(songPathFromState(learn({ songId: 'e6447c43', fillIn: false, byReview: true }), () => song)).toBe('/learn');
+    expect(startsLaunchReview(songPathFromState(learn({ songId: 'e6447c43', byReview: true }), () => song)!)).toBe(true);
+  });
   it('keeps just the id when the song is unknown, and is undefined without a song', () => {
     expect(songPathFromState(learn({ songId: 'x' }), () => undefined)).toBe('/learn/x');
     expect(songPathFromState(learn({}), () => song)).toBeUndefined();

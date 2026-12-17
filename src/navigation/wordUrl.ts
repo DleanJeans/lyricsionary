@@ -70,6 +70,9 @@ export function songPathFromState(
     const route: StateLike['routes'][number] | undefined = current.routes[current.index ?? 0];
     if (!route) return undefined;
     if (route.name === 'Learn') {
+      // A song the review opened by itself (the launch review's quizzes) keeps the address at /learn, so a
+      // reload starts the review again instead of opening that song (LYR-16)
+      if (route.params?.byReview) return '/learn';
       const id = route.params?.songId;
       return typeof id === 'string' && id ? songPath(songById(id), id, route.params?.fillIn === true) : undefined;
     }

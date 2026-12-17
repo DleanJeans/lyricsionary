@@ -663,7 +663,7 @@ export default function LearnScreen() {
       if (holder) {
         setPlaceholderSong(holder);
         reviewDrivenSong.current = holder;
-        navigation.setParams({ songId: holder } as any);
+        navigation.setParams({ songId: holder, byReview: true } as any);
       }
       if (useStore.getState().spotifyConnected) {
         void getSpotifyPlayback()
@@ -673,7 +673,7 @@ export default function LearnScreen() {
             if (!match) return;
             setPlaceholderSong(null);
             reviewDrivenSong.current = match.id;
-            navigation.setParams({ songId: match.id } as any);
+            navigation.setParams({ songId: match.id, byReview: true } as any);
           })
           .catch(() => {});
       }
@@ -703,7 +703,7 @@ export default function LearnScreen() {
         refreshWords();
         if (!switchSong || reviewDrivenSong.current !== songId || songId === activeSongRef.current) return;
         if (!useStore.getState().songs.some((s) => s.id === songId)) return;
-        navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+        navigation.setParams({ songId, focus: undefined, fillIn: false, byReview: true } as any);
       }, 0)
     );
   }, [navigation]);
@@ -2350,7 +2350,7 @@ export default function LearnScreen() {
       const songId = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
       if (songId && songId !== song.id && songs.some((s) => s.id === songId)) {
         reviewDrivenSong.current = songId;
-        navigation.setParams({ songId, focus: undefined, fillIn: false } as any);
+        navigation.setParams({ songId, focus: undefined, fillIn: false, byReview: true } as any);
       }
       return;
     }

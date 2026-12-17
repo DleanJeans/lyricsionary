@@ -2608,6 +2608,8 @@ export default function LearnScreen() {
         revealedOriginals={revealedOriginals}
         onRevealOriginal={(lineIndex) => setRevealedOriginals((prev) => new Set(prev).add(lineIndex))}
         scrollToLine={scrollToLine}
+        onEditLine={(lineIndex) => navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now() })}
+        onPlayLine={spotifyConnected && spotify.timings === 'ready' ? (lineIndex) => void spotify.playLine(lineIndex) : undefined}
         playingLineIndex={spotify.currentLine}
         dictationLineIndex={dictation && !dictation.checked ? dictation.lineIndex : null}
         foundLineIndex={foundLine}

@@ -4,6 +4,7 @@ import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-nat
 import { getFlagForLanguage, isRomanized } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
+import LineHoverActions from './LineHoverActions';
 import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
@@ -42,6 +43,10 @@ interface LearnLyricsViewProps {
    */
   lineVersions?: number[];
   onTranslationPress: (lineIndex: number, translationIndex: number) => void;
+  /** Web: the pencil button shown while the mouse is over a line */
+  onEditLine?: (lineIndex: number) => void;
+  /** Web: the play button next to it; only given for a song with synced lyrics */
+  onPlayLine?: (lineIndex: number) => void;
   highlightLineIndex?: number | null;
   // One list of definitions per word to highlight, best first
   highlightDefinitions?: string[][];
@@ -288,6 +293,8 @@ function sameLine(prev: LineProps, next: LineProps): boolean {
       // What the view draws around the line, not the line
       case 'lines':
       case 'scrollToLine':
+      case 'onEditLine':
+      case 'onPlayLine':
       case 'playingLineIndex':
       case 'foundLineIndex':
       case 'onlyLines':
@@ -484,13 +491,18 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         else lineRefs.current.delete(lineIndex);
       }}
     >
-      <MemoLyricsLine
-        {...props}
-        onTranslationPress={onTranslationPress}
-        onRevealOriginal={onRevealOriginal}
-        line={lines[lineIndex]}
-        lineIndex={lineIndex}
-      />
+      <LineHoverActions
+        onEdit={props.onEditLine ? () => latest.current.onEditLine?.(lineIndex) : undefined}
+        onPlay={props.onPlayLine && lines[lineIndex].original.trim() ? () => latest.current.onPlayLine?.(lineIndex) : undefined}
+      >
+        <MemoLyricsLine
+          {...props}
+          onTranslationPress={onTranslationPress}
+          onRevealOriginal={onRevealOriginal}
+          line={lines[lineIndex]}
+          lineIndex={lineIndex}
+        />
+      </LineHoverActions>
     </View>
   );
 

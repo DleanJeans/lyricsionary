@@ -48,6 +48,7 @@ import { Colors } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
+import { saveSnapshotKey } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { pickDefinition } from '../utils/definitionHighlight';
@@ -241,6 +242,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button reads "Saved" right after
+  const formResetRef = useRef(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
 
   const [displayWord, setDisplayWord] = useState(word);
@@ -293,11 +297,14 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const lookup = [wordId, displayWord, songId, lyricsLine, routeOccurrence, source, quizLine].join('\u0000');
       const isNewLookup = filledLookupRef.current !== lookup;
       filledLookupRef.current = lookup;
-      if (isNewLookup) setUndoData(null);
+      if (isNewLookup) { setUndoData(null); setSavedSnapshot(null); }
       const existingWord = findExistingWord();
       // Picking another language for the same word keeps it and what's been typed, unless the word
       // is saved in that language, whose details then fill in
       if (!isNewLookup && (wordId || !existingWord)) return;
+      // The form is filled in again from the saved word, which then is what counts as saved
+      formResetRef.current = true;
+      setSavedSnapshot(null);
       if (existingWord) {
         setLanguage(existingWord.language);
         setPronunciation(existingWord.pronunciation || cardIpa?.[0] || '');
@@ -374,9 +381,11 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   const isNewWord = displayWord && !findExistingWord();
 
+  const formKey = saveSnapshotKey({ language, pronunciation, pronunciationPT: isPortuguese ? pronunciationPT : '', note, senses: wordSenses });
   const hasChanges = useMemo(() => {
     if (!displayWord) return false;
     if (isNewWord) return true;
+    if (savedSnapshot !== null) return formKey !== savedSnapshot;
     const existing = findExistingWord();
     if (!existing) return true;
     if (language !== existing.language) return true;
@@ -394,7 +403,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       .sort()
       .join('||');
     return currentNormalized !== storedNormalized;
-  }, [displayWord, isNewWord, language, pronunciation, pronunciationPT, isPortuguese, masteryLevel, note, wordSenses, words]);
+  }, [displayWord, isNewWord, language, pronunciation, pronunciationPT, isPortuguese, masteryLevel, note, wordSenses, words, savedSnapshot, formKey]);
 
   // The word a language was picked by hand for, which stops the switch to the song's next language
   const languagePickedForRef = useRef<string | undefined>(undefined);
@@ -683,6 +692,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     const contexts = wordSenses.filter((b) => filled(b) && !b.ownerId).map(toContext);
 
     setIsSaving(true);
+    const savedKey = formKey;
+    formResetRef.current = false;
     try {
       const moved = relanguageRef.current;
       relanguageRef.current = null;
@@ -706,6 +717,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       // The note is kept apart from what addOrUpdateWord merges
       const saved = findSavedWord(useStore.getState().words, displayWord, language);
       if (saved && (saved.note ?? '') !== note.trim()) await updateWordEntry(saved.id, { note: note.trim() || undefined });
+      if (!formResetRef.current) setSavedSnapshot(savedKey);
     } finally {
       setIsSaving(false);
     }

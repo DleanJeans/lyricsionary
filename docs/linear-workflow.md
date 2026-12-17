@@ -16,6 +16,13 @@ Several people may work on a project. Times in Linear comments are GMT+7.
 - Backlink the Claude thread on the issue, labeled with the requester's name (e.g. "<name>'s Claude thread"), so threads of different people can be told apart. Mention the requester as @name.
 - Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
 
+## Screenshots and mockups
+- The requester's screenshots arrive in `/mnt/project-files/uploads/hearth/`, named by id with no extension. Copy each to `/tmp` with the right extension (e.g. `.png`), upload it with `prepare_file_upload`, and embed the returned markdown. Never upload straight from `/mnt/project-files`.
+- Screenshots from the first prompt go at the top of the issue description. Screenshots from later prompts go in the comment that holds that prompt's text (see Issues).
+- A mockup is a published HTML artifact (`publish_files`), never a PNG or a text description. Match the app's dark UI colours (`Colors` in src/constants/theme.ts; primary `#6C5CE7`, background `#0F0F1A`, surface `#1A1A2E`). Keep the source in `/mnt/project-files/<team-key-lowercase>-n/` (e.g. `lyr-n/pause-mockup.html`).
+- Put the mockup on the issue in two ways: link the artifact URL, and upload the `.html` file itself with `prepare_file_upload`. Every time the mockup changes, republish the artifact and upload the new `.html` again (DJ, 2026-12-12).
+- Screenshots from your own testing go in a comment (see Push comment).
+
 ## Status
 - In Progress when coding starts (the thread sets it). Keep it In Progress while the thread is working or has a push whose CI is not yet green. Set In Review only when the thread is finished and waiting on the requester (the thread sets it, together with the final push comment). Mark Done only when the requester resolves the thread; the coordinator sync does this for resolved threads (DJ, 2026-12-16).
 - In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked.

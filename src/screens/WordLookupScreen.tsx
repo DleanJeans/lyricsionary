@@ -58,6 +58,7 @@ import { emojiData } from '../utils/emojiData';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { getScrapeIpaJS } from '../utils/scrapeIpaJS';
 import { lookupIpaViaExtension } from '../utils/extensionIpa';
+import { explainInGoogleFrameUrl, explainInGoogleTabUrl } from '../utils/explainInGoogleUrl';
 import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms from '../components/WordForms';
@@ -793,13 +794,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     setLookupSource('wiktionary');
   };
 
-  // Asks Google's AI what the word means in a context's line, in this screen's Google tab
+  // Asks Google's AI what the word means in a context's line: a new browser tab on web, this screen's Google tab on mobile
   const explainInGoogle = (line: string) => {
     if (!displayWord) return;
     ipaSearchRef.current = false;
     setIpaSearch(false);
     setScrapedIpaResults([]);
-    const url = `https://www.google.com/search?igu=1&q=${encodeURIComponent(`What does "${displayWord}" mean in this ${language} lyric line: "${line}"? Explain it in context.`)}`;
+    if (isWebApp && typeof window !== 'undefined') {
+      window.open(explainInGoogleTabUrl(displayWord, language, line), '_blank', 'noopener');
+      return;
+    }
+    const url = explainInGoogleFrameUrl(displayWord, language, line);
     explainUrlRef.current = url;
     setLookupSource('google');
     setCurrentUrl(url);
@@ -1099,6 +1104,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const openInWebTab = () => {
     setMenuOpen(false);
     if (!currentUrl) return;
+    if (isWebApp && typeof window !== 'undefined') {
+      window.open(currentUrl.replace('igu=1&', ''), '_blank', 'noopener');
+      return;
+    }
     setWebUrl(currentUrl);
     navigation.navigate('Web');
   };
@@ -1165,7 +1174,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         {actionsAsIcons && (
           <>
             {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
-            {!!currentUrl && <HeaderIcon icon="open-outline" label="Open in Web tab" onPress={openInWebTab} />}
+            {!!currentUrl && <HeaderIcon icon="open-outline" label={isWebApp ? 'Open in new tab' : 'Open in Web tab'} onPress={openInWebTab} />}
             <HeaderIcon icon="copy-outline" label="Copy word" onPress={copyWord} />
             {!!displayWord && (
               <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
@@ -1525,7 +1534,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             {!actionsAsIcons && !!currentUrl && (
               <TouchableOpacity style={styles.menuItem} onPress={openInWebTab} accessibilityRole="menuitem">
                 <Ionicons name="open-outline" size={18} color={Colors.text} />
-                <Text style={styles.menuText}>{embedded ? 'Open in Web tab' : 'Open page in Web tab'}</Text>
+                <Text style={styles.menuText}>{isWebApp ? (embedded ? 'Open in new tab' : 'Open page in new tab') : (embedded ? 'Open in Web tab' : 'Open page in Web tab')}</Text>
               </TouchableOpacity>
             )}
             {!actionsAsIcons && (

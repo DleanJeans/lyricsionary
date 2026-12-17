@@ -4,7 +4,7 @@ import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
 import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
-import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation } from './meaningInTranslation';
+import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation, meaningMatchScore } from './meaningInTranslation';
 import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
@@ -148,10 +148,18 @@ export function otherSongLines(entry: WordEntry, songs: ReviewSong[], words?: Wo
   const first = lineWords(entry.word)[0]?.toLowerCase();
   if (!first) return [];
   const savedSongs = new Set((entry.contexts ?? []).map((c) => c.songId).filter(Boolean));
-  const savedLines = new Set((entry.contexts ?? []).map((c) => c.context?.trim().toLowerCase()).filter(Boolean));
+  // A line is compared by its words alone, so a saved "Alles gut, so wie es ist" (or one saved from
+  // another copy of the song) isn't asked again as an unsaved line with another line's meaning (LYR-128)
+  const key = (line: string) => lineWords(line).join(' ').toLowerCase();
+  const savedLines = new Set(
+    (entry.contexts ?? [])
+      .flatMap((c) => (c.context ?? '').split('\n'))
+      .map(key)
+      .filter(Boolean)
+  );
   const found: IndexedLine[] = [];
   for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
-    const lower = spot.line.toLowerCase();
+    const lower = key(spot.line);
     if (savedSongs.has(spot.song.id) || savedLines.has(lower) || !findWordInLine(spot.line, entry.word)) continue;
     if (!isLineInLanguage(spot.song, spot.line, entry.language, words, entry.word)) continue;
     savedLines.add(lower);
@@ -260,7 +268,10 @@ function pickLine(
     if (!translation) return undefined;
     // The saved meaning the line uses: um saved as "at", "to" and "around" is asked as "around" in
     // "I look around for a moment", not as the first one saved
-    return bestMeaningFor(entry.contexts ?? [], translation);
+    // Only a meaning the translation shows: so saved as "that" (a small word) isn't asked in "Everything
+    // is fine just the way it is", where it can't be told (LYR-128)
+    const best = bestMeaningFor(entry.contexts ?? [], translation);
+    return best && meaningMatchScore(best.definition, translation) >= 2 ? best : undefined;
   };
   for (const spot of otherSongLines(entry, songs, words)) {
     const match = fits(spot.song, spot.line);

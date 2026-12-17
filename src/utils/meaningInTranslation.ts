@@ -199,7 +199,7 @@ export function bestMeaningFor<T extends { definition?: string }>(contexts: T[],
 
 /**
  * The context whose meaning a line with this English translation asks for: the one saved for the
- * line, unless another saved meaning fits the translation better (um saved from "Ich schau mich
+ * line, unless the translation doesn't show it and another saved meaning fits the translation better (um saved from "Ich schau mich
  * einmal um" as "at", when "around" is saved too and the line means "I look around"), as Learn shows
  * above the word. With no saved one, the best fitting one, if it surely fits.
  */
@@ -213,5 +213,8 @@ export function contextForTranslation<T extends { definition?: string }>(
   const bestScore = best ? meaningMatchScore(best.definition, translation) : 0;
   if (!best || bestScore < 2) return saved;
   if (!saved?.definition?.trim()) return best;
-  return bestScore > meaningMatchScore(saved.definition, translation) ? best : saved;
+  // The line's own saved meaning stays whenever the translation shows it: so saved as "that" in "...
+  // you just buy Coco like that" isn't asked as "just", saved for another line (LYR-128)
+  const savedScore = meaningMatchScore(saved.definition, translation);
+  return savedScore < 2 && bestScore > savedScore ? best : saved;
 }

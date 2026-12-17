@@ -16,5 +16,7 @@ describe('Learn line hover buttons (LYR-106)', () => {
     const hover = read('components/LineHoverActions.tsx');
     expect(hover).toContain("Platform.OS !== 'web'");
     expect(hover).toContain('onHoverIn');
+    expect(hover).toContain('bottom: 0');
+    expect(hover).not.toContain('borderRadius: 14');
   });
 });

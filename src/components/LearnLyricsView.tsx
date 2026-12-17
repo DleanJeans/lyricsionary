@@ -223,6 +223,7 @@ export function LearnLyricsLine({
         </TouchableOpacity>
       ) : (
         <LineHoverActions
+          rowHeight={fontSize * 1.6}
           onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
           onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
         >

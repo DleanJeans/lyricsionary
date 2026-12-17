@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage, isRomanized } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
@@ -121,7 +121,7 @@ function TranslationLine({
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={isBlurred ? 0.7 : 1}
-      style={[styles.translationContainer, styles.translationRow, isBlurred && styles.blurredContainer]}
+      style={[styles.translationContainer, styles.translationRow, !!flag && !icon && styles.translationRowBaseline, isBlurred && styles.blurredContainer]}
     >
       {!isBlurred && (icon ? (
         <Image source={{ uri: icon }} style={styles.translationIcon} />
@@ -182,6 +182,9 @@ export function LearnLyricsLine({
   line: LearnLine;
   lineIndex: number;
 }) {
+  // Web: the mouse is anywhere over the line block, not just over the original line
+  const [hovered, setHovered] = useState(false);
+  const hoverable = Platform.OS === 'web' && !!(onEditLine || onPlayLine);
   const shown = showTranslations
     ? line.translations.filter((translation) => translation.show && selectedLanguages.includes(translation.key))
     : [];
@@ -208,8 +211,12 @@ export function LearnLyricsLine({
   });
   // With several translations on, each starts with its site's icon or its language's flag
   const several = shown.filter((translation) => !isRomanized(translation.language) && translation.text.trim()).length > 1;
+  const Block = hoverable ? Pressable : View;
   return (
-    <View style={styles.lineBlock}>
+    <Block
+      style={styles.lineBlock}
+      {...(hoverable ? { onHoverIn: () => setHovered(true), onHoverOut: () => setHovered(false), focusable: false } : {})}
+    >
       {hidden ? (
         <TouchableOpacity
           onPress={() => onRevealOriginal?.(lineIndex)}
@@ -224,6 +231,7 @@ export function LearnLyricsLine({
       ) : (
         <LineHoverActions
           rowHeight={fontSize * 1.6}
+          hovered={hovered}
           onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
           onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
         >
@@ -259,7 +267,7 @@ export function LearnLyricsLine({
           <Text style={[styles.noteText, { fontSize: Math.max(12, fontSize - 4) }]}>{note}</Text>
         </View>
       )}
-    </View>
+    </Block>
   );
 }
 
@@ -663,9 +671,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 6,
   },
-  translationFlag: {
-    marginTop: 1,
+  // A flag sits on the translation's first baseline instead of a guessed offset from its top
+  translationRowBaseline: {
+    alignItems: 'baseline',
   },
+  translationFlag: {},
   translationContainer: {
     alignSelf: 'flex-start',
     marginHorizontal: -4,

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState, type ReactNode } from 'react';
+import React, { type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { withTooltip } from './SpotifyConnect';
@@ -11,20 +11,15 @@ interface Props {
   onPlay?: () => void;
   /** Height of the lyric row (not the IPA and meaning above it), so the buttons line up with the words */
   rowHeight: number;
+  /** The mouse is over the line block (original, translations and the empty space beside them), tracked by the caller */
+  hovered: boolean;
 }
 
-/** On web, shows an edit (pencil) button, and a play button for synced songs, right after where the original line ends while the mouse is over it */
-export default function LineHoverActions({ children, onEdit, onPlay, rowHeight }: Props) {
-  const [hovered, setHovered] = useState(false);
+/** On web, shows an edit (pencil) button, and a play button for synced songs, right after where the original line ends while the mouse is over the line block (see hovered) */
+export default function LineHoverActions({ children, onEdit, onPlay, rowHeight, hovered }: Props) {
   if (Platform.OS !== 'web' || (!onEdit && !onPlay)) return <>{children}</>;
   return (
-    <Pressable
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      // Not a press target itself: words and translations inside handle their own taps
-      focusable={false}
-      style={styles.wrap}
-    >
+    <View style={styles.wrap}>
       {children}
       {hovered && (
         <View style={[styles.buttons, { height: rowHeight }]}>
@@ -32,7 +27,7 @@ export default function LineHoverActions({ children, onEdit, onPlay, rowHeight }
           {onEdit && <HoverButton icon="create-outline" tip="Edit line" onPress={onEdit} />}
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 

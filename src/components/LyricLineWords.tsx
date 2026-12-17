@@ -655,7 +655,8 @@ function renderEdge(text: string, color: string, fontSize: number): React.ReactN
 }
 
 const styles = StyleSheet.create({
-  lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false },
+  // The flag is smaller than the words in a box of the same height, so its baseline sits about 1.5px high: moved down to the words' baseline
+  lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false, transform: [{ translateY: 1.5 }] },
   runFlag: { alignSelf: 'flex-end', marginHorizontal: 1, includeFontPadding: false },
   gap: { color: Colors.primary },
   gapSelected: { fontWeight: '700', backgroundColor: 'rgba(108, 92, 231, 0.18)' },

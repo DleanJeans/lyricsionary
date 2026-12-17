@@ -1121,7 +1121,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
             <MasteryLevelBadge level={existingWord?.masteryLevel} score={existingWord ? wordScore(existingWord) : undefined} isNew={!existingWord} />
-            <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={2}>{displayWord}</Text>
+            <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={1}>{displayWord}</Text>
           </View>
         ) : (
           <Text style={styles.headerTitle}>{displayWord}</Text>

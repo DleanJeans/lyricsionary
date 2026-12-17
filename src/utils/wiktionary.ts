@@ -4,19 +4,8 @@ import { FRENCH_SILENT_ENDINGS } from '../languages/french';
 import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../languages/german/ipa';
 import { germanEszettForms } from '../languages/german/spelling';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
+import { wiktionaryFetch } from './wiktionaryFetch';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
-
-// Wikimedia rejects requests with generic user agents (e.g. okhttp on Android), so send the device's
-// own WebView one; browsers already send theirs
-let userAgent: Promise<string | null> | undefined;
-function getUserAgent(): Promise<string | null> {
-  if (typeof document !== 'undefined') return Promise.resolve(null);
-  // Imported lazily so the response parsing below stays testable without React Native
-  userAgent ??= import('expo-constants')
-    .then(({ default: Constants }) => Constants.getWebViewUserAgentAsync())
-    .catch(() => null);
-  return userAgent;
-}
 
 // One request per word for the whole session; failed requests are retried next time
 const entryChecks = new Map<string, Promise<boolean | null>>();
@@ -41,8 +30,7 @@ export function hasWiktionaryEntry(word: string): Promise<boolean | null> {
   const cached = entryChecks.get(word);
   if (cached) return cached;
 
-  const check = getUserAgent()
-    .then((ua) => fetch(API_URL + encodeURIComponent(word), ua ? { headers: { 'User-Agent': ua } } : undefined))
+  const check = wiktionaryFetch(API_URL + encodeURIComponent(word))
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
     .then((json) => {
       const exists = !isMissingPage(json);
@@ -91,7 +79,6 @@ export async function checkWiktionaryWords(words: string[], language: string): P
   const key = (word: string) => `${language.toLowerCase()}\u0000${word}`;
   const todo = [...new Set(words)].filter((w) => !wordChecks.has(key(w)));
   try {
-    const ua = await getUserAgent();
     for (let i = 0; i < todo.length; i += 50) {
       const batch = todo.slice(i, i + 50);
       const categories = new Map<string, string[] | null>();
@@ -99,7 +86,7 @@ export async function checkWiktionaryWords(words: string[], language: string): P
       let next: Record<string, string> = {};
       for (let request = 0; request < 30; request++) {
         const query = new URLSearchParams({ titles: batch.join('|'), ...next }).toString();
-        const res = await fetch(`${WORD_CHECK_URL}&${query}`, ua ? { headers: { 'User-Agent': ua } } : undefined);
+        const res = await wiktionaryFetch(`${WORD_CHECK_URL}&${query}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json() as {
           continue?: Record<string, string>;
@@ -543,8 +530,7 @@ function fetchDefinitionResponse(title: string): Promise<unknown> {
   const cached = definitionRequests.get(title);
   if (cached) return cached;
 
-  const request = getUserAgent()
-    .then((ua) => fetch(DEFINITION_API_URL + encodeURIComponent(title), ua ? { headers: { 'User-Agent': ua } } : undefined))
+  const request = wiktionaryFetch(DEFINITION_API_URL + encodeURIComponent(title))
     .then((res) => {
       // 404 means there's no page for this title
       if (res.status === 404) return null;
@@ -977,8 +963,7 @@ export function fetchPageHtml(title: string): Promise<string | null> {
   const cached = pageRequests.get(title);
   if (cached) return cached;
 
-  const request = getUserAgent()
-    .then((ua) => fetch(PARSE_API_URL + encodeURIComponent(title), ua ? { headers: { 'User-Agent': ua } } : undefined))
+  const request = wiktionaryFetch(PARSE_API_URL + encodeURIComponent(title))
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
     .then((json: { parse?: { text?: string }; error?: { code?: string; info?: string } }) => {
       if (json.error?.code === 'missingtitle') return null;

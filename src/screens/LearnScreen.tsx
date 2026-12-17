@@ -34,6 +34,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
+import { useAppActive } from '../hooks/useAppActive';
 import { isLanguageExcluded, isWordIgnored, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
@@ -80,6 +81,7 @@ import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
+import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
 import { pickWordContext } from '../utils/meaningDisplay';
 import { clippedFullForms, hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
@@ -1535,6 +1537,12 @@ export default function LearnScreen() {
   const preloadDirtyRef = useRef(new Set<number>());
   const preloadFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preloadAliveRef = useRef(true);
+  // Only while the song's lyrics are on screen (LYR-129): not behind Quiz or Write, another tab, or with the app in
+  // the background, so a review isn't slowed down or rate-limited by lookups for lines nobody sees
+  const appActive = useAppActive();
+  const songShown = learnFocused && !inQuiz && !writing && appActive;
+  const preloadAllowedRef = useRef(songShown);
+  preloadAllowedRef.current = songShown;
   useEffect(() => {
     preloadAliveRef.current = true;
     return () => {
@@ -1557,7 +1565,7 @@ export default function LearnScreen() {
   }, []);
   useEffect(() => {
     // Read for the IPA and the meaning above a word not saved yet, so either one turned on needs it
-    if (!preloadCacheLoaded || (!showIpa && !showMeaning) || !visibleRange || !preloadSongLanguage || !song) return;
+    if (!songShown || !preloadCacheLoaded || (!showIpa && !showMeaning) || !visibleRange || !preloadSongLanguage || !song) return;
     const language = preloadSongLanguage;
     const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; languages: string[] }>();
     // Top to bottom, and left to right within a line
@@ -1652,8 +1660,16 @@ export default function LearnScreen() {
     // Up to five words are looked up at once, in reading order, each starting a moment after the one before: a word's
     // spinner pops up as its lookup starts, and turns into its IPA when it's done
     const pump = () => {
-      if (!preloadAliveRef.current || preloadPumpTimerRef.current) return;
+      if (!preloadAliveRef.current || !preloadAllowedRef.current || preloadPumpTimerRef.current) return;
       if (preloadActiveRef.current >= PRELOAD_BATCH) return;
+      // Lookups the user asked for (a tapped word, the quiz) go first: the next word waits while any are queued
+      if (wiktionaryRequestsWaiting() > 0) {
+        preloadPumpTimerRef.current = setTimeout(() => {
+          preloadPumpTimerRef.current = null;
+          pump();
+        }, PRELOAD_STAGGER_MS * 2);
+        return;
+      }
       let job: { key: string; word: string; lines: number[]; translation?: string; languages: string[] } | undefined;
       while (!job && preloadQueueRef.current.length) {
         const next = preloadQueueRef.current.shift()!;
@@ -1685,7 +1701,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
+  }, [songShown, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

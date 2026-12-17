@@ -66,3 +66,6 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useQuizSongStatus = () => useSyncExternalStore(subscribe, () => current, () => current);
+
+/** What a tap on the Playing/Paused pill asks Spotify to do */
+export const pillTapAction = (paused: boolean): 'pause' | 'resume' => (paused ? 'resume' : 'pause');

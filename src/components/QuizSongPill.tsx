@@ -3,8 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SPOTIFY_SONG_MODE_KEY, getSpotifyPlayback, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
-import { pillForState, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
+import { SPOTIFY_SONG_MODE_KEY, getSpotifyPlayback, pauseSpotify, resumeSpotify, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
+import { pillForState, pillTapAction, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
 import { Text } from './Text';
 
@@ -46,7 +46,13 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
   const { state } = status;
 
   const open = () => {
-    if (state === 'starting' || state === 'opening' || state === 'playing') return;
+    if (state === 'playing') {
+      const next = pillTapAction(paused) === 'pause';
+      setPaused(next);
+      (next ? pauseSpotify() : resumeSpotify()).catch(() => setPaused(!next));
+      return;
+    }
+    if (state === 'starting' || state === 'opening') return;
     pillRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   };
   const close = () => setAnchor(null);
@@ -80,7 +86,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         onPress={open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? 'Song playing' : state === 'signed-out' ? 'Spotify isn\'t connected' : 'The song can\'t play on Spotify'}
+        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? (paused ? 'Paused, tap to play' : 'Playing, tap to pause') : state === 'signed-out' ? 'Spotify isn\'t connected' : 'The song can\'t play on Spotify'}
       >
         {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />

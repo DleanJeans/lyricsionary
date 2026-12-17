@@ -1,4 +1,4 @@
-import { getQuizSongStatus, isQuizSongPlaying, pillForState, resetQuizSongSkip, setQuizSongStatus, skipQuizSong } from '../src/services/quizSongStatus';
+import { getQuizSongStatus, isQuizSongPlaying, pillForState, pillTapAction, resetQuizSongSkip, setQuizSongStatus, skipQuizSong } from '../src/services/quizSongStatus';
 
 describe('pillForState', () => {
   it('spins "Starting song…" while the first try runs', () => {
@@ -80,5 +80,12 @@ describe('pillForState paused', () => {
     expect(pillForState('playing', true).label).toBe('Paused');
     expect(pillForState('playing', false).label).toBe('Playing');
     expect(pillForState('opening', true).label).toBe('Opening');
+  });
+});
+
+describe('pillTapAction', () => {
+  it('pauses a playing song and resumes a paused one', () => {
+    expect(pillTapAction(false)).toBe('pause');
+    expect(pillTapAction(true)).toBe('resume');
   });
 });

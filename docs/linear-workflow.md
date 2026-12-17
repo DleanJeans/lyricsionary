@@ -64,5 +64,6 @@ Pushed: 3:26 AM · [Claude thread](thread url)
   - First line in bold: `**Linear sync, 16 Dec 12:06 PM**` (the requester's local time, 12-hour).
   - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.
   - Bullet: `- [<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n): [Thread title without the "<TEAM>-n: " prefix](#cmsg_…) · [Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<cmsg id>)`.
+  - The thread link text is the thread's name, never the word "thread", and it does not repeat the issue code (the issue key is already linked at the start of the bullet) (DJ, 2026-12-17).
   - "No thread" bullets link only the issue: `- [<TEAM>-n](https://linear.app/<workspace>/issue/<TEAM>-n): short issue title`.
   - Close with one plain line: what the coordinator must start, reopen or resolve (or that nothing is needed), "No Todo issues" when true, and any request from the requester that has no issue yet.

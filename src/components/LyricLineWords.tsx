@@ -10,7 +10,7 @@ import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { firstIpa } from '../utils/ipaList';
-import { meaningAbove, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
+import { knownListQuiet, meaningAbove, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import { getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
 import { groupCjkTokens, groupSpacedWords, isCjkWord } from '../utils/cjkWords';
@@ -429,7 +429,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         }
 
         // A new word shows the IPA preloaded for it, in white like any word not saved, without saving it
-        if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !(listed && quietKnownWords && !isActiveOccurrence) && !split && !isPhrase && cleanedWord) {
+        if (showIpa && !displayContent && !wordEntry && (!isIgnored || ipaKept) && !knownListQuiet(listed, quietKnownWords, isActiveOccurrence) && !split && !isPhrase && cleanedWord) {
           const preloaded = getPreloadedIpa((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord);
           if (preloaded) displayContent = formatIpa(preloaded, showIpaBrackets);
         }
@@ -532,9 +532,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             !!isPreloadPending?.((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)));
         // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
         const savedMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx)) : '';
-        // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still
+        // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still; known-list words too, unless known words go quiet
         const fullMeaning = savedMeaning || (
-          showMeaning && !wordEntry && !isIgnored && !listed && !split && !isPhrase && !compoundParts && cleanedWord
+          showMeaning && !wordEntry && !isIgnored && !knownListQuiet(listed, quietKnownWords, isActiveOccurrence) && !split && !isPhrase && !compoundParts && cleanedWord
             ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation)
             : ''
         );

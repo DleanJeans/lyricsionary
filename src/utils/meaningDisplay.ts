@@ -77,3 +77,8 @@ export function pickWordContext(contexts: WordContext[] | undefined, songId: str
     hideAbove: found.hideAbove,
   };
 }
+
+/** Whether a known-list word (not saved) stays quiet: no IPA or meaning above it, only when known words go quiet and it isn't the active one */
+export function knownListQuiet(listed: boolean, quietKnownWords: boolean, isActive: boolean): boolean {
+  return listed && quietKnownWords && !isActive;
+}

@@ -1,4 +1,4 @@
-import { unsavedMeaningAbove } from '../src/utils/meaningDisplay';
+import { knownListQuiet, unsavedMeaningAbove } from '../src/utils/meaningDisplay';
 
 const ancora = [
   { partOfSpeech: 'adverb', text: 'still, yet' },
@@ -27,5 +27,14 @@ describe('unsavedMeaningAbove (LYR-85)', () => {
     expect(unsavedMeaningAbove(undefined, 'Take my hand')).toBe('');
     expect(unsavedMeaningAbove(ancora, undefined)).toBe('');
     expect(unsavedMeaningAbove(ancora, '')).toBe('');
+  });
+});
+
+describe('known-list words keep their meaning (LYR-117)', () => {
+  it('are not quiet unless known words go quiet', () => {
+    expect(knownListQuiet(true, false, false)).toBe(false);
+    expect(knownListQuiet(true, true, false)).toBe(true);
+    expect(knownListQuiet(true, true, true)).toBe(false);
+    expect(knownListQuiet(false, true, false)).toBe(false);
   });
 });

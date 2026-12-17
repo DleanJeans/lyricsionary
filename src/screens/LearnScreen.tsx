@@ -1,6 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import { clearAutoSaved, markAutoSaved } from '../utils/autoSavedWord';
-import { idleDueBadge, reviewBadgePosition } from '../utils/quizBadge';
+import { reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -58,7 +58,7 @@ import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { getRomanceBaseWord } from '../languages/romance';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords, SONG_REVIEW_SIZE, songDueWords } from '../utils/reviewQuiz';
+import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
@@ -1772,7 +1772,6 @@ export default function LearnScreen() {
   }, [contentLines, lines, isIgnoredWord, ignoredLineSet, wordLanguagesOf]);
 
   // Hooks below stay above the no-song return, so deleting the open song doesn't change their count
-  const songReviewCount = useMemo(() => (song ? Math.min(songDueWords(song.id, words).length, SONG_REVIEW_SIZE) : 0), [song, words]);
   // The song's saved words by level (the ones in its lyrics and the ones saved from it), for the level bar
   const songLevelCounts = useMemo(() => {
     const counts: Partial<Record<MasteryLevel, number>> = {};
@@ -1910,7 +1909,7 @@ export default function LearnScreen() {
       <LearnModeSwitch
         mode={writing ? 'write' : 'song'}
         disabledModes={noSongDue ? ['song'] : ['song', 'quiz']}
-        quizBadge={idleDueBadge(noSongIdle, noSongDue)}
+        
         onModeChange={(next) => {
           if (next === 'write') setWriting(true);
           else if (next === 'quiz') {
@@ -2385,7 +2384,7 @@ export default function LearnScreen() {
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
   const reviewPosition = reviewBadgePosition(reviewStatus);
-  const quizBadge = hostedReview ? reviewPosition : songReviewCount;
+  const quizBadge = hostedReview ? reviewPosition : 0; // no due count outside a review (it was capped at 8, so it looked the same for every song)
   const quizTotal = hostedReview && reviewPosition > 0 ? reviewStatus?.total : undefined;
 
   // The song's due words, to review from the Spotify bar while it plays

@@ -43,8 +43,14 @@ interface LearnLyricsViewProps {
    */
   lineVersions?: number[];
   onTranslationPress: (lineIndex: number, translationIndex: number) => void;
-  /** Web: the pencil button shown while the mouse is over a line */
+  /** Web: the buttons shown while the mouse is over a line, one for each action of the long-press sheet */
+  onCopyLine?: (lineIndex: number) => void;
   onEditLine?: (lineIndex: number) => void;
+  onToggleIgnoreLine?: (lineIndex: number) => void;
+  /** Whether a line is left out of learning, for its Ignore button */
+  isLineIgnored?: (original: string) => boolean;
+  onChangeLineLanguage?: (lineIndex: number) => void;
+  onEditLineTranslation?: (lineIndex: number) => void;
   /** Web: the play button next to it; only given for a song with synced lyrics */
   onPlayLine?: (lineIndex: number) => void;
   highlightLineIndex?: number | null;
@@ -174,17 +180,24 @@ export function LearnLyricsLine({
   reverse = false,
   revealedOriginals,
   onRevealOriginal,
+  onCopyLine,
   onEditLine,
+  onToggleIgnoreLine,
+  lineIgnored,
+  onChangeLineLanguage,
+  onEditLineTranslation,
   onPlayLine,
   dictationLineIndex,
   lineNotes,
 }: LearnLyricsViewProps & {
   line: LearnLine;
   lineIndex: number;
+  /** This line is left out of learning (from isLineIgnored), for its hover Ignore button */
+  lineIgnored?: boolean;
 }) {
   // Web: the mouse is anywhere over the line block, not just over the original line
   const [hovered, setHovered] = useState(false);
-  const hoverable = Platform.OS === 'web' && !!(onEditLine || onPlayLine);
+  const hoverable = Platform.OS === 'web' && !!(onCopyLine || onEditLine || onToggleIgnoreLine || onChangeLineLanguage || onEditLineTranslation || onPlayLine);
   const shown = showTranslations
     ? line.translations.filter((translation) => translation.show && selectedLanguages.includes(translation.key))
     : [];
@@ -232,7 +245,12 @@ export function LearnLyricsLine({
         <LineHoverActions
           rowHeight={fontSize * 1.6}
           hovered={hovered}
+          onCopy={onCopyLine && line.original.trim() ? () => onCopyLine(lineIndex) : undefined}
           onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
+          onToggleIgnored={onToggleIgnoreLine && line.original.trim() ? () => onToggleIgnoreLine(lineIndex) : undefined}
+          ignored={!!lineIgnored}
+          onChangeLanguage={onChangeLineLanguage && line.original.trim() ? () => onChangeLineLanguage(lineIndex) : undefined}
+          onEditTranslation={onEditLineTranslation && shown.some((t) => !isRomanized(t.language) && t.text.trim()) ? () => onEditLineTranslation(lineIndex) : undefined}
           onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
         >
           {renderPressableText(line.original, lineIndex)}
@@ -271,7 +289,7 @@ export function LearnLyricsLine({
   );
 }
 
-type LineProps = LearnLyricsViewProps & { line: LearnLine; lineIndex: number };
+type LineProps = LearnLyricsViewProps & { line: LearnLine; lineIndex: number; lineIgnored?: boolean };
 
 /**
  * Whether a line would look the same: only what concerns this line is compared, e.g. whether it's the
@@ -309,7 +327,11 @@ function sameLine(prev: LineProps, next: LineProps): boolean {
       // What the view draws around the line, not the line
       case 'lines':
       case 'scrollToLine':
+      case 'onCopyLine':
       case 'onEditLine':
+      case 'onToggleIgnoreLine':
+      case 'onChangeLineLanguage':
+      case 'onEditLineTranslation':
       case 'onPlayLine':
         if (!!prev[key] !== !!next[key]) return false;
         break;
@@ -497,6 +519,10 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const onTranslationPress = useCallback((lineIndex: number, translationIndex: number) => latest.current.onTranslationPress(lineIndex, translationIndex), []);
+  const onCopyLine = useCallback((lineIndex: number) => latest.current.onCopyLine?.(lineIndex), []);
+  const onToggleIgnoreLine = useCallback((lineIndex: number) => latest.current.onToggleIgnoreLine?.(lineIndex), []);
+  const onChangeLineLanguage = useCallback((lineIndex: number) => latest.current.onChangeLineLanguage?.(lineIndex), []);
+  const onEditLineTranslation = useCallback((lineIndex: number) => latest.current.onEditLineTranslation?.(lineIndex), []);
   const onEditLine = useCallback((lineIndex: number) => latest.current.onEditLine?.(lineIndex), []);
   const onPlayLine = useCallback((lineIndex: number) => latest.current.onPlayLine?.(lineIndex), []);
   const onRevealOriginal = useCallback((lineIndex: number) => latest.current.onRevealOriginal?.(lineIndex), []);
@@ -515,7 +541,13 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         {...props}
         onTranslationPress={onTranslationPress}
         onRevealOriginal={onRevealOriginal}
+        onCopyLine={props.onCopyLine ? onCopyLine : undefined}
         onEditLine={props.onEditLine ? onEditLine : undefined}
+        onToggleIgnoreLine={props.onToggleIgnoreLine ? onToggleIgnoreLine : undefined}
+        onChangeLineLanguage={props.onChangeLineLanguage ? onChangeLineLanguage : undefined}
+        onEditLineTranslation={props.onEditLineTranslation ? onEditLineTranslation : undefined}
+        isLineIgnored={undefined}
+        lineIgnored={props.isLineIgnored?.(lines[lineIndex].original)}
         onPlayLine={props.onPlayLine ? onPlayLine : undefined}
         line={lines[lineIndex]}
         lineIndex={lineIndex}

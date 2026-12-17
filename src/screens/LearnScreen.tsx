@@ -2602,7 +2602,18 @@ export default function LearnScreen() {
         revealedOriginals={revealedOriginals}
         onRevealOriginal={(lineIndex) => setRevealedOriginals((prev) => new Set(prev).add(lineIndex))}
         scrollToLine={scrollToLine}
+        onCopyLine={copyLine}
         onEditLine={(lineIndex) => navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now() })}
+        onToggleIgnoreLine={(lineIndex) => toggleLineIgnored(lines[lineIndex].original)}
+        isLineIgnored={(original) => isLineIgnored(song, original)}
+        // The language list lives in the long-press sheet, which this opens
+        onChangeLineLanguage={setHeldLine}
+        onEditLineTranslation={(lineIndex) => {
+          const languages = lines[lineIndex].translations.filter((t) => localSelectedLanguages.includes(t.language) && t.text.trim()).map((t) => t.language);
+          // One translation opens in the Editor right away, several ask which in the sheet
+          if (languages.length === 1) navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now(), translationLanguage: languages[0] });
+          else setHeldLine(lineIndex);
+        }}
         onPlayLine={spotifyConnected && spotify.timings === 'ready' ? (lineIndex) => void spotify.playLine(lineIndex) : undefined}
         playingLineIndex={spotify.currentLine}
         dictationLineIndex={dictation && !dictation.checked ? dictation.lineIndex : null}

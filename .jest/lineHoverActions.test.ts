@@ -21,3 +21,16 @@ describe('Learn line hover buttons (LYR-106)', () => {
     expect(hover).not.toContain('borderRadius: 14');
   });
 });
+
+describe('Learn line hover buttons for the long-press actions (LYR-106)', () => {
+  const read = (f: string): string => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
+  it('offers copy, edit, ignore, language and translation buttons with tooltips', () => {
+    const hover = read('components/LineHoverActions.tsx');
+    for (const tip of ['Copy', 'Edit line', 'Unignore line', 'Ignore line', 'Change language', 'Edit translation']) expect(hover).toContain(`'${tip}'`);
+    expect(hover).toContain('gap: 2');
+  });
+  it('LearnScreen wires each one to the same actions as the long-press sheet', () => {
+    const src = read('screens/LearnScreen.tsx');
+    for (const prop of ['onCopyLine={copyLine}', 'onToggleIgnoreLine=', 'onChangeLineLanguage={setHeldLine}', 'onEditLineTranslation=']) expect(src).toContain(prop);
+  });
+});

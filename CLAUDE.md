@@ -8,3 +8,6 @@
 
 ## Project phase
 - The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
+
+## Design mockups
+Publish HTML designs and mockups as an artifact (a published page the requester can open and annotate), not as a bare HTML file or attachment.

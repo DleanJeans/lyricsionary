@@ -85,7 +85,7 @@ function LanguageRow({ gain }: { gain: LanguageLevelGain }) {
   return (
     <View style={styles.languageRow} accessible accessibilityLabel={`${name}, average ${label}, ${signedWords(gain.words)} words`}>
       <Text style={styles.flag}>{getFlagForLanguage(gain.language)}</Text>
-      <Text style={styles.languageName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{name}</Text>
+      <Text style={styles.languageName}>{name}</Text>
       <CefrPill level={shown} small />
       <GainBar row={gain.average} />
       <Text style={[styles.chip, gain.points < 0 && styles.chipLost, gain.points === 0 && styles.chipNone]}>{signedWords(gain.words)}</Text>
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   language: { gap: 7 },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flag: { fontSize: 17, width: 22 },
-  languageName: { width: 80, fontSize: 15, fontWeight: '700', color: Colors.text },
+  languageName: { flexShrink: 0, minWidth: 80, fontSize: 15, fontWeight: '700', color: Colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
   skillName: { width: 84, fontSize: 13, color: Colors.textSecondary },
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },

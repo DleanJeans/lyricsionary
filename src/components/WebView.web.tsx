@@ -1,12 +1,13 @@
 // Web shim for react-native-webview using a native <iframe>
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import { nextFramePageCount } from '../utils/framePages';
 import { WEBVIEW_DARK_BACKGROUND, webFrameDarkFilter } from '../utils/darkWeb';
 
 interface WebViewProps {
   source?: { uri?: string };
   style?: any;
-  onNavigationStateChange?: (state: { url: string }) => void;
+  onNavigationStateChange?: (state: { url: string; canGoBack?: boolean; title?: string }) => void;
   onLoadStart?: () => void;
   onLoadEnd?: () => void;
   onMessage?: (event: any) => void;
@@ -18,9 +19,23 @@ const WebView = React.forwardRef<any, WebViewProps>(
   ({ source, style, onLoadStart, onLoadEnd, onNavigationStateChange }, ref) => {
     const iframeRef = React.useRef<HTMLIFrameElement>(null);
 
+    // A cross-origin iframe doesn't tell us its URL or history, but every page it loads is one more
+    // entry in the browser's history, so counting loads tells whether Back has a page to return to
+    const pages = React.useRef(0);
+    const goingBack = React.useRef(false);
+    React.useEffect(() => {
+      pages.current = 0;
+      goingBack.current = false;
+    }, [source?.uri]);
+
     React.useImperativeHandle(ref, () => ({
       injectJavaScript: () => {
         // Cannot inject JS into cross-origin iframes; no-op on web
+      },
+      goBack: () => {
+        if (pages.current <= 1) return;
+        goingBack.current = true;
+        window.history.back();
       },
     }));
 
@@ -31,6 +46,9 @@ const WebView = React.forwardRef<any, WebViewProps>(
           src={source?.uri}
           style={{ ...iframeStyles, filter: webFrameDarkFilter(source?.uri) }}
           onLoad={() => {
+            pages.current = nextFramePageCount(pages.current, goingBack.current);
+            goingBack.current = false;
+            onNavigationStateChange?.({ url: '', canGoBack: pages.current > 1 });
             onLoadEnd?.();
           }}
           title="WebView"

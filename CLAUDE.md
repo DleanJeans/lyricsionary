@@ -2,8 +2,8 @@
 
 ## Model choice
 - Pick the AI model per thread by complexity, and say why in the thread.
-- Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).
-- Use the faster, cheaper model (Claude: Sonnet) for contained bugs and features.
+- Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes). Opus also for research and planning of big features.
+- Use the faster, cheaper model (Claude: Sonnet) for contained bugs and features, doc edits and minor tweaks (not Opus for those).
 - If a different company's models are used, apply the same split with their strongest and their faster/cheaper tiers.
 
 ## Project phase
@@ -11,6 +11,4 @@
 
 ## Design mockups
 Publish HTML designs and mockups as an artifact (a published page the requester can open and annotate), not as a bare HTML file or attachment.
-
-## Design mockups
-- Send HTML designs and mockups as an artifact, not just as a raw HTML file, so the requester can annotate them.
+- During a mockup round, feedback means update the mockup. Build only after the requester says "go ahead".

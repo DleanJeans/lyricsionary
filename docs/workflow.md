@@ -25,6 +25,7 @@ The Linear workflow (issues, status, push comments, commit format) is in [linear
 - Tables covering many languages (accent keys, CEFR, lineLanguage words) stay in one place.
 
 ## Model choice
-- Pick the model per thread by complexity, and say why in the thread.
-- Opus: a new design or redesign (big overhaul), and complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).
-- Sonnet: contained bugs and features.
+- Pick the AI model per thread by complexity, and say why in the thread.
+- Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).
+- Use the faster, cheaper model (Claude: Sonnet) for contained bugs and features.
+- If a different company's models are used, apply the same split with their strongest and their faster/cheaper tiers.

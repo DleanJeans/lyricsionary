@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
   title: { flex: 1, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
   flags: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  flag: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', opacity: 0.55 },
+  flag: { width: 32, height: 32, borderRadius: 9, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', opacity: 0.55 },
   flagOn: { opacity: 1, borderColor: Colors.primary, backgroundColor: Colors.primary + '40' },
   flagText: { fontSize: 15 },
   bar: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: Colors.primary },

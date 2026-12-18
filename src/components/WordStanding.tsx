@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useReducer } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { getFlagForLanguage, languageKey } from '../constants/languages';
+import { languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { areSongWordsCounted, isRankingReady, precountSongWords, rankAmongSavedWords, rankSavedWords } from '../utils/wordFrequency';
@@ -151,7 +151,7 @@ export default function WordStanding({ entry, before, placeholder = false }: { e
           accessibilityLabel={`Top ${rank} ${mode} word, show the list`}
         >
           <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />
-          <Text style={styles.text} numberOfLines={1}>Top #{rank} {getFlagForLanguage(entry.language)} {mode}</Text>
+          <Text style={styles.text} numberOfLines={1}>Top #{rank} {mode}</Text>
           <Ionicons name="chevron-forward" size={13} color={Colors.primaryLight} />
         </TouchableOpacity>
       )}

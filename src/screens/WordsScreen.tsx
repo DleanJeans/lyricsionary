@@ -740,8 +740,10 @@ export default function WordsScreen() {
     const [ref, index] =
       topMode === 'common' ? [commonRef, find(commonItems)] : topMode === 'missed' ? [missedRef, find(missedItems)] : [seenRef, find(topFrequencies)];
     if (index < 0) return;
-    const timer = setTimeout(() => (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false }), 50);
-    return () => clearTimeout(timer);
+    // Again as the rows on the way are measured, since a first jump lands by their average height
+    const timers = [50, 400, 1000].map((ms) =>
+      setTimeout(() => (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false }), ms));
+    return () => timers.forEach(clearTimeout);
   }, [highlight, view, topMode, commonItems, missedItems, topFrequencies]);
   // Rows not drawn yet have no place to scroll to: jump near it, then try again
   const scrollFailed = (ref: React.RefObject<FlatList<any> | null>) => (info: { index: number; averageItemLength: number }) => {
@@ -1029,7 +1031,8 @@ export default function WordsScreen() {
         />
       )}
       {openedViews.has('saved') && <View style={[styles.viewPane, view !== 'saved' && styles.hiddenPane]}>{savedList}</View>}
-      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</View>}
+      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
+        <React.Fragment key={topMode}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</React.Fragment></View>}
       {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}
       <View style={styles.toastStack} pointerEvents="box-none">
         {justIgnored.map((item) => (

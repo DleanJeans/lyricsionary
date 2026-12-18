@@ -25,6 +25,7 @@ import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
+import { PickOptionChips, PickOptionsAbove, usePickResultView } from './PickResultOptions';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
@@ -1711,6 +1712,11 @@ function ReviewQuestion({
         missedNote="Again at the end"
         renderAnswered={(current, correct, verdict) => (
           <>
+            {verdict.options ? (
+              <Reveal delay={REVEAL.word}>
+                <PickOptionsAbove options={verdict.options} />
+              </Reveal>
+            ) : null}
             <Reveal delay={REVEAL.word}>
               <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} />
             </Reveal>
@@ -1875,11 +1881,17 @@ function ReviewLineQuestion({
 function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp }: { onLookUp?: () => void; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
-  const missedWord = verdict?.given && verdict.part === 'word' ? verdict.given : undefined;
+  // A pick quiz's options show the wrong pick, as chips in this card (compact) or a grid above it (meanings)
+  const pickView = usePickResultView();
+  const options = verdict?.options;
+  const chips = options && pickView === 'compact' ? options : undefined;
+  const given = options ? undefined : verdict?.given;
+  const missedWord = given && verdict?.part === 'word' ? given : undefined;
   // A typing slip: the word with what was missed marked, and what was typed under it
   const diff = verdict?.typed ? slipDiff(verdict.typed, entry.word) : null;
-  const missedMeaning = verdict?.given && verdict.part === 'meaning' ? verdict.given : undefined;
-  const shownMeaning = meaning ? shownDefinition(meaning, partOfSpeech) : '';
+  const missedMeaning = given && verdict?.part === 'meaning' ? given : undefined;
+  // The grid already shows each meaning
+  const shownMeaning = meaning && !(options && pickView === 'meanings') ? shownDefinition(meaning, partOfSpeech) : '';
   return (
     <View style={[styles.wordCard, answered && (verdict?.close ? styles.wordCardClose : correct ? styles.wordCardRight : styles.wordCardWrong)]}>
       <View style={styles.wordCardTop}>
@@ -1933,6 +1945,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           {` means ${verdict.givenMeaning}`}
         </Text>
       ) : null}
+      {chips ? <PickOptionChips options={chips} /> : null}
     </View>
   );
 }

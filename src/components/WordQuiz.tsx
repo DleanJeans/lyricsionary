@@ -16,6 +16,7 @@ import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, ski
 import { unlogReviewAnswer } from '../utils/reviewLog';
 import { closestHeard, checkSpokenAnswer, answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
+import { pickResultOptions, type PickResultOption } from '../utils/pickResult';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
 import { openWordDetails } from '../navigation/embeddedLookup';
@@ -119,6 +120,8 @@ export interface AnsweredVerdict {
   close?: boolean;
   /** What was typed (not said), when it isn't the word exactly: lined up with it letter by letter */
   typed?: string;
+  /** A pick quiz's options as they were shown, the answer and a wrong pick marked (pickResult.ts) */
+  options?: PickResultOption[];
 }
 
 /**
@@ -471,7 +474,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     const part = typed || kind !== 'meaning' ? 'word' : 'meaning';
     const givenMeaning = shownGiven && part === 'word' ? givenWordMeaning(shownGiven, entry.language, useStore.getState().words) || undefined : undefined;
     const typedSlip = typed && !spoken && typedResult !== 'right' && given ? given : undefined;
-    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip };
+    const options = !typed && !spoken && quiz.options.length > 1 ? pickResultOptions(quiz.options, quiz.answerIndex, chosen, kind, entry, useStore.getState().words, optionLabels) : undefined;
+    const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip, options };
     return (
       <View style={styles.answeredContainer}>
         <RevealInstant.Provider value={restored}>

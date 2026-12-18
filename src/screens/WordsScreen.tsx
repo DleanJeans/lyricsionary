@@ -1174,14 +1174,15 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginBottom: 10,
   },
   titleCenter: {
     flex: 1,
     alignItems: 'center',
   },
-  titleSide: { width: 48, alignItems: 'flex-start' },
+  // Narrow enough that the switch fits between them on a 360-wide phone; the flag ring may spill into the gap
+  titleSide: { width: 40, alignItems: 'flex-start', overflow: 'visible' },
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen

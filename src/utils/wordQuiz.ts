@@ -301,7 +301,7 @@ export const followsElision = (line: string, word: string) => {
   return new RegExp(`\\p{L}['’‘]${escaped}(?![\\p{L}])`, 'iu').test(line);
 };
 
-/** Whether one word is just a contraction of the other, e.g. b'soin and besoin, so both can't be options */
+/** Whether one word is just a contraction of the other, e.g. b'soin and besoin, or un' and una, so both can't be options */
 export function isContractionPair(a: string, b: string): boolean {
   const norm = (w: string) => w.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const isSubsequence = (short: string, long: string) => {
@@ -313,7 +313,7 @@ export function isContractionPair(a: string, b: string): boolean {
     if (!/['’‘]/.test(short)) return false;
     const s = norm(short).replace(/['’‘]/g, '');
     const l = norm(long).replace(/['’‘]/g, '');
-    return s.length >= 2 && s.length < l.length && s[0] === l[0] && s.at(-1) === l.at(-1) && isSubsequence(s, l);
+    return s.length >= 1 && s.length <= l.length && s[0] === l[0] && (l.startsWith(s) || (s.at(-1) === l.at(-1) && isSubsequence(s, l)));
   };
   return check(a, b) || check(b, a);
 }

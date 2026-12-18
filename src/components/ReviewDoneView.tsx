@@ -152,7 +152,7 @@ export default function ReviewDoneView(props: ReviewDoneViewProps) {
 }
 
 const styles = StyleSheet.create({
-  summary: { alignItems: 'center', gap: 12, paddingVertical: 16, paddingBottom: 8 },
+  summary: { alignSelf: 'stretch', alignItems: 'center', gap: 12, paddingVertical: 16, paddingBottom: 8 },
   summaryText: { fontSize: 16, color: Colors.text, textAlign: 'center' },
   hint: { fontSize: 12, color: Colors.textMuted },
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },

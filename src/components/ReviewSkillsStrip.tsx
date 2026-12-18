@@ -6,7 +6,7 @@ import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
 import { SKILL_ICONS, SKILL_NAMES, wordScore } from '../utils/skills';
 import { Text } from './Text';
-import { ScoreBar, signed } from './WordQuiz';
+import { ScoreBar, signed, StepBar } from './WordQuiz';
 
 /**
  * The reviewed word's four skills at the bottom of a quiz: icon, name, a bar in two halves and the
@@ -15,6 +15,7 @@ import { ScoreBar, signed } from './WordQuiz';
 export default function ReviewSkillsStrip({ entry, typeId, practice = false }: { entry: WordEntry; typeId?: string; practice?: boolean }) {
   const rows = reviewSkillRows(entry, typeId);
   // The score when the quiz showed, where this answer's change starts
+  const [rowsBefore] = useState(() => reviewSkillRows(entry, typeId));
   const [scoreBefore] = useState(() => wordScore(entry));
   const score = wordScore(entry);
   return (
@@ -27,9 +28,9 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
             <Text style={styles.note} numberOfLines={1}>{r.note}</Text>
           ) : (
             <>
+              {/* Keyed by the change, so each answer's steps fill in from where the skill was, like the old result rows */}
               <View style={styles.bar}>
-                <View style={styles.half}><View style={[styles.fill, { width: `${Math.min(100, r.points * 2)}%` }]} /></View>
-                <View style={styles.half}><View style={[styles.fill, { width: `${Math.max(0, r.points * 2 - 100)}%` }]} /></View>
+                <StepBar key={`${rowsBefore.find((b) => b.skill === r.skill)?.points}-${r.points}`} before={rowsBefore.find((b) => b.skill === r.skill)?.points ?? r.points} after={r.points} />
               </View>
               <Text style={styles.value} numberOfLines={1}>{String(r.points)}</Text>
             </>
@@ -52,9 +53,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.55 },
   name: { fontSize: 12, color: Colors.textSecondary, flexShrink: 1, minWidth: 54 },
   nameOn: { color: Colors.text, fontWeight: '700' },
-  bar: { flex: 1, flexDirection: 'row', gap: 2 },
-  half: { flex: 1, height: 5, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
+  bar: { flex: 1, flexDirection: 'row' },
   value: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right', flexShrink: 0, minWidth: 22 },
   scoreRow: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
   scoreName: { fontSize: 12, color: Colors.textSecondary, flexShrink: 0, minWidth: 74 },

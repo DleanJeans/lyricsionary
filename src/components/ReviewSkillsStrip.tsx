@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
 import { SKILL_ICONS, SKILL_NAMES, wordScore } from '../utils/skills';
+import CountUpText from './CountUpText';
 import { Text } from './Text';
 import { ScoreBar, signed, StepBar } from './WordQuiz';
 
@@ -53,7 +54,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
               <View style={styles.bar}>
                 <StepBar key={`${rowsBefore.find((b) => b.skill === r.skill)?.points}-${r.points}`} before={rowsBefore.find((b) => b.skill === r.skill)?.points ?? r.points} after={r.points} />
               </View>
-              <Text style={styles.value} numberOfLines={1}>{String(r.points)}</Text>
+              <CountUpText style={styles.value} value={r.points} />
             </>
           )}
         </View>
@@ -61,7 +62,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
       <View style={styles.scoreRow}>
         <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
         <RevealLabel shown={shown} width={SCORE_NAME_WIDTH} style={styles.scoreName}>Score</RevealLabel>
-        <Text style={styles.scoreName} numberOfLines={1}>{`${score}%`}</Text>
+        <CountUpText style={styles.scoreName} value={score} suffix="%" />
         <ScoreBar from={scoreBefore} to={score} />
         {!practice && <Text style={styles.scoreChip} numberOfLines={1}>{score !== scoreBefore ? signed(score - scoreBefore, '%') : '+0%'}</Text>}
       </View>

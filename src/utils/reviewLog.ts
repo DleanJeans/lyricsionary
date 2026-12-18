@@ -310,3 +310,45 @@ export function reviewLanguages(review: ReviewLog): [string, number][] {
   for (const i of review.items) counts.set(i.language, (counts.get(i.language) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
 }
+
+/**
+ * Which word chips to show in one row of `available` px: as many as fit, preferring earlier ones but
+ * letting a later, narrower chip take room a wide one would waste. Returns their indices, in order.
+ * Room for "+n more" (`moreWidth`, see chipsThatFit) is kept when some are left out.
+ */
+export function chipsPicked(
+  widths: number[],
+  total: number,
+  available: number,
+  gap: number,
+  moreWidth: number | ((left: number) => number),
+): number[] {
+  const n = widths.length;
+  const sorted = [...widths].sort((a, b) => a - b);
+  const sumSmallest = (k: number, from: number[]) => from.slice(0, k).reduce((a, w, i) => a + w + (i ? gap : 0), 0);
+  let k = 1;
+  for (let c = n; c >= 1; c--) {
+    const more = typeof moreWidth === 'function' ? moreWidth(total - c) : moreWidth;
+    const room = c < total ? available - gap - more : available;
+    if (sumSmallest(c, sorted) <= room) {
+      k = c;
+      break;
+    }
+  }
+  const more = typeof moreWidth === 'function' ? moreWidth(total - k) : moreWidth;
+  const room = k < total ? available - gap - more : available;
+  const picked: number[] = [];
+  let used = 0;
+  for (let i = 0; i < n && picked.length < k; i++) {
+    const need = k - picked.length - 1;
+    const rest = widths.slice(i + 1).sort((a, b) => a - b);
+    const next = used + (picked.length ? gap : 0) + widths[i];
+    const after = need ? gap + sumSmallest(need, rest) : 0;
+    if (need > rest.length) continue;
+    if (next + after <= room || picked.length === 0 && k === 1) {
+      picked.push(i);
+      used = next;
+    }
+  }
+  return picked.length ? picked : [0];
+}

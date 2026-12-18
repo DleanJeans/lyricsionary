@@ -14,6 +14,7 @@ import {
   reviewScore,
   scoreTone,
   timesAskedThisWeek,
+  chipsPicked,
   chipsThatFit,
   unlogReviewAnswer,
 } from '../src/utils/reviewLog';
@@ -136,5 +137,14 @@ describe('review history (LYR-67)', () => {
     const more = (left: number) => (left >= 10 ? 70 : 60);
     expect(chipsThatFit([50, 50, 50, 50], 5, 230, 6, more)).toBe(3);
     expect(chipsThatFit([50, 50, 50, 50], 15, 230, 6, more)).toBe(2);
+  });
+
+  it('lets a narrow later chip fill room a wide one would waste', () => {
+    // In order only one fits with the wide second; skipping it, three do
+    expect(chipsPicked([50, 120, 40, 40], 10, 230, 6, 60)).toEqual([0, 2, 3]);
+    // Everything fits: all shown in order
+    expect(chipsPicked([50, 50], 2, 120, 6, 60)).toEqual([0, 1]);
+    // A too-wide first chip still shows
+    expect(chipsPicked([400, 50], 5, 300, 6, 60)).toEqual([0]);
   });
 });

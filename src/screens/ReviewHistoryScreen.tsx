@@ -20,7 +20,7 @@ import { pastDoneCards, reviewPoints, type ReviewDoneCard } from '../utils/revie
 import { levelGainsFromPoints } from '../utils/reviewLevels';
 import {
   allReviews,
-  chipsThatFit,
+  chipsPicked,
   groupReviewsByDay,
   loadReviewLogs,
   reviewDayLabel,
@@ -106,7 +106,7 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
   const [moreWidths, setMoreWidths] = useState<(number | undefined)[]>([]);
   const ready = width > 0 && measured.every((_, i) => widths[i] !== undefined) && MORE_DIGITS.every((_, i) => moreWidths[i] !== undefined);
   const moreWidth = (left: number) => moreWidths[Math.min(String(left).length, MORE_DIGITS.length) - 1] ?? 0;
-  const count = ready ? chipsThatFit(widths as number[], items.length, width, CHIP_GAP, moreWidth) : 0;
+  const picked = ready ? chipsPicked(widths as number[], items.length, width, CHIP_GAP, moreWidth) : [];
   const chip = (i: ReviewLogItem) => [styles.wordChip, { borderColor: i.correct ? Colors.success : Colors.danger }];
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -140,12 +140,12 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
         ))}
       </View>
       <View style={[styles.wordChips, !ready && { opacity: 0 }]}>
-        {(ready ? items.slice(0, count) : measured.slice(0, 1)).map((i, n) => (
+        {(ready ? picked.map((p) => items[p]) : measured.slice(0, 1)).map((i, n) => (
           <Text key={`${i.wordId}-${n}`} style={chip(i)} numberOfLines={1}>
             {i.word}
           </Text>
         ))}
-        {ready && items.length > count && <Text style={styles.moreChip}>{moreLabel(items.length - count)}</Text>}
+        {ready && items.length > picked.length && <Text style={styles.moreChip}>{moreLabel(items.length - picked.length)}</Text>}
       </View>
     </View>
   );

@@ -1,7 +1,7 @@
 import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useReducer } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
@@ -12,6 +12,10 @@ import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
 import { useKnownWords } from '../hooks/useWordProgress';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { DEFAULT_REVIEW_PRIORITY, isReviewPriority, normalizeReviewPriority, REVIEW_PRIORITY_KEY, type StoredReviewPriority } from '../utils/reviewQuiz';
+import { commonRank, missedRank, type TopMode } from '../utils/topModes';
+import { openWordsTop } from '../navigation/openWordsTop';
 
 type Songs = ReturnType<typeof useStore.getState>['songs'];
 type Ignored = ReturnType<typeof useStore.getState>['ignoredWords'];
@@ -91,9 +95,11 @@ function useFactsReady(): boolean {
 }
 
 /**
- * Where the word stands among the user's saved words of its language by appearances in the saved lyrics ("Top #12"),
- * and how often and when it was answered wrong ("Wrong 3 times · yesterday"), the two things that
- * decide when Review asks it
+ * Where the word stands, by the review's Prioritize Most: among the user's saved words of its language
+ * by appearances in the saved lyrics ("Top #12 🇫🇷 seen") or by wrong answers ("Top #3 🇫🇷 missed"), or
+ * on the language's frequency list ("Top #61 🇫🇷 common"); tapping it opens that list in Words › Top.
+ * Also how often and when it was answered wrong ("Wrong 3 times · yesterday"), the things that decide
+ * when Review asks it
  */
 export default function WordStanding({ entry, before, placeholder = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean }) {
   usePerfRender('Top #n pills');
@@ -101,10 +107,16 @@ export default function WordStanding({ entry, before, placeholder = false }: { e
   const ignoredWords = useStore((s) => s.ignoredWords);
   // Changes only when a word is saved, removed or respelled, so saving an answer doesn't rank every word again
   const saved = useKnownWords();
-  const rank = useMemo(
-    () => (placeholder ? null : rankAmongSavedWords(entry, saved, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey)),
-    [placeholder, songs, ignoredWords, saved, entry.word, entry.language, entry.forms]
-  );
+  const [stored] = usePersistedState<StoredReviewPriority>(REVIEW_PRIORITY_KEY, DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  const mode: TopMode = normalizeReviewPriority(stored).most;
+  // Missed ranks by answers, which saved (above) doesn't follow, so it reads the words as they are now
+  const allWords = useStore((s) => (mode === 'missed' ? s.words : null));
+  const rank = useMemo(() => {
+    if (placeholder) return null;
+    if (mode === 'common') return commonRank(entry);
+    if (mode === 'missed') return missedRank(entry, allWords ?? []);
+    return rankAmongSavedWords(entry, saved, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey);
+  }, [placeholder, mode, songs, ignoredWords, saved, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
   const wrong = entry.quiz?.wrong ?? 0;
   const wrongNote =
     wrong > 0
@@ -131,10 +143,17 @@ export default function WordStanding({ entry, before, placeholder = false }: { e
       {before}
       {rank !== null && (
         // A pill like the songs-and-sentences one beside it
-        <View style={[styles.item, styles.pill, { flexShrink: 1 }]}>
-          <Ionicons name="stats-chart-outline" size={13} color={Colors.textSecondary} />
-          <Text style={styles.text} numberOfLines={1}>Top #{rank} {getFlagForLanguage(entry.language)} word</Text>
-        </View>
+        <TouchableOpacity
+          style={[styles.item, styles.pill, { flexShrink: 1 }]}
+          onPress={() => openWordsTop(mode, entry.word, entry.language)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`Top ${rank} ${mode} word, show the list`}
+        >
+          <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />
+          <Text style={styles.text} numberOfLines={1}>Top #{rank} {getFlagForLanguage(entry.language)} {mode}</Text>
+          <Ionicons name="chevron-forward" size={13} color={Colors.primaryLight} />
+        </TouchableOpacity>
       )}
       </View>
       {wrongNote && (

@@ -13,7 +13,7 @@ import { Text, TextInput } from '../components/Text';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { getFlagForLanguage, languageKey } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
@@ -39,6 +39,10 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
 import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
+import { commonLanguage, isTopMode, missedWords, TOP_MODE_LABELS, TOP_MODES, type TopMode } from '../utils/topModes';
+import { vocabList } from '../utils/vocabTest';
+import { useWordsTopRequest } from '../navigation/openWordsTop';
+import { formatEventDay } from '../utils/wordHistory';
 
 interface PendingDeletion {
   id: string;
@@ -59,6 +63,9 @@ const isTopLevels = (value: unknown): value is (MasteryLevel | 'Unsaved')[] =>
   Array.isArray(value) && value.every((v) => TOP_LEVELS.includes(v));
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A word's key in the saved-word index and in a Top highlight: its language and lowercase spelling */
+const wordKey = (language: string, word: string) => `${languageKey(language)}\u0000${word.toLowerCase()}`;
 
 export default function WordsScreen() {
   usePerfRender('Words screen');
@@ -93,6 +100,11 @@ export default function WordsScreen() {
   // Top view: levels hidden from the list (e.g. Known words like "ich"), kept across restarts
   const [hiddenTopLevels, setHiddenTopLevels] = usePersistedState<(MasteryLevel | 'Unsaved')[]>(
     '@lyricsionary_words_top_hidden_levels', [], isTopLevels);
+  // Top view: which list, the language's frequency list (Common), the songs' words (Seen) or the saved
+  // words answered wrong most (Missed), kept across restarts
+  const [topMode, setTopMode] = usePersistedState<TopMode>('@lyricsionary_words_top_mode', 'seen', isTopMode);
+  // A word shown from the Top #n pill under a review answer: its row is scrolled to and lit for a moment
+  const [highlight, setHighlight] = useState<{ key: string; mode: TopMode } | null>(null);
   // Unsaved view: words of the lyrics not saved yet whose IPA Learn preloaded, most frequent first
   const [showUnsaved, setShowUnsaved] = usePersistedState('@lyricsionary_words_unsaved_view', false, isBoolean);
   const showIpaBrackets = useStore((s) => s.showIpaBrackets);
@@ -149,6 +161,26 @@ export default function WordsScreen() {
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
   // Only words answered wrong lately
   const [trickyOnly, setTrickyOnly] = useState(false);
+  // The Top #n pill asked for a word: Top in its mode, on its language, nothing filtering it out
+  const topRequest = useWordsTopRequest((s) => s.request);
+  React.useEffect(() => {
+    if (!topRequest) return;
+    useWordsTopRequest.setState({ request: null });
+    setShowFrequency(true);
+    setShowUnsaved(false);
+    setTopMode(topRequest.mode);
+    setSelectedLanguages([topRequest.language]);
+    setSearchQuery('');
+    setHideSavedInTop(false);
+    setHiddenTopLevels([]);
+    setHighlight({ key: wordKey(topRequest.language, topRequest.word), mode: topRequest.mode });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topRequest]);
+  React.useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), 4000);
+    return () => clearTimeout(timer);
+  }, [highlight]);
   const [thisWeekOnly, setThisWeekOnly] = useState(false);
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
@@ -241,6 +273,26 @@ export default function WordsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wordFrequencies, selectedLanguages, savedWordIndex, searchQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
+  // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
+  const commonLang = React.useMemo(() => commonLanguage(selectedLanguages, words), [selectedLanguages, words]);
+  const commonItems = React.useMemo(() => {
+    if (!openedViews.has('top') || topMode !== 'common' || !commonLang) return [];
+    const list = vocabList(commonLang)?.words ?? [];
+    const items = list.map((word, i) => ({ word, language: commonLang, rank: i + 1 }));
+    // Elided starts like c' and l' keep their rank but aren't listed
+    return items.filter((w) => !w.word.endsWith("'") &&
+      (!searchQuery.trim() || matchesSearch(w.word, searchQuery)) &&
+      (!hideSavedInTop || !savedWordIndex.has(wordKey(w.language, w.word))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topMode, commonLang, searchQuery, hideSavedInTop, savedWordIndex, view]);
+  // Missed: saved words answered wrong, most missed first, in the languages picked
+  const missedItems = React.useMemo(() => {
+    if (!openedViews.has('top') || topMode !== 'missed') return [];
+    const inLanguages = selectedLanguages.length ? words.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : words;
+    return missedWords(inLanguages).filter((w) => !searchQuery.trim() || matchesSearch(w.word, searchQuery));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topMode, words, selectedLanguages, searchQuery, view]);
+
   const ignoreFrequencyWord = (item: WordFrequency) => {
     void toggleIgnoredWord(item.word, item.language);
     setJustIgnored((prev) => [...prev, item]);
@@ -278,7 +330,7 @@ export default function WordsScreen() {
     const savedWord = savedWordIndex.get(`${languageKey(item.language)}\u0000${item.word.toLowerCase()}`);
     return (
       <TouchableOpacity
-        style={styles.frequencyRow}
+        style={[styles.frequencyRow, highlight?.mode === 'seen' && highlight.key === wordKey(item.language, item.word) && styles.highlightRow]}
         onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
         // A long press ignores the word, e.g. a name or a filler like "oh"
         onLongPress={() => ignoreFrequencyWord(item)}
@@ -316,6 +368,55 @@ export default function WordsScreen() {
             style={styles.knownButton}
           />
         )}
+      </TouchableOpacity>
+    );
+  };
+
+  type CommonItem = { word: string; language: string; rank: number };
+  const lit = (mode: TopMode, language: string, word: string) => highlight?.mode === mode && highlight.key === wordKey(language, word);
+  // A Common row: the word's place on the list, colored by its level when saved, with Mark known
+  const renderCommonItem = ({ item }: { item: CommonItem }) => {
+    const savedWord = savedWordIndex.get(wordKey(item.language, item.word));
+    const meaning = savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition;
+    return (
+      <TouchableOpacity
+        style={[styles.frequencyRow, lit('common', item.language, item.word) && styles.highlightRow]}
+        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
+      >
+        <Text style={styles.frequencyRank}>{item.rank}</Text>
+        <View style={styles.frequencyWordColumn}>
+          <Text style={[styles.frequencyWord, savedWord?.masteryLevel && { color: getMasteryLevelColor(savedWord.masteryLevel) }]}>{item.word}</Text>
+          {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
+          {!savedWord && <Text style={styles.frequencySongs}>Not saved</Text>}
+        </View>
+        {savedWord?.masteryLevel !== 'Known' && (
+          <IconButton
+            icon="checkmark-circle-outline"
+            label={`Mark ${item.word} Known`}
+            onPress={() => void markKnown({ word: item.word, language: item.language, count: 0, songCount: 0, sentenceCount: 0 })}
+            style={styles.knownButton}
+          />
+        )}
+      </TouchableOpacity>
+    );
+  };
+  // A Missed row: how often and when it was last answered wrong
+  const renderMissedItem = ({ item, index }: { item: WordEntry; index: number }) => {
+    const wrong = item.quiz?.wrong ?? 0;
+    const when = item.quiz?.lastWrongAt ? ` · ${formatEventDay(item.quiz.lastWrongAt, Date.now()).toLowerCase()}` : '';
+    return (
+      <TouchableOpacity
+        style={[styles.frequencyRow, lit('missed', item.language, item.word) && styles.highlightRow]}
+        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
+      >
+        <Text style={styles.frequencyRank}>{index + 1}</Text>
+        <View style={styles.frequencyWordColumn}>
+          <View style={styles.frequencyWordLine}>
+            <Text style={[styles.frequencyWord, { color: getMasteryLevelColor(item.masteryLevel) }]}>{item.word}</Text>
+            {selectedLanguages.length !== 1 && <Text style={styles.frequencyIpa}>{getFlagForLanguage(item.language)}</Text>}
+          </View>
+          <Text style={styles.frequencySongs}>{`Wrong ${wrong === 1 ? 'once' : `${wrong} times`}${when}`}</Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -613,6 +714,8 @@ export default function WordsScreen() {
       />
     ) : (
       <FlatList
+        ref={unsaved ? undefined : seenRef}
+        onScrollToIndexFailed={unsaved ? undefined : scrollFailed(seenRef)}
         data={data}
         keyExtractor={(item) => `${item.language}-${item.word}`}
         renderItem={renderFrequencyItem}
@@ -621,12 +724,71 @@ export default function WordsScreen() {
         initialNumToRender={14}
       />
     );
-  const frequencyDeps = [savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion];
+  const frequencyDeps = [savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
+  // Scrolls a Top list to the word the pill asked for, once the list has it
+  const seenRef = useRef<FlatList<WordFrequency>>(null);
+  const commonRef = useRef<FlatList<CommonItem>>(null);
+  const missedRef = useRef<FlatList<WordEntry>>(null);
+  React.useEffect(() => {
+    if (!highlight || view !== 'top' || highlight.mode !== topMode) return;
+    const find = <T extends { word: string; language: string }>(data: T[]) => data.findIndex((w) => wordKey(w.language, w.word) === highlight.key);
+    const [ref, index] =
+      topMode === 'common' ? [commonRef, find(commonItems)] : topMode === 'missed' ? [missedRef, find(missedItems)] : [seenRef, find(topFrequencies)];
+    if (index < 0) return;
+    const timer = setTimeout(() => (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false }), 50);
+    return () => clearTimeout(timer);
+  }, [highlight, view, topMode, commonItems, missedItems, topFrequencies]);
+  // Rows not drawn yet have no place to scroll to: jump near it, then try again
+  const scrollFailed = (ref: React.RefObject<FlatList<any> | null>) => (info: { index: number; averageItemLength: number }) => {
+    ref.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+    setTimeout(() => ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.3, animated: false }), 100);
+  };
   // renderFrequencyItem draws from these
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const topList = React.useMemo(() => frequencyList(topFrequencies, false), [topFrequencies, ...frequencyDeps]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const unsavedList = React.useMemo(() => frequencyList(unsavedFrequencies, true), [unsavedFrequencies, ...frequencyDeps]);
+  const commonList = React.useMemo(() => commonItems.length === 0 ? (
+    <EmptyState
+      icon="stats-chart-outline"
+      title={commonLang ? 'No words found' : 'No frequency list yet'}
+      message={commonLang
+        ? 'Try a different search or clear the active filters.'
+        : 'Common lists the most frequent words of French, German, Italian, Spanish, Portuguese and Russian. Save a word in one of them to see it.'}
+    />
+  ) : (
+    <FlatList
+      ref={commonRef}
+      onScrollToIndexFailed={scrollFailed(commonRef)}
+      data={commonItems}
+      keyExtractor={(item) => String(item.rank)}
+      renderItem={renderCommonItem}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      showsVerticalScrollIndicator={false}
+      initialNumToRender={14}
+    />
+  // renderCommonItem draws from frequencyDeps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [commonItems, commonLang, ...frequencyDeps]);
+  const missedList = React.useMemo(() => missedItems.length === 0 ? (
+    <EmptyState
+      icon="close-circle-outline"
+      title="No missed words"
+      message="Words you answer wrong in Review show here, most missed first."
+    />
+  ) : (
+    <FlatList
+      ref={missedRef}
+      onScrollToIndexFailed={scrollFailed(missedRef)}
+      data={missedItems}
+      keyExtractor={(item) => item.id}
+      renderItem={renderMissedItem}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      showsVerticalScrollIndicator={false}
+      initialNumToRender={14}
+    />
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [missedItems, selectedLanguages.length, ...frequencyDeps]);
   const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
     words.length === 0 ? (
       <EmptyState
@@ -738,18 +900,42 @@ export default function WordsScreen() {
 
       {listsFrequencies ? (
         <>
-        <View style={styles.topFilters}>
+        {showFrequency && (
+          <View style={styles.topModes}>
+            <View style={styles.modeSegment} accessibilityRole="radiogroup" accessibilityLabel="Top list">
+              {TOP_MODES.map((key) => {
+                const on = topMode === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    style={[styles.modeOption, on && { backgroundColor: Colors.primary }]}
+                    onPress={() => setTopMode(key)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={`Most ${key}`}
+                  >
+                    <Text style={[styles.modeText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {topMode === 'common' && commonLang && (
+              <Text style={styles.modeLanguage} numberOfLines={1}>{getFlagForLanguage(commonLang)} {getLanguageNameFromCode(commonLang) ?? commonLang}</Text>
+            )}
+          </View>
+        )}
+        {(!showFrequency || topMode !== 'missed') && <View style={styles.topFilters}>
           {showFrequency && <FilterChip
             icon={<Ionicons name="bookmark-outline" size={16} color={hideSavedInTop ? Colors.white : Colors.textSecondary} />}
             label="Not saved"
-            count={unsavedFrequencyCount}
+            count={topMode === 'common' ? 0 : unsavedFrequencyCount}
             selected={hideSavedInTop}
             onPress={() => setHideSavedInTop(!hideSavedInTop)}
             accessibilityLabel="Only words not saved yet"
           />}
-          {showFrequency && topSortMenu}
-        </View>
-        <Text style={styles.topHint}>Long press a word to ignore it</Text>
+          {showFrequency && topMode === 'seen' && topSortMenu}
+        </View>}
+        {(!showFrequency || topMode === 'seen') && <Text style={styles.topHint}>Long press a word to ignore it</Text>}
         </>
       ) : (
         words.length > 0 && (
@@ -838,7 +1024,7 @@ export default function WordsScreen() {
         />
       )}
       {openedViews.has('saved') && <View style={[styles.viewPane, view !== 'saved' && styles.hiddenPane]}>{savedList}</View>}
-      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{topList}</View>}
+      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</View>}
       {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}
       <View style={styles.toastStack} pointerEvents="box-none">
         {justIgnored.map((item) => (
@@ -1058,6 +1244,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
+  topModes: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
+  modeSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
+  modeOption: { paddingHorizontal: 12, paddingVertical: 5 },
+  modeText: { fontSize: 13, fontWeight: '700' },
+  modeLanguage: { flexShrink: 1, fontSize: 13, color: Colors.textSecondary },
+  highlightRow: { backgroundColor: Colors.primary + '22', borderRadius: 10 },
   topFilters: {
     flexDirection: 'row',
     alignItems: 'center',

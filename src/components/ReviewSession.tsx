@@ -16,7 +16,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -328,7 +328,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
-  const [storedPriority, setPriority] = usePersistedState<StoredReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  const [storedPriority, setPriority] = usePersistedState<StoredReviewPriority>(REVIEW_PRIORITY_KEY, DEFAULT_REVIEW_PRIORITY, isReviewPriority);
   const priority = normalizeReviewPriority(storedPriority);
   // Common needs a frequency list (vocabTest.ts); with none for any language here it isn't offered
   const firsts = REVIEW_FIRSTS.filter((key) => key !== 'common' || languages.some(hasVocabTest));

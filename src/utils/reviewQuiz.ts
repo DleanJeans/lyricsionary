@@ -15,6 +15,7 @@ import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, ty
 import { shownDefinition } from './partOfSpeech';
 import { lineWordsAt } from './lineQuiz';
 import { frequencyRank } from './vocabTest';
+import type { TopMode } from './topModes';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -444,7 +445,7 @@ export function orderExtraWords(words: WordEntry[], songs: ReviewSong[] = [], al
 }
 
 /** What the review picker puts first ("Prioritize Most"): missed words, words seen in more of the user's lines and songs, or words high on the language's frequency list (vocabTest.ts) */
-export type ReviewFirst = 'missed' | 'seen' | 'common';
+export type ReviewFirst = TopMode;
 export const REVIEW_FIRSTS: readonly ReviewFirst[] = ['missed', 'seen', 'common'];
 
 /** Prioritize Most one of them, then newest or oldest saved */
@@ -466,6 +467,8 @@ interface LegacyReviewPriority {
 export type StoredReviewPriority = ReviewPriority | LegacyReviewPriority;
 
 export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { most: 'missed', saved: 'newest' };
+/** Where the review picker keeps its Prioritize choice; the Top #n pill reads it too */
+export const REVIEW_PRIORITY_KEY = '@lyricsionary_review_priority';
 
 export const isReviewPriority = (v: unknown): v is StoredReviewPriority => {
   if (!v || typeof v !== 'object') return false;

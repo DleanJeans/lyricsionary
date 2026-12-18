@@ -13,7 +13,7 @@ function fileSystem(): typeof import('expo-file-system') {
 const isPickerCancel = (e: unknown) => e instanceof Error && /cancel/i.test(e.message);
 
 /** Asks for a folder and writes the backup there; returns false if the user cancelled */
-export async function saveBackupFile(json: string, fileName: string): Promise<boolean> {
+export async function saveBackupFile(json: string, fileName: string, mimeType = 'application/json'): Promise<boolean> {
   const { Directory } = fileSystem();
   let folder: InstanceType<typeof Directory>;
   try {
@@ -22,7 +22,7 @@ export async function saveBackupFile(json: string, fileName: string): Promise<bo
     if (isPickerCancel(e)) return false;
     throw e;
   }
-  folder.createFile(fileName, 'application/json').write(json);
+  folder.createFile(fileName, mimeType).write(json);
   return true;
 }
 

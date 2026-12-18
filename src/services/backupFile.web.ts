@@ -1,11 +1,11 @@
-export async function saveBackupFile(json: string, fileName: string): Promise<boolean> {
+export async function saveBackupFile(json: string, fileName: string, mimeType = 'application/json'): Promise<boolean> {
   const url = URL.createObjectURL(
     new Blob(
       [
         json,
       ],
       {
-        type: 'application/json',
+        type: mimeType,
       },
     ),
   );

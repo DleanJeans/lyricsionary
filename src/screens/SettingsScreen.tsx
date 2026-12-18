@@ -6,6 +6,7 @@ import React, { useEffect } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import AccountCard from '../components/AccountCard';
 import BrowserExtension from '../components/BrowserExtension';
+import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import LevelButtonSkills from '../components/LevelButtonSkills';
 import NotificationSettings from '../components/NotificationSettings';
@@ -82,6 +83,9 @@ export default function SettingsScreen() {
               <BrowserExtension />
             </Section>
           )}
+          <Section>
+            <AnkiExport />
+          </Section>
           <Section>
             <DataTransfer />
           </Section>

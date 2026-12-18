@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
 import { SKILL_ICONS, SKILL_NAMES, wordScore } from '../utils/skills';
@@ -11,14 +10,13 @@ import { ScoreBar, signed } from './WordQuiz';
 
 /**
  * The reviewed word's four skills at the bottom of a quiz: icon, name, a bar in two halves and the
- * points. The skill this quiz trains is bold. Reads the saved word so the points follow each answer.
+ * points. The skill this quiz trains is bold. The entry is the word as the quiz shows it, so the points and the bars move as soon as it's answered.
  */
 export default function ReviewSkillsStrip({ entry, typeId, practice = false }: { entry: WordEntry; typeId?: string; practice?: boolean }) {
-  const saved = useStore((s) => s.words.find((w) => w.id === entry.id));
-  const rows = reviewSkillRows(saved ?? entry, typeId);
+  const rows = reviewSkillRows(entry, typeId);
   // The score when the quiz showed, where this answer's change starts
-  const [scoreBefore] = useState(() => wordScore(saved ?? entry));
-  const score = wordScore(saved ?? entry);
+  const [scoreBefore] = useState(() => wordScore(entry));
+  const score = wordScore(entry);
   return (
     <View style={styles.container} accessibilityLabel="Skills of this word">
       {rows.map((r) => (

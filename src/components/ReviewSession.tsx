@@ -1012,6 +1012,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // Each language's words answered so far out of the session's, when the session mixes languages
   const langProgress = languageProgress(earlier, firstTries, answers.length);
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
+  // The reviewed word as the quiz shows it, with this answer's points before they're saved
+  const [shownEntry, setShownEntry] = useState<WordEntry | null>(null);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
   const buildingShown = session && !finished && !typePicker && !preview && (growing ?? hostBuilding);
@@ -1185,6 +1187,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 quizState={quizState}
                 onCloseReview={stepAside}
                 onTypeTag={setTypeTag}
+                onShownEntry={setShownEntry}
                 onWrongLanguage={skipQuiz}
                 inline={inline}
                 onLookUp={(entry, line, songId, songName) =>
@@ -1244,7 +1247,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
           {session && !finished && !typePicker && !item.lineTyping && (
             <View style={styles.skillsDock}>
-              <ReviewSkillsStrip key={`${item.entry.id}-${isRetry}`} entry={item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
+              <ReviewSkillsStrip key={`${item.entry.id}-${isRetry}`} entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
             </View>
           )}
           {session && !finished && !answered && !typePicker && pickCheck && (
@@ -1332,10 +1335,12 @@ function ReviewQuestion({
   onLookUp,
   onCloseReview,
   onTypeTag,
+  onShownEntry,
   onWrongLanguage,
   inline,
   onPickCheck,
 }: {
+  onShownEntry?: (entry: WordEntry) => void;
   onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
   /** The quiz is dropped (its line was set to another language, or only speaking types are left and the mic is skipped): another takes its place */
@@ -1630,6 +1635,7 @@ function ReviewQuestion({
       ) : null}
       <WordQuiz
         hideLevelTrack
+        onShownEntry={onShownEntry}
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}

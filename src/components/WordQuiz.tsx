@@ -30,6 +30,8 @@ import { gradientStyle } from '../utils/gradientStyle';
 import { quizKeyAction } from '../utils/quizKeys';
 
 interface WordQuizProps {
+  /** Tells the host the word as shown now: what the answer will save before it's saved, then the saved word, and the old one on Undo */
+  onShownEntry?: (entry: WordEntry) => void;
   /** Leaves out the points that moved under the answer, when the screen shows them elsewhere (the Review's skills strip) */
   hideLevelTrack?: boolean;
   entry: WordEntry;
@@ -166,7 +168,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, hideLevelTrack = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, hideLevelTrack = false, onShownEntry }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -312,6 +314,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     pendingSave.current = { timer: setTimeout(run, SAVE_AFTER_MS), run };
   };
 
+  useEffect(() => {
+    onShownEntry?.(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
   if (!quiz || (hidden && chosen === null && typedResult === null)) return null;
 
   const answered = chosen !== null || typedResult !== null;

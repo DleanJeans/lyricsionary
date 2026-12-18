@@ -443,59 +443,72 @@ export function orderExtraWords(words: WordEntry[], songs: ReviewSong[] = [], al
   ];
 }
 
-/**
- * What the review picker puts first: missed words, words seen in more of the user's lines and songs
- * (Most seen), words high on the language's frequency list (Most common), then by saved date
- */
+/** What the review picker puts first ("Prioritize Most"): missed words, words seen in more of the user's lines and songs, or words high on the language's frequency list (vocabTest.ts) */
+export type ReviewFirst = 'missed' | 'seen' | 'common';
+export const REVIEW_FIRSTS: readonly ReviewFirst[] = ['missed', 'seen', 'common'];
+
+/** Prioritize Most one of them, then newest or oldest saved */
 export interface ReviewPriority {
-  missed: boolean;
-  /** Most seen: in more of the user's own lines and songs */
-  seen: boolean;
-  /** Most common: higher on the language's frequency list (vocabTest.ts); languages without one aren't moved */
-  common: boolean;
+  most: ReviewFirst;
   saved: 'newest' | 'oldest';
 }
 
-/** As kept before Most seen: its `common` was what Most seen is now */
-type LegacyReviewPriority = Omit<ReviewPriority, 'seen'>;
+/**
+ * As kept before (LYR-140): checkboxes, first {missed, common, saved} where common meant what Seen is now,
+ * then {missed, seen, common, saved}
+ */
+interface LegacyReviewPriority {
+  missed: boolean;
+  seen?: boolean;
+  common: boolean;
+  saved: 'newest' | 'oldest';
+}
 export type StoredReviewPriority = ReviewPriority | LegacyReviewPriority;
 
-export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { missed: true, seen: true, common: false, saved: 'newest' };
+export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { most: 'missed', saved: 'newest' };
 
 export const isReviewPriority = (v: unknown): v is StoredReviewPriority => {
-  const p = v as Partial<ReviewPriority>;
-  return !!v && typeof v === 'object' && typeof p.missed === 'boolean' && typeof p.common === 'boolean' &&
-    (p.seen === undefined || typeof p.seen === 'boolean') && (p.saved === 'newest' || p.saved === 'oldest');
+  if (!v || typeof v !== 'object') return false;
+  const p = v as Partial<ReviewPriority & LegacyReviewPriority>;
+  if (p.saved !== 'newest' && p.saved !== 'oldest') return false;
+  if (p.most !== undefined) return REVIEW_FIRSTS.includes(p.most);
+  return typeof p.missed === 'boolean' && typeof p.common === 'boolean' && (p.seen === undefined || typeof p.seen === 'boolean');
 };
 
-/** A kept choice in today's shape: an old one's "Most common" (song counts) becomes Most seen, and the new Most common starts off */
-export const normalizeReviewPriority = (p: StoredReviewPriority): ReviewPriority =>
-  'seen' in p && typeof p.seen === 'boolean' ? (p as ReviewPriority) : { missed: p.missed, seen: p.common, common: false, saved: p.saved };
+/** A kept choice in today's shape: the first box that was ticked (missed, then seen, then common) becomes the one picked */
+export function normalizeReviewPriority(p: StoredReviewPriority): ReviewPriority {
+  if ('most' in p && REVIEW_FIRSTS.includes(p.most)) return { most: p.most, saved: p.saved };
+  const old = p as LegacyReviewPriority;
+  const seen = old.seen === undefined ? old.common : old.seen;
+  const common = old.seen === undefined ? false : old.common;
+  return { most: old.missed ? 'missed' : seen ? 'seen' : common ? 'common' : 'missed', saved: old.saved };
+}
 
 /** Words on the frequency list come before ones off it (or in a language without one); same place: no order */
 const byRank = (a: number | undefined, b: number | undefined) =>
   a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : a - b;
 
 /**
- * The items again in the picker's order: missed ones first (when on), then the most seen (when on), then
- * the most common on the frequency list (when on; with Most seen on too it orders the words seen as often),
- * then newest or oldest saved, then the ones not asked for longest. With all off, the saved date alone
- * decides, so newly saved words come up instead of the same ones every day.
+ * The items again in the picker's order: the ones not asked today first, then the picked Prioritize Most
+ * (missed ones, the most seen, or the most common on the frequency list), then newest or oldest saved,
+ * then the ones not asked for longest
  */
 export function prioritizeItems<T extends { entry: WordEntry }>(items: T[], priority: ReviewPriority, songs: ReviewSong[] = [], words?: WordEntry[]): T[] {
   const now = Date.now();
   const tier = new Map<string, number>();
-  if (priority.seen) for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
+  if (priority.most === 'seen') for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
   const rank = new Map<string, number | undefined>();
-  if (priority.common) for (const i of items) if (!rank.has(i.entry.id)) rank.set(i.entry.id, frequencyRank(i.entry));
+  if (priority.most === 'common') for (const i of items) if (!rank.has(i.entry.id)) rank.set(i.entry.id, frequencyRank(i.entry));
   const saved = (e: WordEntry) => e.savedAt ?? e.lastLookedUp ?? 0;
   const dir = priority.saved === 'newest' ? -1 : 1;
+  const most = (a: WordEntry, b: WordEntry) =>
+    priority.most === 'missed' ? Number(isTricky(b.quiz, now)) - Number(isTricky(a.quiz, now))
+    : priority.most === 'seen' ? tier.get(b.id)! - tier.get(a.id)!
+    : byRank(rank.get(a.id), rank.get(b.id));
   return [...items].sort(
     (a, b) =>
       Number(answeredToday(a.entry, now)) - Number(answeredToday(b.entry, now)) ||
-      (priority.missed ? Number(isTricky(b.entry.quiz, now)) - Number(isTricky(a.entry.quiz, now)) : 0) ||
-      (priority.seen ? tier.get(b.entry.id)! - tier.get(a.entry.id)! : 0) ||
-      (priority.common ? byRank(rank.get(a.entry.id), rank.get(b.entry.id)) : 0) ||
+      most(a.entry, b.entry) ||
       dir * (saved(a.entry) - saved(b.entry)) ||
       (a.entry.quiz?.lastAnsweredAt ?? 0) - (b.entry.quiz?.lastAnsweredAt ?? 0)
   );

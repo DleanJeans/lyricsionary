@@ -1,11 +1,11 @@
 import type { WordEntry } from '../src/types';
-import { DEFAULT_REVIEW_PRIORITY, isReviewPriority, normalizeReviewPriority, prioritizeItems, type ReviewPriority } from '../src/utils/reviewQuiz';
+import { DEFAULT_REVIEW_PRIORITY, isReviewPriority, normalizeReviewPriority, prioritizeItems } from '../src/utils/reviewQuiz';
 import { frequencyRank, hasVocabTest, vocabList } from '../src/utils/vocabTest';
 
 const word = (id: string, text: string, language = 'French', extra: Partial<WordEntry> = {}): WordEntry => ({
   id, word: text, language, pronunciation: '', contexts: [{ context: `x ${text}`, definition: 'meaning' }], lastLookedUp: 0, ...extra,
 });
-const off: ReviewPriority = { missed: false, seen: false, common: false, saved: 'newest' };
+
 
 describe('Review Prioritize: Most seen and Most common', () => {
   it('ranks French words by the vocabulary test frequency list, forms included', () => {
@@ -20,22 +20,33 @@ describe('Review Prioritize: Most seen and Most common', () => {
 
   it('puts the most common words first, words off the list and other languages after', () => {
     const items = [word('a', 'zzzzz', 'French', { savedAt: 3 }), word('b', 'です', 'Japanese', { savedAt: 2 }), word('c', 'pas'), word('d', 'de')];
-    const ids = prioritizeItems(items.map((entry) => ({ entry })), { ...off, common: true }).map((i) => i.entry.id);
+    const ids = prioritizeItems(items.map((entry) => ({ entry })), { most: 'common', saved: 'newest' }).map((i) => i.entry.id);
     expect(ids).toEqual(['d', 'c', 'a', 'b']);
-    // Off: the saved date alone
-    expect(prioritizeItems(items.map((entry) => ({ entry })), off).map((i) => i.entry.id).slice(0, 2)).toEqual(['a', 'b']);
+    // Missed with none missed: the saved date decides
+    expect(prioritizeItems(items.map((entry) => ({ entry })), { most: 'missed', saved: 'newest' }).map((i) => i.entry.id).slice(0, 2)).toEqual(['a', 'b']);
   });
 
-  it('keeps an old choice: its Most common becomes Most seen and the new Most common starts off', () => {
-    const legacy = { missed: true, common: true, saved: 'oldest' };
-    expect(isReviewPriority(legacy)).toBe(true);
-    expect(normalizeReviewPriority(legacy as any)).toEqual({ missed: true, seen: true, common: false, saved: 'oldest' });
-    expect(normalizeReviewPriority({ missed: false, common: false, saved: 'newest' } as any).seen).toBe(false);
-    const now = { missed: true, seen: false, common: true, saved: 'newest' };
-    expect(isReviewPriority(now)).toBe(true);
-    expect(normalizeReviewPriority(now as ReviewPriority)).toEqual(now);
-    expect(isReviewPriority({ missed: true, seen: 'x', common: true, saved: 'newest' })).toBe(false);
-    expect(DEFAULT_REVIEW_PRIORITY).toEqual({ missed: true, seen: true, common: false, saved: 'newest' });
+  it('turns kept checkboxes into one Prioritize Most choice', () => {
+    // First version: common meant Seen
+    expect(normalizeReviewPriority({ missed: false, common: true, saved: 'oldest' } as any)).toEqual({ most: 'seen', saved: 'oldest' });
+    expect(normalizeReviewPriority({ missed: true, common: true, saved: 'newest' } as any)).toEqual({ most: 'missed', saved: 'newest' });
+    // Checkboxes with Seen and Common: Missed wins, then Seen, then Common
+    expect(normalizeReviewPriority({ missed: false, seen: false, common: true, saved: 'newest' } as any)).toEqual({ most: 'common', saved: 'newest' });
+    expect(normalizeReviewPriority({ missed: false, seen: true, common: true, saved: 'newest' } as any)).toEqual({ most: 'seen', saved: 'newest' });
+    expect(normalizeReviewPriority({ missed: false, seen: false, common: false, saved: 'newest' } as any)).toEqual({ most: 'missed', saved: 'newest' });
+    expect(isReviewPriority({ missed: true, common: true, saved: 'oldest' })).toBe(true);
+    expect(isReviewPriority({ most: 'common', saved: 'oldest' })).toBe(true);
+    expect(isReviewPriority({ most: 'rare', saved: 'oldest' })).toBe(false);
+    expect(normalizeReviewPriority({ most: 'seen', saved: 'oldest' })).toEqual({ most: 'seen', saved: 'oldest' });
+    expect(DEFAULT_REVIEW_PRIORITY).toEqual({ most: 'missed', saved: 'newest' });
+  });
+
+  it('puts the picked one first: missed, or the most seen', () => {
+    const missed = word('m', 'zzzzz', 'French', { savedAt: 1, quiz: { streak: 0, correct: 0, wrong: 1, lastWrongAt: Date.now() - 3 * 86400000, lastAnsweredAt: Date.now() - 3 * 86400000 } as any });
+    const fresh = word('f', 'de', 'French', { savedAt: 5 });
+    const order = (most: 'missed' | 'common') => prioritizeItems([fresh, missed].map((entry) => ({ entry })), { most, saved: 'newest' }).map((i) => i.entry.id);
+    expect(order('missed')).toEqual(['m', 'f']);
+    expect(order('common')).toEqual(['f', 'm']);
   });
 
   it('has lists for German, Italian, Spanish, Portuguese and Russian too', () => {

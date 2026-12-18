@@ -16,7 +16,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -55,8 +55,9 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
 import { speechDeviceWord, type SpeechMode } from '../services/speechRecognition';
 
-/** The Prioritize checkboxes: Most seen counts the user's own songs, Most common the language's frequency list */
-const PRIORITY_ROWS = [['missed', 'Most missed'], ['seen', 'Most seen'], ['common', 'Most common']] as const;
+/** Prioritize Most: Missed, Seen (in the user's own songs) or Common (the language's frequency list) */
+const PRIORITIZE_LABEL = 'Prioritize most';
+const FIRST_LABELS: Record<ReviewFirst, string> = { missed: 'Missed', seen: 'Seen', common: 'Common' };
 
 interface ReviewSessionProps {
   /** A quiz for each due word (buildReviewItems) */
@@ -329,13 +330,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // What comes first in the review, kept for next time
   const [storedPriority, setPriority] = usePersistedState<StoredReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
   const priority = normalizeReviewPriority(storedPriority);
-  // Most common needs a frequency list, which only some languages have (vocabTest.ts)
-  const listedLanguages = languages.filter(hasVocabTest);
-  const priorityRows = PRIORITY_ROWS.filter(([key]) => key !== 'common' || listedLanguages.length > 0);
-  // Said beside Most common when some of the languages have no list, e.g. "French only"
-  const commonOnly = listedLanguages.length < languages.length
-    ? `${listedLanguages.map((l) => getLanguageNameFromCode(l) ?? l).join(', ')} only`
-    : undefined;
+  // Common needs a frequency list (vocabTest.ts); with none for any language here it isn't offered
+  const firsts = REVIEW_FIRSTS.filter((key) => key !== 'common' || languages.some(hasVocabTest));
+  // Kept as Common but no list here: the review goes by Missed
+  const most = firsts.includes(priority.most) ? priority.most : 'missed';
   // Which skills' quizzes are asked, kept for next time; all four to start with
   const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
   const skills = skillFilter(skillsPicked);
@@ -421,7 +419,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
       await songModeOn();
       const counts = new Map();
       const queues = picked.map((l) => {
-        const ordered = prioritizeItems(props.wordsForLanguage!(l).map((entry) => ({ entry })), priority, state.songs, state.words).map((o) => o.entry);
+        const ordered = prioritizeItems(props.wordsForLanguage!(l).map((entry) => ({ entry })), { ...priority, most }, state.songs, state.words).map((o) => o.entry);
         return reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
       });
       const next = (): ReviewItem | undefined => {
@@ -459,7 +457,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     // Words no longer due since the review opened (e.g. answered on another device and synced) are left out
     const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words, skills).map((w) => w.id)) : null;
     const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || askableTypes(i.entry, Date.now(), skills).length > 0));
-    const ordered = prioritizeItems(items, priority, state.songs, state.words);
+    const ordered = prioritizeItems(items, { ...priority, most }, state.songs, state.words);
     await songModeOn();
     if (skills) {
       // The listed quizzes were planned for any skill, so each word's quiz is made again from the ticked ones
@@ -580,47 +578,45 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 })}
               </View>
             </View>
-            <View style={styles.priorityCard}>
-              <Text style={styles.sectionLabel}>Prioritize</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  {priorityRows.map(([key, label]) => {
-                    const on = priority[key];
+            <View style={[styles.priorityCard, styles.priorityRowCard]}>
+              <View style={styles.priorityGroup}>
+                <Text style={styles.sectionLabel}>{PRIORITIZE_LABEL}</Text>
+                <View style={styles.savedSegment} accessibilityRole="radiogroup" accessibilityLabel={PRIORITIZE_LABEL}>
+                  {firsts.map((key) => {
+                    const on = most === key;
                     return (
                       <TouchableOpacity
                         key={key}
-                        style={styles.priorityRow}
-                        onPress={() => setPriority({ ...priority, [key]: !on })}
-                        accessibilityRole="checkbox"
+                        style={[styles.savedOption, styles.mostOption, on && { backgroundColor: Colors.primary }]}
+                        onPress={() => setPriority({ ...priority, most: key })}
+                        accessibilityRole="radio"
                         accessibilityState={{ checked: on }}
-                        accessibilityLabel={label}
+                        accessibilityLabel={`Most ${key}`}
                       >
-                        <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? Colors.primary : Colors.textMuted} />
-                        <Text style={styles.priorityText} numberOfLines={1}>{label}</Text>
-                        {key === 'common' && commonOnly && <Text style={styles.priorityHint} numberOfLines={1}>{commonOnly}</Text>}
+                        <Text style={[styles.savedText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{FIRST_LABELS[key]}</Text>
                       </TouchableOpacity>
                     );
                   })}
                 </View>
-                <View style={{ alignItems: 'stretch', gap: 3, paddingBottom: 2 }}>
-                  <Text style={[styles.sizeHint, { textAlign: 'center', color: Colors.textSecondary }]}>{SAVED_LABEL}</Text>
-                  <View style={styles.savedSegment} accessibilityRole="radiogroup" accessibilityLabel={SAVED_LABEL}>
-                    {(['newest', 'oldest'] as const).map((key) => {
-                      const on = priority.saved === key;
-                      return (
-                        <TouchableOpacity
-                          key={key}
-                          style={[styles.savedOption, on && { backgroundColor: Colors.primary }]}
-                          onPress={() => setPriority({ ...priority, saved: key })}
-                          accessibilityRole="radio"
-                          accessibilityState={{ checked: on }}
-                          accessibilityLabel={`${key === 'newest' ? 'Newest' : 'Oldest'} saved first`}
-                        >
-                          <Text style={[styles.savedText, { color: on ? Colors.white : Colors.primaryLight }]}>{key === 'newest' ? 'Newest' : 'Oldest'}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+              </View>
+              <View style={styles.priorityGroup}>
+                <Text style={styles.sectionLabel}>{SAVED_LABEL}</Text>
+                <View style={styles.savedSegment} accessibilityRole="radiogroup" accessibilityLabel={SAVED_LABEL}>
+                  {(['newest', 'oldest'] as const).map((key) => {
+                    const on = priority.saved === key;
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        style={[styles.savedOption, styles.mostOption, on && { backgroundColor: Colors.primary }]}
+                        onPress={() => setPriority({ ...priority, saved: key })}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={`${key === 'newest' ? 'Newest' : 'Oldest'} saved first`}
+                      >
+                        <Text style={[styles.savedText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{key === 'newest' ? 'Newest' : 'Oldest'}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
             </View>
@@ -2210,9 +2206,9 @@ const styles = StyleSheet.create({
   priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
   skillChip: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
   skillChipText: { fontSize: 11, color: Colors.textSecondary },
-  priorityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28 },
-  priorityText: { fontSize: 14, color: Colors.text, flexShrink: 0 },
-  priorityHint: { fontSize: 12, color: Colors.textMuted, flexShrink: 1 },
+  priorityRowCard: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 6, alignItems: 'flex-end', justifyContent: 'space-between' },
+  priorityGroup: { gap: 4 },
+  mostOption: { paddingHorizontal: 10 },
   savedSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   savedText: { fontSize: 13, fontWeight: '700' },
   savedOption: { paddingHorizontal: 12, paddingVertical: 5 },

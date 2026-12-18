@@ -282,14 +282,22 @@ export const REPEAT_TAG_MIN = 3;
 
 /**
  * How many word chips fit one row of `available` px, in order, given the measured widths of the first
- * ones; when not all of the `total` fit, "+n more" (`moreWidth`) takes room too. Always at least one.
+ * ones; when not all of the `total` fit, "+n more" takes room too (`moreWidth`: a width, or a function of
+ * how many would be left out, as the label grows with its digits). Always at least one.
  */
-export function chipsThatFit(widths: number[], total: number, available: number, gap: number, moreWidth: number): number {
+export function chipsThatFit(
+  widths: number[],
+  total: number,
+  available: number,
+  gap: number,
+  moreWidth: number | ((left: number) => number),
+): number {
   let used = 0;
   let fit = 0;
   for (let k = 1; k <= widths.length; k++) {
     used += widths[k - 1] + (k > 1 ? gap : 0);
-    const room = k < total ? available - gap - moreWidth : available;
+    const more = typeof moreWidth === 'function' ? moreWidth(total - k) : moreWidth;
+    const room = k < total ? available - gap - more : available;
     // No break: the last chip needs no room for "+n more", so it can fit where the one before didn't
     if (used <= room) fit = k;
   }

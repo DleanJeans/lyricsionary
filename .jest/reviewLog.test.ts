@@ -132,5 +132,9 @@ describe('review history (LYR-67)', () => {
     expect(chipsThatFit([50, 50, 50], 3, 162, 6, 80)).toBe(3);
     // Even a too-wide first chip shows
     expect(chipsThatFit([400], 5, 300, 6, 80)).toBe(1);
+    // "+n more" grows with its digits: one more chip fits when only a few are left out
+    const more = (left: number) => (left >= 10 ? 70 : 60);
+    expect(chipsThatFit([50, 50, 50, 50], 5, 230, 6, more)).toBe(3);
+    expect(chipsThatFit([50, 50, 50, 50], 15, 230, 6, more)).toBe(2);
   });
 });

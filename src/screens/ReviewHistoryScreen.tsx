@@ -38,8 +38,9 @@ import { settingsBackTarget } from '../utils/settingsNav';
 /** Word chips a card measures to fill its row; more than this never fit one row */
 const CHIPS_MEASURED = 16;
 const CHIP_GAP = 6;
-/** Room kept for "+nn more" */
-const MORE_WIDTH = 84;
+/** Digits of the "+n more" labels measured, so the room kept for it is its real width */
+const MORE_DIGITS = [1, 2, 3];
+const moreLabel = (n: number) => `+${n} more`;
 const REBUILT_NOTE = 'Rebuilt from answers, before reviews were saved';
 
 const toneColor = { good: Colors.success, ok: Colors.warning, bad: Colors.danger } as const;
@@ -69,7 +70,9 @@ function usePastReviews(): ReviewLog[] | null {
 }
 
 // A day's heading sits closer to its first review than reviews to each other
-const ListGap = ({ leadingItem }: { leadingItem?: { review?: ReviewLog } }) => <View style={{ height: leadingItem && !leadingItem.review ? 8 : 12 }} />;
+/** Space between cards; the list's own separator, so its container adds no gap on top */
+const LIST_GAP = 6;
+const ListGap = ({ leadingItem }: { leadingItem?: { review?: ReviewLog } }) => <View style={{ height: leadingItem && !leadingItem.review ? 4 : LIST_GAP }} />;
 
 /** An info button that shows its text in a bubble while tapped (or hovered, on web) */
 function InfoTip({ text }: { text: string }) {
@@ -100,8 +103,10 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
   const measured = items.slice(0, CHIPS_MEASURED);
   const [width, setWidth] = useState(0);
   const [widths, setWidths] = useState<(number | undefined)[]>([]);
-  const ready = width > 0 && measured.every((_, i) => widths[i] !== undefined);
-  const count = ready ? chipsThatFit(widths as number[], items.length, width, CHIP_GAP, MORE_WIDTH) : 0;
+  const [moreWidths, setMoreWidths] = useState<(number | undefined)[]>([]);
+  const ready = width > 0 && measured.every((_, i) => widths[i] !== undefined) && MORE_DIGITS.every((_, i) => moreWidths[i] !== undefined);
+  const moreWidth = (left: number) => moreWidths[Math.min(String(left).length, MORE_DIGITS.length) - 1] ?? 0;
+  const count = ready ? chipsThatFit(widths as number[], items.length, width, CHIP_GAP, moreWidth) : 0;
   const chip = (i: ReviewLogItem) => [styles.wordChip, { borderColor: i.correct ? Colors.success : Colors.danger }];
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -120,6 +125,19 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
             {i.word}
           </Text>
         ))}
+        {MORE_DIGITS.map((d, n) => (
+          <Text
+            key={`more-${d}`}
+            style={styles.moreChip}
+            numberOfLines={1}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              setMoreWidths((prev) => (prev[n] === w ? prev : Object.assign([...prev], { [n]: w })));
+            }}
+          >
+            {moreLabel(10 ** d - 1)}
+          </Text>
+        ))}
       </View>
       <View style={[styles.wordChips, !ready && { opacity: 0 }]}>
         {(ready ? items.slice(0, count) : measured.slice(0, 1)).map((i, n) => (
@@ -127,7 +145,7 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
             {i.word}
           </Text>
         ))}
-        {ready && items.length > count && <Text style={styles.moreChip}>{`+${items.length - count} more`}</Text>}
+        {ready && items.length > count && <Text style={styles.moreChip}>{moreLabel(items.length - count)}</Text>}
       </View>
     </View>
   );
@@ -203,7 +221,7 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
         renderItem={({ item: row }) =>
           row.review ? <ReviewCard review={row.review} onOpen={() => onOpen(row.review!.id)} /> : <Text style={styles.dayLabel}>{row.day}</Text>
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={ListGap}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
@@ -338,6 +356,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 22, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   subtitle: { fontSize: 13, color: Colors.textSecondary, marginBottom: 12 },
   content: { gap: 12, paddingBottom: 40, maxWidth: 640, width: '100%' },
+  listContent: { paddingBottom: 40, maxWidth: 640, width: '100%' },
   // Kept at the chips' full height: in a column with the list, a scroll view would otherwise shrink and cut them
   chipScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 12 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },

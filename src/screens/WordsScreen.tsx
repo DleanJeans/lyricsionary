@@ -22,7 +22,6 @@ import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigati
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard from '../components/WordCard';
-import { FilterChip } from '../components/LanguageTabButtons';
 import LevelBar from '../components/LevelBar';
 import { CefrCard, CefrFlagRing, CefrPill, CefrSheet } from '../components/CefrLevel';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
@@ -652,6 +651,7 @@ export default function WordsScreen() {
   const topSortMenu = (
     <Dropdown
       icon="swap-vertical-outline"
+      link
       label={{ songs: 'Songs', sentences: 'Lines', appearances: 'Appearances', level: 'Level' }[topSort]}
       accessibilityLabel="Sort and filter top words"
     >
@@ -918,30 +918,37 @@ export default function WordsScreen() {
                 return (
                   <TouchableOpacity
                     key={key}
-                    style={[styles.modeOption, on && { backgroundColor: Colors.primary }]}
+                    style={[styles.modeOption, on && styles.modeOptionOn]}
                     onPress={() => setTopMode(key)}
                     disabled={off}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on, disabled: off }}
                     accessibilityLabel={off ? 'Most common, pick a language first' : `Most ${key}`}
                   >
-                    <Text style={[styles.modeText, { color: on ? Colors.white : off ? Colors.textMuted : Colors.primaryLight }, off && styles.modeTextOff]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
+                    <Text style={[styles.modeText, { color: on ? Colors.primaryLight : off ? Colors.textMuted : Colors.textSecondary }, off && styles.modeTextOff]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
           </View>
         )}
-        {(!showFrequency || topMode !== 'missed') && <View style={styles.topFilters}>
-          {showFrequency && <FilterChip
-            icon={<Ionicons name="bookmark-outline" size={16} color={hideSavedInTop ? Colors.white : Colors.textSecondary} />}
-            label="Not saved"
-            count={topMode === 'common' ? 0 : unsavedFrequencyCount}
-            selected={hideSavedInTop}
+        {/* One slim line: a Not saved only checkbox on the left, the sort (Seen) on the right */}
+        {showFrequency && topMode !== 'missed' && <View style={styles.topFilters}>
+          <TouchableOpacity
+            style={styles.unsavedToggle}
             onPress={() => setHideSavedInTop(!hideSavedInTop)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: hideSavedInTop }}
             accessibilityLabel="Only words not saved yet"
-          />}
-          {showFrequency && topMode === 'seen' && topSortMenu}
+          >
+            <View style={[styles.unsavedBox, hideSavedInTop && styles.unsavedBoxOn]}>
+              {hideSavedInTop && <Ionicons name="checkmark" size={12} color={Colors.white} />}
+            </View>
+            <Text style={[styles.unsavedText, hideSavedInTop && { color: Colors.primaryLight }]} numberOfLines={1}>
+              {topMode === 'common' || !unsavedFrequencyCount ? 'Not saved only' : `Not saved only · ${unsavedFrequencyCount.toLocaleString('en-US')}`}
+            </Text>
+          </TouchableOpacity>
+          {topMode === 'seen' && topSortMenu}
         </View>}
         {(!showFrequency || topMode === 'seen') && <Text style={styles.topHint}>Long press a word to ignore it</Text>}
         </>
@@ -1254,17 +1261,28 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
-  modeSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
-  modeOption: { paddingHorizontal: 12, paddingVertical: 5 },
-  modeText: { fontSize: 13, fontWeight: '700' },
+  // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick
+  modeSegment: { flexDirection: 'row', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 16, padding: 2, gap: 2 },
+  modeOption: { paddingHorizontal: 14, paddingVertical: 3, borderRadius: 13, borderWidth: 1, borderColor: 'transparent' },
+  modeOptionOn: { backgroundColor: Colors.primary + '33', borderColor: Colors.primary + '88' },
+  modeText: { fontSize: 12, fontWeight: '600' },
+  unsavedToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28, flexShrink: 1, minWidth: 0 },
+  unsavedBox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: Colors.textMuted, alignItems: 'center', justifyContent: 'center' },
+  unsavedBoxOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  unsavedText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary, flexShrink: 1 },
   modeTextOff: { opacity: 0.5 },
   highlightRow: { backgroundColor: Colors.primary + '22', borderRadius: 10 },
   topFilters: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 4,
-    paddingBottom: 6,
+    paddingVertical: 4,
+    marginBottom: 4,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: Colors.border,
   },
   frequencyRow: {
     flexDirection: 'row',

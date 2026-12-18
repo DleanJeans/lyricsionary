@@ -14,20 +14,22 @@ interface DropdownProps {
   selected?: boolean;
   /** No border, fill or ▾, e.g. the language flag in the title row */
   plain?: boolean;
+  /** Text with an icon and ▾ but no border or fill, e.g. the sort in a slim toolbar line */
+  link?: boolean;
   accessibilityLabel: string;
   /** The menu's items; `close` closes the menu */
   children: (close: () => void) => React.ReactNode;
 }
 
 /** A small button with a ▾ that opens its menu right under it */
-export default function Dropdown({ icon, label, selected = false, plain = false, accessibilityLabel, children }: DropdownProps) {
+export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, children }: DropdownProps) {
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const open = () =>
     buttonRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   const close = () => setAnchor(null);
-  const color = selected ? Colors.white : Colors.textSecondary;
+  const color = selected ? Colors.white : link ? Colors.primaryLight : Colors.textSecondary;
   const menuWidth = 240;
   // Lined up with the button's left edge, moved left when that would run off the screen
   const left = anchor ? Math.max(8, Math.min(anchor.x, windowWidth - menuWidth - 8)) : 0;
@@ -38,7 +40,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
         ref={buttonRef}
         onPress={open}
         style={({ pressed }) => [
-          plain ? styles.plainButton : styles.button,
+          plain ? styles.plainButton : link ? styles.linkButton : styles.button,
           selected && styles.buttonSelected,
           pressed && styles.pressed,
         ]}
@@ -48,11 +50,11 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
       >
         {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={15} color={color} /> : icon}
         {!!label && (
-          <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>
+          <Text style={[styles.label, link && styles.linkLabel, selected && styles.labelSelected]} numberOfLines={1}>
             {label}
           </Text>
         )}
-        {!plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : Colors.textMuted} />}
+        {!plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : link ? Colors.primaryLight : Colors.textMuted} />}
       </Pressable>
       <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Close menu">
@@ -151,6 +153,19 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 6,
     borderRadius: 10,
+  },
+  linkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 4,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  linkLabel: {
+    color: Colors.primaryLight,
+    fontWeight: '600',
   },
   buttonSelected: {
     backgroundColor: Colors.primary,

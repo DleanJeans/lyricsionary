@@ -43,6 +43,7 @@ import { commonLanguage, isTopMode, missedWords, TOP_MODE_LABELS, TOP_MODES, typ
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import { formatEventDay } from '../utils/wordHistory';
+import { makeKnownListChecker } from '../utils/knownList';
 
 interface PendingDeletion {
   id: string;
@@ -275,6 +276,8 @@ export default function WordsScreen() {
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
   const commonLang = React.useMemo(() => commonLanguage(selectedLanguages, words), [selectedLanguages, words]);
+  // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
+  const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const commonItems = React.useMemo(() => {
     if (!openedViews.has('top') || topMode !== 'common' || !commonLang) return [];
     const list = vocabList(commonLang)?.words ?? [];
@@ -282,9 +285,9 @@ export default function WordsScreen() {
     // Elided starts like c' and l' keep their rank but aren't listed
     return items.filter((w) => !w.word.endsWith("'") &&
       (!searchQuery.trim() || matchesSearch(w.word, searchQuery)) &&
-      (!hideSavedInTop || !savedWordIndex.has(wordKey(w.language, w.word))));
+      (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topMode, commonLang, searchQuery, hideSavedInTop, savedWordIndex, view]);
+  }, [topMode, commonLang, searchQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
   // Missed: saved words answered wrong, most missed first, in the languages picked
   const missedItems = React.useMemo(() => {
     if (!openedViews.has('top') || topMode !== 'missed') return [];
@@ -377,6 +380,8 @@ export default function WordsScreen() {
   // A Common row: the word's place on the list, colored by its level when saved, with Mark known
   const renderCommonItem = ({ item }: { item: CommonItem }) => {
     const savedWord = savedWordIndex.get(wordKey(item.language, item.word));
+    const listed = !savedWord && isListedKnown(item.word, item.language);
+    const level = savedWord?.masteryLevel ?? (listed ? 'Known' : undefined);
     const meaning = savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition;
     return (
       <TouchableOpacity
@@ -385,11 +390,11 @@ export default function WordsScreen() {
       >
         <Text style={styles.frequencyRank}>{item.rank}</Text>
         <View style={styles.frequencyWordColumn}>
-          <Text style={[styles.frequencyWord, savedWord?.masteryLevel && { color: getMasteryLevelColor(savedWord.masteryLevel) }]}>{item.word}</Text>
+          <Text style={[styles.frequencyWord, level && { color: getMasteryLevelColor(level) }]}>{item.word}</Text>
           {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
-          {!savedWord && <Text style={styles.frequencySongs}>Not saved</Text>}
+          {!savedWord && <Text style={styles.frequencySongs}>{listed ? 'On the known list' : 'Not saved'}</Text>}
         </View>
-        {savedWord?.masteryLevel !== 'Known' && (
+        {level !== 'Known' && (
           <IconButton
             icon="checkmark-circle-outline"
             label={`Mark ${item.word} Known`}

@@ -1,3 +1,4 @@
+import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
@@ -26,6 +27,8 @@ export interface WordSenseData {
   /** Not shown above the lyrics, still used by quizzes */
   hideAbove?: boolean;
   isNew?: boolean;
+  /** The empty context a word opened without a line starts with; hidden until it's used (LYR-145) */
+  blank?: boolean;
   /** The base or form this context is saved on, when it isn't the word shown; saving keeps it there */
   ownerId?: string;
 }
@@ -175,6 +178,7 @@ export default function WordSenseList({
         }
 
         const { block, senseIndex: currentSenseIndex } = item;
+        if (isHiddenBlank(block)) return null;
         const highlighted = !!highlightedMeaning && meaningKey(block.definition) === highlightedMeaning;
         return (
           <View

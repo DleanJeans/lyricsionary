@@ -42,6 +42,7 @@ import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
+import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
 import { wordMeanings } from '../utils/wordMeanings';
 import { Colors } from '../constants/theme';
@@ -237,7 +238,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const mkUid = () => ++uidRef.current;
 
   const [wordSenses, setWordSenses] = useState<WordSenseData[]>([
-    { uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, occurrence: routeOccurrence || 1 }
+    { uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, occurrence: routeOccurrence || 1, blank: !lyricsLine }
   ]);
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -363,14 +364,14 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             setWordSenses(existingBlocks);
           }
         } else {
-          setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
+          setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true, blank: !lyricsLine }]);
         }
       } else {
         setPronunciation(cardIpa?.[0] ?? '');
         setPronunciationPT('');
         setMasteryLevel('Seen');
         setNote('');
-        setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true }]);
+        setWordSenses([{ uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...senseTranslation(songId, lyricsLine, translationLine), fromSong: !!((source === 'Learn' || quizLine) && lyricsLine), occurrence: routeOccurrence || 1, isNew: true, blank: !lyricsLine }]);
         if (originalLanguages && originalLanguages.length > 0) {
           setLanguage(originalLanguages[0]);
         } else {
@@ -638,7 +639,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   const addWordSense = () => {
     setUndoData(null);
-    setWordSenses(prev => [...prev, { uid: mkUid(), context: '', emoji: '', ipa: '', definition: '', songId, songName, occurrence: 1, isNew: true }]);
+    // The hidden empty context is the one the button shows, rather than a second empty one
+    setWordSenses(prev => prev.some(isHiddenBlank)
+      ? prev.map(b => (isHiddenBlank(b) ? { ...b, blank: false } : b))
+      : [...prev, { uid: mkUid(), context: '', emoji: '', ipa: '', definition: '', songId, songName, occurrence: 1, isNew: true }]);
   };
 
   // A meaning picked with "+ Use" on the Wiktionary page goes in the first context without one, else a new context
@@ -1456,7 +1460,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
           {!!(existingWord?.word ?? displayWord) && (
             <UnsavedContextCards
-              word={existingWord?.word ?? displayWord}
+              word={existingWord?.word ?? displayWord ?? ''}
               contexts={unsavedContexts}
               highlightedKey={highlightedUnsaved}
               cardRef={(key, view) => {

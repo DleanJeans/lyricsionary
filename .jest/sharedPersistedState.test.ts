@@ -13,6 +13,7 @@ vi.mock('react', () => ({
     return [initial, (v: unknown) => (box.value = v)];
   },
   useEffect: (effect: () => void) => effect(),
+  useRef: (initial: unknown) => ({ current: initial }),
 }));
 
 import { reloadPersistedKeys, usePersistedState } from '../src/hooks/usePersistedState';
@@ -52,5 +53,14 @@ describe('streak goals', () => {
     await AsyncStorage.setItem(KEY, JSON.stringify({ german: 20 }));
     await reloadPersistedKeys([KEY]);
     expect(boxes[0].value).toEqual({ german: 20 });
+  });
+
+  it('keep a value set before the saved one loaded (Words opened from the Top #n pill)', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify({ german: 20 }));
+    const [, set] = usePersistedState(KEY, {}, isGoals);
+    set({ french: 3 });
+    await tick();
+    await tick();
+    expect(boxes[0].value).toEqual({ french: 3 });
   });
 });

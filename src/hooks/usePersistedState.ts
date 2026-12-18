@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { persist } from '../services/storageWrites';
 
 /** Every mounted hook by key, so two screens (or two sidebars) showing the same setting stay in step */
@@ -28,6 +28,9 @@ export function usePersistedState<T>(
   isValid: (value: unknown) => value is T
 ): [T, (value: T) => void] {
   const [value, setValue] = useState(initial);
+  // Set before the saved value finished loading (e.g. Words opened from the Top #n pill sets its view as it
+  // mounts): the value loaded afterwards is older, so it doesn't overwrite the new one
+  const setEarly = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +47,9 @@ export function usePersistedState<T>(
     if (!set) listeners.set(key, (set = new Set()));
     set.add(apply);
     AsyncStorage.getItem(key)
-      .then(apply)
+      .then((json) => {
+        if (!setEarly.current) apply(json);
+      })
       .catch((e) => console.error(`Failed to load ${key}`, e));
     return () => {
       cancelled = true;
@@ -54,6 +59,7 @@ export function usePersistedState<T>(
   }, [key]);
 
   const update = (next: T) => {
+    setEarly.current = true;
     setValue(next);
     const json = JSON.stringify(next);
     notify(key, json);

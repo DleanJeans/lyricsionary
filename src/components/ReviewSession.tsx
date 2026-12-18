@@ -1604,7 +1604,9 @@ function ReviewQuestion({
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={styles.hint}>{hintedTranslation(hintText!)}</Text> : null}
-      {nextHint || showPickHint ? (
+      <WordQuiz
+        hideLevelTrack
+        aboveGiveUp={nextHint || showPickHint ? (
         <View style={styles.hintSection}>
           <View style={styles.hintLabelRow} accessible accessibilityLabel={hintCostLabel(hintSectionCost)}>
             <Text style={styles.hintLabelTitle}>Hints</Text>
@@ -1649,9 +1651,7 @@ function ReviewQuestion({
             ) : null}
           </View>
         </View>
-      ) : null}
-      <WordQuiz
-        hideLevelTrack
+        ) : null}
         onShownEntry={onShownEntry}
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again

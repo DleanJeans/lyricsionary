@@ -101,6 +101,8 @@ interface WordQuizProps {
    * (null when there's no pick to check). Without it the quiz draws Check under its options.
    */
   onPickCheck?: (pick: PickCheck | null) => void;
+  /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
+  aboveGiveUp?: ReactNode;
 }
 
 /** What renderAnswered needs to show the verdict inside its own word card, so the word shows once */
@@ -168,7 +170,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, hideLevelTrack = false, onShownEntry }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -639,6 +641,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       )}
       {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}
       {answered && showAudio && <AnswerAudio entry={current} autoPlay={correct} />}
+      {!answered && aboveGiveUp}
       {typed && !answered && !speechOff && (
         <BusyTouchable spinnerColor={Colors.textSecondary} style={styles.giveUp} onPress={() => submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
           <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>

@@ -1881,7 +1881,7 @@ export default function LearnScreen() {
       if (writing) {
         return (
           <ScreenWrapper noPadding>
-            <WriteMode modeSwitch={reviewSwitch} />
+            <WriteMode modeSwitch={reviewSwitch} lookupPanel={<WordLookupScreen embedded />} />
           </ScreenWrapper>
         );
       }
@@ -1931,7 +1931,7 @@ export default function LearnScreen() {
     if (writing) {
       return (
         <ScreenWrapper noPadding>
-          <WriteMode modeSwitch={noSongSwitch} />
+          <WriteMode modeSwitch={noSongSwitch} lookupPanel={<WordLookupScreen embedded />} />
         </ScreenWrapper>
       );
     }
@@ -2899,7 +2899,8 @@ export default function LearnScreen() {
         )}
         {isWide && (
           <View style={[styles.wideRight, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && styles.wideRightLookup]}>
-            {lookupParams ? (
+            {/* While writing, Write mode (over this) shows Word Details in its own panel */}
+            {lookupParams && !writing ? (
               <View style={styles.wideRightStack}>
                 {/* "Part of hört … auf?" and a dragged phrase's words to leave out stay above Word Details */}
                 {lookupDirectly && splitPhraseHint}
@@ -2954,6 +2955,7 @@ export default function LearnScreen() {
           <WriteMode
             songLanguage={song.originalLanguages?.[0]}
             modeSwitch={<LearnModeSwitch mode="write" disabledModes={(namesHidden && placeholderSong === song.id) || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />}
+            lookupPanel={writing ? <WordLookupScreen embedded /> : undefined}
           />
         </View>
       )}

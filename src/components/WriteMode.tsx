@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { openWordDetails } from '../navigation/embeddedLookup';
+import { useIsWide } from '../hooks/useLayout';
+import { openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { isCheckShortcut, writeLayout, WRITE_PANEL_SIZE } from '../utils/writeLayout';
 import { useStore } from '../store/useStore';
 import { localDayOf, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { getMasteryLevelColor } from '../constants/theme';
@@ -121,6 +123,8 @@ interface Props {
   songLanguage?: string;
   /** Learn's Song | Quiz | Write switch, under the header */
   modeSwitch: React.ReactNode;
+  /** Word Details for the right panel (wide web), shown when a checked word is clicked */
+  lookupPanel?: React.ReactNode;
 }
 
 /**
@@ -128,7 +132,14 @@ interface Props {
  * learning while DeepL translates it out of sight, then compare the two word by word. Each right
  * word earns a point (a close one half), and a saved word written right counts toward its Writing.
  */
-export default function WriteMode({ songLanguage, modeSwitch }: Props) {
+export default function WriteMode({ songLanguage, modeSwitch, lookupPanel }: Props) {
+  // Wide web and landscape (LYR-144): the two boxes side by side, Saved (or Word Details) in a right panel
+  const [width, setWidth] = useState(0);
+  const { sideBySide, panel } = writeLayout(width);
+  // Side by side without the panel (a phone in landscape, a narrow window): one short header row, Saved a pill in it
+  const compact = sideBySide && !panel;
+  const isWide = useIsWide();
+  const lookupOpen = useEmbeddedLookup((s) => !!s.params);
   const words = useStore((s) => s.words);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
   const boostLineMeaning = useStore((s) => s.boostLineMeaning);
@@ -141,7 +152,9 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   const to = settings.to ?? (songLanguage && !isSameLanguage(songLanguage, from) ? getLanguageNameFromCode(songLanguage) ?? songLanguage : 'German');
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
 
-  const [tab, setTab] = useState<'new' | 'saved'>('new');
+  const [tabPicked, setTab] = useState<'new' | 'saved'>('new');
+  // With Saved in the right panel there are no tabs
+  const tab = panel ? 'new' : tabPicked;
   const [step, setStep] = useState<Step>('write');
   const [source, setSource] = useState('');
   const [guess, setGuess] = useState('');
@@ -259,6 +272,7 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
   }, [checking, translation, backText, backWaitOver]);
 
   const reset = () => {
+    useEmbeddedLookup.getState().close();
     setTiles(null);
     setPicked([]);
     setStep('write');
@@ -296,6 +310,19 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     setStep('write');
     setTimeout(() => guessRef.current?.focus(), 50);
   };
+
+  const canCheck = !!guess.trim() && !!source.trim() && !checking;
+  const checkNow = () => {
+    if (!canCheck) return;
+    if (translation && backText) check();
+    else setChecking(true);
+  };
+  // Ctrl+Enter (Cmd+Enter) checks from either box on web; a plain Enter still makes a new line
+  const onKeyPress = Platform.OS === 'web' ? (e: any) => {
+    if (!isCheckShortcut(e?.nativeEvent)) return;
+    e.preventDefault?.();
+    checkNow();
+  } : undefined;
 
   const hint = () => {
     if (!translation) return;
@@ -437,21 +464,29 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     </View>
   );
 
-  const header = (
-    <View style={styles.header}>
-      {/* The Song | Quiz | Write switch sits at the top, as in Song and Quiz */}
-      <View style={styles.switchRow}>{modeSwitch}</View>
+  const titleBlock = (
+    <View style={sideBySide && styles.titleWide}>
       <Text style={styles.title} numberOfLines={1}>
         Write in {to}
       </Text>
-      <Text style={styles.subtitle}>
+      <Text style={styles.subtitle} numberOfLines={1}>
         Today: {formatPoints(todayPoints.points)} {todayPoints.points === 1 ? 'point' : 'points'}
         {todayPoints.sentences ? ` · ${todayPoints.sentences} ${todayPoints.sentences === 1 ? 'sentence' : 'sentences'}` : ''}
       </Text>
-      <View style={styles.langRow}>
+    </View>
+  );
+
+  const header = (
+    <View style={[styles.header, sideBySide && styles.headerWide]}>
+      {/* The Song | Quiz | Write switch sits at the top, as in Song and Quiz; wide, all on one row */}
+      <View style={[styles.switchRow, sideBySide && styles.switchRowWide]}>{modeSwitch}</View>
+      {/* Compact, the To pill names the language and today's points show after Check */}
+      {!compact && titleBlock}
+      {sideBySide && <View style={styles.flex} />}
+      <View style={[styles.langRow, sideBySide && styles.langRowWide]}>
         <TouchableOpacity style={styles.langPill} onPress={() => setPicking('from')} accessibilityRole="button" accessibilityLabel={`Write from ${from}`}>
           {flag(from)}
-          <Text style={styles.langText}>{from}</Text>
+          {!compact && <Text style={styles.langText}>{from}</Text>}
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
         <Ionicons name="arrow-forward" size={15} color={Colors.textSecondary} />
@@ -461,6 +496,23 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
+      {compact && (
+        <TouchableOpacity
+          style={[styles.langPill, tab === 'saved' && styles.pillOn]}
+          onPress={() => setTab(tab === 'saved' ? 'new' : 'saved')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: tab === 'saved' }}
+          accessibilityLabel={tab === 'saved' ? 'Back to writing' : 'Saved sentences'}
+        >
+          <Ionicons name={tab === 'saved' ? 'create-outline' : 'bookmark-outline'} size={14} color={Colors.text} />
+          <Text style={styles.langText}>{tab === 'saved' ? 'Write' : 'Saved'}</Text>
+          {tab !== 'saved' && savedHere.length > 0 && (
+            <View style={styles.count}>
+              <Text style={styles.countText}>{savedHere.length}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      )}
     </View>
   );
 
@@ -480,130 +532,178 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     </View>
   );
 
-  /* ─── Steps ─────────────────────────────────────── */
-  const writeStep = (
-    <>
-      {prompt && (
-        <TouchableOpacity style={styles.promptRow} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button" accessibilityLabel="Another prompt">
-          <Ionicons name="bulb-outline" size={15} color={Colors.warning} />
-          <Text style={styles.promptText}>{prompt}</Text>
-          <Ionicons name="shuffle" size={15} color={Colors.textSecondary} />
-        </TouchableOpacity>
-      )}
-      <View style={styles.box}>
-        {label(from, "WHAT'S ON YOUR MIND", <Text style={styles.labelHint}>any language you know</Text>)}
-        <TextInput
-          style={styles.input}
-          value={source}
-          onChangeText={setSource}
-          multiline
-          autoFocus={!source}
-          placeholder={`Write a sentence or a few lines in ${from}`}
-          placeholderTextColor={Colors.textMuted}
-        />
-      </View>
-      {deeplCard}
-      <View style={[styles.box, styles.boxFocus]}>
-        {label(to, lines.length > 1 ? `MY TRANSLATION · LINE ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
-        {lines.length > 1 && <Text style={styles.sourceNow}>{lineSource}</Text>}
-        {tiles ? (
-          <View style={styles.builtRow}>
-            {picked.length === 0 && <Text style={styles.builtEmpty}>Tap the words below in order</Text>}
-            {picked.map((i, at) => (
-              <TouchableOpacity
-                key={i}
-                style={[styles.tile, styles.tileOn]}
-                onPress={() => pickTiles(picked.filter((_, k) => k !== at))}
-                accessibilityRole="button"
-                accessibilityLabel={`${tiles[i]}, tap to put back`}
-              >
-                <Text style={styles.tileText}>{tiles[i]}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : (
-          <TextInput
-            ref={guessRef}
-            style={styles.input}
-            value={guess}
-            onChangeText={setGuess}
-            multiline
-            autoCapitalize="sentences"
-            autoCorrect={false}
-            placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
-            placeholderTextColor={Colors.textMuted}
-          />
-        )}
-      </View>
+  const promptBlock = prompt ? (
+    <TouchableOpacity style={styles.promptRow} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button" accessibilityLabel="Another prompt">
+      <Ionicons name="bulb-outline" size={15} color={Colors.warning} />
+      <Text style={styles.promptText}>{prompt}</Text>
+      <Ionicons name="shuffle" size={15} color={Colors.textSecondary} />
+    </TouchableOpacity>
+  ) : null;
+
+  const askPrompt = (
+    <TouchableOpacity style={[styles.promptAsk, sideBySide && styles.promptAskWide]} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
+      <Ionicons name="bulb-outline" size={15} color={sideBySide ? Colors.warning : Colors.textSecondary} />
+      <Text style={styles.tip}>
+        Stuck for ideas? <Text style={styles.link}>Give me a prompt</Text>
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const sourceBox = (
+    <View style={[styles.box, sideBySide && styles.boxSide, compact && styles.boxCompact]}>
+      {label(from, "WHAT'S ON YOUR MIND", compact ? undefined : <Text style={styles.labelHint}>any language you know</Text>)}
+      <TextInput
+        style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
+        value={source}
+        onChangeText={setSource}
+        onKeyPress={onKeyPress}
+        multiline
+        autoFocus={!source}
+        placeholder={`Write a sentence or a few lines in ${from}`}
+        placeholderTextColor={Colors.textMuted}
+      />
+    </View>
+  );
+
+  const buildLink = (
+    <TouchableOpacity
+      style={[styles.promptAsk, !translation && styles.disabled]}
+      disabled={!translation}
+      onPress={startBuilding}
+      accessibilityRole="button"
+      accessibilityLabel="Build it from words: pick DeepL's scrambled words in order"
+    >
+      <Ionicons name="extension-puzzle-outline" size={15} color={Colors.textSecondary} />
+      <Text style={styles.tip}>
+        Don't know where to begin? <Text style={styles.link}>Build it from words</Text>
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const translationBox = (
+    <View style={[styles.box, styles.boxFocus, sideBySide && styles.boxSide, compact && styles.boxCompact]}>
+      {label(to, lines.length > 1 ? `MY TRANSLATION · LINE ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
+      {lines.length > 1 && <Text style={styles.sourceNow}>{lineSource}</Text>}
       {tiles ? (
-        <View style={styles.bank}>
-          <View style={styles.builtRow}>
-            {tiles.map((word, i) =>
-              picked.includes(i) ? (
-                <View key={i} style={[styles.tile, styles.tileUsed]}>
-                  <Text style={[styles.tileText, styles.tileTextUsed]}>{word}</Text>
-                </View>
-              ) : (
-                <TouchableOpacity key={i} style={styles.tile} onPress={() => pickTiles([...picked, i])} accessibilityRole="button">
-                  <Text style={styles.tileText}>{word}</Text>
-                </TouchableOpacity>
-              )
-            )}
-          </View>
-          <View style={styles.bankFoot}>
-            <Text style={styles.tip}>Half points, as the words are given</Text>
-            <TouchableOpacity onPress={stopBuilding} hitSlop={8} style={styles.readyRow} accessibilityRole="button">
-              <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
-              <Text style={styles.link}>Type instead</Text>
+        <View style={styles.builtRow}>
+          {picked.length === 0 && <Text style={styles.builtEmpty}>Tap the words below in order</Text>}
+          {picked.map((i, at) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.tile, styles.tileOn]}
+              onPress={() => pickTiles(picked.filter((_, k) => k !== at))}
+              accessibilityRole="button"
+              accessibilityLabel={`${tiles[i]}, tap to put back`}
+            >
+              <Text style={styles.tileText}>{tiles[i]}</Text>
             </TouchableOpacity>
-          </View>
+          ))}
         </View>
       ) : (
-        <TouchableOpacity
-          style={[styles.promptAsk, !translation && styles.disabled]}
-          disabled={!translation}
-          onPress={startBuilding}
-          accessibilityRole="button"
-          accessibilityLabel="Build it from words: pick DeepL's scrambled words in order"
-        >
-          <Ionicons name="extension-puzzle-outline" size={15} color={Colors.textSecondary} />
-          <Text style={styles.tip}>
-            Don't know where to begin? <Text style={styles.link}>Build it from words</Text>
-          </Text>
-        </TouchableOpacity>
+        <TextInput
+          ref={guessRef}
+          style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
+          value={guess}
+          onChangeText={setGuess}
+          onKeyPress={onKeyPress}
+          multiline
+          autoCapitalize="sentences"
+          autoCorrect={false}
+          placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
+          placeholderTextColor={Colors.textMuted}
+        />
       )}
-      <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.outline, (!translation || !!tiles) && styles.disabled]} disabled={!translation || !!tiles} onPress={hint} accessibilityRole="button" accessibilityLabel="Hint: add the next missing word">
-          <Ionicons name="bulb-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.outlineText}>Hint</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.primary, styles.flex, (!guess.trim() || !source.trim()) && styles.disabled]}
-          disabled={!guess.trim() || !source.trim() || checking}
-          onPress={() => (translation && backText ? check() : setChecking(true))}
-          accessibilityRole="button"
-        >
-          {checking ? (
-            <View style={styles.readyRow}>
-              <ActivityIndicator size="small" color={Colors.white} />
-              <Text style={styles.primaryText}>Waiting for DeepL…</Text>
+      {/* Side by side, Build it from words sits at the foot of the box it fills */}
+      {sideBySide && !tiles && (
+        <>
+          <View style={styles.flex} />
+          {buildLink}
+        </>
+      )}
+    </View>
+  );
+
+  const bank = tiles ? (
+    <View style={styles.bank}>
+      <View style={styles.builtRow}>
+        {tiles.map((word, i) =>
+          picked.includes(i) ? (
+            <View key={i} style={[styles.tile, styles.tileUsed]}>
+              <Text style={[styles.tileText, styles.tileTextUsed]}>{word}</Text>
             </View>
           ) : (
-            <Text style={styles.primaryText}>Check</Text>
-          )}
+            <TouchableOpacity key={i} style={styles.tile} onPress={() => pickTiles([...picked, i])} accessibilityRole="button">
+              <Text style={styles.tileText}>{word}</Text>
+            </TouchableOpacity>
+          )
+        )}
+      </View>
+      <View style={styles.bankFoot}>
+        <Text style={styles.tip}>Half points, as the words are given</Text>
+        <TouchableOpacity onPress={stopBuilding} hitSlop={8} style={styles.readyRow} accessibilityRole="button">
+          <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
+          <Text style={styles.link}>Type instead</Text>
         </TouchableOpacity>
       </View>
-      <Text style={styles.tip}>
-        DeepL translates in the background as you type and stays blurred until you check. Hint adds the next missing word (no points for it). Several lines are checked one at a time.
-      </Text>
-      {!prompt && (
-        <TouchableOpacity style={styles.promptAsk} onPress={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)])} accessibilityRole="button">
-          <Ionicons name="bulb-outline" size={15} color={Colors.textSecondary} />
-          <Text style={styles.tip}>
-            Stuck for ideas? <Text style={styles.link}>Give me a prompt</Text>
-          </Text>
-        </TouchableOpacity>
-      )}
+    </View>
+  ) : null;
+
+  const writeTip = (
+    <Text style={[styles.tip, sideBySide && styles.flex]}>
+      DeepL translates in the background as you type and stays blurred until you check. Hint adds the next missing word (no points for it). Several lines are checked one at a time.
+    </Text>
+  );
+
+  const checkButtons = (
+    <View style={[styles.buttons, sideBySide && styles.buttonsWide]}>
+      {sideBySide && writeTip}
+      <TouchableOpacity style={[styles.outline, (!translation || !!tiles) && styles.disabled]} disabled={!translation || !!tiles} onPress={hint} accessibilityRole="button" accessibilityLabel="Hint: add the next missing word">
+        <Ionicons name="bulb-outline" size={16} color={Colors.primaryLight} />
+        <Text style={styles.outlineText}>Hint</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.primary, sideBySide ? styles.primaryWide : styles.flex, (!guess.trim() || !source.trim()) && styles.disabled]}
+        disabled={!canCheck}
+        onPress={checkNow}
+        accessibilityRole="button"
+      >
+        {checking ? (
+          <View style={styles.readyRow}>
+            <ActivityIndicator size="small" color={Colors.white} />
+            <Text style={styles.primaryText}>Waiting for DeepL…</Text>
+          </View>
+        ) : (
+          <View style={styles.readyRow}>
+            <Text style={styles.primaryText}>Check</Text>
+            {Platform.OS === 'web' && sideBySide && <Text style={styles.shortcut}>Ctrl ⏎</Text>}
+          </View>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+
+  /* ─── Steps ─────────────────────────────────────── */
+  const writeStep = sideBySide ? (
+    <>
+      {promptBlock ?? askPrompt}
+      <View style={styles.sideRow}>
+        {sourceBox}
+        {translationBox}
+      </View>
+      {bank}
+      {deeplCard}
+      {checkButtons}
+    </>
+  ) : (
+    <>
+      {promptBlock}
+      {sourceBox}
+      {deeplCard}
+      {translationBox}
+      {bank ?? buildLink}
+      {checkButtons}
+      {writeTip}
+      {!prompt && askPrompt}
     </>
   );
 
@@ -635,7 +735,8 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           </Text>
         </View>
       )}
-      <View style={styles.box}>
+      <View style={sideBySide ? styles.sideRow : styles.stack}>
+      <View style={[styles.box, sideBySide && styles.flex]}>
         {label(to, result.result.accepted ? 'DEEPL · ANOTHER WAY TO SAY IT' : 'DEEPL')}
         {tokens(result.result.accepted ? result.result.translation.map((t) => ({ ...t, status: undefined })) : result.result.translation)}
         {result.result.orderDiffers && (
@@ -645,12 +746,15 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           </View>
         )}
       </View>
-      <View style={styles.box}>
+      <View style={[styles.box, sideBySide && styles.flex]}>
         {label(to, 'MY TRANSLATION')}
         {tokens(result.result.guess)}
       </View>
+      </View>
       {gains.length > 0 && <WritePoints gains={gains} />}
-      <Text style={styles.tip}>Tap any word to look it up or save it. Close (yellow) is the right word in another form, worth half a point.</Text>
+      <Text style={styles.tip}>
+        {isWide ? 'Click any word to see it on the right.' : 'Tap any word to look it up or save it.'} Close (yellow) is the right word in another form, worth half a point.
+      </Text>
     </>
   );
 
@@ -669,28 +773,55 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
     </>
   );
 
+  const savedPanel = (
+    <View style={styles.flex}>
+      <View style={styles.panelHeader}>
+        <Ionicons name="bookmark-outline" size={16} color={Colors.text} />
+        <Text style={styles.panelTitle} numberOfLines={1}>
+          Saved in {to}
+        </Text>
+        {savedHere.length > 0 && (
+          <View style={styles.count}>
+            <Text style={styles.countText}>{savedHere.length}</Text>
+          </View>
+        )}
+      </View>
+      {savedHere.length > 0 && <Text style={[styles.tip, styles.panelSub]}>Recall each one before you reveal it.</Text>}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.panelBody}>
+        {savedList}
+      </ScrollView>
+    </View>
+  );
+
+  // Word Details sits on the right whenever Learn hosts it (wide web), over the boxes when there's no panel
+  const showLookup = isWide && lookupOpen && !!lookupPanel;
+
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}>
+      <View style={[styles.flex, styles.row]}>
+      <View style={[styles.flex, styles.main]}>
       {header}
-      {tabs}
-      <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      {!sideBySide && tabs}
+      <ScrollView style={styles.flex} contentContainerStyle={[styles.body, sideBySide && styles.bodyWide]} keyboardShouldPersistTaps="handled">
         {tab === 'saved' ? savedList : step === 'write' ? writeStep : resultStep}
       </ScrollView>
       {tab === 'new' && step === 'result' && (
-        <View style={styles.dock}>
+        <View style={[styles.dock, sideBySide && styles.dockWide]}>
           <TouchableOpacity style={styles.outline} onPress={isSaved && savedId ? () => unsave(savedId) : save} accessibilityRole="button" accessibilityLabel={isSaved ? 'Remove from Saved' : 'Save'}>
             <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={16} color={Colors.primaryLight} />
             <Text style={styles.outlineText}>{isSaved ? 'Saved' : 'Save'}</Text>
           </TouchableOpacity>
+          {sideBySide && <View style={styles.flex} />}
           <TouchableOpacity style={styles.outline} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
             <Ionicons name="refresh" size={16} color={Colors.primaryLight} />
+            {sideBySide && <Text style={styles.outlineText}>Try again</Text>}
           </TouchableOpacity>
           {lastLine ? (
-            <TouchableOpacity style={[styles.primary, styles.flex]} onPress={reset} accessibilityRole="button">
+            <TouchableOpacity style={[styles.primary, sideBySide ? styles.primaryWide : styles.flex]} onPress={reset} accessibilityRole="button">
               <Text style={styles.primaryText}>Write another</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity style={[styles.primary, styles.flex, styles.rowCenter]} onPress={nextLine} accessibilityRole="button">
+            <TouchableOpacity style={[styles.primary, sideBySide ? styles.primaryWide : styles.flex, styles.rowCenter]} onPress={nextLine} accessibilityRole="button">
               <Text style={styles.primaryText}>
                 Next line {lineIndex + 2}/{lines.length}
               </Text>
@@ -699,6 +830,10 @@ export default function WriteMode({ songLanguage, modeSwitch }: Props) {
           )}
         </View>
       )}
+      </View>
+      {panel && <View style={styles.panel}>{showLookup ? lookupPanel : savedPanel}</View>}
+      </View>
+      {!panel && showLookup && <View style={styles.lookupOver}>{lookupPanel}</View>}
       <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
       {/* Yours back into the language you wrote in, to tell another way of saying it */}
       <DeepLWorker from={to} to={from} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text })} />
@@ -895,6 +1030,32 @@ const styles = StyleSheet.create({
   pointsName: { width: 118, fontSize: 14, color: Colors.success },
   pointsChip: { minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' },
   container: { flex: 1, backgroundColor: Colors.background },
+  row: { flexDirection: 'row' },
+  main: { minWidth: 0 },
+  stack: { gap: 10 },
+  // Wide web and landscape (LYR-144)
+  headerWide: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 },
+  switchRowWide: { marginBottom: 0 },
+  titleWide: { flexShrink: 1 },
+  langRowWide: { marginTop: 0 },
+  bodyWide: { paddingHorizontal: 20, paddingTop: 10, gap: 14 },
+  sideRow: { flexDirection: 'row', gap: 14, alignItems: 'stretch' },
+  boxSide: { flex: 1, minWidth: 0, minHeight: 200, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  inputSide: { fontSize: 17, lineHeight: 25, minHeight: 120 },
+  promptAskWide: { marginTop: 0, alignSelf: 'flex-start' },
+  buttonsWide: { alignItems: 'center', gap: 12 },
+  primaryWide: { width: 220 },
+  pillOn: { borderColor: Colors.primary, backgroundColor: 'rgba(108,92,231,0.18)' },
+  boxCompact: { minHeight: 130, paddingVertical: 10 },
+  inputCompact: { minHeight: 60 },
+  shortcut: { fontSize: 11.5, fontWeight: '500', color: 'rgba(255,255,255,0.75)', marginLeft: 4 },
+  dockWide: { paddingHorizontal: 20 },
+  panel: { width: WRITE_PANEL_SIZE, borderLeftWidth: 1, borderLeftColor: Colors.border, backgroundColor: '#13131F' },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 16 },
+  panelTitle: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: Colors.text },
+  panelSub: { paddingHorizontal: 16, marginTop: 4 },
+  panelBody: { padding: 12, gap: 10, paddingBottom: 24 },
+  lookupOver: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '50%', minWidth: 340, maxWidth: 440, borderLeftWidth: 1, borderLeftColor: Colors.border, backgroundColor: Colors.background },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingTop: 2 },
   title: { fontSize: 18, fontWeight: '700', color: Colors.text },

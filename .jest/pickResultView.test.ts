@@ -33,3 +33,11 @@ describe('pick quiz result in Review (LYR-132)', () => {
     expect(src).toMatch(/<PickOptionChips options=\{chips\}/);
   });
 });
+
+describe('pick result switch', () => {
+  it('shows the Meanings button as just its icon', () => {
+    const src = readFileSync('src/components/PickResultOptions.tsx', 'utf8');
+    expect(src).not.toMatch(/'Meanings'\}<\/Text>/);
+    expect(src).toMatch(/toMeanings \? null : <Text/);
+  });
+});

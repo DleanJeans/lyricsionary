@@ -17,12 +17,13 @@ export function PickViewSwitch({ view }: { view: PickResultView }) {
     <TouchableOpacity
       onPress={() => setView(toMeanings ? 'meanings' : 'compact')}
       hitSlop={8}
-      style={styles.switch}
+      style={[styles.switch, toMeanings && styles.switchIcon]}
       accessibilityRole="button"
       accessibilityLabel={toMeanings ? 'Show each option with its meaning' : 'Show the options as a compact row'}
     >
       <Ionicons name={toMeanings ? 'list' : 'contract'} size={14} color={Colors.primaryLight} />
-      <Text style={styles.switchText}>{toMeanings ? 'Meanings' : 'Compact'}</Text>
+      {/* Meanings is just its icon; Compact, shown with the grid, keeps its word */}
+      {toMeanings ? null : <Text style={styles.switchText}>Compact</Text>}
     </TouchableOpacity>
   );
 }
@@ -82,6 +83,7 @@ export function PickOptionsAbove({ options }: { options?: PickResultOption[] }) 
 
 const styles = StyleSheet.create({
   switch: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: 'rgba(108, 92, 231, 0.16)' },
+  switchIcon: { paddingHorizontal: 10 },
   switchText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.08)' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', borderRadius: 14, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 10, paddingVertical: 4 },

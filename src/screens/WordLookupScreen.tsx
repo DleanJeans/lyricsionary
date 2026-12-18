@@ -951,7 +951,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const listedKnown = !existingWord && !!displayWord && makeKnownListChecker(knownLists)(displayWord, language);
 
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
-  const unsavedContexts = useUnsavedContexts(existingWord?.word, existingWord?.language, wordSenses, definitionSuggestions);
+  const unsavedContexts = useUnsavedContexts(existingWord?.word ?? (displayWord || undefined), existingWord?.language ?? language, wordSenses, definitionSuggestions);
   const meaningPills = useMemo(
     () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]
@@ -1454,9 +1454,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             highlightedMeaning={shownMeaning}
           />
 
-          {existingWord && (
+          {!!(existingWord?.word ?? displayWord) && (
             <UnsavedContextCards
-              word={existingWord.word}
+              word={existingWord?.word ?? displayWord}
               contexts={unsavedContexts}
               highlightedKey={highlightedUnsaved}
               cardRef={(key, view) => {

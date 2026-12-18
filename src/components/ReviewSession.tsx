@@ -18,6 +18,7 @@ import { endReview, getHostedReview, startReview } from '../navigation/reviewHos
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
+import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -1510,6 +1511,9 @@ function ReviewQuestion({
   const [refreshing] = useState(() => !practice && isRefreshDue(entry, Date.now()));
   const hintCostsLevel = nextHint !== null && hints === 0 && !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
   const hintCostsPick = !practice && (refreshing || !entry.quizTypes?.[baseItem.typeId ?? '']?.correct);
+  const showPickHint = !!pickVersion && !pickSwitched && !answered && !practice;
+  // One label for every hint in the section: what this answer loses if a hint is used now
+  const hintSectionCost = hintCost({ costs: hintCostsLevel || (showPickHint && hints === 0 && hintCostsPick), refreshing });
   const hintedTranslation = (text: string) => {
     if (!highlighted || !hintRanges) return text;
     // Text sets its own font size on nested Text, so the parts are given this one
@@ -1600,38 +1604,51 @@ function ReviewQuestion({
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={styles.hint}>{hintedTranslation(hintText!)}</Text> : null}
-      {nextHint ? (
-        <BusyTouchable spinnerColor={Colors.primaryLight}
-          onPress={() => setHints(hints + 1)}
-          hitSlop={8}
-          style={[styles.hintButton, speak && styles.hintButtonCentered]}
-          accessibilityRole="button"
-          accessibilityLabel={`${nextHint === 'audio' ? 'Hint: hear the word' : nextHint === 'reveal' ? 'Hint: show the translation' : 'Hint: highlight the meaning in the translation'}${hintCostsLevel ? (refreshing ? '. Costs this quiz type its 25 points' : ". This answer won't count") : ''}`}
-        >
-          <Ionicons name={nextHint === 'audio' ? 'volume-high-outline' : nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
-          <Text style={styles.hintButtonText}>
-            {nextHint === 'audio' ? 'Hint · hear it' : hints > 0 ? 'More hint · highlight meaning' : nextHint === 'reveal' ? 'Hint · show translation' : 'Hint · highlight meaning'}
-            {hintCostsLevel ? (refreshing ? ' · −25 points' : " · won't count") : ''}
-          </Text>
-        </BusyTouchable>
-      ) : null}
-      {pickVersion && !pickSwitched && !answered && !practice ? (
-        <BusyTouchable spinnerColor={Colors.primaryLight}
-          onPress={() => {
-            setHints((h) => Math.max(h, 1));
-            setPickSwitched(true);
-          }}
-          hitSlop={8}
-          style={styles.hintButton}
-          accessibilityRole="button"
-          accessibilityLabel={`Hint: switch to picking from 4${hints === 0 && hintCostsPick ? ". This answer won't count" : ''}`}
-        >
-          <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.hintButtonText}>
-            Hint · pick from 4
-            {hints === 0 && hintCostsPick ? " · won't count" : ''}
-          </Text>
-        </BusyTouchable>
+      {nextHint || showPickHint ? (
+        <View style={styles.hintSection}>
+          <View style={styles.hintLabelRow} accessible accessibilityLabel={hintCostLabel(hintSectionCost)}>
+            <Text style={styles.hintLabelTitle}>Hints</Text>
+            {hintSectionCost?.kind === 'lose' ? (
+              <>
+                <Text style={styles.hintLabel}> · </Text>
+                <Text style={[styles.hintLabel, styles.hintLabelStruck]}>+{hintSectionCost.points}</Text>
+                <Text style={styles.hintLabelTitle}> +0</Text>
+                <Text style={styles.hintLabel}> points</Text>
+              </>
+            ) : hintSectionCost?.kind === 'refresh' ? (
+              <Text style={styles.hintLabel}> · −{hintSectionCost.points} points</Text>
+            ) : null}
+          </View>
+          <View style={styles.hintSegments}>
+            {nextHint ? (
+              <BusyTouchable spinnerColor={Colors.primaryLight}
+                onPress={() => setHints(hints + 1)}
+                hitSlop={4}
+                style={styles.hintSegment}
+                accessibilityRole="button"
+                accessibilityLabel={`Hint: ${nextHint === 'audio' ? 'hear the word' : nextHint === 'reveal' ? 'show the translation' : 'highlight the meaning in the translation'}`}
+              >
+                <Ionicons name={nextHint === 'audio' ? 'volume-high-outline' : nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
+                <Text style={styles.hintButtonText} numberOfLines={1}>{hintSegmentLabel(nextHint)}</Text>
+              </BusyTouchable>
+            ) : null}
+            {showPickHint ? (
+              <BusyTouchable spinnerColor={Colors.primaryLight}
+                onPress={() => {
+                  setHints((h) => Math.max(h, 1));
+                  setPickSwitched(true);
+                }}
+                hitSlop={4}
+                style={[styles.hintSegment, nextHint ? styles.hintSegmentDivided : null]}
+                accessibilityRole="button"
+                accessibilityLabel="Hint: switch to picking from 4"
+              >
+                <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
+                <Text style={styles.hintButtonText} numberOfLines={1}>{PICK_SEGMENT_LABEL}</Text>
+              </BusyTouchable>
+            ) : null}
+          </View>
+        </View>
       ) : null}
       <WordQuiz
         hideLevelTrack
@@ -2067,20 +2084,23 @@ const styles = StyleSheet.create({
   lineCentered: {
     textAlign: 'center',
   },
-  hintButtonCentered: {
-    alignSelf: 'center',
-  },
-  hintButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+  hintSection: {
+    alignSelf: 'stretch',
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.primaryLight,
+    borderColor: Colors.surfaceLight,
+    backgroundColor: Colors.surface,
   },
+  hintLabelRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', paddingHorizontal: 2 },
+  hintLabel: { fontSize: 12, fontWeight: '600', color: Colors.textMuted },
+  hintLabelTitle: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
+  hintLabelStruck: { textDecorationLine: 'line-through' },
+  hintSegments: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primaryLight, borderRadius: 10, overflow: 'hidden' },
+  // Each segment grows from its own text width, so a longer label gets the wider half and stays on one line
+  hintSegment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 8 },
+  hintSegmentDivided: { borderLeftWidth: 1, borderLeftColor: Colors.primaryLight },
   hintButtonText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
   quizWord: {
     fontSize: 14,

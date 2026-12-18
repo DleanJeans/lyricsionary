@@ -560,8 +560,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           {quiz.options.map((option, index) => {
             const isAnswer = index === quiz.answerIndex;
             const state = !answered ? null : isAnswer ? 'right' : index === chosen ? 'wrong' : 'other';
-            // Once answered, only the answer and a wrong pick stay
-            if (state === 'other') return null;
+            // Once answered, all options stay: the answer ticked, a wrong pick crossed, the rest dimmed
             const isSelected = !answered && selected === index;
             return (
               <TouchableOpacity
@@ -572,7 +571,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
                   state === 'right' && styles.optionRight,
                   state === 'wrong' && styles.optionWrong,
                   isSelected && styles.optionSelected,
-                  !answered && tapped !== null && !isSelected && styles.optionDimmed,
+                  ((!answered && tapped !== null && !isSelected) || state === 'other') && styles.optionDimmed,
                 ]}
                 onPress={() => select(index)}
                 // Hold a word to look it up, e.g. to lowercase a saved Faire

@@ -886,9 +886,10 @@ export default function WordsScreen() {
       <View style={styles.splitMain}>
       <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
       <View style={styles.titleRow}>
-        {languageMenu}
+        {/* Same-width slots on both sides, so the view switch sits at the screen's center, over the Top sub-tabs */}
+        <View style={styles.titleSide}>{languageMenu}</View>
         {showSearch ? searchInput : <View style={styles.titleCenter}>{viewSwitch}</View>}
-        {openSearchButton}
+        <View style={[styles.titleSide, { alignItems: 'flex-end' }]}>{openSearchButton}</View>
       </View>
 
       {lookUpWord && (
@@ -1180,6 +1181,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
+  titleSide: { width: 48, alignItems: 'flex-start' },
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen

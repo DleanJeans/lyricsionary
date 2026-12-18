@@ -301,6 +301,23 @@ export const followsElision = (line: string, word: string) => {
   return new RegExp(`\\p{L}['’‘]${escaped}(?![\\p{L}])`, 'iu').test(line);
 };
 
+/** Whether one word is just a contraction of the other, e.g. b'soin and besoin, so both can't be options */
+export function isContractionPair(a: string, b: string): boolean {
+  const norm = (w: string) => w.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const isSubsequence = (short: string, long: string) => {
+    let i = 0;
+    for (const ch of long) if (ch === short[i]) i++;
+    return i === short.length;
+  };
+  const check = (short: string, long: string) => {
+    if (!/['’‘]/.test(short)) return false;
+    const s = norm(short).replace(/['’‘]/g, '');
+    const l = norm(long).replace(/['’‘]/g, '');
+    return s.length >= 2 && s.length < l.length && s[0] === l[0] && s.at(-1) === l.at(-1) && isSubsequence(s, l);
+  };
+  return check(a, b) || check(b, a);
+}
+
 const startsWithVowel = (word: string) => /^[aeiouyh]/.test(word.trim().toLowerCase().normalize('NFD'));
 
 export interface Quiz {
@@ -402,6 +419,8 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   for (const word of otherWords(target, words)) {
     if (seen.has(word.word.toLowerCase())) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
+    // A contraction of the answer (or of another option) would be right too
+    if (isContractionPair(word.word, answer) || candidates.some((c) => isContractionPair(word.word, c.item))) continue;
     seen.add(word.word.toLowerCase());
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);
     candidates.push({

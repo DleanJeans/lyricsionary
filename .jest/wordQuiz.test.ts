@@ -370,3 +370,13 @@ describe('buildMeaningQuiz with Wiktionary meanings', () => {
     expect(quiz!.options).toContain('lose');
   });
 });
+
+describe('isContractionPair (LYR-138)', () => {
+  it('spots a word and its contraction', async () => {
+    const { isContractionPair } = await import('../src/utils/wordQuiz');
+    expect(isContractionPair("b'soin", 'besoin')).toBe(true);
+    expect(isContractionPair('besoin', "b'soin")).toBe(true);
+    expect(isContractionPair("j'ai", 'jamais')).toBe(false);
+    expect(isContractionPair('refrain', 'besoin')).toBe(false);
+  });
+});

@@ -46,16 +46,18 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
         <View key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
           <Ionicons name={SKILL_ICONS[r.skill] as any} size={16} color={r.active ? Colors.primaryLight : Colors.textMuted} />
           <RevealLabel shown={shown} width={NAME_WIDTH} style={[styles.name, r.active && styles.nameOn]}>{SKILL_NAMES[r.skill]}</RevealLabel>
-          {r.note ? (
-            <Text style={styles.note} numberOfLines={1}>{r.note}</Text>
+          {/* Every skill keeps its bar; a locked, off or audio-less one has it empty with its reason where the points go */}
+          <View style={styles.bar}>
+            <StepBar key={`${rowsBefore.find((b) => b.skill === r.skill)?.points}-${r.points}`} before={rowsBefore.find((b) => b.skill === r.skill)?.points ?? r.points} after={r.points} />
+          </View>
+          {r.note === 'Off' || r.note === 'No audio' ? (
+            <Text style={styles.value} numberOfLines={1}>{r.note}</Text>
+          ) : r.locked && !r.points ? (
+            <View style={styles.value} accessibilityLabel={`Unlocks when Meaning is ${r.note}`}>
+              <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
+            </View>
           ) : (
-            <>
-              {/* Keyed by the change, so each answer's steps fill in from where the skill was, like the old result rows */}
-              <View style={styles.bar}>
-                <StepBar key={`${rowsBefore.find((b) => b.skill === r.skill)?.points}-${r.points}`} before={rowsBefore.find((b) => b.skill === r.skill)?.points ?? r.points} after={r.points} />
-              </View>
-              <CountUpText style={styles.value} value={r.points} />
-            </>
+            <CountUpText style={styles.value} value={r.points} />
           )}
         </View>
       ))}
@@ -77,9 +79,8 @@ const styles = StyleSheet.create({
   name: { width: NAME_WIDTH, fontSize: 12, color: Colors.textSecondary },
   nameOn: { color: Colors.text, fontWeight: '700' },
   bar: { flex: 1, flexDirection: 'row' },
-  value: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right', flexShrink: 0, minWidth: 22 },
+  value: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right', flexShrink: 0, minWidth: 29 },
   scoreRow: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
   scoreName: { fontSize: 12, color: Colors.textSecondary, flexShrink: 0 },
   scoreChip: { flexShrink: 0, minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', color: Colors.textSecondary, backgroundColor: 'rgba(160, 160, 184, 0.12)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
-  note: { flex: 1, fontSize: 12, color: Colors.textMuted, textAlign: 'right' },
 });

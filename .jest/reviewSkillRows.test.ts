@@ -28,3 +28,11 @@ describe('reviewSkillRows', () => {
     expect(rows.find((r) => r.skill === 'writing')?.note).toBe('50%');
   });
 });
+
+describe('reviewSkillRows locked', () => {
+  it('marks a skill locked until Meaning reaches its mark', () => {
+    const rows = reviewSkillRows({ language: 'German', pronunciation: 'x', contexts: [{ context: 'a b' }], audio: [{}] });
+    expect(rows.find((r) => r.skill === 'listening')?.locked).toBe(true);
+    expect(rows.find((r) => r.skill === 'meaning')?.locked).toBe(false);
+  });
+});

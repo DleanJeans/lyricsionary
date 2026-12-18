@@ -6,6 +6,8 @@ export type ReviewSkillRow = {
   points: number;
   /** Why there are no points to show: Off (Speaking), No audio, or the Meaning needed to unlock it */
   note: string | null;
+  /** Counted for this word but waiting for enough Meaning */
+  locked: boolean;
   /** True for the skills the current quiz type trains */
   active: boolean;
 };
@@ -18,6 +20,6 @@ export function reviewSkillRows(word: SkillWord, typeId?: string): ReviewSkillRo
     const points = counted ? skillPoints(word, skill) ?? 0 : 0;
     const locked = counted && !isUnlocked(word, skill);
     const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !points ? `${UNLOCK_MEANING[skill]}%` : null;
-    return { skill, points, note, active: training.includes(skill) };
+    return { skill, points, note, locked, active: training.includes(skill) };
   });
 }

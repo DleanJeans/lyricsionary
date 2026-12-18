@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { localDay } from '../utils/wordQuiz';
-import { highlightWord, contextTranslation, wordOfTheDay } from '../utils/wordOfTheDay';
+import { getFlagForLanguage } from '../constants/languages';
+import { isLanguageExcluded, useStore } from '../store/useStore';
+import { highlightWord, contextTranslation, nextRotationIndex, WORD_OF_THE_DAY_SECONDS, wordsOfTheDay } from '../utils/wordOfTheDay';
 import SelectableTranslation from './SelectableTranslation';
 import { Text } from './Text';
 
@@ -14,7 +16,21 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
   const words = useStoreWhileShown((s) => s.words);
   const songs = useStoreWhileShown((s) => s.songs);
   const day = localDay(Date.now());
-  const pick = useMemo(() => wordOfTheDay(words, day), [words, day]);
+  const excluded = useStore((s) => s.excludedLanguages);
+  const picks = useMemo(() => wordsOfTheDay(words, day, (l) => isLanguageExcluded(excluded, l)), [words, day, excluded]);
+  const [index, setIndex] = useState(0);
+  const progress = useRef(new Animated.Value(0)).current;
+  const count = picks.length;
+  const current = count ? Math.min(index, count - 1) : 0;
+  // Each language shows for a few seconds, then the next one, round and round; tapping a flag restarts the timer
+  useEffect(() => {
+    if (count < 2) return;
+    progress.setValue(0);
+    const animation = Animated.timing(progress, { toValue: 1, duration: WORD_OF_THE_DAY_SECONDS * 1000, easing: Easing.linear, useNativeDriver: false });
+    animation.start(({ finished }) => finished && setIndex(nextRotationIndex(current, count)));
+    return () => animation.stop();
+  }, [current, count, progress]);
+  const pick = picks[current]?.pick;
   if (!pick) return null;
   const { entry, context } = pick;
   const definition = shownDefinition(pick.definition, context.partOfSpeech);
@@ -35,6 +51,21 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
       <View style={styles.header}>
         <Ionicons name="sunny-outline" size={14} color={Colors.warning} />
         <Text style={styles.title}>Word of the day</Text>
+        {count > 1 && (
+          <View style={styles.flags}>
+            {picks.map((p, i) => (
+              <TouchableOpacity
+                key={p.language}
+                onPress={() => setIndex(i)}
+                style={[styles.flag, i === current && styles.flagOn]}
+                accessibilityRole="button"
+                accessibilityLabel={`Word of the day in ${p.language}`}
+              >
+                <Text style={styles.flagText}>{getFlagForLanguage(p.language)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
       <Text style={styles.word}>
         {entry.emoji || context.emoji ? `${context.emoji || entry.emoji} ` : ''}
@@ -63,6 +94,9 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
           <Text style={styles.song} numberOfLines={1}>{song!.songName}</Text>
         </>
       )}
+      {count > 1 && (
+        <Animated.View style={[styles.bar, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+      )}
     </TouchableOpacity>
   );
 }
@@ -76,9 +110,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
     gap: 3,
+    overflow: 'hidden',
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
-  title: { fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  title: { flex: 1, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  flags: { flexDirection: 'row', gap: 4, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  flag: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', opacity: 0.55 },
+  flagOn: { opacity: 1, borderColor: Colors.primary, backgroundColor: Colors.primary + '40' },
+  flagText: { fontSize: 15 },
+  bar: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: Colors.primary },
   word: { fontSize: 18, fontWeight: '700', color: Colors.text },
   definition: { fontSize: 13, color: Colors.textSecondary },
   line: { fontSize: 13, color: Colors.text, fontStyle: 'italic', marginTop: 4 },

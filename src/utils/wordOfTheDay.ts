@@ -1,4 +1,4 @@
-import { isRomanized } from '../constants/languages';
+import { isRomanized, languageKey } from '../constants/languages';
 import type { Song, WordContext, WordEntry } from '../types';
 import { findWordOccurrences } from './wordOccurrences';
 import { getFaviconUrl } from './getFaviconUrl';
@@ -30,6 +30,34 @@ export function wordOfTheDay(
   const pool = learning.length ? learning : withMeaning;
   return pool.length ? pool[hash(day) % pool.length] : null;
 }
+
+export type WordOfTheDayPick = NonNullable<ReturnType<typeof wordOfTheDay>>;
+
+/** Seconds each language's word shows before the card moves on to the next language */
+export const WORD_OF_THE_DAY_SECONDS = 7;
+
+/** The day's word for each language that isn't excluded, in the order each language first appears in the words */
+export function wordsOfTheDay(
+  words: WordEntry[],
+  day: string,
+  isExcluded: (language: string) => boolean
+): { language: string; pick: WordOfTheDayPick }[] {
+  const byLanguage = new Map<string, { language: string; words: WordEntry[] }>();
+  for (const word of words) {
+    if (isExcluded(word.language)) continue;
+    const key = languageKey(word.language);
+    const group = byLanguage.get(key) ?? { language: word.language, words: [] };
+    group.words.push(word);
+    byLanguage.set(key, group);
+  }
+  return [...byLanguage.values()].flatMap((group) => {
+    const pick = wordOfTheDay(group.words, day);
+    return pick ? [{ language: group.language, pick }] : [];
+  });
+}
+
+/** The next index in a rotation of `count` items, looping back to the first */
+export const nextRotationIndex = (index: number, count: number) => (count > 0 ? (index + 1) % count : 0);
 
 /**
  * The line split around the day's word, so it can be highlighted: the saved occurrence of the word,

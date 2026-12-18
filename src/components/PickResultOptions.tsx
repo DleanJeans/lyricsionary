@@ -75,8 +75,8 @@ export function PickOptionGrid({ options }: { options: PickResultOption[] }) {
   );
 }
 
-/** The grid shown above Review's word card, only in the meanings view */
-export function PickOptionsAbove({ options }: { options?: PickResultOption[] }) {
+/** The grid shown below Review's word card, only in the meanings view */
+export function PickOptionsGrid({ options }: { options?: PickResultOption[] }) {
   const view = usePickResultView();
   return options && view === 'meanings' ? <PickOptionGrid options={options} /> : null;
 }

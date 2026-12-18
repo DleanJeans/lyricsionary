@@ -25,7 +25,7 @@ import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
-import { PickOptionChips, PickOptionsAbove, usePickResultView } from './PickResultOptions';
+import { PickOptionChips, PickOptionsGrid, usePickResultView } from './PickResultOptions';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
@@ -1712,14 +1712,14 @@ function ReviewQuestion({
         missedNote="Again at the end"
         renderAnswered={(current, correct, verdict) => (
           <>
-            {verdict.options ? (
-              <Reveal delay={REVEAL.word}>
-                <PickOptionsAbove options={verdict.options} />
-              </Reveal>
-            ) : null}
             <Reveal delay={REVEAL.word}>
               <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} />
             </Reveal>
+            {verdict.options ? (
+              <Reveal delay={REVEAL.word}>
+                <PickOptionsGrid options={verdict.options} />
+              </Reveal>
+            ) : null}
             {line ? (
               <Reveal delay={REVEAL.context}>
               <TouchableOpacity

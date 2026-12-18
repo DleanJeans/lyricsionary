@@ -29,7 +29,9 @@ describe('pick quiz result in Review (LYR-132)', () => {
 
   it('Review draws the options from the verdict, not a struck-through pick', () => {
     const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-    expect(src).toMatch(/<PickOptionsAbove options=\{verdict\.options\}/);
+    expect(src).toMatch(/<PickOptionsGrid options=\{verdict\.options\}/);
+    // Below the word card, not above it
+    expect(src.indexOf('<PickOptionsGrid')).toBeGreaterThan(src.indexOf('<AnsweredWordCard entry={current}'));
     expect(src).toMatch(/<PickOptionChips options=\{chips\}/);
   });
 });

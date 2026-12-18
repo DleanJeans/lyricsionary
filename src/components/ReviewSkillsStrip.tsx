@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
@@ -43,7 +43,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
   return (
     <Pressable style={styles.container} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => (
-        <View key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
+        <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, named && styles.cellFull, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
           <Ionicons name={SKILL_ICONS[r.skill] as any} size={16} color={r.active ? Colors.primaryLight : Colors.textMuted} />
           <RevealLabel shown={shown} width={NAME_WIDTH} style={[styles.name, r.active && styles.nameOn]}>{SKILL_NAMES[r.skill]}</RevealLabel>
           {/* Every skill keeps its bar; a locked, off or audio-less one has it empty with its reason where the points go */}
@@ -59,7 +59,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
           ) : (
             <CountUpText style={styles.value} value={r.points} />
           )}
-        </View>
+        </Animated.View>
       ))}
       <View style={styles.scoreRow}>
         <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
@@ -75,6 +75,8 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
 const styles = StyleSheet.create({
   container: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, rowGap: 8, columnGap: 14 },
   cell: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // With the names showing, one skill a row so the bars keep their length
+  cellFull: { flexBasis: '100%' },
   faded: { opacity: 0.55 },
   name: { width: NAME_WIDTH, fontSize: 12, color: Colors.textSecondary },
   nameOn: { color: Colors.text, fontWeight: '700' },

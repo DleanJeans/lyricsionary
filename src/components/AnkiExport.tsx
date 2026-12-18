@@ -10,6 +10,9 @@ import { Text } from './Text';
 
 type Status = { text: string; error?: boolean } | null;
 
+// react-native-web paints the on thumb green unless told otherwise
+const webThumb = { activeThumbColor: Colors.white } as object;
+
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
 /** Settings' Export to Anki (LYR-139): saved words as a file Anki imports, one deck per language */
@@ -108,6 +111,7 @@ export default function AnkiExport() {
           onValueChange={setReverse}
           trackColor={{ true: Colors.primary, false: Colors.border }}
           thumbColor={Colors.white}
+          {...webThumb}
           accessibilityLabel="Also card: meaning to word"
         />
       </View>
@@ -118,6 +122,7 @@ export default function AnkiExport() {
           onValueChange={setLyricLine}
           trackColor={{ true: Colors.primary, false: Colors.border }}
           thumbColor={Colors.white}
+          {...webThumb}
           accessibilityLabel="Lyric line on the back"
         />
       </View>

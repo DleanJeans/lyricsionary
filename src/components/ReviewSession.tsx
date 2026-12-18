@@ -2181,7 +2181,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  skillsDock: { alignSelf: 'stretch', paddingBottom: 8 },
+  skillsDock: { alignSelf: 'stretch', marginBottom: -6 },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   nextButton: {
     flex: 1,

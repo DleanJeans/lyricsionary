@@ -1244,7 +1244,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
           {session && !finished && !typePicker && !item.lineTyping && (
             <View style={styles.skillsDock}>
-              <ReviewSkillsStrip entry={item.entry} typeId={item.typeId} />
+              <ReviewSkillsStrip key={`${item.entry.id}-${isRetry}`} entry={item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
             </View>
           )}
           {session && !finished && !answered && !typePicker && pickCheck && (
@@ -1629,6 +1629,7 @@ function ReviewQuestion({
         </BusyTouchable>
       ) : null}
       <WordQuiz
+        hideLevelTrack
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}

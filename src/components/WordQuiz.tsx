@@ -30,6 +30,8 @@ import { gradientStyle } from '../utils/gradientStyle';
 import { quizKeyAction } from '../utils/quizKeys';
 
 interface WordQuizProps {
+  /** Leaves out the points that moved under the answer, when the screen shows them elsewhere (the Review's skills strip) */
+  hideLevelTrack?: boolean;
   entry: WordEntry;
   kind: QuizKind;
   prompt: ReactNode;
@@ -164,7 +166,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, hideLevelTrack = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -469,7 +471,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           <Reveal delay={REVEAL.facts}>
             <WordFacts entry={current} onLookUpWord={onLookUpWord} />
           </Reveal>
-          {!practice && (
+          {!practice && !hideLevelTrack && (
             <Reveal delay={REVEAL.skills}>
               <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
             </Reveal>
@@ -637,7 +639,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
         </BusyTouchable>
       )}
       {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
-      {answered && !practice && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
+      {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
       {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
     </View>
   );
@@ -704,7 +706,7 @@ function Step({ k, before, after, t, color }: { k: number; before: number; after
 }
 
 /** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */
-function ScoreBar({ from, to }: { from: number; to: number }) {
+export function ScoreBar({ from, to }: { from: number; to: number }) {
   const clamp = (n: number) => Math.max(0, Math.min(100, n));
   // The cover starts where the score was, then slides to where it is now after a short pause
   const cover = useSharedValue(100 - clamp(from));

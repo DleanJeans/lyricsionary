@@ -936,7 +936,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: (isRetry ? items.length : plannedTotal) + doneBefore, finished, answered, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, doneBefore, items.length, plannedTotal, finished, answered, !!session, typePicker]);
   // The bar: the answers from before a reload, right or wrong, then this round's

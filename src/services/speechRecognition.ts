@@ -58,29 +58,133 @@ export const speechDeviceWord = () => (platformOS() === 'web' ? 'device' : 'phon
 /** The recognizer's locale for a saved word's language, given as a name or a code */
 export function speechLocale(language: string): string {
   const lower = language.toLowerCase();
-  const found = LANGUAGES.find((l) => l.code === lower || l.name.toLowerCase() === lower) ?? LANGUAGES.find((l) => l.code === lower.split(/[-_]/)[0]);
+  const found =
+    LANGUAGES.find((l) => l.code === lower || l.name.toLowerCase() === lower) ??
+    LANGUAGES.find((l) => l.code === lower.split(/[-_]/)[0]);
   const code = found?.code ?? lower;
   return code === 'zh' ? 'zh-CN' : code === 'yue' ? 'yue-HK' : code;
 }
 
 export type ListenOutcome =
-  | { type: 'heard'; alternatives: string[] }
-  | { type: 'nothing' }
-  | { type: 'denied' }
-  | { type: 'unavailable' };
+  | {
+      type: 'heard';
+      alternatives: string[];
+    }
+  | {
+      type: 'nothing';
+    }
+  | {
+      type: 'denied';
+    }
+  | {
+      type: 'unavailable';
+    };
 
 /**
- * Listens once for the word to be said and calls back with what was heard, or why it wasn't. Returns
- * a function that stops listening.
+ * What to check against the word: the final guesses, then the newest partial guess. A recognizer often
+ * has a partial guess for one short word but ends with no final one ("no match").
  */
-export function listenForWord(language: string, word: string, onDone: (outcome: ListenOutcome) => void): () => void {
+export function heardGuesses(final: string[], partial: string[]): string[] {
+  return [
+    ...new Set(
+      [
+        ...final,
+        ...partial,
+      ]
+        .map((t) => t.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** How listening ends on a recognizer error, given what it had heard so far */
+export function outcomeOnError(error: string | undefined, heard: string[]): ListenOutcome {
+  if (error === 'not-allowed')
+    return {
+      type: 'denied',
+    };
+  // Stopped by hand: nothing to check
+  if (error === 'aborted')
+    return {
+      type: 'nothing',
+    };
+  // Android ends one short word with "no match" (reported as no-speech) even when it had a partial guess
+  if (heard.length)
+    return {
+      type: 'heard',
+      alternatives: heard,
+    };
+  // 'network': a Chromium browser that can't reach Google's speech servers (e.g. Brave) never will
+  if (
+    [
+      'language-not-supported',
+      'service-not-allowed',
+      'network',
+    ].includes(error ?? '')
+  )
+    return {
+      type: 'unavailable',
+    };
+  return {
+    type: 'nothing',
+  };
+}
+
+/** The recognizer's options for hearing one word (or a short phrase) */
+export function listenOptions(language: string, word: string) {
+  return {
+    lang: speechLocale(language),
+    // Partial guesses too, since a short word may get no final one
+    interimResults: true,
+    maxAlternatives: 10,
+    contextualStrings: [
+      word,
+    ],
+    continuous: false,
+    // Android's free-form (dictation) model often gives up on one short word; the web-search one is built for short queries
+    androidIntentOptions: {
+      EXTRA_LANGUAGE_MODEL: 'web_search',
+    },
+    // iPhone: expect a short answer, not dictated sentences
+    iosTaskHint: 'search',
+  };
+}
+
+/**
+ * Listens once for the word to be said and calls back with what was heard, or why it wasn't. onReady
+ * is called once the recognizer is really hearing, since a word said before that is cut off. Returns a
+ * function that stops listening.
+ */
+export function listenForWord(
+  language: string,
+  word: string,
+  onDone: (outcome: ListenOutcome) => void,
+  onReady?: () => void,
+): () => void {
   if (!hasSpeechModule()) {
-    onDone({ type: 'unavailable' });
+    onDone({
+      type: 'unavailable',
+    });
     return () => {};
   }
+  return listenWith(Module, language, word, onDone, onReady);
+}
+
+/** listenForWord with a given speech module */
+export function listenWith(
+  module: any,
+  language: string,
+  word: string,
+  onDone: (outcome: ListenOutcome) => void,
+  onReady?: () => void,
+): () => void {
   let finished = false;
-  let heard: string[] = [];
-  const subs: { remove: () => void }[] = [];
+  let final: string[] = [];
+  let partial: string[] = [];
+  const heard = () => heardGuesses(final, partial);
+  const subs: {
+    remove: () => void;
+  }[] = [];
   const finish = (outcome: ListenOutcome) => {
     if (finished) return;
     finished = true;
@@ -89,35 +193,57 @@ export function listenForWord(language: string, word: string, onDone: (outcome: 
   };
   void (async () => {
     try {
-      if (!Module.isRecognitionAvailable?.()) return finish({ type: 'unavailable' });
-      const permission = await Module.requestPermissionsAsync();
-      if (!permission.granted) return finish({ type: 'denied' });
+      if (!module.isRecognitionAvailable?.())
+        return finish({
+          type: 'unavailable',
+        });
+      const permission = await module.requestPermissionsAsync();
+      if (!permission.granted)
+        return finish({
+          type: 'denied',
+        });
+      if (finished) return;
       subs.push(
-        Module.addListener('result', (event: any) => {
+        module.addListener('start', () => {
+          if (!finished) onReady?.();
+        }),
+        module.addListener('result', (event: any) => {
           const alternatives: string[] = (event?.results ?? []).map((r: any) => r?.transcript).filter(Boolean);
-          if (alternatives.length) heard = alternatives;
+          if (!alternatives.length) return;
+          if (event?.isFinal === false) partial = alternatives;
+          else final = alternatives;
         }),
-        Module.addListener('error', (event: any) => {
-          if (event?.error === 'not-allowed') finish({ type: 'denied' });
-          else if (event?.error === 'no-speech' || event?.error === 'speech-timeout' || event?.error === 'aborted') finish({ type: 'nothing' });
-          else if (heard.length) finish({ type: 'heard', alternatives: heard });
-          // 'network': a Chromium browser that can't reach Google's speech servers (e.g. Brave) never will
-          else finish({ type: ['language-not-supported', 'service-not-allowed', 'network'].includes(event?.error) ? 'unavailable' : 'nothing' });
+        module.addListener('error', (event: any) => finish(outcomeOnError(event?.error, heard()))),
+        module.addListener('end', () => {
+          const guesses = heard();
+          finish(
+            guesses.length
+              ? {
+                  type: 'heard',
+                  alternatives: guesses,
+                }
+              : {
+                  type: 'nothing',
+                },
+          );
         }),
-        Module.addListener('end', () => finish(heard.length ? { type: 'heard', alternatives: heard } : { type: 'nothing' }))
       );
-      Module.start({ lang: speechLocale(language), interimResults: false, maxAlternatives: 10, contextualStrings: [word], continuous: false });
+      module.start(listenOptions(language, word));
     } catch {
-      finish({ type: 'unavailable' });
+      finish({
+        type: 'unavailable',
+      });
     }
   })();
   return () => {
     if (finished) return;
     try {
-      Module?.abort?.();
+      module?.abort?.();
     } catch {
       // Already stopped
     }
-    finish({ type: 'nothing' });
+    finish({
+      type: 'nothing',
+    });
   };
 }

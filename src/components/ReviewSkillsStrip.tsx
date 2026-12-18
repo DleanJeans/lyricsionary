@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
@@ -10,7 +10,6 @@ import CountUpText from './CountUpText';
 import { Text } from './Text';
 import { ScoreBar, signed, StepBar } from './WordQuiz';
 
-const NAME_WIDTH = 62;
 const SCORE_NAME_WIDTH = 36;
 
 /** A label that grows out from its icon and fades in as `shown` goes 0 to 1 */
@@ -21,6 +20,32 @@ function RevealLabel({ shown, width, children, style }: { shown: { value: number
       <Text style={[style, { width }]} numberOfLines={1}>{children}</Text>
     </Animated.View>
   );
+}
+
+type Rows = ReturnType<typeof reviewSkillRows>;
+
+/** A skill's four-step bar, keyed by its change so each answer fills in from where the skill was */
+function SkillBar({ rows, before, skill }: { rows: Rows; before: Rows; skill: Rows[number]['skill'] }) {
+  const now = rows.find((x) => x.skill === skill)?.points ?? 0;
+  const was = before.find((x) => x.skill === skill)?.points ?? now;
+  return (
+    <View style={styles.bar}>
+      <StepBar key={`${was}-${now}`} before={was} after={now} />
+    </View>
+  );
+}
+
+/** The points counting up, a lock while waiting for Meaning, or why the skill is off */
+function SkillValue({ row }: { row: Rows[number] }) {
+  if (row.note === 'Off' || row.note === 'No audio') return <Text style={styles.value} numberOfLines={1}>{row.note}</Text>;
+  if (row.locked && !row.points) {
+    return (
+      <View style={styles.value} accessibilityLabel={`Unlocks when Meaning is ${row.note}`}>
+        <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
+      </View>
+    );
+  }
+  return <CountUpText style={styles.value} value={row.points} />;
 }
 
 /**
@@ -43,22 +68,20 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
   return (
     <Pressable style={styles.container} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => (
-        <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, named && styles.cellFull, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
-          <Ionicons name={SKILL_ICONS[r.skill] as any} size={16} color={r.active ? Colors.primaryLight : Colors.textMuted} />
-          <RevealLabel shown={shown} width={NAME_WIDTH} style={[styles.name, r.active && styles.nameOn]}>{SKILL_NAMES[r.skill]}</RevealLabel>
-          {/* Every skill keeps its bar; a locked, off or audio-less one has it empty with its reason where the points go */}
-          <View style={styles.bar}>
-            <StepBar key={`${rowsBefore.find((b) => b.skill === r.skill)?.points}-${r.points}`} before={rowsBefore.find((b) => b.skill === r.skill)?.points ?? r.points} after={r.points} />
+        <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
+          {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width */}
+          <View style={styles.cellTop}>
+            <Ionicons name={SKILL_ICONS[r.skill] as any} size={16} color={r.active ? Colors.primaryLight : Colors.textMuted} />
+            {named ? (
+              <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)} style={styles.nameBox}>
+                <Text style={[styles.name, r.active && styles.nameOn]} numberOfLines={1}>{SKILL_NAMES[r.skill]}</Text>
+              </Animated.View>
+            ) : (
+              <SkillBar rows={rows} before={rowsBefore} skill={r.skill} />
+            )}
+            <SkillValue row={r} />
           </View>
-          {r.note === 'Off' || r.note === 'No audio' ? (
-            <Text style={styles.value} numberOfLines={1}>{r.note}</Text>
-          ) : r.locked && !r.points ? (
-            <View style={styles.value} accessibilityLabel={`Unlocks when Meaning is ${r.note}`}>
-              <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
-            </View>
-          ) : (
-            <CountUpText style={styles.value} value={r.points} />
-          )}
+          {named && <SkillBar rows={rows} before={rowsBefore} skill={r.skill} />}
         </Animated.View>
       ))}
       <View style={styles.scoreRow}>
@@ -74,13 +97,13 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
 
 const styles = StyleSheet.create({
   container: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, rowGap: 8, columnGap: 14 },
-  cell: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  // With the names showing, one skill a row so the bars keep their length
-  cellFull: { flexBasis: '100%' },
+  cell: { flexBasis: '44%', flexGrow: 1, gap: 4 },
+  cellTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameBox: { flex: 1 },
   faded: { opacity: 0.55 },
-  name: { width: NAME_WIDTH, fontSize: 12, color: Colors.textSecondary },
+  name: { fontSize: 12, color: Colors.textSecondary },
   nameOn: { color: Colors.text, fontWeight: '700' },
-  bar: { flex: 1, flexDirection: 'row' },
+  bar: { flex: 1, flexDirection: 'row', minWidth: 0 },
   value: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right', flexShrink: 0, minWidth: 29 },
   scoreRow: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
   scoreName: { fontSize: 12, color: Colors.textSecondary, flexShrink: 0 },

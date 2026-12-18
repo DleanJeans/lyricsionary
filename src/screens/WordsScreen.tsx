@@ -394,7 +394,7 @@ export default function WordsScreen() {
         <View style={styles.frequencyWordColumn}>
           <Text style={[styles.frequencyWord, level && { color: getMasteryLevelColor(level) }]}>{item.word}</Text>
           {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
-          {!savedWord && <Text style={styles.frequencySongs}>{listed ? 'On the known list' : 'Not saved'}</Text>}
+          {!savedWord && !listed && <Text style={styles.frequencySongs}>Not saved</Text>}
         </View>
         {level !== 'Known' && (
           <IconButton

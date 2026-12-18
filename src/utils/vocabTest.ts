@@ -16,11 +16,19 @@ export interface VocabList {
 // The lists load when first asked for, not with the app
 declare const require: (id: string) => Omit<VocabList, 'source'>;
 
-// French: the 15,000 most common words in film and TV subtitles (hermitdave/FrequencyWords, OpenSubtitles
-// 2018, CC BY-SA 4.0) that a French dictionary has, so names and English drop out; made-up words from a
-// letter chain over French words, none of them real (scripts/build-vocab-test-list.py)
+// Each list: the 15,000 most common words in film and TV subtitles (hermitdave/FrequencyWords, OpenSubtitles
+// 2018, CC BY-SA 4.0; Brazilian for Portuguese) that the language's dictionary has, so names and English drop
+// out; made-up words from a letter chain over the dictionary's words, none of them real. French:
+// scripts/build-vocab-test-list.py; the rest: scripts/build-vocab-test-lists.py, with the LibreOffice Hunspell
+// dictionaries (German nouns keep their capital)
+const SUBTITLES = 'FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0)';
 const LISTS: Record<string, () => VocabList> = {
-  french: () => ({ ...require('../data/vocabTest/fr.json'), source: 'FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0)' }),
+  french: () => ({ ...require('../data/vocabTest/fr.json'), source: SUBTITLES }),
+  german: () => ({ ...require('../data/vocabTest/de.json'), source: SUBTITLES }),
+  italian: () => ({ ...require('../data/vocabTest/it.json'), source: SUBTITLES }),
+  spanish: () => ({ ...require('../data/vocabTest/es.json'), source: SUBTITLES }),
+  portuguese: () => ({ ...require('../data/vocabTest/pt.json'), source: SUBTITLES }),
+  russian: () => ({ ...require('../data/vocabTest/ru.json'), source: SUBTITLES }),
 };
 
 /** Whether a language has a vocabulary test */
@@ -36,7 +44,8 @@ export function vocabList(language: string): VocabList | null {
 
 // Each list's words by spelling, with their place on it, made when first asked for
 const ranks = new Map<string, Map<string, number>>();
-const rankKey = (word: string) => word.trim().toLocaleLowerCase().replace(/’/g, "'");
+// Lower case (German nouns are capitalized on the list), and Russian ё as е, as subtitles write it
+const rankKey = (word: string) => word.trim().toLocaleLowerCase().replace(/’/g, "'").replace(/ё/g, 'е');
 
 /**
  * Where a saved word sits on its language's frequency list, from 0 (the most common), going by the best
@@ -50,7 +59,7 @@ export function frequencyRank(entry: { word: string; language: string; forms?: s
   let byWord = ranks.get(key);
   if (!byWord) {
     byWord = new Map();
-    list.words.forEach((w, i) => { if (!byWord!.has(w)) byWord!.set(w, i); });
+    list.words.forEach((w, i) => { if (!byWord!.has(rankKey(w))) byWord!.set(rankKey(w), i); });
     ranks.set(key, byWord);
   }
   let best: number | undefined;

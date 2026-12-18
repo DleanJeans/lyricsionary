@@ -1889,7 +1889,7 @@ export default function LearnScreen() {
         <ScreenWrapper noPadding>
           <View style={styles.noSongRow}>
           <View style={styles.noSongMain}>
-          <View style={styles.noSongHeader}>{reviewSwitch}</View>
+          <View style={[styles.noSongHeader, { paddingBottom: 4 }]}>{reviewSwitch}</View>
           <ReviewSession
             key={hostedReview.key}
             inline

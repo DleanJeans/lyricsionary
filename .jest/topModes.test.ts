@@ -33,11 +33,20 @@ describe('Words › Top modes and the Top #n pill', () => {
     expect(commonRank({ word: 'です', language: 'Japanese' })).toBeNull();
   });
 
-  it('picks the language Common lists', () => {
-    expect(commonLanguage(['German'], words)).toBe('German');
-    // Japanese has no list: the language with a list and the most saved words
-    expect(commonLanguage(['Japanese'], words)).toBe('French');
-    expect(commonLanguage([], [word('9', 'です', 'Japanese')])).toBeNull();
+  it('picks the language Common lists, none under All languages', () => {
+    expect(commonLanguage(['German'])).toBe('German');
+    expect(commonLanguage(['Japanese', 'French'])).toBe('French');
+    expect(commonLanguage(['Japanese'])).toBeNull();
+    expect(commonLanguage([])).toBeNull();
+  });
+
+  it('ranks a word missed 4 times above one missed once', () => {
+    const quiz = (correct: number, wrong: number) => ({ streak: 0, correct, wrong });
+    const list = [
+      { word: 'bas', language: 'French', quiz: quiz(0, 1) },
+      { word: 'compètes', language: 'French', quiz: quiz(3, 4) },
+    ];
+    expect(missedWords(list).map((w) => w.word)).toEqual(['compètes', 'bas']);
   });
 
   it('checks a kept mode', () => {

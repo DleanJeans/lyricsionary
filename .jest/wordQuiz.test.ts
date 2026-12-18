@@ -229,9 +229,9 @@ describe('isTricky', () => {
 
 describe('compareMostMissed', () => {
   const q = (correct: number, wrong: number) => ({ streak: 0, correct, wrong });
-  it('puts the larger share of wrong answers first, then more of them', () => {
-    const sorted = [q(5, 0), q(1, 1), q(0, 2), q(3, 1), q(2, 2), undefined].sort(compareMostMissed);
-    expect(sorted).toEqual([q(0, 2), q(2, 2), q(1, 1), q(3, 1), q(5, 0), undefined]);
+  it('puts more wrong answers first, then the larger share of them', () => {
+    const sorted = [q(5, 0), q(1, 1), q(0, 2), q(3, 1), q(2, 2), q(0, 1), q(6, 4), undefined].sort(compareMostMissed);
+    expect(sorted).toEqual([q(6, 4), q(0, 2), q(2, 2), q(0, 1), q(1, 1), q(3, 1), q(5, 0), undefined]);
   });
 });
 

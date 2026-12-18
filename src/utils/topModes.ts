@@ -1,4 +1,4 @@
-import { isSameLanguage, languageKey } from '../constants/languages';
+import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { compareMostMissed } from './wordQuiz';
 import { frequencyRank, hasVocabTest } from './vocabTest';
@@ -15,7 +15,7 @@ export const isTopMode = (v: unknown): v is TopMode => TOP_MODES.includes(v as T
 
 type Ranked = Pick<WordEntry, 'word' | 'language' | 'quiz'>;
 
-/** Saved words answered wrong at least once, most missed first (share of answers wrong, then how many), then the latest miss */
+/** Saved words answered wrong at least once, most missed first (how many wrong answers, then their share), then the latest miss */
 export function missedWords<T extends Ranked>(words: T[], language?: string): T[] {
   return words
     .filter((w) => (w.quiz?.wrong ?? 0) > 0 && (!language || isSameLanguage(w.language, language)))
@@ -36,20 +36,7 @@ export function commonRank(entry: Pick<WordEntry, 'word' | 'language' | 'forms'>
   return rank === undefined ? null : rank + 1;
 }
 
-/**
- * The language Common lists (it shows one list): the one picked in the language menu when it has a
- * frequency list, else the one with a list that has the most saved words
- */
-export function commonLanguage(selected: string[], words: Pick<WordEntry, 'language'>[]): string | null {
-  const picked = selected.find(hasVocabTest);
-  if (picked) return picked;
-  const counts = new Map<string, { language: string; n: number }>();
-  for (const w of words) {
-    if (!hasVocabTest(w.language)) continue;
-    const key = languageKey(w.language);
-    const c = counts.get(key) ?? { language: w.language, n: 0 };
-    c.n++;
-    counts.set(key, c);
-  }
-  return [...counts.values()].sort((a, b) => b.n - a.n)[0]?.language ?? null;
+/** The language Common lists (it shows one list): the first picked in the language menu that has a frequency list; none under All languages */
+export function commonLanguage(selected: string[]): string | null {
+  return selected.find(hasVocabTest) ?? null;
 }

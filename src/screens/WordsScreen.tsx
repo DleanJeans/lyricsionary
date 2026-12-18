@@ -13,7 +13,7 @@ import { Text, TextInput } from '../components/Text';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
+import { getFlagForLanguage, languageKey } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
@@ -103,7 +103,7 @@ export default function WordsScreen() {
     '@lyricsionary_words_top_hidden_levels', [], isTopLevels);
   // Top view: which list, the language's frequency list (Common), the songs' words (Seen) or the saved
   // words answered wrong most (Missed), kept across restarts
-  const [topMode, setTopMode] = usePersistedState<TopMode>('@lyricsionary_words_top_mode', 'seen', isTopMode);
+  const [storedTopMode, setTopMode] = usePersistedState<TopMode>('@lyricsionary_words_top_mode', 'seen', isTopMode);
   // A word shown from the Top #n pill under a review answer: its row is scrolled to and lit for a moment
   const [highlight, setHighlight] = useState<{ key: string; mode: TopMode } | null>(null);
   // Unsaved view: words of the lyrics not saved yet whose IPA Learn preloaded, most frequent first
@@ -275,7 +275,9 @@ export default function WordsScreen() {
   }, [wordFrequencies, selectedLanguages, savedWordIndex, searchQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
-  const commonLang = React.useMemo(() => commonLanguage(selectedLanguages, words), [selectedLanguages, words]);
+  const commonLang = React.useMemo(() => commonLanguage(selectedLanguages), [selectedLanguages]);
+  // Common needs one language picked (it's off under All languages); Seen shows while it's off
+  const topMode: TopMode = storedTopMode === 'common' && !commonLang ? 'seen' : storedTopMode;
   // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
   const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const commonItems = React.useMemo(() => {
@@ -912,23 +914,22 @@ export default function WordsScreen() {
             <View style={styles.modeSegment} accessibilityRole="radiogroup" accessibilityLabel="Top list">
               {TOP_MODES.map((key) => {
                 const on = topMode === key;
+                const off = key === 'common' && !commonLang;
                 return (
                   <TouchableOpacity
                     key={key}
                     style={[styles.modeOption, on && { backgroundColor: Colors.primary }]}
                     onPress={() => setTopMode(key)}
+                    disabled={off}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`Most ${key}`}
+                    accessibilityState={{ checked: on, disabled: off }}
+                    accessibilityLabel={off ? 'Most common, pick a language first' : `Most ${key}`}
                   >
-                    <Text style={[styles.modeText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
+                    <Text style={[styles.modeText, { color: on ? Colors.white : off ? Colors.textMuted : Colors.primaryLight }, off && styles.modeTextOff]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            {topMode === 'common' && commonLang && (
-              <Text style={styles.modeLanguage} numberOfLines={1}>{getFlagForLanguage(commonLang)} {getLanguageNameFromCode(commonLang) ?? commonLang}</Text>
-            )}
           </View>
         )}
         {(!showFrequency || topMode !== 'missed') && <View style={styles.topFilters}>
@@ -1252,11 +1253,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  topModes: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
+  topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
   modeSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   modeOption: { paddingHorizontal: 12, paddingVertical: 5 },
   modeText: { fontSize: 13, fontWeight: '700' },
-  modeLanguage: { flexShrink: 1, fontSize: 13, color: Colors.textSecondary },
+  modeTextOff: { opacity: 0.5 },
   highlightRow: { backgroundColor: Colors.primary + '22', borderRadius: 10 },
   topFilters: {
     flexDirection: 'row',

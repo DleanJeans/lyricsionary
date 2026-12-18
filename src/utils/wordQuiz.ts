@@ -66,12 +66,12 @@ export function isTricky(quiz: QuizStats | undefined, now: number): boolean {
 }
 
 /**
- * Most missed first: the larger share of wrong answers, then more of them; words never answered
- * wrong keep their order after these
+ * Most missed first: more wrong answers, then the larger share of answers wrong (so a word missed 4
+ * times comes before one missed once); words never answered wrong keep their order after these
  */
 export function compareMostMissed(a: QuizStats | undefined, b: QuizStats | undefined): number {
   const share = (q: QuizStats | undefined) => (q && q.wrong > 0 ? q.wrong / (q.wrong + q.correct) : 0);
-  return share(b) - share(a) || (b?.wrong ?? 0) - (a?.wrong ?? 0);
+  return (b?.wrong ?? 0) - (a?.wrong ?? 0) || share(b) - share(a);
 }
 
 /** When a quiz will next count toward the word's skills: now when due, null for a word at 100% with no refresh */

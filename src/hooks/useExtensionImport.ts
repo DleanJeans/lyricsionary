@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { navigationRef } from '../navigation/navigationRef';
 import { APP_SOURCE, EXTENSION_SOURCE, editorParamsFromImport, importFromMessage } from '../utils/extensionImport';
+import { watchExtensionDeepL } from '../utils/extensionDeepL';
 
 /**
  * Web only: takes songs from the browser extension (extension/app-bridge.js) into a new song in the Editor.
@@ -9,7 +10,10 @@ import { APP_SOURCE, EXTENSION_SOURCE, editorParamsFromImport, importFromMessage
  */
 export function useExtensionImport(ready: boolean) {
   useEffect(() => {
-    if (Platform.OS !== 'web' || !ready || typeof window === 'undefined') return;
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    // Before the app is ready too, so the Editor knows early whether the extension does DeepL
+    watchExtensionDeepL();
+    if (!ready) return;
     const sayReady = () =>
       window.postMessage(
         {

@@ -145,6 +145,16 @@ function manifestFor(browser, version) {
         ],
         run_at: 'document_idle',
       },
+      // Reads DeepL's translation in a tab the extension opened for the app (deepl.js asks background.js first)
+      {
+        matches: [
+          'https://www.deepl.com/*',
+        ],
+        js: [
+          'deepl.js',
+        ],
+        run_at: 'document_idle',
+      },
     ],
   };
   if (browser === 'firefox') {

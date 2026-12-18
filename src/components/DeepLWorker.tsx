@@ -4,6 +4,8 @@ import { WebView } from './WebView';
 import { DEEPL_URL } from '../constants/urls';
 import { LANGUAGES, getLanguageNameFromCode } from '../constants/languages';
 import { pasteIntoDeepLJS } from '../utils/pasteIntoDeepLJS';
+import { deeplTabUrl } from '../utils/deeplTranslation';
+import { closeDeepLSession, translateViaExtension } from '../utils/extensionDeepL';
 
 /** DeepL's code for a language name, e.g. de for German */
 export const deeplCode = (language: string): string | undefined => {
@@ -62,6 +64,11 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, flushKey = 
   const latest = useRef(text);
   const lastFlush = useRef(flushKey);
   latest.current = text;
+  // Web: the browser extension translates in a DeepL tab of its own, kept for this worker's later text
+  const session = useRef(`write-${Math.random().toString(36).slice(2)}`).current;
+  const sentToExtension = useRef('');
+  const onTranslationRef = useRef(onTranslation);
+  onTranslationRef.current = onTranslation;
   const fromCode = deeplCode(from) ?? 'en';
   const toCode = deeplCode(to) ?? 'de';
 
@@ -75,26 +82,45 @@ export default function DeepLWorker({ from, to, text, reloadKey = 0, flushKey = 
     loaded.current = false;
   }, [url]);
 
+  // Web: Retry opens a new DeepL tab and sends the text again at once; closing Write closes the tab
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || reloadKey === 0) return;
+    closeDeepLSession(session);
+    sentToExtension.current = '';
+    retrying.current = true;
+  }, [reloadKey]);
+  const mounted = useRef(true);
+  useEffect(() => () => {
+    mounted.current = false;
+    if (Platform.OS === 'web') closeDeepLSession(session);
+  }, []);
+
   useEffect(() => {
     const trimmed = text.trim();
-    if (!trimmed || trimmed === pasted.current) return;
+    if (!trimmed) return;
     const flushing = flushKey !== lastFlush.current;
     lastFlush.current = flushKey;
-    const pause = flushing ? 0 : TYPING_PAUSE_MS;
-    // A web build can't reach DeepL's page from an iframe: a test can stand in for it
+    const pause = flushing || retrying.current ? 0 : TYPING_PAUSE_MS;
+    // A web build can't load DeepL's page: the extension reads it in a background tab (a test can stand in for it)
     if (Platform.OS === 'web') {
-      const fake = (globalThis as { __fakeDeepL?: (text: string, to: string) => string | undefined }).__fakeDeepL;
-      const translation = fake?.(trimmed, to);
-      if (translation) {
-        const timer = setTimeout(() => {
-          pasted.current = trimmed;
-          onTranslation(trimmed, translation);
-        }, pause || 50);
-        return () => clearTimeout(timer);
-      }
-      return;
+      const key = `${fromCode}/${toCode}/${trimmed}`;
+      if (key === sentToExtension.current) return;
+      const timer = setTimeout(() => {
+        sentToExtension.current = key;
+        retrying.current = false;
+        const fake = (globalThis as { __fakeDeepL?: (text: string, to: string) => string | undefined }).__fakeDeepL;
+        const translation = fake
+          ? Promise.resolve(fake(trimmed, to) ?? null)
+          : translateViaExtension({ url: deeplTabUrl(DEEPL_URL, fromCode, toCode, trimmed), text: trimmed, session });
+        // Kept even if the text changed meanwhile: Write mode uses a translation only while its text matches
+        translation.then((t) => {
+          if (t && mounted.current) onTranslationRef.current(trimmed, t);
+        });
+      }, pause || 50);
+      return () => clearTimeout(timer);
     }
-    if (!loaded.current) return;
+    if (trimmed === pasted.current || !loaded.current) return;
     const timer = setTimeout(() => {
       pasted.current = trimmed;
       webViewRef.current?.injectJavaScript(pasteIntoDeepLJS(trimmed));

@@ -96,6 +96,123 @@ async function startIpaLookup(appTabId, id, url) {
 
 chrome.tabs.onRemoved.addListener((tabId) => finishLookup(tabId, []));
 
+// DeepL for the app (DeepL can't load inside the web app): a DeepL tab opened in the background, read by
+// deepl.js. A request with a session (Write mode) keeps its tab for the next text; others close it once read
+const DEEPL_KEY = 'deeplTabs';
+const DEEPL_TIMEOUT_MS = 40000;
+const isDeepLUrl = (url) => typeof url === 'string' && /^https:\/\/www\.deepl\.com\/([a-z]{2}\/)?translator#/.test(url);
+// The languages in a DeepL address (#de/en/text), so a session's tab is opened again for other languages
+const deeplLanguages = (url) => (url.split('#')[1] || '').split('/').slice(0, 2).join('/');
+
+async function getDeepLTabs() {
+  return (await chrome.storage.session.get(DEEPL_KEY))[DEEPL_KEY] || {};
+}
+async function setDeepLTabs(tabs) {
+  await chrome.storage.session.set({ [DEEPL_KEY]: tabs });
+}
+
+function sendDeepLResult(entry, text) {
+  if (!entry?.pending) return;
+  chrome.tabs
+    .sendMessage(entry.appTabId, { type: 'lyricsionary-deepl-result', id: entry.pending.id, text, from: entry.pending.text })
+    .catch(() => {});
+}
+
+async function closeDeepLTab(deeplTabId) {
+  const tabs = await getDeepLTabs();
+  const entry = tabs[deeplTabId];
+  if (!entry) return;
+  delete tabs[deeplTabId];
+  await setDeepLTabs(tabs);
+  sendDeepLResult(entry, '');
+  chrome.tabs.remove(Number(deeplTabId)).catch(() => {});
+}
+
+async function finishDeepL(deeplTabId, source, text) {
+  const tabs = await getDeepLTabs();
+  const entry = tabs[deeplTabId];
+  // Only the translation of the text asked for last; an older one is of text the app no longer has
+  if (!entry?.pending || entry.pending.text.replace(/\s+/g, ' ').trim() !== String(source).replace(/\s+/g, ' ').trim()) return;
+  sendDeepLResult(entry, text);
+  if (!entry.session) {
+    delete tabs[deeplTabId];
+    await setDeepLTabs(tabs);
+    chrome.tabs.remove(Number(deeplTabId)).catch(() => {});
+    return;
+  }
+  entry.pending = null;
+  await setDeepLTabs(tabs);
+}
+
+async function startDeepL(appTabId, id, url, text, session) {
+  if (!isDeepLUrl(url) || typeof text !== 'string' || !text.trim()) return;
+  const pending = { id, text };
+  const tabs = await getDeepLTabs();
+  if (session) {
+    const found = Object.entries(tabs).find(([, e]) => e.appTabId === appTabId && e.session === session);
+    if (found) {
+      const [tabId, entry] = found;
+      if (deeplLanguages(entry.url) === deeplLanguages(url)) {
+        // The same tab, with the new text put in its box. A request still waiting is answered with nothing
+        sendDeepLResult(entry, '');
+        entry.pending = pending;
+        entry.url = url;
+        await setDeepLTabs(tabs);
+        chrome.tabs.sendMessage(Number(tabId), { type: 'deepl-text', text }).catch(() => {});
+        setTimeout(() => serially(() => timeOutDeepL(tabId, id)), DEEPL_TIMEOUT_MS);
+        return;
+      }
+      await closeDeepLTab(tabId);
+    }
+  }
+  // In the background, so the user stays in the app
+  const tab = await chrome.tabs.create({ url, active: false });
+  const latest = await getDeepLTabs();
+  latest[tab.id] = { appTabId, session: session || null, url, pending };
+  await setDeepLTabs(latest);
+  setTimeout(() => serially(() => timeOutDeepL(String(tab.id), id)), DEEPL_TIMEOUT_MS);
+}
+
+// A request with no translation in time is answered with nothing; a one-off tab closes
+async function timeOutDeepL(deeplTabId, id) {
+  const tabs = await getDeepLTabs();
+  const entry = tabs[deeplTabId];
+  if (!entry?.pending || entry.pending.id !== id) return;
+  if (!entry.session) return closeDeepLTab(deeplTabId);
+  sendDeepLResult(entry, '');
+  entry.pending = null;
+  await setDeepLTabs(tabs);
+}
+
+// Closes the DeepL tabs of an app tab (one session, or all when the app tab closed or reloaded)
+async function closeDeepLTabsOf(appTabId, session) {
+  const tabs = await getDeepLTabs();
+  for (const [tabId, entry] of Object.entries(tabs)) {
+    if (entry.appTabId === appTabId && (!session || entry.session === session)) await closeDeepLTab(tabId);
+  }
+}
+
+// One change to the DeepL tabs at a time, as each reads and writes the whole list
+let deeplQueue = Promise.resolve();
+const serially = (fn) => {
+  const run = deeplQueue.then(fn, fn);
+  deeplQueue = run.catch(() => {});
+  return run;
+};
+
+chrome.tabs.onRemoved.addListener((tabId) =>
+  serially(async () => {
+    const tabs = await getDeepLTabs();
+    if (tabs[tabId]) {
+      // The user closed the DeepL tab
+      sendDeepLResult(tabs[tabId], '');
+      delete tabs[tabId];
+      await setDeepLTabs(tabs);
+    }
+    await closeDeepLTabsOf(tabId);
+  }),
+);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'ipa-lookup' && sender.tab) {
     startIpaLookup(sender.tab.id, message.id, message.url).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
@@ -109,6 +226,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     finishLookup(sender.tab.id, Array.isArray(message.results) ? message.results.slice(0, 4) : []);
     return false;
   }
+  if (message?.type === 'deepl-translate' && sender.tab) {
+    serially(() => startDeepL(sender.tab.id, message.id, message.url, message.text, message.session)).then(
+      () => sendResponse({ ok: true }),
+      () => sendResponse({ ok: false }),
+    );
+    return true;
+  }
+  if (message?.type === 'deepl-close' && sender.tab) {
+    if (typeof message.session === 'string') serially(() => closeDeepLTabsOf(sender.tab.id, message.session));
+    return false;
+  }
+  // deepl.js asks whether its tab is one of ours, and for the text to translate
+  if (message?.type === 'deepl-tab-ready' && sender.tab) {
+    // After startDeepL has saved the tab, as it may still be at it when the page loads
+    serially(getDeepLTabs).then((tabs) => sendResponse({ text: tabs[sender.tab.id]?.pending?.text ?? (tabs[sender.tab.id] ? '' : null) }));
+    return true;
+  }
+  // deepl.js couldn't put the text in DeepL's box: a new tab takes the page's place, with the text in its address
+  // (the address changing only after the # doesn't load the page again)
+  if (message?.type === 'deepl-reload' && sender.tab) {
+    const tabId = sender.tab.id;
+    serially(async () => {
+      const tabs = await getDeepLTabs();
+      const entry = tabs[tabId];
+      if (!entry?.pending || entry.pending.text !== message.text) return;
+      const tab = await chrome.tabs.create({ url: entry.url, active: false });
+      delete tabs[tabId];
+      tabs[tab.id] = entry;
+      await setDeepLTabs(tabs);
+      chrome.tabs.remove(tabId).catch(() => {});
+    }).catch(() => {});
+    return false;
+  }
+  if (message?.type === 'deepl-found' && sender.tab) {
+    serially(() => finishDeepL(String(sender.tab.id), message.source, typeof message.text === 'string' ? message.text : ''));
+    return false;
+  }
   if (message?.type === 'send-to-app') {
     sendToApp(message.payload).then(sendResponse, (e) =>
       sendResponse({
@@ -120,6 +274,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   // A newly loaded app tab asks for a song waiting for it
   if (message?.type === 'bridge-ready' && sender.tab) {
+    // A newly loaded app page: DeepL tabs the page before it kept open are of no use any more
+    serially(() => closeDeepLTabsOf(sender.tab.id));
     chrome.storage.session.get(PENDING_KEY).then((stored) => {
       const payload = stored[PENDING_KEY] || null;
       if (payload) chrome.storage.session.remove(PENDING_KEY);

@@ -8,6 +8,10 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
 - **Send to Lyricsionary** focuses the app's tab or opens one, and the song opens as a new song in the Editor,
   with the page's translations (Genius versions, LyricsTranslate, Musixmatch, Letras).
 - **Find IPA on Google** in the app: `app-bridge.js` passes the request to `background.js`, which opens the Google search in a background tab, `google-ipa.js` reads the IPA out of it, and the tab closes. Without the extension the app falls back to copying the IPA by hand.
+- **DeepL on the web app** (Write mode, the Editor's translation): DeepL can't load inside the web app, so `app-bridge.js` passes
+  the text to `background.js`, which opens DeepL in a background tab, and `deepl.js` reads the translation and sends it back.
+  Write mode keeps its tab open for the next sentence (closed when you leave Write); the Editor's tab closes once read.
+  Without the extension (or with a version before 0.3.0) the Editor falls back to opening DeepL in a tab to copy from.
 - `app-bridge.js` runs only on the app's site (and localhost) and hands the song to the page with `postMessage`;
   the app takes it in `src/hooks/useExtensionImport.ts`. Nothing leaves your browser.
 
@@ -31,4 +35,5 @@ Bump `extension/version.json` before uploading a new version to a store.
 - `src/popup.*`: the toolbar popup. `?tab=<id>` makes it read another tab (for testing it as a page).
 - `src/background.js`: finds or opens the app's tab and passes the song on.
 - `src/app-bridge.js`: content script on the app's site.
+- `src/deepl.js`: content script on DeepL; reads only tabs the extension opened for the app.
 - Generated at build: `scrapers.js` (the app's scrapers as plain functions, as MV3 allows no eval), `config.js`, `manifest.json`.

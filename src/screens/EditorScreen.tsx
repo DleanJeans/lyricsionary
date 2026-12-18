@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  ActivityIndicator,
   View,
   TouchableOpacity,
   ScrollView,
@@ -34,6 +35,7 @@ import FabBubble from '../components/FabBubble';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation } from '../utils/deeplTranslation';
 import { deeplCode } from '../components/DeepLWorker';
+import { hasExtensionDeepL, translateViaExtension } from '../utils/extensionDeepL';
 import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
@@ -639,14 +641,51 @@ export default function EditorScreen() {
 
   // The phone pastes into DeepL in the Web screen. DeepL can't load inside the web app, so there
   // it opens in a new tab with the text in the link, and the translation is pasted back from there
-  const openDeeplTab = (text: string) => {
-    const to = deeplCode(translations[activeTab - 1]?.language ?? '') ?? 'en';
-    const from = deeplCode(originalLanguages[0] ?? '');
-    window.open(deeplTabUrl(DEEPL_URL, from, to, text), '_blank');
+  const deeplUrlFor = (text: string) =>
+    deeplTabUrl(DEEPL_URL, deeplCode(originalLanguages[0] ?? ''), deeplCode(translations[activeTab - 1]?.language ?? '') ?? 'en', text);
+  const openDeeplTab = (text: string) => window.open(deeplUrlFor(text), '_blank');
+  // With the browser extension, DeepL runs in a background tab and the translation comes back on its own.
+  // A run is dropped when the bar is closed or another starts
+  const [deeplViaExtension, setDeeplViaExtension] = useState(false);
+  const deeplRun = useRef(0);
+  const translateViaDeepLExtension = async (chunks: string[]) => {
+    const run = ++deeplRun.current;
+    setDeeplViaExtension(true);
+    setDeeplPasteError('');
+    for (let i = 0; i < chunks.length; i++) {
+      setDeeplCurrentChunk(i);
+      const text = await translateViaExtension({ url: deeplUrlFor(chunks[i]), text: chunks[i] });
+      if (run !== deeplRun.current) return;
+      if (!text) {
+        // No answer in time: this part is translated by hand in a DeepL tab, as without the extension
+        setDeeplViaExtension(false);
+        setDeeplPasteError(text === null ? '' : 'DeepL didn\'t answer in the background. Translate this part in a DeepL tab instead.');
+        return;
+      }
+      if (i < chunks.length - 1) {
+        addDeeplTranslatedChunk(text);
+        continue;
+      }
+      const { deeplLineMap, deeplFillLines, deeplTranslatedChunks: done } = useStore.getState();
+      const translation = finishPastedTranslation([...done, text], deeplLineMap);
+      resetDeeplTranslation();
+      setDeeplViaExtension(false);
+      navigation.setParams({
+        scrapedLyrics: translation,
+        scrapedTargetTab: activeTab,
+        ...(deeplFillLines ? { scrapedFillLines: deeplFillLines } : { scrapedSourceUrl: DEEPL_URL }),
+      });
+    }
+  };
+  const closeDeeplBar = () => {
+    deeplRun.current++;
+    setDeeplViaExtension(false);
+    resetDeeplTranslation();
   };
   const sendToDeepL = (chunks: string[]) => {
     if (Platform.OS === 'web') {
-      openDeeplTab(chunks[0]);
+      if (hasExtensionDeepL()) void translateViaDeepLExtension(chunks);
+      else openDeeplTab(chunks[0]);
       return;
     }
     setWebUrl(DEEPL_URL);
@@ -688,26 +727,39 @@ export default function EditorScreen() {
     });
   };
   const deeplBar = Platform.OS === 'web' && deeplChunks ? (
-    <View style={styles.deeplBar}>
-      <Ionicons name="language" size={18} color={Colors.primary} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.deeplBarText}>
+    deeplViaExtension ? (
+      <View style={styles.deeplBar}>
+        <ActivityIndicator size="small" color={Colors.primary} />
+        <Text style={[styles.deeplBarText, { flex: 1 }]}>
           {deeplChunks.length > 1 ? `Part ${deeplCurrentChunk + 1} of ${deeplChunks.length}: ` : ''}
-          Translate in the DeepL tab, click its copy button, then paste here.
+          DeepL is translating in a background tab…
         </Text>
-        {!!deeplPasteError && <Text style={styles.deeplBarError}>{deeplPasteError}</Text>}
+        <TouchableOpacity onPress={closeDeeplBar} accessibilityRole="button" accessibilityLabel="Stop translating">
+          <Ionicons name="close" size={20} color={Colors.textSecondary} />
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity style={styles.deeplBarButton} onPress={() => openDeeplTab(deeplChunks[deeplCurrentChunk])}>
-        <Text style={styles.deeplBarButtonText}>Open DeepL</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.deeplBarButton, styles.deeplBarPrimary]} onPress={pasteDeeplTranslation}>
-        <Ionicons name="clipboard-outline" size={16} color={Colors.white} />
-        <Text style={[styles.deeplBarButtonText, { color: Colors.white }]}>Paste translation</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={resetDeeplTranslation}>
-        <Ionicons name="close" size={20} color={Colors.textSecondary} />
-      </TouchableOpacity>
-    </View>
+    ) : (
+      <View style={styles.deeplBar}>
+        <Ionicons name="language" size={18} color={Colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.deeplBarText}>
+            {deeplChunks.length > 1 ? `Part ${deeplCurrentChunk + 1} of ${deeplChunks.length}: ` : ''}
+            Translate in the DeepL tab, click its copy button, then paste here.
+          </Text>
+          {!!deeplPasteError && <Text style={styles.deeplBarError}>{deeplPasteError}</Text>}
+        </View>
+        <TouchableOpacity style={styles.deeplBarButton} onPress={() => openDeeplTab(deeplChunks[deeplCurrentChunk])}>
+          <Text style={styles.deeplBarButtonText}>Open DeepL</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.deeplBarButton, styles.deeplBarPrimary]} onPress={pasteDeeplTranslation}>
+          <Ionicons name="clipboard-outline" size={16} color={Colors.white} />
+          <Text style={[styles.deeplBarButtonText, { color: Colors.white }]}>Paste translation</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={closeDeeplBar}>
+          <Ionicons name="close" size={20} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+    )
   ) : null;
 
   // Start the automatic flow from the now playing notification: search Google for lyrics

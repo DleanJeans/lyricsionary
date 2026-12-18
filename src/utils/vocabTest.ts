@@ -34,6 +34,33 @@ export function vocabList(language: string): VocabList | null {
   return loaded.get(key)!;
 }
 
+// Each list's words by spelling, with their place on it, made when first asked for
+const ranks = new Map<string, Map<string, number>>();
+const rankKey = (word: string) => word.trim().toLocaleLowerCase().replace(/’/g, "'");
+
+/**
+ * Where a saved word sits on its language's frequency list, from 0 (the most common), going by the best
+ * placed of its spelling and the forms merged into it (veux, voulez for vouloir). None when the language
+ * has no list or the word isn't on it. Review's "Most common" puts the lowest first.
+ */
+export function frequencyRank(entry: { word: string; language: string; forms?: string[] }): number | undefined {
+  const list = vocabList(entry.language);
+  if (!list) return undefined;
+  const key = languageKey(entry.language);
+  let byWord = ranks.get(key);
+  if (!byWord) {
+    byWord = new Map();
+    list.words.forEach((w, i) => { if (!byWord!.has(w)) byWord!.set(w, i); });
+    ranks.set(key, byWord);
+  }
+  let best: number | undefined;
+  for (const spelling of [entry.word, ...(entry.forms ?? [])]) {
+    const rank = byWord.get(rankKey(spelling));
+    if (rank !== undefined && (best === undefined || rank < best)) best = rank;
+  }
+  return best;
+}
+
 export const BAND_SIZE = 1000;
 /** Under this share known (after the made-up word correction), the test stops */
 export const STOP_BELOW = 0.5;

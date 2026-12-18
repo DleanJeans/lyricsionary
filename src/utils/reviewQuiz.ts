@@ -14,6 +14,7 @@ import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
 import { lineWordsAt } from './lineQuiz';
+import { frequencyRank } from './vocabTest';
 
 export interface ReviewItem {
   entry: WordEntry;
@@ -442,31 +443,59 @@ export function orderExtraWords(words: WordEntry[], songs: ReviewSong[] = [], al
   ];
 }
 
-/** What the review picker puts first: missed words, words in more sentences and songs, then by saved date */
+/**
+ * What the review picker puts first: missed words, words seen in more of the user's lines and songs
+ * (Most seen), words high on the language's frequency list (Most common), then by saved date
+ */
 export interface ReviewPriority {
   missed: boolean;
+  /** Most seen: in more of the user's own lines and songs */
+  seen: boolean;
+  /** Most common: higher on the language's frequency list (vocabTest.ts); languages without one aren't moved */
   common: boolean;
   saved: 'newest' | 'oldest';
 }
 
-export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { missed: true, common: true, saved: 'newest' };
+/** As kept before Most seen: its `common` was what Most seen is now */
+type LegacyReviewPriority = Omit<ReviewPriority, 'seen'>;
+export type StoredReviewPriority = ReviewPriority | LegacyReviewPriority;
+
+export const DEFAULT_REVIEW_PRIORITY: ReviewPriority = { missed: true, seen: true, common: false, saved: 'newest' };
+
+export const isReviewPriority = (v: unknown): v is StoredReviewPriority => {
+  const p = v as Partial<ReviewPriority>;
+  return !!v && typeof v === 'object' && typeof p.missed === 'boolean' && typeof p.common === 'boolean' &&
+    (p.seen === undefined || typeof p.seen === 'boolean') && (p.saved === 'newest' || p.saved === 'oldest');
+};
+
+/** A kept choice in today's shape: an old one's "Most common" (song counts) becomes Most seen, and the new Most common starts off */
+export const normalizeReviewPriority = (p: StoredReviewPriority): ReviewPriority =>
+  'seen' in p && typeof p.seen === 'boolean' ? (p as ReviewPriority) : { missed: p.missed, seen: p.common, common: false, saved: p.saved };
+
+/** Words on the frequency list come before ones off it (or in a language without one); same place: no order */
+const byRank = (a: number | undefined, b: number | undefined) =>
+  a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : a - b;
 
 /**
- * The items again in the picker's order: missed ones first (when on), then the more common ones (when
- * on), then newest or oldest saved, then the ones not asked for longest. With both off, the saved date
- * alone decides, so newly saved words come up instead of the same ones every day.
+ * The items again in the picker's order: missed ones first (when on), then the most seen (when on), then
+ * the most common on the frequency list (when on; with Most seen on too it orders the words seen as often),
+ * then newest or oldest saved, then the ones not asked for longest. With all off, the saved date alone
+ * decides, so newly saved words come up instead of the same ones every day.
  */
 export function prioritizeItems<T extends { entry: WordEntry }>(items: T[], priority: ReviewPriority, songs: ReviewSong[] = [], words?: WordEntry[]): T[] {
   const now = Date.now();
   const tier = new Map<string, number>();
-  if (priority.common) for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
+  if (priority.seen) for (const i of items) if (!tier.has(i.entry.id)) tier.set(i.entry.id, frequencyTier(i.entry, songs, words));
+  const rank = new Map<string, number | undefined>();
+  if (priority.common) for (const i of items) if (!rank.has(i.entry.id)) rank.set(i.entry.id, frequencyRank(i.entry));
   const saved = (e: WordEntry) => e.savedAt ?? e.lastLookedUp ?? 0;
   const dir = priority.saved === 'newest' ? -1 : 1;
   return [...items].sort(
     (a, b) =>
       Number(answeredToday(a.entry, now)) - Number(answeredToday(b.entry, now)) ||
       (priority.missed ? Number(isTricky(b.entry.quiz, now)) - Number(isTricky(a.entry.quiz, now)) : 0) ||
-      (priority.common ? tier.get(b.entry.id)! - tier.get(a.entry.id)! : 0) ||
+      (priority.seen ? tier.get(b.entry.id)! - tier.get(a.entry.id)! : 0) ||
+      (priority.common ? byRank(rank.get(a.entry.id), rank.get(b.entry.id)) : 0) ||
       dir * (saved(a.entry) - saved(b.entry)) ||
       (a.entry.quiz?.lastAnsweredAt ?? 0) - (b.entry.quiz?.lastAnsweredAt ?? 0)
   );

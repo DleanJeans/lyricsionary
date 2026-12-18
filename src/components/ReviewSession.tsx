@@ -16,7 +16,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, type ReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -52,10 +52,11 @@ import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { hasVocabTest } from '../utils/vocabTest';
 import { speechDeviceWord, type SpeechMode } from '../services/speechRecognition';
 
-const isReviewPriority = (v: unknown): v is ReviewPriority =>
-  !!v && typeof v === 'object' && typeof (v as ReviewPriority).missed === 'boolean' && typeof (v as ReviewPriority).common === 'boolean' && ((v as ReviewPriority).saved === 'newest' || (v as ReviewPriority).saved === 'oldest');
+/** The Prioritize checkboxes: Most seen counts the user's own songs, Most common the language's frequency list */
+const PRIORITY_ROWS = [['missed', 'Most missed'], ['seen', 'Most seen'], ['common', 'Most common']] as const;
 
 interface ReviewSessionProps {
   /** A quiz for each due word (buildReviewItems) */
@@ -326,7 +327,15 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
-  const [priority, setPriority] = usePersistedState<ReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  const [storedPriority, setPriority] = usePersistedState<StoredReviewPriority>('@lyricsionary_review_priority', DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  const priority = normalizeReviewPriority(storedPriority);
+  // Most common needs a frequency list, which only some languages have (vocabTest.ts)
+  const listedLanguages = languages.filter(hasVocabTest);
+  const priorityRows = PRIORITY_ROWS.filter(([key]) => key !== 'common' || listedLanguages.length > 0);
+  // Said beside Most common when some of the languages have no list, e.g. "French only"
+  const commonOnly = listedLanguages.length < languages.length
+    ? `${listedLanguages.map((l) => getLanguageNameFromCode(l) ?? l).join(', ')} only`
+    : undefined;
   // Which skills' quizzes are asked, kept for next time; all four to start with
   const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
   const skills = skillFilter(skillsPicked);
@@ -575,7 +584,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               <Text style={styles.sectionLabel}>Prioritize</Text>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
                 <View style={{ flex: 1 }}>
-                  {([['missed', 'Most missed'], ['common', 'Most common']] as const).map(([key, label]) => {
+                  {priorityRows.map(([key, label]) => {
                     const on = priority[key];
                     return (
                       <TouchableOpacity
@@ -588,6 +597,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                       >
                         <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? Colors.primary : Colors.textMuted} />
                         <Text style={styles.priorityText} numberOfLines={1}>{label}</Text>
+                        {key === 'common' && commonOnly && <Text style={styles.priorityHint} numberOfLines={1}>{commonOnly}</Text>}
                       </TouchableOpacity>
                     );
                   })}
@@ -2201,7 +2211,8 @@ const styles = StyleSheet.create({
   skillChip: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
   skillChipText: { fontSize: 11, color: Colors.textSecondary },
   priorityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28 },
-  priorityText: { fontSize: 14, color: Colors.text },
+  priorityText: { fontSize: 14, color: Colors.text, flexShrink: 0 },
+  priorityHint: { fontSize: 12, color: Colors.textMuted, flexShrink: 1 },
   savedSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   savedText: { fontSize: 13, fontWeight: '700' },
   savedOption: { paddingHorizontal: 12, paddingVertical: 5 },

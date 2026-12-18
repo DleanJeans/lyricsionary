@@ -1,0 +1,23 @@
+import { countsSkill, isUnlocked, skillPoints, skillType, SKILLS, UNLOCK_MEANING, type Skill, type SkillWord } from './skills';
+
+export type ReviewSkillRow = {
+  skill: Skill;
+  /** Points out of 100, 0 when the skill is off, has no audio or is locked */
+  points: number;
+  /** Why there are no points to show: Off (Speaking), No audio, or the Meaning needed to unlock it */
+  note: string | null;
+  /** True for the skills the current quiz type trains */
+  active: boolean;
+};
+
+/** The four skills of the word being reviewed, for the strip under the question */
+export function reviewSkillRows(word: SkillWord, typeId?: string): ReviewSkillRow[] {
+  const training = skillType(typeId)?.skills ?? [];
+  return SKILLS.map((skill) => {
+    const counted = countsSkill(word, skill);
+    const points = counted ? skillPoints(word, skill) ?? 0 : 0;
+    const locked = counted && !isUnlocked(word, skill);
+    const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !points ? `${UNLOCK_MEANING[skill]}%` : null;
+    return { skill, points, note, active: training.includes(skill) };
+  });
+}

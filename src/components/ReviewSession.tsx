@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
@@ -1241,6 +1242,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             </View>
           )}
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
+          {session && !finished && !typePicker && !item.lineTyping && (
+            <View style={styles.skillsDock}>
+              <ReviewSkillsStrip entry={item.entry} typeId={item.typeId} />
+            </View>
+          )}
           {session && !finished && !answered && !typePicker && pickCheck && (
             <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
               <PickCheckButton pick={pickCheck} style={{ flex: 1 }} />
@@ -2168,6 +2174,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
+  skillsDock: { alignSelf: 'stretch', paddingBottom: 8 },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   nextButton: {
     flex: 1,

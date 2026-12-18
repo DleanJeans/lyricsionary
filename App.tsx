@@ -77,6 +77,23 @@ const startup = createStartupTracker();
 let safeStart: StartupProgress | null | undefined;
 let safeStartShown = false;
 
+/**
+ * Schedules the review reminder, the streak saver and the one-word quiz notification from the saved words.
+ * It's its own part, drawing nothing, so a change to the words (e.g. Mark 100% in Words) draws only it again,
+ * not the whole app with every screen under it
+ */
+function NotificationSchedules({ ready }: { ready: boolean }) {
+  const words = useStore((s) => s.words);
+  const reviewReminder = useStore((s) => s.reviewReminder);
+  useReviewReminderSchedule(words, reviewReminder, ready);
+  // The same switch also saves the streak, with a 9 PM reminder on a day with nothing done yet
+  const activity = useStore((s) => s.activity);
+  useStreakSaverSchedule(activity, reviewReminder, ready);
+  const wordQuizNotification = useStore((s) => s.wordQuizNotification);
+  useWordQuizSchedule(words, wordQuizNotification, ready);
+  return null;
+}
+
 function AppContent() {
   usePerfRender('App root');
   const [navigationReady, setNavigationReady] = useState(false);
@@ -105,17 +122,10 @@ function AppContent() {
       (id) => useStore.getState().words.find((w) => w.id === id)?.language,
     );
   }, [navigationReady]);
-  const words = useStore((s) => s.words);
-  const reviewReminder = useStore((s) => s.reviewReminder);
-  useReviewReminderSchedule(words, reviewReminder, dataLoaded);
-  // The same switch also saves the streak, with a 9 PM reminder on a day with nothing done yet
-  const activity = useStore((s) => s.activity);
-  useStreakSaverSchedule(activity, reviewReminder, dataLoaded);
+  // The reminders are scheduled by NotificationSchedules below, so a saved word doesn't draw the whole app again
   const [reviewReminderTapped, setReviewReminderTapped] = useState(false);
   useReviewReminderResponse(() => setReviewReminderTapped(true));
   // The one-word quiz notification answers from its buttons; tapping it opens Words like the reminder
-  const wordQuizNotification = useStore((s) => s.wordQuizNotification);
-  useWordQuizSchedule(words, wordQuizNotification, dataLoaded);
   useWordQuizResponse(dataLoaded, () => setReviewReminderTapped(true));
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
@@ -389,6 +399,7 @@ function AppContent() {
       }}
     >
       <StatusBar style="light" />
+      <NotificationSchedules ready={dataLoaded} />
       <SafeAreaProvider>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>
         <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => {

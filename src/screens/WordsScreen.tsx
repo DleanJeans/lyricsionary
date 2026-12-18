@@ -1,4 +1,5 @@
-import { usePerfRender } from '../utils/perfLog';
+import { perfMark, perfMarkPainted, usePerfRender } from '../utils/perfLog';
+import { afterPaint } from '../utils/afterPaint';
 import { TabSwitch } from '../components/TabSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
@@ -71,6 +72,80 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** A word's key in the saved-word index and in a Top highlight: its language and lowercase spelling */
 const wordKey = (language: string, word: string) => `${languageKey(language)}\u0000${word.toLowerCase()}`;
+
+/** A word marked Known from a Top row: what Undo puts back, once its save is in */
+type KnownEntry = { item: WordFrequency; id?: string; before?: MasteryLevel; saved: Promise<void> };
+
+/** A held row's word, for the Mark 100% / Ignore sheet */
+type HeldWord = { item: WordFrequency; color?: string; meta?: string; known: boolean };
+
+type FrequencyRowActions = {
+  open: (item: WordFrequency) => void;
+  hold: (held: HeldWord) => void;
+};
+
+/**
+ * A Seen or Unsaved row: rank, word (in its level's color once saved), IPA and meaning while unsaved, and
+ * how often it comes up; a long press opens Mark 100% / Ignore. Drawn again only when what it shows
+ * changes, so marking one word doesn't draw every row of the list again (LYR-146)
+ */
+const FrequencyRow = React.memo(function FrequencyRow({
+  item,
+  rank,
+  level,
+  saved,
+  listedKnown,
+  highlighted,
+  showIpaBrackets,
+  actions,
+}: {
+  item: WordFrequency;
+  rank: number;
+  level?: MasteryLevel;
+  saved: boolean;
+  /** Not saved but on the known list */
+  listedKnown: boolean;
+  highlighted: boolean;
+  showIpaBrackets: boolean;
+  /** Tells when Learn preloaded more IPA and meanings, read here from the cache */
+  preloadedVersion: number;
+  actions: FrequencyRowActions;
+}) {
+  const ipa = saved ? undefined : getPreloadedIpa(item.language, item.word);
+  const meaning = saved ? undefined : getPreloadedWord(item.language, item.word)?.definition;
+  const color = level ? getMasteryLevelColor(level) : undefined;
+  return (
+    <HoldableRow
+      style={[styles.frequencyRow, highlighted && styles.highlightRow]}
+      onPress={() => actions.open(item)}
+      // A long press opens Mark 100% / Ignore (e.g. a name or a filler like "oh")
+      onHold={() => actions.hold({
+        item,
+        color,
+        meta: `×${item.count} · ${item.songCount} ${item.songCount === 1 ? 'song' : 'songs'} · ${item.sentenceCount} ${item.sentenceCount === 1 ? 'line' : 'lines'}`,
+        known: level === 'Known' || listedKnown,
+      })}
+      accessibilityHint="Long press for Mark 100% or Ignore"
+    >
+      <Text style={styles.frequencyRank}>{rank}</Text>
+      <View style={styles.frequencyWordColumn}>
+        <View style={styles.frequencyWordLine}>
+          <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+          {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
+        </View>
+        {!!meaning && (
+          <Text style={styles.frequencyMeaning} numberOfLines={2}>
+            {meaning}
+          </Text>
+        )}
+        <Text style={styles.frequencySongs}>
+          {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
+        </Text>
+      </View>
+      <Text style={styles.frequencyCount}>×{item.count}</Text>
+    </HoldableRow>
+  );
+});
 
 export default function WordsScreen() {
   usePerfRender('Words screen');
@@ -312,19 +387,51 @@ export default function WordsScreen() {
     setTimeout(() => setJustIgnored((prev) => prev.filter((w) => w !== item)), 5000);
   };
 
-  // Marks a Top word Known: saves it when it isn't saved yet, else moves the saved word up to Known
+  // Marks a Top word Known: saves it when it isn't saved yet, else moves the saved word up to Known.
+  // The row turns Known and the Undo toast shows on the tap itself; the save, and every list that shows
+  // the word, follow once that's on screen (waiting for the save took seconds with many words, LYR-146)
   const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
-  const [justKnown, setJustKnown] = useState<{ item: WordFrequency; id?: string; before?: MasteryLevel }[]>([]);
-  const markKnown = async (item: WordFrequency) => {
-    const saved = savedWordIndex.get(`${languageKey(item.language)}\u0000${item.word.toLowerCase()}`);
-    const entry = { item, id: saved?.id, before: saved ? saved.masteryLevel || 'Seen' : undefined };
-    if (saved) await setWordsLevel([saved.id], 'Known');
-    else await addOrUpdateWord(item.word, item.language, getPreloadedIpa(item.language, item.word) || undefined, undefined, 'Known');
+  const [justKnown, setJustKnown] = useState<KnownEntry[]>([]);
+  // Words marked Known whose change hasn't reached the store yet, shown Known meanwhile
+  const [pendingKnown, setPendingKnown] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingKnownRef = useRef(new Set<string>());
+  const markKnown = (item: WordFrequency) => {
+    const key = wordKey(item.language, item.word);
+    // A second tap before the first is saved does nothing
+    if (pendingKnownRef.current.has(key)) return;
+    perfMark('mark known down');
+    const showPending = () => setPendingKnown(new Set(pendingKnownRef.current));
+    const settle = () => {
+      pendingKnownRef.current.delete(key);
+      showPending();
+    };
+    pendingKnownRef.current.add(key);
+    showPending();
+    const saved = savedWordIndex.get(key);
+    const entry: KnownEntry = {
+      item,
+      id: saved?.id,
+      before: saved ? saved.masteryLevel || 'Seen' : undefined,
+      saved: afterPaint(() => {
+        const done = saved
+          ? setWordsLevel([saved.id], 'Known')
+          : addOrUpdateWord(item.word, item.language, getPreloadedIpa(item.language, item.word) || undefined, undefined, 'Known');
+        // The store changed above, so the row is drawn Known from the word itself in the same draw
+        settle();
+        return done;
+      }).catch((e) => {
+        settle();
+        console.error('Failed to mark a word known', e);
+      }),
+    };
     setJustKnown((prev) => [...prev, entry]);
     setTimeout(() => setJustKnown((prev) => prev.filter((w) => w !== entry)), 5000);
+    perfMarkPainted('mark known painted');
   };
-  const undoKnown = async (entry: { item: WordFrequency; id?: string; before?: MasteryLevel }) => {
+  const undoKnown = async (entry: KnownEntry) => {
     setJustKnown((prev) => prev.filter((w) => w !== entry));
+    // The save may still be on its way: it's undone once it's in
+    await entry.saved;
     if (entry.id && entry.before) await setWordsLevel([entry.id], entry.before);
     else {
       const added = useStore.getState().words.find(
@@ -340,50 +447,32 @@ export default function WordsScreen() {
   };
 
   // A held Top / Unsaved row opens a sheet with Mark 100% and Ignore (LYR-149)
-  const [held, setHeld] = useState<{ item: WordFrequency; color?: string; meta?: string; known: boolean } | null>(null);
+  const [held, setHeld] = useState<HeldWord | null>(null);
   const isIgnored = React.useMemo(() => makeIgnoredWordChecker(ignoredWords), [ignoredWords]);
   const heldKey = held ? wordKey(held.item.language, held.item.word) : null;
 
+  // The rows' taps, the same functions every draw so a row is drawn again only when what it shows changes
+  const rowActionsRef = useRef({ navigation, setHeld });
+  rowActionsRef.current = { navigation, setHeld };
+  const rowActions = React.useMemo<FrequencyRowActions>(() => ({
+    open: (item) => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation: rowActionsRef.current.navigation }),
+    hold: (held) => rowActionsRef.current.setHeld(held),
+  }), []);
   const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }) => {
-    const savedWord = savedWordIndex.get(`${languageKey(item.language)}\u0000${item.word.toLowerCase()}`);
+    const key = wordKey(item.language, item.word);
+    const savedWord = savedWordIndex.get(key);
     return (
-      <HoldableRow
-        style={[styles.frequencyRow, ((highlight?.mode === 'seen' && highlight.key === wordKey(item.language, item.word)) || heldKey === wordKey(item.language, item.word)) && styles.highlightRow]}
-        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
-        // A long press opens Mark 100% / Ignore (e.g. a name or a filler like "oh")
-        onHold={() => setHeld({
-          item,
-          color: savedWord?.masteryLevel ? getMasteryLevelColor(savedWord.masteryLevel) : undefined,
-          meta: `×${item.count} · ${item.songCount} ${item.songCount === 1 ? 'song' : 'songs'} · ${item.sentenceCount} ${item.sentenceCount === 1 ? 'line' : 'lines'}`,
-          known: savedWord?.masteryLevel === 'Known' || (!savedWord && isListedKnown(item.word, item.language)),
-        })}
-        accessibilityHint="Long press for Mark 100% or Ignore"
-      >
-        <Text style={styles.frequencyRank}>{index + 1}</Text>
-        <View style={styles.frequencyWordColumn}>
-          <View style={styles.frequencyWordLine}>
-            <Text
-              style={[styles.frequencyWord, savedWord?.masteryLevel && { color: getMasteryLevelColor(savedWord.masteryLevel) }]}
-            >
-              {item.word}
-            </Text>
-            {!savedWord && !!getPreloadedIpa(item.language, item.word) && (
-              <Text style={styles.frequencyIpa}>
-                {formatIpa(getPreloadedIpa(item.language, item.word)!, showIpaBrackets)}
-              </Text>
-            )}
-          </View>
-          {!savedWord && !!getPreloadedWord(item.language, item.word)?.definition && (
-            <Text style={styles.frequencyMeaning} numberOfLines={2}>
-              {getPreloadedWord(item.language, item.word)!.definition}
-            </Text>
-          )}
-          <Text style={styles.frequencySongs}>
-            {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
-          </Text>
-        </View>
-        <Text style={styles.frequencyCount}>×{item.count}</Text>
-      </HoldableRow>
+      <FrequencyRow
+        item={item}
+        rank={index + 1}
+        level={pendingKnown.has(key) ? 'Known' : savedWord?.masteryLevel}
+        saved={!!savedWord}
+        listedKnown={!savedWord && isListedKnown(item.word, item.language)}
+        highlighted={(highlight?.mode === 'seen' && highlight.key === key) || heldKey === key}
+        showIpaBrackets={showIpaBrackets}
+        preloadedVersion={preloadedVersion}
+        actions={rowActions}
+      />
     );
   };
 
@@ -393,7 +482,7 @@ export default function WordsScreen() {
   const renderCommonItem = ({ item }: { item: CommonItem }) => {
     const savedWord = savedWordIndex.get(wordKey(item.language, item.word));
     const listed = !savedWord && isListedKnown(item.word, item.language);
-    const level = savedWord?.masteryLevel ?? (listed ? 'Known' : undefined);
+    const level = pendingKnown.has(wordKey(item.language, item.word)) ? 'Known' : savedWord?.masteryLevel ?? (listed ? 'Known' : undefined);
     const meaning = savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition;
     return (
       <HoldableRow
@@ -741,7 +830,7 @@ export default function WordsScreen() {
         initialNumToRender={14}
       />
     );
-  const frequencyDeps = [heldKey, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
+  const frequencyDeps = [heldKey, pendingKnown, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
   // Scrolls a Top list to the word the pill asked for, once the list has it
   const seenRef = useRef<FlatList<WordFrequency>>(null);
   const commonRef = useRef<FlatList<CommonItem>>(null);
@@ -1059,7 +1148,7 @@ export default function WordsScreen() {
         known={!!held?.known}
         ignored={!!held && isIgnored(held.item.word, held.item.language)}
         onClose={() => setHeld(null)}
-        onMark100={() => held && void markKnown(held.item)}
+        onMark100={() => held && markKnown(held.item)}
         onToggleIgnored={() => {
           if (!held) return;
           if (isIgnored(held.item.word, held.item.language)) void toggleIgnoredWord(held.item.word, held.item.language);

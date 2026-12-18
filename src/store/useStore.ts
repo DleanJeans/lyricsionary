@@ -625,13 +625,16 @@ export const useStore = create<AppState>((set, get) => ({
       };
       words = [...get().words, entry];
     }
-    set({ words });
-    await persist(WORDS_KEY, () => JSON.stringify(words));
-    if (!existing) {
-      // A word on the known list is now a saved word of its own, and leaves the list
-      if (makeKnownListChecker(get().knownLists)(word, language)) await get().unlistKnownWords(language, [word]);
-      await get().recordActivity({ saved: 1 });
-    }
+    // A word on the known list is now a saved word of its own, and leaves the list in the same change,
+    // so the screens are drawn once for it, not once for the word and again for the list
+    const before = get().knownLists;
+    const knownLists = !existing && makeKnownListChecker(before)(word, language) ? removeFromKnownList(before, language, [word]) : before;
+    set(knownLists !== before ? { words, knownLists } : { words });
+    // Counted at once too, not after the words were written (a write waits a moment and can take a while)
+    const saves = [persist(WORDS_KEY, () => JSON.stringify(words))];
+    if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
+    if (!existing) saves.push(get().recordActivity({ saved: 1 }));
+    await Promise.all(saves);
   },
 
   setWordLevelButton: async (word, language, level, audio) => {

@@ -16,7 +16,8 @@ describe('Words › Top held-row sheet (LYR-149)', () => {
     const src = readFileSync(join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
     expect(src).not.toContain('Long press a word to ignore it');
     expect(src).not.toMatch(/label=\{`Mark \$\{item\.word\} Known`\}/);
-    expect(src.match(/onHold=\{\(\) => setHeld\(/g)?.length).toBe(2);
+    // Seen/Unsaved rows hold through FrequencyRow's actions (LYR-146), Common rows set it directly
+    expect(src.match(/onHold=\{\(\) => (setHeld|actions\.hold)\(/g)?.length).toBe(2);
     expect(src).toContain('<WordActionSheet');
   });
 });

@@ -75,7 +75,7 @@ interface WordCardProps {
   tableRow?: boolean;
 }
 
-export default function WordCard({
+function WordCard({
   item,
   isWide = false,
   searchQuery = '',
@@ -376,6 +376,12 @@ export default function WordCard({
     </Swipeable>
   );
 }
+
+/**
+ * Drawn again only when its props change (its store values still update it): the Words list keeps every
+ * card it has drawn, so a word marked 100% or saved would otherwise draw all of them again
+ */
+export default React.memo(WordCard);
 
 /** "Due", "5h", "tomorrow" or "in 3 days" for a word's next quiz; "Known" once it has none */
 function shortDue(item: WordEntry, now: number): { text: string; due: boolean } | null {

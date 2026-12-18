@@ -277,7 +277,7 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
   const t = max > 1 ? Math.log(Math.max(1, value)) / Math.log(max) : 0;
   return (
     <View
-      style={{ alignSelf: 'stretch', height: 36, justifyContent: 'center' }}
+      style={{ alignSelf: 'stretch', height: 28, justifyContent: 'center' }}
       onLayout={(e) => { width.current = Math.max(1, e.nativeEvent.layout.width); }}
       {...pan.panHandlers}
       accessibilityRole="adjustable"
@@ -482,7 +482,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
           {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
-          <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -12 }]}>
+          <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -20 }]}>
             <Text style={styles.title}>Choose languages to review</Text>
             {/* A dialog would stay over the history, so only the inline review (Learn) offers it */}
             {props.inline && <HistoryButton onPress={openReviewHistory} />}
@@ -557,9 +557,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
               </>
             )}
-            <View style={[styles.priorityCard, { marginBottom: 8 }]}>
+            <View style={styles.priorityCard}>
               <Text style={styles.sectionLabel}>Skills</Text>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                 {SKILLS.map((skill) => {
                   const on = skillsPicked.includes(skill);
                   return (
@@ -593,7 +593,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                         accessibilityState={{ checked: on }}
                         accessibilityLabel={`Most ${key}`}
                       >
-                        <Text style={[styles.savedText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{FIRST_LABELS[key]}</Text>
+                        <Text style={[styles.savedText, styles.mostText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{FIRST_LABELS[key]}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -613,7 +613,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                         accessibilityState={{ checked: on }}
                         accessibilityLabel={`${key === 'newest' ? 'Newest' : 'Oldest'} saved first`}
                       >
-                        <Text style={[styles.savedText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{key === 'newest' ? 'Newest' : 'Oldest'}</Text>
+                        <Text style={[styles.savedText, styles.mostText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{key === 'newest' ? 'Newest' : 'Oldest'}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -2187,7 +2187,7 @@ const styles = StyleSheet.create({
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
   languageList: { backgroundColor: Colors.surfaceLight, borderRadius: 12, overflow: 'hidden' },
-  languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12 },
+  languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 12 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
   languageFlag: { fontSize: 22 },
   languageName: { flex: 1, fontSize: 16, color: Colors.text },
@@ -2195,20 +2195,22 @@ const styles = StyleSheet.create({
   languageTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   languageNameText: { fontSize: 15, color: Colors.text },
   toReview: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
-  countHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  countHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: -4 },
   countLabel: { fontSize: 13, color: Colors.textSecondary },
   countTotal: { fontSize: 16, fontWeight: '700', color: Colors.primaryLight },
-  ticks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
+  ticks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -8 },
   tick: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   tickOn: { backgroundColor: Colors.primary },
   tickText: { fontSize: 12, fontWeight: '700', color: Colors.primaryLight },
   sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textTransform: 'uppercase' },
   priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
-  skillChip: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
+  skillChip: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 5, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
   skillChipText: { fontSize: 11, color: Colors.textSecondary },
-  priorityRowCard: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 6, alignItems: 'flex-end', justifyContent: 'space-between' },
+  // Prioritize Most and Recently saved side by side on a phone; they wrap only on a very narrow screen
+  priorityRowCard: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 10 },
   priorityGroup: { gap: 4 },
-  mostOption: { paddingHorizontal: 10 },
+  mostOption: { paddingHorizontal: 7, paddingVertical: 4 },
+  mostText: { fontSize: 12 },
   savedSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   savedText: { fontSize: 13, fontWeight: '700' },
   savedOption: { paddingHorizontal: 12, paddingVertical: 5 },

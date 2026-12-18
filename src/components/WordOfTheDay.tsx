@@ -41,69 +41,71 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
   const translation = line ? contextTranslation(song, line, context.translation) ?? null : null;
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      disabled={!line}
-      onPress={() => song && line && onOpen(song.id, { word: entry.word, line, occurrence: context.occurrence })}
-      accessibilityRole={line ? 'button' : undefined}
-      accessibilityLabel={`Word of the day: ${entry.word}, ${definition}`}
-    >
-      <View style={styles.header}>
-        <Ionicons name="sunny-outline" size={14} color={Colors.warning} />
-        <Text style={styles.title}>Word of the day</Text>
-        {count > 1 && (
-          <View style={styles.flags}>
-            {picks.map((p, i) => (
-              <TouchableOpacity
-                key={p.language}
-                onPress={() => setIndex(i)}
-                style={[styles.flag, i === current && styles.flagOn]}
-                accessibilityRole="button"
-                accessibilityLabel={`Word of the day in ${p.language}`}
-              >
-                <Text style={styles.flagText}>{getFlagForLanguage(p.language)}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </View>
-      <Text style={styles.word}>
-        {entry.emoji || context.emoji ? `${context.emoji || entry.emoji} ` : ''}
-        {entry.word}
-      </Text>
-      <Text style={styles.definition} numberOfLines={2}>{definition}</Text>
-      {line && (
-        <>
-          <Text style={styles.line} numberOfLines={2}>
-            {highlight ? (
-              <>
-                <Text style={styles.line}>{highlight.before}</Text>
-                <Text style={[styles.line, styles.lineWord]}>{highlight.word}</Text>
-                <Text style={styles.line}>{highlight.after}</Text>
-              </>
-            ) : (
-              line
-            )}
-          </Text>
-          {translation ? (
-            // Highlights the meaning shown above; taps pass through to the card
-            <View pointerEvents="none">
-              <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} style={styles.translation} />
-            </View>
-          ) : null}
-          <Text style={styles.song} numberOfLines={1}>{song!.songName}</Text>
-        </>
-      )}
+    <View style={styles.wrap}>
       {count > 1 && (
-        <Animated.View style={[styles.bar, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+        <View style={styles.flags}>
+          {picks.map((p, i) => (
+            <TouchableOpacity
+              key={p.language}
+              onPress={() => setIndex(i)}
+              style={[styles.flag, i === current && styles.flagOn]}
+              accessibilityRole="button"
+              accessibilityLabel={`Word of the day in ${p.language}`}
+            >
+              <Text style={styles.flagText}>{getFlagForLanguage(p.language)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       )}
-    </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.card}
+        disabled={!line}
+        onPress={() => song && line && onOpen(song.id, { word: entry.word, line, occurrence: context.occurrence })}
+        accessibilityRole={line ? 'button' : undefined}
+        accessibilityLabel={`Word of the day: ${entry.word}, ${definition}`}
+      >
+        <View style={styles.header}>
+          <Ionicons name="sunny-outline" size={14} color={Colors.warning} />
+          <Text style={styles.title}>Word of the day</Text>
+        </View>
+        <Text style={styles.word}>
+          {entry.emoji || context.emoji ? `${context.emoji || entry.emoji} ` : ''}
+          {entry.word}
+        </Text>
+        <Text style={styles.definition} numberOfLines={2}>{definition}</Text>
+        {line && (
+          <>
+            <Text style={styles.line} numberOfLines={2}>
+              {highlight ? (
+                <>
+                  <Text style={styles.line}>{highlight.before}</Text>
+                  <Text style={[styles.line, styles.lineWord]}>{highlight.word}</Text>
+                  <Text style={styles.line}>{highlight.after}</Text>
+                </>
+              ) : (
+                line
+              )}
+            </Text>
+            {translation ? (
+              // Highlights the meaning shown above; taps pass through to the card
+              <View pointerEvents="none">
+                <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} style={styles.translation} />
+              </View>
+            ) : null}
+            <Text style={styles.song} numberOfLines={1}>{song!.songName}</Text>
+          </>
+        )}
+        {count > 1 && (
+          <Animated.View style={[styles.bar, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+        )}
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { marginTop: 10, gap: 8 },
   card: {
-    marginTop: 10,
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
@@ -114,7 +116,7 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
   title: { flex: 1, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
-  flags: { flexDirection: 'row', gap: 4, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  flags: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   flag: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', opacity: 0.55 },
   flagOn: { opacity: 1, borderColor: Colors.primary, backgroundColor: Colors.primary + '40' },
   flagText: { fontSize: 15 },

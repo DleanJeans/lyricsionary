@@ -24,7 +24,7 @@ import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse 
 import { findSavedSong } from './src/utils/nowPlaying';
 import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQuizNotification';
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
-import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected } from './src/services/spotify';
+import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotifySignOut } from './src/services/spotify';
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -331,6 +331,8 @@ function AppContent() {
   useEffect(() => {
     const { setSpotifyConnected } = useStore.getState();
     void isSpotifyConnected().then(setSpotifyConnected);
+    // Spotify refusing the saved sign-in drops it; Settings must then say "not connected" too
+    const stopSignOutWatch = onSpotifySignOut(() => setSpotifyConnected(false));
     const handle = async (url: string | null) => {
       if (!url || !isSpotifyCallback(url)) return;
       try {
@@ -343,7 +345,10 @@ function AppContent() {
     };
     void Linking.getInitialURL().then(handle);
     const subscription = Linking.addEventListener('url', ({ url }) => void handle(url));
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      stopSignOutWatch();
+    };
   }, []);
 
   // The review reminder opens Words, where the Review button is

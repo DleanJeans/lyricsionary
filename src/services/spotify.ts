@@ -84,7 +84,17 @@ export async function isSpotifyConnected(): Promise<boolean> {
   return !!(await AsyncStorage.getItem(AUTH_KEY));
 }
 
-export const signOutOfSpotify = () => AsyncStorage.removeItem(AUTH_KEY);
+const signOutListeners = new Set<() => void>();
+/** Runs when the saved sign-in is dropped (Disconnect, or Spotify refusing the token), so the app's "connected" flag follows */
+export const onSpotifySignOut = (listener: () => void) => {
+  signOutListeners.add(listener);
+  return () => void signOutListeners.delete(listener);
+};
+
+export async function signOutOfSpotify(): Promise<void> {
+  await AsyncStorage.removeItem(AUTH_KEY);
+  signOutListeners.forEach((listener) => listener());
+}
 
 const randomString = (length: number) => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';

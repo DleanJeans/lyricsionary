@@ -26,3 +26,14 @@ export async function ignoreAndDropAutoSaved(
   if (drop) await remove(entry!.id);
   if (isAutoSaved(word, language)) clearAutoSaved();
 }
+
+/**
+ * The tap (word, line and place in it) whose word has been saved, kept while it stays selected. A word
+ * deleted while still selected, e.g. in Word Details opened over Learn, then isn't saved again as a new
+ * word at 0% by that same tap (LYR-159). Ignoring it forgets the tap, so unignoring saves it again.
+ */
+export function savedTapAfter(prev: string | null, tap: string | null, saved: boolean, ignored: boolean): string | null {
+  if (!tap || ignored) return null;
+  if (saved) return tap;
+  return prev === tap ? prev : null;
+}

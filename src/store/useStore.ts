@@ -849,10 +849,12 @@ export const useStore = create<AppState>((set, get) => ({
     // Put back on the known list in the same change, so Learn never sees it unsaved and off the list
     const knownLists = get().relistedLists(words, deleted ? [deleted] : []);
     set({ words, knownLists });
-    await persist(WORDS_KEY, () => JSON.stringify(words));
-    if (knownLists !== before) await persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists));
+    // Written side by side, and counted at once: not one write after another, each waiting a moment (LYR-159)
+    const saves = [persist(WORDS_KEY, () => JSON.stringify(words))];
+    if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
     // A word saved and removed the same day, e.g. replaced by a phrase grown from it, wasn't learned
-    if (deleted?.savedAt && localDay(deleted.savedAt) === localDay(Date.now())) await get().recordActivity({ saved: -1 });
+    if (deleted?.savedAt && localDay(deleted.savedAt) === localDay(Date.now())) saves.push(get().recordActivity({ saved: -1 }));
+    await Promise.all(saves);
   },
 
   deleteWords: async (ids) => {
@@ -866,9 +868,10 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().knownLists;
     const knownLists = get().relistedLists(words, deleted);
     set({ words, knownLists });
-    await persist(WORDS_KEY, () => JSON.stringify(words));
-    if (knownLists !== before) await persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists));
-    if (savedToday) await get().recordActivity({ saved: -savedToday });
+    const saves = [persist(WORDS_KEY, () => JSON.stringify(words))];
+    if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
+    if (savedToday) saves.push(get().recordActivity({ saved: -savedToday }));
+    await Promise.all(saves);
   },
 
   setWordsSkill: async (ids, skill, value) => {

@@ -1,6 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import { afterPaint } from '../utils/afterPaint';
-import { clearAutoSaved, markAutoSaved } from '../utils/autoSavedWord';
+import { clearAutoSaved, markAutoSaved, savedTapAfter } from '../utils/autoSavedWord';
 import { reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
@@ -1435,8 +1435,15 @@ export default function LearnScreen() {
   useEffect(() => {
     setJustSavedWord(null);
   }, [selectedWord]);
+  // The tap whose word was saved, so it isn't saved again when deleted while it stays selected
+  const savedTapRef = useRef<string | null>(null);
   useEffect(() => {
+    const tap = selectedWord ? loadingWordKey(selectedWord, selectedLineIndex, selectedOccurrence) : null;
+    const savedBefore = !!tap && savedTapRef.current === tap;
+    savedTapRef.current = savedTapAfter(savedTapRef.current, tap, selectedWordSaved, selectedWordIgnored);
     if (!selectedWord || selectedWordSaved || selectedWordIgnored || !songLanguage || !song) return;
+    // Deleted (e.g. in Word Details, opened over Learn) while this tap still has it selected: left unsaved
+    if (savedBefore) return;
     // A word on the known list, e.g. marked known by a vocabulary test, isn't saved by a tap: only its card's
     // Save word or level picker saves it, at 100% on every skill
     if (makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;

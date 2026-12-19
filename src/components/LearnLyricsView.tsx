@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage, isRomanized } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 import LineHoverActions from './LineHoverActions';
+import { lineBlockHover } from '../utils/lineBlockHover';
 import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
@@ -224,11 +225,10 @@ export function LearnLyricsLine({
   });
   // With several translations on, each starts with its site's icon or its language's flag
   const several = shown.filter((translation) => !isRomanized(translation.language) && translation.text.trim()).length > 1;
-  const Block = hoverable ? Pressable : View;
   return (
-    <Block
+    <View
       style={styles.lineBlock}
-      {...(hoverable ? { onHoverIn: () => setHovered(true), onHoverOut: () => setHovered(false), focusable: false } : {})}
+      {...(hoverable ? lineBlockHover(setHovered) : {})}
     >
       {hidden ? (
         <TouchableOpacity
@@ -285,7 +285,7 @@ export function LearnLyricsLine({
           <Text style={[styles.noteText, { fontSize: Math.max(12, fontSize - 4) }]}>{note}</Text>
         </View>
       )}
-    </Block>
+    </View>
   );
 }
 

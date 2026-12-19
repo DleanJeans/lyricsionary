@@ -579,16 +579,15 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
               </View>
             )}
             <View style={styles.optionBody}>
-              <View style={styles.optionWordRow}>
-                <Text style={[styles.optionText, isWide && styles.optionTextWide, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
-                  {optionLabels[index] ?? option}
-                </Text>
-                {result?.ipa ? (
-                  <Animated.View entering={fadeIn} style={styles.optionIpaBox}>
-                    <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(result.ipa, true)}</Text>
-                  </Animated.View>
-                ) : null}
-              </View>
+              <Text style={[styles.optionText, isWide && styles.optionTextWide, styles.optionTextStacked, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
+                {optionLabels[index] ?? option}
+              </Text>
+              {/* Word, IPA, meaning: each on its own line, so the word keeps the cell's width (LYR-163) */}
+              {result?.ipa ? (
+                <Animated.View entering={fadeIn}>
+                  <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(result.ipa, true)}</Text>
+                </Animated.View>
+              ) : null}
               {result?.note ? (
                 <Animated.View entering={fadeIn}>
                   <Text style={styles.optionNote} numberOfLines={2}>{result.note}</Text>
@@ -1041,7 +1040,7 @@ const styles = StyleSheet.create({
   optionTextSelected: {
     fontWeight: '600',
   },
-  // A kept option once answered (LYR-163): its tick at the top, beside the word and its IPA
+  // A kept option once answered (LYR-163): its tick at the top, beside the word
   optionGrown: {
     alignItems: 'flex-start',
     overflow: 'hidden',
@@ -1051,19 +1050,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     gap: 2,
   },
-  optionWordRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  optionIpaBox: {
-    flexShrink: 1,
-    maxWidth: '60%',
+  // In the body's column the word takes its own height, not the row's leftover width (optionText's flex)
+  optionTextStacked: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
   },
   optionIpa: {
     fontSize: 13,
     color: Colors.textSecondary,
-    textAlign: 'right',
   },
   optionNote: {
     fontSize: 12,

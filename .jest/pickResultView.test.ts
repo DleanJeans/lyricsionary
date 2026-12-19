@@ -61,8 +61,10 @@ describe('kept pick options in Review', () => {
     expect(bottom).toBeGreaterThan(grid);
     expect(src).toMatch(/LinearTransition\.duration\(GROW_MS\)/);
     // Meaning and IPA fade in as the option grows; no pop
-    expect(src).toMatch(/entering=\{fadeIn\} style=\{styles\.optionIpaBox\}/);
-    expect(src).toMatch(/<Text style=\{styles\.optionNote\}/);
-    expect(src).toMatch(/textAlign: 'right'/);
+    // Word, IPA, meaning on three lines: the IPA no longer shares the word's line and squeezes it
+    const body = src.slice(src.indexOf('<View style={styles.optionBody}>'));
+    expect(body.indexOf('styles.optionText,')).toBeLessThan(body.indexOf('styles.optionIpa}'));
+    expect(body.indexOf('styles.optionIpa}')).toBeLessThan(body.indexOf('styles.optionNote}'));
+    expect(src).not.toMatch(/optionWordRow|optionIpaBox/);
   });
 });

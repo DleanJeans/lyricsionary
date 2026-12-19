@@ -44,6 +44,18 @@ export function useWiktionaryPronunciation(
   }, [word, language, fetches]);
 
   const pending = fetches && !settled;
-  if (savedAudio) return { ipa: pronunciation?.ipa ?? [], audio: savedAudio, loaded: true, pending };
+  return withSavedAudio(pronunciation, savedAudio, pending);
+}
+
+/**
+ * What the hook hands back: the page's pronunciation, with a saved word's own recordings in place of the page's.
+ * Everything else the page gave stays, e.g. a Portuguese word's Brazilian and European IPA (`regional`).
+ */
+export function withSavedAudio(
+  pronunciation: WiktionaryPronunciation | null,
+  savedAudio: WiktionaryAudio[] | undefined,
+  pending: boolean
+): Result {
+  if (savedAudio) return { ...(pronunciation ?? EMPTY), audio: savedAudio, loaded: true, pending };
   return { ...(pronunciation ?? EMPTY), loaded: pronunciation !== null, pending };
 }

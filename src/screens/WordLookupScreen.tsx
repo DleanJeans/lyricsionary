@@ -1,3 +1,4 @@
+import { afterPaint } from '../utils/afterPaint';
 import { setStudyLanguage } from '../services/usageTime';
 import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
@@ -242,7 +243,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   ]);
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button reads "Saved" right after
   const formResetRef = useRef(false);
@@ -775,15 +775,15 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     }
   };
 
-  const handleDelete = async () => {
-    setIsDeleting(true);
+  // The dialog closes and the page goes back on the tap; the word is taken out of the lists right after
+  // that frame, and its writes don't hold anything up (they waited up to three saves in a row, LYR-159)
+  const handleDelete = () => {
     const existing = findExistingWord();
-    if (existing) {
-      await deleteWord(existing.id);
-    }
-    setIsDeleting(false);
     setShowDeleteConfirm(false);
     handleCancel();
+    if (existing) {
+      void afterPaint(() => deleteWord(existing.id)).catch((e) => console.error('Failed to delete word', e));
+    }
   };
 
   const switchToGoogle = () => {
@@ -1637,7 +1637,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteConfirm(false)}
         destructive
-        loading={isDeleting}
       />
       {preview && <ReviewSession dueItems={preview} startSize={1} preview onClose={closePreview} isWide={isWide} />}
       </View>

@@ -11,6 +11,10 @@ import { splitElisionParts } from './wordTransform';
 export interface WordFrequency {
   word: string;  // Most common spelling in the lyrics
   language: string;
+  /**
+   * Appearances: the lines of each song it's in, each line once however often the word is in it or the
+   * line is sung (a chorus, "Foi, foi, foi"); lines match by their words ignoring case and punctuation
+   */
   count: number;
   songCount: number;
   /** Distinct sentences it's in: a line sung again (a chorus) counts once, by its words ignoring case */
@@ -51,7 +55,7 @@ function getFullWord(word: string, languages: string[] | undefined): string | nu
   return parts ? parts[parts.length - 1] : null;
 }
 
-/** One spelling of a word in one song: how often, how often within a line, and its distinct sentences */
+/** One spelling of a word in one song: how often, how often within a line (both only to pick the spelling), and its distinct sentences */
 interface SongSpelling { count: number; midLine: number; sentences: Set<string> }
 /** One song's words by language and lowercase word, each with its spellings in the order they came up */
 interface SongWordCounts { songLanguage: string; words: Map<string, { language: string; spellings: Map<string, SongSpelling> }> }
@@ -70,7 +74,8 @@ function countSongWords(song: SongLyrics): SongWordCounts {
   // A line's first word is capitalized whatever it is, e.g. "Des" in "Des bijoux de chez Chanel"
   for (const line of lyricsToLearn(song).split('\n')) {
     const lineTokens = splitLyricTokens(line);
-    const sentence = lineTokens.map(cleanToken).filter(isLyricWord).join(' ').toLowerCase();
+    // The line as Seen matches it: its words ignoring case and punctuation (the line itself if that leaves none)
+    const sentence = lineTokens.map(cleanToken).filter(isLyricWord).join(' ').toLowerCase() || line.trim().toLowerCase();
     let index = 0;
     for (const token of lineTokens) {
       if (!token.trim()) continue;
@@ -113,8 +118,9 @@ export function areSongWordsCounted(songs: SongLyrics[]): boolean {
 }
 
 /**
- * Count how often each word appears across the original lyrics of saved songs,
- * sorted by occurrences (most frequent first). Words are grouped
+ * Count how often each word appears across the original lyrics of saved songs, sorted by appearances
+ * (most first): each song's lines with the word, a line counting once however often the word is in it or
+ * the line is sung again (a chorus). Words are grouped
  * case-insensitively per song language, and shortened words count as their full word ("j'aime" as
  * "aime", German "hab'n" as "haben"). `isIgnored` filters out ignored words.
  */
@@ -128,20 +134,25 @@ export function countWordOccurrences(
     const { songLanguage, words } = countSongWords(song);
     for (const [key, songEntry] of words) {
       let entry = entries.get(key);
+      // The song's lines with the word, each once, whichever of its spellings they have
+      const songLines = new Set<string>();
       for (const [word, songSpelling] of songEntry.spellings) {
         if (isIgnored(word, songLanguage)) continue;
         if (!entry) {
           entry = { language: songEntry.language, count: 0, songs: new Set(), sentences: new Set(), spellings: new Map() };
           entries.set(key, entry);
         }
-        entry.count += songSpelling.count;
         entry.songs.add(songIndex);
-        for (const sentence of songSpelling.sentences) entry.sentences.add(sentence);
+        for (const sentence of songSpelling.sentences) {
+          entry.sentences.add(sentence);
+          songLines.add(sentence);
+        }
         const spelling = entry.spellings.get(word) ?? { count: 0, midLine: 0 };
         spelling.count += songSpelling.count;
         spelling.midLine += songSpelling.midLine;
         entry.spellings.set(word, spelling);
       }
+      if (entry) entry.count += songLines.size;
     }
   });
 

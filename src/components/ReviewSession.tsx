@@ -39,7 +39,7 @@ import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } fr
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
-import { useWarmWordRanking } from './WordStanding';
+import { useWarmWordRanking, WordFacts } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
@@ -1804,10 +1804,12 @@ function ReviewQuestion({
         missedNote="Again at the end"
         // A pick quiz's options stay put once answered and grow into their meanings and IPA (LYR-163)
         keepOptions
+        // The songs and Top #n pills sit in the word card (LYR-163)
+        hideFacts
         renderAnswered={(current, correct, verdict) => ({
           top: (
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} />
+              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} />
             </Reveal>
           ),
           bottom: (
@@ -1971,7 +1973,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp }: { onLookUp?: () => void; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp, facts }: { onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
@@ -2014,20 +2016,24 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           </Text>
         </View>
       ) : null}
-      {shownMeaning || missedMeaning || verdict?.side ? (
-        <View style={styles.meaningRow}>
-          <Text style={[styles.cardMeaning, styles.meaningText]}>
-            {missedMeaning ? (
-              <>
-                <Text style={[styles.cardMeaning, styles.missedMeaning]}>{missedMeaning}</Text>
-                {'  '}
-                <Text style={[styles.cardMeaning, styles.rightMeaning]}>{shownMeaning}</Text>
-              </>
-            ) : (
-              shownMeaning
-            )}
-          </Text>
-          {verdict?.side}
+      {shownMeaning || missedMeaning ? (
+        <Text style={styles.cardMeaning}>
+          {missedMeaning ? (
+            <>
+              <Text style={[styles.cardMeaning, styles.missedMeaning]}>{missedMeaning}</Text>
+              {'  '}
+              <Text style={[styles.cardMeaning, styles.rightMeaning]}>{shownMeaning}</Text>
+            </>
+          ) : (
+            shownMeaning
+          )}
+        </Text>
+      ) : null}
+      {/* The word's songs and Top #n as one split pill, left of Don't count (LYR-163) */}
+      {facts || verdict?.side ? (
+        <View style={styles.factsRow}>
+          {facts ? <View style={styles.factsBox}>{facts}</View> : null}
+          {verdict?.side ? <View style={styles.factsSide}>{verdict.side}</View> : null}
         </View>
       ) : null}
       {missedWord && verdict?.givenMeaning ? (
@@ -2065,8 +2071,9 @@ const styles = StyleSheet.create({
   typedWord: { fontSize: 15, color: Colors.text, letterSpacing: 0.3, flexShrink: 1 },
   missedWord: { fontSize: 19, fontWeight: '600', color: Colors.danger, textDecorationLine: 'line-through' },
   // The meaning keeps its width, and a long note (Not counted · Again at the end) goes under it, to the right
-  meaningRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 8, rowGap: 4 },
-  meaningText: { flexGrow: 1, flexShrink: 1 },
+  factsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
+  factsBox: { flexShrink: 1, maxWidth: '100%' },
+  factsSide: { marginLeft: 'auto' },
   givenMeaning: { fontSize: 13, color: Colors.textSecondary },
   givenWord: { color: Colors.danger, fontWeight: '600' },
   missedMeaning: { color: Colors.danger, textDecorationLine: 'line-through' },

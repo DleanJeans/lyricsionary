@@ -37,6 +37,8 @@ interface WordQuizProps {
   onShownEntry?: (entry: WordEntry) => void;
   /** Leaves out the points that moved under the answer, when the screen shows them elsewhere (the Review's skills strip) */
   hideLevelTrack?: boolean;
+  /** Leaves out the songs and Top #n pills under the answer, when renderAnswered shows them (Review's word card, LYR-163) */
+  hideFacts?: boolean;
   entry: WordEntry;
   kind: QuizKind;
   prompt: ReactNode;
@@ -190,7 +192,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -690,9 +692,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       {answeredView ? (
         <>
           {parts!.bottom}
-          <Reveal delay={REVEAL.facts}>
-            <WordFacts entry={current} onLookUpWord={onLookUpWord} />
-          </Reveal>
+          {!hideFacts && (
+            <Reveal delay={REVEAL.facts}>
+              <WordFacts entry={current} onLookUpWord={onLookUpWord} />
+            </Reveal>
+          )}
           {!practice && !hideLevelTrack && (
             <Reveal delay={REVEAL.skills}>
               <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />

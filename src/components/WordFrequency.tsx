@@ -19,7 +19,7 @@ type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts' | 'definitions'>;
  * How many songs and distinct sentences the word or phrase is in (a repeated sentence, like a chorus,
  * counts once). Tapping it lists them with their translations, in Learn's colors, each word opening its page.
  */
-export default function WordFrequency({ entry, onLookUpWord, pill = false }: { entry: Entry; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean }) {
+export default function WordFrequency({ entry, onLookUpWord, pill = false, segment = false }: { entry: Entry; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean; /** With pill: drawn as one segment of a shared pill, without its own border (LYR-163) */ segment?: boolean }) {
   const songs = useStore((s) => s.songs);
   const words = useStore((s) => s.words);
   const [open, setOpen] = useState(false);
@@ -33,7 +33,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
 
   return (
     <>
-      <TouchableOpacity style={[styles.row, pill && styles.pill, pill && { flexShrink: 1 }]} onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
+      <TouchableOpacity style={[styles.row, pill && styles.pill, pill && segment && styles.segment, pill && { flexShrink: 1 }]} onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
         <Ionicons name="stats-chart-outline" size={14} color={Colors.primary} />
         <Text style={styles.text} numberOfLines={pill ? 1 : undefined}>{label}</Text>
         {/* No chevron on the pill (under a review answer): the border already says it's tappable */}
@@ -130,6 +130,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false }: { e
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
+  segment: { borderWidth: 0 },
   text: { fontSize: 13, fontWeight: '600', color: Colors.primary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { maxHeight: '85%', backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 14 },

@@ -7,7 +7,7 @@ import { languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { areSongWordsCounted, isRankingReady, precountSongWords, rankInSeenList, rankSavedWords } from '../utils/wordFrequency';
-import { buildLineIndex, isLineIndexBuilt } from '../utils/reviewQuiz';
+import { buildLineIndex, isLineIndexBuilt, wordSentences } from '../utils/reviewQuiz';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
@@ -100,7 +100,7 @@ function useFactsReady(): boolean {
  * Also how often and when it was answered wrong ("Wrong 3 times · yesterday"), the things that decide
  * when Review asks it
  */
-export default function WordStanding({ entry, before, placeholder = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean }) {
+export default function WordStanding({ entry, before, placeholder = false, segmented = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean; /** One pill split by lines (songs | Top #n | wrong), e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
   usePerfRender('Top #n pills');
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
@@ -120,6 +120,31 @@ export default function WordStanding({ entry, before, placeholder = false }: { e
       ? `Wrong ${wrong === 1 ? 'once' : `${wrong} times`}${entry.quiz?.lastWrongAt ? ` · ${formatEventDay(entry.quiz.lastWrongAt, Date.now()).toLowerCase()}` : ''}`
       : null;
   if (rank === null && !wrongNote && !before && !placeholder) return null;
+  if (segmented) {
+    // Each part a segment of one pill, with a thin line between them
+    const parts: React.ReactNode[] = [];
+    if (placeholder) parts.push(<View key="empty" style={[styles.item, styles.segment, { width: 180 }]}><Text style={styles.text}> </Text></View>);
+    if (before) parts.push(<React.Fragment key="before">{before}</React.Fragment>);
+    if (rank !== null)
+      parts.push(
+        <TouchableOpacity key="rank" style={[styles.item, styles.segment, { flexShrink: 1 }]} onPress={() => openWordsTop(mode, entry.word, entry.language)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Top ${rank} ${mode} word, show the list`}>
+          <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />
+          <Text style={styles.text} numberOfLines={1}>Top #{rank} {mode}</Text>
+        </TouchableOpacity>
+      );
+    if (wrongNote)
+      parts.push(
+        <View key="wrong" style={[styles.item, styles.segment, { flexShrink: 1 }]}>
+          <Ionicons name="close-circle-outline" size={13} color={Colors.textSecondary} />
+          <Text style={styles.text} numberOfLines={1}>{wrongNote}</Text>
+        </View>
+      );
+    return (
+      <View style={[styles.pill, styles.segmented, placeholder && styles.emptyPill]}>
+        {parts.flatMap((part, i) => (i ? [<View key={`line-${i}`} style={styles.segmentLine} />, part] : [part]))}
+      </View>
+    );
+  }
   return (
     <View style={styles.row}>
       {/* The two pills stay on one line and shrink to fit, even at a large font size */}
@@ -169,14 +194,23 @@ const styles = StyleSheet.create({
   pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   emptyPill: { flexShrink: 1, opacity: 0.5 },
   text: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
+  // The shared pill: its segments bring their own padding, the pill only its border
+  segmented: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%', alignSelf: 'flex-start' },
+  segment: { paddingHorizontal: 10, paddingVertical: 6 },
+  segmentLine: { width: StyleSheet.hairlineWidth * 2, alignSelf: 'stretch', marginVertical: 6, backgroundColor: Colors.border },
 });
 
 /**
  * The songs-and-sentences pill, the Top #n pill and the wrong answers in one row: below an answered
  * quiz in Review and in Learn, and on a word's page. Keep these places the same.
  */
-export function WordFacts({ entry, onLookUpWord }: { entry: WordEntry; onLookUpWord?: (reason?: 'lookup' | 'song') => void }) {
+export function WordFacts({ entry, onLookUpWord, segmented = false }: { entry: WordEntry; onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** As one pill split by lines, e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
+  const ready = useFactsReady();
+  const songs = useStore((s) => s.songs);
+  const words = useStore((s) => s.words);
+  // In one pill, a songs segment that would draw nothing leaves no line before the next
+  const hasSentences = useMemo(() => !segmented || !ready || wordSentences(entry, songs, words).length > 0, [segmented, ready, entry, songs, words]);
   // Until every song is counted, the pills are drawn empty at their size, so nothing moves when they fill
-  if (!useFactsReady()) return <WordStanding entry={entry} placeholder />;
-  return <WordStanding entry={entry} before={<WordFrequencyPill entry={entry} onLookUpWord={onLookUpWord} pill />} />;
+  if (!ready) return <WordStanding entry={entry} placeholder segmented={segmented} />;
+  return <WordStanding entry={entry} segmented={segmented} before={hasSentences ? <WordFrequencyPill entry={entry} onLookUpWord={onLookUpWord} pill segment={segmented} /> : null} />;
 }

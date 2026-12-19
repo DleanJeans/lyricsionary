@@ -5,12 +5,12 @@ The Linear workflow (issues, status, push comments, commit format) is in [linear
 
 ## Building and shipping
 - Commit straight to main, no branches or PRs.
-- Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`; vitest.config.ts runs files that mock modules or change globals in isolation and the rest in shared workers, so a test that changes shared state in another way needs `vi.stubGlobal` or `vi.mock` to be isolated too); run `pnpm test:unit` before pushing. CI skips the build if a test fails.
+- Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`; vitest.config.ts runs files that mock modules or change globals in isolation and the rest in shared workers, so a test that changes shared state in another way needs `vi.stubGlobal` or `vi.mock` to be isolated too); run `pnpm test:unit` before pushing. Tests run only in the cloud thread; the workflows have no test step, so a failing test does not stop the OTA.
 - pnpm only: never commit `package-lock.json`; update `pnpm-lock.yaml` when `package.json` changes.
 - Add `build-apk` to the commit message when the APK needs an update (new native deps or permissions). The APK job only reads the pushed head commit's message; if that run fails, start `eas.yml` with workflow_dispatch on main.
-- While GitHub Actions is out of minutes, `.eas/workflows` does the OTA, web deploy and `build-apk` APK (`eas workflow:runs`); `pnpm ota` is the manual fallback.
+- Threads never publish OTA or web themselves; the pushed workflows do. `pnpm ota` is a manual fallback for DJ only.
 - CI: `web.yml` deploys the web app on main; `eas.yml` does OTA/APK. Find your run with `gh api repos/DleanJeans/lyricsionary/actions/runs?head_sha=<sha>`.
-- CI check timing: OTA first at 2 min after the push, then every 2 min until done (usually under 2–3 min, max about 5). APK takes about 28 min (max 30), so check at about 32 min. Test failures die early (1–1.5 min).
+- CI check timing: OTA first at 2 min after the push, then every 2 min until done (usually under 2–3 min, max about 5). APK takes about 28 min (max 30), so check at about 32 min.
 - Push comment run labels: `Mobile OTA` / `Web` / `Mobile APK`, each linked to its run.
 
 ## UI conventions

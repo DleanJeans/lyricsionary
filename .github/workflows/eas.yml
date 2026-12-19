@@ -1,7 +1,9 @@
 name: EAS
 
-# Manual only: OTA, web and APK builds run from the cloud env (pnpm ota) and EAS Workflows (.eas/workflows/apk.yml), so pushes must not trigger Actions emails
+# OTA on every push to main; the preview APK when the head commit message has build-apk. Unit tests run in the cloud threads, not here.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -9,40 +11,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  test:
-    name: Unit tests
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup environment
-        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
-        with:
-          expo-token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Run Vitest
-        run: |
-          set -o pipefail
-          pnpm test:unit 2>&1 | tee "$RUNNER_TEMP/vitest.log"
-
-      - name: Notify
-        if: ${{ failure() }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          [[ -z "$NTFY_TOPIC" ]] && exit 0
-          commit="$(echo "$COMMIT_MSG" | head -n1)"
-          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          # Names of the failing tests, e.g. ".jest/germanShortened.test.ts > German shortened words > expands hab'n to haben"
-          failed=$(grep -E '^ FAIL ' "$RUNNER_TEMP/vitest.log" | sed -E 's/^ FAIL +//; s/\x1b\[[0-9;]*m//g' | sort -u | head -15 | sed 's/^/- /' || true)
-          [[ -z "$failed" ]] && failed="Vitest failed before running tests (see the run)."
-          curl -fsS -H "Title: Lyricsionary: tests failed, no OTA" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
-            -d "$commit — $failed" "https://ntfy.sh/$NTFY_TOPIC" || true
-
   eas:
-    needs: test
     uses: DleanJeans/expo-workflows/.github/workflows/eas.yml@main
     with:
       app-name: lyricsionary-dev
@@ -58,7 +27,6 @@ jobs:
 
   preview-build:
     name: Build Preview APK
-    needs: test
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'build-apk'))
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 90

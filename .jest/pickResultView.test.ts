@@ -72,3 +72,17 @@ describe('kept pick options in Review', () => {
     expect(src).toMatch(/optionTextStacked: \{[^}]*flexShrink: 0,[^}]*maxWidth: '100%'/);
   });
 });
+
+// LYR-163: the tick no longer takes a column of its own, which pushed a meaning option's IPA (on the word's line under it) left
+describe('kept pick option tick', () => {
+  const src = readFileSync('src/components/WordQuiz.tsx', 'utf8');
+
+  it('sits over the corner once grown, with only the first line making room for it', () => {
+    expect(src).toMatch(/<View style=\{grown && \[styles\.optionTick, isWide && styles\.optionTickWide\]\}>/);
+    expect(src).toMatch(/optionTick: \{\s*position: 'absolute',/);
+    expect(src).toMatch(/<View style=\{\[styles\.optionIpaRow, grown && state !== 'other' && styles\.optionTickRoom\]\}>/);
+    // The note line (a meaning option's word and its IPA) has no room kept for it
+    const note = src.slice(src.indexOf('{result?.note ? ('), src.indexOf('styles.optionNote'));
+    expect(note).not.toContain('optionTickRoom');
+  });
+});

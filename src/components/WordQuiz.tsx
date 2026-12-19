@@ -590,7 +590,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
                 The IPA goes at the right of the line that holds the word: the option itself, or for a meaning
                 option the word under it. It drops to its own line only when the two don't fit side by side (LYR-163)
               */}
-              <View style={styles.optionIpaRow}>
+              {/* Once grown, the tick sits over the cell's corner, so only the word's own line makes room for it */}
+              <View style={[styles.optionIpaRow, grown && state !== 'other' && styles.optionTickRoom]}>
                 <Text style={[styles.optionText, isWide && styles.optionTextWide, styles.optionTextStacked, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
                   {optionLabels[index] ?? option}
                 </Text>
@@ -603,8 +604,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
                 </Animated.View>
               ) : null}
             </View>
-            {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
-            {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
+            {state === 'right' || state === 'wrong' ? (
+              <View style={grown && [styles.optionTick, isWide && styles.optionTickWide]}>
+                {state === 'right' ? <Ionicons name="checkmark-circle" size={16} color={Colors.success} /> : <Ionicons name="close-circle" size={16} color={Colors.danger} />}
+              </View>
+            ) : null}
           </AnimatedTouchable>
         );
       })}
@@ -1071,6 +1075,20 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
   // Takes its own width (up to the line's), not the row's leftover space (optionText's flex), so it wraps the IPA instead of itself
+  // A grown option's tick, at the top right over its padding, out of the lines' way (LYR-163)
+  optionTick: {
+    position: 'absolute',
+    top: 10,
+    right: 12,
+  },
+  optionTickWide: {
+    top: 16,
+    right: 16,
+  },
+  // The tick's width and the gap before it, kept clear on the word's line only
+  optionTickRoom: {
+    paddingRight: 22,
+  },
   optionTextStacked: {
     flexGrow: 0,
     flexShrink: 0,

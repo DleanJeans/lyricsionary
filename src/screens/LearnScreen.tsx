@@ -68,7 +68,7 @@ import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview'
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
-import { lockedSongFor, setQuizLockedSong, songButtonLocked, useQuizLockedSong } from '../utils/quizSongLock';
+import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
 import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -637,10 +637,10 @@ export default function LearnScreen() {
   const songSeen = useRef<string | undefined>(song?.id);
   useEffect(() => {
     // A review going from song to song keeps Quiz mode; a song opened from elsewhere shows in Song mode
-    const changed = songSeen.current !== song?.id;
+    const opened = songOpenedMidReview(songSeen.current, song?.id, reviewDrivenSong.current);
     songSeen.current = song?.id;
     if (getHostedReview()) {
-      if (changed && song?.id && song.id !== reviewDrivenSong.current) setMode('song');
+      if (opened) setMode('song');
       return;
     }
     setQuizMode(null);

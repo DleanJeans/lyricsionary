@@ -33,3 +33,12 @@ export const useQuizLockedSong = () => useSyncExternalStore(subscribe, () => loc
 /** The Song button is locked only while a review question hides its song: never in the line-by-line quiz, which has no review to lock it */
 export const songButtonLocked = (lockedId: string | null, songId: string | undefined | null, reviewRunning: boolean) =>
   reviewRunning && !!songId && songId === lockedId;
+
+/**
+ * Whether a song showing in Learn while a review runs means "a song opened from elsewhere" (so Song mode).
+ * The first song to show up isn't: after a reload carries a review on, the saved songs finish loading
+ * under it, and the review must stay on screen.
+ */
+export function songOpenedMidReview(seen: string | undefined, now: string | undefined, drivenByReview: string | undefined): boolean {
+  return seen !== undefined && !!now && now !== seen && now !== drivenByReview;
+}

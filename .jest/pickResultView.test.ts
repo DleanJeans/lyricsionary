@@ -1,18 +1,11 @@
 import { readFileSync } from 'fs';
-import { pickResultOptions, resolvePickResultView } from '../src/utils/pickResult';
+import { pickResultOptions } from '../src/utils/pickResult';
 
 const word = (w: string, definition: string, language = 'Italian') =>
   ({ id: w, word: w, language, contexts: [{ definition }], definitions: [] } as any);
 
 describe('pick quiz result in Review (LYR-132)', () => {
   const words = [word('un', 'a, an'), word('una', 'a; an'), word('ancora', 'still')];
-
-  it('starts compact on phones and with meanings on web, then keeps the chosen view', () => {
-    expect(resolvePickResultView('auto', 'android')).toBe('compact');
-    expect(resolvePickResultView('auto', 'web')).toBe('meanings');
-    expect(resolvePickResultView('compact', 'web')).toBe('compact');
-    expect(resolvePickResultView('meanings', 'android')).toBe('meanings');
-  });
 
   it('keeps all options in order, marking the answer and a wrong pick, with word meanings', () => {
     const options = pickResultOptions(["un'", 'un', "l'", 'una'], 1, 3, 'lyric', { word: 'un', language: 'Italian' }, words);
@@ -27,15 +20,12 @@ describe('pick quiz result in Review (LYR-132)', () => {
     expect(options[1].note).toBe('un');
   });
 
-  it('Review keeps the options through the answer, with the word card above and the Compact switch below (LYR-163)', () => {
+  it('Review always keeps the options through the answer, with no Compact version or switch', () => {
     const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-    expect(src).not.toMatch(/PickOptionsGrid/);
-    expect(src).toMatch(/keepOptions=\{keepOptions\}/);
-    expect(src).toMatch(/const keepOptions = usePickResultView\(\) === 'meanings'/);
-    // The word card on top, the switch at the start of the part below the options
+    expect(src).toMatch(/^\s*keepOptions$/m);
+    expect(src).not.toMatch(/Compact|PickOptionChips|PickViewSwitch|usePickResultView/);
     expect(src.indexOf('top: (')).toBeLessThan(src.indexOf('<AnsweredWordCard entry={current}'));
-    expect(src.indexOf('bottom: (')).toBeLessThan(src.indexOf('<PickViewSwitch view="meanings" />'));
-    expect(src).toMatch(/<PickOptionChips options=\{chips\}/);
+    expect(readFileSync('src/store/useStore.ts', 'utf8')).not.toMatch(/pickResultView/);
   });
 });
 
@@ -74,13 +64,5 @@ describe('kept pick options in Review', () => {
     expect(src).toMatch(/entering=\{fadeIn\} style=\{styles\.optionIpaBox\}/);
     expect(src).toMatch(/<Text style=\{styles\.optionNote\}/);
     expect(src).toMatch(/textAlign: 'right'/);
-  });
-});
-
-describe('pick result switch', () => {
-  it('shows the Meanings button as just its icon', () => {
-    const src = readFileSync('src/components/PickResultOptions.tsx', 'utf8');
-    expect(src).not.toMatch(/'Meanings'\}<\/Text>/);
-    expect(src).toMatch(/toMeanings \? null : <Text/);
   });
 });

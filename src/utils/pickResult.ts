@@ -5,22 +5,14 @@ import { givenWordMeaning } from './meaningDisplay';
 import { shownDefinition } from './partOfSpeech';
 import type { QuizKind } from './wordQuiz';
 
-/** How a pick quiz's options show in Review's result: a chip row in the word card, or a grid with each option's meaning */
-export type PickResultView = 'compact' | 'meanings';
-/** The saved choice; auto follows the platform (compact on phones, meanings on web) */
-export type PickResultViewSetting = 'auto' | PickResultView;
-
 export interface PickResultOption {
   text: string;
   state: 'right' | 'wrong' | 'other';
-  /** Under the option in the meanings view: a word option's meaning, or the word a meaning option belongs to */
+  /** Under the option once answered: a word option's meaning, or the word a meaning option belongs to */
   note?: string;
   /** Right-aligned beside the option once answered (LYR-163): the IPA of the option's word, or of the word a meaning option belongs to */
   ipa?: string;
 }
-
-export const resolvePickResultView = (setting: PickResultViewSetting, os: string): PickResultView =>
-  setting === 'auto' ? (os === 'web' ? 'meanings' : 'compact') : setting;
 
 /** The word whose saved meaning (as quiz options show it) is this text, e.g. "still" -> ancora */
 function wordWithMeaning(meaning: string, language: string, words: WordEntry[]): string {

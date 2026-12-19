@@ -26,7 +26,6 @@ import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
-import { PickOptionChips, PickViewSwitch, usePickResultView } from './PickResultOptions';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
@@ -41,7 +40,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
-import Reveal, { FadeInPiece, REVEAL, REVEAL_MS } from './Reveal';
+import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -1458,8 +1457,6 @@ function ReviewQuestion({
   }, [noAudio]);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [savedLine, setSavedLine] = useState(false);
-  // With meanings, a pick quiz's options stay put once answered and grow into their meanings and IPA (LYR-163)
-  const keepOptions = usePickResultView() === 'meanings';
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list
   const speakIpa = speak && kind === 'meaning' && !item.forced ? reviewIpa(entry, context) : undefined;
   lookUpRef.current = () => onLookUp(entry, line, songId, songName);
@@ -1743,7 +1740,8 @@ function ReviewQuestion({
         listenQuiz={!!listen}
         onLookUpWord={onCloseReview}
         missedNote="Again at the end"
-        keepOptions={keepOptions}
+        // A pick quiz's options stay put once answered and grow into their meanings and IPA (LYR-163)
+        keepOptions
         renderAnswered={(current, correct, verdict) => ({
           top: (
             <Reveal delay={REVEAL.word}>
@@ -1752,12 +1750,6 @@ function ReviewQuestion({
           ),
           bottom: (
           <>
-            {/* The kept options are above this (WordQuiz); Compact switches back to the chips in the word card */}
-            {verdict.options && keepOptions ? (
-              <FadeInPiece delay={REVEAL.context} style={styles.pickSwitchRow}>
-                <PickViewSwitch view="meanings" />
-              </FadeInPiece>
-            ) : null}
             {line ? (
               <Reveal delay={REVEAL.context}>
               <TouchableOpacity
@@ -1920,17 +1912,15 @@ function ReviewLineQuestion({
 function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp }: { onLookUp?: () => void; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
-  // A pick quiz's options show the wrong pick, as chips in this card (compact) or a grid above it (meanings)
-  const pickView = usePickResultView();
+  // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
   const options = verdict?.options;
-  const chips = options && pickView === 'compact' ? options : undefined;
   const given = options ? undefined : verdict?.given;
   const missedWord = given && verdict?.part === 'word' ? given : undefined;
   // A typing slip: the word with what was missed marked, and what was typed under it
   const diff = verdict?.typed ? slipDiff(verdict.typed, entry.word) : null;
   const missedMeaning = given && verdict?.part === 'meaning' ? given : undefined;
-  // The grid already shows each meaning
-  const shownMeaning = meaning && !(options && pickView === 'meanings') ? shownDefinition(meaning, partOfSpeech) : '';
+  // The options already show each meaning
+  const shownMeaning = meaning && !options ? shownDefinition(meaning, partOfSpeech) : '';
   return (
     <View style={[styles.wordCard, answered && (verdict?.close ? styles.wordCardClose : correct ? styles.wordCardRight : styles.wordCardWrong)]}>
       <View style={styles.wordCardTop}>
@@ -1984,7 +1974,6 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           {` means ${verdict.givenMeaning}`}
         </Text>
       ) : null}
-      {chips ? <PickOptionChips options={chips} /> : null}
     </View>
   );
 }
@@ -2262,8 +2251,6 @@ const styles = StyleSheet.create({
   // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
   skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
-  // The Compact switch, right under the kept options
-  pickSwitchRow: { flexDirection: 'row', marginTop: -6 },
   nextButton: {
     flex: 1,
   },

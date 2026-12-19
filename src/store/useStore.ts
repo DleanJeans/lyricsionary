@@ -1,4 +1,3 @@
-import type { PickResultViewSetting } from '../utils/pickResult';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { perfMark } from '../utils/perfLog';
 import { v4 as uuidv4 } from 'uuid';
@@ -97,7 +96,7 @@ export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): (word: stri
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
 // current song's selected translation languages.
-const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant', 'pickResultView'] as const;
+const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
 export type LearnSettings = Pick<AppState, (typeof LEARN_SETTINGS)[number]>;
 
 interface AppState {
@@ -149,8 +148,6 @@ interface AppState {
   quietKnownWords: boolean;
   autoLineByLine: boolean;
   autoPlayAudio: boolean;
-  /** How a pick quiz's options show in Review's result (pickResult.ts); auto: compact on phones, meanings on web */
-  pickResultView: PickResultViewSetting;
   portugueseVariant: PortugueseVariant;  // Which Portuguese IPA goes first: Brazilian or European
   matchedSongsSearchQuery: string | null;
   matchedSongsCount: number;
@@ -199,7 +196,6 @@ interface AppState {
   toggleAutoLineByLine: () => void;
   setPortugueseVariant: (variant: PortugueseVariant) => void;
   toggleAutoPlayAudio: () => void;
-  setPickResultView: (view: PickResultViewSetting) => void;
   loadLearnSettings: () => Promise<void>;
 
   // Word actions
@@ -351,7 +347,6 @@ export const useStore = create<AppState>((set, get) => ({
   quietKnownWords: true,
   autoLineByLine: true,
   autoPlayAudio: false,
-  pickResultView: 'auto',
   portugueseVariant: 'br',
   matchedSongsSearchQuery: null,
   matchedSongsCount: 0,
@@ -500,7 +495,6 @@ export const useStore = create<AppState>((set, get) => ({
   toggleAutoLineByLine: () => setLearnSettings({ autoLineByLine: !get().autoLineByLine }),
   setPortugueseVariant: (portugueseVariant) => setLearnSettings({ portugueseVariant }),
   toggleAutoPlayAudio: () => setLearnSettings({ autoPlayAudio: !get().autoPlayAudio }),
-  setPickResultView: (pickResultView) => setLearnSettings({ pickResultView }),
 
   loadLearnSettings: async () => {
     try {

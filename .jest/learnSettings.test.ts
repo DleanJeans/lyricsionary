@@ -41,7 +41,6 @@ describe('Learn settings', () => {
       autoLineByLine: true,
       autoPlayAudio: false,
       portugueseVariant: 'br',
-      pickResultView: 'auto',
       showMeaning: false,
     });
 

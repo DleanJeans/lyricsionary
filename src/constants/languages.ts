@@ -105,6 +105,7 @@ export function isMostlyLatin(text: string): boolean {
 }
 
 export function getFlagForLanguage(langName: string): string {
+  if (!langName || langName.toLowerCase() === NO_LANGUAGE) return '❔';
   if (isRomanized(langName)) return ROMANIZED.flag;
   const lang = LANGUAGES.find(
     (l) => l.name.toLowerCase() === langName.toLowerCase() || l.code.toLowerCase() === langName.toLowerCase()

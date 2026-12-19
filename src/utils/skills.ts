@@ -236,15 +236,7 @@ export function askableTypes(word: SkillWord, now: number, only?: readonly Skill
     return ticked.length ? ticked : hard;
   }
   const scores = skillScores(word);
-  const doneToday = hardSkillsToday(word, now);
-  const open = types.filter((t) => {
-    const skill = t.skills[0];
-    if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || word.quizTypes?.[t.id]?.correct) return false;
-    if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
-    // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
-    if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
-    return true;
-  });
+  const open = types.filter(isOpenType(word, now, scores));
   const rank = (t: SkillType) => {
     const skill = t.skills[0];
     const easyFirst = (scores[skill] ?? 0) < 50 ? (t.version === 'easy' ? 0 : 1) : t.version === 'hard' ? 0 : 1;
@@ -252,6 +244,33 @@ export function askableTypes(word: SkillWord, now: number, only?: readonly Skill
     return SKILLS.indexOf(skill) * 4 + easyFirst * 2 + wrongFirst;
   };
   return open.sort((a, b) => rank(a) - rank(b));
+}
+
+/** Whether a type can count now (askableTypes' test for a word that isn't due a refresh) */
+function isOpenType(word: SkillWord, now: number, scores: Partial<Record<Skill, number>>): (t: SkillType) => boolean {
+  const doneToday = hardSkillsToday(word, now);
+  return (t) => {
+    const skill = t.skills[0];
+    if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || word.quizTypes?.[t.id]?.correct) return false;
+    if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
+    // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
+    if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
+    return true;
+  };
+}
+
+/** One bit per skill, in SKILLS order, so a set of skills is a number from 0 to 15 */
+export const skillMask = (skills: readonly Skill[]): number => skills.reduce((m, s) => m | (1 << SKILLS.indexOf(s)), 0);
+
+/**
+ * The skills Review could ask the word about now, as a skillMask: askableTypes(word, now, only) has a type
+ * exactly when only shares a skill with this. Worked out once per word, so ticking skills in the review
+ * picker only compares numbers instead of going through every saved word's quiz types again.
+ */
+export function askableSkillMask(word: SkillWord, now: number): number {
+  const all = availableTypes(word);
+  const types = isRefreshDue(word, now) ? all.filter((t) => t.version === 'hard') : all.filter(isOpenType(word, now, skillScores(word)));
+  return skillMask(types.map((t) => t.skills[0]));
 }
 
 /** When a skill could next count: tomorrow when only hard types are left and they counted today */

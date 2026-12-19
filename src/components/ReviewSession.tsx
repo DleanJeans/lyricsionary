@@ -17,7 +17,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueCountsByLanguage, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -356,10 +356,20 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // Each language's due count from the saved words as they are now: a sync (or a review elsewhere) can
   // change them after this review was opened with its counts
   const excludedLanguages = useStore((s) => s.excludedLanguages);
-  const liveDue = useMemo(
-    () => (choosing && props.dueTotals ? dueCountsByLanguage(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l), skills) : null),
-    [choosing, props.dueTotals, allWords, excludedLanguages, skillsPicked]
+  // Which skills each due word could be asked about, worked out once: before, every skill toggle went
+  // through every saved word's quiz types again to count them, which held the tap up (LYR-160)
+  const tally = useMemo(
+    () =>
+      !choosing
+        ? null
+        : props.dueTotals
+          ? dueTally(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l))
+          : tallyBySkills(props.dueItems.map((i) => i.entry), Date.now()),
+    [choosing, props.dueTotals, props.dueItems, allWords, excludedLanguages]
   );
+  // A toggle only adds up the tally's numbers for the ticked skills
+  const tallied = useMemo(() => (tally ? countsForSkills(tally, skills) : null), [tally, skillsPicked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liveDue = props.dueTotals ? tallied : null;
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
@@ -387,7 +397,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   }
 
   const counts: Record<string, number> = Object.fromEntries(
-    languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? props.dueItems.filter((i) => i.entry.language === l && (!skills || askableTypes(i.entry, Date.now(), skills).length > 0)).length])
+    languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? tallied?.[l] ?? 0])
   );
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words

@@ -9,7 +9,7 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { afterLineBoost, askableTypes, skillPoints, SKILLS, type Skill } from './skills';
+import { afterLineBoost, askableSkillMask, askableTypes, skillMask, skillPoints, SKILLS, type Skill } from './skills';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
@@ -813,6 +813,38 @@ export function dueCountsByLanguage(words: WordEntry[], now: number, isExcluded:
     if (canReview(w) && !isExcluded(w.language)) due[w.language] = (due[w.language] ?? 0) + 1;
   }
   return due;
+}
+
+/**
+ * Words by language and by the skills they could be asked about now (askableSkillMask, 0 to 15): row[mask]
+ * is how many. Worked out once, so the review picker's skill toggles count from it without going through
+ * every saved word's quiz types again on each tap.
+ */
+export type SkillTally = Record<string, number[]>;
+
+export function tallyBySkills(words: readonly WordEntry[], now: number): SkillTally {
+  const tally: SkillTally = {};
+  for (const w of words) (tally[w.language] ??= new Array(1 << SKILLS.length).fill(0))[askableSkillMask(w, now)]++;
+  return tally;
+}
+
+/** The due words of tallyBySkills for the picker: dueCountsByLanguage's words, before the skill filter */
+export function dueTally(words: WordEntry[], now: number, isExcluded: (language: string) => boolean = () => false): SkillTally {
+  return tallyBySkills(dueWords(words, now, words).filter((w) => canReview(w) && !isExcluded(w.language)), now);
+}
+
+/**
+ * How many words of each language a tally has for the ticked skills, the same as filtering by
+ * askableTypes(word, now, skills); with no skills (all four ticked) every word counts
+ */
+export function countsForSkills(tally: SkillTally, skills?: readonly Skill[]): Record<string, number> {
+  const want = skills ? skillMask(skills) : 0;
+  const counts: Record<string, number> = {};
+  for (const [language, row] of Object.entries(tally)) {
+    const n = row.reduce((sum, count, mask) => sum + (!skills || mask & want ? count : 0), 0);
+    if (n) counts[language] = n;
+  }
+  return counts;
 }
 
 /** Review session sizes to pick from when more words are due than the smallest */

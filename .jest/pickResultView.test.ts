@@ -86,3 +86,15 @@ describe('kept pick option tick', () => {
     expect(note).not.toContain('optionTickRoom');
   });
 });
+
+// LYR-163: once answered, the word card and the line's context come first and the kept options sit at the bottom
+describe('Review answer order', () => {
+  it('puts the line card in the top part, above the options', () => {
+    const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
+    const answered = src.slice(src.indexOf('renderAnswered={(current, correct, verdict) => ({'));
+    const top = answered.indexOf('top: (');
+    expect(answered.indexOf('<AnsweredWordCard')).toBeGreaterThan(top);
+    expect(answered.indexOf('style={styles.lineCard}')).toBeGreaterThan(answered.indexOf('<AnsweredWordCard'));
+    expect(answered.slice(0, answered.indexOf('style={styles.lineCard}'))).not.toContain('bottom: (');
+  });
+});

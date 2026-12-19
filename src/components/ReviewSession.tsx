@@ -1807,13 +1807,12 @@ function ReviewQuestion({
         // The songs and Top #n pills sit in the word card (LYR-163)
         hideFacts
         renderAnswered={(current, correct, verdict) => ({
+          // The word card and the line's context above, the kept options at the bottom (LYR-163)
           top: (
+          <>
             <Reveal delay={REVEAL.word}>
               <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} />
             </Reveal>
-          ),
-          bottom: (
-          <>
             {line ? (
               <Reveal delay={REVEAL.context}>
               <TouchableOpacity

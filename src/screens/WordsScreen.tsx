@@ -21,6 +21,7 @@ import { getFlagForLanguage, languageKey, languageLabel } from '../constants/lan
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { useResizeDrag } from '../hooks/useResizeDrag';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
@@ -48,7 +49,8 @@ import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersio
 import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
 import {
-  commonLanguage, isTopMode, listStartAbove, missedWords, topShowsColumns, unsavedColumns, wordsListWidth, TOP_MODE_LABELS, TOP_MODES, type TopMode,
+  commonLanguage, isTopColumnShares, isTopMode, listStartAbove, missedWords, resizeTopColumns, topShowsColumns, unsavedColumns, wordsListWidth,
+  TOP_COLUMN_SHARES_DEFAULT, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
@@ -215,6 +217,19 @@ function HoverAction({ tip, onPress, children }: { tip: string; onPress: () => v
   );
 }
 
+/**
+ * The line between two Top columns; dragging it sideways moves the width between them (mouse on web,
+ * finger on a phone in landscape). Its grab area is wider than the 1px line
+ */
+function TopColumnDivider({ onStart, onMove, onEnd }: { onStart: () => void; onMove: (dx: number) => void; onEnd: () => void }) {
+  const drag = useResizeDrag({ onStart, onMove, onEnd: () => onEnd() });
+  return (
+    <View style={styles.topColumnDivider}>
+      <View {...drag} style={styles.topColumnGrip} accessibilityLabel="Drag to resize the columns" />
+    </View>
+  );
+}
+
 type CommonItem = { word: string; language: string; rank: number };
 
 /**
@@ -337,6 +352,13 @@ export default function WordsScreen() {
   const sidebarWidth = useSidebarWidth((s) => s.width);
   const listWidth = wordsListWidth(windowWidth, { wide: isWide, sidebarWidth, panelOpen: !!lookupParams });
   const topColumns = topShowsColumns(listWidth);
+  // The columns' widths, kept across reloads; while a divider is dragged, the live widths draw from dragShares
+  const [savedTopShares, setSavedTopShares] = usePersistedState<number[]>(
+    '@lyricsionary_words_top_column_shares', [...TOP_COLUMN_SHARES_DEFAULT], isTopColumnShares);
+  const [dragShares, setDragShares] = useState<number[] | null>(null);
+  const topShares = dragShares ?? savedTopShares;
+  const dragStartShares = useRef<number[]>(topShares);
+  const liveTopShares = useRef<number[] | null>(null);
   const unsavedGridColumns = unsavedColumns(listWidth);
   useBackToQuit();
   // Recently saved first, most missed first (by the share of quiz answers that were wrong) or the
@@ -1326,13 +1348,31 @@ export default function WordsScreen() {
             {TOP_MODES.map((mode, i) => {
               const count = mode === 'common' ? commonItems.length : mode === 'missed' ? missedItems.length : topFrequencies.length;
               return (
-                <View key={mode} style={[styles.topColumn, i > 0 && styles.topColumnDivider]}>
+                <React.Fragment key={mode}>
+                {i > 0 && (
+                  <TopColumnDivider
+                    onStart={() => {
+                      dragStartShares.current = topShares;
+                    }}
+                    onMove={(dx) => {
+                      liveTopShares.current = resizeTopColumns(dragStartShares.current, i - 1, dx, listWidth);
+                      setDragShares(liveTopShares.current);
+                    }}
+                    onEnd={() => {
+                      if (liveTopShares.current) setSavedTopShares(liveTopShares.current);
+                      liveTopShares.current = null;
+                      setDragShares(null);
+                    }}
+                  />
+                )}
+                <View style={[styles.topColumn, { flex: topShares[i] }]}>
                   <View style={styles.topColumnHeader}>
                     <Text style={styles.topColumnTitle} numberOfLines={1}>{TOP_MODE_LABELS[mode]}</Text>
                     {count > 0 && <Text style={styles.topColumnCount}>{count.toLocaleString('en-US')}</Text>}
                   </View>
                   {mode === 'common' ? commonList : mode === 'missed' ? missedList : topList}
                 </View>
+                </React.Fragment>
               );
             })}
           </View>
@@ -1568,7 +1608,12 @@ const styles = StyleSheet.create({
   // Top on a wide screen: Common, Seen and Missed side by side, equal widths, a line between them
   topColumns: { flex: 1, flexDirection: 'row', minHeight: 0 },
   topColumn: { flex: 1, minWidth: 0 },
-  topColumnDivider: { borderLeftWidth: 1, borderLeftColor: Colors.border },
+  topColumnDivider: { width: 1, backgroundColor: Colors.border, zIndex: 2 },
+  // A 12px grab area centered on the 1px line
+  topColumnGrip: {
+    position: 'absolute', top: 0, bottom: 0, left: -6, width: 13,
+    ...({ cursor: 'col-resize', touchAction: 'none', userSelect: 'none' } as object),
+  },
   topColumnHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: Colors.border },
   topColumnTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   topColumnCount: { fontSize: 12, fontWeight: '600', color: Colors.textMuted },

@@ -1,4 +1,6 @@
-import { topShowsColumns, unsavedColumns, wordsListWidth, WORDS_LOOKUP_PANEL_WIDTH } from '../src/utils/topModes';
+import {
+  isTopColumnShares, resizeTopColumns, topShowsColumns, unsavedColumns, wordsListWidth, TOP_COLUMN_SHARES_DEFAULT, WORDS_LOOKUP_PANEL_WIDTH,
+} from '../src/utils/topModes';
 
 declare const require: (path: string) => any;
 declare const __dirname: string;
@@ -80,5 +82,34 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toContain('ipa={savedWord ? savedWord.pronunciation || undefined : getPreloadedIpa(item.language, item.word)}');
     expect(words).toMatch(/CommonRow[\s\S]*\{!!ipa && <Text style=\{styles\.frequencyIpa\}>\{formatIpa\(ipa, showIpaBrackets\)\}/);
+  });
+
+  it('resizes two neighbouring Top columns by dragging the line between them, never below the narrowest width', () => {
+    const third = [...TOP_COLUMN_SHARES_DEFAULT];
+    // 1200px list: dragging the first line 120px right gives Common 10% more and Seen 10% less
+    const moved = resizeTopColumns(third, 0, 120, 1200);
+    expect(moved[0]).toBeCloseTo(1 / 3 + 0.1);
+    expect(moved[1]).toBeCloseTo(1 / 3 - 0.1);
+    expect(moved[2]).toBeCloseTo(1 / 3);
+    // Far past the edge: Seen stops at 190px
+    const far = resizeTopColumns(third, 0, 2000, 1200);
+    expect(far[1] * 1200).toBeCloseTo(190);
+    expect(far[0] + far[1]).toBeCloseTo(2 / 3);
+    // The second line moves Seen and Missed only
+    const second = resizeTopColumns(third, 1, -60, 1200);
+    expect(second[0]).toBeCloseTo(1 / 3);
+    expect(second[2]).toBeCloseTo(1 / 3 + 0.05);
+    expect(isTopColumnShares(far)).toBe(true);
+  });
+
+  it('keeps the column widths across reloads, and drops saved widths that don\'t fit three columns', () => {
+    expect(isTopColumnShares([0.5, 0.25, 0.25])).toBe(true);
+    expect(isTopColumnShares([0.5, 0.5])).toBe(false);
+    expect(isTopColumnShares([0.5, 0.5, 0.5])).toBe(false);
+    expect(isTopColumnShares([1, 0, 0])).toBe(false);
+    const words = read('src/screens/WordsScreen.tsx');
+    expect(words).toContain("'@lyricsionary_words_top_column_shares'");
+    expect(words).toContain('<TopColumnDivider');
+    expect(words).toContain('{ flex: topShares[i] }');
   });
 });

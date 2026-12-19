@@ -76,3 +76,24 @@ export function topShowsColumns(listWidth: number): boolean {
 export function unsavedColumns(listWidth: number): number {
   return Math.max(1, Math.min(UNSAVED_MAX_COLUMNS, Math.floor(listWidth / UNSAVED_CARD_MIN_WIDTH)));
 }
+
+/** How Top's three columns share the width (fractions that add up to 1), equal until a divider is dragged */
+export const TOP_COLUMN_SHARES_DEFAULT: readonly number[] = [1 / 3, 1 / 3, 1 / 3];
+export const isTopColumnShares = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length === TOP_MODES.length && v.every((x) => typeof x === 'number' && isFinite(x) && x > 0) &&
+  Math.abs(v.reduce((a: number, b: number) => a + b, 0) - 1) < 0.01;
+
+/**
+ * Dragging the divider after column `divider` by dx pixels: that column and the next trade width, the
+ * others stay put, and neither gets narrower than TOP_COLUMN_MIN_WIDTH (or its share of a narrow list)
+ */
+export function resizeTopColumns(shares: readonly number[], divider: number, dx: number, totalWidth: number): number[] {
+  if (totalWidth <= 0) return [...shares];
+  const pair = shares[divider] + shares[divider + 1];
+  const min = Math.min(TOP_COLUMN_MIN_WIDTH / totalWidth, pair / 2);
+  const left = Math.max(min, Math.min(pair - min, shares[divider] + dx / totalWidth));
+  const next = [...shares];
+  next[divider] = left;
+  next[divider + 1] = pair - left;
+  return next;
+}

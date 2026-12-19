@@ -1,4 +1,6 @@
 import { reloadForUpdate } from '../utils/otaResume';
+import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
+import { flushWrites } from '../services/storageWrites';
 import React, { useState } from 'react';
 import { Platform } from 'react-native';
 import { isWebUpdateAvailable } from '../utils/webUpdate';
@@ -26,11 +28,22 @@ export default function VersionInfo() {
     else Alert.alert(title, message, [{ text: 'OK' }]);
   };
 
+  // An answer still waiting to be saved goes into its word first, so the quiz result that comes back after the reload is saved (LYR-165)
+  const saveBeforeReload = async () => {
+    try {
+      await flushPendingQuizSaves();
+      await flushWrites();
+    } catch {}
+  };
+
   const handleUpdateCheck = async () => {
     if (Platform.OS === 'web') {
       setIsChecking(true);
       try {
-        if (await isWebUpdateAvailable()) window.location.reload();
+        if (await isWebUpdateAvailable()) {
+          await saveBeforeReload();
+          window.location.reload();
+        }
         else notify('No Updates', 'You are already running the latest version.');
       } catch (error) {
         notify('Update Check Failed', 'Could not reach the server. Please try again later.');
@@ -75,6 +88,7 @@ export default function VersionInfo() {
   };
 
   const handleRestart = async () => {
+    await saveBeforeReload();
     if (Platform.OS === 'web') {
       window.location.reload();
       return;

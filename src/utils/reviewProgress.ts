@@ -33,13 +33,32 @@ export interface SavedReview extends ReviewPast {
   current?: SavedQuiz;
 }
 
+/**
+ * The shown quiz's answer, when the reload came while its result was on screen (LYR-165): the review comes
+ * back to that result, counted once, instead of going on to the next quiz
+ */
+export interface SavedAnswer {
+  correct: boolean;
+  partial?: PartlyRight;
+  /** The quiz's own result state (WordQuiz's restoreRef state): its options, the pick or typed text, the verdict, the points */
+  state: Record<string, unknown>;
+  /** Hints taken before the answer, and whether a typed quiz was switched to picking from 4 */
+  hints?: number;
+  pickSwitched?: boolean;
+}
+
 /** A built quiz without its word (found again by `entryId`), for keeping it across a reload */
-export type SavedQuiz = Omit<ReviewItem, 'entry' | 'target' | 'lineTyping'> & { entryId: string; target?: Omit<NonNullable<ReviewItem['target']>, 'entry'> };
+export type SavedQuiz = Omit<ReviewItem, 'entry' | 'target' | 'lineTyping' | 'resumedAnswer'> & {
+  entryId: string;
+  target?: Omit<NonNullable<ReviewItem['target']>, 'entry'>;
+  /** Its answer, when it was answered and its result was showing */
+  answer?: SavedAnswer;
+};
 
 /** The quiz as it can be remembered, or undefined for one that can't be (a whole-line typing quiz) */
 export function savedQuizOf(item: Partial<ReviewItem> | undefined): SavedQuiz | undefined {
   if (!item?.entry || !item.quiz || item.lineTyping) return undefined;
-  const { entry, target, lineTyping, restored, ...rest } = item as ReviewItem;
+  const { entry, target, lineTyping, restored, resumedAnswer, ...rest } = item as ReviewItem;
   const { entry: _entry, ...targetRest } = target ?? ({} as NonNullable<ReviewItem['target']>);
   return JSON.parse(JSON.stringify({ ...rest, entryId: entry.id, ...(target ? { target: targetRest } : {}) }));
 }
@@ -47,13 +66,14 @@ export function savedQuizOf(item: Partial<ReviewItem> | undefined): SavedQuiz | 
 /** The remembered quiz as an item again, with the word it was built for; null if that word is gone */
 export function quizFromSaved(saved: SavedQuiz, entry: WordEntry | undefined): ReviewItem | null {
   if (!entry || entry.id !== saved.entryId) return null;
-  const { entryId, target, ...rest } = saved;
-  return { ...rest, entry, restored: true, ...(target ? { target: { ...target, entry } } : {}) } as ReviewItem;
+  const { entryId, target, answer, ...rest } = saved;
+  return { ...rest, entry, restored: true, ...(target ? { target: { ...target, entry } } : {}), ...(answer ? { resumedAnswer: answer } : {}) } as ReviewItem;
 }
 
 /**
  * The running review as it should be remembered: the first tries still to ask, and how the `asked` ones
- * went, after the ones from before a reload (`past`)
+ * went, after the ones from before a reload (`past`). With `shownAnswer`, the quiz after the asked ones is
+ * answered and its result is showing: it stays first, with its answer, so a reload shows that result.
  */
 export function reviewSnapshot(
   firstTries: { entry: Pick<ReviewItem['entry'], 'id' | 'language'>; typeId?: ReviewItem['typeId'] }[],
@@ -61,7 +81,8 @@ export function reviewSnapshot(
   partials: Record<number, PartlyRight>,
   asked: number,
   past: ReviewPast = NO_PAST,
-  skills?: readonly Skill[]
+  skills?: readonly Skill[],
+  shownAnswer?: SavedAnswer
 ): SavedReview {
   const done = Math.min(asked, firstTries.length, answers.length);
   const results = [...past.results, ...answers.slice(0, done)];
@@ -69,7 +90,8 @@ export function reviewSnapshot(
   for (const [k, v] of Object.entries(partials)) if (Number(k) < done) all[Number(k) + past.results.length] = v;
   const languages = [...pastLanguages(past), ...firstTries.slice(0, done).map((i) => i.entry.language ?? '')];
   const left = firstTries.slice(done);
-  const current = savedQuizOf(left[0] as Partial<ReviewItem>);
+  const quiz = savedQuizOf(left[0] as Partial<ReviewItem>);
+  const current = quiz && shownAnswer ? { ...quiz, answer: JSON.parse(JSON.stringify(shownAnswer)) } : quiz;
   return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}), ...(current ? { current } : {}) };
 }
 
@@ -112,6 +134,14 @@ export function clearReviewProgress() {
 
 const isPartlyRight = (v: unknown): v is PartlyRight => v === 'close' || v === 'hinted';
 
+const isSavedAnswer = (v: any): v is SavedAnswer =>
+  !!v && typeof v === 'object' && typeof v.correct === 'boolean' && !!v.state && typeof v.state === 'object' && (v.partial === undefined || isPartlyRight(v.partial));
+
+/** The answer as the review counts it: right or wrong, and partly right where it was (LYR-165) */
+export function resumedAnswerOf(item: Pick<ReviewItem, 'resumedAnswer'> | undefined): SavedAnswer | undefined {
+  return isSavedAnswer(item?.resumedAnswer) ? item!.resumedAnswer : undefined;
+}
+
 /** The remembered review, or null when there is none or it's too old */
 export async function loadReviewState(now = Date.now()): Promise<SavedReview | null> {
   try {
@@ -132,7 +162,8 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     }
     const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
     const skills: Skill[] = Array.isArray(saved.skills) ? saved.skills.filter((s: unknown): s is Skill => SKILLS.includes(s as Skill)) : [];
-    const current = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
+    const quiz = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
+    const current = quiz && quiz.answer !== undefined && !isSavedAnswer(quiz.answer) ? (({ answer, ...rest }) => rest)(quiz) : quiz;
     return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}), ...(current ? { current } : {}) };
   } catch {
     return null;

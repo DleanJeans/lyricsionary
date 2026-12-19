@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
+import type { SavedAnswer } from './reviewProgress';
 import { removeSpecialChars } from './cleanLyrics';
 import { isCjkWord } from './cjkWords';
 import { contextTranslation, lineTranslation } from './wordOfTheDay';
@@ -50,6 +51,8 @@ export interface ReviewItem {
   way?: ReviewWay;
   /** Brought back after a reload as it was built, so it isn't built again when shown */
   restored?: boolean;
+  /** Brought back after a reload with its result showing: how it was answered (LYR-165) */
+  resumedAnswer?: SavedAnswer;
   /** What the quiz was built from, to build it again when it's shown (rebuildReviewQuiz) */
   target?: QuizTarget;
   /**

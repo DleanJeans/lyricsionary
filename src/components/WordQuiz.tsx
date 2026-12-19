@@ -28,6 +28,7 @@ import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { answerReachedWord, flushPendingQuizSaves, pendingQuizSaves } from '../utils/pendingQuizSaves';
 import { gradientStyle } from '../utils/gradientStyle';
 import { quizKeyAction } from '../utils/quizKeys';
 
@@ -103,6 +104,8 @@ interface WordQuizProps {
    */
   restoreRef?: React.MutableRefObject<{ key: string; state: any } | null>;
   restoreKey?: string;
+  /** Called when the answer's kept state changes (answered, saved, undone), e.g. for a review to remember it across a reload */
+  onRestoreChange?: () => void;
   /**
    * For a pick quiz, hands the Check button's state to the host to draw at the bottom of its screen
    * (null when there's no pick to check). Without it the quiz draws Check under its options.
@@ -153,12 +156,8 @@ export interface AnsweredVerdict {
  */
 const SAVE_AFTER_MS = 20000;
 
-// Answers not saved yet, so Look up and the app going to the background save them first
-const pendingQuizSaves = new Set<() => void>();
-/** Saves every answer still waiting (before Look up opens the word, or the app goes to the background) */
-export function flushPendingQuizSaves() {
-  [...pendingQuizSaves].forEach((run) => run());
-}
+// Answers not saved yet, so Look up, the app going to the background and a reload save them first
+export { flushPendingQuizSaves };
 AppState.addEventListener('change', (state) => {
   if (state !== 'active') flushPendingQuizSaves();
 });
@@ -191,7 +190,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -251,7 +250,30 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp } };
+  // When it was answered, to tell after a reload whether the answer reached the word (LYR-165)
+  const [answeredAt, setAnsweredAt] = useState<number | null>(saved?.answeredAt ?? null);
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt } };
+  // Tells the host the answer's state changed (answered, saved, undone), e.g. so a review remembers it across a reload
+  useEffect(() => {
+    onRestoreChange?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen, typedResult, before, undone, predicted, gains, lookedUp]);
+  // An answered quiz brought back after a reload (LYR-165): its answer waits a while before it's saved,
+  // so one the reload cut off is saved now, and one already saved can still be undone
+  const resumeSave = useRef<(() => void) | null>(null);
+  const [, setResaved] = useState(false);
+  useEffect(() => {
+    if (!saved?.fromReload || practice || saved.undone || saved.before || !saved.predicted) return;
+    const word = useStore.getState().words.find((w) => w.id === entry.id);
+    if (!word) return;
+    if (answerReachedWord(word, saved.answeredAt)) setBefore(saved.unanswered);
+    else {
+      resumeSave.current?.();
+      // Drawn again, so Undo shows for the answer now waiting to be saved
+      setResaved(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const stored = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
   // Until the answer is saved, what it will save; after that (and on Undo) the saved word
   const current = predicted && !before && !undone ? predicted : stored;
@@ -329,7 +351,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
           boosted.current = was;
         });
       }
-      void recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType).then((was) => {
+      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -364,6 +386,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
+  resumeSave.current = () => {
+    const slipped = typedResult === 'accents';
+    if (typed) saveLater(typedResult === 'right' || slipped, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), slipped);
+    else saveLater(chosen === quiz.answerIndex, hintedPoints(1));
+  };
+
   const shownOptions = useStore((s) => JSON.stringify(Object.entries(lookedUp).map(([i, id]) => [Number(i), refreshedOption(quiz?.options[Number(i)] ?? '', entry.language, s.words, id)])));
   const optionLabels: Record<number, string> = Object.fromEntries(JSON.parse(shownOptions));
 
@@ -393,6 +421,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     if (answered || tapped !== null) return;
     setTapped(index);
     await afterPaint();
+    setAnsweredAt(Date.now());
     setChosen(index);
     onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined);
     if (practice) return;
@@ -420,6 +449,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     result = giveUp ? 'wrong' : result ?? box.check(entry.word, mustCapitalize(entry)).result;
     // The box as it was checked, so the answer card shows the text the verdict is for
     setTypedText(box.text);
+    setAnsweredAt(Date.now());
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
     onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined);

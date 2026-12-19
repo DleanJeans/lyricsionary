@@ -14,7 +14,7 @@ import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, NO_PAST, type ReviewPast } from '../utils/reviewProgress';
+import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
@@ -225,6 +225,13 @@ function gapRepeats(text: string, word: string): string {
     at = end;
   }
   return out + text.slice(at);
+}
+
+/** A review question's own state beside its quiz's, kept with an answered quiz (LYR-165) */
+interface QuestionState {
+  key: string;
+  hints: number;
+  pickSwitched: boolean;
 }
 
 /** The same options in another order, so a retried word isn't answered from where it was */
@@ -658,6 +665,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
         ? groupBySong(pickReviewItems(dueItems, dueItems.length))
         : null
   );
+  // Reloaded while the first quiz's result was showing (LYR-165): it comes back answered, counted once
+  const [resumed] = useState(() => {
+    const first = resume && startSize ? dueItems[0] : undefined;
+    const answer = resumedAnswerOf(first);
+    return first && answer ? { item: first, answer, key: `${first.entry.id}-f` } : null;
+  });
   const insets = useSafeAreaInsets();
   const words = useStore((s) => s.words);
   // The first answer's Top #n needs every song's words counted; do it now, in small steps
@@ -793,18 +806,22 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setPartials({});
   };
   // Words answered wrong come back once at the end, for practice that isn't saved
-  const [retries, setRetries] = useState<ReviewItem[]>([]);
+  const [retries, setRetries] = useState<ReviewItem[]>(() =>
+    resumed && !resumed.answer.correct ? [{ ...resumed.item, resumedAnswer: undefined, quiz: reshuffle(resumed.item.quiz) }] : []
+  );
   const firstTries = session ?? [];
   const items = [...firstTries, ...retries];
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<boolean[]>([]);
+  const [answers, setAnswers] = useState<boolean[]>(() => (resumed ? [resumed.answer.correct] : []));
   // Which right answers were only partly right (accents off, or hinted), by quiz position, for the bar's colors
-  const [partials, setPartials] = useState<Record<number, 'close' | 'hinted'>>({});
+  const [partials, setPartials] = useState<Record<number, 'close' | 'hinted'>>(() => (resumed?.answer.partial ? { 0: resumed.answer.partial } : ({} as Record<number, 'close' | 'hinted'>)));
   const lookUpRef = useRef<(() => void) | null>(null);
   // Hidden, not closed, while a Look Up page is open, so Back finds the quiz as it was
   const [hidden, setHidden] = useState(false);
   // The quiz's state, kept while it's hidden, since hiding the dialog unmounts it
-  const quizState = useRef<{ key: string; state: any } | null>(null);
+  const quizState = useRef<{ key: string; state: any } | null>(resumed ? { key: resumed.key, state: { ...resumed.answer.state, fromReload: true } } : null);
+  // The question's own part of an answered quiz (hints taken, a typed quiz switched to picking), kept with it across a reload
+  const questionState = useRef<QuestionState | null>(resumed ? { key: resumed.key, hints: resumed.answer.hints ?? 0, pickSwitched: !!resumed.answer.pickSwitched } : null);
   // The screen the review was opened on, which it goes back to before showing again (returnToScreen)
   const homeScreen = useRef<string | undefined>(undefined);
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
@@ -938,13 +955,38 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   }, []);
   // The words still to ask, with their quiz types, and how the asked ones went (right, wrong or partly
   // right) are remembered while the review runs, so a reload carries on with them and keeps the bar's colors
+  // A quiz whose result is showing stays first, with its answer, so a reload comes back to that result (LYR-165)
   const askedBefore = answered ? index + 1 : index;
-  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(firstTries.map((t, i) => (i === index && item ? { ...item, entry: t.entry } : t)), answers, partials, askedBefore, earlier, skills)) : null;
-  useEffect(() => {
+  const shownTries = firstTries.map((t, i) => (i === index && item ? { ...item, entry: t.entry } : t));
+  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(shownTries, answers, partials, askedBefore, earlier, skills)) : null;
+  // The shown quiz's answer as it can be kept: read when saving, since the quiz's state changes without this redrawing
+  const shownAnswer = (): SavedAnswer | undefined => {
+    if (!answered || isRetry || !item || item.lineTyping) return undefined;
+    const key = `${item.entry.id}-f`;
+    const quiz = quizState.current;
+    if (quiz?.key !== key || !quiz.state) return undefined;
+    const { fromReload, ...state } = quiz.state;
+    const question = questionState.current?.key === key ? questionState.current : null;
+    return {
+      correct: answers[index],
+      ...(partials[index] ? { partial: partials[index] } : {}),
+      state,
+      ...(question?.hints ? { hints: question.hints } : {}),
+      ...(question?.pickSwitched ? { pickSwitched: true } : {}),
+    };
+  };
+  const saveProgress = useRef(() => {});
+  saveProgress.current = () => {
     if (snapshot === null) return;
-    const saved = JSON.parse(snapshot);
+    const answer = shownAnswer();
+    const saved = answer ? reviewSnapshot(shownTries, answers, partials, index, earlier, skills, answer) : JSON.parse(snapshot);
     if (saved.ids.length) saveReviewProgress(saved);
     else clearReviewProgress();
+  };
+  // Saved again when the shown quiz's answer changes (answered, saved to the word, undone)
+  const onQuizStateChange = useRef(() => saveProgress.current()).current;
+  useEffect(() => {
+    saveProgress.current();
   }, [snapshot]);
   useEffect(() => {
     if (finished && !preview) clearReviewProgress();
@@ -1014,7 +1056,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const doneLog = useReviewLog(doneLogId);
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
   // else every question after it would start already answered
-  const answeredItem = useRef<ReviewItem | undefined>(undefined);
+  const answeredItem = useRef<ReviewItem | undefined>(resumed?.item);
   const onAnswered = (correct: boolean, partial?: 'close' | 'hinted') => {
     if (answeredItem.current === item) return;
     answeredItem.current = item;
@@ -1216,6 +1258,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 practice={isRetry || !!preview}
                 lookUpRef={lookUpRef}
                 quizState={quizState}
+                questionState={questionState}
+                onQuizStateChange={onQuizStateChange}
                 onCloseReview={stepAside}
                 onTypeTag={setTypeTag}
                 onShownEntry={setShownEntry}
@@ -1364,6 +1408,8 @@ function ReviewQuestion({
   practice,
   lookUpRef,
   quizState,
+  questionState,
+  onQuizStateChange,
   onLookUp,
   onCloseReview,
   onTypeTag,
@@ -1380,6 +1426,10 @@ function ReviewQuestion({
   /** Inline in Learn, the header already names the song */
   inline?: boolean;
   quizState: React.MutableRefObject<{ key: string; state: any } | null>;
+  /** Where the question keeps its hints and pick switch, so a reload brings an answered quiz back as it was */
+  questionState?: React.MutableRefObject<QuestionState | null>;
+  /** The quiz's answer changed (answered, saved, undone) */
+  onQuizStateChange?: () => void;
   // Filled with what the Look up button beside Next opens
   lookUpRef: React.MutableRefObject<(() => void) | null>;
   onLookUp: (entry: ReviewItem['entry'], line?: string | null, songId?: string, songName?: string) => void;
@@ -1403,7 +1453,7 @@ function ReviewQuestion({
   });
   // Queued before the mic was skipped and only speaking types are left: another word takes its place
   useEffect(() => {
-    if (!practice && askedItem.speak && !askedItem.forced && speakingPaused() && !fallback) onWrongLanguage();
+    if (!practice && !askedItem.resumedAnswer && askedItem.speak && !askedItem.forced && speakingPaused() && !fallback) onWrongLanguage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const baseItem: ReviewItem = fallback
@@ -1412,7 +1462,10 @@ function ReviewQuestion({
     ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric' }
     : askedItem;
   // A typed quiz's Hint can switch it to picking from 4 for the same word and line
-  const [pickSwitched, setPickSwitched] = useState(false);
+  // An answered quiz coming back (a reload, or Back from Look up) keeps the hints and pick switch it was answered with
+  const questionKey = `${askedItem.entry.id}-${practice ? 'r' : 'f'}`;
+  const [kept] = useState(() => (questionState?.current?.key === questionKey && quizState.current?.key === questionKey ? questionState.current : null));
+  const [pickSwitched, setPickSwitched] = useState(!!kept?.pickSwitched);
   const pickVersion = pickVersionOf(baseItem);
   const item: ReviewItem = pickSwitched && pickVersion ? pickVersion : baseItem;
   const { entry, kind, line, wordAt, hint, listen, ipa, speak, unsaved } = item;
@@ -1437,7 +1490,8 @@ function ReviewQuestion({
   useEffect(() => {
     if (practice) return; // a preview quiz never touches the song
     // A listening quiz plays its own recording first; the song follows once that ends
-    if (listen) void pauseQuizSong();
+    // A listening quiz brought back answered after a reload has no recording left to wait for
+    if (listen && !askedItem.resumedAnswer) void pauseQuizSong();
     else startSong();
     // Never leave the song lowered by a replay once the quiz goes
     return () => {
@@ -1500,7 +1554,8 @@ function ReviewQuestion({
   const showHint = !!shownHint && ((!listen && !ipa) || answered) && !(item.noTranslation && !answered);
   // A hint costs points: for a quiz that hides its translation the first press shows it, and the next
   // press (or the first, where it's already shown) highlights the matching meaning in it
-  const [hints, setHints] = useState(0);
+  const [hints, setHints] = useState(kept?.hints ?? 0);
+  if (questionState) questionState.current = { key: questionKey, hints, pickSwitched };
   const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && !speak && (kind === 'meaning' || !!lineWord);
@@ -1723,6 +1778,7 @@ function ReviewQuestion({
         onPickCheck={onPickCheck}
         restoreRef={quizState}
         restoreKey={`${entry.id}-${practice ? "r" : "f"}`}
+        onRestoreChange={onQuizStateChange}
         onAnswered={onAnswered}
         isWide={isWide}
         practice={practice}

@@ -5,6 +5,7 @@ import { navigationRef } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import { getHostedReview } from '../navigation/reviewHost';
 import { flushWrites } from '../services/storageWrites';
+import { flushPendingQuizSaves } from './pendingQuizSaves';
 
 const KEY = '@lyricsionary_ota_resume';
 const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words'];
@@ -23,6 +24,8 @@ export async function reloadForUpdate({ resume = true }: { resume?: boolean } = 
       const screen = name && SCREENS.includes(name) ? name : 'Learn';
       await AsyncStorage.setItem(KEY, JSON.stringify({ songId, screen }));
     }
+    // An answer still waiting to be saved goes into its word first, so the quiz result that comes back after the reload is saved (LYR-165)
+    await flushPendingQuizSaves();
     await flushWrites();
   } catch {}
   // The window behind the app shows while it restarts; keep it dark instead of a white flash

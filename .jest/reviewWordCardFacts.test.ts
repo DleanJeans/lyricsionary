@@ -25,3 +25,12 @@ describe('Review word card facts pill', () => {
     expect(standing).toMatch(/before=\{hasSentences \? <WordFrequencyPill/);
   });
 });
+
+describe('Review word card facts pill contrast', () => {
+  it('draws its outline and lines lighter than the card-coloured border', async () => {
+    const src = readFileSync('src/components/WordStanding.tsx', 'utf8');
+    expect(src).toMatch(/segmented: \{[^}]*borderColor: SEGMENT_LINE/);
+    expect(src).toMatch(/segmentLine: \{[^}]*backgroundColor: SEGMENT_LINE/);
+    expect(src).toMatch(/SEGMENT_LINE = 'rgba\(255, 255, 255, 0\.22\)'/);
+  });
+});

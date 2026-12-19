@@ -187,6 +187,9 @@ export default function WordStanding({ entry, before, placeholder = false, segme
   );
 }
 
+/** The split pill's outline and lines in Review's word card (LYR-163) */
+export const SEGMENT_LINE = 'rgba(255, 255, 255, 0.22)';
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
   pills: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
@@ -195,9 +198,10 @@ const styles = StyleSheet.create({
   emptyPill: { flexShrink: 1, opacity: 0.5 },
   text: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
   // The shared pill: its segments bring their own padding, the pill only its border
-  segmented: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%', alignSelf: 'flex-start' },
+  // Its outline and lines lighter than Colors.border, which hardly shows on the word card's surface
+  segmented: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%', alignSelf: 'flex-start', borderColor: SEGMENT_LINE },
   segment: { paddingHorizontal: 10, paddingVertical: 6 },
-  segmentLine: { width: StyleSheet.hairlineWidth * 2, alignSelf: 'stretch', marginVertical: 6, backgroundColor: Colors.border },
+  segmentLine: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: SEGMENT_LINE },
 });
 
 /**

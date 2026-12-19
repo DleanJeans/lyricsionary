@@ -6,12 +6,11 @@ import { Colors } from '../constants/theme';
 import { languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import { areSongWordsCounted, isRankingReady, precountSongWords, rankAmongSavedWords, rankSavedWords } from '../utils/wordFrequency';
+import { areSongWordsCounted, isRankingReady, precountSongWords, rankInSeenList, rankSavedWords } from '../utils/wordFrequency';
 import { buildLineIndex, isLineIndexBuilt } from '../utils/reviewQuiz';
 import { formatEventDay } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
-import { useKnownWords } from '../hooks/useWordProgress';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { DEFAULT_REVIEW_PRIORITY, isReviewPriority, normalizeReviewPriority, REVIEW_PRIORITY_KEY, type StoredReviewPriority } from '../utils/reviewQuiz';
 import { commonRank, missedRank, type TopMode } from '../utils/topModes';
@@ -55,7 +54,7 @@ function warmFacts(songs: Songs, ignored: Ignored, onDone: () => void, delay = 0
         return false;
       },
       () => (rankSavedWords(songs, ignored, makeIgnoredWordChecker), true),
-      () => (rankAmongSavedWords({ word: '', language: '' }, [], rankSavedWords(songs, ignored, makeIgnoredWordChecker), languageKey), true),
+      () => (rankInSeenList({ word: '', language: '' }, rankSavedWords(songs, ignored, makeIgnoredWordChecker), languageKey), true),
       () => (buildLineIndex(songs), true),
     ];
     let at = 0;
@@ -95,8 +94,8 @@ function useFactsReady(): boolean {
 }
 
 /**
- * Where the word stands, by the review's Prioritize Most: among the user's saved words of its language
- * by appearances in the saved lyrics ("Top #12 🇫🇷 seen") or by wrong answers ("Top #3 🇫🇷 missed"), or
+ * Where the word stands, by the review's Prioritize Most: among every word of its language in the saved
+ * lyrics by appearances, as Words › Top › Seen numbers it ("Top #12 🇫🇷 seen") or by wrong answers ("Top #3 🇫🇷 missed"), or
  * on the language's frequency list ("Top #61 🇫🇷 common"); tapping it opens that list in Words › Top.
  * Also how often and when it was answered wrong ("Wrong 3 times · yesterday"), the things that decide
  * when Review asks it
@@ -105,18 +104,16 @@ export default function WordStanding({ entry, before, placeholder = false }: { e
   usePerfRender('Top #n pills');
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
-  // Changes only when a word is saved, removed or respelled, so saving an answer doesn't rank every word again
-  const saved = useKnownWords();
   const [stored] = usePersistedState<StoredReviewPriority>(REVIEW_PRIORITY_KEY, DEFAULT_REVIEW_PRIORITY, isReviewPriority);
   const mode: TopMode = normalizeReviewPriority(stored).most;
-  // Missed ranks by answers, which saved (above) doesn't follow, so it reads the words as they are now
+  // Missed ranks by answers, so it reads the words as they are now
   const allWords = useStore((s) => (mode === 'missed' ? s.words : null));
   const rank = useMemo(() => {
     if (placeholder) return null;
     if (mode === 'common') return commonRank(entry);
     if (mode === 'missed') return missedRank(entry, allWords ?? []);
-    return rankAmongSavedWords(entry, saved, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey);
-  }, [placeholder, mode, songs, ignoredWords, saved, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
+    return rankInSeenList(entry, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey);
+  }, [placeholder, mode, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
   const wrong = entry.quiz?.wrong ?? 0;
   const wrongNote =
     wrong > 0

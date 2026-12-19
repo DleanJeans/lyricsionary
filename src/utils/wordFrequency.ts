@@ -171,54 +171,45 @@ export function rankSavedWords<I>(songs: SongLyrics[], ignored: I, makeChecker: 
 
 /** Whether rankSavedWords has these songs and ignored words ranked already, so Top #n is quick */
 export const isRankingReady = (songs: SongLyrics[], ignored: unknown) =>
-  lastRanking?.songs === songs && lastRanking.ignored === ignored && countsBySpelling.has(lastRanking.list);
+  lastRanking?.songs === songs && lastRanking.ignored === ignored && placesBySpelling.has(lastRanking.list);
 
-/** A saved word as Top #n needs it */
+/** A word as Top #n needs it */
 interface RankedWord { word: string; language: string; forms?: string[] }
 
-const countsBySpelling = new WeakMap<WordFrequency[], Map<string, number>>();
+// Each spelling's place in its language's list, from 1, per ranking
+const placesBySpelling = new WeakMap<WordFrequency[], Map<string, number>>();
 
 /**
- * Where a saved word stands among the saved words of its language, by how often they appear in the
- * saved lyrics (a merged form's appearances count for its word): 1 is the saved word seen most. Null
- * when the word isn't in the lyrics (a phrase, say). `languageOf` makes "fr" and "French" one language.
+ * A word's place in Words › Top › Seen of its language: every word of the saved lyrics, saved or not,
+ * by appearances, numbered as that list numbers them (1 is the word seen most), so the Top #n pill and
+ * the list it opens always agree. A saved word whose own spelling isn't in the lyrics takes its
+ * best-placed merged form. Null when none is in the lyrics (a phrase, say). `languageOf` makes "fr"
+ * and "French" one language.
  */
-export function rankAmongSavedWords(
+export function rankInSeenList(
   entry: RankedWord,
-  saved: RankedWord[],
   frequencies: WordFrequency[],
   languageOf: (language: string) => string
 ): number | null {
-  let counts = countsBySpelling.get(frequencies);
-  if (!counts) {
-    counts = new Map();
+  let places = placesBySpelling.get(frequencies);
+  if (!places) {
+    places = new Map();
+    const next = new Map<string, number>();
     for (const f of frequencies) {
-      const key = `${languageOf(f.language)}\u0000${f.word.toLowerCase()}`;
-      counts.set(key, (counts.get(key) ?? 0) + f.count);
+      const language = languageOf(f.language);
+      const place = (next.get(language) ?? 0) + 1;
+      next.set(language, place);
+      const key = `${language}\u0000${f.word.toLowerCase()}`;
+      if (!places.has(key)) places.set(key, place);
     }
-    countsBySpelling.set(frequencies, counts);
+    placesBySpelling.set(frequencies, places);
   }
   const language = languageOf(entry.language);
-  const countOf = (w: RankedWord) => {
-    let total = 0;
-    for (const spelling of new Set([w.word, ...(w.forms ?? [])].map((x) => x.toLowerCase()))) {
-      total += counts!.get(`${language}\u0000${spelling}`) ?? 0;
-    }
-    return total;
-  };
-  const own = countOf(entry);
-  if (own === 0) return null;
-  let ahead = 0;
-  const seen = new Set<string>([entry.word.toLowerCase()]);
-  for (const w of saved) {
-    if (languageOf(w.language) !== language) continue;
-    const key = w.word.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const count = countOf(w);
-    if (count > own || (count === own && w.word.localeCompare(entry.word) < 0)) ahead++;
-  }
-  return ahead + 1;
+  const placeOf = (spelling: string) => places!.get(`${language}\u0000${spelling.toLowerCase()}`);
+  const own = placeOf(entry.word);
+  if (own !== undefined) return own;
+  const forms = (entry.forms ?? []).map(placeOf).filter((p): p is number => p !== undefined);
+  return forms.length ? Math.min(...forms) : null;
 }
 
 /**

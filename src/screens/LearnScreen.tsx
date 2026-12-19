@@ -64,6 +64,7 @@ import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
@@ -647,8 +648,11 @@ export default function LearnScreen() {
   }, [song?.id, lyricQuiz]);
   // A review started (or come back to) shows in Quiz mode
   useEffect(() => {
+    // Learn shows the review (or it ended): Words' strip back to it isn't needed
+    dismissBackToReview();
     if (!hostedReview) {
       setReviewStatus(null);
+      setReviewPlace(null);
       return;
     }
     setMode('quiz');
@@ -687,6 +691,7 @@ export default function LearnScreen() {
   activeSongRef.current = activeSongId;
   const onReviewStatus = useCallback((status: ReviewStatus) => {
     setReviewStatus(status);
+    setReviewPlace(status.item && !status.finished ? { index: status.index, total: status.total, word: status.item.entry.word, language: status.item.entry.language, answered: status.answered } : null);
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));

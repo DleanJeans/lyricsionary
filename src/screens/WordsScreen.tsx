@@ -43,6 +43,9 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { commonLanguage, isTopMode, missedWords, TOP_MODE_LABELS, TOP_MODES, type TopMode } from '../utils/topModes';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
+import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
+import { useBackToReview } from '../navigation/backToReview';
+import { useHostedReview } from '../navigation/reviewHost';
 import { formatEventDay } from '../utils/wordHistory';
 import { makeKnownListChecker } from '../utils/knownList';
 
@@ -165,6 +168,10 @@ export default function WordsScreen() {
   const [trickyOnly, setTrickyOnly] = useState(false);
   // The Top #n pill asked for a word: Top in its mode, on its language, nothing filtering it out
   const topRequest = useWordsTopRequest((s) => s.request);
+  // The strip back to the review (opened from a quiz's Top #n pill); toasts stack above it
+  const backToReviewWanted = useBackToReview((s) => s.fromReview && !!s.place);
+  const hostedReview = useHostedReview();
+  const backToReviewShown = backToReviewWanted && !!hostedReview;
   React.useEffect(() => {
     if (!topRequest) return;
     useWordsTopRequest.setState({ request: null });
@@ -1059,7 +1066,8 @@ export default function WordsScreen() {
           else ignoreFrequencyWord(held.item);
         }}
       />
-      <View style={styles.toastStack} pointerEvents="box-none">
+      <BackToReviewStrip />
+      <View style={[styles.toastStack, backToReviewShown && { bottom: BACK_TO_REVIEW_STRIP_SPACE + 8 }]} pointerEvents="box-none">
         {justIgnored.map((item) => (
           <Toast
             key={`ignored-${item.language}-${item.word}`}

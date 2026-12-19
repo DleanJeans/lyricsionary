@@ -46,7 +46,7 @@ import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
 import { useBackToReview } from '../navigation/backToReview';
-import { useHostedReview } from '../navigation/reviewHost';
+import { useIsReviewHosted } from '../navigation/reviewHost';
 import { formatEventDay } from '../utils/wordHistory';
 import { makeKnownListChecker } from '../utils/knownList';
 
@@ -143,6 +143,48 @@ const FrequencyRow = React.memo(function FrequencyRow({
         </Text>
       </View>
       <Text style={styles.frequencyCount}>×{item.count}</Text>
+    </HoldableRow>
+  );
+});
+
+type CommonItem = { word: string; language: string; rank: number };
+
+/**
+ * A Common row: the word's place on the language's frequency list, colored by its level when saved, its
+ * meaning, and "Not saved"; a long press opens Mark 100% / Ignore. Drawn again only when what it shows
+ * changes, so lighting the word the Review pill asked for (and unlighting it) doesn't draw every row of
+ * the list again mid-scroll (LYR-152)
+ */
+const CommonRow = React.memo(function CommonRow({
+  item,
+  level,
+  meaning,
+  notSaved,
+  highlighted,
+  actions,
+}: {
+  item: CommonItem;
+  level?: MasteryLevel;
+  meaning?: string;
+  notSaved: boolean;
+  highlighted: boolean;
+  actions: FrequencyRowActions;
+}) {
+  const color = level ? getMasteryLevelColor(level) : undefined;
+  const frequency = (): WordFrequency => ({ word: item.word, language: item.language, count: 0, songCount: 0, sentenceCount: 0 });
+  return (
+    <HoldableRow
+      style={[styles.frequencyRow, highlighted && styles.highlightRow]}
+      onPress={() => actions.open(frequency())}
+      onHold={() => actions.hold({ item: frequency(), color, meta: `Common #${item.rank}`, known: level === 'Known' })}
+      accessibilityHint="Long press for Mark 100% or Ignore"
+    >
+      <Text style={styles.frequencyRank}>{item.rank}</Text>
+      <View style={styles.frequencyWordColumn}>
+        <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+        {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
+        {notSaved && <Text style={styles.frequencySongs}>Not saved</Text>}
+      </View>
     </HoldableRow>
   );
 });
@@ -245,8 +287,10 @@ export default function WordsScreen() {
   const topRequest = useWordsTopRequest((s) => s.request);
   // The strip back to the review (opened from a quiz's Top #n pill); toasts stack above it
   const backToReviewWanted = useBackToReview((s) => s.fromReview && !!s.place);
-  const hostedReview = useHostedReview();
-  const backToReviewShown = backToReviewWanted && !!hostedReview;
+  // Only whether a review runs: the review itself changes as its quizzes are built, which drew this whole
+  // screen again while its list was scrolled (LYR-152)
+  const reviewHosted = useIsReviewHosted();
+  const backToReviewShown = backToReviewWanted && reviewHosted;
   React.useEffect(() => {
     if (!topRequest) return;
     useWordsTopRequest.setState({ request: null });
@@ -476,33 +520,20 @@ export default function WordsScreen() {
     );
   };
 
-  type CommonItem = { word: string; language: string; rank: number };
   const lit = (mode: TopMode, language: string, word: string) => highlight?.mode === mode && highlight.key === wordKey(language, word);
-  // A Common row: the word's place on the list, colored by its level when saved, with Mark known
   const renderCommonItem = ({ item }: { item: CommonItem }) => {
-    const savedWord = savedWordIndex.get(wordKey(item.language, item.word));
+    const key = wordKey(item.language, item.word);
+    const savedWord = savedWordIndex.get(key);
     const listed = !savedWord && isListedKnown(item.word, item.language);
-    const level = pendingKnown.has(wordKey(item.language, item.word)) ? 'Known' : savedWord?.masteryLevel ?? (listed ? 'Known' : undefined);
-    const meaning = savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition;
     return (
-      <HoldableRow
-        style={[styles.frequencyRow, (lit('common', item.language, item.word) || heldKey === wordKey(item.language, item.word)) && styles.highlightRow]}
-        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
-        onHold={() => setHeld({
-          item: { word: item.word, language: item.language, count: 0, songCount: 0, sentenceCount: 0 },
-          color: level ? getMasteryLevelColor(level) : undefined,
-          meta: `Common #${item.rank}`,
-          known: level === 'Known',
-        })}
-        accessibilityHint="Long press for Mark 100% or Ignore"
-      >
-        <Text style={styles.frequencyRank}>{item.rank}</Text>
-        <View style={styles.frequencyWordColumn}>
-          <Text style={[styles.frequencyWord, level && { color: getMasteryLevelColor(level) }]}>{item.word}</Text>
-          {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
-          {!savedWord && !listed && <Text style={styles.frequencySongs}>Not saved</Text>}
-        </View>
-      </HoldableRow>
+      <CommonRow
+        item={item}
+        level={pendingKnown.has(key) ? 'Known' : savedWord?.masteryLevel ?? (listed ? 'Known' : undefined)}
+        meaning={savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition}
+        notSaved={!savedWord && !listed}
+        highlighted={lit('common', item.language, item.word) || heldKey === key}
+        actions={rowActions}
+      />
     );
   };
   // A Missed row: how often and when it was last answered wrong
@@ -822,6 +853,7 @@ export default function WordsScreen() {
       <FlatList
         ref={unsaved ? undefined : seenRef}
         onScrollToIndexFailed={unsaved ? undefined : scrollFailed(seenRef)}
+        onScrollBeginDrag={unsaved ? undefined : stopJumps}
         data={data}
         keyExtractor={(item) => `${item.language}-${item.word}`}
         renderItem={renderFrequencyItem}
@@ -832,6 +864,14 @@ export default function WordsScreen() {
     );
   const frequencyDeps = [heldKey, pendingKnown, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
   // Scrolls a Top list to the word the pill asked for, once the list has it
+  // The highlight whose word was scrolled to and is done with: once you scroll the list yourself, the
+  // jumps still on their way don't pull it back to the word (LYR-152)
+  const jumpDoneRef = useRef<typeof highlight>(null);
+  const highlightRef = useRef(highlight);
+  highlightRef.current = highlight;
+  const stopJumps = React.useCallback(() => {
+    jumpDoneRef.current = highlightRef.current;
+  }, []);
   const seenRef = useRef<FlatList<WordFrequency>>(null);
   const commonRef = useRef<FlatList<CommonItem>>(null);
   const missedRef = useRef<FlatList<WordEntry>>(null);
@@ -840,16 +880,22 @@ export default function WordsScreen() {
     const find = <T extends { word: string; language: string }>(data: T[]) => data.findIndex((w) => wordKey(w.language, w.word) === highlight.key);
     const [ref, index] =
       topMode === 'common' ? [commonRef, find(commonItems)] : topMode === 'missed' ? [missedRef, find(missedItems)] : [seenRef, find(topFrequencies)];
-    if (index < 0) return;
+    if (index < 0 || jumpDoneRef.current === highlight) return;
     // Again as the rows on the way are measured, since a first jump lands by their average height
-    const timers = [50, 400, 1000].map((ms) =>
-      setTimeout(() => (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false }), ms));
+    const timers = [50, 400, 1000].map((ms) => setTimeout(() => {
+      if (jumpDoneRef.current === highlight) return;
+      (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false });
+    }, ms));
     return () => timers.forEach(clearTimeout);
   }, [highlight, view, topMode, commonItems, missedItems, topFrequencies]);
   // Rows not drawn yet have no place to scroll to: jump near it, then try again
   const scrollFailed = (ref: React.RefObject<FlatList<any> | null>) => (info: { index: number; averageItemLength: number }) => {
+    if (jumpDoneRef.current && jumpDoneRef.current === highlightRef.current) return;
     ref.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-    setTimeout(() => ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.3, animated: false }), 100);
+    setTimeout(() => {
+      if (jumpDoneRef.current && jumpDoneRef.current === highlightRef.current) return;
+      ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.3, animated: false });
+    }, 100);
   };
   // renderFrequencyItem draws from these
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -868,6 +914,7 @@ export default function WordsScreen() {
     <FlatList
       ref={commonRef}
       onScrollToIndexFailed={scrollFailed(commonRef)}
+      onScrollBeginDrag={stopJumps}
       data={commonItems}
       keyExtractor={(item) => String(item.rank)}
       renderItem={renderCommonItem}
@@ -888,6 +935,7 @@ export default function WordsScreen() {
     <FlatList
       ref={missedRef}
       onScrollToIndexFailed={scrollFailed(missedRef)}
+      onScrollBeginDrag={stopJumps}
       data={missedItems}
       keyExtractor={(item) => item.id}
       renderItem={renderMissedItem}

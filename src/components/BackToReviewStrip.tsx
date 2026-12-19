@@ -4,7 +4,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import { backToReviewText, dismissBackToReview, goBackToReview, useBackToReview } from '../navigation/backToReview';
-import { useHostedReview } from '../navigation/reviewHost';
+import { useIsReviewHosted } from '../navigation/reviewHost';
 import { Text } from './Text';
 
 /** Height the strip takes at the bottom of Words, so toasts can stack above it */
@@ -17,8 +17,8 @@ export const BACK_TO_REVIEW_STRIP_SPACE = 84;
 export default function BackToReviewStrip() {
   const fromReview = useBackToReview((s) => s.fromReview);
   const place = useBackToReview((s) => s.place);
-  const review = useHostedReview();
-  const shown = fromReview && !!review && !!place;
+  const reviewHosted = useIsReviewHosted();
+  const shown = fromReview && reviewHosted && !!place;
   const text = place ? backToReviewText(place) : null;
   const fraction = useSharedValue(text?.progress ?? 0);
   useEffect(() => {

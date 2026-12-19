@@ -106,3 +106,10 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useHostedReview = () => useSyncExternalStore(subscribe, () => current, () => current);
+
+/**
+ * Whether a review is running, for screens that only show or hide something for it (Words' strip back to
+ * the review). Unlike useHostedReview it doesn't change as the review's quizzes are built or answered, so
+ * those screens aren't drawn again while you scroll them (LYR-152)
+ */
+export const useIsReviewHosted = () => useSyncExternalStore(subscribe, () => current !== null, () => current !== null);

@@ -209,6 +209,14 @@ function AppContent() {
     []
   );
 
+  // The start counts as finished only once the screens are up AND the start was picked: the app shows
+  // (and navigation is ready) before the update check and the review are done (LYR-158)
+  const opening = useRef({ navigation: false, start: false });
+  const startOpened = (part: 'navigation' | 'start') => {
+    opening.current[part] = true;
+    if (opening.current.navigation && opening.current.start) markStartupDone();
+  };
+
   useEffect(() => {
     setupNowPlayingNotifications();
 
@@ -230,7 +238,11 @@ function AppContent() {
         const outcome = await updateBeforeLaunch({
           check: () => Updates.checkForUpdateAsync(),
           fetch: () => Updates.fetchUpdateAsync(),
-          reload: () => reloadForUpdate({ resume: false }),
+          // Restarting into the update is a finished start, not one that froze
+          reload: () => {
+            markStartupDone();
+            return reloadForUpdate({ resume: false });
+          },
         });
         if (outcome === 'restarting' || !mounted) return;
       }
@@ -243,6 +255,7 @@ function AppContent() {
       }
       if (!mounted) return;
       markStartupStep('first screen');
+      startOpened('start');
       // Syncs with the cloud once the saved data is loaded, when signed in
       startCloudSync();
     }
@@ -426,7 +439,7 @@ function AppContent() {
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>
         <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => {
           setNavigationReady(true);
-          markStartupDone();
+          startOpened('navigation');
         }}>
           <AppNavigator />
         </NavigationContainer>

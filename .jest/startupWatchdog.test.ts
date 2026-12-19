@@ -75,7 +75,12 @@ describe('startup watchdog', () => {
     expect(pick).toMatch(/if \(!safeStart\) \{\s*markStartupStep\('known words move'\)/);
     expect(pick).toMatch(/else if \(safeStart\) \{[\s\S]*?clearReviewProgress\(\);\s*\} else \{/);
     expect(pick.indexOf("markStartupStep('launch review')")).toBeLessThan(pick.indexOf('launchReviewNow()'));
-    expect(app).toMatch(/setNavigationReady\(true\);\s*markStartupDone\(\);/);
+    // LYR-158: the app shows before the start is picked, so it's done only once both happened
+    expect(app).toMatch(/setNavigationReady\(true\);\s*startOpened\('navigation'\);/);
+    expect(app).toMatch(/markStartupStep\('first screen'\);\s*startOpened\('start'\);/);
+    expect(app).toMatch(/if \(opening\.current\.navigation && opening\.current\.start\) markStartupDone\(\);/);
+    // Restarting into an update found at launch isn't a start that froze
+    expect(app).toMatch(/reload: \(\) => \{[\s\S]*?markStartupDone\(\);\s*return reloadForUpdate/);
     expect(app).toMatch(/safeStartShown = true;\s*reportCrash\(/);
   });
 });

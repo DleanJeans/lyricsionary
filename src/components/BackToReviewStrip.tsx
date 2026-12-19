@@ -30,11 +30,23 @@ export default function BackToReviewStrip() {
     <View style={styles.strip}>
       <View style={styles.info}>
         <Text style={[styles.title, { fontSize: 14 }]} numberOfLines={1}>{text.title}</Text>
-        {text.word && (
-          <Text style={[styles.sub, { fontSize: 12 }]} numberOfLines={1}>
-            Answered <Text style={[styles.word, { fontSize: 12 }]}>{text.word}</Text>
-          </Text>
-        )}
+        <View style={styles.subRow}>
+          <Text style={[styles.sub, { fontSize: 12 }]} numberOfLines={1}>{text.count}</Text>
+          {text.word && text.verdict && (
+            <>
+              <Text style={[styles.sub, { fontSize: 12 }]}>·</Text>
+              <Ionicons
+                name={text.verdict === 'wrong' ? 'close-circle' : 'checkmark-circle'}
+                size={13}
+                color={text.verdict === 'wrong' ? Colors.danger : Colors.success}
+              />
+              <Text style={[styles.sub, { fontSize: 12, flexShrink: 1 }]} numberOfLines={1}>
+                {text.verdict === 'wrong' ? 'Wrong' : 'Right'}:{' '}
+                <Text style={[styles.word, { fontSize: 12 }]}>{text.word}</Text>
+              </Text>
+            </>
+          )}
+        </View>
         <View style={styles.track}>
           <Animated.View style={[styles.fill, fill]} />
         </View>
@@ -74,6 +86,7 @@ const styles = StyleSheet.create({
   },
   info: { flex: 1, minWidth: 0 },
   title: { color: Colors.text, fontWeight: '600' },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   sub: { color: Colors.textSecondary },
   word: { color: Colors.primaryLight, fontWeight: '600' },
   track: { height: 4, borderRadius: 2, marginTop: 6, backgroundColor: Colors.border, overflow: 'hidden' },

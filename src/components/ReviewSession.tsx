@@ -101,6 +101,8 @@ export interface ReviewStatus {
   finished: boolean;
   /** The shown quiz is answered (its song is no longer locked) */
   answered?: boolean;
+  /** Once answered: whether it was answered right */
+  correct?: boolean;
   /** Where the review is, as its header says it, e.g. Review 3 of 20 */
   label: string;
   /** Asking how many (a single language's count screen), where Learn keeps its header */
@@ -945,9 +947,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, correct: answered ? answers[index] : undefined, label, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, doneBefore, items.length, plannedTotal, finished, answered, !!session, typePicker]);
+  }, [item, index, doneBefore, items.length, plannedTotal, finished, answered, answers[index], !!session, typePicker]);
   // The bar: the answers from before a reload, right or wrong, then this round's
   const bar = pastAndNow(earlier, answers, partials);
   // The score is the first tries; retries are practice

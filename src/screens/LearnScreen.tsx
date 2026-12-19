@@ -691,7 +691,7 @@ export default function LearnScreen() {
   activeSongRef.current = activeSongId;
   const onReviewStatus = useCallback((status: ReviewStatus) => {
     setReviewStatus(status);
-    setReviewPlace(status.item && !status.finished ? { index: status.index, total: status.total, word: status.item.entry.word, language: status.item.entry.language, answered: status.answered } : null);
+    setReviewPlace(status.item && !status.finished ? { index: status.index, total: status.total, word: status.item.entry.word, language: status.item.entry.language, answered: status.answered, correct: status.correct } : null);
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));

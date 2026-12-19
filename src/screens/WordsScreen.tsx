@@ -305,10 +305,11 @@ export default function WordsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topRequest]);
   React.useEffect(() => {
-    if (!highlight) return;
+    // Stays lit while the strip back to the review shows, so the quizzed word is easy to find again
+    if (!highlight || backToReviewShown) return;
     const timer = setTimeout(() => setHighlight(null), 4000);
     return () => clearTimeout(timer);
-  }, [highlight]);
+  }, [highlight, backToReviewShown]);
   const [thisWeekOnly, setThisWeekOnly] = useState(false);
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);

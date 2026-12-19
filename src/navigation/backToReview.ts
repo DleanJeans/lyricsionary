@@ -10,6 +10,8 @@ export interface ReviewPlace {
   word?: string;
   language?: string;
   answered?: boolean;
+  /** Once answered: whether it was answered right */
+  correct?: boolean;
 }
 
 interface BackToReviewState {
@@ -44,13 +46,20 @@ export function goBackToReview() {
   resumeHostedReview();
 }
 
-/** The strip's two lines and its progress, e.g. "Reviewing French · 4 of 10", "Answered veux" */
+/**
+ * The strip's two lines and its progress: "Reviewing French" over "4 of 10 · Wrong: veux" (the count
+ * on the second line, so a long language name has room)
+ */
 export function backToReviewText(place: ReviewPlace, languageName: (code: string) => string | null = getLanguageNameFromCode) {
   const total = Math.max(place.total, place.index + 1);
   const name = place.language ? languageName(place.language) : null;
+  const answered = !!place.answered && !!place.word;
   return {
-    title: `Reviewing${name ? ` ${name}` : ''} · ${place.index + 1} of ${total}`,
-    word: place.answered && place.word ? place.word : undefined,
+    title: `Reviewing${name ? ` ${name}` : ''}`,
+    count: `${place.index + 1} of ${total}`,
+    word: answered ? place.word : undefined,
+    /** Right or wrong, once answered */
+    verdict: answered ? (place.correct === false ? ('wrong' as const) : ('right' as const)) : undefined,
     progress: Math.min(1, (place.index + (place.answered ? 1 : 0)) / Math.max(1, total)),
   };
 }

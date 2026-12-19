@@ -8,7 +8,7 @@ import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { areSongWordsCounted, isRankingReady, precountSongWords, rankInSeenList, rankSavedWords } from '../utils/wordFrequency';
 import { buildLineIndex, isLineIndexBuilt, wordSentences } from '../utils/reviewQuiz';
-import { formatEventDay } from '../utils/wordHistory';
+import { wrongNoteOf } from '../utils/wordHistory';
 import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -114,11 +114,8 @@ export default function WordStanding({ entry, before, placeholder = false, segme
     if (mode === 'missed') return missedRank(entry, allWords ?? []);
     return rankInSeenList(entry, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey);
   }, [placeholder, mode, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
-  const wrong = entry.quiz?.wrong ?? 0;
-  const wrongNote =
-    wrong > 0
-      ? `Wrong ${wrong === 1 ? 'once' : `${wrong} times`}${entry.quiz?.lastWrongAt ? ` · ${formatEventDay(entry.quiz.lastWrongAt, Date.now()).toLowerCase()}` : ''}`
-      : null;
+  // In the split pill, the wrong answers get a pill of their own beside Don't count (WrongPill)
+  const wrongNote = segmented ? null : wrongNoteOf(entry);
   if (rank === null && !wrongNote && !before && !placeholder) return null;
   if (segmented) {
     // Each part a segment of one pill, with a thin line between them
@@ -131,13 +128,6 @@ export default function WordStanding({ entry, before, placeholder = false, segme
           <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />
           <Text style={styles.text} numberOfLines={1}>Top #{rank} {mode}</Text>
         </TouchableOpacity>
-      );
-    if (wrongNote)
-      parts.push(
-        <View key="wrong" style={[styles.item, styles.segment, { flexShrink: 1 }]}>
-          <Ionicons name="close-circle-outline" size={13} color={Colors.textSecondary} />
-          <Text style={styles.text} numberOfLines={1}>{wrongNote}</Text>
-        </View>
       );
     return (
       <View style={[styles.pill, styles.segmented, placeholder && styles.emptyPill]}>
@@ -187,6 +177,21 @@ export default function WordStanding({ entry, before, placeholder = false, segme
   );
 }
 
+/**
+ * The wrong answers as a pill of their own, on the Don't count line of Review's word card, so the
+ * songs | Top #n pill above keeps its room (LYR-167)
+ */
+export function WrongPill({ entry }: { entry: Pick<WordEntry, 'quiz'> }) {
+  const note = wrongNoteOf(entry);
+  if (!note) return null;
+  return (
+    <View style={[styles.item, styles.pill, styles.wrongPill]} accessibilityLabel={note}>
+      <Ionicons name="close-circle-outline" size={13} color={Colors.textSecondary} />
+      <Text style={[styles.text, { flexShrink: 1 }]} numberOfLines={1}>{note}</Text>
+    </View>
+  );
+}
+
 /** The split pill's outline and lines in Review's word card (LYR-163) */
 export const SEGMENT_LINE = 'rgba(255, 255, 255, 0.22)';
 
@@ -201,6 +206,8 @@ const styles = StyleSheet.create({
   // Its outline and lines lighter than Colors.border, which hardly shows on the word card's surface
   segmented: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0, paddingVertical: 0, maxWidth: '100%', alignSelf: 'flex-start', borderColor: SEGMENT_LINE },
   segment: { paddingHorizontal: 10, paddingVertical: 6 },
+  // Outlined like the split pill above it, and shrinks before Don't count does
+  wrongPill: { borderColor: SEGMENT_LINE, flexShrink: 1, minWidth: 0 },
   segmentLine: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: SEGMENT_LINE },
 });
 

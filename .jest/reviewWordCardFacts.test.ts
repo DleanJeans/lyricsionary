@@ -7,7 +7,7 @@ describe('Review word card facts pill', () => {
 
   it('draws the facts inside the word card, before Don\'t count, and not under the answer', () => {
     expect(review).toMatch(/facts=\{<WordFacts entry=\{current\} onLookUpWord=\{onCloseReview\} segmented \/>\}/);
-    expect(review).toMatch(/\{facts \? <View style=\{styles\.factsBox\}>\{facts\}<\/View> : null\}\s*\{verdict\?\.side \?/);
+    expect(review).toMatch(/\{facts \? <View style=\{styles\.factsBox\}>\{facts\}<\/View> : null\}\s*\{wrong \|\| verdict\?\.side \?/);
     expect(review).toMatch(/\n\s*hideFacts\n/);
     const quiz = readFileSync('src/components/WordQuiz.tsx', 'utf8');
     expect(quiz).toMatch(/\{!hideFacts && \(\s*<Reveal delay=\{REVEAL\.facts\}>\s*<WordFacts/);

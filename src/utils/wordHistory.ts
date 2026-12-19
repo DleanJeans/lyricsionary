@@ -1,4 +1,4 @@
-import type { MasteryLevel, WordEvent } from '../types';
+import type { MasteryLevel, WordEntry, WordEvent } from '../types';
 import { LEVEL_SCORE } from './skills';
 
 /** A word keeps its most recent events, enough for its page without growing the saved words without end */
@@ -47,4 +47,11 @@ export function formatEventDay(at: number, now: number): string {
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: days > 300 ? 'numeric' : undefined });
+}
+
+/** How often and when the word was answered wrong, e.g. "Wrong once · yesterday", or null if never (LYR-167) */
+export function wrongNoteOf(entry: Pick<WordEntry, 'quiz'>, now = Date.now()): string | null {
+  const wrong = entry.quiz?.wrong ?? 0;
+  if (wrong <= 0) return null;
+  return `Wrong ${wrong === 1 ? 'once' : `${wrong} times`}${entry.quiz?.lastWrongAt ? ` · ${formatEventDay(entry.quiz.lastWrongAt, now).toLowerCase()}` : ''}`;
 }

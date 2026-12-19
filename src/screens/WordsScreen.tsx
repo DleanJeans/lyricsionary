@@ -28,6 +28,8 @@ import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 import Dropdown, { MenuDivider, MenuHeader, MenuItem, MenuSwitch } from '../components/Dropdown';
 import EmptyState from '../components/EmptyState';
 import IconButton from '../components/IconButton';
+import HoldableRow from '../components/HoldableRow';
+import WordActionSheet from '../components/WordActionSheet';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
 import { matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -330,15 +332,25 @@ export default function WordsScreen() {
     setJustIgnored((prev) => prev.filter((w) => w !== item));
   };
 
+  // A held Top / Unsaved row opens a sheet with Mark 100% and Ignore (LYR-149)
+  const [held, setHeld] = useState<{ item: WordFrequency; color?: string; meta?: string; known: boolean } | null>(null);
+  const isIgnored = React.useMemo(() => makeIgnoredWordChecker(ignoredWords), [ignoredWords]);
+  const heldKey = held ? wordKey(held.item.language, held.item.word) : null;
+
   const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }) => {
     const savedWord = savedWordIndex.get(`${languageKey(item.language)}\u0000${item.word.toLowerCase()}`);
     return (
-      <TouchableOpacity
-        style={[styles.frequencyRow, highlight?.mode === 'seen' && highlight.key === wordKey(item.language, item.word) && styles.highlightRow]}
+      <HoldableRow
+        style={[styles.frequencyRow, ((highlight?.mode === 'seen' && highlight.key === wordKey(item.language, item.word)) || heldKey === wordKey(item.language, item.word)) && styles.highlightRow]}
         onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
-        // A long press ignores the word, e.g. a name or a filler like "oh"
-        onLongPress={() => ignoreFrequencyWord(item)}
-        accessibilityHint="Long press to ignore"
+        // A long press opens Mark 100% / Ignore (e.g. a name or a filler like "oh")
+        onHold={() => setHeld({
+          item,
+          color: savedWord?.masteryLevel ? getMasteryLevelColor(savedWord.masteryLevel) : undefined,
+          meta: `×${item.count} · ${item.songCount} ${item.songCount === 1 ? 'song' : 'songs'} · ${item.sentenceCount} ${item.sentenceCount === 1 ? 'line' : 'lines'}`,
+          known: savedWord?.masteryLevel === 'Known' || (!savedWord && isListedKnown(item.word, item.language)),
+        })}
+        accessibilityHint="Long press for Mark 100% or Ignore"
       >
         <Text style={styles.frequencyRank}>{index + 1}</Text>
         <View style={styles.frequencyWordColumn}>
@@ -364,15 +376,7 @@ export default function WordsScreen() {
           </Text>
         </View>
         <Text style={styles.frequencyCount}>×{item.count}</Text>
-        {savedWord?.masteryLevel !== 'Known' && (
-          <IconButton
-            icon="checkmark-circle-outline"
-            label={`Mark ${item.word} Known`}
-            onPress={() => void markKnown(item)}
-            style={styles.knownButton}
-          />
-        )}
-      </TouchableOpacity>
+      </HoldableRow>
     );
   };
 
@@ -385,9 +389,16 @@ export default function WordsScreen() {
     const level = savedWord?.masteryLevel ?? (listed ? 'Known' : undefined);
     const meaning = savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition;
     return (
-      <TouchableOpacity
-        style={[styles.frequencyRow, lit('common', item.language, item.word) && styles.highlightRow]}
+      <HoldableRow
+        style={[styles.frequencyRow, (lit('common', item.language, item.word) || heldKey === wordKey(item.language, item.word)) && styles.highlightRow]}
         onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
+        onHold={() => setHeld({
+          item: { word: item.word, language: item.language, count: 0, songCount: 0, sentenceCount: 0 },
+          color: level ? getMasteryLevelColor(level) : undefined,
+          meta: `Common #${item.rank}`,
+          known: level === 'Known',
+        })}
+        accessibilityHint="Long press for Mark 100% or Ignore"
       >
         <Text style={styles.frequencyRank}>{item.rank}</Text>
         <View style={styles.frequencyWordColumn}>
@@ -395,15 +406,7 @@ export default function WordsScreen() {
           {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
           {!savedWord && !listed && <Text style={styles.frequencySongs}>Not saved</Text>}
         </View>
-        {level !== 'Known' && (
-          <IconButton
-            icon="checkmark-circle-outline"
-            label={`Mark ${item.word} Known`}
-            onPress={() => void markKnown({ word: item.word, language: item.language, count: 0, songCount: 0, sentenceCount: 0 })}
-            style={styles.knownButton}
-          />
-        )}
-      </TouchableOpacity>
+      </HoldableRow>
     );
   };
   // A Missed row: how often and when it was last answered wrong
@@ -731,7 +734,7 @@ export default function WordsScreen() {
         initialNumToRender={14}
       />
     );
-  const frequencyDeps = [savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
+  const frequencyDeps = [heldKey, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
   // Scrolls a Top list to the word the pill asked for, once the list has it
   const seenRef = useRef<FlatList<WordFrequency>>(null);
   const commonRef = useRef<FlatList<CommonItem>>(null);
@@ -951,7 +954,6 @@ export default function WordsScreen() {
           </TouchableOpacity>
           {topMode === 'seen' && topSortMenu}
         </View>}
-        {(!showFrequency || topMode === 'seen') && <Text style={styles.topHint}>Long press a word to ignore it</Text>}
         </>
       ) : (
         words.length > 0 && (
@@ -1043,6 +1045,20 @@ export default function WordsScreen() {
       {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         <React.Fragment key={topMode}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</React.Fragment></View>}
       {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}
+      <WordActionSheet
+        word={held?.item.word ?? null}
+        color={held?.color}
+        meta={held?.meta}
+        known={!!held?.known}
+        ignored={!!held && isIgnored(held.item.word, held.item.language)}
+        onClose={() => setHeld(null)}
+        onMark100={() => held && void markKnown(held.item)}
+        onToggleIgnored={() => {
+          if (!held) return;
+          if (isIgnored(held.item.word, held.item.language)) void toggleIgnoredWord(held.item.word, held.item.language);
+          else ignoreFrequencyWord(held.item);
+        }}
+      />
       <View style={styles.toastStack} pointerEvents="box-none">
         {justIgnored.map((item) => (
           <Toast
@@ -1250,18 +1266,8 @@ const styles = StyleSheet.create({
     gap: 8,
     zIndex: 1000,
   },
-  knownButton: {
-    width: 32,
-    height: 32,
-  },
   frequencyStats: {
     alignItems: 'flex-end',
-  },
-  topHint: {
-    paddingHorizontal: 4,
-    paddingBottom: 8,
-    fontSize: 12,
-    color: Colors.textMuted,
   },
   topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
   // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick

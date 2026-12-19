@@ -14,6 +14,8 @@ describe('review skills strip gap above the buttons', () => {
   it('comes from the card gap plus the dock margin', () => {
     const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
     expect(src).toContain('marginBottom: SKILLS_DOCK_GAP - REVIEW_CARD_GAP');
+    // No space above it: the quiz scrolling above is cut off right at its top edge
+    expect(src).toContain('marginTop: -REVIEW_CARD_GAP');
     expect(src.match(/gap: REVIEW_CARD_GAP/g)?.length).toBe(2);
   });
 });
@@ -30,6 +32,6 @@ describe('review skills strip reveal', () => {
 
   it('wraps the strip in RevealOnTurn keyed to the answer', () => {
     const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-    expect(src).toMatch(/<RevealOnTurn[^>]*on=\{answered\}[^>]*delay=\{REVEAL\.skills\}[^>]*style=\{styles\.skillsDock\}>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/<RevealOnTurn[^>]*on=\{answered\}[^>]*delay=\{REVEAL\.skills\}[^>]*style=\{\[styles\.skillsDock, !buildingShown && styles\.skillsDockTouching\]\}>\s*<ReviewSkillsStrip/);
   });
 });

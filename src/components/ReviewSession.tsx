@@ -1258,7 +1258,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
           {session && !finished && !typePicker && !item.lineTyping && (
             // Hides when the answer comes in and pops back in with it, between the answer and Look up / Next (LYR-153)
-            <RevealOnTurn key={`${item.entry.id}-${isRetry}`} on={answered} delay={REVEAL.skills} style={styles.skillsDock}>
+            <RevealOnTurn key={`${item.entry.id}-${isRetry}`} on={answered} delay={REVEAL.skills} style={[styles.skillsDock, !buildingShown && styles.skillsDockTouching]}>
               <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
             </RevealOnTurn>
           )}
@@ -2227,8 +2227,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  // The card's gap plus this margin makes the space above Look up / Next
+  // The card's gap plus this margin makes the space above Look up / Next (LYR-153)
   skillsDock: { alignSelf: 'stretch', marginBottom: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },
+  // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
+  skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   nextButton: {
     flex: 1,

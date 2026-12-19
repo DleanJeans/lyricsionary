@@ -306,18 +306,33 @@ export function getShortGlosses(html: string): string[] {
   // only the linked words ("feel like", "in the mood")
   if (/<span\b[^>]*\buse-with-mention\b[^>]*>\s*translated with\b/i.test(html)) return getLinkedGlosses(html);
   // Linked words are marked, so only they are kept when there are any
-  let text = stripDefinitionHtml(removeAnnotationSpans(html).replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, `${LINK_START}$1${LINK_END}`));
+  let text = protectLinkedSeparators(
+    stripDefinitionHtml(removeAnnotationSpans(html).replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, `${LINK_START}$1${LINK_END}`)),
+  );
   let previous: string;
   do {
     previous = text;
     // Usage notes too, e.g. fragen's "to ask [with accusative ‘someone’ and accusative ‘something’]"
     text = text.replace(/\s*\([^()]*\)|\s*\[[^[\]]*\]/g, '');
   } while (text !== previous);
-  if (!text.includes(LINK_START)) return splitShortGlosses(text);
+  if (!text.includes(LINK_START)) return splitShortGlosses(text).map(restoreLinkedSeparators);
   // Only the linked (blue) words, and the words between two of them, e.g. "belong" from 'to belong to',
   // "property" from 'be the property of', "ought to be" from 'ought to be'; a part with no link, like
   // gehören's unlinked 'to belong to', is left out
-  return splitShortGlosses(text.split(';').map(linkedPartsOf).filter(Boolean).join(';'));
+  return splitShortGlosses(text.split(';').map(linkedPartsOf).filter(Boolean).join(';')).map(restoreLinkedSeparators);
+}
+
+// Commas, semicolons and slashes inside one link, e.g. 'Jesus, Mary and Joseph', belong to that link's
+// words, so they're hidden while the definition is split into its meanings
+const LINKED_SEPARATORS: Record<string, string> = { ',': '\u0003', ';': '\u0004', '/': '\u0005' };
+const HIDDEN_SEPARATORS: Record<string, string> = { '\u0003': ',', '\u0004': ';', '\u0005': '/' };
+
+function protectLinkedSeparators(text: string): string {
+  return text.replace(/\u0001[^\u0001\u0002]*\u0002/g, (link) => link.replace(/[,;/]/g, (c) => LINKED_SEPARATORS[c]));
+}
+
+function restoreLinkedSeparators(gloss: string): string {
+  return gloss.replace(/[\u0003-\u0005]/g, (c) => HIDDEN_SEPARATORS[c]);
 }
 
 /** The linked words of each part of a ;-separated segment, joined by commas; empty for a long explanation */
@@ -329,9 +344,10 @@ function linkedPartsOf(segment: string): string {
     .map((part) => {
       const start = part.indexOf(LINK_START);
       if (start < 0) return '';
-      // A closing quote goes with the last link, e.g. 'be "it"'
+      // A closing quote goes with the last link, e.g. 'be "it"'. A link whose end was cut off, e.g. by a
+      // dropped parenthetical, runs to the end of the part.
       const lastEnd = part.lastIndexOf(LINK_END);
-      const end = lastEnd + part.slice(lastEnd).match(/^\u0002["”’']*/)![0].length;
+      const end = lastEnd > start ? lastEnd + (part.slice(lastEnd).match(/^\u0002["”’']*/)?.[0].length ?? 1) : part.length;
       return part.slice(start, end).replace(LINK_MARKS, '');
     })
     .filter((part) => part.trim())

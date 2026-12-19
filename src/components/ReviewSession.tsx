@@ -41,7 +41,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
-import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
+import Reveal, { REVEAL, REVEAL_MS, RevealOnTurn } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -1255,9 +1255,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           )}
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
           {session && !finished && !typePicker && !item.lineTyping && (
-            <View style={styles.skillsDock}>
-              <ReviewSkillsStrip key={`${item.entry.id}-${isRetry}`} entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
-            </View>
+            // Hides when the answer comes in and pops back in with it, between the answer and Look up / Next (LYR-153)
+            <RevealOnTurn key={`${item.entry.id}-${isRetry}`} on={answered} delay={REVEAL.skills} style={styles.skillsDock}>
+              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
+            </RevealOnTurn>
           )}
           {session && !finished && !answered && !typePicker && pickCheck && (
             <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>

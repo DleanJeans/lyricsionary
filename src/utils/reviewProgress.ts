@@ -29,6 +29,26 @@ export interface SavedReview extends ReviewPast {
   types: (string | undefined)[];
   /** The skills the review was set to, when only some were ticked */
   skills?: Skill[];
+  /** The question on screen, as it was built (its line, options and order), so a reload shows that same quiz */
+  current?: SavedQuiz;
+}
+
+/** A built quiz without its word (found again by `entryId`), for keeping it across a reload */
+export type SavedQuiz = Omit<ReviewItem, 'entry' | 'target' | 'lineTyping'> & { entryId: string; target?: Omit<NonNullable<ReviewItem['target']>, 'entry'> };
+
+/** The quiz as it can be remembered, or undefined for one that can't be (a whole-line typing quiz) */
+export function savedQuizOf(item: Partial<ReviewItem> | undefined): SavedQuiz | undefined {
+  if (!item?.entry || !item.quiz || item.lineTyping) return undefined;
+  const { entry, target, lineTyping, restored, ...rest } = item as ReviewItem;
+  const { entry: _entry, ...targetRest } = target ?? ({} as NonNullable<ReviewItem['target']>);
+  return JSON.parse(JSON.stringify({ ...rest, entryId: entry.id, ...(target ? { target: targetRest } : {}) }));
+}
+
+/** The remembered quiz as an item again, with the word it was built for; null if that word is gone */
+export function quizFromSaved(saved: SavedQuiz, entry: WordEntry | undefined): ReviewItem | null {
+  if (!entry || entry.id !== saved.entryId) return null;
+  const { entryId, target, ...rest } = saved;
+  return { ...rest, entry, restored: true, ...(target ? { target: { ...target, entry } } : {}) } as ReviewItem;
 }
 
 /**
@@ -49,7 +69,8 @@ export function reviewSnapshot(
   for (const [k, v] of Object.entries(partials)) if (Number(k) < done) all[Number(k) + past.results.length] = v;
   const languages = [...pastLanguages(past), ...firstTries.slice(0, done).map((i) => i.entry.language ?? '')];
   const left = firstTries.slice(done);
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}) };
+  const current = savedQuizOf(left[0] as Partial<ReviewItem>);
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}), ...(current ? { current } : {}) };
 }
 
 /** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
@@ -111,7 +132,8 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     }
     const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
     const skills: Skill[] = Array.isArray(saved.skills) ? saved.skills.filter((s: unknown): s is Skill => SKILLS.includes(s as Skill)) : [];
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}) };
+    const current = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}), ...(current ? { current } : {}) };
   } catch {
     return null;
   }
@@ -130,7 +152,7 @@ export function restoreReviewItems(
   ids: string[],
   words: WordEntry[],
   songs: ReviewSong[],
-  { types = [], skills }: { types?: (string | undefined)[]; skills?: readonly Skill[] } = {},
+  { types = [], skills, current }: { types?: (string | undefined)[]; skills?: readonly Skill[]; current?: SavedQuiz } = {},
   build: typeof resumedReviewItem = resumedReviewItem
 ): ReviewItem[] {
   const byId = new Map(words.map((w) => [w.id, w]));
@@ -138,7 +160,8 @@ export function restoreReviewItems(
   const items: ReviewItem[] = [];
   ids.forEach((id, i) => {
     const entry = byId.get(id);
-    const item = entry ? build(entry, types[i], words, songs, counts, skills) : null;
+    // The question that was on screen comes back as it was built, not as a new quiz for the same word
+    const item = (i === 0 && current ? quizFromSaved(current, entry) : null) ?? (entry ? build(entry, types[i], words, songs, counts, skills) : null);
     if (item) items.push(item);
   });
   return items;

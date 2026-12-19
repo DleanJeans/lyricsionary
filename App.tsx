@@ -279,7 +279,7 @@ function AppContent() {
         let left: ReviewItem[] = [];
         if (saved) markStartupStep('saved review');
         try {
-          left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills }) : [];
+          left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);

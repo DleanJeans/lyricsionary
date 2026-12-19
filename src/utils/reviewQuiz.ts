@@ -48,6 +48,8 @@ export interface ReviewItem {
   typed?: boolean;
   /** How the word is asked (reviewWays) */
   way?: ReviewWay;
+  /** Brought back after a reload as it was built, so it isn't built again when shown */
+  restored?: boolean;
   /** What the quiz was built from, to build it again when it's shown (rebuildReviewQuiz) */
   target?: QuizTarget;
   /**

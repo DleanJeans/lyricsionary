@@ -363,7 +363,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
-    if (!started && languages.length > 1) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
+    // Not for a review carried on after a reload: it shows its quiz at once, and this would hide its song's names
+    if (!started && languages.length > 1 && !props.resume) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
   // A review carried on after a reload goes back to the usual setup (the one the app opens with), not to a count of its own words
@@ -632,14 +633,17 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills, resume }: ReviewSessionProps) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
   const doneBefore = earlier.results.length;
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
-    startSize
+    // A review carried on after a reload asks its words in the order they were left in, not shuffled again
+    resume && startSize
+      ? dueItems
+      : startSize
       ? groupBySong(pickReviewItems(dueItems, startSize))
       : dueItems.length <= REVIEW_SIZES[0]
         ? groupBySong(pickReviewItems(dueItems, dueItems.length))
@@ -840,7 +844,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const prebuilt = useRef(new WeakMap<ReviewItem, Quiz>());
   const item = useMemo(
     () => {
-      if (!listed || isRetry) return listed;
+      // A quiz carried on after a reload shows as it was built before it
+      if (!listed || isRetry || listed.restored) return listed;
       const ready = prebuilt.current.get(listed);
       return { ...listed, quiz: ready ?? perfTime('build quiz on Next', () => rebuildReviewQuiz(listed, useStore.getState().words)) };
     },
@@ -925,7 +930,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // The words still to ask, with their quiz types, and how the asked ones went (right, wrong or partly
   // right) are remembered while the review runs, so a reload carries on with them and keeps the bar's colors
   const askedBefore = answered ? index + 1 : index;
-  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(firstTries, answers, partials, askedBefore, earlier, skills)) : null;
+  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(firstTries.map((t, i) => (i === index && item ? { ...item, entry: t.entry } : t)), answers, partials, askedBefore, earlier, skills)) : null;
   useEffect(() => {
     if (snapshot === null) return;
     const saved = JSON.parse(snapshot);

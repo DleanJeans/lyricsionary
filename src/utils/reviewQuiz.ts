@@ -122,7 +122,10 @@ function lineIndex(songs: ReviewSong[]): Map<string, Map<string, IndexedLine[]>>
     // A song in several languages has its lines under each of them (and under any a line was set to);
     // which one a line is in is told apart from the saved words when it's looked up (isLineInLanguage)
     const languages = new Set([...(song.originalLanguages ?? []), ...Object.values(song.lineLanguages ?? {})].map(languageKey));
-    if (song.archivedAt || !languages.size || !song.originalLyrics) continue;
+    // A song with no language has its lines under "unknown", as Words › Top lists its words, so their Word
+    // Details still show the song to open and set its language from
+    if (!languages.size) languages.add(languageKey('unknown'));
+    if (song.archivedAt || !song.originalLyrics) continue;
     const lines = new Set(song.originalLyrics.split('\n').map((l) => l.trim()).filter(Boolean));
     for (const key of languages) {
       let byWord = index.get(key);

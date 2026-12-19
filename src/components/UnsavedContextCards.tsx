@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
+import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { Song, WordContext, WordEntry } from '../types';
 import { otherSongLines } from '../utils/reviewQuiz';
@@ -99,6 +100,14 @@ export default function UnsavedContextCards({
                 {full.artistName ? <Text style={styles.artist}>· {full.artistName}</Text> : null}
               </MarqueeRow>
               <Text style={styles.tag}>Unsaved</Text>
+              <TouchableOpacity
+                hitSlop={8}
+                onPress={() => openSongAtLine(full.id, { word, line })}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${name} at this line`}
+              >
+                <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
+              </TouchableOpacity>
             </View>
             <View style={styles.body}>
               <ContextLyricLine line={line} word={word} languages={full.originalLanguages} />

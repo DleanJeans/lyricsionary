@@ -24,3 +24,13 @@ describe('Words language menu', () => {
     expect(src).toMatch(/icon="eye-off-outline"\s+label="Leave out of Review and level"/);
   });
 });
+
+// LYR-151: with a label icon the name must keep its width (itemLabel's flex: 1 gave it none on web)
+describe('MenuItem label with an icon', () => {
+  it('does not use the flex: 1 itemLabel style', () => {
+    const src: string = readFileSync(join(__dirname, '../src/components/Dropdown.tsx'), 'utf8');
+    const row = src.slice(src.indexOf('<View style={styles.labelRow}>'), src.indexOf('</View>', src.indexOf('<View style={styles.labelRow}>')));
+    expect(row).toMatch(/styles\.rowLabel/);
+    expect(row).not.toMatch(/itemLabel/);
+  });
+});

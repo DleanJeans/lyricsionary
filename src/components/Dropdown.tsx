@@ -102,7 +102,7 @@ export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelI
       {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={17} color={iconColor} /> : icon}
       {labelIcon ? (
         <View style={styles.labelRow}>
-          <Text style={[styles.itemLabel, styles.labelShrink]} numberOfLines={1}>{label}</Text>
+          <Text style={styles.rowLabel} numberOfLines={1}>{label}</Text>
           <Ionicons name={labelIcon} size={14} color={Colors.textMuted} />
         </View>
       ) : (
@@ -238,9 +238,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
-  labelShrink: {
-    flex: 0,
+  // Not itemLabel: its flex: 1 is a 0 width basis on web, which hid the name beside the icon
+  rowLabel: {
     flexShrink: 1,
+    fontSize: 14,
+    color: Colors.text,
   },
   switchLabel: {
     paddingVertical: 6,

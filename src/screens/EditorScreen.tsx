@@ -40,6 +40,7 @@ import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
 import AddTranslationModal from '../components/AddTranslationModal';
+import EditorColumns from '../components/EditorColumns';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
 
 
@@ -367,17 +368,16 @@ export default function EditorScreen() {
   const currentLyrics = activeTab === 0
     ? (version > 0 ? extraOriginals[version - 1]?.lyrics ?? '' : originalLyrics)
     : translations[activeTab - 1]?.lyrics ?? '';
-  const setCurrentLyrics = (text: string) => {
-    if (activeTab === 0 && version > 0) {
+  const setColumnLyrics = (column: number, text: string) => {
+    if (column === 0 && version > 0) {
       setExtraOriginals((prev) => prev.map((e, i) => (i === version - 1 ? { ...e, lyrics: text } : e)));
-    } else if (activeTab === 0) {
+    } else if (column === 0) {
       setOriginalLyrics(text);
     } else {
-      const updated = [...translations];
-      updated[activeTab - 1] = { ...updated[activeTab - 1], lyrics: text };
-      setTranslations(updated);
+      setTranslations((prev) => prev.map((t, i) => (i === column - 1 ? { ...t, lyrics: text } : t)));
     }
   };
+  const setCurrentLyrics = (text: string) => setColumnLyrics(activeTab, text);
 
   // Pending links are kept by tab; an extra original's by minus its number
   const sourceKey = activeTab === 0 ? -version : activeTab;
@@ -905,10 +905,40 @@ export default function EditorScreen() {
     }
   };
 
+  const confirmDeleteTranslation = (i: number) => {
+    Alert.alert(
+      'Delete Translation',
+      `Are you sure you want to delete the ${tabNames[i]?.name ?? translations[i]?.language} translation?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setTranslations(translations.filter((_, idx) => idx !== i));
+            const shift = (map: Record<number, string>) => {
+              const next: Record<number, string> = {};
+              Object.entries(map).forEach(([key, value]) => {
+                const idx = parseInt(key);
+                if (idx === i + 1) return;
+                next[idx > i + 1 ? idx - 1 : idx] = value;
+              });
+              return next;
+            };
+            setPendingSourceUrls(shift(pendingSourceUrls));
+            setPendingPageTitles(shift(pendingPageTitles));
+            if (activeTab === i + 1) setActiveTab(0);
+            else if (activeTab > i + 1) setActiveTab(activeTab - 1);
+          },
+        },
+      ]
+    );
+  };
+
   /* ─── Shared Controls ─────────────────────────────────────── */
   const buttonDisplayPositions = isEditMode ? 'flex-end' : (currentSongId ? 'space-between' : 'flex-end');
   const infoPanel = (
-    <View style={[styles.infoPanel, isWide && styles.infoPanelWide]}>
+    <View style={styles.infoPanel}>
       <View style={[styles.header, { justifyContent: buttonDisplayPositions }]}>
         {!isEditMode && currentSongId && (
           <TouchableOpacity
@@ -1044,48 +1074,7 @@ export default function EditorScreen() {
               style={styles.deleteButton}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${tabNames[i]?.name ?? t.language} translation`}
-              onPress={() => {
-                Alert.alert(
-                  'Delete Translation',
-                  `Are you sure you want to delete the ${tabNames[i]?.name ?? t.language} translation?`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Delete',
-                      style: 'destructive',
-                      onPress: () => {
-                        const newTranslations = translations.filter((_, idx) => idx !== i);
-                        setTranslations(newTranslations);
-                        const newPendingUrls = { ...pendingSourceUrls };
-                        const newPendingTitles = { ...pendingPageTitles };
-                        delete newPendingUrls[i + 1];
-                        delete newPendingTitles[i + 1];
-                        Object.keys(newPendingUrls).forEach((key) => {
-                          const idx = parseInt(key);
-                          if (idx > i + 1) {
-                            newPendingUrls[idx - 1] = newPendingUrls[idx];
-                            delete newPendingUrls[idx];
-                          }
-                        });
-                        Object.keys(newPendingTitles).forEach((key) => {
-                          const idx = parseInt(key);
-                          if (idx > i + 1) {
-                            newPendingTitles[idx - 1] = newPendingTitles[idx];
-                            delete newPendingTitles[idx];
-                          }
-                        });
-                        setPendingSourceUrls(newPendingUrls);
-                        setPendingPageTitles(newPendingTitles);
-                        if (activeTab === i + 1) {
-                          setActiveTab(0);
-                        } else if (activeTab > i + 1) {
-                          setActiveTab(activeTab - 1);
-                        }
-                      },
-                    },
-                  ]
-                );
-              }}
+              onPress={() => confirmDeleteTranslation(i)}
             >
               <Ionicons name="close" size={14} color={activeTab === i + 1 ? Colors.white : Colors.textSecondary} />
             </TouchableOpacity>
@@ -1186,7 +1175,168 @@ export default function EditorScreen() {
           <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
         </TouchableOpacity>
       )}
-      {isWide && (
+    </View>
+  );
+
+  /* ─── Wide layout: controls in a header bar, one column per original/translation ─── */
+  const columnNames = ['Original', ...translations.map((t, i) => tabNames[i]?.name ?? t.language)];
+  const columnUrl = (c: number) => (c === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[c] ?? translations[c - 1]?.sourceUrl ?? '');
+  const columnHeaders = columnNames.map((name, c) => {
+    const favicon = getFaviconUrl(columnUrl(c));
+    return (
+      <View key={c} style={styles.colHeader}>
+        <View style={styles.colHeaderTop}>
+          <TouchableOpacity
+            style={styles.colName}
+            onPress={() => {
+              if (activeTab === c) setShowSourceUrl(!showSourceUrl);
+              else { setActiveTab(c); setShowSourceUrl(true); }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Select the ${name} column`}
+          >
+            {favicon ? <Image source={{ uri: favicon }} style={styles.tabFavicon} /> : null}
+            <Text style={[styles.colNameText, activeTab === c && styles.colNameActive]} numberOfLines={1}>{name}</Text>
+          </TouchableOpacity>
+          {c > 0 && (
+            <TouchableOpacity
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Rename the ${name} translation`}
+              onPress={() => { setRenameText(translations[c - 1]?.label ?? ''); setRenameTab(c); }}
+            >
+              <Ionicons name="pencil" size={13} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+          <View style={{ flex: 1 }} />
+          {c > 0 && activeTab === c && !!originalLyrics.trim() && !isRomanized(translations[c - 1]?.language ?? '') && (
+            <TouchableOpacity
+              style={[styles.colChip, selectMode && styles.toggleActive]}
+              onPress={() => { setSelectMode(!selectMode); setSelectedLines(new Set()); }}
+              accessibilityRole="button"
+              accessibilityLabel="Select lines to translate"
+            >
+              <Ionicons name="checkmark-done" size={14} color={selectMode ? Colors.white : Colors.primary} />
+              <Text style={[styles.colChipText, selectMode && styles.toggleTextActive]}>Select lines</Text>
+            </TouchableOpacity>
+          )}
+          {c > 0 && (
+            <TouchableOpacity
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${name} translation`}
+              onPress={() => confirmDeleteTranslation(c - 1)}
+            >
+              <Ionicons name="close" size={16} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+        {c === 0 && (extraOriginals.length > 0 || !!originalLyrics.trim()) && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.versionRowContent}>
+            {[null, ...extraOriginals].map((extra, k) => {
+              const url = k === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[-k] ?? extra?.sourceUrl ?? '';
+              const vname = k === 0 ? 'Main' : originalVersionName({ label: extra?.label, sourceUrl: url }, k - 1);
+              return (
+                <TouchableOpacity
+                  key={k === 0 ? 'main' : extra!.id}
+                  style={[styles.versionChip, version === k && styles.versionChipActive]}
+                  onPress={() => { setVersion(k); setActiveTab(0); setShowSourceUrl(true); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show original version ${vname}`}
+                >
+                  {getFaviconUrl(url) ? <Image source={{ uri: getFaviconUrl(url)! }} style={styles.tabFavicon} /> : null}
+                  <Text style={[styles.versionChipText, version === k && styles.tabTextActive]}>{vname}</Text>
+                  {version === k && k > 0 && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setExtraOriginals((prev) => prev.filter((_, i) => i !== k - 1));
+                        setPendingSourceUrls((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) >= 0)));
+                        setVersion(0);
+                      }}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove original version ${vname}`}
+                    >
+                      <Ionicons name="close" size={14} color={Colors.white} />
+                    </TouchableOpacity>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity
+              style={styles.versionChip}
+              onPress={() => {
+                setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
+                setVersion(extraOriginals.length + 1);
+                setActiveTab(0);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add another original"
+            >
+              <Ionicons name="add" size={14} color={Colors.primary} />
+              <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add original</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        )}
+      </View>
+    );
+  });
+  const columnLyrics = [version > 0 ? extraOriginals[version - 1]?.lyrics ?? '' : originalLyrics, ...translations.map((t) => t.lyrics)];
+
+  const wideHeader = (
+    <View style={styles.wideHeader}>
+      {!isEditMode && currentSongId && (
+        <TouchableOpacity style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
+          <Ionicons name="arrow-back" size={22} color={Colors.primary} />
+        </TouchableOpacity>
+      )}
+      <View style={styles.wideTitle}>
+        {isEditingMetadata && !isEditMode && <Text style={styles.title}>New Lyrics</Text>}
+        <SongMetadataHeader
+          songName={songName}
+          artistName={artistName}
+          originalLanguages={originalLanguages}
+          isEditing={isEditingMetadata}
+          onPress={() => setIsEditingMetadata(true)}
+          onSongNameChange={setSongName}
+          onArtistNameChange={setArtistName}
+          onLanguagesChange={setOriginalLanguages}
+          showLanguageSelect={true}
+        />
+      </View>
+      {!currentLyrics && (
+        <TouchableOpacity style={[styles.searchButton, searchDisabled && styles.disabled]} disabled={searchDisabled} onPress={handleGoogleSearch}>
+          <Ionicons name="search" size={18} color={Colors.white} />
+          <Text style={styles.searchButtonText}>Google Search</Text>
+        </TouchableOpacity>
+      )}
+      {!currentLyrics && activeTab > 0 && originalLyrics && !isRomanized(translations[activeTab - 1]?.language ?? '') && (
+        <TouchableOpacity style={[styles.searchButton, styles.deeplButton]} onPress={handleGetTranslation}>
+          <Ionicons name="language" size={18} color={Colors.white} />
+          <Text style={styles.searchButtonText}>Get Translation</Text>
+        </TouchableOpacity>
+      )}
+      {showSourceUrl && !!currentSourceUrl && (
+        <TouchableOpacity style={styles.wideSourceUrl} onPress={() => { setWebUrl(currentSourceUrl); navigation.navigate('Web'); }}>
+          {getFaviconUrl(currentSourceUrl) ? (
+            <Image source={{ uri: getFaviconUrl(currentSourceUrl)! }} style={styles.sourceUrlIcon} />
+          ) : (
+            <Ionicons name="link-outline" size={18} color={Colors.textSecondary} />
+          )}
+          <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
+        </TouchableOpacity>
+      )}
+      <View style={{ flex: 1 }} />
+      <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
+        <Ionicons name="add" size={20} color={Colors.primary} />
+        <Text style={styles.addTabText}>Add Translation</Text>
+      </TouchableOpacity>
+      {isEditMode && (
+        <TouchableOpacity style={styles.iconButton} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
+          <Ionicons name="add" size={22} color={Colors.primary} />
+        </TouchableOpacity>
+      )}
+      <View style={styles.wideActions}>
         <EditorActionButtons
           showPasteAction={!currentLyrics.trim()}
           isEditMode={isEditMode}
@@ -1198,7 +1348,7 @@ export default function EditorScreen() {
           onReset={handleReset}
           onClear={handleClear}
         />
-      )}
+      </View>
     </View>
   );
 
@@ -1207,7 +1357,7 @@ export default function EditorScreen() {
     : undefined;
 
   const lyricsPanel = (
-    <View style={[styles.lyricsContainer, isWide && styles.lyricsContainerWide]}>
+    <View style={styles.lyricsContainer}>
       <View style={styles.lyricsInputWrapper}>
         <LyricsEditor
           lyrics={currentLyrics}
@@ -1257,9 +1407,22 @@ export default function EditorScreen() {
       {deeplBar}
       {isWide ? (
         <View style={styles.wideLayout}>
-          {infoPanel}
-          <View style={styles.wideDivider} />
-          {lyricsPanel}
+          {wideHeader}
+          <EditorColumns
+            columns={columnLyrics}
+            headers={columnHeaders}
+            activeColumn={activeTab}
+            onActivate={(c) => { if (c !== activeTab) { setActiveTab(c); setShowSourceUrl(true); } setIsEditingMetadata(false); }}
+            onChange={setColumnLyrics}
+            revealLine={openedLine && openedLine.songId === editSongId ? {
+              index: openedLine.index,
+              key: `${openedLine.key}-${activeTab}`,
+              focus: openedLine.focus && activeTab === 0,
+            } : null}
+            onLeaveRevealedLine={() => setOpenedLine(null)}
+            selection={selectMode ? { selected: selectedLines, onToggle: toggleLine } : null}
+          />
+          {selectMode && selectBar}
         </View>
       ) : (
         <View style={styles.narrowLayout}>
@@ -1334,23 +1497,34 @@ const styles = StyleSheet.create({
   /* Layouts */
   wideLayout: {
     flex: 1,
-    flexDirection: 'row',
+    gap: 14,
   },
+  wideHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 14,
+  },
+  wideTitle: { minWidth: 220, maxWidth: 420 },
+  wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 360 },
+  wideActions: { width: 240, marginBottom: -16 },
+  colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  colHeaderTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
+  colName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  colNameText: { color: Colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  colNameActive: { color: Colors.text },
+  colChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
+  colChipText: { color: Colors.primary, fontSize: 13 },
   narrowLayout: {
     flex: 1,
   },
-  wideDivider: {
-    width: 1,
-    backgroundColor: Colors.border,
-    marginHorizontal: 14,
-  },
   infoPanel: {},
-  infoPanelWide: {
-    flex: 2,
-  },
-  lyricsContainerWide: {
-    flex: 3,
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

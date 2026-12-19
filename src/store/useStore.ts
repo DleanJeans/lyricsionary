@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
 import { persist } from '../services/storageWrites';
 import { replaceEmDashes } from '../utils/deeplTranslation';
+import { languagesOrGuess } from '../utils/guessSongLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
@@ -367,6 +368,8 @@ export const useStore = create<AppState>((set, get) => ({
           ...song,
           lastOpenedAt: song.lastOpenedAt ?? song.updatedAt ?? song.createdAt,
           openCount: song.openCount ?? 0,
+          // A song saved with no language gets the one its lyrics are in, so its words aren't "unknown"
+          originalLanguages: languagesOrGuess(song.originalLanguages, song.originalLyrics),
           // Replace em dashes in saved translations (e.g. from DeepL) with commas
           translations: (song.translations ?? []).map((t) =>
             t.lyrics?.includes('—') ? { ...t, lyrics: replaceEmDashes(t.lyrics) } : t
@@ -388,7 +391,7 @@ export const useStore = create<AppState>((set, get) => ({
       songName,
       artistName,
       originalLyrics,
-      originalLanguages,
+      originalLanguages: languagesOrGuess(originalLanguages, originalLyrics) ?? [],
       sourceUrl,
       sourceUrlTitle,
       translations,
@@ -404,9 +407,12 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   updateSong: async (id, updates) => {
-    const songs = get().songs.map((s) =>
-      s.id === id ? { ...s, ...updates, updatedAt: Date.now() } : s
-    );
+    const songs = get().songs.map((s) => {
+      if (s.id !== id) return s;
+      const song = { ...s, ...updates, updatedAt: Date.now() };
+      if (song.originalLanguages?.length || !('originalLanguages' in updates || 'originalLyrics' in updates)) return song;
+      return { ...song, originalLanguages: languagesOrGuess(song.originalLanguages, song.originalLyrics) };
+    });
     set({ songs });
     await persist(SONGS_KEY, () => JSON.stringify(songs));
   },

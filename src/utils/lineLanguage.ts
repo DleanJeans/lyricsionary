@@ -7,7 +7,7 @@ import { knownMeanings as knownMeaningsOf, meaningLookupWord, meaningsVersion, t
 
 // Common words that tell Romance, German and English apart, for lines with no saved words (or few). A word in
 // several languages shares its vote.
-const MARKERS: Record<string, string> = {
+export const MARKERS: Record<string, string> = {
   french: "pourquoi je j suis es est pas mes mon ma même avec dans pour nous vous qui quoi comme t'en m'en s'en c'est n'a ne jamais toujours aussi très moi toi lui elle ils elles des du au aux le la les un une et ou où mais donc que cette ces ton tes ta sa ses son te me se de en tu ce si leur leurs sans sous sur être avoir faire aller peux veux dois fait dit",
   italian: "per sei sono è non mio mia miei mie tuo tua del della dei delle nel nella con ma anche perché cosa come io tu lui lei noi voi loro il lo la le gli un una uno e o che questo questa ci vi mi ti si di da in su più sempre mai già me te se",
   spanish: "de en si por para soy eres es son no mi mis tu tus del al los las con pero también porque qué cómo yo tú él ella nosotros ellos el la lo un una y o que este esta se me te nos más siempre nunca ya muy",

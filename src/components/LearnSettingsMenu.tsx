@@ -302,6 +302,7 @@ export default function LearnSettingsMenu({
                 />
               )}
             </View>
+            {showMeaning && <Text style={styles.meaningQuizNote}>The word meaning quiz is off while Meaning is on.</Text>}
 
             {originals.length > 0 && (
               <>
@@ -481,6 +482,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+  },
+  meaningQuizNote: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 8,
   },
   chips: {
     flexDirection: 'row',

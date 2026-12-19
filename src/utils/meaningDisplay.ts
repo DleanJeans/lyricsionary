@@ -82,3 +82,8 @@ export function pickWordContext(contexts: WordContext[] | undefined, songId: str
 export function knownListQuiet(listed: boolean, quietKnownWords: boolean, isActive: boolean): boolean {
   return listed && quietKnownWords && !isActive;
 }
+
+/** The meaning quiz under a tapped word stays off while meanings show above the words (they'd give the answer away) */
+export function meaningQuizHidden(showMeaning: boolean, translationSeen: boolean, lookedUp: boolean): boolean {
+  return showMeaning || translationSeen || lookedUp;
+}

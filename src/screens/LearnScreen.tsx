@@ -83,7 +83,7 @@ import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech'
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
-import { pickWordContext } from '../utils/meaningDisplay';
+import { meaningQuizHidden, pickWordContext } from '../utils/meaningDisplay';
 import { clippedFullForms, hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
@@ -2036,7 +2036,7 @@ export default function LearnScreen() {
         audio={false}
         prompt={<>What does <Text style={styles.quizWord}>{entry.word}</Text> mean here?</>}
         build={() => buildMeaningQuiz({ entry, ...sense, songId: song.id, excludeWords: parts }, useStore.getState().words)}
-        hidden={selectedTranslationSeen || lookedUpTap === selectedTap}
+        hidden={meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)}
         alreadyAnswered={answeredMeanings.has(entry.word.toLowerCase())}
         onAnswered={() => {
           setAnsweredMeanings((prev) => new Set(prev).add(entry.word.toLowerCase()));

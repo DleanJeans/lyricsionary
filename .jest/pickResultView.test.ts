@@ -61,10 +61,14 @@ describe('kept pick options in Review', () => {
     expect(bottom).toBeGreaterThan(grid);
     expect(src).toMatch(/LinearTransition\.duration\(GROW_MS\)/);
     // Meaning and IPA fade in as the option grows; no pop
-    // Word, IPA, meaning on three lines: the IPA no longer shares the word's line and squeezes it
+    // The IPA sits at the right of the word's line: the option for a word option, the note under a meaning option
     const body = src.slice(src.indexOf('<View style={styles.optionBody}>'));
-    expect(body.indexOf('styles.optionText,')).toBeLessThan(body.indexOf('styles.optionIpa}'));
-    expect(body.indexOf('styles.optionIpa}')).toBeLessThan(body.indexOf('styles.optionNote}'));
-    expect(src).not.toMatch(/optionWordRow|optionIpaBox/);
+    expect(body).toMatch(/\{result\?\.ipa && kind !== 'meaning' \? ipaText\(result\.ipa\) : null\}/);
+    expect(body).toMatch(/\{result\.ipa && kind === 'meaning' \? ipaText\(result\.ipa\) : null\}/);
+    expect(body.indexOf("kind !== 'meaning'")).toBeLessThan(body.indexOf('styles.optionNote'));
+    expect(body.indexOf("kind === 'meaning'")).toBeGreaterThan(body.indexOf('styles.optionNote'));
+    // Side by side when they fit; a long word wraps the IPA onto its own line instead of squeezing itself
+    expect(src).toMatch(/optionIpaRow: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap',\s*justifyContent: 'space-between'/);
+    expect(src).toMatch(/optionTextStacked: \{[^}]*flexShrink: 0,[^}]*maxWidth: '100%'/);
   });
 });

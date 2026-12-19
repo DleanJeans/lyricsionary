@@ -541,6 +541,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const grown = keepOptions && answeredView ? resultOptions : undefined;
   const layout = keepOptions ? grow() : undefined;
   const fadeIn = restored ? undefined : growIn();
+  const ipaText = (ipa: string) => (
+    <Animated.View entering={fadeIn} style={styles.optionIpaBox}>
+      <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(ipa, true)}</Text>
+    </Animated.View>
+  );
   const optionGrid = pick && (!answeredView || keepOptions) ? (
     // Moves with the layout as the pieces around it change; the plain View in it is what keys find on web
     <Animated.View layout={layout}>
@@ -579,18 +584,20 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
               </View>
             )}
             <View style={styles.optionBody}>
-              <Text style={[styles.optionText, isWide && styles.optionTextWide, styles.optionTextStacked, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
-                {optionLabels[index] ?? option}
-              </Text>
-              {/* Word, IPA, meaning: each on its own line, so the word keeps the cell's width (LYR-163) */}
-              {result?.ipa ? (
-                <Animated.View entering={fadeIn}>
-                  <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(result.ipa, true)}</Text>
-                </Animated.View>
-              ) : null}
+              {/*
+                The IPA goes at the right of the line that holds the word: the option itself, or for a meaning
+                option the word under it. It drops to its own line only when the two don't fit side by side (LYR-163)
+              */}
+              <View style={styles.optionIpaRow}>
+                <Text style={[styles.optionText, isWide && styles.optionTextWide, styles.optionTextStacked, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
+                  {optionLabels[index] ?? option}
+                </Text>
+                {result?.ipa && kind !== 'meaning' ? ipaText(result.ipa) : null}
+              </View>
               {result?.note ? (
-                <Animated.View entering={fadeIn}>
-                  <Text style={styles.optionNote} numberOfLines={2}>{result.note}</Text>
+                <Animated.View entering={fadeIn} style={styles.optionIpaRow}>
+                  <Text style={[styles.optionNote, styles.optionTextStacked]} numberOfLines={2}>{result.note}</Text>
+                  {result.ipa && kind === 'meaning' ? ipaText(result.ipa) : null}
                 </Animated.View>
               ) : null}
             </View>
@@ -1050,11 +1057,24 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     gap: 2,
   },
-  // In the body's column the word takes its own height, not the row's leftover width (optionText's flex)
+  // A word line and its IPA: side by side, the IPA at the right; a word too long for both wraps the IPA under it,
+  // where space-between leaves it at the start (LYR-163)
+  optionIpaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: 8,
+  },
+  // Takes its own width (up to the line's), not the row's leftover space (optionText's flex), so it wraps the IPA instead of itself
   optionTextStacked: {
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: 'auto',
+    maxWidth: '100%',
+  },
+  optionIpaBox: {
+    maxWidth: '100%',
   },
   optionIpa: {
     fontSize: 13,

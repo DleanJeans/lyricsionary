@@ -25,7 +25,7 @@ import Toast from '../components/Toast';
 import WordCard from '../components/WordCard';
 import LevelBar from '../components/LevelBar';
 import { CefrCard, CefrFlagRing, CefrPill, CefrSheet } from '../components/CefrLevel';
-import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
+import { cefrByLanguage, cefrFor, type CefrProgress } from '../utils/cefr';
 import Dropdown, { MenuDivider, MenuHeader, MenuItem, MenuSwitch } from '../components/Dropdown';
 import EmptyState from '../components/EmptyState';
 import IconButton from '../components/IconButton';
@@ -692,7 +692,7 @@ export default function WordsScreen() {
   // The language filter: one language or all of them, picked from the flag in the title row
   const selectedLanguage = selectedLanguages.length === 1 ? selectedLanguages[0] : null;
   // Each language's CEFR level from its mastered words; the language picked shows on the flag and a card
-  const cefrSelected = selectedLanguage ? cefrLevels.find((p) => languageKey(p.language) === languageKey(selectedLanguage)) : undefined;
+  const cefrSelected = selectedLanguage ? cefrFor(cefrLevels, selectedLanguage) : undefined;
   const allLanguagesCount = Object.values(languageCounts).reduce((sum, n) => sum + n, 0);
   const languageMenu = (
     <Dropdown
@@ -722,21 +722,27 @@ export default function WordsScreen() {
           />
           {[...availableLanguages]
             .sort((a, b) => (languageCounts[b] ?? 0) - (languageCounts[a] ?? 0))
-            .map((language) => (
-              <MenuItem
-                key={language}
-                icon={<Text style={styles.menuFlag}>{getFlagForLanguage(language)}</Text>}
-                label={languageLabel(language)}
-                labelIcon={isLanguageExcluded(excludedLanguages, language) ? 'eye-off-outline' : undefined}
-                labelIconHint="left out of Review and level"
-                count={languageCounts[language] ?? 0}
-                checked={selectedLanguage === language}
-                onPress={() => {
-                  setSelectedLanguages([language]);
-                  close();
-                }}
-              />
-            ))}
+            .map((language) => {
+              // Its level beside its name (LYR-168); a language left out of the level has none
+              const cefr = cefrFor(cefrLevels, language);
+              return (
+                <MenuItem
+                  key={language}
+                  icon={<Text style={styles.menuFlag}>{getFlagForLanguage(language)}</Text>}
+                  label={languageLabel(language)}
+                  badge={cefr ? <CefrPill level={cefr.level} small /> : undefined}
+                  badgeHint={cefr ? `level ${cefr.level}` : undefined}
+                  labelIcon={isLanguageExcluded(excludedLanguages, language) ? 'eye-off-outline' : undefined}
+                  labelIconHint="left out of Review and level"
+                  count={languageCounts[language] ?? 0}
+                  checked={selectedLanguage === language}
+                  onPress={() => {
+                    setSelectedLanguages([language]);
+                    close();
+                  }}
+                />
+              );
+            })}
           {selectedLanguage && (
             <>
               <MenuHeader title={`${languageLabel(selectedLanguage)} review and level`} />

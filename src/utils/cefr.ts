@@ -177,3 +177,9 @@ export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLangu
     // Another skill or the average keeps the Meaning order, so the rows don't jump while it rotates
     .map((m) => (skill === 'meaning' ? m : skill === 'average' ? cefrSkills(words, m.language, lists).average : cefrProgress(words, m.language, skill, lists)));
 }
+
+/** A language's row among cefrByLanguage's, matched by name or code; none when it's left out of the level */
+export function cefrFor(levels: CefrProgress[], language: string): CefrProgress | undefined {
+  const key = languageKey(language);
+  return levels.find((p) => languageKey(p.language) === key);
+}

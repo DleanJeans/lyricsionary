@@ -75,6 +75,10 @@ interface MenuItemProps {
   labelIcon?: IoniconName;
   /** Read out with the label when labelIcon is shown, e.g. "left out of Review and level" */
   labelIconHint?: string;
+  /** A small node right after the label, e.g. a language's CEFR level pill */
+  badge?: React.ReactNode;
+  /** Read out with the label when badge is shown, e.g. "level B1" */
+  badgeHint?: string;
   /** Shown at the end, e.g. how many words it'd show */
   count?: number;
   checked: boolean;
@@ -83,14 +87,14 @@ interface MenuItemProps {
   onPress: () => void;
 }
 
-export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelIcon, labelIconHint, count, checked, kind = 'check', onPress }: MenuItemProps) {
+export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelIcon, labelIconHint, badge, badgeHint, count, checked, kind = 'check', onPress }: MenuItemProps) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.item, checked && styles.itemChecked, pressed && styles.pressed]}
       accessibilityRole={kind === 'radio' ? 'radio' : 'checkbox'}
       accessibilityState={{ checked }}
-      accessibilityLabel={labelIcon && labelIconHint ? `${label}, ${labelIconHint}` : label}
+      accessibilityLabel={[label, badge ? badgeHint : undefined, labelIcon ? labelIconHint : undefined].filter(Boolean).join(', ')}
     >
       <View style={styles.mark}>
         {kind === 'radio' ? (
@@ -100,10 +104,11 @@ export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelI
         ) : null}
       </View>
       {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={17} color={iconColor} /> : icon}
-      {labelIcon ? (
+      {labelIcon || badge ? (
         <View style={styles.labelRow}>
           <Text style={styles.rowLabel} numberOfLines={1}>{label}</Text>
-          <Ionicons name={labelIcon} size={14} color={Colors.textMuted} />
+          {badge}
+          {labelIcon && <Ionicons name={labelIcon} size={14} color={Colors.textMuted} />}
         </View>
       ) : (
         <Text style={styles.itemLabel} numberOfLines={1}>{label}</Text>

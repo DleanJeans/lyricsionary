@@ -26,7 +26,7 @@ import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
-import { PickOptionChips, PickOptionsGrid, usePickResultView } from './PickResultOptions';
+import { PickOptionChips, PickViewSwitch, usePickResultView } from './PickResultOptions';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import QuizBuildingBar from './QuizBuildingBar';
@@ -41,7 +41,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import { useWarmWordRanking } from './WordStanding';
-import Reveal, { REVEAL, REVEAL_MS, RevealOnTurn } from './Reveal';
+import Reveal, { FadeInPiece, REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -1043,6 +1043,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
   const buildingShown = session && !finished && !typePicker && !preview && (growing ?? hostBuilding);
+  // The skills strip is docked last, under Check or Look up / Next, so it stays put whatever the quiz type (LYR-163)
+  const skillsDocked = !!session && !finished && !typePicker && !!item && !item.lineTyping;
+  const checkShown = !!session && !finished && !answered && !typePicker && !!pickCheck;
+  const nextShown = !!session && !finished && answered && !typePicker;
+  // What sits last keeps clear of the navigation bar
+  const bottomPad = !inline && buildingShown ? { paddingBottom: Math.max(insets.bottom, 48) / 2 } : null;
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           {session && langProgress.length > 1 && (
@@ -1270,21 +1276,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 </View>
             </View>
           )}
-          {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck) && !finished} /> : null}
-          {session && !finished && !typePicker && !item.lineTyping && (
-            // Hides when the answer comes in and pops back in with it, between the answer and Look up / Next (LYR-153)
-            <RevealOnTurn key={`${item.entry.id}-${isRetry}`} on={answered} delay={REVEAL.skills} style={[styles.skillsDock, !buildingShown && styles.skillsDockTouching]}>
-              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
-            </RevealOnTurn>
-          )}
-          {session && !finished && !answered && !typePicker && pickCheck && (
-            <View style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
-              <PickCheckButton pick={pickCheck} style={{ flex: 1 }} />
+          {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
+          {checkShown && (
+            <View style={[styles.actions, !skillsDocked && bottomPad]}>
+              <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
             </View>
           )}
-          {session && !finished && answered && !typePicker && (
+          {nextShown && (
             <Reveal delay={REVEAL.actions}>
-            <View ref={actionsRef} style={[styles.actions, !inline && buildingShown && { paddingBottom: Math.max(insets.bottom, 48) / 2 }]}>
+            <View ref={actionsRef} style={[styles.actions, !skillsDocked && bottomPad]}>
               <BusyTouchable spinnerColor={Colors.primary}
                 style={[styles.button, styles.outlineButton]}
                 onPress={() => {
@@ -1312,6 +1312,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </BusyTouchable>
             </View>
             </Reveal>
+          )}
+          {skillsDocked && (
+            // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
+            <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
+              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
+            </View>
           )}
     </Shell>
   );
@@ -1452,6 +1458,8 @@ function ReviewQuestion({
   }, [noAudio]);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [savedLine, setSavedLine] = useState(false);
+  // With meanings, a pick quiz's options stay put once answered and grow into their meanings and IPA (LYR-163)
+  const keepOptions = usePickResultView() === 'meanings';
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list
   const speakIpa = speak && kind === 'meaning' && !item.forced ? reviewIpa(entry, context) : undefined;
   lookUpRef.current = () => onLookUp(entry, line, songId, songName);
@@ -1735,15 +1743,20 @@ function ReviewQuestion({
         listenQuiz={!!listen}
         onLookUpWord={onCloseReview}
         missedNote="Again at the end"
-        renderAnswered={(current, correct, verdict) => (
-          <>
+        keepOptions={keepOptions}
+        renderAnswered={(current, correct, verdict) => ({
+          top: (
             <Reveal delay={REVEAL.word}>
               <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} />
             </Reveal>
-            {verdict.options ? (
-              <Reveal delay={REVEAL.word}>
-                <PickOptionsGrid options={verdict.options} />
-              </Reveal>
+          ),
+          bottom: (
+          <>
+            {/* The kept options are above this (WordQuiz); Compact switches back to the chips in the word card */}
+            {verdict.options && keepOptions ? (
+              <FadeInPiece delay={REVEAL.context} style={styles.pickSwitchRow}>
+                <PickViewSwitch view="meanings" />
+              </FadeInPiece>
             ) : null}
             {line ? (
               <Reveal delay={REVEAL.context}>
@@ -1809,7 +1822,8 @@ function ReviewQuestion({
               </Reveal>
             ) : null}
           </>
-        )}
+          ),
+        })}
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
       {speak && !answered && <SwitchQuizButton label={speechMode === 'none' ? `This ${speechDeviceWord()} can't recognize speech here. Try another quiz.` : speechMode === 'dictation' ? "Can't use dictation? Try another quiz" : "Can't use the mic? Try another quiz"} onPress={() => { pauseSpeakingQuizzes(); if (Platform.OS === 'android') ToastAndroid.show('Voice quiz paused for 5 minutes', ToastAndroid.SHORT); if (!askedItem.forced) {
@@ -2242,11 +2256,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  // The card's gap plus this margin makes the space above Look up / Next (LYR-153)
-  skillsDock: { alignSelf: 'stretch', marginBottom: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },
+  skillsDock: { alignSelf: 'stretch' },
+  // Under Check or Look up / Next: the card's gap plus this margin makes the space between them (LYR-153, LYR-163)
+  skillsDockUnderButtons: { marginTop: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },
   // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
   skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
+  // The Compact switch, right under the kept options
+  pickSwitchRow: { flexDirection: 'row', marginTop: -6 },
   nextButton: {
     flex: 1,
   },

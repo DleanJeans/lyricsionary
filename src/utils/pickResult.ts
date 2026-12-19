@@ -1,5 +1,6 @@
 import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
+import { firstIpa } from './ipaList';
 import { givenWordMeaning } from './meaningDisplay';
 import { shownDefinition } from './partOfSpeech';
 import type { QuizKind } from './wordQuiz';
@@ -14,6 +15,8 @@ export interface PickResultOption {
   state: 'right' | 'wrong' | 'other';
   /** Under the option in the meanings view: a word option's meaning, or the word a meaning option belongs to */
   note?: string;
+  /** Right-aligned beside the option once answered (LYR-163): the IPA of the option's word, or of the word a meaning option belongs to */
+  ipa?: string;
 }
 
 export const resolvePickResultView = (setting: PickResultViewSetting, os: string): PickResultView =>
@@ -32,6 +35,16 @@ function wordWithMeaning(meaning: string, language: string, words: WordEntry[]):
       ].some((text) => !!text && text.toLowerCase() === lower)
   );
   return owner?.word ?? '';
+}
+
+/** A saved word's IPA without its slashes: its pronunciation, else the first one saved with a line */
+export function savedWordIpa(word: string, language: string, words: WordEntry[]): string {
+  const lower = word.trim().toLowerCase();
+  if (!lower) return '';
+  const saved = words.find((w) => w.word.toLowerCase() === lower && isSameLanguage(w.language, language));
+  if (!saved) return '';
+  const ipa = saved.pronunciation || saved.contexts?.find((c) => c.ipa)?.ipa;
+  return firstIpa(ipa).replace(/[/[\]]/g, '').trim();
 }
 
 /**
@@ -57,6 +70,9 @@ export function pickResultOptions(
           ? entry.word
           : wordWithMeaning(option, entry.language, words)
         : givenWordMeaning(option, entry.language, words);
-    return { text, state, note: note || undefined };
+    // The IPA of the word the option stands for: the option itself, or the word a meaning belongs to
+    const ipaWord = kind === 'meaning' ? (index === answerIndex ? entry.word : note) : option;
+    const ipa = ipaWord ? savedWordIpa(ipaWord, entry.language, words) : '';
+    return { text, state, note: note || undefined, ...(ipa ? { ipa } : {}) };
   });
 }

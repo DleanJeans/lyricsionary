@@ -5,7 +5,8 @@ import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, Vi
 import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
-import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, LinearTransition, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { formatIpa } from '../utils/ipaDisplay';
 import { listenForWord, speechDeviceWord, speechFallbackMode, speechMode, type SpeechMode } from '../services/speechRecognition';
 import DictationBox from './DictationBox';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -86,7 +87,12 @@ interface WordQuizProps {
    * Once answered, shows a one-line verdict in place of the prompt, answer and result, then what this
    * returns (e.g. the word and line cards), then the songs-and-sentences pill and the level track
    */
-  renderAnswered?: (current: WordEntry, correct: boolean, verdict: AnsweredVerdict) => ReactNode;
+  renderAnswered?: (current: WordEntry, correct: boolean, verdict: AnsweredVerdict) => AnsweredParts;
+  /**
+   * With renderAnswered: a pick quiz's options stay where they are through the answer (LYR-163), between
+   * the answer's top and bottom parts, each growing to show its meaning and IPA instead of a grid popping in
+   */
+  keepOptions?: boolean;
   /** Said on the verdict of a wrong answer, e.g. "Again at the end" when a review asks it once more */
   missedNote?: string;
   /** Asked from the word's recording, to tell Hear the word from the others in its history */
@@ -105,6 +111,18 @@ interface WordQuizProps {
   /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
   aboveGiveUp?: ReactNode;
 }
+
+/** What renderAnswered draws: above the options (the word card) and below them (e.g. the line card) */
+export interface AnsweredParts {
+  top: ReactNode;
+  bottom?: ReactNode;
+}
+
+/** How a kept option grows into its meaning and IPA once answered, and how those fade in as it does (LYR-163) */
+const GROW_MS = 300;
+const grow = () => LinearTransition.duration(GROW_MS).easing(Easing.out(Easing.cubic));
+const growIn = () => FadeIn.duration(GROW_MS).delay(GROW_MS / 2);
+const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 /** What renderAnswered needs to show the verdict inside its own word card, so the word shows once */
 export interface AnsweredVerdict {
@@ -173,7 +191,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -457,7 +475,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   };
 
 
-  if (answered && renderAnswered) {
+  // Review's result (renderAnswered): the verdict and the pieces it draws, above and below the kept options
+  const answeredView = answered && !!renderAnswered;
+  const pick = !typed && !spoken;
+  let parts: AnsweredParts | null = null;
+  let resultOptions: PickResultOption[] | undefined;
+  if (answeredView) {
     // What was picked, typed or said, struck through in front of the answer when it isn't it
     const given = typed ? typedText.trim() : quiz.options[chosen ?? -1];
     const answer = typed ? entry.word : quiz.options[quiz.answerIndex];
@@ -480,42 +503,95 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     const typedSlip = typed && !spoken && typedResult !== 'right' && given ? given : undefined;
     const options = !typed && !spoken && quiz.options.length > 1 ? pickResultOptions(quiz.options, quiz.answerIndex, chosen, kind, entry, useStore.getState().words, optionLabels) : undefined;
     const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip, options };
-    return (
-      <View style={styles.answeredContainer}>
-        <RevealInstant.Provider value={restored}>
-          {renderAnswered(current, correct, verdict)}
-          <Reveal delay={REVEAL.facts}>
-            <WordFacts entry={current} onLookUpWord={onLookUpWord} />
-          </Reveal>
-          {!practice && !hideLevelTrack && (
-            <Reveal delay={REVEAL.skills}>
-              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
-            </Reveal>
-          )}
-          {!practice && !undone && gains.length > 0 && (
-            <Reveal delay={REVEAL.skills}>
-              <BoostedWords gains={gains} />
-            </Reveal>
-          )}
-        </RevealInstant.Provider>
-      </View>
-    );
+    resultOptions = options;
+    parts = renderAnswered!(current, correct, verdict);
   }
 
+  // Review keeps the options through the answer (LYR-163): each grows in place to show its meaning and IPA
+  const grown = keepOptions && answeredView ? resultOptions : undefined;
+  const layout = keepOptions ? grow() : undefined;
+  const fadeIn = restored ? undefined : growIn();
+  const optionGrid = pick && (!answeredView || keepOptions) ? (
+    // Moves with the layout as the pieces around it change; the plain View in it is what keys find on web
+    <Animated.View layout={layout}>
+    <View ref={optionsRef} style={[styles.options, isWide && styles.optionsWide]}>
+      {quiz.options.map((option: string, index: number) => {
+        const isAnswer = index === quiz.answerIndex;
+        const state = !answered ? null : isAnswer ? 'right' : index === chosen ? 'wrong' : 'other';
+        // Once answered, all options stay: the answer ticked, a wrong pick crossed, the rest dimmed
+        const isSelected = !answered && selected === index;
+        const result = grown?.[index];
+        return (
+          <AnimatedTouchable
+            key={`${index}-${option}`}
+            layout={layout}
+            style={[
+              styles.option,
+              isWide && styles.optionWide,
+              grown && styles.optionGrown,
+              state === 'right' && styles.optionRight,
+              state === 'wrong' && styles.optionWrong,
+              isSelected && styles.optionSelected,
+              ((!answered && tapped !== null && !isSelected) || state === 'other') && styles.optionDimmed,
+            ]}
+            onPress={() => select(index)}
+            // Hold a word to look it up, e.g. to lowercase a saved Faire
+            onLongPress={kind === 'lyric' ? () => lookUpOption(option) : undefined}
+            delayLongPress={400}
+            disabled={answered || tapped !== null}
+            accessibilityRole="radio"
+            accessibilityLabel={optionLabels[index] ?? option}
+            accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
+          >
+            {keyed && (
+              <View style={[styles.optionKey, isSelected && styles.optionKeySelected]}>
+                <Text style={styles.optionKeyText}>{index + 1}</Text>
+              </View>
+            )}
+            <View style={styles.optionBody}>
+              <View style={styles.optionWordRow}>
+                <Text style={[styles.optionText, isWide && styles.optionTextWide, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
+                  {optionLabels[index] ?? option}
+                </Text>
+                {result?.ipa ? (
+                  <Animated.View entering={fadeIn} style={styles.optionIpaBox}>
+                    <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(result.ipa, true)}</Text>
+                  </Animated.View>
+                ) : null}
+              </View>
+              {result?.note ? (
+                <Animated.View entering={fadeIn}>
+                  <Text style={styles.optionNote} numberOfLines={2}>{result.note}</Text>
+                </Animated.View>
+              ) : null}
+            </View>
+            {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
+            {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
+          </AnimatedTouchable>
+        );
+      })}
+    </View>
+    </Animated.View>
+  ) : null;
+
+  // One tree for the question and its answer, so the options in it stay mounted while they grow
   return (
-    <View style={styles.container}>
-      <View style={[styles.promptRow, (spoken || centered) && styles.promptRowCentered]}>
-        <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
-          {getFlagForLanguage(entry.language)}
-        </Text>
-        {onReportLanguage && !answered ? (
-          <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
-            <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
-          </BusyTouchable>
-        ) : null}
-        <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
-      </View>
-      {spoken ? (
+    <Animated.View layout={layout} style={answeredView ? styles.answeredContainer : styles.container}>
+      <RevealInstant.Provider value={!!renderAnswered && restored}>
+      {answeredView ? parts!.top : (
+        <View style={[styles.promptRow, (spoken || centered) && styles.promptRowCentered]}>
+          <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
+            {getFlagForLanguage(entry.language)}
+          </Text>
+          {onReportLanguage && !answered ? (
+            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
+              <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
+            </BusyTouchable>
+          ) : null}
+          <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
+        </View>
+      )}
+      {answeredView ? null : spoken ? (
         <View style={styles.speakBox}>
           {!answered && mode === 'dictation' && <DictationBox onHeard={(text) => heard([text], 'Not quite.')} heard={heardTry} note={speechNote} />}
           {!answered && mode !== 'dictation' && (
@@ -573,92 +649,74 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
         </View>
         {!answered && <AccentKeys language={entry.language} value={typedText} onChange={changeTyped} inputRef={typedInputRef} />}
         </View>
+      ) : null}
+      {optionGrid}
+      {answeredView ? (
+        <>
+          {parts!.bottom}
+          <Reveal delay={REVEAL.facts}>
+            <WordFacts entry={current} onLookUpWord={onLookUpWord} />
+          </Reveal>
+          {!practice && !hideLevelTrack && (
+            <Reveal delay={REVEAL.skills}>
+              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
+            </Reveal>
+          )}
+          {!practice && !undone && gains.length > 0 && (
+            <Reveal delay={REVEAL.skills}>
+              <BoostedWords gains={gains} />
+            </Reveal>
+          )}
+        </>
       ) : (
-        <View ref={optionsRef} style={[styles.options, isWide && styles.optionsWide]}>
-          {quiz.options.map((option, index) => {
-            const isAnswer = index === quiz.answerIndex;
-            const state = !answered ? null : isAnswer ? 'right' : index === chosen ? 'wrong' : 'other';
-            // Once answered, all options stay: the answer ticked, a wrong pick crossed, the rest dimmed
-            const isSelected = !answered && selected === index;
-            return (
-              <TouchableOpacity
-                key={`${index}-${option}`}
-                style={[
-                  styles.option,
-                  isWide && styles.optionWide,
-                  state === 'right' && styles.optionRight,
-                  state === 'wrong' && styles.optionWrong,
-                  isSelected && styles.optionSelected,
-                  ((!answered && tapped !== null && !isSelected) || state === 'other') && styles.optionDimmed,
-                ]}
-                onPress={() => select(index)}
-                // Hold a word to look it up, e.g. to lowercase a saved Faire
-                onLongPress={kind === 'lyric' ? () => lookUpOption(option) : undefined}
-                delayLongPress={400}
-                disabled={answered || tapped !== null}
-                accessibilityRole="radio"
-                accessibilityLabel={optionLabels[index] ?? option}
-                accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
-              >
-                {keyed && (
-                  <View style={[styles.optionKey, isSelected && styles.optionKeySelected]}>
-                    <Text style={styles.optionKeyText}>{index + 1}</Text>
-                  </View>
-                )}
-                <Text style={[styles.optionText, isWide && styles.optionTextWide, state === 'right' && styles.optionTextRight, isSelected && styles.optionTextSelected]} numberOfLines={3}>
-                  {optionLabels[index] ?? option}
-                </Text>
-                {state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
-                {state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-      {!typed && !spoken && !answered && !onPickCheck && (
-        <PickCheckButton pick={{ selected, checking: tapped !== null, check: () => confirmPick.current() }} />
-      )}
-      {answered && (
-        <View style={styles.resultRow}>
-          <Text style={styles.resultText}>
-              {typedResult === 'accents' ? (
-                <>
-                  Mind the accents (half points): <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
-                </>
-              ) : typedResult === 'capital' ? (
-                <>
-                  Nouns start with a capital: <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
-                </>
-              ) : typedResult === 'wrong' ? (
-                <>
-                  It's <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
-                </>
-              ) : correct ? (
-                'Right!'
-              ) : (
-                'Not quite.'
+        <>
+          {!typed && !spoken && !answered && !onPickCheck && (
+            <PickCheckButton pick={{ selected, checking: tapped !== null, check: () => confirmPick.current() }} />
+          )}
+          {answered && (
+            <View style={styles.resultRow}>
+              <Text style={styles.resultText}>
+                  {typedResult === 'accents' ? (
+                    <>
+                      Mind the accents (half points): <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
+                    </>
+                  ) : typedResult === 'capital' ? (
+                    <>
+                      Nouns start with a capital: <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
+                    </>
+                  ) : typedResult === 'wrong' ? (
+                    <>
+                      It's <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
+                    </>
+                  ) : correct ? (
+                    'Right!'
+                  ) : (
+                    'Not quite.'
+                  )}
+              </Text>
+              {due}
+              {canUndo && (
+                <BusyTouchable spinnerColor={Colors.primaryLight} onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
+                  <Text style={styles.undoText}>Undo</Text>
+                </BusyTouchable>
               )}
-          </Text>
-          {due}
-          {canUndo && (
-            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={undo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo this answer">
-              <Text style={styles.undoText}>Undo</Text>
+            </View>
+          )}
+          {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}
+          {answered && showAudio && <AnswerAudio entry={current} autoPlay={correct} />}
+          {!answered && aboveGiveUp}
+          {typed && !answered && !speechOff && (
+            <BusyTouchable spinnerColor={Colors.textSecondary} style={styles.giveUp} onPress={() => submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
+              <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>
             </BusyTouchable>
           )}
-        </View>
+          {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
+          {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
+          {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
+        </>
       )}
-      {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}
-      {answered && showAudio && <AnswerAudio entry={current} autoPlay={correct} />}
-      {!answered && aboveGiveUp}
-      {typed && !answered && !speechOff && (
-        <BusyTouchable spinnerColor={Colors.textSecondary} style={styles.giveUp} onPress={() => submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
-          <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>
-        </BusyTouchable>
-      )}
-      {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
-      {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
-      {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
-    </View>
+      </RevealInstant.Provider>
+    </Animated.View>
   );
 }
 
@@ -952,6 +1010,35 @@ const styles = StyleSheet.create({
   },
   optionTextSelected: {
     fontWeight: '600',
+  },
+  // A kept option once answered (LYR-163): its tick at the top, beside the word and its IPA
+  optionGrown: {
+    alignItems: 'flex-start',
+    overflow: 'hidden',
+  },
+  optionBody: {
+    flexShrink: 1,
+    flexGrow: 1,
+    gap: 2,
+  },
+  optionWordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  optionIpaBox: {
+    flexShrink: 1,
+    maxWidth: '60%',
+  },
+  optionIpa: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'right',
+  },
+  optionNote: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textSecondary,
   },
   pickCheck: {
     flexDirection: 'row',

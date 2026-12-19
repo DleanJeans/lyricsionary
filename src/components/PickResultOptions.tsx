@@ -9,7 +9,7 @@ import { Text } from './Text';
 /** The pick result view in use: the saved choice, or the platform's default */
 export const usePickResultView = (): PickResultView => resolvePickResultView(useStore((s) => s.pickResultView), Platform.OS);
 
-/** Switches the pick result between the chip row (Compact) and the grid with meanings (Meanings), remembered on this device */
+/** Switches the pick result between the chip row (Compact) and the options growing into their meanings (Meanings, LYR-163), remembered on this device */
 export function PickViewSwitch({ view }: { view: PickResultView }) {
   const setView = useStore((s) => s.setPickResultView);
   const toMeanings = view === 'compact';
@@ -46,41 +46,6 @@ export function PickOptionChips({ options }: { options: PickResultOption[] }) {
   );
 }
 
-/** Meanings view: the options in their grid, each with its meaning (or its word) under it, and the switch below */
-export function PickOptionGrid({ options }: { options: PickResultOption[] }) {
-  return (
-    <View style={styles.gridWrap}>
-      <View style={styles.grid}>
-        {options.map((o, i) => (
-          <View key={`${i}-${o.text}`} style={[styles.cell, o.state === 'right' && styles.cellRight, o.state === 'wrong' && styles.cellWrong, o.state === 'other' && styles.cellOther]}>
-            <View style={styles.cellText}>
-              <Text style={[styles.cellWord, o.state === 'right' && styles.cellWordRight]} numberOfLines={3}>
-                {o.text}
-              </Text>
-              {o.note ? (
-                <Text style={styles.cellNote} numberOfLines={2}>
-                  {o.note}
-                </Text>
-              ) : null}
-            </View>
-            {o.state === 'right' && <Ionicons name="checkmark-circle" size={16} color={Colors.success} />}
-            {o.state === 'wrong' && <Ionicons name="close-circle" size={16} color={Colors.danger} />}
-          </View>
-        ))}
-      </View>
-      <View style={styles.switchRow}>
-        <PickViewSwitch view="meanings" />
-      </View>
-    </View>
-  );
-}
-
-/** The grid shown below Review's word card, only in the meanings view */
-export function PickOptionsGrid({ options }: { options?: PickResultOption[] }) {
-  const view = usePickResultView();
-  return options && view === 'meanings' ? <PickOptionGrid options={options} /> : null;
-}
-
 const styles = StyleSheet.create({
   switch: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: 'rgba(108, 92, 231, 0.16)' },
   switchIcon: { paddingHorizontal: 10 },
@@ -93,15 +58,4 @@ const styles = StyleSheet.create({
   chipTextRight: { fontWeight: '700' },
   chipTextWrong: { textDecorationLine: 'line-through' },
   chipTextOther: { color: Colors.textSecondary },
-  gridWrap: { gap: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cell: { flexBasis: '45%', flexGrow: 1, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 12, paddingVertical: 10 },
-  cellRight: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.12)' },
-  cellWrong: { borderColor: Colors.danger, backgroundColor: 'rgba(255, 107, 107, 0.12)' },
-  cellOther: { opacity: 0.45 },
-  cellText: { flexShrink: 1, flexGrow: 1, gap: 2 },
-  cellWord: { fontSize: 15, color: Colors.text },
-  cellWordRight: { fontWeight: '600' },
-  cellNote: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },
-  switchRow: { flexDirection: 'row' },
 });

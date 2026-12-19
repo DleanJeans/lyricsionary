@@ -13,25 +13,27 @@ describe('review skills strip gap above the buttons', () => {
 
   it('comes from the card gap plus the dock margin', () => {
     const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-    expect(src).toContain('marginBottom: SKILLS_DOCK_GAP - REVIEW_CARD_GAP');
-    // No space above it: the quiz scrolling above is cut off right at its top edge
+    expect(src).toContain('skillsDockUnderButtons: { marginTop: SKILLS_DOCK_GAP - REVIEW_CARD_GAP }');
+    // No space above it when nothing sits between: the quiz scrolling above is cut off right at its top edge
     expect(src).toContain('marginTop: -REVIEW_CARD_GAP');
     expect(src.match(/gap: REVIEW_CARD_GAP/g)?.length).toBe(2);
   });
 });
 
-// LYR-153: the skills strip hides when the answer comes in and pops in with the rest of the result
-describe('review skills strip reveal', () => {
-  it('pops in only when the answer turns on', async () => {
-    const { revealsOnTurn, REVEAL } = await import('../src/components/Reveal');
-    expect(revealsOnTurn(false, true)).toBe(true);
-    expect(revealsOnTurn(true, true)).toBe(false);
-    expect(revealsOnTurn(false, false)).toBe(false);
-    expect(REVEAL.skills).toBeLessThan(REVEAL.actions);
+// LYR-163: the skills strip is docked last, under Check or Look up / Next, and stays shown through the answer
+describe('review skills strip dock', () => {
+  const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+
+  it('sits under the buttons, so it stays put whether the quiz has a Check button or not', () => {
+    const strip = src.indexOf('<ReviewSkillsStrip entry=');
+    expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
+    expect(strip).toBeGreaterThan(src.indexOf('<Text style={styles.outlineText}>Look up</Text>'));
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<ReviewSkillsStrip/);
   });
 
-  it('wraps the strip in RevealOnTurn keyed to the answer', () => {
-    const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-    expect(src).toMatch(/<RevealOnTurn[^>]*on=\{answered\}[^>]*delay=\{REVEAL\.skills\}[^>]*style=\{\[styles\.skillsDock, !buildingShown && styles\.skillsDockTouching\]\}>\s*<ReviewSkillsStrip/);
+  it('is never hidden and popped back in', async () => {
+    expect(src).not.toMatch(/RevealOnTurn/);
+    const reveal = await import('../src/components/Reveal');
+    expect('RevealOnTurn' in reveal).toBe(false);
   });
 });

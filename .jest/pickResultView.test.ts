@@ -27,12 +27,53 @@ describe('pick quiz result in Review (LYR-132)', () => {
     expect(options[1].note).toBe('un');
   });
 
-  it('Review draws the options from the verdict, not a struck-through pick', () => {
+  it('Review keeps the options through the answer, with the word card above and the Compact switch below (LYR-163)', () => {
     const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-    expect(src).toMatch(/<PickOptionsGrid options=\{verdict\.options\}/);
-    // Below the word card, not above it
-    expect(src.indexOf('<PickOptionsGrid')).toBeGreaterThan(src.indexOf('<AnsweredWordCard entry={current}'));
+    expect(src).not.toMatch(/PickOptionsGrid/);
+    expect(src).toMatch(/keepOptions=\{keepOptions\}/);
+    expect(src).toMatch(/const keepOptions = usePickResultView\(\) === 'meanings'/);
+    // The word card on top, the switch at the start of the part below the options
+    expect(src.indexOf('top: (')).toBeLessThan(src.indexOf('<AnsweredWordCard entry={current}'));
+    expect(src.indexOf('bottom: (')).toBeLessThan(src.indexOf('<PickViewSwitch view="meanings" />'));
     expect(src).toMatch(/<PickOptionChips options=\{chips\}/);
+  });
+});
+
+// LYR-163: the question's options stay mounted once answered and grow into their meanings and IPA
+describe('kept pick options in Review', () => {
+  const words = [
+    { ...word('un', 'a, an'), pronunciation: '/un/' },
+    { ...word('una', 'a; an'), contexts: [{ definition: 'a; an', ipa: '[ˈuna]' }] },
+    word('ancora', 'still'),
+  ];
+
+  it('gives each option the IPA of its word, without slashes', () => {
+    const options = pickResultOptions(["un'", 'un', "l'", 'una'], 1, 3, 'lyric', { word: 'un', language: 'Italian' }, words);
+    expect(options.map((o) => o.ipa)).toEqual([undefined, 'un', undefined, 'ˈuna']);
+  });
+
+  it('gives a meaning option the IPA of the word it belongs to', () => {
+    const options = pickResultOptions(['a; an', 'a, an', 'still'], 1, 0, 'meaning', { word: 'un', language: 'Italian' }, words);
+    expect(options[0].ipa).toBe('ˈuna');
+    expect(options[1].ipa).toBe('un');
+    expect(options[2].ipa).toBeUndefined();
+  });
+
+  it('draws the options once, between the answer\'s top and bottom, growing with a layout transition', () => {
+    const src = readFileSync('src/components/WordQuiz.tsx', 'utf8');
+    // One return for the question and its answer, so the options aren't remounted
+    expect(src).not.toMatch(/if \(answered && renderAnswered\) \{/);
+    const top = src.indexOf('{answeredView ? parts!.top');
+    const grid = src.indexOf('{optionGrid}');
+    const bottom = src.indexOf('{parts!.bottom}');
+    expect(top).toBeGreaterThan(0);
+    expect(grid).toBeGreaterThan(top);
+    expect(bottom).toBeGreaterThan(grid);
+    expect(src).toMatch(/LinearTransition\.duration\(GROW_MS\)/);
+    // Meaning and IPA fade in as the option grows; no pop
+    expect(src).toMatch(/entering=\{fadeIn\} style=\{styles\.optionIpaBox\}/);
+    expect(src).toMatch(/<Text style=\{styles\.optionNote\}/);
+    expect(src).toMatch(/textAlign: 'right'/);
   });
 });
 

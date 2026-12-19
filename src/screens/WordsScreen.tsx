@@ -41,7 +41,7 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
 import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
-import { commonLanguage, isTopMode, missedWords, TOP_MODE_LABELS, TOP_MODES, type TopMode } from '../utils/topModes';
+import { commonLanguage, isTopMode, listStartAbove, missedWords, TOP_MODE_LABELS, TOP_MODES, type TopMode } from '../utils/topModes';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
@@ -69,6 +69,10 @@ const isTopLevels = (value: unknown): value is (MasteryLevel | 'Unsaved')[] =>
   Array.isArray(value) && value.every((v) => TOP_LEVELS.includes(v));
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Common opened from the Review pill: rows drawn above its word at first, and loaded each time you scroll up to them */
+const COMMON_ROWS_ABOVE = 30;
+const COMMON_ROWS_MORE = 40;
 
 /** A word's key in the saved-word index and in a Top highlight: its language and lowercase spelling */
 const wordKey = (language: string, word: string) => `${languageKey(language)}\u0000${word.toLowerCase()}`;
@@ -226,6 +230,10 @@ export default function WordsScreen() {
   // words answered wrong most (Missed), kept across restarts
   const [storedTopMode, setTopMode] = usePersistedState<TopMode>('@lyricsionary_words_top_mode', 'seen', isTopMode);
   // A word shown from the Top #n pill under a review answer: its row is scrolled to and lit for a moment
+  // Common from the pill starts a few dozen rows above its word, so the word is on screen at once instead
+  // of after drawing every row before it (seconds for word #647); rows above load as you scroll up (LYR-152)
+  const [commonAnchor, setCommonAnchor] = useState<{ key: string; language: string } | null>(null);
+  const [commonMoreAbove, setCommonMoreAbove] = useState(0);
   const [highlight, setHighlight] = useState<{ key: string; mode: TopMode } | null>(null);
   // Unsaved view: words of the lyrics not saved yet whose IPA Learn preloaded, most frequent first
   const [showUnsaved, setShowUnsaved] = usePersistedState('@lyricsionary_words_unsaved_view', false, isBoolean);
@@ -302,6 +310,8 @@ export default function WordsScreen() {
     setHideSavedInTop(false);
     setHiddenTopLevels([]);
     setHighlight({ key: wordKey(topRequest.language, topRequest.word), mode: topRequest.mode });
+    setCommonAnchor(topRequest.mode === 'common' ? { key: wordKey(topRequest.language, topRequest.word), language: topRequest.language } : null);
+    setCommonMoreAbove(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topRequest]);
   React.useEffect(() => {
@@ -418,6 +428,16 @@ export default function WordsScreen() {
       (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topMode, commonLang, searchQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
+  // Where Common starts: a few dozen rows above the pill's word while you're on what the pill opened
+  // (its language, no search, saved words shown), else at the top
+  const commonAnchorIndex = commonAnchor && commonLang && languageKey(commonLang) === languageKey(commonAnchor.language) &&
+    !searchQuery.trim() && !hideSavedInTop ? commonItems.findIndex((w) => wordKey(w.language, w.word) === commonAnchor.key) : -1;
+  const commonStart = listStartAbove(commonAnchorIndex, COMMON_ROWS_ABOVE, commonMoreAbove);
+  const commonShown = React.useMemo(() => (commonStart ? commonItems.slice(commonStart) : commonItems), [commonItems, commonStart]);
+  // The pill's settings changed (another language, a search): Common starts at the top from then on
+  React.useEffect(() => {
+    if (commonAnchor && commonAnchorIndex < 0 && commonItems.length) setCommonAnchor(null);
+  }, [commonAnchor, commonAnchorIndex, commonItems.length]);
   // Missed: saved words answered wrong, most missed first, in the languages picked
   const missedItems = React.useMemo(() => {
     if (!openedViews.has('top') || topMode !== 'missed') return [];
@@ -882,15 +902,17 @@ export default function WordsScreen() {
     if (!highlight || view !== 'top' || highlight.mode !== topMode) return;
     const find = <T extends { word: string; language: string }>(data: T[]) => data.findIndex((w) => wordKey(w.language, w.word) === highlight.key);
     const [ref, index] =
-      topMode === 'common' ? [commonRef, find(commonItems)] : topMode === 'missed' ? [missedRef, find(missedItems)] : [seenRef, find(topFrequencies)];
+      topMode === 'common' ? [commonRef, find(commonShown)] : topMode === 'missed' ? [missedRef, find(missedItems)] : [seenRef, find(topFrequencies)];
     if (index < 0 || jumpDoneRef.current === highlight) return;
     // Again as the rows on the way are measured, since a first jump lands by their average height
     const timers = [50, 400, 1000].map((ms) => setTimeout(() => {
       if (jumpDoneRef.current === highlight) return;
       (ref.current as FlatList<unknown> | null)?.scrollToIndex({ index, viewPosition: 0.3, animated: false });
+      // After the last one the word is in place: rows loaded above it later don't jump back to it
+      if (ms === 1000) jumpDoneRef.current = highlight;
     }, ms));
     return () => timers.forEach(clearTimeout);
-  }, [highlight, view, topMode, commonItems, missedItems, topFrequencies]);
+  }, [highlight, view, topMode, commonShown, missedItems, topFrequencies]);
   // Rows not drawn yet have no place to scroll to: jump near it, then try again
   const scrollFailed = (ref: React.RefObject<FlatList<any> | null>) => (info: { index: number; averageItemLength: number }) => {
     if (jumpDoneRef.current && jumpDoneRef.current === highlightRef.current) return;
@@ -905,6 +927,11 @@ export default function WordsScreen() {
   const topList = React.useMemo(() => frequencyList(topFrequencies, false), [topFrequencies, ...frequencyDeps]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const unsavedList = React.useMemo(() => frequencyList(unsavedFrequencies, true), [unsavedFrequencies, ...frequencyDeps]);
+  // Only once you scroll yourself: the list opens at its top edge before the jump to the pill's word
+  const loadCommonAbove = React.useCallback(() => {
+    if (highlightRef.current && jumpDoneRef.current !== highlightRef.current) return;
+    setCommonMoreAbove((n) => n + COMMON_ROWS_MORE);
+  }, []);
   const commonList = React.useMemo(() => commonItems.length === 0 ? (
     <EmptyState
       icon="stats-chart-outline"
@@ -915,19 +942,25 @@ export default function WordsScreen() {
     />
   ) : (
     <FlatList
+      // Drawn anew for each word the pill opens, so its first draw holds that word
+      key={commonAnchor?.key ?? 'top'}
       ref={commonRef}
       onScrollToIndexFailed={scrollFailed(commonRef)}
       onScrollBeginDrag={stopJumps}
-      data={commonItems}
+      data={commonShown}
       keyExtractor={(item) => String(item.rank)}
       renderItem={renderCommonItem}
       contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
       showsVerticalScrollIndicator={false}
-      initialNumToRender={14}
+      // From the pill: its word is drawn in the first draw, so the jump to it lands at once
+      initialNumToRender={commonStart ? COMMON_ROWS_ABOVE + 15 : 14}
+      // Rows above the pill's word load when you scroll up near them, keeping what's on screen in place
+      onStartReached={commonStart ? loadCommonAbove : undefined}
+      maintainVisibleContentPosition={commonStart ? { minIndexForVisible: 0 } : undefined}
     />
   // renderCommonItem draws from frequencyDeps
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [commonItems, commonLang, ...frequencyDeps]);
+  ), [commonShown, commonStart, commonAnchor?.key, commonItems.length, commonLang, ...frequencyDeps]);
   const missedList = React.useMemo(() => missedItems.length === 0 ? (
     <EmptyState
       icon="close-circle-outline"

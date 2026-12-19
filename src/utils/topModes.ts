@@ -40,3 +40,11 @@ export function commonRank(entry: Pick<WordEntry, 'word' | 'language' | 'forms'>
 export function commonLanguage(selected: string[]): string | null {
   return selected.find(hasVocabTest) ?? null;
 }
+
+/**
+ * Where a list opened at one of its rows starts: rowsAbove rows above that row, plus the rows loaded
+ * since as you scrolled up; 0 (the top) when the row isn't in the list (LYR-152)
+ */
+export function listStartAbove(index: number, rowsAbove: number, loadedAbove = 0): number {
+  return index < 0 ? 0 : Math.max(0, index - rowsAbove - loadedAbove);
+}

@@ -48,3 +48,25 @@ describe('Words > Top Common opened from the Review pill scrolls smoothly (LYR-1
     expect(jumps).toMatch(/jumpDoneRef\.current === highlight\) return/);
   });
 });
+
+describe('Words > Top Common opened from the pill starts near its word (LYR-152)', () => {
+  it('starts a few dozen rows above the word, and further up as rows load', async () => {
+    const { listStartAbove } = await import('../src/utils/topModes');
+    expect(listStartAbove(646, 30)).toBe(616);
+    expect(listStartAbove(646, 30, 40)).toBe(576);
+    expect(listStartAbove(646, 30, 4000)).toBe(0);
+    expect(listStartAbove(12, 30)).toBe(0);
+    expect(listStartAbove(-1, 30)).toBe(0);
+  });
+
+  it('draws the word in the first draw and loads the rows above as you scroll up, keeping your place', () => {
+    const s = screen();
+    const common = s.slice(s.indexOf('const commonList = '), s.indexOf('const missedList = '));
+    expect(common).toMatch(/data=\{commonShown\}/);
+    expect(common).toMatch(/initialNumToRender=\{commonStart \? COMMON_ROWS_ABOVE \+ 15 : 14\}/);
+    expect(common).toMatch(/onStartReached=\{commonStart \? loadCommonAbove : undefined\}/);
+    expect(common).toMatch(/maintainVisibleContentPosition=\{commonStart \? \{ minIndexForVisible: 0 \} : undefined\}/);
+    // The jump goes to the word's place in the rows shown, not in the whole list
+    expect(s).toMatch(/\[commonRef, find\(commonShown\)\]/);
+  });
+});

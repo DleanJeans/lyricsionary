@@ -23,3 +23,19 @@ describe('lines of songs saved with no language (LYR-147)', () => {
     expect(src).toMatch(/openSongAtLine\(full\.id, \{ word, line \}\)/);
   });
 });
+
+describe('the no-language label (LYR-147)', () => {
+  it('shows "Not set" instead of unknown', async () => {
+    const { languageLabel } = await import('../src/constants/languages');
+    expect(languageLabel('unknown')).toBe('Not set');
+    expect(languageLabel('')).toBe('Not set');
+    expect(languageLabel('French')).toBe('French');
+  });
+
+  it('is used by the Words language picker and the Language field', () => {
+    const words = fs.readFileSync(path.join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
+    const select = fs.readFileSync(path.join(__dirname, '../src/components/LanguageSelect.tsx'), 'utf8');
+    expect(words).toMatch(/: languageLabel\(language\)\}/);
+    expect(select).toMatch(/value \? languageLabel\(value\) : placeholder/);
+  });
+});

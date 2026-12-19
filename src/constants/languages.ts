@@ -142,6 +142,14 @@ function findLanguageNameFromCode(code: string): string | null {
 }
 
 // A key that's the same for a language given as a name or a code, e.g. "french" for "fr" and "French"
+/** The bucket for words of songs saved with no language */
+export const NO_LANGUAGE = 'unknown';
+
+/** How a language shows on screen: "Not set" for the words of songs saved with no language (LYR-147) */
+export function languageLabel(language: string): string {
+  return !language || languageKey(language) === NO_LANGUAGE ? 'Not set' : language;
+}
+
 export function languageKey(language: string): string {
   return (getLanguageNameFromCode(language) ?? language).toLowerCase();
 }

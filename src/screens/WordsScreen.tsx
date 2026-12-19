@@ -13,7 +13,7 @@ import { Text, TextInput } from '../components/Text';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { getFlagForLanguage, languageKey } from '../constants/languages';
+import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
@@ -585,7 +585,7 @@ export default function WordsScreen() {
               <MenuItem
                 key={language}
                 icon={<Text style={styles.menuFlag}>{getFlagForLanguage(language)}</Text>}
-                label={isLanguageExcluded(excludedLanguages, language) ? `${language} (excluded)` : language}
+                label={isLanguageExcluded(excludedLanguages, language) ? `${languageLabel(language)} (excluded)` : languageLabel(language)}
                 count={languageCounts[language] ?? 0}
                 checked={selectedLanguage === language}
                 onPress={() => {
@@ -596,7 +596,7 @@ export default function WordsScreen() {
             ))}
           {selectedLanguage && (
             <>
-              <MenuHeader title={`${selectedLanguage} review and level`} />
+              <MenuHeader title={`${languageLabel(selectedLanguage)} review and level`} />
               <MenuSwitch
                 icon="eye-off-outline"
                 label="Leave out of Review and level"

@@ -3,7 +3,7 @@ import { View, TouchableOpacity, Modal, FlatList, StyleSheet } from 'react-nativ
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
-import { LANGUAGES, searchLanguages } from '../constants/languages';
+import { LANGUAGES, languageLabel, searchLanguages } from '../constants/languages';
 import LanguageSearchInput from './LanguageSearchInput';
 
 interface LanguageSelectProps {
@@ -51,14 +51,14 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
   };
 
   const selectedLang = LANGUAGES.find(l => l.name === value);
-  const displayText = selectedLang ? `${selectedLang.flag} ${selectedLang.name}` : value || placeholder;
+  const displayText = selectedLang ? `${selectedLang.flag} ${selectedLang.name}` : value ? languageLabel(value) : placeholder;
 
   return (
     <>
       {!controlled && <TouchableOpacity
         style={styles.selectButton}
         accessibilityRole="button"
-        accessibilityLabel={value ? `Language: ${value}` : placeholder}
+        accessibilityLabel={value ? `Language: ${languageLabel(value)}` : placeholder}
         onPress={() => {
           setSelectedLanguage(value);
           setQuery('');

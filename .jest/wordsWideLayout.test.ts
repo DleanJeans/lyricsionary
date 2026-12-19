@@ -75,4 +75,10 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
     expect(words).not.toContain('`Wrong ${');
     expect(words).toContain("wrong === 1 ? 'Once'");
   });
+
+  it('shows IPA on Common rows: the saved word\'s, else the one Learn preloaded', () => {
+    const words = read('src/screens/WordsScreen.tsx');
+    expect(words).toContain('ipa={savedWord ? savedWord.pronunciation || undefined : getPreloadedIpa(item.language, item.word)}');
+    expect(words).toMatch(/CommonRow[\s\S]*\{!!ipa && <Text style=\{styles\.frequencyIpa\}>\{formatIpa\(ipa, showIpaBrackets\)\}/);
+  });
 });

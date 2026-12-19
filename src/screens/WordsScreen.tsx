@@ -219,7 +219,7 @@ type CommonItem = { word: string; language: string; rank: number };
 
 /**
  * A Common row: the word's place on the language's frequency list, colored by its level when saved (white
- * while not saved, so no "Not saved" line), and its meaning; a long press opens Mark 100% / Ignore. Drawn again only when what it shows
+ * while not saved, so no "Not saved" line), its IPA and its meaning; a long press opens Mark 100% / Ignore. Drawn again only when what it shows
  * changes, so lighting the word the Review pill asked for (and unlighting it) doesn't draw every row of
  * the list again mid-scroll (LYR-152)
  */
@@ -227,12 +227,17 @@ const CommonRow = React.memo(function CommonRow({
   item,
   level,
   meaning,
+  ipa,
+  showIpaBrackets,
   highlighted,
   actions,
 }: {
   item: CommonItem;
   level?: MasteryLevel;
   meaning?: string;
+  /** The saved word's IPA, or the one Learn preloaded for a word not saved yet */
+  ipa?: string;
+  showIpaBrackets: boolean;
   highlighted: boolean;
   actions: FrequencyRowActions;
 }) {
@@ -247,7 +252,10 @@ const CommonRow = React.memo(function CommonRow({
     >
       <Text style={styles.frequencyRank}>{item.rank}</Text>
       <View style={styles.frequencyWordColumn}>
-        <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+        <View style={styles.frequencyWordLine}>
+          <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+          {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
+        </View>
         {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
       </View>
     </HoldableRow>
@@ -625,6 +633,8 @@ export default function WordsScreen() {
         item={item}
         level={pendingKnown.has(key) ? 'Known' : savedWord?.masteryLevel ?? (listed ? 'Known' : undefined)}
         meaning={savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition}
+        ipa={savedWord ? savedWord.pronunciation || undefined : getPreloadedIpa(item.language, item.word)}
+        showIpaBrackets={showIpaBrackets}
         highlighted={lit('common', item.language, item.word) || heldKey === key}
         actions={rowActions}
       />

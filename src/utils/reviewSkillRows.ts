@@ -23,3 +23,8 @@ export function reviewSkillRows(word: SkillWord, typeId?: string): ReviewSkillRo
     return { skill, points, note, locked, active: training.includes(skill) };
   });
 }
+
+/** Space between the review card's items (its `gap`) */
+export const REVIEW_CARD_GAP = 10;
+/** Space between the skills strip and Look up / Next under it (LYR-153: was 4) */
+export const SKILLS_DOCK_GAP = 12;

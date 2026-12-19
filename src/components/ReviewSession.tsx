@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import LanguageSelect from './LanguageSelect';
 import { lineLanguagesOf } from '../utils/lineLanguage';
+import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
@@ -2010,7 +2011,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
-    gap: 10,
+    gap: REVIEW_CARD_GAP,
   },
   cardWide: {
     maxWidth: 640,
@@ -2020,7 +2021,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 10,
+    gap: REVIEW_CARD_GAP,
   },
   inlineBody: {
     flex: 1,
@@ -2223,7 +2224,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  skillsDock: { alignSelf: 'stretch', marginBottom: -6 },
+  // The card's gap plus this margin makes the space above Look up / Next
+  skillsDock: { alignSelf: 'stretch', marginBottom: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   nextButton: {
     flex: 1,

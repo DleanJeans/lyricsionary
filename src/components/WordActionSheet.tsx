@@ -4,6 +4,7 @@ import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 import { wordSheetActions } from '../utils/wordSheetActions';
+import Mark100Icon from './Mark100Icon';
 import { Text } from './Text';
 
 interface Props {
@@ -39,7 +40,7 @@ export default function WordActionSheet({ word, color, meta, known, ignored, onC
           </View>
           {actions.map((action) =>
             action === 'mark100' ? (
-              <Action key={action} icon="checkmark-circle-outline" iconColor={Colors.success} label="Mark 100%" onPress={pick(onMark100)} />
+              <Action key={action} icon={<Mark100Icon size={22} />} label="Mark 100%" onPress={pick(onMark100)} />
             ) : (
               <Action
                 key={action}
@@ -55,10 +56,10 @@ export default function WordActionSheet({ word, color, meta, known, ignored, onC
   );
 }
 
-function Action({ icon, iconColor = Colors.primaryLight, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; iconColor?: string; label: string; onPress: () => void }) {
+function Action({ icon, iconColor = Colors.primaryLight, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name'] | React.ReactElement; iconColor?: string; label: string; onPress: () => void }) {
   return (
     <TouchableOpacity style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={22} color={iconColor} />
+      {typeof icon === 'string' ? <Ionicons name={icon} size={22} color={iconColor} /> : icon}
       <Text style={[styles.actionText, { fontSize: 16 }]}>{label}</Text>
     </TouchableOpacity>
   );

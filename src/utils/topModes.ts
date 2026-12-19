@@ -48,3 +48,31 @@ export function commonLanguage(selected: string[]): string | null {
 export function listStartAbove(index: number, rowsAbove: number, loadedAbove = 0): number {
   return index < 0 ? 0 : Math.max(0, index - rowsAbove - loadedAbove);
 }
+
+/** Narrowest a Top column gets: Common, Seen and Missed sit side by side once the list fits three of these */
+export const TOP_COLUMN_MIN_WIDTH = 190;
+/** Narrowest an Unsaved card gets, and the most cards side by side */
+export const UNSAVED_CARD_MIN_WIDTH = 260;
+export const UNSAVED_MAX_COLUMNS = 5;
+/** The Word Details panel beside the list on wide screens (WordsScreen's lookupPanel) */
+export const WORDS_LOOKUP_PANEL_WIDTH = 440;
+
+/**
+ * How wide Words' list area is: the window less the screen's padding, the sidebar on wide screens and
+ * the Word Details panel while it's open. Worked out from the window, so the first draw already has the
+ * right layout (a measured width would draw the one-tab layout first, then the columns)
+ */
+export function wordsListWidth(windowWidth: number, { wide, sidebarWidth, panelOpen }: { wide: boolean; sidebarWidth: number; panelOpen: boolean }): number {
+  const padding = 16 + 16 + (wide ? sidebarWidth : 0);
+  return Math.max(0, windowWidth - padding - (wide && panelOpen ? WORDS_LOOKUP_PANEL_WIDTH : 0));
+}
+
+/** Top shows Common, Seen and Missed as three columns at once when the list is wide enough for them */
+export function topShowsColumns(listWidth: number): boolean {
+  return listWidth >= TOP_MODES.length * TOP_COLUMN_MIN_WIDTH;
+}
+
+/** How many Unsaved cards fit side by side: 1 on a phone, up to UNSAVED_MAX_COLUMNS on a wide screen */
+export function unsavedColumns(listWidth: number): number {
+  return Math.max(1, Math.min(UNSAVED_MAX_COLUMNS, Math.floor(listWidth / UNSAVED_CARD_MIN_WIDTH)));
+}

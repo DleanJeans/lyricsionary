@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
 import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import LanguageSelect from './LanguageSelect';
@@ -1320,41 +1320,47 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             </View>
           )}
           {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
-          {checkShown && (
-            <View style={[styles.actions, !skillsDocked && bottomPad]}>
-              <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
-            </View>
-          )}
-          {nextShown && (
-            <Reveal delay={REVEAL.actions}>
+          {(checkShown || nextShown) && (
+            // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
+            // while Look up slides in from off the left edge, instead of the row popping in
             <View ref={actionsRef} style={[styles.actions, !skillsDocked && bottomPad]}>
-              <BusyTouchable spinnerColor={Colors.primary}
-                style={[styles.button, styles.outlineButton]}
-                onPress={() => {
-                  // The answer is saved when the quiz is left; Look up shows the word as answered
-                  flushPendingQuizSaves();
-                  lookUpRef.current?.();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Look up ${item.entry.word} to edit it`}
-              >
-                <Ionicons name="search" size={16} color={Colors.primary} />
-                <Text style={styles.outlineText}>Look up</Text>
-              </BusyTouchable>
-              <BusyTouchable spinnerColor={Colors.white}
-                style={[styles.button, styles.nextButton, waitingForQuiz && { opacity: 0.5 }]}
-                disabled={waitingForQuiz}
-                perfLabel="next"
-                onPress={() => setIndex((i) => i + 1)}
-                accessibilityRole="button"
-                accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
-              >
-                <Text style={styles.buttonText}>
-                  {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
-                </Text>
-              </BusyTouchable>
+              {nextShown && (
+                <Animated.View entering={SlideInLeft.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))}>
+                  <BusyTouchable spinnerColor={Colors.primary}
+                    style={[styles.button, styles.outlineButton, styles.actionButton]}
+                    onPress={() => {
+                      // The answer is saved when the quiz is left; Look up shows the word as answered
+                      flushPendingQuizSaves();
+                      lookUpRef.current?.();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Look up ${item.entry.word} to edit it`}
+                  >
+                    <Ionicons name="search" size={16} color={Colors.primary} />
+                    <Text style={styles.outlineText}>Look up</Text>
+                  </BusyTouchable>
+                </Animated.View>
+              )}
+              {/* Fades in only where there was no Check to turn into Next (typed and spoken quizzes) */}
+              <Animated.View layout={LinearTransition.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))} entering={FadeIn.duration(REVEAL_MS)} style={styles.mainAction}>
+                {nextShown ? (
+                  <BusyTouchable spinnerColor={Colors.white}
+                    style={[styles.button, styles.nextButton, styles.actionButton, waitingForQuiz && { opacity: 0.5 }]}
+                    disabled={waitingForQuiz}
+                    perfLabel="next"
+                    onPress={() => setIndex((i) => i + 1)}
+                    accessibilityRole="button"
+                    accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
+                  >
+                    <Text style={styles.buttonText}>
+                      {waitingForQuiz ? 'Building next quiz...' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
+                    </Text>
+                  </BusyTouchable>
+                ) : (
+                  <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
+                )}
+              </Animated.View>
             </View>
-            </Reveal>
           )}
           {skillsDocked && (
             // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
@@ -2307,6 +2313,10 @@ const styles = StyleSheet.create({
   // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
   skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
+  // Check, then Next in its place, taking the row's width beside Look up (LYR-163)
+  mainAction: { flex: 1, flexDirection: 'row' },
+  // Check's height, so turning into Next doesn't change the row's
+  actionButton: { minHeight: 44, justifyContent: 'center' },
   nextButton: {
     flex: 1,
   },

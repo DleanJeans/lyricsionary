@@ -37,3 +37,20 @@ describe('review skills strip dock', () => {
     expect('RevealOnTurn' in reveal).toBe(false);
   });
 });
+
+// LYR-163: Check turns into Next in one row, and Look up slides in from the left, instead of the row popping in
+describe('review answer buttons', () => {
+  const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+  const row = src.slice(src.indexOf('{(checkShown || nextShown) && ('), src.indexOf('{skillsDocked && ('));
+
+  it('keeps one row through the answer, Check and Next in the same animated slot', () => {
+    expect(row).toMatch(/<Animated\.View layout=\{LinearTransition[^>]*style=\{styles\.mainAction\}>\s*\{nextShown \? \(/);
+    expect(row).toContain('<PickCheckButton pick={pickCheck!}');
+    expect(row).not.toMatch(/<Reveal /);
+  });
+
+  it('slides Look up in from off the left edge', () => {
+    expect(row).toMatch(/entering=\{SlideInLeft[^}]*\}>\s*<BusyTouchable[^>]*\n\s*style=\{\[styles\.button, styles\.outlineButton, styles\.actionButton\]\}/);
+    expect(row.indexOf('SlideInLeft')).toBeLessThan(row.indexOf('styles.mainAction'));
+  });
+});

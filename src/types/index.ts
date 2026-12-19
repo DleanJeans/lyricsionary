@@ -1,4 +1,4 @@
-import type { Refresh, SkillCarry, TypeResult } from '../utils/skills';
+import type { Refresh, SenseSkill, SkillCarry, TypeResult } from '../utils/skills';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import type { QuizStats } from '../utils/wordQuiz';
@@ -145,6 +145,8 @@ export interface WordEntry {
   skillCarry?: SkillCarry;
   /** When the word, once at 100%, is next asked one of its hard types again */
   refresh?: Refresh;
+  /** A word with two or more meanings: each meaning's own Meaning progress, by meaningKey (skills.ts, LYR-80) */
+  senses?: Record<string, SenseSkill>;
 }
 
 export type RootTabParamList = {

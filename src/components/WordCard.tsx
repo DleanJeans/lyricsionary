@@ -30,7 +30,7 @@ import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
-import { wordScore } from '../utils/skills';
+import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
 
@@ -436,7 +436,7 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
-          <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(item.masteryLevel || 'Seen') }]} />
+          <LevelDots item={item} color={getMasteryLevelColor(item.masteryLevel || 'Seen')} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
       </View>
@@ -512,7 +512,7 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
       </View>
       <View style={styles.wordsMeaningRow}>
         <View style={styles.levelPill}>
-          <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(level) }]} />
+          <LevelDots item={item} color={getMasteryLevelColor(level)} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
         {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
@@ -547,6 +547,22 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
 }
 
 const webWordBreak = Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {};
+
+/**
+ * The score pill's dot in the word's level color, or one dot per meaning in each meaning's own
+ * Meaning level color for a word with several meanings (LYR-80)
+ */
+function LevelDots({ item, color }: { item: WordEntry; color: string }) {
+  const senses = meaningScores(item);
+  if (!senses.length) return <View style={[styles.levelDot, { backgroundColor: color }]} />;
+  return (
+    <View style={styles.levelDots} accessible accessibilityLabel={`${senses.length} meanings`}>
+      {senses.map((s) => (
+        <View key={s.key} style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(scoreLevel(s.points)) }]} />
+      ))}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   cardRow: {
@@ -635,6 +651,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: Colors.surfaceLight,
   },
+  levelDots: { flexDirection: 'row', gap: 3 },
   levelDot: {
     width: 7,
     height: 7,

@@ -13,10 +13,11 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
-import { LINE_BOOST_TYPES, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
+import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
 import { closestHeard, checkSpokenAnswer, answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
+import { wordMeanings } from '../utils/wordMeanings';
 import { pickResultOptions, type PickResultOption } from '../utils/pickResult';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
@@ -44,6 +45,8 @@ interface WordQuizProps {
   prompt: ReactNode;
   /** The lyric line the word is asked from: a right Fill in the blank gives its other saved words a little Meaning */
   boostLine?: string;
+  /** The meaning asked about: on a word with several, the answer counts toward that one's Meaning (LYR-80) */
+  meaning?: string;
   /** A small report-flag button beside the language flag, e.g. to say the line is in another language */
   onReportLanguage?: () => void;
   /** Builds the options once, when the quiz first shows, so saving the answer doesn't reshuffle them */
@@ -192,10 +195,12 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
+  // The meaning the answer counts for on a word with several: the one asked, else the one its line uses
+  const askedMeaning = meaning ?? (boostLine ? definitionInLine(entry.contexts, boostLine) : undefined);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const recordActivity = useStore((s) => s.recordActivity);
   // Asked only when the quiz is for the word's level, decided once so moving up a level keeps the
@@ -349,11 +354,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
       }
       if (right && boosts && boostLine) {
         const { words, boostLineMeaning } = useStore.getState();
-        void boostLineMeaning(lineBoostIds(boostLine, entry.language, words, entry.id), entry.word).then((was) => {
+        void boostLineMeaning(lineBoostIds(boostLine, entry.language, words, entry.id), entry.word, boostLine).then((was) => {
           boosted.current = was;
         });
       }
-      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType).then((was) => {
+      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType, askedMeaning).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -384,7 +389,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType) });
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType, askedMeaning) });
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
@@ -499,8 +504,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, onReportLangu
     }
     if (!before) return;
     setUndone(true);
-    void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh });
-    for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh, history: w.history });
+    void updateWordEntry(entry.id, { masteryLevel: before.masteryLevel, quiz: before.quiz, history: before.history, quizTypes: before.quizTypes, skillCarry: before.skillCarry, refresh: before.refresh, senses: before.senses });
+    for (const w of boosted.current) void updateWordEntry(w.id, { masteryLevel: w.masteryLevel, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses, history: w.history });
     boosted.current = [];
     void recordActivity({ answers: -1 });
     unlogReviewAnswer(entry.id);
@@ -842,6 +847,18 @@ export function ScoreBar({ from, to }: { from: number; to: number }) {
   );
 }
 
+/** The meaning whose Meaning an answer moved, on a word with several (LYR-80) */
+function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: string; was: number; now: number } | undefined {
+  const keys = meaningKeys(entry);
+  if (keys.length < 2 && !entry.senses) return undefined;
+  for (const key of keys) {
+    const was = sensePoints(from, key);
+    const now = sensePoints(entry, key);
+    if (was !== now) return { key, text: wordMeanings(entry.contexts ?? []).saved.find((m) => m.key === key)?.text ?? key, was, now };
+  }
+  return undefined;
+}
+
 export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
@@ -852,14 +869,19 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
   // The skill whose 0 / 50 / 100% buttons are showing, after holding its row
   const [editing, setEditing] = useState<Skill | null>(null);
   const testedType = skillType(tested?.type);
+  // A word with several meanings: Meaning shows the meaning the answer counted for, with its own bar (LYR-80)
+  const sense = movedSense(from, entry);
+  const pointsOf = (skill: Skill) =>
+    skill === 'meaning' && sense ? { was: sense.was, now: sense.now } : { was: before[skill] ?? 0, now: after[skill] ?? 0 };
+  const nameOf = (skill: Skill) => (skill === 'meaning' && sense ? `Meaning · ${sense.text}` : SKILL_NAMES[skill]);
   // A skill this quiz tested stays on the list when it didn't move, so it's clear it counted but had no room
-  const moved = SKILLS.map((skill) => ({ skill, was: before[skill] ?? 0, now: after[skill] ?? 0 })).filter((m) => m.now !== m.was || (!!testedType && testedType.skills.includes(m.skill)));
+  const moved = SKILLS.map((skill) => ({ skill, ...pointsOf(skill) })).filter((m) => m.now !== m.was || (!!testedType && testedType.skills.includes(m.skill)));
   const stayed = (skill: Skill, points: number) =>
     testedType?.version === 'easy' && points >= 50 ? 'easy quizzes stop at 50' : testedType?.version === 'hard' && tested?.correct ? 'one hard answer counts a day' : 'no change';
   const scoreBefore = wordScore(from);
   const scoreAfter = wordScore(entry);
   const changes = [
-    ...moved.map(({ skill, was, now }) => (now === was ? `${SKILL_NAMES[skill]} ${now}/100 (${stayed(skill, now)})` : `${SKILL_NAMES[skill]} ${was} → ${now}/100`)),
+    ...moved.map(({ skill, was, now }) => (now === was ? `${nameOf(skill)} ${now}/100 (${stayed(skill, now)})` : `${nameOf(skill)} ${was} → ${now}/100`)),
     scoreBefore !== scoreAfter ? `${scoreBefore}% → ${scoreAfter}%` : `${scoreAfter}% (no change)`,
   ].join(' · ');
   return (
@@ -869,16 +891,16 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
         const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
         return (
           <View key={skill}>
-          <TouchableOpacity activeOpacity={0.7} style={styles.gainRow} onLongPress={() => setEditing((e) => (e === skill ? null : skill))} delayLongPress={350} accessibilityLabel={`${SKILL_NAMES[skill]} ${now}%. Hold to set it`}>
+          <TouchableOpacity activeOpacity={0.7} style={styles.gainRow} onLongPress={() => setEditing((e) => (e === skill ? null : skill))} delayLongPress={350} accessibilityLabel={`${nameOf(skill)} ${now}%. Hold to set it`}>
             <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
-            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${SKILL_NAMES[skill]} ${now}%`}</Text>
+            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${nameOf(skill)} ${now}%`}</Text>
             <StepBar before={was} after={now} />
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
           </TouchableOpacity>
           {editing === skill && (
             <View style={styles.segSet}>
               {SKILL_SETTINGS.map((v, i) => (
-                <TouchableOpacity key={v} style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, v === now && styles.segSetItemOn]} onPress={() => { void setWordSkill(entry.id, skill, v); setEditing(null); }} accessibilityRole="button" accessibilityState={{ selected: v === now }} accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
+                <TouchableOpacity key={v} style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, v === now && styles.segSetItemOn]} onPress={() => { void setWordSkill(entry.id, skill, v, skill === 'meaning' ? sense?.key : undefined); setEditing(null); }} accessibilityRole="button" accessibilityState={{ selected: v === now }} accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
                   <Text style={[styles.segSetText, v === now && styles.segSetTextOn]}>{`${v}%`}</Text>
                 </TouchableOpacity>
               ))}

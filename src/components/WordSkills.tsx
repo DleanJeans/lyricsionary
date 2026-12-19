@@ -7,6 +7,10 @@ import {
   availableTypes,
   countsSkill,
   isUnlocked,
+  meaningScores,
+  senseWord,
+  skillType,
+  targetMeaning,
   UNLOCK_MEANING,
   scoreLevel,
   SKILL_ICONS,
@@ -19,6 +23,7 @@ import {
   type Skill,
   type SkillSetting,
 } from '../utils/skills';
+import { wordMeanings } from '../utils/wordMeanings';
 import { Text } from './Text';
 
 const RING = 52;
@@ -115,6 +120,58 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
   );
 }
 
+/** The 0 / 50 / 100% buttons a tapped row shows */
+function SetButtons({ value, label, onSet }: { value: number; label: string; onSet: (value: SkillSetting) => void }) {
+  return (
+    <View style={styles.segSet}>
+      {SKILL_SETTINGS.map((v, i) => {
+        const current = v === value;
+        return (
+          <TouchableOpacity
+            key={v}
+            style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, current && styles.segSetItemOn]}
+            onPress={() => onSet(v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: current }}
+            accessibilityLabel={`Set ${label} to ${v}%`}
+          >
+            <Text style={[styles.segSetText, current && styles.segSetTextOn]}>{`${v}%`}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One meaning's Meaning bar under the Meaning row (LYR-80), in its level's color */
+function SenseRow({ text, points, editing, onEdit, onSet }: { text: string; points: number; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
+  const color = getMasteryLevelColor(scoreLevel(points));
+  const row = (
+    <View style={[styles.skillRow, styles.senseRow]}>
+      <View style={styles.senseElbow} />
+      <Text style={styles.senseName} numberOfLines={1}>{text}</Text>
+      <View style={styles.bar}>
+        <View style={styles.half}>
+          <View style={[styles.fill, { width: `${Math.min(100, points * 2)}%`, backgroundColor: color }]} />
+        </View>
+        <View style={styles.half}>
+          <View style={[styles.fill, { width: `${Math.max(0, points * 2 - 100)}%`, backgroundColor: color }]} />
+        </View>
+      </View>
+      <Text style={styles.skillValue}>{String(points)}</Text>
+    </View>
+  );
+  if (!onEdit) return <View accessible accessibilityLabel={`Meaning “${text}” ${points} points`}>{row}</View>;
+  return (
+    <View>
+      <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Meaning “${text}” ${points} points. Tap to set it`}>
+        {row}
+      </TouchableOpacity>
+      {editing && onSet && <SetButtons value={points} label={`“${text}”`} onSet={onSet} />}
+    </View>
+  );
+}
+
 function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: string; onPreview?: (typeId: string) => void }) {
   if (!typeId) return <View style={styles.cell}><View style={styles.dash} /></View>;
   const result = entry.quizTypes?.[typeId];
@@ -143,13 +200,21 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
  * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
  * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
  */
-export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting) => void }) {
+export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
   const [open, setOpen] = useState(false);
-  // The skill whose 0 / 50 / 100% buttons are showing, after tapping its row
-  const [editing, setEditing] = useState<Skill | null>(null);
+  // The skill (or a meaning's key) whose 0 / 50 / 100% buttons are showing, after tapping its row
+  const [editing, setEditing] = useState<string | null>(null);
   const score = wordScore(entry);
+  // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
+  const senses = meaningScores(entry);
+  const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
+  // The meaning the Quiz types table shows Meaning's results for
+  const [shownSense, setShownSense] = useState<string | undefined>(() => targetMeaning(entry));
+  const tableSense = shownSense && senses.some((s) => s.key === shownSense) ? shownSense : senses[0]?.key;
+  const resultsFor = (typeId?: string): WordEntry =>
+    tableSense && skillType(typeId)?.skills[0] === 'meaning' ? { ...entry, ...senseWord(entry, tableSense), id: entry.id, word: entry.word } as WordEntry : entry;
   const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
-  const right = typeIds.filter((id) => entry.quizTypes?.[id]?.correct).length;
+  const right = typeIds.filter((id) => resultsFor(id).quizTypes?.[id]?.correct).length;
   const refreshAt = entry.refresh?.next;
 
   return (
@@ -157,16 +222,28 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
       <View style={styles.top}>
         <View style={styles.skills}>
           {SKILLS.map((skill) => (
-            <SkillRow
-              key={skill}
-              entry={entry}
-              skill={skill}
-              editing={editing === skill}
-              onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
-              onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
-            />
+            <React.Fragment key={skill}>
+              <SkillRow
+                entry={entry}
+                skill={skill}
+                editing={editing === skill}
+                onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
+                onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
+              />
+              {skill === 'meaning' &&
+                senses.map(({ key, points }) => (
+                  <SenseRow
+                    key={key}
+                    text={texts.get(key) ?? key}
+                    points={points}
+                    editing={editing === `sense:${key}`}
+                    onEdit={onSetSkill ? () => setEditing((e) => (e === `sense:${key}` ? null : `sense:${key}`)) : undefined}
+                    onSet={onSetSkill ? (v) => { onSetSkill('meaning', v, key); setEditing(null); } : undefined}
+                  />
+                ))}
+            </React.Fragment>
           ))}
-          {onSetSkill && !editing && <Text style={styles.setHint}>Tap a skill to set it</Text>}
+          {onSetSkill && !editing && <Text style={styles.setHint}>{senses.length ? 'Tap a skill or a meaning to set it' : 'Tap a skill to set it'}</Text>}
         </View>
         <ScoreRing score={score} />
       </View>
@@ -180,6 +257,28 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
       </TouchableOpacity>
       {open && (
         <View>
+          {senses.length > 0 && (
+            <View style={styles.senseSwitchRow}>
+              <Text style={styles.senseSwitchLabel}>Meaning results for</Text>
+              <View style={styles.senseSwitch}>
+                {senses.map(({ key }, i) => {
+                  const on = key === tableSense;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={[styles.senseSwitchItem, i > 0 && styles.segSetItemDivider, on && styles.segSetItemOn]}
+                      onPress={() => setShownSense(key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`Show Meaning results for “${texts.get(key) ?? key}”`}
+                    >
+                      <Text style={[styles.segSetText, on && styles.segSetTextOn]} numberOfLines={1}>{texts.get(key) ?? key}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
           <View style={styles.typeRow}>
             <View style={styles.typeName} />
             <View style={styles.typeSkills} />
@@ -192,8 +291,8 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
               <View style={styles.typeSkills}>
                 {row.skills.map((s) => <Ionicons key={s} name={SKILL_ICONS[s] as any} size={14} color={Colors.textSecondary} />)}
               </View>
-              <ResultIcon entry={entry} typeId={row.easy} onPreview={onPreview} />
-              <ResultIcon entry={entry} typeId={row.hard} onPreview={onPreview} />
+              <ResultIcon entry={resultsFor(row.easy)} typeId={row.easy} onPreview={onPreview} />
+              <ResultIcon entry={resultsFor(row.hard)} typeId={row.hard} onPreview={onPreview} />
             </View>
           ))}
           <Text style={styles.footnote}>Tap a result to preview that quiz with this word; the answer isn't saved. A dash means the type has no Easy or Hard version.</Text>
@@ -216,6 +315,13 @@ const styles = StyleSheet.create({
   half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
   faded: { opacity: 0.45 },
+  senseRow: { paddingLeft: 9 },
+  senseElbow: { width: 9, height: 10, marginTop: -8, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: Colors.textMuted, borderBottomLeftRadius: 3 },
+  senseName: { width: 62, fontSize: 12, color: Colors.textSecondary },
+  senseSwitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 6 },
+  senseSwitchLabel: { fontSize: 12, color: Colors.textSecondary },
+  senseSwitch: { flexDirection: 'row', flexShrink: 1, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
+  senseSwitchItem: { paddingHorizontal: 10, paddingVertical: 6, maxWidth: 120, alignItems: 'center', justifyContent: 'center' },
   segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   segSetItem: { minWidth: 64, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   segSetItemDivider: { borderLeftWidth: 1, borderLeftColor: Colors.primary },

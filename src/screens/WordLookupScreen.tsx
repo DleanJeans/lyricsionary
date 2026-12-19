@@ -37,7 +37,7 @@ import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { withTooltip } from '../components/SpotifyConnect';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
-import { wordScore } from '../utils/skills';
+import { meaningScores, wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -956,6 +956,11 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]
   );
+  // A saved word with several meanings: each meaning's Meaning, shown along its pill (LYR-80)
+  const meaningPoints = useMemo(() => {
+    const scores = existingWord ? meaningScores(existingWord) : [];
+    return scores.length ? Object.fromEntries(scores.map((s) => [s.key, s.points])) : undefined;
+  }, [existingWord]);
   // A saved meaning outlines its contexts; a Wiktionary one, the unsaved sentence that uses it
   const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
   // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
@@ -1322,7 +1327,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           {existingWord && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value) => void setWordSkill(existingWord.id, skill, value)} />
+              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}
@@ -1430,6 +1435,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             suggested={meaningPills.suggested}
             selectedKey={shownMeaning ?? (highlightedUnsaved ? highlightedMeaning : undefined)}
             onSelect={selectMeaning}
+            points={meaningPoints}
           />
 
           <Text style={styles.fieldLabel}>Contexts</Text>

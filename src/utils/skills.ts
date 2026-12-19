@@ -1,5 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { MasteryLevel } from '../types';
+import { meaningKey } from './wordMeanings';
 
 /**
  * What a saved word is known for, each tested by its own quiz types: understanding it (Meaning),
@@ -87,16 +88,33 @@ export interface Refresh {
   step: number;
 }
 
+/**
+ * One meaning's own Meaning progress (LYR-80): the results of the quiz types that count toward
+ * Meaning, asked about that meaning, and its carried credit
+ */
+export interface SenseSkill {
+  quizTypes?: Record<string, TypeResult>;
+  carry?: { easy?: number; hard?: number };
+}
+
 /** What scoring reads from a word */
 export interface SkillWord {
   language: string;
   pronunciation?: string;
-  contexts?: { context?: string }[];
+  contexts?: { context?: string; definition?: string }[];
   audio?: unknown[];
   quizTypes?: Record<string, TypeResult>;
   skillCarry?: SkillCarry;
   refresh?: Refresh;
+  /**
+   * A word with two or more meanings: each meaning's Meaning progress, by its meaningKey. Listening,
+   * Writing and Speaking stay the word's own (quizTypes), since sound and spelling are the same for every meaning.
+   */
+  senses?: Record<string, SenseSkill>;
 }
+
+/** What an answer or a hand-set level changes on a word */
+export type SkillChanges = Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh' | 'senses'>;
 
 export const TYPE_POINTS = 25;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -143,6 +161,16 @@ const unitPoints = (easy: number, hard: number) => Math.min(100, Math.min(50, ea
  * take are enough. Null when the word can't be scored on it at all.
  */
 export function skillPoints(word: SkillWord, skill: Skill): number | null {
+  // A word with several meanings: Meaning is the average of its meanings' own bars (LYR-80)
+  if (skill === 'meaning' && hasSenses(word)) {
+    const keys = meaningKeys(word);
+    return Math.round(keys.reduce((sum, key) => sum + sensePoints(word, key), 0) / keys.length);
+  }
+  return singlePoints(word, skill);
+}
+
+/** skillPoints for a word scored as one meaning */
+function singlePoints(word: SkillWord, skill: Skill): number | null {
   const carryEasy = word.skillCarry?.[skill]?.easy ?? 0;
   const carryHard = word.skillCarry?.[skill]?.hard ?? 0;
   let easy = 0;
@@ -199,7 +227,155 @@ export const UNLOCK_MEANING: Record<Skill, number> = { meaning: 0, listening: 25
 /** Whether the skill's quiz types are asked yet: Listening waits for Meaning 25%, Writing and Speaking for 50% */
 export function isUnlocked(word: SkillWord, skill: Skill): boolean {
   if (skill === 'meaning') return true;
-  return (skillPoints(word, 'meaning') ?? 100) >= UNLOCK_MEANING[skill];
+  // A word with several meanings goes by the one known best, so a new meaning never locks a skill again
+  const meaning = hasSenses(word) ? Math.max(...meaningKeys(word).map((key) => sensePoints(word, key))) : singlePoints(word, 'meaning') ?? 100;
+  return meaning >= UNLOCK_MEANING[skill];
+}
+
+// ---- Meanings (LYR-80): a word with two or more meanings has a Meaning bar for each ----
+
+/** Whether a quiz type's right answer counts toward Meaning */
+const countsMeaning = (id: string) => !!skillType(id)?.skills.includes('meaning');
+
+/** The results of the quiz types that count toward Meaning */
+const meaningTicks = (quizTypes: Record<string, TypeResult> | undefined) => {
+  const ticks = Object.entries(quizTypes ?? {}).filter(([id]) => countsMeaning(id));
+  return ticks.length ? Object.fromEntries(ticks) : undefined;
+};
+
+/** The word's meanings (meaningKey of its contexts' definitions), in the order they were saved */
+export function meaningKeys(word: SkillWord): string[] {
+  const keys: string[] = [];
+  for (const c of word.contexts ?? []) {
+    const key = meaningKey(c.definition);
+    if (key && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}
+
+/** Whether Meaning is scored per meaning: two or more meanings, or meanings that already have their own progress */
+export const hasSenses = (word: SkillWord) => {
+  const count = meaningKeys(word).length;
+  return count >= 2 || (count > 0 && !!word.senses);
+};
+
+/**
+ * A meaning's progress. Until any meaning has its own, the first meaning has the word's own Meaning
+ * progress (a word that just got its second meaning) and the others none yet.
+ */
+function senseRecord(word: SkillWord, key: string): SenseSkill | undefined {
+  if (word.senses) return word.senses[key];
+  if (key !== meaningKeys(word)[0]) return undefined;
+  return { quizTypes: meaningTicks(word.quizTypes), carry: word.skillCarry?.meaning };
+}
+
+/**
+ * The word as one meaning sees it, for scoring that meaning's Meaning: only that meaning's lines,
+ * and its own results and carried credit
+ */
+export function senseWord(word: SkillWord, key: string): SkillWord {
+  const record = senseRecord(word, key);
+  return {
+    language: word.language,
+    pronunciation: word.pronunciation,
+    audio: word.audio,
+    contexts: (word.contexts ?? []).filter((c) => meaningKey(c.definition) === key),
+    quizTypes: record?.quizTypes,
+    skillCarry: record?.carry ? { meaning: record.carry } : undefined,
+  };
+}
+
+/** A meaning's Meaning points, 0 to 100 */
+export const sensePoints = (word: SkillWord, key: string) => singlePoints(senseWord(word, key), 'meaning') ?? 0;
+
+/** Each meaning's Meaning points, in the order the meanings were saved; empty for a word scored as one meaning */
+export const meaningScores = (word: SkillWord): { key: string; points: number }[] =>
+  hasSenses(word) ? meaningKeys(word).map((key) => ({ key, points: sensePoints(word, key) })) : [];
+
+/** When the meaning was last answered right */
+const lastRightAt = (word: SkillWord, key: string) =>
+  Math.max(0, ...Object.values(senseRecord(word, key)?.quizTypes ?? {}).filter((r) => r.correct).map((r) => r.at));
+
+/**
+ * The meaning Review asks about next: the one with the least Meaning, the one practised longest ago
+ * on a tie (so a word at 100% refreshes its meanings in turn). Undefined for a word with one meaning.
+ */
+export function targetMeaning(word: SkillWord): string | undefined {
+  const scores = meaningScores(word);
+  if (!scores.length) return undefined;
+  return scores.reduce((best, s) => (s.points < best.points || (s.points === best.points && lastRightAt(word, s.key) < lastRightAt(word, best.key)) ? s : best)).key;
+}
+
+/** The meanings with the least Meaning, any of which Review may ask about next; empty for a word with one meaning */
+export function weakestMeanings(word: SkillWord): string[] {
+  const scores = meaningScores(word);
+  const least = Math.min(...scores.map((s) => s.points));
+  return scores.filter((s) => s.points === least).map((s) => s.key);
+}
+
+/** The meaning an answer about `definition` counts for: that one when the word has it, else the one Review would ask */
+export function meaningFor(word: SkillWord, definition?: string): string | undefined {
+  if (!hasSenses(word)) return undefined;
+  const key = meaningKey(definition);
+  return key && meaningKeys(word).includes(key) ? key : targetMeaning(word);
+}
+
+/** The definition the word was saved with in a lyric line, so what the line gives goes to that meaning */
+export const definitionInLine = (contexts: { context?: string; definition?: string }[] | undefined, line: string) => {
+  const wanted = line.trim();
+  if (!wanted) return undefined;
+  return contexts?.find((c) => c.definition?.trim() && c.context?.trim() && (c.context.trim() === wanted || c.context.includes(wanted)))?.definition;
+};
+
+/** Every meaning's record, the first one's taken from the word's own Meaning progress when none has one yet */
+function allSenses(word: SkillWord): Record<string, SenseSkill> {
+  if (word.senses) return word.senses;
+  const result: Record<string, SenseSkill> = {};
+  for (const key of meaningKeys(word)) {
+    const record = senseRecord(word, key);
+    if (record) result[key] = record;
+  }
+  return result;
+}
+
+/** What a meaning keeps from its word as one meaning sees it */
+const toRecord = (w: SkillWord): SenseSkill => {
+  const record: SenseSkill = {};
+  if (w.quizTypes && Object.keys(w.quizTypes).length) record.quizTypes = w.quizTypes;
+  if (w.skillCarry?.meaning) record.carry = w.skillCarry.meaning;
+  return record;
+};
+
+/** The word's meanings' records with one of them changed */
+function withSense(word: SkillWord, key: string, change: (sense: SkillWord) => Pick<SkillWord, 'quizTypes' | 'skillCarry'>): Record<string, SenseSkill> {
+  const sense = senseWord(word, key);
+  return { ...allSenses(word), [key]: toRecord({ ...sense, ...change(sense) }) };
+}
+
+/**
+ * Splits a word's Meaning into one per meaning, once, when the update comes: every meaning it has
+ * gets the word's Meaning progress so far, so no word drops. Meanings saved later start at 0.
+ */
+export function splitSenses<W extends SkillWord>(word: W): W {
+  if (word.senses || meaningKeys(word).length < 2) return word;
+  const record: SenseSkill = { quizTypes: meaningTicks(word.quizTypes), carry: word.skillCarry?.meaning };
+  return { ...word, senses: Object.fromEntries(meaningKeys(word).map((key) => [key, record])) };
+}
+
+/**
+ * A meaning's record after its definition was edited: when one meaning went away and one came that
+ * has no record, the new one is the old one renamed (e.g. a typo fixed), so it keeps its progress
+ */
+export function rekeySenses(before: SkillWord, after: SkillWord): Record<string, SenseSkill> | undefined {
+  const senses = after.senses;
+  if (!senses) return senses;
+  const was = meaningKeys(before);
+  const now = meaningKeys(after);
+  const gone = was.filter((k) => !now.includes(k) && senses[k]);
+  const added = now.filter((k) => !was.includes(k) && !senses[k]);
+  if (gone.length !== 1 || added.length !== 1) return senses;
+  const { [gone[0]]: moved, ...rest } = senses;
+  return { ...rest, [added[0]]: moved };
 }
 
 export const localDayOf = (time: number) => {
@@ -235,20 +411,40 @@ export function askableTypes(word: SkillWord, now: number, only?: readonly Skill
     const ticked = hard.filter((t) => word.quizTypes?.[t.id]?.correct);
     return ticked.length ? ticked : hard;
   }
+  return openTypes(word, now, types)
+    .sort((a, b) => a.rank - b.rank)
+    .map((o) => o.type);
+}
+
+/**
+ * The types that can count now (not a refresh), each with its place in askableTypes' order. A word
+ * with several meanings is asked Meaning's own types about the meaning Review asks next (targetMeaning),
+ * with that meaning's results; its other types go by the word's own.
+ */
+function openTypes(word: SkillWord, now: number, types: SkillType[]): { type: SkillType; rank: number }[] {
   const scores = skillScores(word);
-  const open = types.filter(isOpenType(word, now, scores));
-  const rank = (t: SkillType) => {
+  const doneToday = hardSkillsToday(word, now);
+  const ranked = (w: SkillWord, s: Partial<Record<Skill, number>>) => (t: SkillType) => {
     const skill = t.skills[0];
-    const easyFirst = (scores[skill] ?? 0) < 50 ? (t.version === 'easy' ? 0 : 1) : t.version === 'hard' ? 0 : 1;
-    const wrongFirst = word.quizTypes?.[t.id] ? 0 : 1;
-    return SKILLS.indexOf(skill) * 4 + easyFirst * 2 + wrongFirst;
+    const easyFirst = (s[skill] ?? 0) < 50 ? (t.version === 'easy' ? 0 : 1) : t.version === 'hard' ? 0 : 1;
+    const wrongFirst = w.quizTypes?.[t.id] ? 0 : 1;
+    return { type: t, rank: SKILLS.indexOf(skill) * 4 + easyFirst * 2 + wrongFirst };
   };
-  return open.sort((a, b) => rank(a) - rank(b));
+  const key = targetMeaning(word);
+  if (!key) return types.filter(isOpenType(word, scores, doneToday)).map(ranked(word, scores));
+  const sense = senseWord(word, key);
+  const senseScores = { ...scores, meaning: sensePoints(word, key) };
+  const wanted = new Set(types.map((t) => t.id));
+  // The meaning's own types: Fill in the blank only when that meaning has a line
+  const senseTypes = availableTypes(sense).filter((t) => t.skills[0] === 'meaning' && wanted.has(t.id));
+  return [
+    ...types.filter((t) => t.skills[0] !== 'meaning').filter(isOpenType(word, scores, doneToday)).map(ranked(word, scores)),
+    ...senseTypes.filter(isOpenType(sense, senseScores, doneToday)).map(ranked(sense, senseScores)),
+  ];
 }
 
 /** Whether a type can count now (askableTypes' test for a word that isn't due a refresh) */
-function isOpenType(word: SkillWord, now: number, scores: Partial<Record<Skill, number>>): (t: SkillType) => boolean {
-  const doneToday = hardSkillsToday(word, now);
+function isOpenType(word: SkillWord, scores: Partial<Record<Skill, number>>, doneToday: Set<Skill>): (t: SkillType) => boolean {
   return (t) => {
     const skill = t.skills[0];
     if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || word.quizTypes?.[t.id]?.correct) return false;
@@ -269,7 +465,7 @@ export const skillMask = (skills: readonly Skill[]): number => skills.reduce((m,
  */
 export function askableSkillMask(word: SkillWord, now: number): number {
   const all = availableTypes(word);
-  const types = isRefreshDue(word, now) ? all.filter((t) => t.version === 'hard') : all.filter(isOpenType(word, now, skillScores(word)));
+  const types = isRefreshDue(word, now) ? all.filter((t) => t.version === 'hard') : openTypes(word, now, all).map((o) => o.type);
   return skillMask(types.map((t) => t.skills[0]));
 }
 
@@ -283,28 +479,16 @@ export function nextAskableAt(word: SkillWord, now: number): number | null {
 }
 
 /**
- * The word's quiz type results and refresh after an answer. Right ticks the type off; wrong marks it
- * to be asked again. A hinted answer ticks nothing off, and on a type already ticked off (a refresh)
- * it takes the tick away, like a wrong one. A miss on a refresh also takes a carried hard unit away
- * from each skill the type counts toward, so a word carried over at 100% drops too.
+ * The type's result and carried credit after an answer on a word scored as one meaning, or null when
+ * nothing changes (a hinted answer on a type never asked)
  */
-export function afterTypeAnswer(
-  word: SkillWord,
-  typeId: string | undefined,
-  correct: boolean,
-  hinted: boolean,
-  now: number
-): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
-  const type = skillType(typeId);
-  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh };
-  if (!type || !typeId) return unchanged;
-  const refreshing = isRefreshDue(word, now);
+function typeTick(word: SkillWord, type: SkillType, typeId: string, correct: boolean, hinted: boolean, now: number, refreshing: boolean): Pick<SkillWord, 'quizTypes' | 'skillCarry'> | null {
   const before = word.quizTypes?.[typeId];
   const right = correct && !hinted;
   let quizTypes = word.quizTypes;
   if (right) quizTypes = { ...quizTypes, [typeId]: { correct: true, at: now } };
   else if (!correct || before?.correct || refreshing) quizTypes = { ...quizTypes, [typeId]: { correct: false, at: now } };
-  else if (hinted && !before) return unchanged;
+  else if (hinted && !before) return null;
   let skillCarry = word.skillCarry;
   if (refreshing && !right) {
     skillCarry = { ...skillCarry };
@@ -313,12 +497,41 @@ export function afterTypeAnswer(
       if (carry?.hard) skillCarry[s] = { ...carry, hard: Math.max(0, carry.hard - 1) };
     }
   }
-  const after: SkillWord = { ...word, quizTypes, skillCarry };
-  const full = wordScore(after) >= 100;
-  let refresh = word.refresh;
+  return { quizTypes, skillCarry };
+}
+
+/** The refresh after a change: a passed refresh doubles the wait, and a word that just got to 100% gets its first */
+function nextRefresh(before: SkillWord, after: SkillWord, refreshing: boolean, right: boolean, now: number): Refresh | undefined {
+  let refresh = before.refresh;
   if (refreshing && right) refresh = { step: (refresh?.step ?? 0) + 1, next: now + REFRESH_DAYS * DAY_MS * 2 ** ((refresh?.step ?? 0) + 1) };
-  else if (full && (!refresh || wordScore(word) < 100)) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
-  return { quizTypes, skillCarry, refresh };
+  else if (wordScore(after) >= 100 && (!refresh || wordScore(before) < 100)) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  return refresh;
+}
+
+/** afterTypeAnswer on the word's own results, and on one meaning's (`key`) when given */
+function typeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, key?: string): SkillChanges {
+  const type = skillType(typeId);
+  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh, senses: word.senses };
+  if (!type || !typeId) return unchanged;
+  const refreshing = isRefreshDue(word, now);
+  const ticks = typeTick(word, type, typeId, correct, hinted, now, refreshing);
+  if (!ticks) return unchanged;
+  // The word's own results keep every type, since Listening, Writing and Speaking and a hard answer a day go by them
+  const senses = key ? withSense(word, key, (s) => typeTick(s, type, typeId, correct, hinted, now, refreshing) ?? s) : word.senses;
+  return { ...ticks, senses, refresh: nextRefresh(word, { ...word, ...ticks, senses }, refreshing, correct && !hinted, now) };
+}
+
+/**
+ * The word's quiz type results and refresh after an answer. Right ticks the type off; wrong marks it
+ * to be asked again. A hinted answer ticks nothing off, and on a type already ticked off (a refresh)
+ * it takes the tick away, like a wrong one. A miss on a refresh also takes a carried hard unit away
+ * from each skill the type counts toward, so a word carried over at 100% drops too. On a word with
+ * several meanings, a type that counts toward Meaning also counts for the meaning asked (`definition`,
+ * else the one Review asks next).
+ */
+export function afterTypeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, definition?: string): SkillChanges {
+  const key = typeId && countsMeaning(typeId) ? meaningFor(word, definition) : undefined;
+  return typeAnswer(word, typeId, correct, hinted, now, key);
 }
 
 /**
@@ -350,36 +563,56 @@ function lastTickedFor(word: SkillWord, skill: Skill): string | undefined {
 }
 
 /**
+ * One skill's change in a whole-line answer: right ticks off the word's next type for it, wrong takes
+ * the last tick away (or a step of carried points). `id` is the type changed, or the one to change.
+ */
+function lineStep(w: SkillWord, skill: Skill, correct: boolean, now: number, id?: string): { word: SkillWord; id?: string } {
+  const typeId = id ?? (correct ? nextTypeFor(w, skill, now)?.id : lastTickedFor(w, skill));
+  if (typeId) return { word: { ...w, ...typeAnswer(w, typeId, correct, false, now) }, id: typeId };
+  if (correct) return { word: w };
+  // Nothing ticked off: the points carried over from its old level go down a step instead
+  const carry = w.skillCarry?.[skill];
+  if (carry?.hard) return { word: { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, hard: Math.max(0, carry.hard - 1) } } } };
+  if (carry?.easy) return { word: { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, easy: Math.max(0, carry.easy - 1) } } } };
+  return { word: w };
+}
+
+/**
  * A saved word's result in a whole-line typing quiz (line-listen, line-translate): right ticks off
  * its next quiz type for each skill the line counts toward, as if it had been asked that one; wrong
- * takes the last tick away from each (or a step of carried points), so the word loses points there
+ * takes the last tick away from each (or a step of carried points), so the word loses points there.
+ * On a word with several meanings, Meaning's change goes to the meaning the line uses (`definition`).
  */
-export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: boolean, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: boolean, now: number, definition?: string): SkillChanges {
   const type = skillType(lineTypeId);
+  const key = type?.skills.includes('meaning') ? meaningFor(word, definition) : undefined;
   let w: SkillWord = word;
   const used: string[] = [];
   for (const skill of type?.skills ?? []) {
+    // A meaning's own Meaning is changed below, on that meaning
+    if (key && skill === 'meaning') continue;
     // A type ticked off (or taken away) for one skill that counts toward this one too is its change
     if (used.some((id) => skillType(id)?.skills.includes(skill))) continue;
-    const id = correct ? nextTypeFor(w, skill, now)?.id : lastTickedFor(w, skill);
-    if (id) used.push(id);
-    if (id) w = { ...w, ...afterTypeAnswer(w, id, correct, false, now) };
-    else if (!correct) {
-      // Nothing ticked off: the points carried over from its old level go down a step instead
-      const carry = w.skillCarry?.[skill];
-      if (carry?.hard) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, hard: Math.max(0, carry.hard - 1) } } };
-      else if (carry?.easy) w = { ...w, skillCarry: { ...w.skillCarry, [skill]: { ...carry, easy: Math.max(0, carry.easy - 1) } } };
-    }
+    const step = lineStep(w, skill, correct, now);
+    w = step.word;
+    if (step.id) used.push(step.id);
   }
-  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh };
+  if (key) {
+    // A type changed for another skill that also counts toward Meaning is the meaning's change too
+    const shared = used.find(countsMeaning);
+    const senses = withSense(w, key, (s) => lineStep(s, 'meaning', correct, now, shared).word);
+    const after = { ...w, senses };
+    w = { ...after, refresh: nextRefresh(word, after, false, false, now) };
+  }
+  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses };
 }
 
 /**
  * A word missed a second time, in a review's Once more round: its last tick for each skill of the
  * missed quiz type is taken away (or a step of carried points), so it loses points. Right answers there stay practice.
  */
-export function afterRetryMiss(word: SkillWord, typeId: string, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
-  return afterLineAnswer(word, typeId, false, now);
+export function afterRetryMiss(word: SkillWord, typeId: string, now: number, definition?: string): SkillChanges {
+  return afterLineAnswer(word, typeId, false, now, definition);
 }
 
 /** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */
@@ -391,10 +624,24 @@ export const LINE_MEANING_BOOST = 10;
  * A saved word's Meaning after another word in its line was filled in right: a small part of a quiz
  * type (LINE_MEANING_BOOST points), kept as carried credit: the easy half up to 50, the hard half past it. Nothing changes for a word whose Meaning is already full.
  */
-export function afterLineBoost(word: SkillWord, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
-  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh };
-  const points = skillPoints(word, 'meaning') ?? 0;
-  if (points >= 100) return unchanged;
+export function afterLineBoost(word: SkillWord, now: number, definition?: string): SkillChanges {
+  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh, senses: word.senses };
+  // A word with several meanings: the meaning the line uses gets it
+  const key = meaningFor(word, definition);
+  const target = key ? senseWord(word, key) : word;
+  const skillCarry = boostedCarry(target);
+  if (!skillCarry) return unchanged;
+  const changes = key ? { skillCarry: word.skillCarry, senses: withSense(word, key, () => ({ quizTypes: target.quizTypes, skillCarry })) } : { skillCarry, senses: word.senses };
+  const after: SkillWord = { ...word, ...changes };
+  let refresh = word.refresh;
+  if (wordScore(after) >= 100 && wordScore(word) < 100) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  return { quizTypes: word.quizTypes, ...changes, refresh };
+}
+
+/** A word's carried credit with LINE_MEANING_BOOST more Meaning, or null when its Meaning is full */
+function boostedCarry(word: SkillWord): SkillCarry | null {
+  const points = singlePoints(word, 'meaning') ?? 0;
+  if (points >= 100) return null;
   const units = LINE_MEANING_BOOST / TYPE_POINTS;
   const carry = word.skillCarry?.meaning ?? {};
   // What fits under 50 goes into the easy half, the rest into the hard half
@@ -403,11 +650,7 @@ export function afterLineBoost(word: SkillWord, now: number): Pick<SkillWord, 'q
   const meaning = { ...carry };
   if (easy > 0) meaning.easy = (carry.easy ?? 0) + easy;
   if (hard > 0) meaning.hard = (carry.hard ?? 0) + hard;
-  const skillCarry: SkillCarry = { ...word.skillCarry, meaning };
-  const after: SkillWord = { ...word, skillCarry };
-  let refresh = word.refresh;
-  if (wordScore(after) >= 100 && wordScore(word) < 100) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
-  return { quizTypes: word.quizTypes, skillCarry, refresh };
+  return { ...word.skillCarry, meaning };
 }
 
 /**
@@ -433,13 +676,23 @@ export function carryFromLevel(level: MasteryLevel | undefined, streak = 0): Ski
  * A word set to a level by hand: Seen starts it over, the others carry that level's credit over
  * (carryFromLevel), Known also starting its refreshes
  */
-export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
-  if (level === 'Seen') return { quizTypes: undefined, skillCarry: undefined, refresh: undefined };
+export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number): SkillChanges {
+  if (level === 'Seen') return { quizTypes: undefined, skillCarry: undefined, refresh: undefined, senses: undefined };
+  const credit = carryFromLevel(level);
   return {
     quizTypes: word.quizTypes,
-    skillCarry: carryFromLevel(level),
+    skillCarry: credit,
     refresh: level === 'Known' ? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined,
+    // Every meaning gets the level's Meaning credit
+    senses: hasSenses(word) ? eachSense(word, meaningKeys(word), (s) => ({ quizTypes: s.quizTypes, skillCarry: { meaning: credit.meaning } })) : word.senses,
   };
+}
+
+/** The word's meanings' records with the given ones changed */
+function eachSense(word: SkillWord, keys: string[], change: (sense: SkillWord) => Pick<SkillWord, 'quizTypes' | 'skillCarry'>): Record<string, SenseSkill> {
+  let senses = allSenses(word);
+  for (const key of keys) senses = withSense({ ...word, senses }, key, change);
+  return senses;
 }
 
 /**
@@ -447,30 +700,32 @@ export function skillsForLevel(word: SkillWord, level: MasteryLevel, now: number
  * just those skills are set to the level's credit (carryFromLevel), and the quiz types counting
  * toward them that would put them above lose their tick. The other skills stay as they are.
  */
-export function skillsForChosenSkills(word: SkillWord, level: MasteryLevel, chosen: Skill[], now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+export function skillsForChosenSkills(word: SkillWord, level: MasteryLevel, chosen: Skill[], now: number): SkillChanges {
   const credit = carryFromLevel(level);
-  const skillCarry: SkillCarry = { ...word.skillCarry };
-  for (const skill of chosen) skillCarry[skill] = credit[skill] ?? { easy: 0, hard: 0 };
-  const quizTypes = Object.fromEntries(
-    Object.entries(word.quizTypes ?? {}).filter(([id]) => {
-      const type = skillType(id);
-      if (!type || level === 'Known' || !type.skills.some((s) => chosen.includes(s))) return true;
-      return level === 'Recalled' && type.version === 'easy';
-    })
-  );
-  const full = wordScore({ ...word, quizTypes, skillCarry }) >= 100;
-  return { quizTypes, skillCarry, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
+  const chosenSet = (w: SkillWord, skills: Skill[]) => {
+    const skillCarry: SkillCarry = { ...w.skillCarry };
+    for (const skill of skills) skillCarry[skill] = credit[skill] ?? { easy: 0, hard: 0 };
+    const quizTypes = Object.fromEntries(
+      Object.entries(w.quizTypes ?? {}).filter(([id]) => {
+        const type = skillType(id);
+        if (!type || level === 'Known' || !type.skills.some((s) => skills.includes(s))) return true;
+        return level === 'Recalled' && type.version === 'easy';
+      })
+    );
+    return { quizTypes, skillCarry };
+  };
+  const { quizTypes, skillCarry } = chosenSet(word, chosen);
+  const senses = hasSenses(word) && chosen.includes('meaning') ? eachSense(word, meaningKeys(word), (s) => chosenSet(s, ['meaning'])) : word.senses;
+  const full = wordScore({ ...word, quizTypes, skillCarry, senses }) >= 100;
+  return { quizTypes, skillCarry, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
 }
 
 /** What a skill can be set to by hand on the word page */
 export type SkillSetting = 0 | 50 | 100;
 export const SKILL_SETTINGS: SkillSetting[] = [0, 50, 100];
 
-/**
- * One skill set by hand to empty, half (Easy) or full: its carried credit is set to that, and the
- * quiz types counting toward it that would put it above lose their tick, so they're asked again
- */
-export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSetting, now: number): Pick<SkillWord, 'quizTypes' | 'skillCarry' | 'refresh'> {
+/** A skill's carried credit and results set by hand (skillsForSetting) */
+function setSkill(word: SkillWord, skill: Skill, value: SkillSetting): Pick<SkillWord, 'quizTypes' | 'skillCarry'> {
   const skillCarry: SkillCarry = { ...word.skillCarry, [skill]: value === 100 ? { easy: 2, hard: 2 } : value === 50 ? { easy: 2, hard: 0 } : { easy: 0, hard: 0 } };
   const quizTypes = Object.fromEntries(
     Object.entries(word.quizTypes ?? {}).filter(([id]) => {
@@ -479,9 +734,22 @@ export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSett
       return value === 50 && type.version === 'easy';
     })
   );
-  const next = { ...word, quizTypes, skillCarry };
-  const full = wordScore(next) >= 100;
-  return { quizTypes, skillCarry, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
+  return { quizTypes, skillCarry };
+}
+
+/**
+ * One skill set by hand to empty, half (Easy) or full: its carried credit is set to that, and the
+ * quiz types counting toward it that would put it above lose their tick, so they're asked again.
+ * On a word with several meanings, Meaning is set for one meaning (`meaning`, a meaningKey) or for all.
+ */
+export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSetting, now: number, meaning?: string): SkillChanges {
+  const several = skill === 'meaning' && hasSenses(word);
+  const one = several && meaning && meaningKeys(word).includes(meaning) ? meaning : undefined;
+  // One meaning set leaves the word's own results as they are, since other skills share some of them
+  const own = one ? { quizTypes: word.quizTypes, skillCarry: word.skillCarry } : setSkill(word, skill, value);
+  const senses = several ? eachSense(word, one ? [one] : meaningKeys(word), (s) => setSkill(s, 'meaning', value)) : word.senses;
+  const full = wordScore({ ...word, ...own, senses }) >= 100;
+  return { ...own, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
 }
 
 /**

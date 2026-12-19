@@ -1083,7 +1083,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     answeredItem.current = item;
     if (partial) setPartials((prev) => ({ ...prev, [answers.length]: partial }));
     setAnswers((prev) => [...prev, correct]);
-    if (!correct && isRetry && !preview && item?.typeId) void useStore.getState().recordRetryMiss(item.entry.id, item.typeId);
+    if (!correct && isRetry && !preview && item?.typeId) void useStore.getState().recordRetryMiss(item.entry.id, item.typeId, item.target?.answer);
     if (!correct && !isRetry && !preview && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
   };
   // A whole line: right when every saved word in it was; each missed word comes back on its own at the end
@@ -1772,6 +1772,7 @@ function ReviewQuestion({
         entry={entry}
         kind={kind}
         boostLine={kind === 'lyric' && line ? line : undefined}
+        meaning={item.target?.answer}
         prompt={
           speak ? (
             kind === 'meaning' ? (

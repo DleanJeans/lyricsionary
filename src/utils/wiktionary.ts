@@ -128,6 +128,24 @@ export function getWiktionaryLanguage(language: string): string {
   return WIKTIONARY_LANGUAGES[language.trim().toLowerCase()] ?? language;
 }
 
+// The few pages English Wiktionary splits into subpages by language name, A–L and M–Z, because they
+// grew too big. Checked 2026-12-19: only "a" and "i" (e.g. a/languages_A_to_L); every other letter,
+// "e" and the capitals "A" and "I" included, is one ordinary page, where a subpage link finds nothing
+const SPLIT_PAGES = new Set(['a', 'i']);
+
+/** The page path for a word on Wiktionary, e.g. "e", or "i/languages_A_to_L" for Italian "i" */
+export function wiktionaryPagePath(word: string, language: string): string {
+  if (!SPLIT_PAGES.has(word)) return encodeURIComponent(word);
+  const first = getWiktionaryLanguage(language).trim().charAt(0).toUpperCase();
+  return `${encodeURIComponent(word)}/languages_${first >= 'A' && first <= 'L' ? 'A_to_L' : 'M_to_Z'}`;
+}
+
+/** Every page path a word can have on Wiktionary: its own page, or both halves of a split one */
+export function wiktionaryPagePaths(word: string): string[] {
+  const page = encodeURIComponent(word);
+  return SPLIT_PAGES.has(word) ? [`${page}/languages_A_to_L`, `${page}/languages_M_to_Z`] : [page];
+}
+
 const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definition/';
 /**
  * Goes up whenever the way suggestions are read from Wiktionary changes, so meanings saved by an older

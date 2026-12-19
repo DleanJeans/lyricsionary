@@ -27,7 +27,7 @@ import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
 import { getChineseSeeTarget } from '../languages/chinese';
-import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, type WiktionaryDefinition } from '../utils/wiktionary';
+import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -76,15 +76,9 @@ import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS'
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
-// English Wiktionary splits a single letter's page into subpages by language name: A–L and M–Z
-const wiktionaryPagePath = (word: string, language: string) => {
-  if ([...word].length !== 1 || !/^\p{L}$/u.test(word)) return encodeURIComponent(word);
-  const first = getWiktionaryLanguage(language).trim().charAt(0).toUpperCase();
-  return `${encodeURIComponent(word)}/languages_${first >= 'A' && first <= 'L' ? 'A_to_L' : 'M_to_Z'}`;
-};
 // The mobile site, as the in-app browser gets anyway, in its night theme
-const wiktionaryPageUrl = (word: string, language: string) =>
-  `https://en.m.wiktionary.org/wiki/${wiktionaryPagePath(word, language)}?minervanightmode=1`;
+const wiktionaryUrlForPath = (path: string) => `https://en.m.wiktionary.org/wiki/${path}?minervanightmode=1`;
+const wiktionaryPageUrl = (word: string, language: string) => wiktionaryUrlForPath(wiktionaryPagePath(word, language));
 // The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
 const wiktionarySectionId = (language: string) => getWiktionaryLanguage(language).replace(/ /g, '_');
 // Google's AI overview usually gives the IPA for "<language> IPA: <word>", e.g. "Deutsch IPA: Herz"
@@ -507,7 +501,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   useEffect(() => {
     if (!wiktionaryWord) return;
     const pageUrl = wiktionaryPageUrl(wiktionaryWord, language);
-    setCurrentUrl((url) => (url.split('#')[0] === pageUrl ? `${pageUrl}#${wiktionarySectionId(language)}` : url));
+    // A split page (e.g. "i") moves to the half that has the new language
+    const wordPages = wiktionaryPagePaths(wiktionaryWord).map((path) => wiktionaryUrlForPath(path));
+    setCurrentUrl((url) => (wordPages.includes(url.split('#')[0]) ? `${pageUrl}#${wiktionarySectionId(language)}` : url));
   }, [language]);
 
   useEffect(() => {

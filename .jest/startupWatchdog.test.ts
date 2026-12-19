@@ -71,7 +71,7 @@ describe('startup watchdog', () => {
 
   it('after an unfinished start the app skips the saved review and the launch review, and says so once', () => {
     const app = read('App.tsx');
-    const pick = app.slice(app.indexOf('async function loadAndPickStart()'));
+    const pick = app.slice(app.indexOf('async function loadSaved()'));
     expect(pick).toMatch(/if \(!safeStart\) \{\s*markStartupStep\('known words move'\)/);
     expect(pick).toMatch(/else if \(safeStart\) \{[\s\S]*?clearReviewProgress\(\);\s*\} else \{/);
     expect(pick.indexOf("markStartupStep('launch review')")).toBeLessThan(pick.indexOf('launchReviewNow()'));

@@ -9,13 +9,16 @@ import { flushWrites } from '../services/storageWrites';
 const KEY = '@lyricsionary_ota_resume';
 const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words'];
 
-/** Reloads into a downloaded update, remembering the open song and screen so the app comes back to them */
-export async function reloadForUpdate() {
+/**
+ * Reloads into a downloaded update, remembering the open song and screen so the app comes back to them.
+ * resume false (the update found while the app starts): nothing is open yet, so the app starts as usual
+ */
+export async function reloadForUpdate({ resume = true }: { resume?: boolean } = {}) {
   try {
     const songId = useStore.getState().currentSongId;
     const name = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
     // A quiz running in Learn comes back as a fresh quiz (the launch review), not as the song that only held its screen
-    if (getHostedReview()) await AsyncStorage.removeItem(KEY);
+    if (!resume || getHostedReview()) await AsyncStorage.removeItem(KEY);
     else if (songId) {
       const screen = name && SCREENS.includes(name) ? name : 'Learn';
       await AsyncStorage.setItem(KEY, JSON.stringify({ songId, screen }));

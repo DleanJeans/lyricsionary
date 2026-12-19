@@ -25,6 +25,8 @@ import WordTransformButtons from '../components/WordTransformButtons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { Text } from '../components/Text';
+import LaunchLoading from '../components/LaunchLoading';
+import { launchReviewShown, launchSongShown, useLaunchPhase } from '../navigation/launchLoading';
 import WordCard from '../components/WordCard';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
@@ -357,6 +359,11 @@ export default function LearnScreen() {
   // The gap being answered, kept while its answer shows even though the word is no longer a gap
   const [gapTarget, setGapTarget] = useState<{ entryId: string; lineIndex: number; occurrence: number } | null>(null);
   const [isRendering, setIsRendering] = useState(true);
+  // While the app starts: the update check, then the review or song being built (LYR-158)
+  const launchPhase = useLaunchPhase();
+  useEffect(() => {
+    if (launchPhase.kind === 'preparing' && launchPhase.waitFor === 'song' && !isLoadingSong && !isRendering) launchSongShown();
+  }, [launchPhase, isLoadingSong, isRendering]);
   const [computedLines, setComputedLines] = useState<LearnLine[]>([]);
 
   // Whether a lyric word is a gap to fill in, until it's answered
@@ -690,6 +697,8 @@ export default function LearnScreen() {
   const activeSongRef = useRef(activeSongId);
   activeSongRef.current = activeSongId;
   const onReviewStatus = useCallback((status: ReviewStatus) => {
+    // The review has its first screen up: the launch loading screen goes (LYR-158)
+    launchReviewShown();
     setReviewStatus(status);
     setReviewPlace(status.item && !status.finished ? { index: status.index, total: status.total, word: status.item.entry.word, language: status.item.entry.language, answered: status.answered, correct: status.correct } : null);
     if (status.item) setPlaceholderSong(null);
@@ -1871,6 +1880,13 @@ export default function LearnScreen() {
     return () => clearTimeout(timer);
   }, [!!song]);
 
+  // Covers Learn while the app starts (LYR-158), on every layout below
+  const launchCover = launchPhase.kind !== 'ready' ? (
+    <View style={styles.launchOverlay}>
+      <LaunchLoading phase={launchPhase} />
+    </View>
+  ) : null;
+
   if (!song) {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
@@ -1887,7 +1903,8 @@ export default function LearnScreen() {
         return (
           <ScreenWrapper noPadding>
             <WriteMode modeSwitch={reviewSwitch} lookupPanel={<WordLookupScreen embedded />} />
-          </ScreenWrapper>
+            {launchCover}
+        </ScreenWrapper>
         );
       }
       return (
@@ -1916,6 +1933,7 @@ export default function LearnScreen() {
             </View>
           )}
           </View>
+          {launchCover}
         </ScreenWrapper>
       );
     }
@@ -1937,6 +1955,7 @@ export default function LearnScreen() {
       return (
         <ScreenWrapper noPadding>
           <WriteMode modeSwitch={noSongSwitch} lookupPanel={<WordLookupScreen embedded />} />
+          {launchCover}
         </ScreenWrapper>
       );
     }
@@ -1961,7 +1980,8 @@ export default function LearnScreen() {
             onAction={() => navigation.navigate('Editor')}
           />
         )}
-      </ScreenWrapper>
+        {launchCover}
+        </ScreenWrapper>
     );
   }
 
@@ -2821,6 +2841,8 @@ export default function LearnScreen() {
 
       {searchOpen && !besideSwitch && searchBar}
 
+      {launchCover}
+
       {/* Loading overlay - positioned below header */}
       {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
         <View style={styles.loadingOverlay}>
@@ -3045,6 +3067,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   /* Layout */
+  launchOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 30, backgroundColor: Colors.background },
   loadingOverlay: {
     position: 'absolute',
     top: 60,  // Position below the header

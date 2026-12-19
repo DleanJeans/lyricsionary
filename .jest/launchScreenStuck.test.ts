@@ -14,13 +14,15 @@ describe('launch screen', () => {
 
   it('the app opens even when loading or picking the start fails', () => {
     const app = read('App.tsx');
-    const init = app.slice(app.indexOf('async function initialize()'), app.indexOf('async function loadAndPickStart()'));
+    const init = app.slice(app.indexOf('async function initialize()'), app.indexOf('async function loadSaved()'));
     // The loading is caught, and the data counts as loaded after it either way
-    expect(init).toMatch(/try \{\s*await loadAndPickStart\(\);\s*\} catch/);
+    expect(init).toMatch(/try \{\s*await loadSaved\(\);\s*\} catch/);
     expect(init.indexOf('setDataLoaded(true)')).toBeGreaterThan(init.indexOf('} catch'));
-    expect(init).toContain('checkForUpdates()');
+    // LYR-158: the update check comes before picking the start, which is caught too and opens the app
+    expect(init).toContain('updateBeforeLaunch(');
+    expect(init).toMatch(/try \{\s*await pickStart\(\);\s*\} catch[\s\S]*?setLaunchPhase\(\{ kind: 'ready' \}\)/);
     // A saved review that can't be rebuilt is dropped instead of stopping the launch
-    const pick = app.slice(app.indexOf('async function loadAndPickStart()'));
+    const pick = app.slice(app.indexOf('async function pickStart()'));
     expect(pick).toMatch(/try \{\s*left = saved \? restoreReviewItems[\s\S]*?\} catch \(error\) \{[\s\S]*?clearReviewProgress\(\);/);
   });
 });

@@ -41,6 +41,7 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
+import { LAUNCH_WAIT_CAP_MS, launchText, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
 
 // The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
 if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
@@ -211,39 +212,43 @@ function AppContent() {
   useEffect(() => {
     setupNowPlayingNotifications();
 
-    // Check for expo-updates on mount
-    async function checkForUpdates() {
-      try {
-        // Only check for updates in production builds
-        if (!__DEV__) {
-          const update = await Updates.checkForUpdateAsync();
-          if (update.isAvailable) {
-            await Updates.fetchUpdateAsync();
-            await reloadForUpdate();
-          }
-        }
-      } catch (error) {
-        console.log('Error checking for updates:', error);
-      }
-    }
-
     let mounted = true;
     async function initialize() {
       try {
-        await loadAndPickStart();
+        await loadSaved();
       } catch (error) {
         // Whatever fails here, the app still opens, so the splash never stays up
         console.error('Startup failed:', error);
         void saveCrash(toReport(error, 'rejection', { shown: false }));
       }
       if (!mounted) return;
-      markStartupStep('first screen');
+      // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready
       setDataLoaded(true);
+      // An update is checked for first and restarted into, before a review is built for nothing
+      if (!__DEV__ && Platform.OS !== 'web') {
+        markStartupStep('update check');
+        const outcome = await updateBeforeLaunch({
+          check: () => Updates.checkForUpdateAsync(),
+          fetch: () => Updates.fetchUpdateAsync(),
+          reload: () => reloadForUpdate({ resume: false }),
+        });
+        if (outcome === 'restarting' || !mounted) return;
+      }
+      try {
+        await pickStart();
+      } catch (error) {
+        console.error('Startup failed:', error);
+        void saveCrash(toReport(error, 'rejection', { shown: false }));
+        setLaunchPhase({ kind: 'ready' });
+      }
+      if (!mounted) return;
+      markStartupStep('first screen');
       // Syncs with the cloud once the saved data is loaded, when signed in
       startCloudSync();
-      await checkForUpdates();
     }
-    async function loadAndPickStart() {
+    // The loading screen gets a frame to show its words before the review is built
+    const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
+    async function loadSaved() {
       const { track } = startup;
       // Web reloads mid-load too often for this to mean anything there
       if (safeStart === undefined) safeStart = Platform.OS === 'web' ? null : await loadUnfinishedStart();
@@ -264,11 +269,21 @@ function AppContent() {
         markStartupStep('known words move');
         await track('known words move', () => useStore.getState().moveBareKnownWords());
       }
+    }
+    async function pickStart() {
+      const { track } = startup;
+      setLaunchPhase({ kind: 'preparing', title: 'Getting things ready', waitFor: 'none' });
+      await paint();
+      // What the loading screen waits for; with nothing to build, the app opens right away
+      let shows: LaunchPhase = { kind: 'ready' };
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await track('update resume', takeOtaResume);
-      if (resume) setOtaResume(resume);
-      else if (safeStart) {
+      if (resume) {
+        const song = songs.find((x) => x.id === resume.songId);
+        if (song) shows = { kind: 'preparing', ...launchText({ kind: 'song', title: song.songName, artist: song.artistName }), waitFor: 'song' };
+        setOtaResume(resume);
+      } else if (safeStart) {
         // A remembered review may be what froze the last start, so it starts over
         clearReviewProgress();
       } else {
@@ -285,16 +300,23 @@ function AppContent() {
           console.error('Could not carry on the saved review:', error);
           clearReviewProgress();
         }
-        if (left.length && saved) setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
-        else if (!reloadedElsewhere()) {
+        if (left.length && saved) {
+          const languages = [...new Set(left.map((i) => i.entry.language))];
+          shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: left.length, total: left.length + saved.results.length, languages }), waitFor: 'review' };
+          setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
+        } else if (!reloadedElsewhere()) {
           markStartupStep('launch review');
           const launch = launchReviewNow();
           if (launch) {
+            shows = { kind: 'preparing', ...launchText({ kind: 'review', totals: launch.totals }), waitFor: 'review' };
             setLaunchTotals(launch.totals);
             setLaunchReview(launch.review);
           }
         }
       }
+      setLaunchPhase(shows);
+      // Never stays up for good: whatever it waits for, the app opens after a few seconds
+      if (shows.kind !== 'ready') setTimeout(() => setLaunchPhase({ kind: 'ready' }), LAUNCH_WAIT_CAP_MS);
     }
 
     void initialize();

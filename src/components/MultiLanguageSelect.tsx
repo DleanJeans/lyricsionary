@@ -4,6 +4,7 @@ import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import { LANGUAGES, searchLanguages } from '../constants/languages';
+import { selectedFirst } from '../utils/selectedFirst';
 import LanguageSearchInput from './LanguageSearchInput';
 
 interface MultiLanguageSelectProps {
@@ -46,6 +47,8 @@ export default function MultiLanguageSelect({
   const languagesToShow = availableLanguages
     ? LANGUAGES.filter((lang) => availableLanguages.includes(lang.name))
     : LANGUAGES;
+  // Selected languages go on top, ordered by the saved value so rows don't jump while toggling
+  const orderedLanguages = React.useMemo(() => selectedFirst(languagesToShow, value), [languagesToShow, value]);
 
   const handleSelect = () => {
     if (onValueChange) {
@@ -109,7 +112,7 @@ export default function MultiLanguageSelect({
             <Text style={styles.modalTitle}>Select Original Languages</Text>
             {languagesToShow.length > 8 && <LanguageSearchInput value={query} onChangeText={setQuery} />}
             <FlatList
-              data={searchLanguages(languagesToShow, query)}
+              data={searchLanguages(orderedLanguages, query)}
               keyboardShouldPersistTaps="handled"
               keyExtractor={(item) => item.code}
               renderItem={({ item }) => {

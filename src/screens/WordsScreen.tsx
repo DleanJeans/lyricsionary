@@ -706,7 +706,9 @@ export default function WordsScreen() {
               <MenuItem
                 key={language}
                 icon={<Text style={styles.menuFlag}>{getFlagForLanguage(language)}</Text>}
-                label={isLanguageExcluded(excludedLanguages, language) ? `${languageLabel(language)} (excluded)` : languageLabel(language)}
+                label={languageLabel(language)}
+                labelIcon={isLanguageExcluded(excludedLanguages, language) ? 'eye-off-outline' : undefined}
+                labelIconHint="left out of Review and level"
                 count={languageCounts[language] ?? 0}
                 checked={selectedLanguage === language}
                 onPress={() => {

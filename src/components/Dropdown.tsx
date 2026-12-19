@@ -71,6 +71,10 @@ interface MenuItemProps {
   icon?: IoniconName | React.ReactNode;
   iconColor?: string;
   label: string;
+  /** A small muted icon right after the label, e.g. eye-off on a language left out of Review */
+  labelIcon?: IoniconName;
+  /** Read out with the label when labelIcon is shown, e.g. "left out of Review and level" */
+  labelIconHint?: string;
   /** Shown at the end, e.g. how many words it'd show */
   count?: number;
   checked: boolean;
@@ -79,14 +83,14 @@ interface MenuItemProps {
   onPress: () => void;
 }
 
-export function MenuItem({ icon, iconColor = Colors.textSecondary, label, count, checked, kind = 'check', onPress }: MenuItemProps) {
+export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelIcon, labelIconHint, count, checked, kind = 'check', onPress }: MenuItemProps) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.item, checked && styles.itemChecked, pressed && styles.pressed]}
       accessibilityRole={kind === 'radio' ? 'radio' : 'checkbox'}
       accessibilityState={{ checked }}
-      accessibilityLabel={label}
+      accessibilityLabel={labelIcon && labelIconHint ? `${label}, ${labelIconHint}` : label}
     >
       <View style={styles.mark}>
         {kind === 'radio' ? (
@@ -96,7 +100,14 @@ export function MenuItem({ icon, iconColor = Colors.textSecondary, label, count,
         ) : null}
       </View>
       {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={17} color={iconColor} /> : icon}
-      <Text style={styles.itemLabel} numberOfLines={1}>{label}</Text>
+      {labelIcon ? (
+        <View style={styles.labelRow}>
+          <Text style={[styles.itemLabel, styles.labelShrink]} numberOfLines={1}>{label}</Text>
+          <Ionicons name={labelIcon} size={14} color={Colors.textMuted} />
+        </View>
+      ) : (
+        <Text style={styles.itemLabel} numberOfLines={1}>{label}</Text>
+      )}
       {count !== undefined && <Text style={styles.count}>{count}</Text>}
     </Pressable>
   );
@@ -220,6 +231,16 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: Colors.text,
+  },
+  labelRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  labelShrink: {
+    flex: 0,
+    flexShrink: 1,
   },
   switchLabel: {
     paddingVertical: 6,

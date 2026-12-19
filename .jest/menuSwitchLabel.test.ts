@@ -13,3 +13,14 @@ describe('MenuSwitch label', () => {
     expect(label).not.toMatch(/numberOfLines/);
   });
 });
+
+// LYR-151: a language left out of Review and level shows an eye-off icon after its name in the
+// Words language menu, the same icon as the "Leave out" switch, never the words "(excluded)".
+describe('Words language menu', () => {
+  it('marks a left-out language with the eye-off icon, not "(excluded)" text', () => {
+    const src: string = readFileSync(join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
+    expect(src).not.toMatch(/\(excluded\)/);
+    expect(src).toMatch(/labelIcon=\{isLanguageExcluded\(excludedLanguages, language\) \? 'eye-off-outline'/);
+    expect(src).toMatch(/icon="eye-off-outline"\s+label="Leave out of Review and level"/);
+  });
+});

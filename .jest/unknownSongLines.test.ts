@@ -38,7 +38,7 @@ describe('the no-language label (LYR-147)', () => {
   it('is used by the Words language picker and the Language field', () => {
     const words = fs.readFileSync(path.join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
     const select = fs.readFileSync(path.join(__dirname, '../src/components/LanguageSelect.tsx'), 'utf8');
-    expect(words).toMatch(/: languageLabel\(language\)\}/);
+    expect(words).toMatch(/label=\{languageLabel\(language\)\}/);
     expect(select).toMatch(/languageLabel\(value\)/);
   });
 });

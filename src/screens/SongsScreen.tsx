@@ -43,10 +43,13 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
+import { comparePlain, songsToCount, type PlainSongSort } from '../utils/songCounting';
 
 const NO_SONGS: Song[] = [];
 /** Songs counted at a time before the screen gets to draw */
 const STATS_CHUNK = 6;
+/** Songs counted before the screen's first frame when it's opened: about the cards that fill it */
+const FIRST_COUNTED = 10;
 const SORT_MODES = ['lastOpened', 'openCount', 'progress', 'nextToLearn', 'aZ', 'zA'] as const;
 type SortMode = (typeof SORT_MODES)[number];
 const newWordsLabel = (count: number) => (count === 0 ? 'Every word known' : `${count} new ${count === 1 ? 'word' : 'words'} to go`);
@@ -224,11 +227,13 @@ export default function SongsScreen() {
   };
 
   // Each song's progress, saved words, gaps and due words are counted from every song's lyrics, which
-  // takes a moment with many songs, so the list shows first and they fill in right after, a few songs
-  // at a time, the last opened first. The screen is drawn out of sight as the app opens (AppNavigator),
-  // so a few songs at a time keeps the launch review answering quickly meanwhile. Sorting by progress
-  // waits for them all, so the list doesn't jump.
-  const [statsCount, setStatsCount] = useState(0);
+  // takes a moment with many songs, so they're counted a few songs at a time, in the order the list shows
+  // them. The screen is drawn out of sight as the app opens (AppNavigator mounts it with Learn), so a few
+  // songs at a time keeps the launch review answering quickly meanwhile, and every card is whole by the
+  // time Songs is opened. Opened before that (or drawn first when opened), the songs that fill the
+  // screen are counted before its first frame, so its cards never show cut down first. Sorting by
+  // progress waits for them all, so the list doesn't jump.
+  const [statsCount, setStatsCount] = useState(() => (navigation.isFocused() ? FIRST_COUNTED : 0));
   useEffect(() => {
     if (statsCount >= songs.length) return;
     const timer = setTimeout(() => setStatsCount((count) => count + STATS_CHUNK), 0);
@@ -238,8 +243,13 @@ export default function SongsScreen() {
   const statsSongs = useMemo(() => {
     if (needsStats || statsCount >= songs.length) return songs;
     if (!statsCount) return NO_SONGS;
-    return [...songs].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0)).slice(0, statsCount);
-  }, [songs, statsCount, needsStats]);
+    const archivedShown = showArchived && songs.some((song) => song.archivedAt);
+    const isListed = (song: Song) =>
+      !!song.archivedAt === archivedShown &&
+      (!selectedLanguages.length || (song.originalLanguages ?? []).some((lang) => selectedLanguages.includes(lang)));
+    return songsToCount(songs, statsCount, comparePlain(sortMode as PlainSongSort), isListed);
+  }, [songs, statsCount, needsStats, sortMode, showArchived, selectedLanguages]);
+  const counting = statsSongs.length < songs.length;
   const wordProgress = useWordProgress(statsSongs);
   // A render behind the store, so a change to a word, e.g. a merge, shows before every song is counted again
   const words = useDeferredValue(useStoreWhileShown((s) => s.words));
@@ -358,10 +368,6 @@ export default function SongsScreen() {
   const listed = archivedCount && showArchived ? songs.filter((s) => s.archivedAt) : songs.filter((s) => !s.archivedAt);
   const sortedSongs = [...listed].sort((a, b) => {
     switch (sortMode) {
-      case 'lastOpened':
-        return (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0);
-      case 'openCount':
-        return (b.openCount ?? 0) - (a.openCount ?? 0);
       case 'progress':
         return (wordProgress.get(b.id)?.percent ?? 0) - (wordProgress.get(a.id)?.percent ?? 0);
       case 'nextToLearn': {
@@ -369,12 +375,8 @@ export default function SongsScreen() {
         const left = (song: Song) => wordProgress.get(song.id)?.newWords || Infinity;
         return left(a) - left(b) || (wordProgress.get(b.id)?.percent ?? 0) - (wordProgress.get(a.id)?.percent ?? 0);
       }
-      case 'aZ':
-        return a.songName.toLowerCase().localeCompare(b.songName.toLowerCase());
-      case 'zA':
-        return b.songName.toLowerCase().localeCompare(a.songName.toLowerCase());
       default:
-        return 0;
+        return comparePlain(sortMode)(a, b);
     }
   });
 
@@ -479,8 +481,8 @@ export default function SongsScreen() {
                 );
               })()}
             </View>
-          ) : statsSongs === NO_SONGS ? (
-            // Keeps the ring's place while the progress is counted
+          ) : counting && !wordProgress.has(item.id) ? (
+            // Keeps the ring's place while the song's progress is still to be counted
             <View style={styles.ringSlot} />
           ) : null}
           <View style={styles.cardInfo}>

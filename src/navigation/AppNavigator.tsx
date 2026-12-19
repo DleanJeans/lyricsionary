@@ -32,7 +32,9 @@ function TabNavigator() {
       <Tab.Screen name="Editor" component={EditorScreen} />
       <Tab.Screen name="Web" component={WebScreen} />
       <Tab.Screen name="Learn" component={LearnScreen} />
-      <Tab.Screen name="Songs" component={SongsScreen} />
+      {/* Drawn out of sight as the app opens, not on the first tap (tabs are lazy by default), so its
+          song cards are counted behind Learn and show whole the first time Songs is opened */}
+      <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen
         name="WordLookup"

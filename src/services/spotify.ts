@@ -160,18 +160,26 @@ export async function completeSpotifySignIn(url: string): Promise<boolean> {
   return true;
 }
 
+/** A token refresh in flight, shared by requests sent together, as a refresh token works only once */
+let refreshing: Promise<string> | null = null;
+
 async function accessToken(): Promise<string> {
   const auth: SpotifyAuth | null = JSON.parse((await AsyncStorage.getItem(AUTH_KEY)) ?? 'null');
   if (!auth) throw new SpotifyError('signed-out', 'Connect Spotify in the sidebar.');
   if (Date.now() < auth.expiresAt) return auth.accessToken;
   if (!auth.refreshToken) throw new SpotifyError('signed-out', 'Connect Spotify again in the sidebar.');
+  refreshing ??= refreshAccessToken(auth).finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function refreshAccessToken(auth: SpotifyAuth): Promise<string> {
   const response = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: await getSpotifyClientId(),
       grant_type: 'refresh_token',
-      refresh_token: auth.refreshToken,
+      refresh_token: auth.refreshToken!,
     }).toString(),
   });
   if (response.status === 400 || response.status === 401) {
@@ -247,6 +255,21 @@ export async function findSpotifyTrack(songName: string, artistName: string): Pr
   throw new SpotifyError('not-found', `Couldn't find ${songName} on Spotify.`);
 }
 
+/** Track lookups for this run of the app, so a song quizzed again (or prepared ahead) isn't searched again */
+const trackLookups = new Map<string, Promise<{ uri: string; durationMs: number }>>();
+
+/** findSpotifyTrack, remembered per song; a failed lookup is tried again next time */
+export function findSpotifyTrackOnce(songName: string, artistName: string): Promise<{ uri: string; durationMs: number }> {
+  const key = `${songName}\n${artistName}`.toLowerCase();
+  let found = trackLookups.get(key);
+  if (!found) {
+    found = findSpotifyTrack(songName, artistName);
+    trackLookups.set(key, found);
+    found.catch(() => trackLookups.delete(key));
+  }
+  return found;
+}
+
 export const findSpotifyTrackUri = async (songName: string, artistName: string) => (await findSpotifyTrack(songName, artistName)).uri;
 
 interface SpotifyDevice {
@@ -303,7 +326,7 @@ export async function playQueuedTrackNow(uri: string): Promise<void> {
 const quizSongUris = new Set<string>();
 
 /** Plays a quiz song, staying in the playlist or album Spotify is on (see playQuizTrackVia) */
-export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null) => {
+export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null, beforeSwitch?: Promise<unknown>) => {
   // Only a playlist's own song is queued back, not an earlier quiz song
   const current = playback?.trackUri && !quizSongUris.has(playback.trackUri) ? playback.trackUri : undefined;
   quizSongUris.add(uri);
@@ -320,6 +343,7 @@ export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPla
     startMs,
     playback?.contextType ?? null,
     current,
+    beforeSwitch,
   );
 };
 
@@ -429,9 +453,9 @@ void songModeOn();
 
 /**
  * Where to start the song so the quizzed line isn't played: just after it, by its synced time, else
- * estimated from its place among the lines. A line that comes back (a chorus) starts from the beginning.
+ * estimated from its place among the lines (also when LRCLIB takes longer than `lrcWaitMs`). A line that comes back (a chorus) starts from the beginning.
  */
-async function startAfterLine(song: Song, line: string, durationMs: number): Promise<number> {
+async function startAfterLine(song: Song, line: string, durationMs: number, lrcWaitMs?: number): Promise<number> {
   try {
     const norm = (text: string) => text.trim().toLowerCase();
     const target = norm(line);
@@ -440,7 +464,9 @@ async function startAfterLine(song: Song, line: string, durationMs: number): Pro
     const matches = contentLines.filter((x) => x.l === target);
     if (!target || matches.length !== 1) return 0;
     const index = matches[0].i;
-    const lrc = await getSyncedLyrics(song, durationMs);
+    // A slow LRCLIB doesn't hold the song back: it starts from the estimate, and the lyrics are kept for next time
+    const lyrics = getSyncedLyrics(song, durationMs);
+    const lrc = lrcWaitMs === undefined ? await lyrics : await Promise.race([lyrics, sleep(lrcWaitMs).then(() => null)]);
     if (lrc) {
       const times = matchSyncedLines(lines, parseLrc(lrc));
       if (times[index] != null) {
@@ -457,8 +483,11 @@ async function startAfterLine(song: Song, line: string, durationMs: number): Pro
   }
 }
 
-const FADE_STEPS = 6;
-const FADE_MS = 300;
+/** Volume steps of a fade. Each is a request, which already takes about 100-200 ms, so steps aren't spaced out further */
+const FADE_OUT_STEPS = 3;
+const FADE_IN_STEPS = 4;
+/** How long the song waits for LRCLIB's synced lyrics before starting from the estimated time */
+const LRC_WAIT_MS = 1200;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const setSpotifyVolume = (percent: number) =>
@@ -477,11 +506,14 @@ async function fadableVolume(): Promise<number | null> {
   }
 }
 
-async function rampVolume(from: number, to: number): Promise<void> {
-  for (let i = 1; i <= FADE_STEPS; i++) {
-    await setSpotifyVolume(from + ((to - from) * i) / FADE_STEPS);
-    await sleep(FADE_MS / FADE_STEPS);
-  }
+async function rampVolume(from: number, to: number, steps: number): Promise<void> {
+  for (let i = 1; i <= steps; i++) await setSpotifyVolume(from + ((to - from) * i) / steps);
+}
+
+/** What Spotify is playing and its fadable volume, read together where they can be */
+interface FadeStart {
+  playing: SpotifyPlayback | null;
+  volume: number | null;
 }
 
 /**
@@ -489,34 +521,38 @@ async function rampVolume(from: number, to: number): Promise<void> {
  * back to a plain cut when nothing is playing or the device's volume can't be set, and always puts the
  * volume back.
  */
-async function fadeAround(change: () => Promise<void>, fadeBack: boolean): Promise<void> {
+async function fadeAround(change: (fadedOut: Promise<void>) => Promise<void>, fadeBack: boolean, known?: Promise<FadeStart>): Promise<void> {
   fading++;
   try {
-    // A replay's lowered volume must not be taken for the user's own
-    await quizSongDucker.restoreNow();
-    return await fadeAroundInner(change, fadeBack);
+    // A replay's lowered volume must not be taken for the user's own (playQuizSong restores it before reading `known`)
+    if (!known) await quizSongDucker.restoreNow();
+    return await fadeAroundInner(change, fadeBack, known);
   } finally {
     fading--;
   }
 }
 
+async function readFadeStart(): Promise<FadeStart> {
+  const playing = await getSpotifyPlayback().catch(() => null);
+  return { playing, volume: playing?.isPlaying ? await fadableVolume() : null };
+}
+
 /** Fades running, so a listening replay doesn't take a mid-fade volume for the user's own */
 let fading = 0;
 
-async function fadeAroundInner(change: () => Promise<void>, fadeBack: boolean): Promise<void> {
-  const playing = await getSpotifyPlayback().catch(() => null);
-  const volume = playing?.isPlaying ? await fadableVolume() : null;
-  if (volume === null || volume < 5) return change();
+async function fadeAroundInner(change: (fadedOut: Promise<void>) => Promise<void>, fadeBack: boolean, known?: Promise<FadeStart>): Promise<void> {
+  // The change can get ready while the volume is read and faded out, as long as it waits for `fadedOut` to be heard
+  const start = known ?? readFadeStart();
+  const fadedOut = start.then(({ volume }) => (volume === null || volume < 5 ? undefined : rampVolume(volume, 0, FADE_OUT_STEPS))).catch(() => {});
+  const changed = change(fadedOut);
+  changed.catch(() => {}); // still awaited below; this only keeps an early failure from being reported as unhandled
+  const { volume } = await start.catch(() => ({ volume: null }));
+  if (volume === null || volume < 5) return changed;
   try {
-    await rampVolume(volume, 0);
-  } catch {
-    return change();
-  }
-  try {
-    await change();
+    await changed;
     if (fadeBack) {
       await sleep(100);
-      await rampVolume(0, volume);
+      await rampVolume(0, volume, FADE_IN_STEPS);
     }
   } finally {
     // Not left silent, e.g. when the new song wasn't found
@@ -541,27 +577,54 @@ export async function playQuizSong(songName: string, artistName: string, keepPla
       return;
     }
     if (!songMode) return;
-    if (keepPlaying) {
-      const playback = await getSpotifyPlayback();
-      if (isQuizSongLoaded(playback, songName, artistName)) {
-        // Back-to-back quizzes from one song: carry on instead of restarting (paused by a listening quiz)
-        if (!playback?.isPlaying) await resumeSpotify().catch(() => {});
-        clearQuizSongStatus();
-        return;
-      }
+    // Every request below waits on Spotify, so the ones that don't need each other are sent together (LYR-169)
+    const track = findSpotifyTrackOnce(songName, artistName);
+    track.catch(() => {});
+    // A replay's lowered volume must not be read as the user's own
+    await quizSongDucker.restoreNow();
+    // The volume is read alongside, so the fade out can start as soon as both are in
+    const volumeRead = fadableVolume();
+    const playback = await getSpotifyPlayback().catch(() => null);
+    if (keepPlaying && isQuizSongLoaded(playback, songName, artistName)) {
+      // Back-to-back quizzes from one song: carry on instead of restarting (paused by a listening quiz)
+      if (!playback?.isPlaying) await resumeSpotify().catch(() => {});
+      clearQuizSongStatus();
+      return;
     }
     setQuizSongStatus({ songName, artistName, state: 'starting' });
-    const track = await findSpotifyTrack(songName, artistName);
-    uri = track.uri;
-    const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, track.durationMs) : 0;
-    const playback = await getSpotifyPlayback().catch(() => null);
-    await fadeAround(() => playQuizTrack(track.uri, startMs, playback), true);
-    showPlaying(songName, artistName, uri);
+    const fadeStart = volumeRead.then((volume) => ({ playing: playback, volume: playback?.isPlaying ? volume : null }));
+    await fadeAround(
+      async (fadedOut) => {
+        // The old song fades out while the new one is found
+        const found = await track;
+        uri = found.uri;
+        const startMs = skipPast ? await startAfterLine(skipPast.song, skipPast.line, found.durationMs, LRC_WAIT_MS) : 0;
+        await playQuizTrack(found.uri, startMs, playback, fadedOut);
+        // "Playing" as soon as it plays, not once the fade in is done
+        showPlaying(songName, artistName, found.uri);
+      },
+      true,
+      fadeStart,
+    );
   } catch (e) {
     // The quiz goes on without the song; the header pill says why, for the reasons the user can act on
     const kind = e instanceof SpotifyError ? e.kind : null;
     if (kind === 'no-device' || kind === 'not-found' || kind === 'premium' || kind === 'signed-out') setQuizSongStatus({ songName, artistName, state: kind, uri });
     else clearQuizSongStatus();
+  }
+}
+
+/**
+ * Song mode: gets the next quiz's song ready while the current answer shows (its Spotify track and
+ * synced lyrics), so playQuizSong only has to switch to it. Never throws.
+ */
+export async function prepareQuizSong(songName: string, artistName: string, skipPast?: { song: Song; line: string }): Promise<void> {
+  try {
+    if (!songName || !(await songModeOn()) || !(await isSpotifyConnected())) return;
+    const found = await findSpotifyTrackOnce(songName, artistName);
+    if (skipPast) await startAfterLine(skipPast.song, skipPast.line, found.durationMs);
+  } catch {
+    // playQuizSong tries again and says why
   }
 }
 
@@ -678,7 +741,11 @@ export function restoreQuizSongVolume(): void {
 export async function pauseQuizSong(): Promise<void> {
   try {
     if (!(await songModeOn()) || !(await isSpotifyConnected())) return;
-    if ((await getSpotifyPlayback())?.isPlaying) await fadeAround(pauseSpotify, false);
+    if ((await getSpotifyPlayback())?.isPlaying)
+      await fadeAround(async (fadedOut) => {
+        await fadedOut;
+        await pauseSpotify();
+      }, false);
   } catch {
     // Nothing playing or no Spotify: nothing to pause
   }

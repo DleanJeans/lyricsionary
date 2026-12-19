@@ -2,7 +2,7 @@ import { setStudyLanguage } from '../services/usageTime';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { duckQuizSong, pauseQuizSong, playQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
+import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
 import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
@@ -45,7 +45,7 @@ import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/per
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
-import { MASTERY_LEVELS, type WordEntry } from '../types';
+import { MASTERY_LEVELS, type Song, type WordEntry } from '../types';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
@@ -114,6 +114,21 @@ export function reviewItemSongId(item: ReviewItem): string | undefined {
   if (item.unsaved) return item.unsaved.songId;
   const line = item.line?.trim();
   return (line ? item.entry.contexts?.find((c) => c.context?.trim() === line)?.songId : undefined) ?? item.entry.contexts?.find((c) => c.songId)?.songId;
+}
+
+/** The song a word quiz plays in song mode, with the line to start after; the same one ReviewQuestion plays */
+export function reviewQuizSong(item: ReviewItem, songs: Song[]): { songName?: string; artistName?: string; song?: Song; line?: string } {
+  const { entry, line, unsaved } = item;
+  // A line from another song the word wasn't saved from has no saved context
+  const context = unsaved ? undefined : entry.contexts?.find((c) => c.context?.trim() === line);
+  const songId = unsaved?.songId ?? context?.songId;
+  const song = songId ? songs.find((x) => x.id === songId) : undefined;
+  return {
+    songName: unsaved ? unsaved.songName : context?.songName || song?.songName,
+    artistName: unsaved ? unsaved.artistName : song?.artistName,
+    song,
+    line: line ?? undefined,
+  };
 }
 
 /**
@@ -905,6 +920,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
       clearTimeout(timer);
     };
   }, [upNext]);
+  // Song mode: the next quiz's song is looked up while this answer shows, so Next only has to switch to it (LYR-169)
+  useEffect(() => {
+    if (!upNext || preview || upNext.lineTyping) return;
+    const next = reviewQuizSong(upNext, useStore.getState().songs);
+    if (next.songName) void prepareQuizSong(next.songName, next.artistName ?? '', next.song && next.line ? { song: next.song, line: next.line } : undefined);
+  }, [upNext, preview]);
   // Quizzes built after the first one join the ones not asked yet, shuffled like the rest of a session
   const indexNow = useRef(index);
   indexNow.current = index;

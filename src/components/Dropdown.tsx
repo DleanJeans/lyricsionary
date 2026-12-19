@@ -113,7 +113,8 @@ export function MenuSwitch({ icon, label, value, onValueChange }: { icon: Ionico
     >
       <View style={styles.mark} />
       <Ionicons name={icon} size={17} color={Colors.textSecondary} />
-      <Text style={styles.itemLabel} numberOfLines={1}>{label}</Text>
+      {/* The whole label wraps onto more lines instead of cutting off with "..." beside the switch */}
+      <Text style={[styles.itemLabel, styles.switchLabel]}>{label}</Text>
       <Switch
         value={value}
         onValueChange={onValueChange}
@@ -219,6 +220,9 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: Colors.text,
+  },
+  switchLabel: {
+    paddingVertical: 6,
   },
   count: {
     fontSize: 12.5,

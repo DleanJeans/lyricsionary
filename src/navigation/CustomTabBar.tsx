@@ -14,6 +14,7 @@ import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
+import { launchHidesTabBar, useLaunchPhase } from './launchLoading';
 
 // The Web tab's icon: the current site's favicon (the globe when it has none), with a spinning ring
 // around it while DeepL translates
@@ -130,6 +131,10 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
       navigation.navigate(routeName);
     }
   };
+
+  // While the app starts (LYR-158): the loading screen stands alone, without the tab bar
+  const launchPhase = useLaunchPhase();
+  if (!isWide && launchHidesTabBar(launchPhase)) return null;
 
   /* ─── Wide: left sidebar ─────────────────────────────────────── */
   if (isWide) {

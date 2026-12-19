@@ -167,3 +167,21 @@ describe('launch loading screen', () => {
     });
   });
 });
+
+// Nhọm: no bottom tab bar while "Getting things ready" shows (nor during the update check)
+describe('launch loading screen and the tab bar', () => {
+  it('hides the phone tab bar until there is a review or song to wait for', async () => {
+    const { launchHidesTabBar } = await import('../src/navigation/launchLoading');
+    expect(launchHidesTabBar({ kind: 'preparing', title: 'Getting things ready', waitFor: 'none' })).toBe(true);
+    expect(launchHidesTabBar({ kind: 'checking' })).toBe(true);
+    expect(launchHidesTabBar({ kind: 'downloading' })).toBe(true);
+    expect(launchHidesTabBar({ kind: 'restarting' })).toBe(true);
+    expect(launchHidesTabBar({ kind: 'preparing', title: 'Preparing your review', waitFor: 'review' })).toBe(false);
+    expect(launchHidesTabBar({ kind: 'ready' })).toBe(false);
+  });
+
+  it('the tab bar asks it on phones, after all its hooks', () => {
+    const bar = readFileSync(join(__dirname, '../src/navigation/CustomTabBar.tsx'), 'utf8');
+    expect(bar).toMatch(/if \(!isWide && launchHidesTabBar\(launchPhase\)\) return null;\s*\n\s*\/\* ─── Wide/);
+  });
+});

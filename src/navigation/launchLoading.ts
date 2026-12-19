@@ -40,6 +40,11 @@ export function launchSongShown() {
 /** The longest the loading screen waits for the review or song before the app opens anyway */
 export const LAUNCH_WAIT_CAP_MS = 10000;
 
+/** While the app hasn't opened yet (the update check, "Getting things ready"), the phone's tab bar stays hidden */
+export function launchHidesTabBar(p: LaunchPhase): boolean {
+  return p.kind === 'checking' || p.kind === 'downloading' || p.kind === 'restarting' || (p.kind === 'preparing' && p.waitFor === 'none');
+}
+
 export function useLaunchPhase(): LaunchPhase {
   return useSyncExternalStore(
     (l) => {

@@ -1012,7 +1012,13 @@ export const useStore = create<AppState>((set, get) => ({
     // A deleted word that came off the known list, e.g. from a vocabulary test, shows as known again,
     // unless another saved word of the same spelling is still there or it was deleted to be ignored
     const gone = deleted.filter((d) => !findSavedWord(left, d.word, d.language) && !isWordIgnored(get().ignoredWords, d.word, d.language));
-    return relistDeletedWords(get().knownLists, get().knownBatches, gone);
+    const relisted = relistDeletedWords(get().knownLists, get().knownBatches, gone);
+    // A single word deleted while at 100% stays known too, even if no kept batch listed it (e.g. Mark 100%,
+    // or a saved word the vocabulary test raised), so it doesn't fall back to "Not saved"
+    return gone.reduce((lists, d) => {
+      const entry = d as Partial<WordEntry>;
+      return entry.contexts && wordScore(entry as WordEntry) >= 100 && !/\s/.test(d.word.trim()) ? addToKnownList(lists, d.language, [d.word]) : lists;
+    }, relisted);
   },
 
   unlistKnownWords: async (language, words) => {

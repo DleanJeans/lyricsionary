@@ -42,6 +42,13 @@ describe('saving and deleting a word on the known list', () => {
     expect(useStore.getState().knownLists.french).toEqual(['maison']);
   });
 
+  it('keeps a deleted single word at 100% known even when no batch listed it', async () => {
+    await useStore.getState().addOrUpdateWord('vie', 'French', undefined, [], 'Known');
+    await useStore.getState().addOrUpdateWord('chien', 'French', undefined, [], 'Seen');
+    await useStore.getState().deleteWords(useStore.getState().words.map((w) => w.id));
+    expect(useStore.getState().knownLists.french).toEqual(['maison', 'chat', 'vie']);
+  });
+
   it('takes a restored word off the list again', async () => {
     await useStore.getState().addOrUpdateWord('maison', 'French');
     const entry = useStore.getState().words[0];

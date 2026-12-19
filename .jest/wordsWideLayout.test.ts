@@ -1,5 +1,6 @@
 import {
-  isTopColumnShares, resizeTopColumns, topShowsColumns, unsavedColumns, wordsListWidth, TOP_COLUMN_SHARES_DEFAULT, WORDS_LOOKUP_PANEL_WIDTH,
+  isTopColumnShares, isTopColumnSharesOf, resizeTopColumns, topColumnCount, topColumnsFor, topShowsColumns, unsavedAsTable, wordsListWidth,
+  TOP_COLUMN_SHARES_DEFAULT, WORDS_LOOKUP_PANEL_WIDTH,
 } from '../src/utils/topModes';
 
 declare const require: (path: string) => any;
@@ -8,7 +9,7 @@ const { readFileSync } = require('fs');
 const { join } = require('path');
 const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 
-describe('Words on wide screens: Top in three columns, Unsaved as a grid', () => {
+describe('Words on wide screens: Top in three or four columns, Unsaved as one-line rows', () => {
   it('works out the list width from the window, the sidebar and the Word Details panel', () => {
     expect(wordsListWidth(390, { wide: false, sidebarWidth: 220, panelOpen: false })).toBe(358);
     expect(wordsListWidth(1440, { wide: true, sidebarWidth: 220, panelOpen: false })).toBe(1188);
@@ -28,19 +29,25 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
     expect(topShowsColumns(wordsListWidth(900, { wide: true, sidebarWidth: 220, panelOpen: true }))).toBe(false);
   });
 
-  it('fits as many Unsaved cards across as the width allows, one on a phone, at most five', () => {
-    expect(unsavedColumns(358)).toBe(1);
-    expect(unsavedColumns(592)).toBe(2);
-    expect(unsavedColumns(1188)).toBe(4);
-    expect(unsavedColumns(3000)).toBe(5);
-    expect(unsavedColumns(0)).toBe(1);
+  it('adds Unsaved as a fourth Top column when four fit, and draws Unsaved as one-line rows on wide screens', () => {
+    expect(topColumnCount(358)).toBe(1);
+    expect(topColumnCount(592)).toBe(3);
+    expect(topColumnCount(759)).toBe(3);
+    expect(topColumnCount(760)).toBe(4);
+    expect(topColumnCount(1188)).toBe(4);
+    expect(topColumnsFor(3)).toEqual(['common', 'seen', 'missed']);
+    expect(topColumnsFor(4)).toEqual(['common', 'seen', 'missed', 'unsaved']);
+    expect(unsavedAsTable(358)).toBe(false);
+    expect(unsavedAsTable(1188)).toBe(true);
   });
 
   it('draws the three Top lists as columns, without the sub-tabs, and Unsaved with numColumns', () => {
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toMatch(/showFrequency && !topColumns &&/);
-    expect(words).toMatch(/topColumns \? \(\s*<View style=\{styles\.topColumns\}>\s*\{TOP_MODES\.map/);
-    expect(words).toMatch(/numColumns=\{unsaved && unsavedGridColumns > 1 \? unsavedGridColumns : undefined\}/);
+    expect(words).toMatch(/topColumns \? \(\s*<View style=\{styles\.topColumns\}>\s*\{topColumnKeys\.map/);
+    expect(words).not.toContain('numColumns');
+    expect(words).toContain("mode === 'unsaved' ? unsavedColumnList");
+    expect(words).toContain('contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table');
     // Common and Missed's rows are worked out whenever their column shows, not only on their own tab
     expect(words).toContain("!(topColumns || topMode === 'common')");
     expect(words).toContain("!(topColumns || topMode === 'missed')");
@@ -48,7 +55,7 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
 
   it('shows Mark 100% and Ignore on hover on Unsaved rows (web), with tooltips, in place of the long press', () => {
     const words = read('src/screens/WordsScreen.tsx');
-    expect(words).toMatch(/renderItem=\{unsaved \? \(info\) => renderFrequencyItem\(info, unsavedGridColumns > 1, true, unsavedGridColumns > 1\)/);
+    expect(words).toMatch(/renderItem=\{unsaved\s*\? \(info\) => renderFrequencyItem\(info, !inColumn && unsavedTable, true, inColumn\)/);
     expect(words).toContain("const hoverable = !!hoverActions && Platform.OS === 'web'");
     expect(words).toContain('tip="Mark 100%" onPress={() => actions.mark100(item)}');
     expect(words).toContain('tip="Ignore" onPress={() => actions.ignore(item)}');
@@ -100,6 +107,10 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
     expect(second[0]).toBeCloseTo(1 / 3);
     expect(second[2]).toBeCloseTo(1 / 3 + 0.05);
     expect(isTopColumnShares(far)).toBe(true);
+    // Four columns keep their own widths
+    expect(isTopColumnSharesOf(4)([0.25, 0.25, 0.25, 0.25])).toBe(true);
+    expect(isTopColumnSharesOf(4)(far)).toBe(false);
+    expect(resizeTopColumns([0.25, 0.25, 0.25, 0.25], 2, 100, 2000)[2]).toBeCloseTo(0.3);
   });
 
   it('keeps the column widths across reloads, and drops saved widths that don\'t fit three columns', () => {
@@ -109,6 +120,7 @@ describe('Words on wide screens: Top in three columns, Unsaved as a grid', () =>
     expect(isTopColumnShares([1, 0, 0])).toBe(false);
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toContain("'@lyricsionary_words_top_column_shares'");
+    expect(words).toContain("'@lyricsionary_words_top_column_shares_4'");
     expect(words).toContain('<TopColumnDivider');
     expect(words).toContain('{ flex: topShares[i] }');
   });

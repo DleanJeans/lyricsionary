@@ -49,8 +49,8 @@ import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersio
 import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
 import {
-  commonLanguage, isTopColumnShares, isTopMode, listStartAbove, missedWords, resizeTopColumns, topShowsColumns, unsavedColumns, wordsListWidth,
-  TOP_COLUMN_SHARES_DEFAULT, TOP_MODE_LABELS, TOP_MODES, type TopMode,
+  commonLanguage, isTopColumnSharesOf, isTopMode, listStartAbove, missedWords, resizeTopColumns, topColumnCount, topColumnsFor,
+  topColumnSharesDefault, unsavedAsTable, wordsListWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
@@ -113,7 +113,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
   listedKnown,
   highlighted,
   showIpaBrackets,
-  card,
+  table,
   hoverActions,
   countOnTop,
   actions,
@@ -126,8 +126,8 @@ const FrequencyRow = React.memo(function FrequencyRow({
   listedKnown: boolean;
   highlighted: boolean;
   showIpaBrackets: boolean;
-  /** A card in the Unsaved grid on wide screens, not a full-width row */
-  card?: boolean;
+  /** Unsaved on a wide screen: one line across the width (word and IPA, meaning, songs, count), like Saved's rows */
+  table?: boolean;
   /** On web: Mark 100% and Ignore show as buttons beside the count while the mouse is on the row, in place of the long press */
   hoverActions?: boolean;
   /** Wide layouts: the count (and hover buttons) sit on the word's line, so the meaning and "n songs · n lines" get the row's whole width */
@@ -144,7 +144,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
   const trailing = <FrequencyTrailing item={item} known={level === 'Known' || listedKnown} hovered={hoverable && hovered} actions={actions} />;
   return (
     <HoldableRow
-      style={[styles.frequencyRow, card && styles.frequencyCard, highlighted && styles.highlightRow]}
+      style={[styles.frequencyRow, table && styles.frequencyTableRow, highlighted && styles.highlightRow]}
       onPress={() => actions.open(item)}
       onHoverChange={hoverable ? setHovered : undefined}
       // A long press opens Mark 100% / Ignore (e.g. a name or a filler like "oh")
@@ -157,6 +157,23 @@ const FrequencyRow = React.memo(function FrequencyRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{rank}</Text>
+      {table ? (
+        <>
+          <View style={[styles.tableCell, styles.tableWordCell]}>
+            <Text style={[styles.frequencyWord, !!color && { color }]} numberOfLines={1}>{item.word}</Text>
+            {!!ipa && <Text style={styles.frequencyIpa} numberOfLines={1}>{formatIpa(ipa, showIpaBrackets)}</Text>}
+          </View>
+          <View style={[styles.tableCell, { flex: 1 }]}>
+            {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={1}>{meaning}</Text>}
+          </View>
+          <View style={[styles.tableCell, styles.tableSongsCell]}>
+            <Text style={styles.frequencySongs} numberOfLines={1}>
+              {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
+            </Text>
+          </View>
+          {trailing}
+        </>
+      ) : (<>
       <View style={styles.frequencyWordColumn}>
         <View style={countOnTop ? styles.frequencyTopLine : undefined}>
           <View style={[styles.frequencyWordLine, countOnTop && { flex: 1 }]}>
@@ -175,6 +192,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
         </Text>
       </View>
       {!countOnTop && trailing}
+      </>)}
     </HoldableRow>
   );
 });
@@ -351,15 +369,24 @@ export default function WordsScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const sidebarWidth = useSidebarWidth((s) => s.width);
   const listWidth = wordsListWidth(windowWidth, { wide: isWide, sidebarWidth, panelOpen: !!lookupParams });
-  const topColumns = topShowsColumns(listWidth);
-  // The columns' widths, kept across reloads; while a divider is dragged, the live widths draw from dragShares
-  const [savedTopShares, setSavedTopShares] = usePersistedState<number[]>(
-    '@lyricsionary_words_top_column_shares', [...TOP_COLUMN_SHARES_DEFAULT], isTopColumnShares);
+  // Top's columns: Common, Seen and Missed, with Unsaved as a fourth when the width fits it
+  const columnCount = topColumnCount(listWidth);
+  const topColumns = columnCount > 1;
+  const topColumnKeys = topColumnsFor(columnCount === 4 ? 4 : 3);
+  // The columns' widths, kept across reloads (three and four columns apart); while a divider is dragged,
+  // the live widths draw from dragShares
+  const [savedShares3, setSavedShares3] = usePersistedState<number[]>(
+    '@lyricsionary_words_top_column_shares', topColumnSharesDefault(3), isTopColumnSharesOf(3));
+  const [savedShares4, setSavedShares4] = usePersistedState<number[]>(
+    '@lyricsionary_words_top_column_shares_4', topColumnSharesDefault(4), isTopColumnSharesOf(4));
+  const savedTopShares = columnCount === 4 ? savedShares4 : savedShares3;
+  const setSavedTopShares = columnCount === 4 ? setSavedShares4 : setSavedShares3;
   const [dragShares, setDragShares] = useState<number[] | null>(null);
-  const topShares = dragShares ?? savedTopShares;
+  const topShares = dragShares?.length === topColumnKeys.length ? dragShares : savedTopShares;
   const dragStartShares = useRef<number[]>(topShares);
   const liveTopShares = useRef<number[] | null>(null);
-  const unsavedGridColumns = unsavedColumns(listWidth);
+  // Unsaved as one-line rows across the width, like Saved, once there's room
+  const unsavedTable = unsavedAsTable(listWidth);
   useBackToQuit();
   // Recently saved first, most missed first (by the share of quiz answers that were wrong) or the
   // next due first, kept across restarts
@@ -623,10 +650,10 @@ export default function WordsScreen() {
     mark100: (item) => rowActionsRef.current.markKnown(item),
     ignore: (item) => rowActionsRef.current.ignoreFrequencyWord(item),
   }), []);
-  const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }, card = false, hoverActions = false, countOnTop = false) => {
+  const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }, table = false, hoverActions = false, countOnTop = false) => {
     const key = wordKey(item.language, item.word);
     const savedWord = savedWordIndex.get(key);
-    const row = (
+    return (
       <FrequencyRow
         item={item}
         rank={index + 1}
@@ -636,13 +663,12 @@ export default function WordsScreen() {
         highlighted={(highlight?.mode === 'seen' && highlight.key === key) || heldKey === key}
         showIpaBrackets={showIpaBrackets}
         preloadedVersion={preloadedVersion}
-        card={card}
+        table={table}
         hoverActions={hoverActions}
         countOnTop={countOnTop}
         actions={rowActions}
       />
     );
-    return card ? <View style={[styles.gridCell, { width: `${100 / unsavedGridColumns}%` }]}>{row}</View> : row;
   };
 
   const lit = (mode: TopMode, language: string, word: string) => highlight?.mode === mode && highlight.key === wordKey(language, word);
@@ -974,7 +1000,8 @@ export default function WordsScreen() {
 
   const stableSearchedWords = useStableArray(searchedWords);
   // Each view's list, drawn again only when what it shows changes, so switching views is quick
-  const frequencyList = (data: WordFrequency[], unsaved: boolean) =>
+  // inColumn: Unsaved as Top's fourth column, stacked like Seen's rows
+  const frequencyList = (data: WordFrequency[], unsaved: boolean, inColumn = false) =>
     data.length === 0 ? (
       <EmptyState
         icon={unsaved ? 'bookmark-outline' : 'stats-chart-outline'}
@@ -990,14 +1017,13 @@ export default function WordsScreen() {
         onScrollBeginDrag={unsaved ? undefined : stopJumps}
         data={data}
         keyExtractor={(item) => `${item.language}-${item.word}`}
-        // Unsaved on a wide screen: cards side by side, read across then down, most frequent first.
-        // A FlatList can't change its columns once drawn, so it's drawn anew when they change
-        key={unsaved && unsavedGridColumns > 1 ? `grid-${unsavedGridColumns}` : 'list'}
-        numColumns={unsaved && unsavedGridColumns > 1 ? unsavedGridColumns : undefined}
-        renderItem={unsaved ? (info) => renderFrequencyItem(info, unsavedGridColumns > 1, true, unsavedGridColumns > 1) : (info) => renderFrequencyItem(info, false, false, topColumns)}
-        contentContainerStyle={[styles.list, unsaved && unsavedGridColumns > 1 && styles.grid, { paddingBottom: 40 + insets.bottom }]}
+        // Unsaved: hover buttons on web; one-line table rows on its own wide tab, stacked rows in Top's column
+        renderItem={unsaved
+          ? (info) => renderFrequencyItem(info, !inColumn && unsavedTable, true, inColumn)
+          : (info) => renderFrequencyItem(info, false, false, topColumns)}
+        contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table, { paddingBottom: 40 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
-        initialNumToRender={unsaved && unsavedGridColumns > 1 ? 14 * unsavedGridColumns : 14}
+        initialNumToRender={unsaved && !inColumn && unsavedTable ? 24 : 14}
       />
     );
   const frequencyDeps = [heldKey, pendingKnown, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
@@ -1043,7 +1069,9 @@ export default function WordsScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const topList = React.useMemo(() => frequencyList(topFrequencies, false), [topFrequencies, topColumns, ...frequencyDeps]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const unsavedList = React.useMemo(() => frequencyList(unsavedFrequencies, true), [unsavedFrequencies, unsavedGridColumns, ...frequencyDeps]);
+  const unsavedList = React.useMemo(() => frequencyList(unsavedFrequencies, true), [unsavedFrequencies, unsavedTable, ...frequencyDeps]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const unsavedColumnList = React.useMemo(() => columnCount === 4 ? frequencyList(unsavedFrequencies, true, true) : null, [unsavedFrequencies, columnCount, ...frequencyDeps]);
   // Only once you scroll yourself: the list opens at its top edge before the jump to the pill's word
   const loadCommonAbove = React.useCallback(() => {
     if (highlightRef.current && jumpDoneRef.current !== highlightRef.current) return;
@@ -1345,8 +1373,8 @@ export default function WordsScreen() {
       {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
-            {TOP_MODES.map((mode, i) => {
-              const count = mode === 'common' ? commonItems.length : mode === 'missed' ? missedItems.length : topFrequencies.length;
+            {topColumnKeys.map((mode, i) => {
+              const count = mode === 'common' ? commonItems.length : mode === 'missed' ? missedItems.length : mode === 'unsaved' ? unsavedFrequencies.length : topFrequencies.length;
               return (
                 <React.Fragment key={mode}>
                 {i > 0 && (
@@ -1367,10 +1395,10 @@ export default function WordsScreen() {
                 )}
                 <View style={[styles.topColumn, { flex: topShares[i] }]}>
                   <View style={styles.topColumnHeader}>
-                    <Text style={styles.topColumnTitle} numberOfLines={1}>{TOP_MODE_LABELS[mode]}</Text>
+                    <Text style={styles.topColumnTitle} numberOfLines={1}>{TOP_COLUMN_LABELS[mode]}</Text>
                     {count > 0 && <Text style={styles.topColumnCount}>{count.toLocaleString('en-US')}</Text>}
                   </View>
-                  {mode === 'common' ? commonList : mode === 'missed' ? missedList : topList}
+                  {mode === 'common' ? commonList : mode === 'missed' ? missedList : mode === 'unsaved' ? unsavedColumnList : topList}
                 </View>
                 </React.Fragment>
               );
@@ -1617,9 +1645,11 @@ const styles = StyleSheet.create({
   topColumnHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: Colors.border },
   topColumnTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   topColumnCount: { fontSize: 12, fontWeight: '600', color: Colors.textMuted },
-  // Unsaved on a wide screen: a grid of cards
-  grid: { paddingHorizontal: 4, paddingTop: 4 },
-  gridCell: { padding: 4 },
+  // Unsaved on a wide screen: one line per word, in a bordered table like Saved's
+  frequencyTableRow: { paddingVertical: 9, paddingHorizontal: 14 },
+  tableCell: { flexDirection: 'row', alignItems: 'baseline', gap: 8, minWidth: 0, overflow: 'hidden' },
+  tableWordCell: { width: 260 },
+  tableSongsCell: { width: 130 },
   // Mark 100% and Ignore beside the count while the mouse is on an Unsaved row (web)
   hoverActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   frequencyTopLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1627,7 +1657,6 @@ const styles = StyleSheet.create({
   topFiltersHint: { fontSize: 12, color: Colors.textMuted },
   hoverAction: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   hoverActionOn: { backgroundColor: Colors.surfaceLight },
-  frequencyCard: { flex: 1, borderWidth: 1, borderColor: Colors.border, borderBottomColor: Colors.border, borderRadius: 12, backgroundColor: Colors.surface },
   topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
   // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick
   modeSegment: { flexDirection: 'row', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 16, padding: 2, gap: 2 },

@@ -11,7 +11,7 @@ import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation'
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
 import { prepareEmojiSuggestions } from '../utils/emojiSuggestion';
-import { splitIpas } from '../utils/ipaList';
+import { displayIpa, splitIpas } from '../utils/ipaList';
 import { brAndPt, isPortugueseLanguage } from '../languages/portuguese';
 import { findSearchMatches } from '../utils/search';
 import { nextDueAt } from '../utils/wordQuiz';
@@ -410,7 +410,7 @@ interface WordsCardContentProps {
 /** What a Words card or row shows of a saved word */
 function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | undefined) {
   const ipas = splitIpas(item.pronunciation);
-  const ipa = ipas[0] ? (ipas[0].includes('/') || ipas[0].includes('[') ? ipas[0] : `/${ipas[0]}/`) : '';
+  const ipa = displayIpa(item.pronunciation);
   const meaning = context?.definition || item.contexts?.find((c) => c.definition)?.definition || item.definitions?.[0]?.text;
   const partOfSpeech = context?.partOfSpeech ?? item.contexts?.find((c) => c.partOfSpeech)?.partOfSpeech;
   const line = context?.context?.trim();

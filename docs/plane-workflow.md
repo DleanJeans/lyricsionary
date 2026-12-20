@@ -7,12 +7,13 @@ Project-specific values (CI jobs, timings, build flags, UI rules) belong in that
 Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old issues stay in Linear (https://linear.app/dleanjeans/team/LYR/all). Several people may work on a project. Times in Plane comments are GMT+7.
 
 ## Issues
-- Issues live in Plane project `<TEAM>` (https://app.plane.so/<workspace>/projects/ (project `<TEAM>`)), not in GitHub issues.
+- Issues live in Plane project `<TEAM>` (https://app.plane.so/<workspace>/projects/), not in GitHub issues.
 - Every working thread owns its Plane issue. At the start, search Plane (`mcp__Plane__workitem`, load the Plane tools with ToolSearch; search by keywords) for an existing `<TEAM>` issue for the request. If none exists, create one yourself, then set it In Progress. Skip this for questions (read the code first; file an issue only if a change is needed) and for ops work such as docs or project setup.
 - A new issue gets: a label (Bug, Feature or Improvement), a project where one fits, links to related issues, and the requester's words as-is. Never write `#N` in descriptions (Plane and GitHub turn it into a wrong link).
 - Once you have the issue number, rename your own thread to `<TEAM>-n: …` with `rename_thread` (if your tools lack it, tell the coordinator the number so it renames the thread). Use the key in every commit.
 - Only touch your own issue. Other issues may only get a "related" link, never edits, comments or status changes.
-- Write issue keys as links: `[<TEAM>-n](https://app.plane.so/<workspace>/browse/<TEAM>-n/)`.
+- Write issue keys as links: `[<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/?workItem=<TEAM>-n)`.
+- The browse URL form (`/browse/<TEAM>-n/`) is invalid; always use the `?workItem=` link above (it needs the project id in the path: for LYR, `643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9`).
 - Put screenshots and mockup images from the original prompt at the top of the issue description. For later prompts while the issue is In Review, post the requester's text (and images) as a comment. Post their words as-is (no explanation, no mention of what you did) in one comment, with their screenshots attached to it.
 - Backlink the Claude thread on the issue, labeled with the requester's name (e.g. "<name>'s Claude thread"), so threads of different people can be told apart. Mention the requester as @name.
 - Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
@@ -64,7 +65,7 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 - Reports: concise, one bullet per issue, with this layout:
   - First line in bold: `**Plane sync, 16 Dec 12:06 PM**` (the requester's local time, 12-hour).
   - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.
-  - Bullet: `- [<TEAM>-n](https://app.plane.so/<workspace>/browse/<TEAM>-n/): [Thread title without the "<TEAM>-n: " prefix](#cmsg_…) · [Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<cmsg id>)`.
+  - Bullet: `- [<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/?workItem=<TEAM>-n): [Thread title without the "<TEAM>-n: " prefix](#cmsg_…) · [Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<cmsg id>)`.
   - The thread link text is the thread's name, never the word "thread", and it does not repeat the issue code (the issue key is already linked at the start of the bullet).
-  - "No thread" bullets link only the issue: `- [<TEAM>-n](https://app.plane.so/<workspace>/browse/<TEAM>-n/): short issue title`.
+  - "No thread" bullets link only the issue: `- [<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/?workItem=<TEAM>-n): short issue title`.
   - Close with one plain line: what the coordinator must start, reopen or resolve (or that nothing is needed), "No Todo issues" when true, and any request from the requester that has no issue yet.

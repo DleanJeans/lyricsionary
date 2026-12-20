@@ -145,10 +145,16 @@ function AppContent() {
   // The review the app opens with, for the words due now: its first words and each language's due count
   const launchReviewNow = () => {
     const { songs, words, excludedLanguages } = useStore.getState();
-    const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
-    if (!review.length) return null;
     const totals: Record<string, number> = {};
     for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
+    const languages = Object.keys(totals);
+    if (!languages.length) return null;
+    // Several languages: the review opens on the language picker, which builds the picked languages'
+    // quizzes one at a time once one is picked. Building the 10 here first took about 5 s on a phone with
+    // 1,880 words, for quizzes the picker never asks (LYR-177)
+    if (languages.length > 1) return { review: [] as ReviewItem[], totals };
+    const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
+    if (!review.length) return null;
     return { review, totals };
   };
   // Back to setup from a review carried on after a reload opens the launch review's setup

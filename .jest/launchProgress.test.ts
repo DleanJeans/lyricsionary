@@ -232,3 +232,24 @@ describe('launch bar on the UI thread, and the start timed', () => {
     expect(app).toContain("perfTime('start: launch review built', () => launchReviewNow())");
   });
 });
+
+// Nhọm's recording: "launch review built 4849 ms" on a phone with 1,880 words, for a review that opened on
+// the language picker, which builds its own quizzes once a language is picked
+describe('launch review with several languages due', () => {
+  const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8');
+  const body = app.slice(app.indexOf('const launchReviewNow = () => {'), app.indexOf('// Back to setup from a review carried on'));
+
+  it('counts the due words first and builds no quizzes when more than one language is due', () => {
+    expect(body.indexOf('dueWords(')).toBeGreaterThan(-1);
+    expect(body.indexOf('if (languages.length > 1) return { review: [] as ReviewItem[], totals };')).toBeGreaterThan(body.indexOf('dueWords('));
+    expect(body.indexOf('buildLaunchReview(')).toBeGreaterThan(body.indexOf('if (languages.length > 1)'));
+  });
+
+  it('the picker gets the due counts and builds from each language when picked', () => {
+    expect(app).toMatch(/startReview\(\{ dueItems: launchReview, dueTotals: launchTotals, wordsForLanguage: launchTotals \? launchWordsFor : undefined \}\)/);
+    const session = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+    // With due counts, the picker's languages and counts come from them, not from the built quizzes
+    expect(session).toContain('props.dueTotals ? Object.keys(props.dueTotals) : props.dueItems.map');
+    expect(session).toContain('const byLanguage = !!props.wordsForLanguage && !!props.dueTotals;');
+  });
+});

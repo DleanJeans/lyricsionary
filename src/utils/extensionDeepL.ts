@@ -75,8 +75,26 @@ export function closeDeepLSession(session: string) {
   window.postMessage({ source: APP_SOURCE, type: 'deepl-close', session }, window.location.origin);
 }
 
-let extensionHasDeepL = false;
+/**
+ * Whether the extension can translate with DeepL for this page:
+ * - checking: asked, no answer yet
+ * - missing: no answer (not installed, too old, or not allowed on this site)
+ * - disconnected: installed, but this page's bridge can't reach the extension (it was updated or reloaded
+ *   since the page loaded), so the page must be reloaded
+ * - ready: it answered and can open DeepL tabs
+ */
+export type ExtensionDeepLStatus = 'checking' | 'missing' | 'disconnected' | 'ready';
+
+let status: ExtensionDeepLStatus = 'checking';
 let listening = false;
+let missingTimer: ReturnType<typeof setTimeout> | null = null;
+const subscribers = new Set<(s: ExtensionDeepLStatus) => void>();
+
+function setStatus(next: ExtensionDeepLStatus) {
+  if (next === status) return;
+  status = next;
+  subscribers.forEach((fn) => fn(next));
+}
 
 /** Whether a message is the extension saying it can translate with DeepL */
 export function isDeepLFeatureMessage(data: unknown): boolean {
@@ -85,20 +103,74 @@ export function isDeepLFeatureMessage(data: unknown): boolean {
 }
 
 /**
+ * The status a 'features' message from the extension stands for, or null for any other message. Extensions
+ * before 0.3.1 don't say whether they're connected: taken as connected, as they answered
+ */
+export function statusFromFeatureMessage(data: unknown): ExtensionDeepLStatus | null {
+  if (!isDeepLFeatureMessage(data)) return null;
+  return (data as { connected?: unknown }).connected === false ? 'disconnected' : 'ready';
+}
+
+/** Asks the extension what it can do, and takes it as missing if it doesn't answer in time */
+function ping() {
+  if (missingTimer) clearTimeout(missingTimer);
+  missingTimer = setTimeout(() => {
+    missingTimer = null;
+    if (status === 'checking') setStatus('missing');
+  }, DEEPL_ACK_MS);
+  window.postMessage({ source: APP_SOURCE, type: 'ping' }, window.location.origin);
+}
+
+/**
  * Starts listening for the extension saying it can do DeepL, and asks it. Called on start-up (App.tsx), so
- * the Editor knows on a click whether to use the extension or open DeepL in a tab (which only a click may do)
+ * the Editor knows on a click whether to use the extension or open DeepL in a tab (which only a click may do),
+ * and Write mode whether it can run on the web
  */
 export function watchExtensionDeepL() {
   if (listening || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
   listening = true;
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
-    if (isDeepLFeatureMessage(event.data)) extensionHasDeepL = true;
+    const next = statusFromFeatureMessage(event.data);
+    if (!next) return;
+    if (missingTimer) clearTimeout(missingTimer);
+    missingTimer = null;
+    setStatus(next);
   });
-  window.postMessage({ source: APP_SOURCE, type: 'ping' }, window.location.origin);
+  ping();
+}
+
+/** Asks the extension again, e.g. after it was installed (Write mode's Check again) */
+export function recheckExtensionDeepL() {
+  if (typeof window === 'undefined' || typeof window.postMessage !== 'function') return;
+  if (!listening) return watchExtensionDeepL();
+  setStatus('checking');
+  ping();
+}
+
+export function getExtensionDeepLStatus(): ExtensionDeepLStatus {
+  return status;
+}
+
+/** Calls `fn` with each new status; returns the unsubscribe */
+export function subscribeExtensionDeepL(fn: (s: ExtensionDeepLStatus) => void): () => void {
+  subscribers.add(fn);
+  return () => {
+    subscribers.delete(fn);
+  };
 }
 
 /** Whether the installed extension can translate with DeepL (false until it says so) */
 export function hasExtensionDeepL(): boolean {
-  return extensionHasDeepL;
+  return status === 'ready';
+}
+
+/**
+ * What Write mode shows on the web (LYR-184): DeepL can't load inside the web app, so Write mode runs only
+ * once the extension is installed and connected. A test's stand-in DeepL (__fakeDeepL) lets it run too.
+ * Elsewhere (the phone app) DeepL loads in a hidden WebView, so there's no lock
+ */
+export function writeModeLock(isWeb: boolean, s: ExtensionDeepLStatus, hasFakeDeepL = false): ExtensionDeepLStatus | null {
+  if (!isWeb || hasFakeDeepL || s === 'ready') return null;
+  return s;
 }

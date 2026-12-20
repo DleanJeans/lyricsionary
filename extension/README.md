@@ -12,6 +12,8 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
   the text to `background.js`, which opens DeepL in a background tab, and `deepl.js` reads the translation and sends it back.
   Write mode keeps its tab open for the next sentence (closed when you leave Write); the Editor's tab closes once read.
   Without the extension (or with a version before 0.3.0) the Editor falls back to opening DeepL in a tab to copy from.
+  Write mode on the web is locked until the extension answers and its bridge can reach `background.js` (0.3.1+ says so;
+  after the extension is updated or reloaded, the app's tab must be reloaded to connect again).
 - `app-bridge.js` runs only on the app's site (and localhost) and hands the song to the page with `postMessage`;
   the app takes it in `src/hooks/useExtensionImport.ts`. Nothing leaves your browser.
 

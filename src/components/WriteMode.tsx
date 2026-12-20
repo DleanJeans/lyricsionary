@@ -28,6 +28,9 @@ import {
   type WriteResult,
   type WriteToken,
 } from '../utils/writeCompare';
+import { useExtensionDeepL } from '../hooks/useExtensionDeepL';
+import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from '../utils/extensionDeepL';
+import BrowserExtension from './BrowserExtension';
 import DeepLWorker from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
 import { Text } from './Text';
@@ -132,7 +135,68 @@ interface Props {
  * learning while DeepL translates it out of sight, then compare the two word by word. Each right
  * word earns a point (a close one half), and a saved word written right counts toward its Writing.
  */
-export default function WriteMode({ songLanguage, modeSwitch, lookupPanel }: Props) {
+export default function WriteMode(props: Props) {
+  const extension = useExtensionDeepL();
+  const hasFake = typeof (globalThis as { __fakeDeepL?: unknown }).__fakeDeepL === 'function';
+  const lock = writeModeLock(Platform.OS === 'web', extension, hasFake);
+  if (lock) return <ExtensionLock status={lock} modeSwitch={props.modeSwitch} />;
+  return <WriteModeBody {...props} />;
+}
+
+/**
+ * Web only (LYR-184): DeepL can't load inside the web app, so Write mode needs the browser extension, which
+ * opens DeepL in a background tab and reads its translation. Until it's installed and connected, this shows
+ * in Write mode's place, with the downloads
+ */
+function ExtensionLock({ status, modeSwitch }: { status: ExtensionDeepLStatus; modeSwitch: React.ReactNode }) {
+  const reload = () => {
+    if (typeof window !== 'undefined') window.location.reload();
+  };
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.switchRow}>{modeSwitch}</View>
+      </View>
+      <ScrollView style={styles.flex} contentContainerStyle={styles.lockBody}>
+        <View style={styles.lockCard}>
+          <Ionicons name="extension-puzzle-outline" size={32} color={Colors.primaryLight} />
+          <Text style={styles.lockTitle}>
+            {status === 'disconnected' ? 'Reload to connect the extension' : 'Write mode needs the browser extension'}
+          </Text>
+          <Text style={styles.lockText}>
+            {status === 'disconnected'
+              ? 'The Lyricsionary extension was updated or reloaded since this page opened, so it can’t reach DeepL for this page yet.'
+              : 'DeepL can’t run inside the web app. The Lyricsionary extension opens DeepL in a background tab and reads its translation for you.'}
+          </Text>
+          {status === 'checking' ? (
+            <View style={[styles.rowCenter, styles.lockChecking]}>
+              <ActivityIndicator size="small" color={Colors.primaryLight} />
+              <Text style={styles.tip}>Looking for the extension…</Text>
+            </View>
+          ) : (
+            <>
+              {status === 'missing' && <BrowserExtension />}
+              <View style={styles.lockButtons}>
+                <TouchableOpacity style={styles.primary} onPress={reload} accessibilityRole="button">
+                  <Text style={styles.primaryText}>Reload page</Text>
+                </TouchableOpacity>
+                {status === 'missing' && (
+                  <TouchableOpacity style={styles.outline} onPress={recheckExtensionDeepL} accessibilityRole="button">
+                    <Ionicons name="refresh" size={16} color={Colors.primaryLight} />
+                    <Text style={styles.outlineText}>Check again</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {status === 'missing' && <Text style={styles.tip}>Installed it? Reload this page so the extension can connect.</Text>}
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   // Wide web and landscape (LYR-144): the two boxes side by side, Saved (or Word Details) in a right panel
   const [width, setWidth] = useState(0);
   const { sideBySide, panel } = writeLayout(width);
@@ -1073,6 +1137,13 @@ const styles = StyleSheet.create({
   count: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
   countText: { fontSize: 11, fontWeight: '700', color: Colors.white },
   body: { padding: 12, gap: 10, paddingBottom: 24 },
+  // Write mode locked on the web until the extension is connected (LYR-184)
+  lockBody: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  lockCard: { width: '100%', maxWidth: 460, alignItems: 'center', gap: 12, padding: 20, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  lockTitle: { fontSize: 18, fontWeight: '700', color: Colors.text, textAlign: 'center' },
+  lockText: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary, textAlign: 'center' },
+  lockChecking: { alignItems: 'center' },
+  lockButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
   box: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, gap: 6 },
   boxFocus: { borderColor: Colors.primary, borderWidth: 1.5 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

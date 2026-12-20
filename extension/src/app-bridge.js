@@ -31,9 +31,21 @@
       appReady = true;
       flush();
     }
-    // Tells the app what this version of the extension can do, so it knows before a click whether to use it
+    // Tells the app what this version of the extension can do, so it knows before a click whether to use it,
+    // and whether this page can still reach the extension: after the extension is updated or reloaded, a page
+    // opened before keeps a bridge that can't, until it's reloaded (Write mode on the web waits for it, LYR-184)
     if (event.data.type === 'ready' || event.data.type === 'ping') {
-      window.postMessage({ source: EXTENSION, type: 'features', deepl: true }, window.location.origin);
+      const features = (connected) =>
+        window.postMessage({ source: EXTENSION, type: 'features', deepl: true, connected }, window.location.origin);
+      try {
+        chrome.runtime.sendMessage({ type: 'bridge-ping' }).then(
+          (response) => features(response?.ok === true),
+          () => features(false),
+        );
+      } catch (e) {
+        // "Extension context invalidated": the extension was reloaded since this page loaded
+        features(false);
+      }
     }
     // The app asks for a word's IPA: Google is searched in a background tab and the IPA comes back by message.
     // The ack tells the app this extension is installed, so it doesn't fall back to copying

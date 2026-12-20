@@ -214,6 +214,11 @@ chrome.tabs.onRemoved.addListener((tabId) =>
 );
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // The app's bridge checks it can reach the extension (LYR-184)
+  if (message?.type === 'bridge-ping') {
+    sendResponse({ ok: true });
+    return false;
+  }
   if (message?.type === 'ipa-lookup' && sender.tab) {
     startIpaLookup(sender.tab.id, message.id, message.url).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;

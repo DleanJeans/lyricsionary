@@ -8,6 +8,11 @@ import {
   isDeepLTranslatorUrl,
   translateViaExtension,
   watchExtensionDeepL,
+  getExtensionDeepLStatus,
+  recheckExtensionDeepL,
+  statusFromFeatureMessage,
+  subscribeExtensionDeepL,
+  writeModeLock,
 } from '../src/utils/extensionDeepL';
 import { deeplTabUrl } from '../src/utils/deeplTranslation';
 
@@ -50,6 +55,29 @@ describe('isDeepLAck / isDeepLFeatureMessage', () => {
     expect(isDeepLFeatureMessage(ext({ type: 'features', deepl: true }))).toBe(true);
     expect(isDeepLFeatureMessage(ext({ type: 'features' }))).toBe(false);
     expect(isDeepLFeatureMessage({ source: 'evil', type: 'features', deepl: true })).toBe(false);
+  });
+});
+
+describe('statusFromFeatureMessage', () => {
+  it('reads ready or disconnected from the extension, ready for versions that do not say', () => {
+    expect(statusFromFeatureMessage(ext({ type: 'features', deepl: true, connected: true }))).toBe('ready');
+    expect(statusFromFeatureMessage(ext({ type: 'features', deepl: true }))).toBe('ready');
+    expect(statusFromFeatureMessage(ext({ type: 'features', deepl: true, connected: false }))).toBe('disconnected');
+    expect(statusFromFeatureMessage(ext({ type: 'features' }))).toBeNull();
+    expect(statusFromFeatureMessage({ source: 'evil', type: 'features', deepl: true })).toBeNull();
+  });
+});
+
+describe('writeModeLock (LYR-184)', () => {
+  it('locks Write mode on the web until the extension is connected', () => {
+    expect(writeModeLock(true, 'checking')).toBe('checking');
+    expect(writeModeLock(true, 'missing')).toBe('missing');
+    expect(writeModeLock(true, 'disconnected')).toBe('disconnected');
+    expect(writeModeLock(true, 'ready')).toBeNull();
+  });
+  it('never locks the phone app, nor a web test with a stand-in DeepL', () => {
+    expect(writeModeLock(false, 'missing')).toBeNull();
+    expect(writeModeLock(true, 'missing', true)).toBeNull();
   });
 });
 
@@ -101,12 +129,33 @@ describe('translateViaExtension', () => {
     expect(win.postMessage.mock.calls[0][0]).toEqual({ source: 'lyricsionary-app', type: 'deepl-close', session: 'write-1' });
   });
 
-  it('learns from the extension that it does DeepL', () => {
+  it('learns from the extension whether it does DeepL and is connected (LYR-184)', () => {
+    const seen: string[] = [];
+    const unsubscribe = subscribeExtensionDeepL((s) => seen.push(s));
+    expect(getExtensionDeepLStatus()).toBe('checking');
     expect(hasExtensionDeepL()).toBe(false);
     watchExtensionDeepL();
     expect(win.postMessage.mock.calls[0][0]).toEqual({ source: 'lyricsionary-app', type: 'ping' });
-    send(ext({ type: 'features', deepl: true }));
+    // No answer: not installed
+    vi.advanceTimersByTime(DEEPL_ACK_MS + 1);
+    expect(getExtensionDeepLStatus()).toBe('missing');
+    // Installed, then reloaded since the page loaded: its bridge can't reach it
+    send(ext({ type: 'features', deepl: true, connected: false }));
+    expect(getExtensionDeepLStatus()).toBe('disconnected');
+    expect(hasExtensionDeepL()).toBe(false);
+    // Check again asks once more, and an answer in time keeps it from turning missing
+    recheckExtensionDeepL();
+    expect(getExtensionDeepLStatus()).toBe('checking');
+    expect(win.postMessage.mock.calls.at(-1)[0]).toEqual({ source: 'lyricsionary-app', type: 'ping' });
+    send(ext({ type: 'features', deepl: true, connected: true }));
+    vi.advanceTimersByTime(DEEPL_ACK_MS + 1);
+    expect(getExtensionDeepLStatus()).toBe('ready');
     expect(hasExtensionDeepL()).toBe(true);
+    // Another site's message is ignored
+    send({ source: 'evil', type: 'features', deepl: true, connected: false });
+    expect(getExtensionDeepLStatus()).toBe('ready');
+    expect(seen).toEqual(['missing', 'disconnected', 'checking', 'ready']);
+    unsubscribe();
   });
 });
 
@@ -124,6 +173,10 @@ describe('extension: DeepL', () => {
   it('the bridge answers the app and passes DeepL requests on', () => {
     const bridge = src('app-bridge.js');
     expect(bridge).toContain("type: 'features', deepl: true");
+    // Says whether it can still reach the extension (LYR-184), which background.js answers
+    expect(bridge).toContain("type: 'bridge-ping'");
+    expect(bridge).toContain('connected');
+    expect(src('background.js')).toContain("message?.type === 'bridge-ping'");
     expect(bridge).toContain("type: 'deepl-ack'");
     expect(bridge).toContain("type: 'deepl-translate'");
     expect(bridge).toContain("'lyricsionary-deepl-result'");

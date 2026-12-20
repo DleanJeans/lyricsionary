@@ -35,6 +35,7 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 - Run `git pull --rebase` before pushing (threads push in parallel).
 - Commit message: `<TEAM>-n: [screen or UI element] — [description]` (em dash, issue key first).
 - Every fix or feature needs a test; run the test suite before pushing.
+- Threads never run `pnpm ota` or deploy the web themselves: a push to main triggers GitHub Actions, which publishes the OTA and the web deploy.
 - After pushing, check CI until it finishes and fix failures until green. A run "cancelled" because a newer push superseded it is normal.
 
 ## Push comment

@@ -3,6 +3,9 @@ import { join } from 'path';
 import {
   finishLaunchStep,
   getLaunchProgress,
+  hideLaunchCover,
+  launchCoverGone,
+  shownAt,
   launchCenterShift,
   launchCreepFraction,
   launchCurrentStep,
@@ -129,6 +132,65 @@ describe('launch progress', () => {
       expect(screen.match(/Animated\.loop/g)).toHaveLength(1);
       expect(screen).toContain('measureInWindow');
       expect(screen).toContain('launchCenterShift(');
+    });
+  });
+});
+
+// Nhọm: the bar went to about half, stopped, then the screen went before it filled
+describe('launch bar keeps moving and fills before the screen goes', () => {
+  beforeEach(() => resetLaunchProgress());
+
+  const run = { from: 0.2, to: 0.4, creepTo: 0.6, start: 1000, moveMs: 250, creepMs: 3000 };
+
+  it('knows where the bar is at any moment of its run, without asking the native side', () => {
+    expect(shownAt(run, 900)).toBe(0.2);
+    expect(shownAt(run, 1000 + 125)).toBeGreaterThan(0.2);
+    expect(shownAt(run, 1000 + 125)).toBeLessThan(0.4);
+    expect(shownAt(run, 1250)).toBeCloseTo(0.4);
+    expect(shownAt(run, 1250 + 1500)).toBeGreaterThan(0.4);
+    expect(shownAt(run, 1250 + 1500)).toBeLessThan(0.6);
+    expect(shownAt(run, 99999)).toBe(0.6);
+    expect(shownAt({ ...run, creepMs: 0 }, 99999)).toBe(0.4);
+  });
+
+  it('only ever moves forward along a run', () => {
+    let last = 0;
+    for (let t = 900; t < 5000; t += 37) {
+      const v = shownAt(run, t);
+      expect(v).toBeGreaterThanOrEqual(last);
+      last = v;
+    }
+  });
+
+  it('the screen stays after the app is ready until it says it has filled', () => {
+    expect(launchCoverGone()).toBe(false);
+    hideLaunchCover();
+    expect(launchCoverGone()).toBe(true);
+  });
+
+  describe('wiring', () => {
+    const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8');
+    const screen = readFileSync(join(__dirname, '../src/components/LaunchLoading.tsx'), 'utf8');
+    const learn = readFileSync(join(__dirname, '../src/screens/LearnScreen.tsx'), 'utf8');
+
+    it('the bar starts its move in the same commit, never waiting on an answer from the native side', () => {
+      expect(screen).not.toContain('stopAnimation');
+      expect(screen).toContain('useLayoutEffect(');
+      expect(screen).toContain('shownAt(barRun');
+    });
+
+    it('the review steps finish, with a frame for the bar, before the review is handed to Learn', () => {
+      for (const set of ['setLaunchReview(launch.review)', 'setResumedReview({']) {
+        const at = app.indexOf(set);
+        const before = app.slice(Math.max(0, at - 600), at);
+        expect(before).toContain("finishLaunchStep('launch review')");
+        expect(before).toContain('await paint()');
+      }
+    });
+
+    it('Learn keeps the screen up until it has filled and faded', () => {
+      expect(learn).toMatch(/const launchCover = launchCoverShown \?/);
+      expect(screen).toContain('hideLaunchCover');
     });
   });
 });

@@ -321,12 +321,20 @@ function AppContent() {
           clearReviewProgress();
         }
         if (left.length && saved) {
+          // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
+          finishLaunchStep('launch review');
+          await paint();
+          if (!mounted) return;
           const languages = [...new Set(left.map((i) => i.entry.language))];
           shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: left.length, total: left.length + saved.results.length, languages }), waitFor: 'review' };
           setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
         } else if (!reloadedElsewhere()) {
           markStartupStep('launch review');
           const launch = launchReviewNow();
+          // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
+          finishLaunchStep('launch review');
+          await paint();
+          if (!mounted) return;
           if (launch) {
             shows = { kind: 'preparing', ...launchText({ kind: 'review', totals: launch.totals }), waitFor: 'review' };
             setLaunchTotals(launch.totals);

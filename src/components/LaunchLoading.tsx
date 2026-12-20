@@ -1,20 +1,27 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaFrame } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import {
+  hideLaunchCover,
   launchCenterShift,
   launchCreepFraction,
   launchCurrentStep,
   launchFraction,
   launchStepExpectMs,
+  shownAt,
+  type BarRun,
   useLaunchProgress,
   type LaunchPhase,
 } from '../navigation/launchLoading';
 
 const BAR_WIDTH = 180;
+const BAR_MOVE = Easing.out(Easing.quad);
+const BAR_CREEP = Easing.out(Easing.cubic);
+/** Where the bar is headed, kept outside the screen so a remount (Learn switching layout) carries on from it */
+let barRun: BarRun = { from: 0, to: 0, creepTo: 0, start: 0, moveMs: 0, creepMs: 0 };
 
 /** The app's mark: lyric lines with one word picked out, as on the icon */
 function LyricMark() {
@@ -101,38 +108,42 @@ export default function LaunchLoading({ phase }: { phase: LaunchPhase }) {
     return () => loop.stop();
   }, [reduce, bob]);
 
-  // Where the bar is (the steps finished, and the download's own progress), and what it creeps to meanwhile
-  const restarting = phase.kind === 'restarting';
-  const target = restarting ? 1 : launchFraction(steps, download !== undefined ? { step: 'update download', fraction: download } : undefined);
-  const creepTo = restarting || download !== undefined ? target : launchCreepFraction(steps);
+  // Where the bar is (the steps finished, and the download's own progress), and what it creeps to meanwhile.
+  // Once the app is ready it fills, then the screen fades and goes.
+  const ready = phase.kind === 'ready';
+  const full = ready || phase.kind === 'restarting';
+  const target = full ? 1 : launchFraction(steps, download !== undefined ? { step: 'update download', fraction: download } : undefined);
+  const creepTo = full || download !== undefined ? target : launchCreepFraction(steps);
   const creepMs = launchStepExpectMs(launchCurrentStep(steps));
-  const fill = useRef(new Animated.Value(target)).current;
-  const shown = useRef(target);
-  useEffect(() => {
-    if (reduce) {
-      shown.current = Math.max(shown.current, target);
-      fill.setValue(shown.current);
-      return;
-    }
-    let stopped = false;
-    let run: Animated.CompositeAnimation | undefined;
-    fill.stopAnimation((now) => {
-      if (stopped) return;
-      // Never back: a step finishing sooner than the creep expected only moves it on
-      const from = Math.max(now, shown.current);
-      const to = Math.max(from, target);
-      shown.current = to;
-      run = Animated.sequence([
-        Animated.timing(fill, { toValue: to, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(fill, { toValue: Math.max(to, creepTo), duration: creepMs * 2, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      ]);
-      run.start();
+  const fill = useRef(new Animated.Value(shownAt(barRun, Date.now()))).current;
+  const fade = useRef(new Animated.Value(1)).current;
+  // Started in the same commit as the step that moved it, with where the bar is worked out here rather than
+  // asked of the native side: a heavy step (the review being built) holds JavaScript up right after, and an
+  // answer from the native side would only arrive once it's over, leaving the bar where it was (LYR-177)
+  useLayoutEffect(() => {
+    const now = Date.now();
+    const from = shownAt(barRun, now);
+    const to = Math.max(from, target);
+    const creep = Math.max(to, creepTo);
+    barRun = { from, to, creepTo: creep, start: now, moveMs: reduce ? 0 : ready ? 300 : 250, creepMs: reduce || creep === to ? 0 : creepMs * 2 };
+    fill.setValue(from);
+    const moves: Animated.CompositeAnimation[] = [
+      Animated.timing(fill, { toValue: to, duration: barRun.moveMs, easing: BAR_MOVE, useNativeDriver: true }),
+    ];
+    if (barRun.creepMs) moves.push(Animated.timing(fill, { toValue: creep, duration: barRun.creepMs, easing: BAR_CREEP, useNativeDriver: true }));
+    if (ready) moves.push(Animated.timing(fade, { toValue: 0, duration: reduce ? 0 : 200, delay: reduce ? 150 : 80, useNativeDriver: true }));
+    const run = Animated.sequence(moves);
+    run.start(({ finished }) => {
+      if (finished && ready) hideLaunchCover();
     });
-    return () => {
-      stopped = true;
-      run?.stop();
-    };
-  }, [target, creepTo, creepMs, reduce, fill]);
+    return () => run.stop();
+  }, [target, creepTo, creepMs, ready, reduce, fill, fade]);
+  // If the fade's end never reports (the screen was redrawn meanwhile), the screen still goes
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(hideLaunchCover, 1200);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   // The middle of the whole screen: the box this covers starts below the status bar
   const screen = useSafeAreaFrame();
@@ -157,6 +168,7 @@ export default function LaunchLoading({ phase }: { phase: LaunchPhase }) {
   const fillX = fill.interpolate({ inputRange: [0, 1], outputRange: [-BAR_WIDTH, 0], extrapolate: 'clamp' });
 
   return (
+    <Animated.View style={[styles.fadeBox, { opacity: fade }]}>
     <View
       ref={wrap}
       onLayout={measure}
@@ -182,10 +194,12 @@ export default function LaunchLoading({ phase }: { phase: LaunchPhase }) {
         </View>
       </View>
     </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  fadeBox: { flex: 1 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, backgroundColor: Colors.background },
   content: { alignSelf: 'stretch', alignItems: 'center', gap: 22 },
   mark: {

@@ -27,7 +27,7 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { Text } from '../components/Text';
 import LaunchLoading from '../components/LaunchLoading';
-import { launchReviewShown, launchSongShown, useLaunchPhase } from '../navigation/launchLoading';
+import { launchReviewShown, launchSongShown, useLaunchCoverShown, useLaunchPhase } from '../navigation/launchLoading';
 import WordCard from '../components/WordCard';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
@@ -396,6 +396,8 @@ export default function LearnScreen() {
   const [isRendering, setIsRendering] = useState(true);
   // While the app starts: the update check, then the review or song being built (LYR-158)
   const launchPhase = useLaunchPhase();
+  // Stays a moment after the app is ready, while its bar fills and it fades (LYR-177)
+  const launchCoverShown = useLaunchCoverShown(launchPhase);
   useEffect(() => {
     if (launchPhase.kind === 'preparing' && launchPhase.waitFor === 'song' && !isLoadingSong && !isRendering) launchSongShown();
   }, [launchPhase, isLoadingSong, isRendering]);
@@ -1948,8 +1950,8 @@ export default function LearnScreen() {
   }, [!!song]);
 
   // Covers Learn while the app starts (LYR-158), on every layout below
-  const launchCover = launchPhase.kind !== 'ready' ? (
-    <View style={styles.launchOverlay}>
+  const launchCover = launchCoverShown ? (
+    <View style={styles.launchOverlay} pointerEvents={launchPhase.kind === 'ready' ? 'none' : 'auto'}>
       <LaunchLoading phase={launchPhase} />
     </View>
   ) : null;
@@ -3135,7 +3137,8 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   /* Layout */
-  launchOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 30, backgroundColor: Colors.background },
+  // No background of its own: the loading screen draws it, and fades it away at the end (LYR-177)
+  launchOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 30 },
   loadingOverlay: {
     position: 'absolute',
     top: 60,  // Position below the header

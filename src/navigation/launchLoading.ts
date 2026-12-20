@@ -119,6 +119,33 @@ export function launchCreepFraction(p: LaunchProgress): number {
   return now + (launchNextFraction(p) - now) * 0.8;
 }
 
+/** One move of the launch bar: quickly to `to`, then a slow creep to `creepTo` */
+export interface BarRun {
+  from: number;
+  to: number;
+  creepTo: number;
+  start: number;
+  moveMs: number;
+  creepMs: number;
+}
+
+/**
+ * Where the bar is at `now` on its run, worked out the way the animation draws it (ease-out quad for the
+ * move, ease-out cubic for the creep), so the next move starts from it without asking the native side.
+ */
+export function shownAt(run: BarRun, now: number): number {
+  const t = now - run.start;
+  if (t <= 0) return run.from;
+  if (t < run.moveMs) {
+    const k = t / run.moveMs;
+    return run.from + (run.to - run.from) * (1 - (1 - k) * (1 - k));
+  }
+  const c = t - run.moveMs;
+  if (!run.creepMs || c >= run.creepMs) return run.creepMs ? run.creepTo : run.to;
+  const k = c / run.creepMs;
+  return run.to + (run.creepTo - run.to) * (1 - (1 - k) ** 3);
+}
+
 let progress: LaunchProgress = { base: 0, steps: [], done: [] };
 let finishedSteps = new Set<string>();
 const progressListeners = new Set<() => void>();
@@ -161,10 +188,37 @@ export function useLaunchProgress(): LaunchProgress {
   );
 }
 
+/**
+ * The loading screen stays up after the app is ready just long enough to fill its bar and fade
+ * (LYR-177), so it never vanishes half way; this says it has finished and can go.
+ */
+let coverGone = false;
+const coverListeners = new Set<() => void>();
+export function launchCoverGone(): boolean {
+  return coverGone;
+}
+export function hideLaunchCover() {
+  if (coverGone) return;
+  coverGone = true;
+  coverListeners.forEach((l) => l());
+}
+export function useLaunchCoverShown(phase: LaunchPhase): boolean {
+  const gone = useSyncExternalStore(
+    (l) => {
+      coverListeners.add(l);
+      return () => coverListeners.delete(l);
+    },
+    launchCoverGone,
+    launchCoverGone
+  );
+  return phase.kind !== 'ready' || !gone;
+}
+
 /** Tests only */
 export function resetLaunchProgress() {
   progress = { base: 0, steps: [], done: [] };
   finishedSteps = new Set();
+  coverGone = false;
 }
 
 /**

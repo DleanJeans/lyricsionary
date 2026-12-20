@@ -608,11 +608,27 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
 }
 
 /**
- * A word missed a second time, in a review's Once more round: its last tick for each skill of the
- * missed quiz type is taken away (or a step of carried points), so it loses points. Right answers there stay practice.
+ * A word missed a second time, in a review's Once more round. Only the quiz type's main skill (the
+ * first it lists) loses points, never a secondary one (Type in the blank takes from Writing, not
+ * Meaning): the last tick of a type that counts for that skill alone is taken away, or else a step
+ * of its carried points. Right answers there stay practice.
  */
 export function afterRetryMiss(word: SkillWord, typeId: string, now: number, definition?: string): SkillChanges {
-  return afterLineAnswer(word, typeId, false, now, definition);
+  const main = skillType(typeId)?.skills[0];
+  const unchanged: SkillChanges = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh, senses: word.senses };
+  if (!main) return unchanged;
+  const id = Object.entries(word.quizTypes ?? {})
+    .filter(([tid, r]) => r.correct && skillType(tid)?.skills.length === 1 && skillType(tid)?.skills[0] === main)
+    .sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+  if (id) {
+    const w = { ...word, ...typeAnswer(word, id, false, false, now, main === 'meaning' ? meaningFor(word, definition) : undefined) };
+    return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses };
+  }
+  // No tick of its own to take away: the points carried over from its old level go down a step
+  const carry = word.skillCarry?.[main];
+  const step = carry?.hard ? { hard: carry.hard - 1 } : carry?.easy ? { easy: carry.easy - 1 } : undefined;
+  const w = carry && step ? { ...word, skillCarry: { ...word.skillCarry, [main]: { ...carry, ...step } } } : word;
+  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses };
 }
 
 /** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */

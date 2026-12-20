@@ -158,4 +158,13 @@ describe('level buttons with chosen skills', () => {
     const after = { ...w, ...afterRetryMiss(w, 'meaning', start + 1) };
     expect(skillPoints(after, 'meaning') ?? 0).toBeLessThan(before);
   });
+
+  it('on a missed typing quiz takes nothing from Meaning, its secondary skill', () => {
+    let w = base();
+    w = answer(w, 'meaning');
+    w = answer(w, 'lyric-typed');
+    const meaning = skillPoints(w, 'meaning');
+    const after = { ...w, ...afterRetryMiss(w, 'lyric-typed', start + 1) };
+    expect(skillPoints(after, 'meaning')).toBe(meaning);
+  });
 });

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { Text } from './Text';
 
 /** A "Saved" check that pops in beside a word just saved and stays while its card is open */
@@ -28,7 +28,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: Radius.badge,
     backgroundColor: Colors.success + '26',
   },
   text: {

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { buildKnownGermanWords, getCompoundParts, getSplitPositions, splitAtPositions } from '../languages/german/compounds';
 import { Text } from './Text';
@@ -75,7 +75,7 @@ export default function CompoundSplitEditor({ word, split }: { word: string; spl
           <Ionicons name="close" size={16} color={Colors.textSecondary} />
         </TouchableOpacity>
         <TouchableOpacity accessibilityLabel="Save Split" style={styles.chip} onPress={split.save}>
-          <Ionicons name="checkmark" size={16} color={Colors.primary} />
+          <Ionicons name="checkmark" size={16} color={Colors.primaryLight} />
           <Text style={styles.chipText}>Done</Text>
         </TouchableOpacity>
       </View>
@@ -95,16 +95,7 @@ const styles = StyleSheet.create({
   splitLineActive: { width: 3, height: 30, borderRadius: 2, backgroundColor: Colors.primary, opacity: 1 },
   splitActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   splitPreview: { flex: 1, color: Colors.textSecondary, fontSize: 14 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  chipSecondary: { borderColor: Colors.border },
-  chipText: { color: Colors.primary, fontSize: 14, fontWeight: '600' },
+  chip: ui.outlineButtonCompact,
+  chipSecondary: {},
+  chipText: ui.outlineCompactText,
 });

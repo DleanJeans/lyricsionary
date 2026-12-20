@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import React from 'react';
 import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { getPushToken } from '../services/pushToken';
 import { allowReviewReminders } from '../services/reviewReminder';
@@ -109,8 +109,8 @@ const styles = StyleSheet.create({
   container: { gap: 12 },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reminderText: { flex: 1, fontSize: 13, color: Colors.text },
-  frequencyChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
-  frequencyChipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  frequencyText: { fontSize: 13, color: Colors.textSecondary },
-  frequencyTextOn: { color: Colors.white },
+  frequencyChip: ui.chip,
+  frequencyChipOn: ui.chipOn,
+  frequencyText: ui.chipText,
+  frequencyTextOn: ui.chipTextOn,
 });

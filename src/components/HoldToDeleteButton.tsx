@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { Text } from './Text';
 
 const HOLD_MS = 800;
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     width: 92,
     marginBottom: 10,
     marginLeft: 8,
-    borderRadius: 14,
+    borderRadius: Radius.button,
     overflow: 'hidden',
     backgroundColor: '#5A2530',
     justifyContent: 'center',

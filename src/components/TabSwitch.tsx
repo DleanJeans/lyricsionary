@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { Colors, Opacity } from '../constants/theme';
 
 export interface TabSwitchOption<K extends string> {
   key: K;
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   optionShort: { paddingHorizontal: 8 },
   optionFill: { flex: 1, justifyContent: 'center' },
   optionOn: { backgroundColor: Colors.primary },
-  optionOff: { opacity: 0.35 },
+  optionOff: { opacity: Opacity.disabled },
   text: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   textOn: { color: Colors.white },
   badge: { minWidth: 18, paddingHorizontal: 4, borderRadius: 8, backgroundColor: 'rgba(162,155,254,0.18)', alignItems: 'center' },

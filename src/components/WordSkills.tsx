@@ -99,12 +99,12 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
       </TouchableOpacity>
       {editing && onSet && (
         <View style={styles.segSet}>
-          {SKILL_SETTINGS.map((v, i) => {
+          {SKILL_SETTINGS.map((v) => {
             const current = v === value;
             return (
               <TouchableOpacity
                 key={v}
-                style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, current && styles.segSetItemOn]}
+                style={[styles.segSetItem, current && styles.segSetItemOn]}
                 onPress={() => onSet(v)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: current }}
@@ -124,12 +124,12 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
 function SetButtons({ value, label, onSet }: { value: number; label: string; onSet: (value: SkillSetting) => void }) {
   return (
     <View style={styles.segSet}>
-      {SKILL_SETTINGS.map((v, i) => {
+      {SKILL_SETTINGS.map((v) => {
         const current = v === value;
         return (
           <TouchableOpacity
             key={v}
-            style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, current && styles.segSetItemOn]}
+            style={[styles.segSetItem, current && styles.segSetItemOn]}
             onPress={() => onSet(v)}
             accessibilityRole="button"
             accessibilityState={{ selected: current }}
@@ -261,12 +261,12 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
             <View style={styles.senseSwitchRow}>
               <Text style={styles.senseSwitchLabel}>Meaning results for</Text>
               <View style={styles.senseSwitch}>
-                {senses.map(({ key }, i) => {
+                {senses.map(({ key }) => {
                   const on = key === tableSense;
                   return (
                     <TouchableOpacity
                       key={key}
-                      style={[styles.senseSwitchItem, i > 0 && styles.segSetItemDivider, on && styles.segSetItemOn]}
+                      style={[styles.senseSwitchItem, on && styles.segSetItemOn]}
                       onPress={() => setShownSense(key)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
@@ -320,13 +320,13 @@ const styles = StyleSheet.create({
   senseName: { width: 62, fontSize: 12, color: Colors.textSecondary },
   senseSwitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 6 },
   senseSwitchLabel: { fontSize: 12, color: Colors.textSecondary },
-  senseSwitch: { flexDirection: 'row', flexShrink: 1, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
-  senseSwitchItem: { paddingHorizontal: 10, paddingVertical: 6, maxWidth: 120, alignItems: 'center', justifyContent: 'center' },
-  segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
-  segSetItem: { minWidth: 64, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
-  segSetItemDivider: { borderLeftWidth: 1, borderLeftColor: Colors.primary },
+  // Shaped like TabSwitch, the one switch look across the app (LYR-183)
+  senseSwitch: { flexDirection: 'row', flexShrink: 1, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
+  senseSwitchItem: { paddingHorizontal: 9, maxWidth: 120, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
+  segSetItem: { minWidth: 64, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   segSetItemOn: { backgroundColor: Colors.primary },
-  segSetText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
+  segSetText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   segSetTextOn: { color: Colors.white },
   setHint: { fontSize: 11, color: Colors.textMuted },
   refresh: { fontSize: 12, color: Colors.textSecondary },

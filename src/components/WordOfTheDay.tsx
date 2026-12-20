@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { displayIpa } from '../utils/ipaList';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   wrap: { marginTop: 10, gap: 8 },
   card: {
     padding: 12,
-    borderRadius: 12,
+    borderRadius: Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surface,

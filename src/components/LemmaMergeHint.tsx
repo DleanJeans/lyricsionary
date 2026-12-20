@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { useStore } from '../store/useStore';
 import { getWiktionaryLemmas } from '../utils/wiktionary';
@@ -122,6 +122,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceLight,
   },
   chipText: { flexShrink: 1, fontSize: 13, color: Colors.textSecondary },
-  chipMerge: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  chipMerge: { backgroundColor: Colors.primary, borderRadius: Radius.badge, paddingHorizontal: 8, paddingVertical: 3 },
   chipMergeText: { fontSize: 12, color: Colors.white, fontWeight: '600' },
 });

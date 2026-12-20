@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, ui, Radius, Opacity } from '../constants/theme';
 import { saveBackupFile } from '../services/backupFile';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
@@ -82,7 +82,7 @@ export default function AnkiExport() {
               accessibilityState={{ checked: on }}
             >
               <Text style={[styles.chipText, on && styles.chipTextOn]}>{l.name}</Text>
-              <Text style={styles.chipCount}>{l.count}</Text>
+              <Text style={[styles.chipCount, on && styles.chipCountOn]}>{l.count}</Text>
             </TouchableOpacity>
           );
         })}
@@ -145,25 +145,16 @@ export default function AnkiExport() {
 
 const styles = StyleSheet.create({
   container: { gap: 10 },
-  label: { fontSize: 11, color: Colors.textMuted, fontWeight: '500', textTransform: 'uppercase', letterSpacing: 0.5 },
+  label: ui.sectionLabel,
   description: { fontSize: 13, color: Colors.textSecondary, lineHeight: 18 },
   subLabel: { fontSize: 13, color: Colors.textSecondary, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceLight,
-  },
-  chipOn: { borderColor: Colors.primary, backgroundColor: 'rgba(108,92,231,0.25)' },
-  chipText: { fontSize: 13, color: Colors.textSecondary },
-  chipTextOn: { color: Colors.text },
+  chip: ui.chip,
+  chipOn: ui.chipOn,
+  chipText: ui.chipText,
+  chipTextOn: ui.chipTextOn,
   chipCount: { fontSize: 12, color: Colors.textMuted },
+  chipCountOn: { color: 'rgba(255, 255, 255, 0.8)' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   switchText: { flex: 1, fontSize: 14, color: Colors.text },
@@ -173,10 +164,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     backgroundColor: Colors.primary,
   },
-  buttonOff: { opacity: 0.5 },
+  buttonOff: { opacity: Opacity.disabled },
   buttonText: { fontSize: 14, fontWeight: '700', color: Colors.white },
   status: { fontSize: 12, color: Colors.success },
   statusError: { color: Colors.danger },

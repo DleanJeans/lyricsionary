@@ -14,7 +14,7 @@ import {
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, Opacity } from '../constants/theme';
 
 /** The restart button's label: the web app reloads its page */
 export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart app';
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: Radius.button,
     gap: 8,
     flex: 1,
   },
@@ -154,11 +154,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: Radius.button,
     gap: 8,
   },
   updateButtonDisabled: {
-    opacity: 0.6,
+    opacity: Opacity.disabled,
   },
   updateButtonText: {
     fontSize: 13,

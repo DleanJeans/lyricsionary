@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { ui } from '../constants/theme';
 import { LANGUAGES } from '../constants/languages';
 
 interface LanguageTabButtonsProps {
@@ -31,6 +31,7 @@ export function FilterChip({ icon, label, count, selected, onPress, accessibilit
         pressed && styles.tabButtonPressed,
       ]}
       onPress={onPress}
+      hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
@@ -106,54 +107,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 8,
   },
-  tabButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44,
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  tabButtonSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  tabButtonPressed: {
-    opacity: 0.72,
-  },
+  // The app's filter chip (LYR-183)
+  tabButton: ui.chip,
+  tabButtonSelected: ui.chipOn,
+  tabButtonPressed: ui.pressed,
   flag: {
-    fontSize: 18,
+    fontSize: 16,
   },
-  languageName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  languageNameSelected: {
-    color: Colors.white,
-  },
-  badge: {
-    backgroundColor: Colors.border,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    minWidth: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeSelected: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-  },
-  badgeText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  badgeTextSelected: {
-    color: Colors.white,
-  },
+  languageName: ui.chipText,
+  languageNameSelected: ui.chipTextOn,
+  badge: ui.count,
+  badgeSelected: ui.countOn,
+  badgeText: ui.countText,
+  badgeTextSelected: ui.countTextOn,
 });

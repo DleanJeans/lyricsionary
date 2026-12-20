@@ -3,7 +3,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { makeKnownListChecker } from '../utils/knownList';
@@ -545,15 +545,15 @@ const styles = StyleSheet.create({
   wordFakePicked: { borderColor: Colors.danger, backgroundColor: 'rgba(255,107,107,0.12)' },
   wordFake: { borderStyle: 'dashed', borderColor: Colors.textMuted, backgroundColor: 'transparent' },
   fakeTag: { fontSize: 11, color: Colors.textMuted },
-  reviewButton: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  reviewButtonText: { flex: 1, fontSize: 14, fontWeight: '700', color: Colors.text },
+  reviewButton: { ...ui.outlineButton, justifyContent: 'flex-start', gap: 8, paddingHorizontal: 14 },
+  reviewButtonText: { ...ui.outlineText, flex: 1 },
   reviewBand: { fontSize: 14, fontWeight: '700', color: Colors.text },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingBottom: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendText: { fontSize: 12, color: Colors.textSecondary },
   wordText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: Colors.text },
   buttons: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12 },
-  button: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 14, paddingVertical: 15 },
+  button: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.button, paddingVertical: 15 },
   primary: { backgroundColor: Colors.primary },
   primaryText: { fontSize: 16, fontWeight: '700', color: Colors.white },
   ghost: { borderWidth: 1, borderColor: Colors.border },
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, lineHeight: 17, color: Colors.textMuted },
   estimateRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   estimate: { fontSize: 32, fontWeight: '700', color: Colors.text },
-  levelPill: { marginLeft: 'auto', backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'center' },
+  levelPill: { marginLeft: 'auto', backgroundColor: Colors.primary, borderRadius: Radius.badge, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'center' },
   levelText: { fontSize: 13, fontWeight: '700', color: Colors.white },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 80, gap: 2, marginTop: 10 },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },

@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, ui } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useIsWide } from '../hooks/useLayout';
 import { openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
@@ -33,6 +33,7 @@ import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from 
 import BrowserExtension from './BrowserExtension';
 import DeepLWorker from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
+import { TabSwitch } from './TabSwitch';
 import { Text } from './Text';
 import Toast from './Toast';
 import { signed, StepBar } from './WordQuiz';
@@ -568,8 +569,8 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           accessibilityState={{ selected: tab === 'saved' }}
           accessibilityLabel={tab === 'saved' ? 'Back to writing' : 'Saved sentences'}
         >
-          <Ionicons name={tab === 'saved' ? 'create-outline' : 'bookmark-outline'} size={14} color={Colors.text} />
-          <Text style={styles.langText}>{tab === 'saved' ? 'Write' : 'Saved'}</Text>
+          <Ionicons name={tab === 'saved' ? 'create-outline' : 'bookmark-outline'} size={14} color={tab === 'saved' ? Colors.white : Colors.textSecondary} />
+          <Text style={[styles.langText, tab === 'saved' && ui.chipTextOn]}>{tab === 'saved' ? 'Write' : 'Saved'}</Text>
           {tab !== 'saved' && savedHere.length > 0 && (
             <View style={styles.count}>
               <Text style={styles.countText}>{savedHere.length}</Text>
@@ -582,17 +583,15 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const tabs = (
     <View style={styles.tabs}>
-      {(['new', 'saved'] as const).map((t) => (
-        <TouchableOpacity key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
-          <Ionicons name={t === 'new' ? 'add' : 'bookmark-outline'} size={15} color={tab === t ? Colors.white : Colors.textSecondary} />
-          <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t === 'new' ? 'New' : 'Saved'}</Text>
-          {t === 'saved' && savedHere.length > 0 && (
-            <View style={styles.count}>
-              <Text style={styles.countText}>{savedHere.length}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      ))}
+      <TabSwitch
+        fill
+        selected={tab}
+        onSelect={setTab}
+        options={[
+          { key: 'new', label: 'New', icon: 'add' },
+          { key: 'saved', label: 'Saved', icon: 'bookmark-outline', badge: savedHere.length },
+        ]}
+      />
     </View>
   );
 
@@ -1109,7 +1108,7 @@ const styles = StyleSheet.create({
   promptAskWide: { marginTop: 0, alignSelf: 'flex-start' },
   buttonsWide: { alignItems: 'center', gap: 12 },
   primaryWide: { width: 220 },
-  pillOn: { borderColor: Colors.primary, backgroundColor: 'rgba(108,92,231,0.18)' },
+  pillOn: ui.chipOn,
   boxCompact: { minHeight: 130, paddingVertical: 10 },
   inputCompact: { minHeight: 60 },
   shortcut: { fontSize: 11.5, fontWeight: '500', color: 'rgba(255,255,255,0.75)', marginLeft: 4 },
@@ -1125,17 +1124,13 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: Colors.text },
   subtitle: { fontSize: 14, color: Colors.textSecondary, marginTop: 2 },
   langRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  langPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
-  langText: { fontSize: 13, color: Colors.text },
+  langPill: { ...ui.chip, paddingHorizontal: 10 },
+  langText: ui.chipText,
   flag: { fontSize: 13 },
   switchRow: { flexDirection: 'row', marginBottom: 14 },
-  tabs: { flexDirection: 'row', marginTop: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabOn: { borderBottomColor: Colors.primary },
-  tabText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
-  tabTextOn: { color: Colors.white },
-  count: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
-  countText: { fontSize: 11, fontWeight: '700', color: Colors.white },
+  tabs: { marginTop: 10 },
+  count: ui.count,
+  countText: ui.countText,
   body: { padding: 12, gap: 10, paddingBottom: 24 },
   // Write mode locked on the web until the extension is connected (LYR-184)
   lockBody: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
@@ -1147,7 +1142,7 @@ const styles = StyleSheet.create({
   box: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, gap: 6 },
   boxFocus: { borderColor: Colors.primary, borderWidth: 1.5 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.7, color: Colors.textSecondary },
+  label: ui.sectionLabel,
   labelHint: { fontSize: 11.5, color: Colors.textMuted },
   input: { fontSize: 16, lineHeight: 23, color: Colors.text, minHeight: 48, padding: 0, textAlignVertical: 'top' },
   sourceNow: { fontSize: 14, color: Colors.textSecondary },
@@ -1158,9 +1153,9 @@ const styles = StyleSheet.create({
   // Blurred the way Learn blurs a hidden translation (a shadow-only text shows as dark text on Android)
   blurred: { fontSize: 16, lineHeight: 24, color: Colors.text, filter: 'blur(5px)' },
   blurredSmall: { fontSize: 15, lineHeight: 21 },
-  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 8, paddingVertical: 3 },
-  smallButtonDisabled: { opacity: 0.6 },
-  smallButtonText: { fontSize: 12, color: Colors.primaryLight },
+  smallButton: { ...ui.outlineButtonCompact, minHeight: 28, gap: 4, paddingHorizontal: 8 },
+  smallButtonDisabled: ui.disabled,
+  smallButtonText: ui.outlineCompactText,
   blurredWaiting: { color: Colors.textMuted },
   hiddenOver: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   hiddenText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
@@ -1177,7 +1172,7 @@ const styles = StyleSheet.create({
   outlineText: { fontSize: 15, color: Colors.primaryLight },
   disabled: { opacity: 0.45 },
   dock: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.background },
-  scoreCard: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 16, padding: 12, gap: 8 },
+  scoreCard: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.card, padding: 12, gap: 8 },
   scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   scoreBig: { fontSize: 28, fontWeight: '700', color: Colors.success },
   bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.surfaceLight, gap: 2 },
@@ -1197,7 +1192,7 @@ const styles = StyleSheet.create({
   sameBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 9, backgroundColor: 'rgba(0,184,148,0.1)', borderWidth: 1, borderColor: 'rgba(0,184,148,0.35)' },
   sameText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: Colors.text },
   sameQuote: { fontSize: 13.5, fontStyle: 'italic', color: Colors.textSecondary },
-  orderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, marginTop: 2 },
+  orderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: Colors.surfaceLight, borderRadius: Radius.badge, paddingHorizontal: 9, paddingVertical: 4, marginTop: 2 },
   orderText: { fontSize: 12, color: Colors.textSecondary },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 40 },
   entry: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, gap: 6 },
@@ -1212,8 +1207,8 @@ const styles = StyleSheet.create({
   builtEmpty: { fontSize: 14, color: Colors.textMuted },
   bank: { gap: 8, paddingHorizontal: 2 },
   bankFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  tile: { borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceLight, paddingHorizontal: 10, paddingVertical: 6 },
-  tileOn: { borderColor: Colors.primary, backgroundColor: 'rgba(108,92,231,0.15)' },
+  tile: { borderRadius: Radius.tile, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceLight, paddingHorizontal: 10, paddingVertical: 6 },
+  tileOn: ui.tileOn,
   tileUsed: { opacity: 0.25 },
   tileText: { fontSize: 16, color: Colors.text },
   tileTextUsed: { color: Colors.textMuted },

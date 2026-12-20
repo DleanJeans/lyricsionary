@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { Song, WordContext, WordEntry } from '../types';
@@ -189,7 +189,7 @@ const UnsavedCard = memo(function UnsavedCard({
 });
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: Colors.textMuted, marginTop: 10, marginBottom: 8, marginLeft: 2 },
+  label: { ...ui.sectionLabel, marginTop: 10, marginBottom: 8, marginLeft: 2 },
   card: {
     backgroundColor: 'rgba(26, 26, 46, 0.35)',
     borderRadius: 14,

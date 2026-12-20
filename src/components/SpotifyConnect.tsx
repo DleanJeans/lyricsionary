@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { musicNeedsService, SPOTIFY_NEEDS_TEXT, SPOTIFY_ROW_HEIGHT, SPOTIFY_TOGGLE_SIZE } from '../utils/spotifyRows';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, Opacity } from '../constants/theme';
 import {
   getCustomSpotifyClientId,
   setSpotifyClientId,
@@ -214,11 +214,11 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     backgroundColor: '#1DB954',
   },
   buttonDisabled: {
-    opacity: 0.5,
+    opacity: Opacity.disabled,
   },
   buttonText: {
     fontSize: 14,

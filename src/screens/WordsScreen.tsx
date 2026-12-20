@@ -18,7 +18,7 @@ import { Text, TextInput } from '../components/Text';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import { useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, ui } from '../constants/theme';
 import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -1304,25 +1304,14 @@ export default function WordsScreen() {
         {/* Sub-tabs only when one list shows at a time; in columns each list has its own header */}
         {showFrequency && !topColumns && (
           <View style={styles.topModes}>
-            <View style={styles.modeSegment} accessibilityRole="radiogroup" accessibilityLabel="Top list">
-              {TOP_MODES.map((key) => {
-                const on = topMode === key;
+            <TabSwitch
+              selected={topMode}
+              onSelect={setTopMode}
+              options={TOP_MODES.map((key) => {
                 const off = key === 'common' && !commonLang;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    style={[styles.modeOption, on && styles.modeOptionOn]}
-                    onPress={() => setTopMode(key)}
-                    disabled={off}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: off }}
-                    accessibilityLabel={off ? 'Most common, pick a language first' : `Most ${key}`}
-                  >
-                    <Text style={[styles.modeText, { color: on ? Colors.primaryLight : off ? Colors.textMuted : Colors.textSecondary }, off && styles.modeTextOff]} numberOfLines={1}>{TOP_MODE_LABELS[key]}</Text>
-                  </TouchableOpacity>
-                );
+                return { key, label: TOP_MODE_LABELS[key], disabled: off, accessibilityLabel: off ? 'Most common, pick a language first' : `Most ${key}` };
               })}
-            </View>
+            />
           </View>
         )}
         {/* One slim line: a Not saved only checkbox on the left, the sort (Seen) on the right */}
@@ -1584,18 +1573,8 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 10,
   },
-  selectButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  selectButtonOn: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary + '30',
-  },
+  selectButton: { ...ui.iconRound, borderWidth: 1, borderColor: 'transparent' },
+  selectButtonOn: ui.tileOn,
   flagIcon: {
     fontSize: 22,
   },
@@ -1613,16 +1592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     justifyContent: 'center',
   },
-  cefrChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
+  cefrChip: { ...ui.chip, gap: 4, paddingHorizontal: 8 },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1731,15 +1701,10 @@ const styles = StyleSheet.create({
   hoverActionOn: { backgroundColor: Colors.surfaceLight },
   topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
   // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick
-  modeSegment: { flexDirection: 'row', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 16, padding: 2, gap: 2 },
-  modeOption: { paddingHorizontal: 14, paddingVertical: 3, borderRadius: 13, borderWidth: 1, borderColor: 'transparent' },
-  modeOptionOn: { backgroundColor: Colors.primary + '33', borderColor: Colors.primary + '88' },
-  modeText: { fontSize: 12, fontWeight: '600' },
   unsavedToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28, flexShrink: 1, minWidth: 0 },
   unsavedBox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: Colors.textMuted, alignItems: 'center', justifyContent: 'center' },
   unsavedBoxOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   unsavedText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary, flexShrink: 1 },
-  modeTextOff: { opacity: 0.5 },
   highlightRow: { backgroundColor: Colors.primary + '22', borderRadius: 10 },
   topFilters: {
     flexDirection: 'row',

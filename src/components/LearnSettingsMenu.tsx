@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState, type ReactNode } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LANGUAGES, ROMANIZED } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { formatIpa } from '../utils/ipaDisplay';
 import { LearnLyricsLine, type LearnLine } from './LearnLyricsView';
 import { Text } from './Text';
@@ -222,7 +222,7 @@ export default function LearnSettingsMenu({
     setTimeout(() => setCopiedSections(false), 2000);
   };
 
-  const chipIconColor = (selected: boolean) => (selected ? Colors.primaryLight : Colors.textSecondary);
+  const chipIconColor = (selected: boolean) => (selected ? Colors.white : Colors.textSecondary);
 
   return (
     <Modal visible={visible} transparent animationType="fade">
@@ -422,7 +422,7 @@ export default function LearnSettingsMenu({
             </View>
 
             <TouchableOpacity style={styles.editButton} onPress={() => { onEdit(); onClose(); }}>
-              <Ionicons name="create-outline" size={20} color={Colors.text} />
+              <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />
               <Text style={styles.editButtonText}>Edit song</Text>
             </TouchableOpacity>
           </ScrollView>
@@ -475,13 +475,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    ...ui.sectionLabel,
     marginTop: 18,
     marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   meaningQuizNote: {
     fontSize: 12,
@@ -493,31 +489,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 999,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
+  // The app's filter chip (LYR-183)
+  chip: ui.chip,
   iconChip: {
-    alignSelf: 'stretch',
     paddingHorizontal: 12,
   },
-  chipSelected: {
-    backgroundColor: 'rgba(108, 92, 231, 0.18)',
-    borderColor: Colors.primary,
-  },
-  chipText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-  },
-  chipTextSelected: {
-    color: Colors.text,
-  },
+  chipSelected: ui.chipOn,
+  chipText: ui.chipText,
+  chipTextSelected: ui.chipTextOn,
   flag: {
     fontSize: 16,
   },
@@ -530,19 +509,14 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 20,
   },
+  // The app's tile (LYR-183)
   tile: {
+    ...ui.tile,
     flex: 1,
     gap: 6,
     padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: Colors.surfaceLight,
   },
-  tileOn: {
-    backgroundColor: 'rgba(108, 92, 231, 0.18)',
-    borderColor: Colors.primary,
-  },
+  tileOn: ui.tileOn,
   tileLabel: {
     fontSize: 14,
     fontWeight: '600',
@@ -553,21 +527,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
   },
+  // The app's outlined button (LYR-183)
   editButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    ...ui.outlineButton,
     marginTop: 14,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  editButtonText: {
-    fontSize: 15,
-    color: Colors.text,
-  },
+  editButtonText: ui.outlineText,
   sampleLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',

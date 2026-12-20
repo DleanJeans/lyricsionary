@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Radius } from '../constants/theme';
 import { isRomanized } from '../constants/languages';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { pauseQuizSong, playQuizSong } from '../services/spotify';
@@ -409,14 +409,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 14,
-    gap: 8,
-  },
+  card: { ...ui.card, padding: 14, gap: 8 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -499,14 +492,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     paddingVertical: 12,
   },
-  nextButtonQuiet: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
+  nextButtonQuiet: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.primary },
   nextText: {
     fontSize: 15,
     fontWeight: '700',

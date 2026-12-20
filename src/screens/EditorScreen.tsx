@@ -16,7 +16,7 @@ import { originalVersionName, translationNames } from '../utils/translationNames
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store/useStore';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, ui } from '../constants/theme';
 import { LANGUAGES, findTranslationLanguageName, getLanguageNameFromCode, isRomanized, translationLanguagesFor } from '../constants/languages';
 import { matchesSearch } from '../utils/search';
 import { HAS_WEB_TAB, openWebPage } from '../utils/webTab';
@@ -1085,7 +1085,7 @@ export default function EditorScreen() {
           </TouchableOpacity>
         ))}
         <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-          <Ionicons name="add" size={20} color={Colors.primary} />
+          <Ionicons name="add" size={14} color={Colors.primaryLight} />
           <Text style={styles.addTabText}>Add Translation</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -1126,7 +1126,7 @@ export default function EditorScreen() {
             );
           })}
           <TouchableOpacity
-            style={styles.versionChip}
+            style={styles.addVersion}
             onPress={() => {
               setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
               setVersion(extraOriginals.length + 1);
@@ -1134,8 +1134,8 @@ export default function EditorScreen() {
             accessibilityRole="button"
             accessibilityLabel="Add another version"
           >
-            <Ionicons name="add" size={14} color={Colors.primary} />
-            <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add version</Text>
+            <Ionicons name="add" size={14} color={Colors.primaryLight} />
+            <Text style={styles.addTabText}>Add version</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
@@ -1146,7 +1146,7 @@ export default function EditorScreen() {
               style={[styles.toggle, isShowingOriginal && styles.toggleActive]}
               onPress={() => setIsShowingOriginal(!isShowingOriginal)}
             >
-              <Ionicons name="language-outline" size={18} color={isShowingOriginal ? Colors.white : Colors.primary} />
+              <Ionicons name="language-outline" size={18} color={isShowingOriginal ? Colors.white : Colors.primaryLight} />
               <Text style={[styles.toggleText, isShowingOriginal && styles.toggleTextActive]}>
                 Show Original
               </Text>
@@ -1163,7 +1163,7 @@ export default function EditorScreen() {
               accessibilityRole="button"
               accessibilityLabel="Select lines to translate"
             >
-              <Ionicons name="checkmark-done" size={18} color={selectMode ? Colors.white : Colors.primary} />
+              <Ionicons name="checkmark-done" size={18} color={selectMode ? Colors.white : Colors.primaryLight} />
               <Text style={[styles.toggleText, selectMode && styles.toggleTextActive]}>Select lines</Text>
             </TouchableOpacity>
           )}
@@ -1220,7 +1220,7 @@ export default function EditorScreen() {
               accessibilityRole="button"
               accessibilityLabel="Select lines to translate"
             >
-              <Ionicons name="checkmark-done" size={14} color={selectMode ? Colors.white : Colors.primary} />
+              <Ionicons name="checkmark-done" size={14} color={selectMode ? Colors.white : Colors.primaryLight} />
               <Text style={[styles.colChipText, selectMode && styles.toggleTextActive]}>Select lines</Text>
             </TouchableOpacity>
           )}
@@ -1271,7 +1271,7 @@ export default function EditorScreen() {
               );
             })}
             <TouchableOpacity
-              style={styles.versionChip}
+              style={styles.addVersion}
               onPress={() => {
                 setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
                 setVersion(extraOriginals.length + 1);
@@ -1280,8 +1280,8 @@ export default function EditorScreen() {
               accessibilityRole="button"
               accessibilityLabel="Add another version"
             >
-              <Ionicons name="add" size={14} color={Colors.primary} />
-              <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add version</Text>
+              <Ionicons name="add" size={14} color={Colors.primaryLight} />
+              <Text style={styles.addTabText}>Add version</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1315,7 +1315,7 @@ export default function EditorScreen() {
       </View>
       <View style={{ flex: 1 }} />
       <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-        <Ionicons name="add" size={20} color={Colors.primary} />
+        <Ionicons name="add" size={14} color={Colors.primaryLight} />
         <Text style={styles.addTabText}>Add Translation</Text>
       </TouchableOpacity>
       <View style={styles.wideActions}>
@@ -1544,8 +1544,8 @@ const styles = StyleSheet.create({
   colName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   colNameText: { color: Colors.textSecondary, fontSize: 14, fontWeight: '700' },
   colNameActive: { color: Colors.text },
-  colChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
-  colChipText: { color: Colors.primary, fontSize: 13 },
+  colChip: { ...ui.outlineButtonCompact, minHeight: 28, paddingHorizontal: 10 },
+  colChipText: ui.outlineCompactText,
   narrowLayout: {
     flex: 1,
   },
@@ -1574,10 +1574,13 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 8,
   },
+  // A header icon button: bare, 44 square (LYR-183)
   iconButton: {
-    padding: 8,
-    backgroundColor: Colors.surface,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.button,
     zIndex: 1,
   },
   inputRow: {
@@ -1596,44 +1599,27 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   searchButton: {
+    ...ui.button,
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    gap: 8,
   },
   deeplButton: {
     backgroundColor: Colors.success,
   },
-  searchButtonText: {
-    color: Colors.white,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  disabled: {
-    opacity: 0.35,
-  },
+  searchButtonText: ui.buttonText,
+  disabled: ui.disabled,
   tabBar: {
     flexGrow: 0,
     marginBottom: 10,
   },
+  // Translation tabs use the app's filter chip (LYR-183); room on the right for the close button
   tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
+    ...ui.chip,
     paddingRight: 32,
     position: 'relative',
     marginRight: 8,
   },
   originalTab: {
-    paddingRight: 16,
+    paddingRight: 12,
   },
   tabPencil: {
     marginRight: 2,
@@ -1692,24 +1678,10 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 2,
   },
-  versionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  versionChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  versionChipText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
+  versionChip: ui.chip,
+  versionChipActive: ui.chipOn,
+  versionChipText: ui.chipText,
+  addVersion: ui.addChip,
   tabFavicon: {
     width: 14,
     height: 14,
@@ -1732,33 +1704,12 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontSize: 14,
   },
-  tabActive: {
-    backgroundColor: Colors.primary,
-  },
-  tabText: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  tabTextActive: {
-    color: Colors.white,
-  },
-  addTab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderStyle: 'dashed',
-    gap: 4,
-  },
-  addTabText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '500',
-  },
+  tabActive: ui.chipOn,
+  tabText: ui.chipText,
+  tabTextActive: ui.chipTextOn,
+  // Dashed: nothing here yet, tap to add
+  addTab: ui.addChip,
+  addTabText: ui.addText,
   lyricsContainer: {
     flex: 1,
     marginBottom: 10,
@@ -1784,18 +1735,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  selectChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  selectChipText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  selectChip: ui.outlineButtonCompact,
+  selectChipText: ui.outlineCompactText,
   deeplBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1810,53 +1751,18 @@ const styles = StyleSheet.create({
   },
   deeplBarText: { color: Colors.text, fontSize: 13 },
   deeplBarError: { color: '#e5534b', fontSize: 12, marginTop: 2 },
-  deeplBarButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  deeplBarPrimary: { backgroundColor: Colors.primary },
-  deeplBarButtonText: { color: Colors.primary, fontSize: 13, fontWeight: '600' },
-  selectTranslate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: Colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
+  deeplBarButton: ui.outlineButtonCompact,
+  deeplBarPrimary: ui.buttonOn,
+  deeplBarButtonText: ui.outlineCompactText,
+  selectTranslate: ui.button,
   togglesRow: {
     flexDirection: 'row',
     gap: 8,
     marginBottom: 10,
   },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    gap: 6,
-  },
-  toggleActive: {
-    backgroundColor: Colors.primary,
-  },
-  toggleText: {
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  toggleTextActive: {
-    color: Colors.white,
-  },
+  // The app's outlined button; solid when on (LYR-183)
+  toggle: ui.outlineButton,
+  toggleActive: ui.buttonOn,
+  toggleText: ui.outlineText,
+  toggleTextActive: { color: Colors.white },
 });

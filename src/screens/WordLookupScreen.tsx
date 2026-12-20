@@ -46,7 +46,7 @@ import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
 import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
 import { wordMeanings } from '../utils/wordMeanings';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
@@ -1556,7 +1556,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           )}
 
           <TouchableOpacity style={styles.addContextButton} onPress={addWordSense} accessibilityRole="button">
-            <Ionicons name="add-circle-outline" size={22} color={Colors.primary} />
+            <Ionicons name="add-circle-outline" size={18} color={Colors.primaryLight} />
             <Text style={styles.addContextButtonText}>Add context</Text>
           </TouchableOpacity>
         </View>
@@ -1768,17 +1768,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: 16,
   },
-  saveButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  saveButtonText: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  saveButton: ui.button,
+  saveButtonText: ui.buttonText,
   saveButtonDisabled: {
     opacity: 0.4,
   },
@@ -1794,13 +1785,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  contextLabel: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
+  contextLabel: { ...ui.sectionLabel, marginBottom: 6 },
   
   wordTransformButtons: {
     marginLeft: 16,
@@ -1881,7 +1866,7 @@ const styles = StyleSheet.create({
   },
   ipaResultButton: {
     backgroundColor: Colors.surface,
-    borderRadius: 8,
+    borderRadius: Radius.button,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
@@ -1891,22 +1876,8 @@ const styles = StyleSheet.create({
     color: Colors.text,
     fontSize: 14,
   },
-  addContextButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  addContextButtonText: {
-    color: Colors.primary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  addContextButton: { ...ui.outlineButton, borderStyle: 'dashed' },
+  addContextButtonText: ui.outlineText,
   sourceSelector: {
     flexDirection: 'row',
     alignItems: 'center',

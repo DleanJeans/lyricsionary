@@ -55,7 +55,7 @@ export default function LineNote({ song, line, style }: { song: Song; line: stri
         accessibilityLabel={note ? 'Edit line note' : 'Add note on this line'}
       >
         {note ? <Ionicons name="chatbox-ellipses-outline" size={12} color={Colors.primaryLight} /> : null}
-        <Text style={styles.pillText}>{note || '+ Line note'}</Text>
+        <Text style={[styles.pillText, !note && styles.pillTextEmpty]}>{note || '+ Line note'}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -75,8 +75,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.background,
   },
-  pillEmpty: { borderStyle: 'dashed' },
+  pillEmpty: { borderStyle: 'dashed', borderColor: Colors.primary },
   pillText: { flexShrink: 1, fontSize: 12, color: Colors.textSecondary },
+  pillTextEmpty: { color: Colors.primaryLight, fontWeight: '600' },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',

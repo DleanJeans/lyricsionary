@@ -4,7 +4,7 @@ import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Radius } from '../constants/theme';
 import { getLowercaseVersion, getWordTransforms, hasHyphenInMiddle, isCapitalized } from '../utils/wordTransform';
 import { getCachedWiktionaryEntry, hasWiktionaryEntry } from '../utils/wiktionary';
 
@@ -111,7 +111,7 @@ export default function WordTransformButtons({
           style={compact ? styles.buttonCompact : styles.button}
           onPress={() => handleLookup(transformedWord)}
         >
-          {(!compact || transformedWord === word) && <Ionicons name="search" size={16} color={Colors.primary} />}
+          {(!compact || transformedWord === word) && <Ionicons name="search" size={16} color={Colors.primaryLight} />}
           {transformedWord !== word && (
             <Text style={compact ? styles.buttonTextCompact : styles.buttonText}>{transformedWord}</Text>
           )}
@@ -131,19 +131,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  label: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-  },
-  buttonCompact: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    maxWidth: '100%',
-  },
+  label: ui.sectionLabel,
+  buttonCompact: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.button, paddingHorizontal: 10, paddingVertical: 5, maxWidth: '100%' },
   buttonTextCompact: {
     flexShrink: 1,
     ...webWordBreak,
@@ -151,23 +140,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    gap: 6,
-    maxWidth: '100%',
-  },
-  buttonText: {
-    flexShrink: 1,
-    ...webWordBreak,
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  button: { ...ui.outlineButtonCompact, maxWidth: '100%' },
+  buttonText: { ...ui.outlineCompactText, flexShrink: 1, ...webWordBreak },
 });

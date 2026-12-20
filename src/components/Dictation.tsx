@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AccentKeys from './AccentKeys';
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { checkDictation, type DictationMark, type DictationResult } from '../utils/dictation';
 
 interface DictationProps {
@@ -137,8 +137,8 @@ const styles = StyleSheet.create({
   extra: { fontSize: 13, color: Colors.textSecondary },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   score: { flex: 1, fontSize: 13, color: Colors.textSecondary },
-  button: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
+  button: ui.buttonCompact,
   checkButton: { alignSelf: 'flex-end' },
   disabled: { opacity: 0.5 },
-  buttonText: { fontSize: 14, color: Colors.white, fontWeight: '600' },
+  buttonText: ui.buttonCompactText,
 });

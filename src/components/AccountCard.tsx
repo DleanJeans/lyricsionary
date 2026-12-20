@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { canSignIn } from '../services/cloudAuth';
 import { signIn, signOut, syncNow, useSyncStatus } from '../services/sync/cloudSync';
 import { Text } from './Text';
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     backgroundColor: Colors.white,
-    borderRadius: 20,
+    borderRadius: Radius.button,
     paddingVertical: 9,
   },
   googleText: { fontSize: 14, fontWeight: '600', color: Colors.background },

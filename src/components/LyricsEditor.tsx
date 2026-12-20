@@ -13,7 +13,7 @@ import { lineInputRows } from '../utils/lineInputRows';
 import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from './Text'
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import {
   findRepeatedLines,
   applyEditToLines,
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: Colors.primary,
-    borderRadius: 14,
+    borderRadius: Radius.button,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },

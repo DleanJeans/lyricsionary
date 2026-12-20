@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { Backup, backupFileName, createBackup, markBackedUp, parseBackup, restoreBackup, summarizeBackup } from '../services/backup';
 import { pickBackupFile, saveBackupFile, saveSafetyCopy } from '../services/backupFile';
 import ConfirmDialog from './ConfirmDialog';
@@ -123,7 +123,7 @@ export default function DataTransfer() {
             <Ionicons
               name="download-outline"
               size={16}
-              color={Colors.text}
+              color={Colors.primaryLight}
             />
             <Text style={styles.buttonText}>Export</Text>
           </TouchableOpacity>
@@ -135,7 +135,7 @@ export default function DataTransfer() {
             <Ionicons
               name="folder-open-outline"
               size={16}
-              color={Colors.text}
+              color={Colors.primaryLight}
             />
             <Text style={styles.buttonText}>Import</Text>
           </TouchableOpacity>
@@ -209,13 +209,7 @@ const styles = StyleSheet.create({
   container: {
     gap: 10,
   },
-  label: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    fontWeight: '500',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
+  label: ui.sectionLabel,
   description: {
     fontSize: 13,
     color: Colors.textSecondary,
@@ -226,23 +220,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  button: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: Colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  buttonText: {
-    fontSize: 13,
-    color: Colors.text,
-    fontWeight: '600',
-  },
+  button: { ...ui.outlineButton, flex: 1 },
+  buttonText: ui.outlineCompactText,
   linkButton: {
     flexDirection: 'row',
     alignItems: 'center',

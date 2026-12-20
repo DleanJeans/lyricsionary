@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { LANGUAGES, isSameLanguage } from '../constants/languages';
 import { Text } from './Text';
 
@@ -20,7 +20,7 @@ export default function LanguagePill({ language, languages }: { language?: strin
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, backgroundColor: Colors.surface },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.badge, backgroundColor: Colors.surface },
   flag: { fontSize: 12, lineHeight: 14, includeFontPadding: false, textAlignVertical: 'center' },
   text: { fontSize: 11, lineHeight: 14, includeFontPadding: false, textAlignVertical: 'center', fontWeight: '700', color: Colors.textSecondary, letterSpacing: 0.4 },
 });

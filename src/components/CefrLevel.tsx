@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, Vie
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import { CEFR_LEVELS, cefrColor, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
@@ -360,11 +360,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.primary,
     backgroundColor: 'rgba(108,92,231,0.18)',
-    borderRadius: 10,
+    borderRadius: Radius.badge,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  pillSmall: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8 },
+  pillSmall: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.badge },
   pillPre: { borderColor: Colors.border, backgroundColor: 'transparent' },
   pillText: { color: Colors.primaryLight, fontWeight: '700' },
   pillTextPre: { color: Colors.textSecondary },
@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 12,
+    borderRadius: Radius.card,
   },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardText: { fontSize: 13, color: Colors.textSecondary, flexShrink: 1, marginRight: 'auto' },

@@ -12,7 +12,7 @@ import LanguageSelect from './LanguageSelect';
 import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
@@ -29,6 +29,7 @@ import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
+import { TabSwitch } from './TabSwitch';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
@@ -626,7 +627,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                   return (
                     <TouchableOpacity
                       key={skill}
-                      style={[styles.skillChip, on && { backgroundColor: Colors.primary + '40', borderColor: Colors.primary }]}
+                      style={[styles.skillChip, on && ui.tileOn]}
                       onPress={() => setSkillsPicked(toggleSkill(skillsPicked, skill))}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on }}
@@ -642,43 +643,19 @@ export default function ReviewSession(props: ReviewSessionProps) {
             <View style={[styles.priorityCard, styles.priorityRowCard]}>
               <View style={styles.priorityGroup}>
                 <Text style={styles.sectionLabel}>{PRIORITIZE_LABEL}</Text>
-                <View style={styles.savedSegment} accessibilityRole="radiogroup" accessibilityLabel={PRIORITIZE_LABEL}>
-                  {firsts.map((key) => {
-                    const on = most === key;
-                    return (
-                      <TouchableOpacity
-                        key={key}
-                        style={[styles.savedOption, styles.mostOption, on && { backgroundColor: Colors.primary }]}
-                        onPress={() => setPriority({ ...priority, most: key })}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={`Most ${key}`}
-                      >
-                        <Text style={[styles.savedText, styles.mostText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{FIRST_LABELS[key]}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TabSwitch
+                  selected={most}
+                  onSelect={(key) => setPriority({ ...priority, most: key })}
+                  options={firsts.map((key) => ({ key, label: FIRST_LABELS[key], accessibilityLabel: `Most ${key}` }))}
+                />
               </View>
               <View style={styles.priorityGroup}>
                 <Text style={styles.sectionLabel}>{SAVED_LABEL}</Text>
-                <View style={styles.savedSegment} accessibilityRole="radiogroup" accessibilityLabel={SAVED_LABEL}>
-                  {(['newest', 'oldest'] as const).map((key) => {
-                    const on = priority.saved === key;
-                    return (
-                      <TouchableOpacity
-                        key={key}
-                        style={[styles.savedOption, styles.mostOption, on && { backgroundColor: Colors.primary }]}
-                        onPress={() => setPriority({ ...priority, saved: key })}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={`${key === 'newest' ? 'Newest' : 'Oldest'} saved first`}
-                      >
-                        <Text style={[styles.savedText, styles.mostText, { color: on ? Colors.white : Colors.primaryLight }]} numberOfLines={1}>{key === 'newest' ? 'Newest' : 'Oldest'}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TabSwitch
+                  selected={priority.saved}
+                  onSelect={(key) => setPriority({ ...priority, saved: key })}
+                  options={(['newest', 'oldest'] as const).map((key) => ({ key, label: key === 'newest' ? 'Newest' : 'Oldest', accessibilityLabel: `${key === 'newest' ? 'Newest' : 'Oldest'} saved first` }))}
+                />
               </View>
             </View>
             <TouchableOpacity style={[styles.button, (!picked.length || !!building) && { opacity: 0.4 }]} disabled={!picked.length || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
@@ -2105,7 +2082,7 @@ const styles = StyleSheet.create({
   historyLinkText: { fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
   wordCard: { backgroundColor: Colors.surfaceLight, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
   wordCardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 },
-  levelChip: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  levelChip: { borderRadius: Radius.badge, paddingHorizontal: 7, paddingVertical: 3 },
   levelChipText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4, color: Colors.background },
   wordRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 },
   cardWord: { fontSize: 24, fontWeight: '700', color: Colors.text },
@@ -2115,7 +2092,7 @@ const styles = StyleSheet.create({
   wordCardRight: { borderColor: 'rgba(0, 184, 148, 0.55)', backgroundColor: '#1F3040' },
   wordCardClose: { borderColor: 'rgba(253, 203, 110, 0.55)', backgroundColor: '#383A33' },
   wordCardWrong: { borderColor: 'rgba(255, 107, 107, 0.55)', backgroundColor: '#33263A' },
-  verdictPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingLeft: 6, paddingRight: 9, paddingVertical: 2 },
+  verdictPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: Radius.badge, paddingLeft: 6, paddingRight: 9, paddingVertical: 2 },
   verdictPillRight: { backgroundColor: 'rgba(0, 184, 148, 0.16)' },
   verdictPillClose: { backgroundColor: 'rgba(253, 203, 110, 0.16)' },
   verdictPillWrong: { backgroundColor: 'rgba(255, 107, 107, 0.16)' },
@@ -2133,10 +2110,10 @@ const styles = StyleSheet.create({
   givenWord: { color: Colors.danger, fontWeight: '600' },
   missedMeaning: { color: Colors.danger, textDecorationLine: 'line-through' },
   rightMeaning: { color: Colors.success, fontWeight: '700' },
-  lineCard: { backgroundColor: Colors.background, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
+  lineCard: { backgroundColor: Colors.background, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
   cardLine: { fontSize: 16, color: Colors.text, lineHeight: 22 },
   cardTranslation: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },
-  iconButton: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: Colors.border, borderRadius: 9, paddingHorizontal: 8, height: 30, justifyContent: 'center', minWidth: 30 },
+  iconButton: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.button, paddingHorizontal: 8, height: 32, justifyContent: 'center', minWidth: 32 },
   iconButtonText: { fontSize: 12, fontWeight: '600', color: Colors.primaryLight },
   wrongLanguageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   songRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -2184,7 +2161,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   langPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  langPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
+  langPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.badge, borderWidth: 1, borderColor: Colors.border },
   langPillFlag: { fontSize: 13 },
   langPillText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
   progressBar: {
@@ -2262,10 +2239,10 @@ const styles = StyleSheet.create({
   hintLabel: { fontSize: 12, fontWeight: '600', color: Colors.textMuted },
   hintLabelTitle: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
   hintLabelStruck: { textDecorationLine: 'line-through' },
-  hintSegments: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primaryLight, borderRadius: 10, overflow: 'hidden' },
+  hintSegments: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.button, overflow: 'hidden' },
   // Each segment grows from its own text width, so a longer label gets the wider half and stays on one line
   hintSegment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 8 },
-  hintSegmentDivided: { borderLeftWidth: 1, borderLeftColor: Colors.primaryLight },
+  hintSegmentDivided: { borderLeftWidth: 1, borderLeftColor: Colors.primary },
   hintButtonText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
   quizWord: {
     fontSize: 14,
@@ -2302,7 +2279,7 @@ const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     paddingVertical: 10,
     paddingHorizontal: 24,
     alignItems: 'center',
@@ -2322,17 +2299,17 @@ const styles = StyleSheet.create({
   sizeButton: {
     minWidth: 72,
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     paddingVertical: 10,
     paddingHorizontal: 16,
     alignItems: 'center',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: Colors.primary,
   },
   // Many languages scroll inside the dialog instead of running off the screen
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
-  languageList: { backgroundColor: Colors.surfaceLight, borderRadius: 12, overflow: 'hidden' },
+  languageList: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 12 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
   languageFlag: { fontSize: 22 },
@@ -2348,22 +2325,14 @@ const styles = StyleSheet.create({
   tick: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   tickOn: { backgroundColor: Colors.primary },
   tickText: { fontSize: 12, fontWeight: '700', color: Colors.primaryLight },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textTransform: 'uppercase' },
-  priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
-  skillChip: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 5, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
+  sectionLabel: ui.sectionLabel,
+  priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
+  skillChip: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 5, borderRadius: Radius.tile, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   skillChipText: { fontSize: 11, color: Colors.textSecondary },
   // Prioritize Most and Recently saved side by side on a phone; they wrap only on a very narrow screen
   priorityRowCard: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 10 },
   priorityGroup: { gap: 4 },
-  mostOption: { paddingHorizontal: 7, paddingVertical: 4 },
-  mostText: { fontSize: 12 },
-  savedSegment: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
-  savedText: { fontSize: 13, fontWeight: '700' },
-  savedOption: { paddingHorizontal: 12, paddingVertical: 5 },
   dueCount: { marginLeft: 'auto', fontSize: 13, color: Colors.textSecondary },
-  mixChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  mixChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
-  mixChipOn: { borderColor: Colors.primary },
   mixFlag: { fontSize: 15 },
   sizeHint: {
     fontSize: 12,
@@ -2391,10 +2360,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
     paddingHorizontal: 16,
   },
-  outlineText: { fontSize: 15, fontWeight: '700', color: Colors.primary },
+  outlineText: { fontSize: 16, fontWeight: '600', color: Colors.primaryLight },
   buttonText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '600',
     color: Colors.white,
   },
 });

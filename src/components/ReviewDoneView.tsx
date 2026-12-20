@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { filterDoneCards, signedPoints, type ReviewDoneCard, type ReviewDoneFilter } from '../utils/reviewDone';
 import type { LanguageLevelRows } from '../utils/reviewLevels';
@@ -160,10 +160,10 @@ const styles = StyleSheet.create({
   statText: { fontSize: 14, color: Colors.textSecondary },
   pointsStat: { fontSize: 14, fontWeight: '700', color: Colors.primaryLight },
   chips: { flexDirection: 'row', alignSelf: 'stretch', alignItems: 'center', gap: 8 },
-  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, justifyContent: 'center' },
-  chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chipText: { fontSize: 13, color: Colors.textSecondary },
-  chipTextOn: { color: Colors.white, fontWeight: '600' },
+  chip: ui.chip,
+  chipOn: ui.chipOn,
+  chipText: ui.chipText,
+  chipTextOn: ui.chipTextOn,
   list: { alignSelf: 'stretch', gap: 8 },
   box: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
   boxTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

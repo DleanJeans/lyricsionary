@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Opacity, Radius } from '../constants/theme';
 import { Text } from './Text';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -50,7 +50,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
       >
         {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={15} color={color} /> : icon}
         {!!label && (
-          <Text style={[styles.label, link && styles.linkLabel, selected && styles.labelSelected]} numberOfLines={1}>
+          <Text style={[styles.label, plain && styles.plainLabel, link && styles.linkLabel, selected && styles.labelSelected]} numberOfLines={1}>
             {label}
           </Text>
         )}
@@ -150,13 +150,14 @@ export function MenuDivider() {
 }
 
 const styles = StyleSheet.create({
+  // The app's filter chip shape (LYR-183)
   button: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     height: 32,
-    paddingHorizontal: 8,
-    borderRadius: 10,
+    paddingHorizontal: 10,
+    borderRadius: Radius.chip,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -189,13 +190,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: Opacity.pressed,
   },
   label: {
     fontSize: 13,
-    color: Colors.text,
+    fontWeight: '600',
+    color: Colors.textSecondary,
     flexShrink: 1,
   },
+  plainLabel: { color: Colors.text, fontWeight: '400' },
   labelSelected: {
     color: Colors.white,
     fontWeight: '600',

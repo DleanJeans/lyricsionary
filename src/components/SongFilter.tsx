@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import type { Song } from '../types';
 import { Text } from './Text';
 
@@ -70,13 +70,14 @@ export default function SongFilter({ songs, selectedSongId, onChange }: SongFilt
 }
 
 const styles = StyleSheet.create({
+  // The app's filter chip shape (LYR-183)
   button: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     height: 32,
-    paddingHorizontal: 8,
-    borderRadius: 10,
+    paddingHorizontal: 10,
+    borderRadius: Radius.chip,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -89,7 +90,8 @@ const styles = StyleSheet.create({
   },
   buttonLabel: {
     fontSize: 13,
-    color: Colors.text,
+    color: Colors.textSecondary,
+    fontWeight: '600',
     flexShrink: 1,
   },
   buttonLabelSelected: {

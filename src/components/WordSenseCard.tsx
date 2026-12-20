@@ -4,7 +4,7 @@ import { Text, TextInput } from './Text'
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { emojisByCategory } from 'rn-emoji-keyboard';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, ui } from '../constants/theme';
 import MarqueeRow from './MarqueeRow';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: Radius.badge,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.background,
@@ -593,14 +593,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  suggestionsLabel: {
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: Colors.textMuted,
-    marginTop: 2,
-    marginBottom: -2,
-  },
+  suggestionsLabel: { ...ui.sectionLabel, marginTop: 2, marginBottom: -2 },
   field: {
   },
   contextDisplay: {
@@ -698,7 +691,7 @@ const styles = StyleSheet.create({
   },
   suggestionButton: {
     backgroundColor: Colors.background,
-    borderRadius: 8,
+    borderRadius: Radius.button,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,

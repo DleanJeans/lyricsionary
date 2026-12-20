@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, ViewStyle } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Opacity } from '../constants/theme';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -63,9 +63,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary + '18',
   },
   pressed: {
-    opacity: 0.72,
+    opacity: Opacity.pressed,
   },
   disabled: {
-    opacity: 0.45,
+    opacity: Opacity.disabled,
   },
 });

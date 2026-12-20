@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Radius } from '../constants/theme';
 import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { openSongAtLine } from '../navigation/navigationRef';
 import { useIsWide } from '../hooks/useLayout';
@@ -368,13 +368,13 @@ const styles = StyleSheet.create({
   tip: { position: 'absolute', top: 22, left: -100, width: 220, padding: 8, borderRadius: 8, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, zIndex: 10, elevation: 6, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   tipText: { fontSize: 12, color: Colors.text },
   measureRow: { position: 'absolute', opacity: 0, flexDirection: 'row', left: 0, top: 0 },
-  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, justifyContent: 'center' },
-  chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chipText: { fontSize: 13, color: Colors.textSecondary },
-  chipTextOn: { color: Colors.white, fontWeight: '600' },
+  chip: ui.chip,
+  chipOn: ui.chipOn,
+  chipText: ui.chipText,
+  chipTextOn: ui.chipTextOn,
   empty: { fontSize: 14, color: Colors.textSecondary, paddingVertical: 24, textAlign: 'center' },
-  dayLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: Colors.textMuted, marginTop: 8 },
-  card: { gap: 10, padding: 14, borderRadius: 12, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  dayLabel: { ...ui.sectionLabel, marginTop: 8 },
+  card: { gap: 10, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
   cardRebuilt: { borderStyle: 'dashed' },
   // Above the chips that follow it, so the info bubble opening from it draws over them
   cardTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, position: 'relative', zIndex: 2, elevation: 2 },

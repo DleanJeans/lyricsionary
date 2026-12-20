@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import React, { useEffect, useReducer } from 'react';
 import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { clearPerf, onPerfChange, perfCount, perfOn, perfReport, setPerfOn } from '../utils/perfLog';
 import { Text } from './Text';
@@ -36,7 +36,7 @@ export default function PerfLogPanel() {
       {on && (
         <View style={styles.row}>
           <TouchableOpacity style={styles.button} onPress={() => void copy()} accessibilityRole="button" accessibilityLabel="Copy the timing">
-            <Ionicons name="copy-outline" size={16} color={Colors.primary} />
+            <Ionicons name="copy-outline" size={16} color={Colors.primaryLight} />
             <Text style={[styles.buttonText, { fontSize: 13 }]}>Copy ({perfCount()})</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -48,7 +48,7 @@ export default function PerfLogPanel() {
             accessibilityRole="button"
             accessibilityLabel="Clear the timing"
           >
-            <Ionicons name="trash-outline" size={16} color={Colors.primary} />
+            <Ionicons name="trash-outline" size={16} color={Colors.primaryLight} />
             <Text style={[styles.buttonText, { fontSize: 13 }]}>Clear</Text>
           </TouchableOpacity>
         </View>
@@ -61,6 +61,6 @@ const styles = StyleSheet.create({
   box: { gap: 8, marginVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   text: { flex: 1, color: Colors.textSecondary, fontSize: 13 },
-  button: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: Colors.primary },
-  buttonText: { color: Colors.primary, fontWeight: '600' },
+  button: ui.outlineButtonCompact,
+  buttonText: ui.outlineCompactText,
 });

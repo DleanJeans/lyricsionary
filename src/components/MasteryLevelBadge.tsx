@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { MasteryLevel } from '../types';
 import { Text } from './Text';
 import { masteryBadgeLabel } from '../utils/masteryBadge';
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    borderRadius: 4,
+    borderRadius: Radius.badge,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },

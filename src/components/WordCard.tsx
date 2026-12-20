@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText
 import { Swipeable } from 'react-native-gesture-handler';
 import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
@@ -629,12 +629,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  moreChip: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
-    backgroundColor: 'rgba(108,92,231,0.18)',
-  },
+  moreChip: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: Radius.badge, backgroundColor: 'rgba(108,92,231,0.18)' },
   moreChipText: {
     fontSize: 10.5,
     color: Colors.primaryLight,
@@ -710,17 +705,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textMuted,
   },
-  lookUpButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginTop: 12,
-    backgroundColor: Colors.primary,
-  },
+  lookUpButton: { ...ui.buttonCompact, marginTop: 12 },
   lookUpText: {
     color: Colors.white,
     fontSize: 14,
@@ -851,12 +836,7 @@ const styles = StyleSheet.create({
     fontFamily: 'GoogleSans',
     fontWeight: 'normal',
   },
-  formsChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: Colors.surfaceLight,
-  },
+  formsChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.badge, backgroundColor: Colors.surfaceLight },
   formsChipText: {
     fontSize: 12,
     color: Colors.textSecondary,

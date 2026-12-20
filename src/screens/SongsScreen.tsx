@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { autoPlaySpotifySong } from '../services/spotify';
 import { phraseStartsOf } from '../utils/cjkWords';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
@@ -620,7 +620,7 @@ export default function SongsScreen() {
       accessibilityRole="button"
       accessibilityLabel={'Sort songs by ' + sortLabel}
     >
-      <Ionicons name={getSortIcon()} size={16} color={Colors.textSecondary} />
+      <Ionicons name={getSortIcon()} size={14} color={Colors.textSecondary} />
       <Text style={styles.sortChipLabel}>{sortLabel.charAt(0).toUpperCase() + sortLabel.slice(1)}</Text>
     </TouchableOpacity>
   );
@@ -703,7 +703,7 @@ export default function SongsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Your Spotify playlists"
           >
-            <Ionicons name="list" size={16} color="#1DB954" />
+            <Ionicons name="list" size={14} color="#1DB954" />
             <Text style={styles.sortChipLabel}>Playlists</Text>
           </TouchableOpacity>
         )}
@@ -714,7 +714,7 @@ export default function SongsScreen() {
             accessibilityRole="button"
             accessibilityLabel={showArchived ? 'Back to songs' : `Show ${archivedCount} archived songs`}
           >
-            <Ionicons name={showArchived ? 'archive' : 'archive-outline'} size={16} color={showArchived ? Colors.white : Colors.textSecondary} />
+            <Ionicons name={showArchived ? 'archive' : 'archive-outline'} size={14} color={showArchived ? Colors.white : Colors.textSecondary} />
             <Text style={[styles.sortChipLabel, showArchived && styles.sortChipLabelActive]}>{`Archived ${archivedCount}`}</Text>
           </TouchableOpacity>
         )}
@@ -818,29 +818,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 12,
   },
-  sortChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  sortChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  sortChipLabelActive: {
-    color: Colors.white,
-  },
-  sortChipLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
+  // The app's filter chip, like the language chips above it (LYR-183)
+  sortChip: ui.chip,
+  sortChipActive: ui.chipOn,
+  sortChipLabelActive: ui.chipTextOn,
+  sortChipLabel: ui.chipText,
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen
@@ -902,15 +884,8 @@ const styles = StyleSheet.create({
   inlineBar: {
     marginTop: 0,
   },
-  actionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 28,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    backgroundColor: Colors.surfaceLight,
-  },
+  // A compact action button (LYR-183)
+  actionChip: { ...ui.outlineButtonCompact, minHeight: 28, gap: 4, paddingHorizontal: 10 },
   actionText: {
     color: Colors.primaryLight,
     fontSize: 13,

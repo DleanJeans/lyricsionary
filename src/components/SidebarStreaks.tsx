@@ -3,7 +3,7 @@ import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
@@ -490,25 +490,11 @@ const styles = StyleSheet.create({
   tabs: {
     gap: 6,
   },
-  tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceLight,
-  },
-  tabActive: {
-    backgroundColor: Colors.primary,
-  },
-  tabText: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  tabTextActive: {
-    color: Colors.text,
-  },
+  // The language chips match the app's filter chips (LYR-183)
+  tab: ui.chip,
+  tabActive: ui.chipOn,
+  tabText: ui.chipText,
+  tabTextActive: ui.chipTextOn,
   hero: {
     flexDirection: 'row',
     alignItems: 'center',

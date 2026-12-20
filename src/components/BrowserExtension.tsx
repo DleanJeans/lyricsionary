@@ -3,8 +3,9 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { EXTENSION_DOWNLOADS, EXTENSION_RELEASES_URL, EXTENSION_STEPS, type Browser } from '../constants/extension';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { withTooltip } from './SpotifyConnect';
+import { TabSwitch } from './TabSwitch';
 import { Text } from './Text';
 
 export { EXTENSION_STEPS };
@@ -46,13 +47,13 @@ export default function BrowserExtension() {
             <Ionicons
               name={browser === 'chrome' ? 'logo-chrome' : 'logo-firefox'}
               size={16}
-              color={Colors.text}
+              color={Colors.primaryLight}
             />
             <Text style={styles.buttonText}>{browser === 'chrome' ? 'Chrome' : 'Firefox'}</Text>
             <Ionicons
               name="download-outline"
               size={14}
-              color={Colors.textSecondary}
+              color={Colors.primaryLight}
             />
           </TouchableOpacity>
         ))}
@@ -112,30 +113,14 @@ export default function BrowserExtension() {
             </TouchableOpacity>
           </View>
           <View style={styles.row}>
-            {(
-              [
-                'chrome',
-                'firefox',
-              ] as Browser[]
-            ).map((browser) => (
-              <TouchableOpacity
-                key={browser}
-                onPress={() => setOpen(browser)}
-                style={[
-                  styles.tab,
-                  open === browser && styles.tabActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    open === browser && styles.tabTextActive,
-                  ]}
-                >
-                  {browser === 'chrome' ? 'Chrome, Edge, Brave' : 'Firefox'}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            <TabSwitch
+              selected={open}
+              onSelect={setOpen}
+              options={[
+                { key: 'chrome', label: 'Chrome, Edge, Brave' },
+                { key: 'firefox', label: 'Firefox' },
+              ]}
+            />
           </View>
           {EXTENSION_STEPS[open].map((step, i) => (
             <View
@@ -189,23 +174,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  button: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceLight,
-  },
-  buttonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.text,
-  },
+  button: { ...ui.outlineButtonCompact, flex: 1 },
+  buttonText: ui.outlineCompactText,
   toggle: {
     fontSize: 12,
     color: Colors.textSecondary,
@@ -231,22 +201,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  tab: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceLight,
-  },
-  tabActive: {
-    backgroundColor: Colors.primary,
-  },
-  tabText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  tabTextActive: {
-    color: Colors.text,
   },
   step: {
     flexDirection: 'row',

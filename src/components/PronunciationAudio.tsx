@@ -2,7 +2,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, ToastAndroid, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
-import { Colors } from '../constants/theme';
+import { Colors, Radius } from '../constants/theme';
 import { getWiktionaryPronunciation, type WiktionaryAudio } from '../utils/wiktionary';
 import { useStore } from '../store/useStore';
 import AudioPlayer, { type AudioPlayerHandle } from './AudioPlayer';
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: Colors.surface,
-    borderRadius: 8,
+    borderRadius: Radius.button,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,

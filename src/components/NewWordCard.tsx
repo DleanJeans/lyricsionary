@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
@@ -328,35 +328,16 @@ const styles = StyleSheet.create({
     marginTop: 12,
     zIndex: 10,
   },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  chipFilled: {
-    backgroundColor: Colors.primary,
-  },
+  chip: ui.outlineButtonCompact,
+  chipFilled: ui.buttonOn,
   chipGrow: {
     flex: 1,
     justifyContent: 'center',
   },
-  chipSecondary: {
-    borderColor: Colors.border,
-  },
-  chipText: {
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  chipSecondary: {},
+  chipText: ui.outlineCompactText,
   chipTextFilled: {
     color: Colors.white,
   },
-  chipTextSecondary: {
-    color: Colors.textSecondary,
-  },
+  chipTextSecondary: {},
 });

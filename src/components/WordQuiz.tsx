@@ -9,7 +9,7 @@ import Animated, { Easing, FadeIn, LinearTransition, SharedValue, useAnimatedSty
 import { formatIpa } from '../utils/ipaDisplay';
 import { listenForWord, speechDeviceWord, speechFallbackMode, speechMode, type SpeechMode } from '../services/speechRecognition';
 import DictationBox from './DictationBox';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
@@ -1028,7 +1028,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: Radius.tile,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.background,
@@ -1069,9 +1069,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 107, 107, 0.12)',
   },
   optionSelected: {
-    borderWidth: 2,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
     borderColor: Colors.primary,
     backgroundColor: 'rgba(108, 92, 231, 0.18)',
   },
@@ -1290,11 +1287,11 @@ const styles = StyleSheet.create({
   checkButton: {
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     backgroundColor: Colors.primary,
   },
   checkButtonDisabled: {
-    opacity: 0.5,
+    opacity: Opacity.disabled,
   },
   checkButtonText: {
     fontSize: 15,

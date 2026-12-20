@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Text } from './Text';
-import { Colors } from '../constants/theme';
+import { Colors, ui } from '../constants/theme';
 
 interface ConfirmDialogProps {
   visible: boolean;
@@ -159,15 +159,9 @@ const styles = StyleSheet.create({
   modalConfirmDestructive: {
     backgroundColor: Colors.danger,
   },
-  modalButtonDisabled: {
-    opacity: 0.5,
-  },
-  modalButtonTextDisabled: {
-    opacity: 0.5,
-  },
-  modalButtonPressed: {
-    opacity: 0.8,
-  },
+  modalButtonDisabled: ui.disabled,
+  modalButtonTextDisabled: {},
+  modalButtonPressed: ui.pressed,
   modalConfirmText: {
     color: Colors.white,
     fontSize: 15,

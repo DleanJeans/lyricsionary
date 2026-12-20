@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TabSwitch } from './TabSwitch';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/theme';
+import { Colors, ui, Opacity } from '../constants/theme';
 import type { WordProgress } from '../hooks/useWordProgress';
 import { Text } from './Text';
 
@@ -189,7 +189,7 @@ export default function LearnActionBar({
         </View>
         {!fontOpen && onNextLine && (
           <HoldTipButton tip="Jump to the next line to learn" onPress={onNextLine} style={styles.chip}>
-            <Ionicons name="flag-outline" size={14} color={Colors.primaryLight} />
+            <Ionicons name="flag-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.chipText}>Next</Text>
           </HoldTipButton>
         )}
@@ -199,7 +199,7 @@ export default function LearnActionBar({
             onPress={onToggleLineByLine}
             style={[styles.chip, lineByLine && styles.chipOn]}
           >
-            <Ionicons name="reader-outline" size={14} color={lineByLine ? Colors.white : Colors.primaryLight} />
+            <Ionicons name="reader-outline" size={14} color={lineByLine ? Colors.white : Colors.textSecondary} />
             <Text style={[styles.chipText, lineByLine && styles.chipTextOn]}>1 by 1</Text>
           </HoldTipButton>
         )}
@@ -215,7 +215,7 @@ export default function LearnActionBar({
         )}
         {!fontOpen && onShowAllLyrics && (
           <TouchableOpacity style={styles.quizButton} onPress={onShowAllLyrics} accessibilityRole="button">
-            <Ionicons name="eye-outline" size={16} color={Colors.primary} />
+            <Ionicons name="eye-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.quizButtonText}>Show all</Text>
           </TouchableOpacity>
         )}
@@ -277,28 +277,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.warning,
     borderColor: Colors.warning,
   },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 28,
-    paddingHorizontal: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  chipOn: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  chipText: {
-    color: Colors.primaryLight,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipTextOn: {
-    color: Colors.white,
-  },
+  // The app's filter chip (LYR-183)
+  chip: ui.chip,
+  chipOn: ui.chipOn,
+  chipText: ui.chipText,
+  chipTextOn: ui.chipTextOn,
   actionBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -370,40 +353,20 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 14,
   },
+  // A small round icon button (LYR-183)
   stepButton: {
     width: 26,
     height: 26,
-    borderRadius: 8,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surfaceLight,
   },
-  stepButtonPressed: {
-    opacity: 0.6,
-  },
-  stepButtonDisabled: {
-    opacity: 0.35,
-  },
-  quizButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 36,
-    minWidth: 36,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  quizButtonText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  stepButtonPressed: ui.pressed,
+  stepButtonDisabled: ui.disabled,
+  // Filter chip shape, icon or icon with label
+  quizButton: { ...ui.chip, minWidth: 32, paddingHorizontal: 10, gap: 4, justifyContent: 'center' },
+  quizButtonText: ui.chipText,
   fontSizeText: {
     color: Colors.text,
     fontSize: 14,
@@ -426,19 +389,13 @@ const styles = StyleSheet.create({
     gap: 6,
     marginLeft: 8,
   },
-  lineStepButton: {
-    padding: 4,
-    borderRadius: 8,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
+  lineStepButton: ui.iconRound,
   // Set apart from the arrows, as it acts on the line rather than moving between lines
   editLineButton: {
     marginRight: 4,
   },
   lineStepButtonOff: {
-    opacity: 0.35,
+    opacity: Opacity.disabled,
   },
   lineStepText: {
     fontSize: 13,

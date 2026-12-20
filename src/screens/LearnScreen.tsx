@@ -32,7 +32,7 @@ import WordCard from '../components/WordCard';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
 import { useBackToQuit } from '../hooks/useBackToQuit';
@@ -2781,7 +2781,7 @@ export default function LearnScreen() {
         accessibilityRole="button"
         accessibilityLabel={searchOpen ? 'Close search' : 'Search the lyrics'}
       >
-        <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.primaryLight} />
+        <Ionicons name="search-outline" size={16} color={searchOpen ? '#fff' : Colors.textSecondary} />
       </TouchableOpacity>
       )}
       {!inQuiz && !lyricQuiz && (
@@ -2792,7 +2792,7 @@ export default function LearnScreen() {
           accessibilityRole="button"
           accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
         >
-          <Ionicons name="checkmark-done-outline" size={16} color={markMode ? '#fff' : Colors.primaryLight} />
+          <Ionicons name="checkmark-done-outline" size={16} color={markMode ? '#fff' : Colors.textSecondary} />
         </TouchableOpacity>
       )}
       <TouchableOpacity
@@ -2802,7 +2802,7 @@ export default function LearnScreen() {
         accessibilityRole="button"
         accessibilityLabel="Learn settings"
       >
-        <Ionicons name="settings-outline" size={16} color={Colors.primaryLight} />
+        <Ionicons name="settings-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>
     </View>
   );
@@ -3113,13 +3113,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
-  gapCardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
+  gapCardTitle: ui.sectionLabel,
   gapCardLine: {
     fontSize: 18,
     color: Colors.text,
@@ -3364,15 +3358,7 @@ const styles = StyleSheet.create({
   },
   markClose: { padding: 6 },
   markCount: { flex: 1, color: Colors.textSecondary, fontSize: 14 },
-  markButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: Colors.primary,
-  },
+  markButton: ui.buttonCompact,
   ignoreButton: { backgroundColor: Colors.background },
   markButtonText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   searchBar: {
@@ -3400,9 +3386,11 @@ const styles = StyleSheet.create({
     height: 32,
     minWidth: 44,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    // The filter chip look (LYR-183)
+    borderRadius: Radius.chip,
     borderWidth: 1,
     borderColor: Colors.border,
+    backgroundColor: Colors.surface,
   },
   headerBtnOn: {
     backgroundColor: Colors.primary,

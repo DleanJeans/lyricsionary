@@ -1,4 +1,4 @@
-import { findSearchMatches, matchesSearch } from '../src/utils/search';
+import { exactQuery, findSearchMatches, matchesSearch, plainQuery } from '../src/utils/search';
 
 const matched = (text: string, query: string) => findSearchMatches(text, query).map(([s, e]) => text.slice(s, e));
 
@@ -39,5 +39,29 @@ describe('findLyricMatch', () => {
   it('finds nothing for no match or an empty query', () => {
     expect(findLyricMatch(song, 'xyz')).toBeNull();
     expect(findLyricMatch(song, '  ')).toBeNull();
+  });
+});
+
+describe('exact search in quotes', () => {
+  it('only matches the whole word', () => {
+    expect(matchesSearch('geht', '"e"')).toBe(false);
+    expect(matchesSearch('e', '"e"')).toBe(true);
+    expect(matchesSearch('Ich sage: E', '"e"')).toBe(true);
+    expect(matchesSearch('l\'été', '"ete"')).toBe(false);
+    expect(matchesSearch('bei', 'e')).toBe(true);
+  });
+  it('accepts curly quotes and ignores accents and case', () => {
+    expect(matchesSearch('Le Cœur', '\u201ccoeur\u201d')).toBe(true);
+    expect(matchesSearch('der Mann', '"Mann"')).toBe(true);
+  });
+  it('highlights only whole words', () => {
+    expect(matched('e bei e', '"e"')).toEqual(['e', 'e']);
+  });
+  it('plainQuery strips the quotes', () => {
+    expect(exactQuery('"e"')).toBe('e');
+    expect(exactQuery('e')).toBeNull();
+    expect(exactQuery('""')).toBeNull();
+    expect(plainQuery(' "e" ')).toBe('e');
+    expect(plainQuery(' e ')).toBe('e');
   });
 });

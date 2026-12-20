@@ -22,13 +22,42 @@ function fold(text: string): { folded: string; origins: number[] } {
   return { folded, origins };
 }
 
-/** Where the query appears in the text, ignoring case and accents, as [start, end) ranges of the text */
+const QUOTES = '"\u201c\u201d\u201e\u00ab\u00bb';
+const QUOTED = new RegExp(`^[${QUOTES}](.+)[${QUOTES}]$`, 's');
+const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}\p{M}]/u.test(c);
+
+/** A query in quotes ("e") asks for exactly that word, not any text containing it; returns the text inside */
+export function exactQuery(query: string): string | null {
+  const m = QUOTED.exec(query.trim());
+  return m && m[1].trim() ? m[1].trim() : null;
+}
+
+/** The query without its quotes, for places that use the typed text itself (e.g. a Wiktionary look-up) */
+export function plainQuery(query: string): string {
+  return exactQuery(query) ?? query.trim();
+}
+
+/** Start index of each occurrence of q in folded; for an exact query only whole words count */
+function occurrences(folded: string, q: string, exact: boolean): number[] {
+  const found: number[] = [];
+  for (let i = folded.indexOf(q); i >= 0; i = folded.indexOf(q, i + q.length)) {
+    if (exact && (isWordChar(folded[i - 1]) || isWordChar(folded[i + q.length]))) continue;
+    found.push(i);
+  }
+  return found;
+}
+
+/**
+ * Where the query appears in the text, ignoring case and accents, as [start, end) ranges of the text.
+ * A quoted query ("e") only matches the whole word.
+ */
 export function findSearchMatches(text: string, query: string): Array<[number, number]> {
-  const q = fold(query.trim()).folded;
+  const exact = exactQuery(query);
+  const q = fold(exact ?? query.trim()).folded;
   if (!q) return [];
   const { folded, origins } = fold(text);
   const matches: Array<[number, number]> = [];
-  for (let i = folded.indexOf(q); i >= 0; i = folded.indexOf(q, i + q.length)) {
+  for (const i of occurrences(folded, q, exact !== null)) {
     // The end extends over the whole last original character, e.g. both letters of "œ"
     const last = origins[i + q.length - 1];
     let end = origins[i + q.length];
@@ -41,8 +70,11 @@ export function findSearchMatches(text: string, query: string): Array<[number, n
 /** Whether the text contains the query, ignoring case and accents, e.g. "corazon" in "Mi corazón" */
 export function matchesSearch(text: string | undefined, query: string): boolean {
   if (!text) return false;
-  const q = fold(query.trim()).folded;
-  return !q || fold(text).folded.includes(q);
+  const exact = exactQuery(query);
+  const q = fold(exact ?? query.trim()).folded;
+  if (!q) return true;
+  const folded = fold(text).folded;
+  return exact ? occurrences(folded, q, true).length > 0 : folded.includes(q);
 }
 
 type LyricSource = { originalLyrics: string; translations: Array<{ lyrics: string }> };
@@ -68,14 +100,15 @@ function foldedLines(song: LyricSource) {
  * with the song's own line at the same place (translations follow the song's lines)
  */
 export function findLyricMatch(song: LyricSource, query: string): { line: string; original: string } | null {
-  const q = fold(query.trim()).folded;
+  const exact = exactQuery(query);
+  const q = fold(exact ?? query.trim()).folded;
   if (!q) return null;
   const { original, sources } = foldedLines(song);
   const texts = [song.originalLyrics, ...song.translations.map((t) => t.lyrics)];
   for (let s = 0; s < sources.length; s++) {
     const folded = sources[s];
     for (let i = 0; i < folded.length; i++) {
-      if (folded[i].includes(q)) return { line: texts[s].split('\n')[i].trim(), original: original[i] ?? '' };
+      if (exact ? occurrences(folded[i], q, true).length > 0 : folded[i].includes(q)) return { line: texts[s].split('\n')[i].trim(), original: original[i] ?? '' };
     }
   }
   return null;

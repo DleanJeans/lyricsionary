@@ -39,7 +39,7 @@ import Mark100Icon from '../components/Mark100Icon';
 import { withTooltip } from '../components/SpotifyConnect';
 import { wordSheetActions } from '../utils/wordSheetActions';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
-import { matchesSearch } from '../utils/search';
+import { matchesSearch, plainQuery } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
 import BulkEditBar from '../components/BulkEditBar';
 import SongFilter from '../components/SongFilter';
@@ -771,7 +771,7 @@ export default function WordsScreen() {
 
   // A searched word that isn't saved can be looked up on Wiktionary, e.g. one seen outside any song, in
   // the language filtered on, else the one most words are saved in (Look Up can change it)
-  const typedWord = searchQuery.trim();
+  const typedWord = plainQuery(searchQuery);
   const lookUpWord = !listsFrequencies && showSearch && typedWord && !/\s{2,}/.test(typedWord) &&
     !words.some((w) => w.word.toLowerCase() === typedWord.toLowerCase() ||
       (w.forms ?? []).some((form) => form.toLowerCase() === typedWord.toLowerCase()))
@@ -809,7 +809,7 @@ export default function WordsScreen() {
   const searchInput = (
     <TextInput
       style={styles.searchInput}
-      placeholder="Search by word, meaning, note or language..."
+      placeholder={'Search by word, meaning, note or language... ("e" for exactly e)'}
       placeholderTextColor={Colors.textMuted}
       value={searchQuery}
       onChangeText={setSearchQuery}

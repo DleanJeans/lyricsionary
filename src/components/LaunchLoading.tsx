@@ -1,9 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { useSafeAreaFrame } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
-import type { LaunchPhase } from '../navigation/launchLoading';
+import {
+  launchCenterShift,
+  launchCreepFraction,
+  launchCurrentStep,
+  launchFraction,
+  launchStepExpectMs,
+  useLaunchProgress,
+  type LaunchPhase,
+} from '../navigation/launchLoading';
 
 const BAR_WIDTH = 180;
 
@@ -69,55 +78,116 @@ export function launchTitle(phase: LaunchPhase): { title: string; detail?: strin
  * The loading screen Learn shows while the app starts (LYR-158), in place of an empty screen: the update
  * check first, then what's opening (the review with its due words, the song, ...). Animations run on the
  * native side, so they keep moving while the review is being built.
+ *
+ * LYR-177: the bar fills with the start's real steps (the update check, the download's own progress, the
+ * review being built, the review on screen); within a step it creeps toward that step's end, never past it,
+ * and never goes back. The content sits in the middle of the whole screen, not of the space below the
+ * status bar.
  */
 export default function LaunchLoading({ phase }: { phase: LaunchPhase }) {
   const reduce = useReduceMotion();
-  const progress = useDownloadProgress(phase.kind === 'downloading');
-  const sweep = useRef(new Animated.Value(0)).current;
+  const download = useDownloadProgress(phase.kind === 'downloading');
+  const steps = useLaunchProgress();
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduce) return;
-    const loops = [
-      Animated.loop(Animated.timing(sweep, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.ease), useNativeDriver: true })),
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-          Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        ])
-      ),
-    ];
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [reduce, sweep, bob]);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduce, bob]);
+
+  // Where the bar is (the steps finished, and the download's own progress), and what it creeps to meanwhile
+  const restarting = phase.kind === 'restarting';
+  const target = restarting ? 1 : launchFraction(steps, download !== undefined ? { step: 'update download', fraction: download } : undefined);
+  const creepTo = restarting || download !== undefined ? target : launchCreepFraction(steps);
+  const creepMs = launchStepExpectMs(launchCurrentStep(steps));
+  const fill = useRef(new Animated.Value(target)).current;
+  const shown = useRef(target);
+  useEffect(() => {
+    if (reduce) {
+      shown.current = Math.max(shown.current, target);
+      fill.setValue(shown.current);
+      return;
+    }
+    let stopped = false;
+    let run: Animated.CompositeAnimation | undefined;
+    fill.stopAnimation((now) => {
+      if (stopped) return;
+      // Never back: a step finishing sooner than the creep expected only moves it on
+      const from = Math.max(now, shown.current);
+      const to = Math.max(from, target);
+      shown.current = to;
+      run = Animated.sequence([
+        Animated.timing(fill, { toValue: to, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(fill, { toValue: Math.max(to, creepTo), duration: creepMs * 2, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      ]);
+      run.start();
+    });
+    return () => {
+      stopped = true;
+      run?.stop();
+    };
+  }, [target, creepTo, creepMs, reduce, fill]);
+
+  // The middle of the whole screen: the box this covers starts below the status bar
+  const screen = useSafeAreaFrame();
+  const wrap = useRef<View>(null);
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  const [contentHeight, setContentHeight] = useState(0);
+  const measure = useCallback(() => {
+    wrap.current?.measureInWindow((_x, y, _w, height) => setBox(height ? { top: y, height } : { top: 0, height: 0 }));
+  }, []);
+  useEffect(measure, [measure, screen.height, screen.y]);
+  // Shown at its place from the first frame; if the measure never answers, shown where it is
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), 200);
+    return () => clearTimeout(timer);
+  }, []);
+  const shift = box && box.height ? launchCenterShift(box, { top: screen.y, height: screen.height }, contentHeight) : 0;
+  const placed = (!!box && contentHeight > 0) || waited;
 
   const { title, detail } = launchTitle(phase);
-  const full = phase.kind === 'restarting';
-  const determinate = full || progress !== undefined;
-  const translateX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-BAR_WIDTH * 0.4, BAR_WIDTH] });
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
+  const fillX = fill.interpolate({ inputRange: [0, 1], outputRange: [-BAR_WIDTH, 0], extrapolate: 'clamp' });
 
   return (
-    <View style={styles.wrap} accessibilityRole="progressbar" accessibilityLabel={[title, detail].filter(Boolean).join('. ')} accessibilityLiveRegion="polite">
-      <Animated.View style={{ transform: [{ translateY }] }}>
-        <LyricMark />
-      </Animated.View>
-      <View style={styles.texts}>
-        <Text style={styles.title} numberOfLines={2}>{title}</Text>
-        {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
-      </View>
-      <View style={styles.track}>
-        {determinate ? (
-          <View style={[styles.fill, { width: `${Math.round((full ? 1 : progress!) * 100)}%` }]} />
-        ) : (
-          <Animated.View style={[styles.fill, styles.sweep, { transform: [{ translateX }] }, reduce && { transform: [] }]} />
-        )}
+    <View
+      ref={wrap}
+      onLayout={measure}
+      style={styles.wrap}
+      accessibilityRole="progressbar"
+      accessibilityLabel={[title, detail].filter(Boolean).join('. ')}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
+      accessibilityLiveRegion="polite"
+    >
+      <View
+        style={[styles.content, { opacity: placed ? 1 : 0, transform: [{ translateY: shift }] }]}
+        onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}
+      >
+        <Animated.View style={{ transform: [{ translateY }] }}>
+          <LyricMark />
+        </Animated.View>
+        <View style={styles.texts}>
+          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+          {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+        </View>
+        <View style={styles.track}>
+          <Animated.View style={[styles.fill, { transform: [{ translateX: fillX }] }]} />
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 22, paddingHorizontal: 40, backgroundColor: Colors.background },
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, backgroundColor: Colors.background },
+  content: { alignSelf: 'stretch', alignItems: 'center', gap: 22 },
   mark: {
     width: 84,
     height: 84,
@@ -136,6 +206,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '700', color: Colors.text, textAlign: 'center' },
   detail: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },
   track: { width: BAR_WIDTH, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: 2, backgroundColor: Colors.primaryLight },
-  sweep: { width: BAR_WIDTH * 0.4 },
+  fill: { width: BAR_WIDTH, height: 4, borderRadius: 2, backgroundColor: Colors.primaryLight },
 });

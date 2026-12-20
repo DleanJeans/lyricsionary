@@ -42,7 +42,7 @@ import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
-import { LAUNCH_WAIT_CAP_MS, launchText, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
 
 // The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
 if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
@@ -231,10 +231,13 @@ function AppContent() {
         void saveCrash(toReport(error, 'rejection', { shown: false }));
       }
       if (!mounted) return;
+      const checksUpdate = !__DEV__ && Platform.OS !== 'web';
+      // What the loading screen's bar fills with (LYR-177): the steps below, as each one finishes
+      planLaunchSteps([...(checksUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
       // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready
       setDataLoaded(true);
       // An update is checked for first and restarted into, before a review is built for nothing
-      if (!__DEV__ && Platform.OS !== 'web') {
+      if (checksUpdate) {
         markStartupStep('update check');
         const outcome = await updateBeforeLaunch({
           check: () => Updates.checkForUpdateAsync(),
@@ -293,6 +296,7 @@ function AppContent() {
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await track('update resume', takeOtaResume);
+      finishLaunchStep('update resume');
       if (resume) {
         const song = songs.find((x) => x.id === resume.songId);
         if (song) shows = { kind: 'preparing', ...launchText({ kind: 'song', title: song.songName, artist: song.artistName }), waitFor: 'song' };
@@ -305,6 +309,8 @@ function AppContent() {
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
         const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await track('saved review', loadReviewState) : null;
+        finishLaunchStep('saved review');
+        await paint();
         let left: ReviewItem[] = [];
         if (saved) markStartupStep('saved review');
         try {
@@ -328,6 +334,8 @@ function AppContent() {
           }
         }
       }
+      // Steps this start didn't need (no saved review, no review to build) count as done
+      finishLaunchStep('update resume', 'saved review', 'launch review');
       setLaunchPhase(shows);
       // Never stays up for good: whatever it waits for, the app opens after a few seconds
       if (shows.kind !== 'ready') setTimeout(() => setLaunchPhase({ kind: 'ready' }), LAUNCH_WAIT_CAP_MS);

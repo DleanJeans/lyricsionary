@@ -61,6 +61,123 @@ export function resetLaunchPhase(next: LaunchPhase = { kind: 'preparing', title:
   phase = next;
 }
 
+/**
+ * How far the start is (LYR-177): the bar fills with the steps the loading screen waits on, each weighted by
+ * how long it usually takes. Steps are planned as soon as they're known; one planned later (an update to
+ * download) splits what's left of the bar, so the bar never goes back.
+ */
+export interface LaunchProgress {
+  /** The share of the bar filled before the current plan */
+  base: number;
+  /** The steps of the current plan, in order */
+  steps: string[];
+  /** Those of them that are finished */
+  done: string[];
+}
+
+/** How long each step usually takes, as its share of the bar (a step not listed counts 1) */
+export const LAUNCH_STEP_WEIGHTS: Record<string, number> = {
+  'update check': 3,
+  'update download': 6,
+  'update resume': 1,
+  'saved review': 1,
+  'launch review': 3,
+  'on screen': 3,
+};
+const weightOf = (step: string) => LAUNCH_STEP_WEIGHTS[step] ?? 1;
+
+/** How long a step may take, so the bar creeps across it at about that pace */
+export function launchStepExpectMs(step: string | undefined): number {
+  if (step === 'update check') return UPDATE_CHECK_TIMEOUT_MS;
+  if (step === 'on screen') return 3000;
+  return 1500;
+}
+
+/** The share of the bar (0 to 1) for these steps done, plus `part` of one step still running (a download) */
+export function launchFraction(p: LaunchProgress, part?: { step: string; fraction: number }): number {
+  const total = p.steps.reduce((sum, s) => sum + weightOf(s), 0);
+  if (!total) return p.base;
+  let done = p.done.reduce((sum, s) => sum + weightOf(s), 0);
+  if (part && p.steps.includes(part.step) && !p.done.includes(part.step)) done += weightOf(part.step) * Math.max(0, Math.min(1, part.fraction));
+  return p.base + (1 - p.base) * Math.min(1, done / total);
+}
+
+/** The step running now: the first of the plan that isn't finished */
+export function launchCurrentStep(p: LaunchProgress): string | undefined {
+  return p.steps.find((s) => !p.done.includes(s));
+}
+
+/** Where the bar would be once the step running now finishes; the bar creeps toward it, never past it */
+export function launchNextFraction(p: LaunchProgress): number {
+  const step = launchCurrentStep(p);
+  return step ? launchFraction({ ...p, done: [...p.done, step] }) : launchFraction(p);
+}
+
+/** What the bar creeps to while the running step has no progress of its own: most of the way to that step's end */
+export function launchCreepFraction(p: LaunchProgress): number {
+  const now = launchFraction(p);
+  return now + (launchNextFraction(p) - now) * 0.8;
+}
+
+let progress: LaunchProgress = { base: 0, steps: [], done: [] };
+let finishedSteps = new Set<string>();
+const progressListeners = new Set<() => void>();
+const progressChanged = () => progressListeners.forEach((l) => l());
+
+export function getLaunchProgress(): LaunchProgress {
+  return progress;
+}
+
+/**
+ * Adds steps the start will wait on, ahead of those not yet finished. What the bar already shows stays, and
+ * the steps left share the rest; a step already planned or finished isn't added twice.
+ */
+export function planLaunchSteps(names: string[]) {
+  const left = progress.steps.filter((s) => !progress.done.includes(s));
+  const added = names.filter((n) => !progress.steps.includes(n) && !finishedSteps.has(n));
+  if (!added.length) return;
+  // A step found now (the update to download) runs before the ones still waiting
+  progress = { base: launchFraction(progress), steps: [...added, ...left], done: [] };
+  progressChanged();
+}
+
+/** A step of the start finished (or turned out not to be needed); steps never planned are left alone */
+export function finishLaunchStep(...names: string[]) {
+  const finished = names.filter((n) => progress.steps.includes(n) && !progress.done.includes(n));
+  if (!finished.length) return;
+  finished.forEach((n) => finishedSteps.add(n));
+  progress = { ...progress, done: [...progress.done, ...finished] };
+  progressChanged();
+}
+
+export function useLaunchProgress(): LaunchProgress {
+  return useSyncExternalStore(
+    (l) => {
+      progressListeners.add(l);
+      return () => progressListeners.delete(l);
+    },
+    getLaunchProgress,
+    getLaunchProgress
+  );
+}
+
+/** Tests only */
+export function resetLaunchProgress() {
+  progress = { base: 0, steps: [], done: [] };
+  finishedSteps = new Set();
+}
+
+/**
+ * How far to move the loading screen's content so it sits in the middle of the whole screen (LYR-177): the
+ * screen it covers starts below the status bar (and, once the tab bar shows, ends above it), so its own middle
+ * is lower than the screen's. Never moves the content out of its box.
+ */
+export function launchCenterShift(box: { top: number; height: number }, screen: { top: number; height: number }, contentHeight: number): number {
+  const shift = screen.top + screen.height / 2 - (box.top + box.height / 2);
+  const room = Math.max(0, (box.height - contentHeight) / 2);
+  return Math.max(-room, Math.min(room, shift));
+}
+
 const plural = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
 
 /** "French, Spanish", the languages with the most words first; at most three, then "+2" */
@@ -121,6 +238,9 @@ export async function updateBeforeLaunch(deps: {
     () => 'failed' as const
   );
   const first = await Promise.race([checked, wait(deps.checkTimeoutMs ?? UPDATE_CHECK_TIMEOUT_MS)]);
+  // The bar moves on whatever the check found (or stopped waiting for it)
+  finishLaunchStep('update check');
+  if (first === 'available') planLaunchSteps(['update download']);
   if (first === 'timeout') {
     // Found after the app opened: downloaded for next time only
     void checked.then((late) => (late === 'available' ? deps.fetch().catch(() => {}) : undefined));
@@ -131,7 +251,11 @@ export async function updateBeforeLaunch(deps: {
   const fetched = deps.fetch().then(() => 'done' as const, () => 'failed' as const);
   const got = await Promise.race([fetched, wait(deps.downloadTimeoutMs ?? UPDATE_DOWNLOAD_TIMEOUT_MS)]);
   // Still downloading: it finishes quietly and is used at the next launch
-  if (got === 'timeout') return 'slow';
+  if (got === 'timeout') {
+    finishLaunchStep('update download');
+    return 'slow';
+  }
+  finishLaunchStep('update download');
   if (got === 'failed') return 'failed';
   setLaunchPhase({ kind: 'restarting' });
   await deps.reload();

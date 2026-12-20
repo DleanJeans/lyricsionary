@@ -5,6 +5,7 @@ import Constants from 'expo-constants';
 import React, { useEffect } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import AccountCard from '../components/AccountCard';
+import AutoUpdateRow from '../components/AutoUpdateRow';
 import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
@@ -91,6 +92,7 @@ export default function SettingsScreen() {
           </Section>
           <Section title="App">
             {version && <Text style={styles.rowHint}>{`${Constants.expoConfig?.name ?? 'Lyricsionary'} ${version}`}</Text>}
+            <AutoUpdateRow />
             <VersionInfo />
             <PerfLogPanel />
           </Section>

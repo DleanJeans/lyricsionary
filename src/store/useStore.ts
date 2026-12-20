@@ -62,6 +62,7 @@ const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
 const LEARN_SETTINGS_KEY = '@lyricsionary_learn_settings';
 const ACTIVITY_KEY = '@lyricsionary_activity';
 const REVIEW_REMINDER_KEY = '@lyricsionary_review_reminder';
+const AUTO_UPDATE_KEY = '@lyricsionary_auto_update_on_resume';
 const WORD_QUIZ_NOTIFICATION_KEY = '@lyricsionary_word_quiz_notification';
 
 export interface IgnoredWord {
@@ -268,6 +269,9 @@ interface AppState {
   /** A 7 PM notification when words are due */
   reviewReminder: boolean;
   setReviewReminder: (on: boolean) => Promise<void>;
+  /** Looks for an update when the app comes back to the front, and restarts into it when nothing is in progress */
+  autoUpdateOnResume: boolean;
+  setAutoUpdateOnResume: (on: boolean) => Promise<void>;
   /** The one-word quiz notification: on or off and how often it's sent */
   wordQuizNotification: { on: boolean; everyHours: 2 | 4 | 8 };
   setWordQuizNotification: (changes: Partial<{ on: boolean; everyHours: 2 | 4 | 8 }>) => Promise<void>;
@@ -786,11 +790,13 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadActivity: async () => {
     try {
-      const [json, reminder, quizNotification] = await Promise.all([
+      const [json, reminder, quizNotification, autoUpdate] = await Promise.all([
         AsyncStorage.getItem(ACTIVITY_KEY),
         AsyncStorage.getItem(REVIEW_REMINDER_KEY),
         AsyncStorage.getItem(WORD_QUIZ_NOTIFICATION_KEY),
+        AsyncStorage.getItem(AUTO_UPDATE_KEY),
       ]);
+      if (autoUpdate) set({ autoUpdateOnResume: JSON.parse(autoUpdate) !== false });
       if (quizNotification) set({ wordQuizNotification: { ...get().wordQuizNotification, ...JSON.parse(quizNotification) } });
       if (json) set({ activity: JSON.parse(json) });
       if (reminder) set({ reviewReminder: JSON.parse(reminder) === true });
@@ -800,6 +806,11 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   reviewReminder: false,
+  autoUpdateOnResume: true,
+  setAutoUpdateOnResume: async (on) => {
+    set({ autoUpdateOnResume: on });
+    await persist(AUTO_UPDATE_KEY, () => JSON.stringify(on));
+  },
   wordQuizNotification: { on: false, everyHours: 4 },
 
   setWordQuizNotification: async (changes) => {

@@ -40,6 +40,7 @@ import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
+import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
 import { LAUNCH_WAIT_CAP_MS, launchText, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
 
@@ -408,8 +409,15 @@ function AppContent() {
   // Saves wait a moment so a tap's change shows first; leaving the app writes them right away, in case
   // it's closed before then
   useEffect(() => {
+    let wasAway = false;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') void flushWrites();
+      if (state !== 'active') {
+        wasAway = true;
+        void flushWrites();
+      } else if (wasAway) {
+        wasAway = false;
+        void checkUpdateOnResume();
+      }
     });
     return () => subscription.remove();
   }, []);

@@ -273,6 +273,9 @@ interface AppState {
   /** Looks for an update when the app comes back to the front, and restarts into it when nothing is in progress */
   autoUpdateOnResume: boolean;
   setAutoUpdateOnResume: (on: boolean) => Promise<void>;
+  /** An update is downloaded (or, on web, deployed) and waits for a tap on the sidebar's reload button */
+  updateReady: boolean;
+  setUpdateReady: (ready: boolean) => void;
   /** The one-word quiz notification: on or off and how often it's sent */
   wordQuizNotification: { on: boolean; everyHours: 2 | 4 | 8 };
   setWordQuizNotification: (changes: Partial<{ on: boolean; everyHours: 2 | 4 | 8 }>) => Promise<void>;
@@ -803,7 +806,7 @@ export const useStore = create<AppState>((set, get) => ({
         AsyncStorage.getItem(WORD_QUIZ_NOTIFICATION_KEY),
         AsyncStorage.getItem(AUTO_UPDATE_KEY),
       ]);
-      if (autoUpdate) set({ autoUpdateOnResume: JSON.parse(autoUpdate) !== false });
+      if (autoUpdate) set({ autoUpdateOnResume: JSON.parse(autoUpdate) === true });
       if (quizNotification) set({ wordQuizNotification: { ...get().wordQuizNotification, ...JSON.parse(quizNotification) } });
       if (json) set({ activity: JSON.parse(json) });
       if (reminder) set({ reviewReminder: JSON.parse(reminder) === true });
@@ -813,7 +816,10 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   reviewReminder: false,
-  autoUpdateOnResume: true,
+  // Per device, never synced: the phone updates and reloads by itself, the web waits for a tap on Reload
+  autoUpdateOnResume: typeof document === 'undefined', // no document = phone
+  updateReady: false,
+  setUpdateReady: (updateReady) => set({ updateReady }),
   setAutoUpdateOnResume: async (on) => {
     set({ autoUpdateOnResume: on });
     await persist(AUTO_UPDATE_KEY, () => JSON.stringify(on));

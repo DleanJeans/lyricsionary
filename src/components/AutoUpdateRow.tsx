@@ -4,19 +4,19 @@ import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { Text } from './Text';
 
-/** Settings' App: update and restart when the app is opened again, unless a review or typing is going on */
+/** Settings' App: update and reload by itself when the app is opened again (never in a review or while typing); per device, not synced */
 export default function AutoUpdateRow() {
   const on = useStore((s) => s.autoUpdateOnResume);
   const setOn = useStore((s) => s.setAutoUpdateOnResume);
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>Update when I come back to the app</Text>
+      <Text style={styles.label}>Auto update and reload when coming back to the app</Text>
       <Switch
         value={on}
         onValueChange={(v) => void setOn(v)}
         trackColor={{ true: Colors.primary, false: Colors.border }}
         thumbColor={Colors.white}
-        accessibilityLabel="Update when I come back to the app"
+        accessibilityLabel="Auto update and reload when coming back to the app"
       />
     </View>
   );

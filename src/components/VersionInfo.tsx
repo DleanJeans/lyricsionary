@@ -4,12 +4,15 @@ import { flushWrites } from '../services/storageWrites';
 import React, { useState } from 'react';
 import { Platform } from 'react-native';
 import { isWebUpdateAvailable } from '../utils/webUpdate';
+import { fitFontSize } from '../utils/resumeUpdate';
+import { useStore } from '../store/useStore';
 import {
   View,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Alert,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +25,14 @@ export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart app';
 /** Updates and Restart (Reload on web), side by side at the bottom of the sidebar and in Settings' App, for a quick reload */
 export default function VersionInfo() {
   const [isChecking, setIsChecking] = useState(false);
+  const updateReady = useStore((s) => s.updateReady);
+  // Labels shrink to stay on one line when the sidebar is narrow
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const measure = (key: string) => (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    setWidths((prev) => (Math.abs((prev[key] ?? 0) - w) < 1 ? prev : { ...prev, [key]: w }));
+  };
+  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - 26, label);
 
   const notify = (title: string, message: string) => {
     if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
@@ -101,12 +112,32 @@ export default function VersionInfo() {
     }
   };
 
+  // A found update: one button that reloads into it (the two buttons come back after the reload)
+  if (updateReady) {
+    const label = 'Update ready, reload';
+    return (
+      <View style={styles.container}>
+        <TouchableOpacity
+          style={styles.updateButton}
+          onPress={handleRestart}
+          onLayout={measure('ready')}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+        >
+          <Ionicons name="reload-outline" size={18} color={Colors.text} />
+          <Text style={[styles.updateButtonText, { fontSize: labelSize('ready', label) }]} numberOfLines={1}>{label}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       {/* Check for updates button */}
       <TouchableOpacity
         style={[styles.updateButton, isChecking && styles.updateButtonDisabled]}
         onPress={handleUpdateCheck}
+        onLayout={measure('check')}
         disabled={isChecking}
         accessibilityRole="button"
         accessibilityLabel="Check for updates"
@@ -116,15 +147,15 @@ export default function VersionInfo() {
         ) : (
           <>
             <Ionicons name="refresh-outline" size={18} color={Colors.text} />
-            <Text style={styles.updateButtonText}>Updates</Text>
+            <Text style={[styles.updateButtonText, { fontSize: labelSize('check', 'Check for updates') }]} numberOfLines={1}>Check for updates</Text>
           </>
         )}
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity style={styles.restartButton} onPress={handleRestart} accessibilityRole="button">
+      <TouchableOpacity style={styles.restartButton} onPress={handleRestart} onLayout={measure('restart')} accessibilityRole="button">
         <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={18} color={Colors.text} />
-        <Text style={styles.updateButtonText}>{RESTART_LABEL}</Text>
+        <Text style={[styles.updateButtonText, { fontSize: labelSize('restart', RESTART_LABEL) }]} numberOfLines={1}>{RESTART_LABEL}</Text>
       </TouchableOpacity>
     </View>
   );

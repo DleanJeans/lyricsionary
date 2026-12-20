@@ -72,9 +72,9 @@ describe('Settings screen', () => {
 
 describe('update buttons', () => {
   const src = read('src/components/VersionInfo.tsx');
-  it('read Updates on phone and web alike', () => {
-    expect(src).toContain('>Updates<');
-    expect(src).not.toContain('Check for Updates');
+  it('read Check for updates on phone and web alike (LYR-173)', () => {
+    expect(src).toContain('>Check for updates<');
+    expect(src).not.toContain('>Updates<');
   });
   it('restart reads Reload on web', () => {
     expect(src).toMatch(/RESTART_LABEL = Platform\.OS === 'web' \? 'Reload' : 'Restart app'/);

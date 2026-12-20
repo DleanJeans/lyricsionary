@@ -22,7 +22,7 @@ function isTyping(): boolean {
 /** Called when the app comes back to the front (phone background, or the web tab shown again) */
 export async function checkUpdateOnResume() {
   const now = Date.now();
-  if (checking || __DEV__ || !shouldCheckOnResume({ enabled: useStore.getState().autoUpdateOnResume, lastCheckAt, now })) return;
+  if (checking || __DEV__ || !shouldCheckOnResume({ lastCheckAt, now })) return;
   checking = true;
   lastCheckAt = now;
   try {
@@ -33,7 +33,12 @@ export async function checkUpdateOnResume() {
       if (!(await Updates.checkForUpdateAsync()).isAvailable) return;
       await Updates.fetchUpdateAsync();
     }
-    if (!canReloadNow({ reviewRunning: !!getHostedReview(), typing: isTyping() })) return;
+    // Off, or a review or typing going on: the sidebar shows one reload button instead of restarting under the person
+    const auto = useStore.getState().autoUpdateOnResume;
+    if (!auto || !canReloadNow({ reviewRunning: !!getHostedReview(), typing: isTyping() })) {
+      useStore.getState().setUpdateReady(true);
+      return;
+    }
     if (web) {
       await flushPendingQuizSaves();
       await flushWrites();

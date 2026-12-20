@@ -34,6 +34,7 @@ import { Text } from './Text';
 import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
+import RowUndoButton from './RowUndoButton';
 import { perfMark } from '../utils/perfLog';
 
 interface WordCardProps {
@@ -75,6 +76,16 @@ interface WordCardProps {
   showLyricLine?: boolean;
   /** Words on wide web: the word as one table row across the full width */
   tableRow?: boolean;
+  /** Web table row of a word just deleted (LYR-188): dimmed, with Undo in place of its trash button */
+  rowUndo?: RowUndo;
+}
+
+export interface RowUndo {
+  durationMs: number;
+  /** The pointer is on the row, so the wait stops */
+  paused: boolean;
+  onUndo: (id: string) => void;
+  onHover: (id: string, hovered: boolean) => void;
 }
 
 function WordCard({
@@ -104,6 +115,7 @@ function WordCard({
   inSheet = false,
   showLyricLine = true,
   tableRow = false,
+  rowUndo,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordLevelButton = useStore((s) => s.setWordLevelButton);
@@ -356,6 +368,7 @@ function WordCard({
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
             onDelete={!swipeDelete && showDelete && onDelete ? () => onDelete(item, () => {}) : undefined}
+            rowUndo={swipeDelete ? undefined : rowUndo}
           />
         ) : (
           <WordsCardContent
@@ -370,7 +383,7 @@ function WordCard({
         )}
       </TouchableOpacity>
   );
-  // Wide web rows have no swipe: the trash button at the row's end deletes instead (the Words screen's 5 s Undo covers a stray click)
+  // Wide web rows have no swipe: the trash button at the row's end deletes instead, and turns into Undo for a few seconds (LYR-188)
   if (!swipeDelete) return card;
   return (
     <Swipeable
@@ -416,10 +429,10 @@ interface WordsCardContentProps {
  * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
  * with "…" (LYR-178)
  */
-function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; onHeld?: (held: boolean) => void }) {
+function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld, struck }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; onHeld?: (held: boolean) => void; struck?: boolean }) {
   return (
     <RollingText fadeColor={Colors.surface} onHeldChange={onHeld}>
-      <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} />
+      <HighlightedText text={item.word} query={searchQuery} style={struck ? [styles.wordsWord, styles.wordStruck] : styles.wordsWord} />
       {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} />}
       {ipas.length > 1 && (
         <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
@@ -443,15 +456,20 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
 }
 
 /** Words on wide web: one row across the width, with word + IPA, score, meaning, lyric line, song and next quiz in columns */
-function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, onDelete }: WordsCardContentProps & { onDelete?: () => void }) {
+function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, onDelete, rowUndo }: WordsCardContentProps & { onDelete?: () => void; rowUndo?: RowUndo }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const cols = wordsTableColumns(showLyricLine);
-  const width = (w: number | 'flex' | null) => (w === 'flex' ? styles.rowFlex : { width: w ?? 0 });
+  const pending = !!rowUndo;
+  // A deleted word's cells fade while its Undo shows
+  const width = (w: number | 'flex' | null) => [w === 'flex' ? styles.rowFlex : { width: w ?? 0 }, pending && styles.rowPending];
   return (
-    <View style={styles.rowWrap}>
+    <View
+      style={styles.rowWrap}
+      {...(pending ? { onPointerEnter: () => rowUndo.onHover(item.id, true), onPointerLeave: () => rowUndo.onHover(item.id, false) } : {})}
+    >
       <View style={[styles.rowCell, width(cols.word)]}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} />
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} struck={pending} />
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
@@ -494,9 +512,16 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
         </View>
       )}
       <View style={[styles.rowCell, styles.rowDue, width(cols.due)]}>
-        {due && <Text style={[styles.rowDueText, due.due && styles.wordsDueNow]} numberOfLines={1}>{due.text}</Text>}
+        {due && !pending && <Text style={[styles.rowDueText, due.due && styles.wordsDueNow]} numberOfLines={1}>{due.text}</Text>}
       </View>
-      {onDelete && (
+      {rowUndo ? (
+        // Wider than the trash button, so it reaches over the emptied next-quiz cell and the columns stay put
+        <View style={styles.rowUndoSlot}>
+          <View style={styles.rowUndoAnchor}>
+            <RowUndoButton word={item.word} durationMs={rowUndo.durationMs} paused={rowUndo.paused} onUndo={() => rowUndo.onUndo(item.id)} />
+          </View>
+        </View>
+      ) : onDelete && (
         <Pressable
           onPress={onDelete}
           style={({ hovered, focused }: any) => [styles.rowDelete, (hovered || focused) && styles.rowDeleteActive]}
@@ -592,6 +617,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowDelete: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  rowPending: { opacity: 0.4 },
+  rowUndoSlot: { width: 32, height: 34, marginLeft: 8 },
+  rowUndoAnchor: { position: 'absolute', right: 0, top: 0 },
+  wordStruck: { textDecorationLine: 'line-through' },
   rowDeleteActive: { backgroundColor: 'rgba(229,72,77,0.12)' },
   rowCell: {
     flexDirection: 'row',

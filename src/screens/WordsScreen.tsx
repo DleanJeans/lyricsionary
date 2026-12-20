@@ -29,7 +29,8 @@ import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
-import WordCard from '../components/WordCard';
+import WordCard, { type RowUndo } from '../components/WordCard';
+import { createDeleteTimers, isUndoShortcut, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo, type DeleteTimers } from '../utils/pendingDelete';
 import LevelBar from '../components/LevelBar';
 import { CefrCard, CefrFlagRing, CefrPill, CefrSheet } from '../components/CefrLevel';
 import { cefrByLanguage, cefrFor, type CefrProgress } from '../utils/cefr';
@@ -476,7 +477,20 @@ export default function WordsScreen() {
   const [thisWeekOnly, setThisWeekOnly] = useState(false);
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
-  const deleteTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Web's table rows show Undo in the deleted word's row (LYR-188); elsewhere a toast does
+  const rowUndoOn = usesRowUndo(isWide, Platform.OS);
+  const rowUndoOnRef = useRef(rowUndoOn);
+  rowUndoOnRef.current = rowUndoOn;
+  // The row under the pointer: its wait stops meanwhile
+  const [undoPausedId, setUndoPausedId] = useState<string | null>(null);
+  const deleteTimersRef = useRef<DeleteTimers | null>(null);
+  if (!deleteTimersRef.current) {
+    deleteTimersRef.current = createDeleteTimers((id) => {
+      deleteWord(id);
+      setPendingDeletions((prev) => prev.filter((d) => d.id !== id));
+      setUndoPausedId((prev) => (prev === id ? null : prev));
+    });
+  }
 
   // Words in saved lyrics sorted by occurrences, excluding ignored words
   const needsFrequencies = openedViews.has('top') || openedViews.has('unsaved');
@@ -773,11 +787,12 @@ export default function WordsScreen() {
   // The Saved list's filters are kept between draws (the search folds every word's texts, which took long
   // on a phone each time the screen drew)
   const onlyLanguageWords = React.useMemo(() => {
-    const pendingIds = new Set(pendingDeletions.map(d => d.id));
+    // A row with its own Undo stays in the list until its wait ends; a toast's word leaves at once
+    const pendingIds = new Set(rowUndoOn ? [] : pendingDeletions.map(d => d.id));
     const filteredWords = sortedWords.filter(w => !pendingIds.has(w.id));
     // Apply language filter
     return selectedLanguages.length > 0 ? filteredWords.filter((w) => selectedLanguages.includes(w.language)) : filteredWords;
-  }, [sortedWords, pendingDeletions, selectedLanguages]);
+  }, [sortedWords, pendingDeletions, selectedLanguages, rowUndoOn]);
 
   // Songs the language's words were saved from, most words first, for the song filter
   const songsWithWords = React.useMemo(() => {
@@ -845,25 +860,43 @@ export default function WordsScreen() {
   };
 
   const handleDelete = React.useCallback((item: WordEntry, closeSwipeable: () => void) => {
-    if (deleteTimeoutsRef.current[item.id]) return;
+    if (!deleteTimersRef.current!.start(item.id, rowUndoOnRef.current ? ROW_UNDO_MS : TOAST_UNDO_MS)) return;
     setPendingDeletions(prev => [...prev, { id: item.id, item }]);
     closeSwipeable();
-    deleteTimeoutsRef.current[item.id] = setTimeout(() => {
-      deleteWord(item.id);
-      setPendingDeletions(prev => prev.filter(d => d.id !== item.id));
-      delete deleteTimeoutsRef.current[item.id];
-    }, 5000);
-    // deleteWord is the store's, the same every time
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleUndo = (itemId: string) => {
-    if (deleteTimeoutsRef.current[itemId]) {
-      clearTimeout(deleteTimeoutsRef.current[itemId]);
-      delete deleteTimeoutsRef.current[itemId];
-    }
+  const handleUndo = React.useCallback((itemId: string) => {
+    deleteTimersRef.current!.cancel(itemId);
     setPendingDeletions(prev => prev.filter(d => d.id !== itemId));
-  };
+    setUndoPausedId((prev) => (prev === itemId ? null : prev));
+  }, []);
+
+  const handleUndoHover = React.useCallback((itemId: string, hovered: boolean) => {
+    if (hovered) deleteTimersRef.current!.pause(itemId);
+    else deleteTimersRef.current!.resume(itemId);
+    setUndoPausedId((prev) => (hovered ? itemId : prev === itemId ? null : prev));
+  }, []);
+
+  // Leaving the screen ends the wait: the deleted words go at once, as nothing there can bring them back
+  React.useEffect(() => {
+    const offBlur = navigation.addListener('blur', () => deleteTimersRef.current?.flush());
+    return () => {
+      offBlur();
+      deleteTimersRef.current?.flush();
+    };
+  }, [navigation]);
+
+  // Web: Ctrl+Z or Cmd+Z brings back the latest deleted word while it can still be undone
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || pendingDeletions.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!navigation.isFocused() || !isUndoShortcut(e)) return;
+      e.preventDefault();
+      handleUndo(pendingDeletions[pendingDeletions.length - 1].id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingDeletions, handleUndo, navigation]);
 
   const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   useFindShortcut(() => navigation.isFocused(), () => {
@@ -1189,6 +1222,14 @@ export default function WordsScreen() {
     />
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [missedItems, selectedLanguages.length, ...frequencyDeps]);
+  const rowUndos = React.useMemo(() => {
+    const map = new Map<string, RowUndo>();
+    if (!rowUndoOn) return map;
+    for (const d of pendingDeletions) {
+      map.set(d.id, { durationMs: ROW_UNDO_MS, paused: undoPausedId === d.id, onUndo: handleUndo, onHover: handleUndoHover });
+    }
+    return map;
+  }, [rowUndoOn, pendingDeletions, undoPausedId, handleUndo, handleUndoHover]);
   const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
     words.length === 0 ? (
       <EmptyState
@@ -1218,7 +1259,7 @@ export default function WordsScreen() {
     <FlatList
       data={stableSearchedWords}
       keyExtractor={(item) => item.id}
-      extraData={selecting ? selectedIds : showLyricLines}
+      extraData={[selecting ? selectedIds : showLyricLines, rowUndos]}
       renderItem={({ item }) => {
         const card = (
           <WordCard
@@ -1230,6 +1271,7 @@ export default function WordsScreen() {
             onDelete={handleDelete}
             source="Words"
             showLyricLine={showLyricLines}
+            rowUndo={rowUndos.get(item.id)}
           />
         );
         if (!selecting) return card;
@@ -1269,7 +1311,7 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete]);
+  ), [stableSearchedWords, words.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   return (
     <ScreenWrapper>
@@ -1505,7 +1547,7 @@ export default function WordsScreen() {
             onUndo={() => void undoKnown(entry)}
           />
         ))}
-        {pendingDeletions.map((d) => (
+        {!rowUndoOn && pendingDeletions.map((d) => (
           <Toast
             key={d.id}
             message={

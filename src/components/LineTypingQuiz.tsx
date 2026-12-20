@@ -93,7 +93,7 @@ export default function LineTypingQuiz({
     setBefore(Object.fromEntries(setup.graded.map((g) => [g.entry.id, current.find((w) => w.id === g.entry.id) ?? g.entry])));
     setResult(checked);
     onAnswered(checked.verdicts);
-    if (!practice) void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts);
+    if (!practice) void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts, line);
   };
 
   const skills = skillType(LINE_TYPE_IDS[mode])?.skills ?? [];

@@ -20,11 +20,13 @@ import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, afterRetryMiss, carryFromLevel, skillPoints, migrateToSkills, scoreLevel, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
 const SKILLS_MIGRATED_KEY = '@lyricsionary_skills_migrated';
+// Words with several meanings got a Meaning bar for each (LYR-80), once
+const SENSES_MIGRATED_KEY = '@lyricsionary_senses_migrated';
 const SPEAKING_OFF_KEY = '@lyricsionary_speaking_off';
 
 /** An answer as the review log keeps it */
@@ -60,6 +62,7 @@ const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
 const LEARN_SETTINGS_KEY = '@lyricsionary_learn_settings';
 const ACTIVITY_KEY = '@lyricsionary_activity';
 const REVIEW_REMINDER_KEY = '@lyricsionary_review_reminder';
+const AUTO_UPDATE_KEY = '@lyricsionary_auto_update_on_resume';
 const WORD_QUIZ_NOTIFICATION_KEY = '@lyricsionary_word_quiz_notification';
 
 export interface IgnoredWord {
@@ -226,7 +229,8 @@ interface AppState {
   deleteWords: (ids: string[]) => Promise<void>;
   setWordsLevel: (ids: string[], level: MasteryLevel) => Promise<void>;
   /** One skill of a word set by hand to 0, 50 or 100 points (skillsForSetting) */
-  setWordSkill: (id: string, skill: Skill, value: SkillSetting) => Promise<void>;
+  /** `meaning` (a meaningKey) sets Meaning for one of a word's meanings only */
+  setWordSkill: (id: string, skill: Skill, value: SkillSetting, meaning?: string) => Promise<void>;
   /** The same skill of many words set at once */
   setWordsSkill: (ids: string[], skill: Skill, value: SkillSetting) => Promise<void>;
   /**
@@ -250,13 +254,14 @@ interface AppState {
   /** Changes saved word fields without counting it as a look up, e.g. a word type found later */
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
-  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string) => Promise<WordEntry | undefined>;
+  /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
+  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string) => Promise<WordEntry | undefined>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
-  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[]) => Promise<void>;
+  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
-  boostLineMeaning: (ids: string[], by?: string) => Promise<WordEntry[]>;
+  boostLineMeaning: (ids: string[], by?: string, line?: string) => Promise<WordEntry[]>;
   /** A word missed again in a review's Once more round: takes away its last tick for the missed quiz type's skills (skills.ts afterRetryMiss) */
-  recordRetryMiss: (id: string, typeId: string) => Promise<void>;
+  recordRetryMiss: (id: string, typeId: string, definition?: string) => Promise<void>;
   /** What was done each day, for the sidebar's progress card */
   activity: ActivityLog;
   loadActivity: () => Promise<void>;
@@ -264,6 +269,9 @@ interface AppState {
   /** A 7 PM notification when words are due */
   reviewReminder: boolean;
   setReviewReminder: (on: boolean) => Promise<void>;
+  /** Looks for an update when the app comes back to the front, and restarts into it when nothing is in progress */
+  autoUpdateOnResume: boolean;
+  setAutoUpdateOnResume: (on: boolean) => Promise<void>;
   /** The one-word quiz notification: on or off and how often it's sent */
   wordQuizNotification: { on: boolean; everyHours: 2 | 4 | 8 };
   setWordQuizNotification: (changes: Partial<{ on: boolean; everyHours: 2 | 4 | 8 }>) => Promise<void>;
@@ -568,6 +576,12 @@ export const useStore = create<AppState>((set, get) => ({
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
           await AsyncStorage.setItem(SKILLS_MIGRATED_KEY, '1');
         }
+        // Words with several meanings get a Meaning bar for each, every one starting from the word's Meaning so far
+        if (!(await AsyncStorage.getItem(SENSES_MIGRATED_KEY))) {
+          migratedWords = migratedWords.map((w) => splitSenses(w));
+          await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
+          await AsyncStorage.setItem(SENSES_MIGRATED_KEY, '1');
+        }
         set({ words: migratedWords });
         if (JSON.stringify(migratedWords) !== JSON.stringify(loadedWords)) {
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
@@ -701,17 +715,22 @@ export const useStore = create<AppState>((set, get) => ({
   updateWordEntry: async (id, changes) => {
     if (!get().words.some((w) => w.id === id)) return;
     // A new IPA, line or recording changes which quiz types the word can take, so its score
-    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...changes }) : w));
+    const words = get().words.map((w) => {
+      if (w.id !== id) return w;
+      const next = { ...w, ...changes };
+      // An edited definition keeps its meaning's progress (LYR-80)
+      return withScoreLevel(changes.contexts && next.senses ? { ...next, senses: rekeySenses(w, next) } : next);
+    });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType) => {
+  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
-    const after = answerChanges(before, kind, correct, now, points, hinted, quizType);
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition);
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
     await get().updateWordEntry(id, { ...after, history });
     const saved = get().words.find((w) => w.id === id);
@@ -720,14 +739,14 @@ export const useStore = create<AppState>((set, get) => ({
     return before;
   },
 
-  recordLineAnswer: async (lineTypeId, results) => {
+  recordLineAnswer: async (lineTypeId, results, line) => {
     const now = Date.now();
     const byId = new Map(results.map((r) => [r.id, r.correct]));
     const words = get().words.map((w) => {
       const correct = byId.get(w.id);
       if (correct === undefined) return w;
       const history = addWordEvent(w.history, { at: now, kind: 'lyric', correct, type: lineTypeId });
-      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now), history });
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, line ? definitionInLine(w.contexts, line) : undefined), history });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
     set({ words });
@@ -740,23 +759,23 @@ export const useStore = create<AppState>((set, get) => ({
     await get().recordActivity({ answers: results.length });
   },
 
-  recordRetryMiss: async (id, typeId) => {
+  recordRetryMiss: async (id, typeId, definition) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return;
     const now = Date.now();
-    const skills = afterRetryMiss(before, typeId, now);
+    const skills = afterRetryMiss(before, typeId, now, definition);
     await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })) });
   },
 
-  boostLineMeaning: async (ids, by) => {
+  boostLineMeaning: async (ids, by, line) => {
     if (!ids.length) return [];
     const now = Date.now();
     const wanted = new Set(ids);
     const before: WordEntry[] = [];
     const words = get().words.map((w) => {
       if (!wanted.has(w.id)) return w;
-      const skills = afterLineBoost(w, now);
-      if (skills.skillCarry === w.skillCarry) return w;
+      const skills = afterLineBoost(w, now, line ? definitionInLine(w.contexts, line) : undefined);
+      if (skills.skillCarry === w.skillCarry && skills.senses === w.senses) return w;
       before.push(w);
       const boost = { skill: 'meaning' as const, from: skillPoints(w, 'meaning') ?? 0, to: skillPoints({ ...w, ...skills }, 'meaning') ?? 0, ...(by ? { by } : {}) };
       return withScoreLevel({ ...w, ...skills, history: addWordEvent(w.history, { at: now, boost }) });
@@ -771,11 +790,13 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadActivity: async () => {
     try {
-      const [json, reminder, quizNotification] = await Promise.all([
+      const [json, reminder, quizNotification, autoUpdate] = await Promise.all([
         AsyncStorage.getItem(ACTIVITY_KEY),
         AsyncStorage.getItem(REVIEW_REMINDER_KEY),
         AsyncStorage.getItem(WORD_QUIZ_NOTIFICATION_KEY),
+        AsyncStorage.getItem(AUTO_UPDATE_KEY),
       ]);
+      if (autoUpdate) set({ autoUpdateOnResume: JSON.parse(autoUpdate) !== false });
       if (quizNotification) set({ wordQuizNotification: { ...get().wordQuizNotification, ...JSON.parse(quizNotification) } });
       if (json) set({ activity: JSON.parse(json) });
       if (reminder) set({ reviewReminder: JSON.parse(reminder) === true });
@@ -785,6 +806,11 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   reviewReminder: false,
+  autoUpdateOnResume: true,
+  setAutoUpdateOnResume: async (on) => {
+    set({ autoUpdateOnResume: on });
+    await persist(AUTO_UPDATE_KEY, () => JSON.stringify(on));
+  },
   wordQuizNotification: { on: false, everyHours: 4 },
 
   setWordQuizNotification: async (changes) => {
@@ -846,9 +872,9 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  setWordSkill: async (id, skill, value) => {
+  setWordSkill: async (id, skill, value, meaning) => {
     const now = Date.now();
-    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now) }) : w));
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now, meaning) }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },

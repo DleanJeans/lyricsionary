@@ -1,4 +1,4 @@
-import { loadPerfOn, usePerfRender } from './src/utils/perfLog';
+import { loadPerfOn, perfMark, perfTime, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
 import React, { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -40,8 +40,11 @@ import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
+import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
-import { LAUNCH_WAIT_CAP_MS, launchText, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+// The timing recorder (sidebar) shows each step of the start, to find what makes it slow (LYR-177)
+onLaunchStep((step) => perfMark(`start: ${step}`));
 
 // The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
 if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
@@ -142,10 +145,16 @@ function AppContent() {
   // The review the app opens with, for the words due now: its first words and each language's due count
   const launchReviewNow = () => {
     const { songs, words, excludedLanguages } = useStore.getState();
-    const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
-    if (!review.length) return null;
     const totals: Record<string, number> = {};
     for (const w of dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language))) totals[w.language] = (totals[w.language] ?? 0) + 1;
+    const languages = Object.keys(totals);
+    if (!languages.length) return null;
+    // Several languages: the review opens on the language picker, which builds the picked languages'
+    // quizzes one at a time once one is picked. Building the 10 here first took about 5 s on a phone with
+    // 1,880 words, for quizzes the picker never asks (LYR-177)
+    if (languages.length > 1) return { review: [] as ReviewItem[], totals };
+    const review = buildLaunchReview(songs, words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), Date.now(), LAUNCH_PICK_SIZE);
+    if (!review.length) return null;
     return { review, totals };
   };
   // Back to setup from a review carried on after a reload opens the launch review's setup
@@ -230,10 +239,14 @@ function AppContent() {
         void saveCrash(toReport(error, 'rejection', { shown: false }));
       }
       if (!mounted) return;
+      perfMark('start: saved data loaded');
+      const checksUpdate = !__DEV__ && Platform.OS !== 'web';
+      // What the loading screen's bar fills with (LYR-177): the steps below, as each one finishes
+      planLaunchSteps([...(checksUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
       // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready
       setDataLoaded(true);
       // An update is checked for first and restarted into, before a review is built for nothing
-      if (!__DEV__ && Platform.OS !== 'web') {
+      if (checksUpdate) {
         markStartupStep('update check');
         const outcome = await updateBeforeLaunch({
           check: () => Updates.checkForUpdateAsync(),
@@ -292,6 +305,7 @@ function AppContent() {
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
       const resume = await track('update resume', takeOtaResume);
+      finishLaunchStep('update resume');
       if (resume) {
         const song = songs.find((x) => x.id === resume.songId);
         if (song) shows = { kind: 'preparing', ...launchText({ kind: 'song', title: song.songName, artist: song.artistName }), waitFor: 'song' };
@@ -304,22 +318,33 @@ function AppContent() {
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
         const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await track('saved review', loadReviewState) : null;
+        finishLaunchStep('saved review');
+        await paint();
         let left: ReviewItem[] = [];
         if (saved) markStartupStep('saved review');
         try {
           left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
+          if (saved) perfMark('start: saved review rebuilt');
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);
           clearReviewProgress();
         }
         if (left.length && saved) {
+          // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
+          finishLaunchStep('launch review');
+          await paint();
+          if (!mounted) return;
           const languages = [...new Set(left.map((i) => i.entry.language))];
           shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: left.length, total: left.length + saved.results.length, languages }), waitFor: 'review' };
           setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
         } else if (!reloadedElsewhere()) {
           markStartupStep('launch review');
-          const launch = launchReviewNow();
+          const launch = perfTime('start: launch review built', () => launchReviewNow());
+          // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
+          finishLaunchStep('launch review');
+          await paint();
+          if (!mounted) return;
           if (launch) {
             shows = { kind: 'preparing', ...launchText({ kind: 'review', totals: launch.totals }), waitFor: 'review' };
             setLaunchTotals(launch.totals);
@@ -327,6 +352,8 @@ function AppContent() {
           }
         }
       }
+      // Steps this start didn't need (no saved review, no review to build) count as done
+      finishLaunchStep('update resume', 'saved review', 'launch review');
       setLaunchPhase(shows);
       // Never stays up for good: whatever it waits for, the app opens after a few seconds
       if (shows.kind !== 'ready') setTimeout(() => setLaunchPhase({ kind: 'ready' }), LAUNCH_WAIT_CAP_MS);
@@ -408,8 +435,15 @@ function AppContent() {
   // Saves wait a moment so a tap's change shows first; leaving the app writes them right away, in case
   // it's closed before then
   useEffect(() => {
+    let wasAway = false;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') void flushWrites();
+      if (state !== 'active') {
+        wasAway = true;
+        void flushWrites();
+      } else if (wasAway) {
+        wasAway = false;
+        void checkUpdateOnResume();
+      }
     });
     return () => subscription.remove();
   }, []);

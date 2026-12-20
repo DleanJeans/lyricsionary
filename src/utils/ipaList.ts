@@ -18,3 +18,9 @@ export function addIpa(pronunciation: string, ipa: string): string {
   if (ipas.some((existing) => bare(existing) === bare(ipa))) return pronunciation;
   return [...ipas, ipa.trim()].join(', ');
 }
+
+/** The first IPA of a pronunciation as shown beside a word, in slashes unless it already has slashes or brackets; '' when none */
+export function displayIpa(pronunciation: string | undefined): string {
+  const ipa = firstIpa(pronunciation);
+  return ipa ? (ipa.includes('/') || ipa.includes('[') ? ipa : `/${ipa}/`) : '';
+}

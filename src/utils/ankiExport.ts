@@ -126,6 +126,16 @@ const meaningLine = (word: WordEntry) => {
 const HEADER = ['#separator:tab', '#html:true', '#notetype:Basic', '#guid column:1', '#deck column:2', '#tags column:5'];
 
 /** The file Anki imports, and how many words and cards it holds */
+/**
+ * How many words and cards an export makes, without building its text: Settings shows it on the button,
+ * and building the whole file each time a word changed (an answer, a save) slowed the app down
+ */
+export function ankiExportCounts(words: WordEntry[], options: AnkiExportOptions): { words: number; cards: number } {
+  const picked = ankiWords(words, options);
+  const reversed = options.reverse ? picked.filter((word) => !!meaningLine(word)).length : 0;
+  return { words: picked.length, cards: picked.length + reversed };
+}
+
 export function buildAnkiExport(words: WordEntry[], options: AnkiExportOptions): { text: string; words: number; cards: number } {
   const picked = ankiWords(words, options);
   const rows: string[] = [];

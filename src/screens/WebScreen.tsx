@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CommonActions, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { CommonActions, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -47,7 +47,6 @@ import { scrapeTranslationJS } from '../utils/scrapeTranslationJS';
 export default function WebScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const isFocused = useIsFocused();
   const webUrl = useStore((s) => s.webUrl);
   const setWebUrl = useStore((s) => s.setWebUrl);
   const scrapeTargetTab = useStore((s) => s.scrapeTargetTab);
@@ -346,9 +345,10 @@ export default function WebScreen() {
     }
   };
 
-  // Handle Android back button
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !isFocused) {
+  // Handle Android back button, while this screen shows (a focus effect: the focus hook drew the screen and
+  // its web view again on leaving it)
+  useFocusEffect(React.useCallback(() => {
+    if (Platform.OS !== 'android') {
       return;
     }
 
@@ -388,8 +388,7 @@ export default function WebScreen() {
     };
   }, [
     canGoBack,
-    isFocused,
-  ]);
+  ]));
 
   // Handle pasting into DeepL
   useEffect(() => {

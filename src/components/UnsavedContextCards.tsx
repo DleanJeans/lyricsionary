@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { openSongAtLine } from '../navigation/navigationRef';
@@ -13,6 +13,7 @@ import MarqueeRow from './MarqueeRow';
 import SelectableTranslation from './SelectableTranslation';
 import ContextLyricLine from './ContextLyricLine';
 import { Text } from './Text';
+import { FIRST_CARDS, moreCards, savedContextsKey } from '../utils/lookupOpen';
 
 export interface UnsavedLine {
   line: string;
@@ -45,11 +46,20 @@ export function useUnsavedContexts(
 ): UnsavedContext[] {
   const songs = useStore((s) => s.songs);
   const words = useStore((s) => s.words);
+  // Looked for again only when the saved lines change, not on each edit of the word's contexts (every
+  // letter typed in a meaning read every song's lines again)
+  const contextsKey = savedContextsKey(savedContexts);
+  const contextsRef = useRef(savedContexts);
+  contextsRef.current = savedContexts;
+  const lines = useMemo(
+    () => (word && language ? otherSongLines({ word, language, contexts: contextsRef.current } as unknown as WordEntry, songs, words) : []),
+    [word, language, contextsKey, songs, words],
+  );
+  const knownKey = savedContexts.map((c) => `${c.definition ?? ''}\u0001${c.partOfSpeech ?? ''}`).join('\u0000');
   return useMemo(() => {
-    if (!word || !language) return [];
-    const lines = otherSongLines({ word, language, contexts: savedContexts } as unknown as WordEntry, songs, words);
+    if (!lines.length) return [];
     const known = [
-      ...savedContexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
+      ...contextsRef.current.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
       ...suggestions,
     ] as WiktionaryDefinition[];
     return lines.map(({ song, line }) => {
@@ -58,7 +68,9 @@ export function useUnsavedContexts(
       const guess = translation ? pickDefinition(known, translation) ?? undefined : undefined;
       return { key: `${song.id}:${line}`, song: full, line, translation, guess };
     });
-  }, [word, language, savedContexts, suggestions, songs, words]);
+    // knownKey stands for the contexts' meanings
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, knownKey, suggestions]);
 }
 
 /**
@@ -80,59 +92,101 @@ export default function UnsavedContextCards({
   cardRef?: (key: string, view: View | null) => void;
   onSave: (line: UnsavedLine) => void;
 }) {
+  // A common word is in many lines: the first few cards draw with the page and the rest a few more each
+  // frame after, so opening the word doesn't wait for all of them (that took seconds on a phone)
+  const [drawnFor, setDrawnFor] = useState({ word, count: FIRST_CARDS });
+  // Another word starts again with its first few
+  const shown = drawnFor.word === word ? drawnFor.count : FIRST_CARDS;
+  // A meaning picked further down draws the cards down to its sentence, to scroll to it
+  const highlightedAt = highlightedKey ? contexts.findIndex((c) => c.key === highlightedKey) : -1;
+  const drawn = Math.min(contexts.length, Math.max(shown, highlightedAt + 1));
+  useEffect(() => {
+    if (drawn >= contexts.length) return;
+    const frame = requestAnimationFrame(() => setDrawnFor({ word, count: moreCards(drawn, contexts.length) }));
+    return () => cancelAnimationFrame(frame);
+  }, [word, drawn, contexts.length]);
+  // The page's own functions change every time it draws; the cards keep theirs, so they aren't drawn again
+  const cardRefRef = useRef(cardRef);
+  cardRefRef.current = cardRef;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const setCardRef = useCallback((key: string, view: View | null) => cardRefRef.current?.(key, view), []);
+  const save = useCallback((line: UnsavedLine) => onSaveRef.current(line), []);
   if (!contexts.length) return null;
   return (
     <View>
       <Text style={styles.label}>Also in your songs · not saved</Text>
-      {contexts.map(({ key, song: full, line, translation, guess }) => {
-        const name = full.songName || 'Untitled';
-        return (
-          <View
-            key={key}
-            ref={cardRef ? (view) => cardRef(key, view) : undefined}
-            collapsable={false}
-            style={[styles.card, key === highlightedKey && styles.cardHighlighted]}
-          >
-            <View style={styles.header}>
-              <Ionicons name="musical-notes" size={14} color={Colors.primaryLight} />
-              <MarqueeRow>
-                <Text style={styles.title}>{name}</Text>
-                {full.artistName ? <Text style={styles.artist}>· {full.artistName}</Text> : null}
-              </MarqueeRow>
-              <Text style={styles.tag}>Unsaved</Text>
-              <TouchableOpacity
-                hitSlop={8}
-                onPress={() => openSongAtLine(full.id, { word, line })}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${name} at this line`}
-              >
-                <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.body}>
-              <ContextLyricLine line={line} word={word} languages={full.originalLanguages} />
-              {translation ? (
-                // Highlights the meaning that fits, even when it's only a guess; not tappable until saved
-                <View pointerEvents="none">
-                  <SelectableTranslation translation={translation} onSelect={() => {}} value={guess} style={styles.translation} />
-                </View>
-              ) : null}
-            </View>
-            <TouchableOpacity
-              style={styles.save}
-              onPress={() => onSave({ line, songId: full.id, songName: name, translation, definition: guess })}
-              accessibilityRole="button"
-              accessibilityLabel="Save this sentence"
-            >
-              <Ionicons name="bookmark-outline" size={16} color={Colors.primaryLight} />
-              <Text style={styles.saveText}>Save this sentence</Text>
-            </TouchableOpacity>
-          </View>
-        );
-      })}
+      {contexts.slice(0, drawn).map((context) => (
+        <UnsavedCard
+          key={context.key}
+          context={context}
+          word={word}
+          highlighted={context.key === highlightedKey}
+          cardRef={cardRef ? setCardRef : undefined}
+          onSave={save}
+        />
+      ))}
     </View>
   );
 }
+
+const UnsavedCard = memo(function UnsavedCard({
+  context: { key, song: full, line, translation, guess },
+  word,
+  highlighted,
+  cardRef,
+  onSave,
+}: {
+  context: UnsavedContext;
+  word: string;
+  highlighted: boolean;
+  cardRef?: (key: string, view: View | null) => void;
+  onSave: (line: UnsavedLine) => void;
+}) {
+  const name = full.songName || 'Untitled';
+  return (
+    <View
+      ref={cardRef ? (view) => cardRef(key, view) : undefined}
+      collapsable={false}
+      style={[styles.card, highlighted && styles.cardHighlighted]}
+    >
+      <View style={styles.header}>
+        <Ionicons name="musical-notes" size={14} color={Colors.primaryLight} />
+        <MarqueeRow>
+          <Text style={styles.title}>{name}</Text>
+          {full.artistName ? <Text style={styles.artist}>· {full.artistName}</Text> : null}
+        </MarqueeRow>
+        <Text style={styles.tag}>Unsaved</Text>
+        <TouchableOpacity
+          hitSlop={8}
+          onPress={() => openSongAtLine(full.id, { word, line })}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${name} at this line`}
+        >
+          <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.body}>
+        <ContextLyricLine line={line} word={word} languages={full.originalLanguages} />
+        {translation ? (
+          // Highlights the meaning that fits, even when it's only a guess; not tappable until saved
+          <View pointerEvents="none">
+            <SelectableTranslation translation={translation} onSelect={() => {}} value={guess} style={styles.translation} />
+          </View>
+        ) : null}
+      </View>
+      <TouchableOpacity
+        style={styles.save}
+        onPress={() => onSave({ line, songId: full.id, songName: name, translation, definition: guess })}
+        accessibilityRole="button"
+        accessibilityLabel="Save this sentence"
+      >
+        <Ionicons name="bookmark-outline" size={16} color={Colors.primaryLight} />
+        <Text style={styles.saveText}>Save this sentence</Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   label: { fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: Colors.textMuted, marginTop: 10, marginBottom: 8, marginLeft: 2 },

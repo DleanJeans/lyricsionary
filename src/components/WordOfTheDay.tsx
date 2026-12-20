@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { displayIpa } from '../utils/ipaList';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { localDay } from '../utils/wordQuiz';
 import { getFlagForLanguage } from '../constants/languages';
@@ -33,6 +34,7 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
   const pick = picks[current]?.pick;
   if (!pick) return null;
   const { entry, context } = pick;
+  const ipa = displayIpa(entry.pronunciation);
   const definition = shownDefinition(pick.definition, context.partOfSpeech);
   const song = context.songId ? songs.find((s) => s.id === context.songId) : undefined;
   const line = song && context.context?.trim() ? context.context : null;
@@ -71,6 +73,7 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
         <Text style={styles.word}>
           {entry.emoji || context.emoji ? `${context.emoji || entry.emoji} ` : ''}
           {entry.word}
+          {ipa ? <Text style={styles.ipa}>{`  ${ipa}`}</Text> : null}
         </Text>
         <Text style={styles.definition} numberOfLines={2}>{definition}</Text>
         {line && (
@@ -122,6 +125,8 @@ const styles = StyleSheet.create({
   flagText: { fontSize: 15 },
   bar: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: Colors.primary },
   word: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  // Nested Text resets its font size, so the IPA sets its own
+  ipa: { fontSize: 13, fontWeight: 'normal', color: Colors.textSecondary },
   definition: { fontSize: 13, color: Colors.textSecondary },
   line: { fontSize: 13, color: Colors.text, fontStyle: 'italic', marginTop: 4 },
   // Nested Text resets its font size, so each piece of the line repeats it in styles.line

@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/theme';
+import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { scoreLevel } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
 
 const SHORT_TYPES: Record<string, string> = {
@@ -25,6 +26,8 @@ interface WordMeaningsProps {
   /** The meaning picked: a saved one's contexts, or the unsaved sentence using a Wiktionary one, are outlined */
   selectedKey?: string;
   onSelect: (key: string | undefined) => void;
+  /** Each saved meaning's Meaning points, for a saved word with several meanings: a thin bar along its pill (LYR-80) */
+  points?: Record<string, number>;
 }
 
 /**
@@ -32,7 +35,7 @@ interface WordMeaningsProps {
  * contexts), dashed pills for Wiktionary meanings no context uses yet (tap to jump to an unsaved
  * sentence using it, when there is one; nothing is saved)
  */
-export default function WordMeanings({ saved, suggested, selectedKey, onSelect }: WordMeaningsProps) {
+export default function WordMeanings({ saved, suggested, selectedKey, onSelect, points }: WordMeaningsProps) {
   if (saved.length === 0 && suggested.length === 0) return null;
   // A type only tells meanings apart when the word has more than one
   const showTypes = new Set(suggested.map((s) => s.partOfSpeech).filter(Boolean)).size > 1;
@@ -45,6 +48,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect }
       <View style={styles.pills}>
         {saved.map((meaning) => {
           const selected = meaning.key === selectedKey;
+          const known = points?.[meaning.key];
           return (
             <TouchableOpacity
               key={meaning.key}
@@ -52,8 +56,13 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect }
               onPress={() => onSelect(selected ? undefined : meaning.key)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${meaning.text}, used in ${meaning.count} context${meaning.count === 1 ? '' : 's'}`}
+              accessibilityLabel={`${meaning.text}, used in ${meaning.count} context${meaning.count === 1 ? '' : 's'}${known !== undefined ? `, Meaning ${known}%` : ''}`}
             >
+              {known !== undefined && (
+                <View style={styles.knownTrack} pointerEvents="none">
+                  <View style={[styles.knownFill, { width: `${known}%`, backgroundColor: getMasteryLevelColor(scoreLevel(known)) }]} />
+                </View>
+              )}
               <Text style={styles.solidText} numberOfLines={1}>
                 {meaning.text}
               </Text>
@@ -158,6 +167,20 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     paddingHorizontal: 6,
     paddingVertical: 1,
+  },
+  knownTrack: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 4,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    overflow: 'hidden',
+  },
+  knownFill: {
+    height: '100%',
+    borderRadius: 2,
   },
   countText: {
     color: Colors.white,

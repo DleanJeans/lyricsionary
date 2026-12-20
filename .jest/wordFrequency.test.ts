@@ -9,13 +9,13 @@ describe('countWordOccurrences', () => {
 
   it('sorts words by occurrences', () => {
     const result = countWordOccurrences(songs);
-    expect(result[0]).toEqual({ word: 'liebe', language: 'German', count: 4, songCount: 2, sentenceCount: expect.any(Number) });
+    expect(result[0]).toEqual({ word: 'liebe', language: 'German', count: 3, songCount: 2, sentenceCount: 3 });
     expect(result.slice(1, 3).map((w) => w.word)).toEqual(['dich', 'Ich']);
   });
 
   it('groups words case-insensitively and keeps the most common spelling', () => {
-    const result = countWordOccurrences([{ originalLyrics: 'Ich ich Ich', originalLanguages: ['German'] }]);
-    expect(result).toEqual([{ word: 'Ich', language: 'German', count: 3, songCount: 1, sentenceCount: expect.any(Number) }]);
+    const result = countWordOccurrences([{ originalLyrics: 'Ich ich Ich\nIch bin\nIch bin da', originalLanguages: ['German'] }]);
+    expect(result.find((w) => w.word.toLowerCase() === 'ich')).toEqual({ word: 'Ich', language: 'German', count: 3, songCount: 1, sentenceCount: expect.any(Number) });
   });
 
   it("spells a word as it's written within a line rather than at a line's start", () => {
@@ -27,10 +27,10 @@ describe('countWordOccurrences', () => {
 
   it('counts the number of songs a word appears in', () => {
     const result = countWordOccurrences([
-      { originalLyrics: 'Herz Herz', originalLanguages: ['German'] },
+      { originalLyrics: 'Herz\nmein Herz', originalLanguages: ['German'] },
       { originalLyrics: 'Herz', originalLanguages: ['German'] },
     ]);
-    expect(result).toEqual([{ word: 'Herz', language: 'German', count: 3, songCount: 2, sentenceCount: expect.any(Number) }]);
+    expect(result.find((w) => w.word === 'Herz')).toEqual({ word: 'Herz', language: 'German', count: 3, songCount: 2, sentenceCount: expect.any(Number) });
   });
 
   it('keeps languages separate and skips numbers and punctuation', () => {
@@ -41,8 +41,8 @@ describe('countWordOccurrences', () => {
 
   it('counts French and Italian elisions as the word they are about', () => {
     const result = countWordOccurrences([
-      { originalLyrics: "J'aime, je t'aime, aime-moi aujourd'hui", originalLanguages: ['French'] },
-      { originalLyrics: "dell'umanità umanità", originalLanguages: ['Italian'] },
+      { originalLyrics: "J'aime,\nje t'aime, aime-moi aujourd'hui", originalLanguages: ['French'] },
+      { originalLyrics: "dell'umanità\numanità", originalLanguages: ['Italian'] },
       { originalLyrics: "I'm here", originalLanguages: ['English'] },
     ]);
     expect(result.find((w) => w.word === 'aime')).toMatchObject({ language: 'French', count: 2 });
@@ -52,7 +52,7 @@ describe('countWordOccurrences', () => {
   });
 
   it("counts German shortened words as their full form", () => {
-    const result = countWordOccurrences([{ originalLyrics: "Ich hab' es, wir hab'n es, haben", originalLanguages: ['German'] }]);
+    const result = countWordOccurrences([{ originalLyrics: "Ich hab' es, wir hab'n es,\nhaben", originalLanguages: ['German'] }]);
     expect(result.find((w) => w.word === 'haben')).toMatchObject({ count: 2 });
     expect(result.find((w) => w.word === 'habe')).toMatchObject({ count: 1 });
   });
@@ -112,7 +112,36 @@ describe('countWordOccurrences sentences', () => {
     const [liebe] = countWordOccurrences([
       { originalLyrics: 'Ich liebe dich\nich liebe dich!\nDu bist meine Liebe', originalLanguages: ['German'] },
     ]).filter((w) => w.word === 'liebe');
-    expect(liebe.count).toBe(3);
+    expect(liebe.count).toBe(2);
     expect(liebe.sentenceCount).toBe(2);
+  });
+
+  it('counts a word once per unique line, however often the line has it or is sung (Foi, foi, foi)', () => {
+    const chorus = 'Foi, foi, foi\nFoi o meu primeiro amor';
+    const result = countWordOccurrences([
+      { originalLyrics: [chorus, 'Que me fez sofrer', chorus, 'FOI, FOI, FOI!', chorus].join('\n'), originalLanguages: ['Portuguese'] },
+      { originalLyrics: 'Foi assim\nfoi, foi', originalLanguages: ['Portuguese'] },
+    ]);
+    expect(result.find((w) => w.word.toLowerCase() === 'foi')).toEqual({ word: 'foi', language: 'Portuguese', count: 4, songCount: 2, sentenceCount: 4 });
+  });
+
+  it('counts a line in two songs once in each song', () => {
+    const result = countWordOccurrences([
+      { originalLyrics: 'te quiero\nte quiero', originalLanguages: ['Spanish'] },
+      { originalLyrics: 'te quiero', originalLanguages: ['Spanish'] },
+    ]);
+    expect(result.find((w) => w.word === 'quiero')).toMatchObject({ count: 2, songCount: 2, sentenceCount: 1 });
+  });
+
+  it('ranks a word on many lines above one repeated many times in a single line', () => {
+    const result = countWordOccurrences([
+      { originalLyrics: 'la la la la la la\namor\nmeu amor\nseu amor', originalLanguages: ['Portuguese'] },
+    ]);
+    expect(result.map((w) => [w.word, w.count]).slice(0, 2)).toEqual([['amor', 3], ['la', 1]]);
+  });
+
+  it('counts the words of a line ignoring its case and punctuation, and both spellings of a word once', () => {
+    const result = countWordOccurrences([{ originalLyrics: 'Foi, foi, foi\nfoi foi foi', originalLanguages: ['Portuguese'] }]);
+    expect(result).toEqual([{ word: 'foi', language: 'Portuguese', count: 1, songCount: 1, sentenceCount: 1 }]);
   });
 });

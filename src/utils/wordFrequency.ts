@@ -11,6 +11,10 @@ import { splitElisionParts } from './wordTransform';
 export interface WordFrequency {
   word: string;  // Most common spelling in the lyrics
   language: string;
+  /**
+   * Appearances: the lines of each song it's in, each line once however often the word is in it or the
+   * line is sung (a chorus, "Foi, foi, foi"); lines match by their words ignoring case and punctuation
+   */
   count: number;
   songCount: number;
   /** Distinct sentences it's in: a line sung again (a chorus) counts once, by its words ignoring case */
@@ -51,7 +55,7 @@ function getFullWord(word: string, languages: string[] | undefined): string | nu
   return parts ? parts[parts.length - 1] : null;
 }
 
-/** One spelling of a word in one song: how often, how often within a line, and its distinct sentences */
+/** One spelling of a word in one song: how often, how often within a line (both only to pick the spelling), and its distinct sentences */
 interface SongSpelling { count: number; midLine: number; sentences: Set<string> }
 /** One song's words by language and lowercase word, each with its spellings in the order they came up */
 interface SongWordCounts { songLanguage: string; words: Map<string, { language: string; spellings: Map<string, SongSpelling> }> }
@@ -70,7 +74,8 @@ function countSongWords(song: SongLyrics): SongWordCounts {
   // A line's first word is capitalized whatever it is, e.g. "Des" in "Des bijoux de chez Chanel"
   for (const line of lyricsToLearn(song).split('\n')) {
     const lineTokens = splitLyricTokens(line);
-    const sentence = lineTokens.map(cleanToken).filter(isLyricWord).join(' ').toLowerCase();
+    // The line as Seen matches it: its words ignoring case and punctuation (the line itself if that leaves none)
+    const sentence = lineTokens.map(cleanToken).filter(isLyricWord).join(' ').toLowerCase() || line.trim().toLowerCase();
     let index = 0;
     for (const token of lineTokens) {
       if (!token.trim()) continue;
@@ -112,9 +117,24 @@ export function areSongWordsCounted(songs: SongLyrics[]): boolean {
   return songs.every((song) => songWordCounts.has(song));
 }
 
+// The same order as localeCompare, from one collator: localeCompare made a new one for each of the tens of
+// thousands of comparisons when ranking every song's words, which took seconds on a phone
+let collator: Intl.Collator | null | undefined;
+const compareWords = (a: string, b: string): number => {
+  if (collator === undefined) {
+    try {
+      collator = new Intl.Collator();
+    } catch {
+      collator = null;
+    }
+  }
+  return collator ? collator.compare(a, b) : a.localeCompare(b);
+};
+
 /**
- * Count how often each word appears across the original lyrics of saved songs,
- * sorted by occurrences (most frequent first). Words are grouped
+ * Count how often each word appears across the original lyrics of saved songs, sorted by appearances
+ * (most first): each song's lines with the word, a line counting once however often the word is in it or
+ * the line is sung again (a chorus). Words are grouped
  * case-insensitively per song language, and shortened words count as their full word ("j'aime" as
  * "aime", German "hab'n" as "haben"). `isIgnored` filters out ignored words.
  */
@@ -128,20 +148,25 @@ export function countWordOccurrences(
     const { songLanguage, words } = countSongWords(song);
     for (const [key, songEntry] of words) {
       let entry = entries.get(key);
+      // The song's lines with the word, each once, whichever of its spellings they have
+      const songLines = new Set<string>();
       for (const [word, songSpelling] of songEntry.spellings) {
         if (isIgnored(word, songLanguage)) continue;
         if (!entry) {
           entry = { language: songEntry.language, count: 0, songs: new Set(), sentences: new Set(), spellings: new Map() };
           entries.set(key, entry);
         }
-        entry.count += songSpelling.count;
         entry.songs.add(songIndex);
-        for (const sentence of songSpelling.sentences) entry.sentences.add(sentence);
+        for (const sentence of songSpelling.sentences) {
+          entry.sentences.add(sentence);
+          songLines.add(sentence);
+        }
         const spelling = entry.spellings.get(word) ?? { count: 0, midLine: 0 };
         spelling.count += songSpelling.count;
         spelling.midLine += songSpelling.midLine;
         entry.spellings.set(word, spelling);
       }
+      if (entry) entry.count += songLines.size;
     }
   });
 
@@ -154,24 +179,43 @@ export function countWordOccurrences(
       songCount: e.songs.size,
       sentenceCount: e.sentences.size,
     }))
-    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
+    .sort((a, b) => b.count - a.count || compareWords(a.word, b.word));
 }
 
 // The last ranking of every saved song's words, kept until the songs or ignored words change; Words and
 // each word's Top #n share it
-let lastRanking: { songs: unknown; ignored: unknown; list: WordFrequency[] } | null = null;
+let lastRanking: { songs: SongLyrics[]; ignored: unknown; list: WordFrequency[] } | null = null;
 
-/** countWordOccurrences of the saved songs without the ignored words, remembered for the same songs and ignored words */
+/**
+ * The same lyrics to rank: the same songs in the same order with the same lyrics, ignored lines and
+ * languages. Opening a song makes a new list of songs (it notes when the song was opened), which isn't a
+ * reason to merge and sort every song's words again: that took a second or more on a phone with many songs.
+ */
+export function sameRankedLyrics(a: SongLyrics[], b: SongLyrics[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === y) continue;
+    if (x.originalLyrics !== y.originalLyrics || x.ignoredLines !== y.ignoredLines || x.originalLanguages !== y.originalLanguages) return false;
+  }
+  return true;
+}
+
+/** countWordOccurrences of the saved songs without the ignored words, remembered for the same lyrics and ignored words */
 export function rankSavedWords<I>(songs: SongLyrics[], ignored: I, makeChecker: (ignored: I) => (word: string, language: string) => boolean): WordFrequency[] {
-  if (lastRanking?.songs !== songs || lastRanking.ignored !== ignored) {
+  if (!lastRanking || lastRanking.ignored !== ignored || !sameRankedLyrics(lastRanking.songs, songs)) {
     lastRanking = { songs, ignored, list: countWordOccurrences(songs, makeChecker(ignored)) };
+  } else if (lastRanking.songs !== songs) {
+    lastRanking.songs = songs;
   }
   return lastRanking.list;
 }
 
 /** Whether rankSavedWords has these songs and ignored words ranked already, so Top #n is quick */
 export const isRankingReady = (songs: SongLyrics[], ignored: unknown) =>
-  lastRanking?.songs === songs && lastRanking.ignored === ignored && placesBySpelling.has(lastRanking.list);
+  !!lastRanking && lastRanking.ignored === ignored && sameRankedLyrics(lastRanking.songs, songs) && placesBySpelling.has(lastRanking.list);
 
 /** A word as Top #n needs it */
 interface RankedWord { word: string; language: string; forms?: string[] }

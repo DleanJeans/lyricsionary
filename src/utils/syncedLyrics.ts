@@ -127,3 +127,30 @@ export function isSameTrack(songName: string, artistName: string, trackName: str
   const artist = normalize(artistName);
   return !artist || normalize(trackArtists).includes(artist) || artist.includes(normalize(trackArtists));
 }
+
+/** How far a playback is at a moment: its reported progress moved along while it plays */
+export function playbackProgressAt(playback: { progressMs: number; isPlaying: boolean; readAt: number }, at: number): number {
+  return playback.progressMs + (playback.isPlaying ? Math.max(0, at - playback.readAt) : 0);
+}
+
+/** How far through a line a moment of the song is, 0 to 1 */
+export function lineProgressAt(times: (number | null)[], line: number | null, progressMs: number, durationMs?: number): number {
+  if (line === null) return 0;
+  const start = times[line];
+  const end = lineEndTime(times, line, durationMs);
+  if (start == null || end === null || end <= start) return 0;
+  return Math.min(1, Math.max(0, (progressMs - start) / (end - start)));
+}
+
+/**
+ * A new poll of Spotify that tells nothing new: the same track and state, at about the progress the last
+ * one is moved along to. Keeping the last one spares Learn a full draw every poll.
+ */
+export function samePlayback<P extends { progressMs: number; isPlaying: boolean; readAt: number }>(prev: P | null, next: P | null, toleranceMs = 400): boolean {
+  if (!prev || !next) return prev === next;
+  for (const key of Object.keys(next) as (keyof P)[]) {
+    if (key === 'progressMs' || key === 'readAt') continue;
+    if (prev[key] !== next[key]) return false;
+  }
+  return Math.abs(playbackProgressAt(prev, next.readAt) - next.progressMs) <= toleranceMs;
+}

@@ -82,8 +82,10 @@ describe('counting the review picker from a tally (LYR-160)', () => {
 
   it('works the tally out once, not again on each toggle', () => {
     const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-    const tallyMemo = src.slice(src.indexOf('const tally = useMemo('), src.indexOf('const tallied = useMemo('));
-    expect(tallyMemo).toContain('dueTally(');
+    // LYR-177: the due tally comes a frame after the picker draws (dueTallyKept), still not tied to the toggles
+    const tallyMemo = src.slice(src.indexOf('const [savedTally, setSavedTally]'), src.indexOf('const tallied = useMemo('));
+    expect(tallyMemo).toContain('dueTallyKept(');
+    expect(src).toMatch(/function dueTallyKept[\s\S]*?dueTally\(/);
     expect(tallyMemo).not.toContain('skillsPicked');
     expect(src).not.toContain('dueCountsByLanguage(');
     // The counts under the languages no longer go through the review's words with askableTypes on each draw

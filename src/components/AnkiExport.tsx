@@ -3,9 +3,9 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { saveBackupFile } from '../services/backupFile';
-import { useStore } from '../store/useStore';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
-import { ANKI_DEFAULT_LEVELS, ankiFileName, ankiLanguages, buildAnkiExport } from '../utils/ankiExport';
+import { ANKI_DEFAULT_LEVELS, ankiExportCounts, ankiFileName, ankiLanguages, buildAnkiExport } from '../utils/ankiExport';
 import { Text } from './Text';
 
 type Status = { text: string; error?: boolean } | null;
@@ -17,7 +17,8 @@ const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x
 
 /** Settings' Export to Anki (LYR-139): saved words as a file Anki imports, one deck per language */
 export default function AnkiExport() {
-  const words = useStore((s) => s.words);
+  // Kept while another screen shows: Settings stays mounted once opened
+  const words = useStoreWhileShown((s) => s.words);
   const languages = useMemo(() => ankiLanguages(words), [words]);
   // Languages left out, so a language saved later is picked too
   const [offLanguages, setOffLanguages] = useState<string[]>([]);
@@ -33,7 +34,8 @@ export default function AnkiExport() {
     reverse,
     lyricLine,
   };
-  const result = useMemo(() => buildAnkiExport(words, options), [words, offLanguages, levels, reverse, lyricLine, languages]);
+  // Only the counts while it shows; the file is built when Export is pressed
+  const result = useMemo(() => ankiExportCounts(words, options), [words, offLanguages, levels, reverse, languages]);
 
   if (languages.length === 0) {
     return (
@@ -49,7 +51,8 @@ export default function AnkiExport() {
     setStatus(null);
     try {
       const fileName = ankiFileName();
-      if (await saveBackupFile(result.text, fileName, 'text/plain')) setStatus({ text: `Saved ${fileName}` });
+      const { text } = buildAnkiExport(words, options);
+      if (await saveBackupFile(text, fileName, 'text/plain')) setStatus({ text: `Saved ${fileName}` });
     } catch (e) {
       setStatus({ text: e instanceof Error ? e.message : String(e), error: true });
     } finally {

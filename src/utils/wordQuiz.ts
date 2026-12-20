@@ -158,10 +158,12 @@ export function answerChanges(
   now: number,
   points = 1,
   hinted = false,
-  quizType?: string
-): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'masteryLevel'> {
+  quizType?: string,
+  /** The meaning asked about, for a word with several (LYR-80) */
+  definition?: string
+): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
-  const skills = afterTypeAnswer(word, quizType, correct, hinted, now);
+  const skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition);
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
@@ -170,10 +172,12 @@ export function lineAnswerChanges(
   word: WordEntry,
   lineTypeId: string,
   correct: boolean,
-  now: number
-): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'masteryLevel'> {
+  now: number,
+  /** The meaning the line uses, for a word with several (LYR-80) */
+  definition?: string
+): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, 'lyric', correct, now);
-  const skills = afterLineAnswer(word, lineTypeId, correct, now);
+  const skills = afterLineAnswer(word, lineTypeId, correct, now, definition);
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 

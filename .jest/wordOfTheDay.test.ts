@@ -94,3 +94,14 @@ describe('wordsOfTheDay', () => {
     expect(nextRotationIndex(0, 0)).toBe(0);
   });
 });
+
+import { displayIpa } from '../src/utils/ipaList';
+
+describe('displayIpa (IPA on the Word of the day card)', () => {
+  it('shows the first IPA in slashes, keeps existing brackets, and is empty without one', () => {
+    expect(displayIpa('bɔ̃ʒuʁ, bɔ̃ʒuʀ')).toBe('/bɔ̃ʒuʁ/');
+    expect(displayIpa('[ˈfoːɡl̩]')).toBe('[ˈfoːɡl̩]');
+    expect(displayIpa('')).toBe('');
+    expect(displayIpa(undefined)).toBe('');
+  });
+});

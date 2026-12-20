@@ -1,3 +1,4 @@
+import { NO_LANGUAGE } from '../constants/languages';
 import { localDay } from './wordQuiz';
 
 /** Milliseconds in the app by local day, e.g. "2026-11-18" */
@@ -61,7 +62,7 @@ export function addLanguageUsage(log: LanguageUsageLog, language: string, ms: nu
 
 export type LanguageTotals = { language: string; today: number; week: number };
 
-/** Each language's time today and over the last 7 days, the most time first */
+/** Each language's time today and over the last 7 days, the most time first. Time with no language (LYR-170) gets no row; the Total still counts it */
 export function languageTotals(log: LanguageUsageLog, now: number): LanguageTotals[] {
   const date = new Date(now);
   const totals = new Map<string, LanguageTotals>();
@@ -69,6 +70,7 @@ export function languageTotals(log: LanguageUsageLog, now: number): LanguageTota
   for (let i = 0; i < 7; i++) {
     const day = localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() - i, 12).getTime());
     for (const [language, ms] of Object.entries(log[day] ?? {})) {
+      if (language.toLowerCase() === NO_LANGUAGE) continue;
       const entry = totals.get(language) ?? { language, today: 0, week: 0 };
       entry.week += ms;
       if (day === today) entry.today += ms;

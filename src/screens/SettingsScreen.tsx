@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { DrawerStatusContext } from '@react-navigation/drawer';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import Constants from 'expo-constants';
-import React, { useEffect } from 'react';
+import React from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import AccountCard from '../components/AccountCard';
+import AutoUpdateRow from '../components/AutoUpdateRow';
 import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
@@ -30,30 +31,40 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 }
 
 /**
+ * Tells the parts inside (Storage in Your data) whether Settings shows. Only this reads the focus, so
+ * leaving Settings redraws just those parts, not all of Settings.
+ */
+function ShownStatus({ children }: { children: React.ReactNode }) {
+  const focused = useIsFocused();
+  return <DrawerStatusContext.Provider value={focused ? 'open' : 'closed'}>{children}</DrawerStatusContext.Provider>;
+}
+
+/**
  * Settings, opened from the sidebar's cog or avatar: account, quiz, notifications, Spotify, the
  * browser extension, your data and the app. The sidebar keeps only progress (plus Updates and Restart).
  */
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Settings'>>();
-  const focused = useIsFocused();
   const back = () => navigation.navigate(settingsBackTarget(route.params?.from));
 
-  // Android's back goes where the arrow does, not to the first tab
-  useEffect(() => {
-    if (!focused) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back();
-      return true;
-    });
-    return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focused, route.params?.from]);
+  // Android's back goes where the arrow does, not to the first tab. A focus effect, not the focus hook,
+  // which drew all of Settings again on leaving it
+  useFocusEffect(
+    React.useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        back();
+        return true;
+      });
+      return () => sub.remove();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [route.params?.from]),
+  );
 
   const version = Constants.expoConfig?.version;
   return (
     // Storage in Your data reads itself only while its sidebar is open; here, while Settings is shown
-    <DrawerStatusContext.Provider value={focused ? 'open' : 'closed'}>
+    <ShownStatus>
       <ScreenWrapper>
         <View style={styles.header}>
           <TouchableOpacity onPress={back} style={styles.back} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
@@ -91,12 +102,13 @@ export default function SettingsScreen() {
           </Section>
           <Section title="App">
             {version && <Text style={styles.rowHint}>{`${Constants.expoConfig?.name ?? 'Lyricsionary'} ${version}`}</Text>}
+            <AutoUpdateRow />
             <VersionInfo />
             <PerfLogPanel />
           </Section>
         </ScrollView>
       </ScreenWrapper>
-    </DrawerStatusContext.Provider>
+    </ShownStatus>
   );
 }
 

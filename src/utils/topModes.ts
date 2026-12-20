@@ -51,9 +51,8 @@ export function listStartAbove(index: number, rowsAbove: number, loadedAbove = 0
 
 /** Narrowest a Top column gets: Common, Seen and Missed sit side by side once the list fits three of these */
 export const TOP_COLUMN_MIN_WIDTH = 190;
-/** Narrowest an Unsaved card gets, and the most cards side by side */
-export const UNSAVED_CARD_MIN_WIDTH = 260;
-export const UNSAVED_MAX_COLUMNS = 5;
+/** Unsaved draws as one-line table rows, like Saved on a wide screen, from this list width */
+export const UNSAVED_TABLE_MIN_WIDTH = 600;
 /** The Word Details panel beside the list on wide screens (WordsScreen's lookupPanel) */
 export const WORDS_LOOKUP_PANEL_WIDTH = 440;
 
@@ -67,12 +66,54 @@ export function wordsListWidth(windowWidth: number, { wide, sidebarWidth, panelO
   return Math.max(0, windowWidth - padding - (wide && panelOpen ? WORDS_LOOKUP_PANEL_WIDTH : 0));
 }
 
-/** Top shows Common, Seen and Missed as three columns at once when the list is wide enough for them */
-export function topShowsColumns(listWidth: number): boolean {
-  return listWidth >= TOP_MODES.length * TOP_COLUMN_MIN_WIDTH;
+/** Top's columns: Common, Seen and Missed, then Unsaved as a fourth when there's room for it */
+export type TopColumn = TopMode | 'unsaved';
+export const TOP_COLUMN_LABELS: Record<TopColumn, string> = { ...TOP_MODE_LABELS, unsaved: 'Unsaved' };
+
+/**
+ * How many lists Top shows side by side: four (with Unsaved) when each gets TOP_COLUMN_MIN_WIDTH, three
+ * when only Common, Seen and Missed fit, else one at a time with the sub-tabs
+ */
+export function topColumnCount(listWidth: number): 1 | 3 | 4 {
+  if (listWidth >= 4 * TOP_COLUMN_MIN_WIDTH) return 4;
+  return listWidth >= TOP_MODES.length * TOP_COLUMN_MIN_WIDTH ? 3 : 1;
 }
 
-/** How many Unsaved cards fit side by side: 1 on a phone, up to UNSAVED_MAX_COLUMNS on a wide screen */
-export function unsavedColumns(listWidth: number): number {
-  return Math.max(1, Math.min(UNSAVED_MAX_COLUMNS, Math.floor(listWidth / UNSAVED_CARD_MIN_WIDTH)));
+/** The columns Top shows for a column count: Common, Seen, Missed, and Unsaved last when there are four */
+export function topColumnsFor(count: 3 | 4): TopColumn[] {
+  return count === 4 ? [...TOP_MODES, 'unsaved'] : [...TOP_MODES];
+}
+
+/** Top shows its lists as columns at once when the list is wide enough for at least three */
+export function topShowsColumns(listWidth: number): boolean {
+  return topColumnCount(listWidth) > 1;
+}
+
+/** Whether Unsaved draws as one-line table rows (word and IPA, meaning, songs, count) rather than stacked rows */
+export function unsavedAsTable(listWidth: number): boolean {
+  return listWidth >= UNSAVED_TABLE_MIN_WIDTH;
+}
+
+/** How Top's columns share the width (fractions that add up to 1), equal until a divider is dragged */
+export const topColumnSharesDefault = (count: number): number[] => Array.from({ length: count }, () => 1 / count);
+/** Saved widths for `count` columns; three and four columns keep their widths apart */
+export const isTopColumnSharesOf = (count: number) => (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length === count && v.every((x) => typeof x === 'number' && isFinite(x) && x > 0) &&
+  Math.abs(v.reduce((a: number, b: number) => a + b, 0) - 1) < 0.01;
+export const TOP_COLUMN_SHARES_DEFAULT: readonly number[] = topColumnSharesDefault(3);
+export const isTopColumnShares = isTopColumnSharesOf(3);
+
+/**
+ * Dragging the divider after column `divider` by dx pixels: that column and the next trade width, the
+ * others stay put, and neither gets narrower than TOP_COLUMN_MIN_WIDTH (or its share of a narrow list)
+ */
+export function resizeTopColumns(shares: readonly number[], divider: number, dx: number, totalWidth: number): number[] {
+  if (totalWidth <= 0) return [...shares];
+  const pair = shares[divider] + shares[divider + 1];
+  const min = Math.min(TOP_COLUMN_MIN_WIDTH / totalWidth, pair / 2);
+  const left = Math.max(min, Math.min(pair - min, shares[divider] + dx / totalWidth));
+  const next = [...shares];
+  next[divider] = left;
+  next[divider + 1] = pair - left;
+  return next;
 }

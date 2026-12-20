@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import type { WordEntry } from '../types';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { findSavedWord } from '../utils/wordForms';
@@ -20,8 +21,9 @@ type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts' | 'definitions'>;
  * counts once). Tapping it lists them with their translations, in Learn's colors, each word opening its page.
  */
 export default function WordFrequency({ entry, onLookUpWord, pill = false, segment = false }: { entry: Entry; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean; /** With pill: drawn as one segment of a shared pill, without its own border (LYR-163) */ segment?: boolean }) {
-  const songs = useStore((s) => s.songs);
-  const words = useStore((s) => s.words);
+  // Kept while the screen it's on is hidden: the sentences are worked out from every song again
+  const songs = useStoreWhileShown((s) => s.songs);
+  const words = useStoreWhileShown((s) => s.words);
   const [open, setOpen] = useState(false);
   // A modal can draw under the system navigation bar (3-button or gesture), so the list ends above it
   const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
@@ -48,8 +50,17 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false, segme
                 <Ionicons name="close" size={24} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={[styles.list, { paddingBottom: bottomSpace }]}>
-              {sentences.map((sentence) => {
+            {/* A list that draws the sentences as they scroll into view: a common word is in hundreds of
+                them, and drawing all of them at once held the tap up for seconds on a phone */}
+            <FlatList
+              data={sentences}
+              keyExtractor={(sentence) => sentence.line}
+              contentContainerStyle={[styles.list, { paddingBottom: bottomSpace }]}
+              ItemSeparatorComponent={CardGap}
+              initialNumToRender={6}
+              maxToRenderPerBatch={8}
+              windowSize={7}
+              renderItem={({ item: sentence }) => {
                 const main = sentence.songs[0];
                 const translation = sentence.songs.find((x) => x.translation)?.translation;
                 // The meaning in the translation: the one picked for this line, else any saved meaning of the word
@@ -118,8 +129,8 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false, segme
                     </View>
                   </View>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
           </View>
         </View>
       </Modal>
@@ -127,7 +138,10 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false, segme
   );
 }
 
+const CardGap = () => <View style={styles.cardGap} />;
+
 const styles = StyleSheet.create({
+  cardGap: { height: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   segment: { borderWidth: 0 },
@@ -136,7 +150,7 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: '85%', backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 14 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 10 },
   sheetTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: Colors.text },
-  list: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  list: { paddingHorizontal: 16, paddingBottom: 32 },
   card: { backgroundColor: Colors.surface, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: Colors.surfaceLight },
   songName: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: Colors.text },

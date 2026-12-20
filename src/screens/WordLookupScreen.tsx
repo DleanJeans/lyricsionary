@@ -4,7 +4,7 @@ import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -37,7 +37,7 @@ import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { withTooltip } from '../components/SpotifyConnect';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
-import { wordScore } from '../utils/skills';
+import { meaningScores, wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -73,6 +73,10 @@ import { useEmbeddedLookup, openWordDetails, shouldLeaveAfterSave } from '../nav
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
+import { afterPaint } from '../utils/afterPaint';
+import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
+import { lookupKeyOf, pullsBrowserUp } from '../utils/lookupOpen';
+import RollingText from '../components/RollingText';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
@@ -112,6 +116,7 @@ function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { ic
 }
 
 export default function WordLookupScreen({ embedded = false }: { embedded?: boolean }) {
+  usePerfRender(embedded ? 'Word Details panel' : 'Word Details');
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
   const hostedParams = useEmbeddedLookup((s) => s.params);
@@ -133,12 +138,48 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   );
   const navigation: any = embedded ? hostedNavigation : realNavigation;
   const route: WordLookupRouteProp = embedded ? ({ params: hostedParams ?? undefined } as any) : realRoute;
-  const focusedReal = useIsFocused();
-  const isFocused = embedded ? false : focusedReal;
-  // A review that stepped aside for this page comes back once it's left
-  useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
+  // Whether the page shows, from focus events into a ref: the focus hook drew the whole page again when it
+  // was left (and, in a right panel, whenever the screen hosting it was left)
+  const focusedRef = useRef(!embedded && (realNavigation.isFocused?.() ?? true));
+  useEffect(() => {
+    if (embedded) return;
+    focusedRef.current = realNavigation.isFocused?.() ?? true;
+    // A review that stepped aside for this page comes back once it's left
+    const leave = () => {
+      if (!focusedRef.current) return;
+      focusedRef.current = false;
+      void resumeReview('lookup');
+    };
+    const offFocus = realNavigation.addListener('focus', () => {
+      focusedRef.current = true;
+    });
+    const offBlur = realNavigation.addListener('blur', leave);
+    return () => {
+      offFocus();
+      offBlur();
+      leave();
+    };
+  }, [embedded, realNavigation]);
   const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages: routeLanguages, lang: routeLang, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
   const originalLanguages = useMemo(() => routeLanguages ?? (routeLang ? [routeLang] : undefined), [routeLanguages, routeLang]);
+  // On a phone a new word's page shows at once, its header with a spinner under it, and its details are
+  // drawn on the next frame: drawn in the same go as the tap, the list it was tapped in stayed on screen
+  // for seconds with no sign that anything was happening
+  const lookupKey = lookupKeyOf(route.params);
+  const [drawnKey, setDrawnKey] = useState<string | undefined>(() => (embedded ? lookupKey : undefined));
+  const detailsDrawn = embedded || drawnKey === lookupKey;
+  useEffect(() => {
+    if (detailsDrawn) return;
+    let cancelled = false;
+    void afterPaint(() => {
+      if (cancelled) return;
+      setDrawnKey(lookupKey);
+      perfMarkPainted('word details drawn');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupKey, detailsDrawn]);
   // Wide web: /word/<word> (a reload or shared link, no source) opens Words with the word in its right panel
   const wideForUrl = useIsWide();
   useEffect(() => {
@@ -169,6 +210,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [canGoBackInWebView, setCanGoBackInWebView] = useState(false);
   // The browser sheet pulled up over the details
   const [sheetUp, setSheetUp] = useState(false);
+  // Each new word starts with its details, the browser down, even if it was up for the last word
+  useEffect(() => {
+    setSheetUp(false);
+  }, [lookupKey]);
   const [menuOpen, setMenuOpen] = useState(false);
   // Beside the lyrics the header shows its actions as icons when they fit, otherwise in the menu
   const [headerWidth, setHeaderWidth] = useState(0);
@@ -585,11 +630,12 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, [displayWord, wiktionaryWord, lookupSource]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || !isFocused) {
+    if (Platform.OS !== 'android' || embedded) {
       return;
     }
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!focusedRef.current) return false;
       if (menuOpen) {
         setMenuOpen(false);
         return true;
@@ -614,7 +660,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     return () => {
       backHandler.remove();
     };
-  }, [menuOpen, sheetUp, isFocused, navigation, source, songId]);
+  }, [menuOpen, sheetUp, embedded, navigation, source, songId]);
 
   // `at` is where a definition was picked in the line's translation
   const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {
@@ -951,11 +997,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const listedKnown = !existingWord && !!displayWord && makeKnownListChecker(knownLists)(displayWord, language);
 
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
-  const unsavedContexts = useUnsavedContexts(existingWord?.word ?? (displayWord || undefined), existingWord?.language ?? language, wordSenses, definitionSuggestions);
+  // Looked for once the details are drawn: a common word is in many lines of many songs
+  const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions);
   const meaningPills = useMemo(
     () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]
   );
+  // A saved word with several meanings: each meaning's Meaning, shown along its pill (LYR-80)
+  const meaningPoints = useMemo(() => {
+    const scores = existingWord ? meaningScores(existingWord) : [];
+    return scores.length ? Object.fromEntries(scores.map((s) => [s.key, s.points])) : undefined;
+  }, [existingWord]);
   // A saved meaning outlines its contexts; a Wiktionary one, the unsaved sentence that uses it
   const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
   // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
@@ -1159,7 +1211,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
             <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
-            <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={1}>{displayWord}</Text>
+            {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
+            <RollingText fadeColor={Colors.surface}>
+              <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
+            </RollingText>
           </View>
         ) : (
           <Text style={styles.headerTitle}>{displayWord}</Text>
@@ -1207,13 +1262,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           dragStartYRef.current = e.nativeEvent.contentOffset.y;
         }}
         onScrollEndDrag={(e) => {
-          // Scrolling on past the bottom of the details pulls the browser up
+          // Pulling on past the bottom of the details, once there, pulls the browser up
           const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-          const atBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 8;
-          if (atBottom && contentOffset.y >= dragStartYRef.current) setSheetUp(true);
+          if (pullsBrowserUp({ startY: dragStartYRef.current, endY: contentOffset.y, viewportHeight: layoutMeasurement.height, contentHeight: contentSize.height })) setSheetUp(true);
         }}
       >
         {/* Measured against to scroll to a card */}
+        {!detailsDrawn ? (
+          <View style={styles.detailsLoading} accessibilityLabel="Loading the word's details">
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : (
         <View ref={scrollContentRef} collapsable={false}>
         {word && (
           <View style={styles.wordTransformButtons}>
@@ -1322,7 +1381,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           {existingWord && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value) => void setWordSkill(existingWord.id, skill, value)} />
+              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}
@@ -1430,6 +1489,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             suggested={meaningPills.suggested}
             selectedKey={shownMeaning ?? (highlightedUnsaved ? highlightedMeaning : undefined)}
             onSelect={selectMeaning}
+            points={meaningPoints}
           />
 
           <Text style={styles.fieldLabel}>Contexts</Text>
@@ -1491,6 +1551,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           </TouchableOpacity>
         </View>
         </View>
+        )}
 
       </ScrollView>
       </PullUpSheet>
@@ -1642,6 +1703,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 }
 
 const styles = StyleSheet.create({
+  detailsLoading: { paddingVertical: 48, alignItems: 'center', justifyContent: 'center' },
   lowercaseButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, alignSelf: 'flex-start' },
   lowercaseText: { fontSize: 14, color: Colors.primaryLight },
   noteInput: {

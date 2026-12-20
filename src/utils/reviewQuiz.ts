@@ -10,7 +10,8 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { afterLineBoost, askableSkillMask, askableTypes, skillMask, skillPoints, SKILLS, type Skill } from './skills';
+import { afterLineBoost, askableSkillMask, askableTypes, definitionInLine, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, type Skill } from './skills';
+import { meaningKey } from './wordMeanings';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
 import { shownDefinition } from './partOfSpeech';
@@ -239,7 +240,9 @@ function pickLine(
   entry: WordEntry,
   songs: ReviewSong[],
   random: () => number,
-  words?: WordEntry[]
+  words?: WordEntry[],
+  /** Only lines using one of these meanings (meaningKey), for a word with several (LYR-80) */
+  meanings?: string[]
 ): { context: WordContext; song?: undefined } | { context?: undefined; song: ReviewSong; line: string; match: WordContext } | 'mismatched' | null {
   type Choice = { context: WordContext } | { song: ReviewSong; line: string; match: WordContext };
   const mismatched = { value: false };
@@ -262,6 +265,8 @@ function pickLine(
       // mich einmal um" as "at" is asked as "around" (also saved) when the line means "I look around"
       const fitted = translation ? contextForTranslation(entry.contexts ?? [], context, translation) : context;
       const asked = fitted && fitted !== context ? { ...context, definition: fitted.definition, partOfSpeech: fitted.partOfSpeech } : context;
+      // A line using another of the word's meanings waits for that meaning's turn
+      if (meanings && !meanings.includes(meaningKey(asked.definition))) return;
       if (translation && !meaningInTranslation(asked.definition, translation)) {
         mismatched.value = true;
         return;
@@ -281,6 +286,7 @@ function pickLine(
     // Only a meaning the translation shows: so saved as "that" (a small word) isn't asked in "Everything
     // is fine just the way it is", where it can't be told (LYR-128)
     const best = bestMeaningFor(entry.contexts ?? [], translation);
+    if (meanings && !meanings.includes(meaningKey(best?.definition))) return undefined;
     return best && meaningMatchScore(best.definition, translation) >= 2 ? best : undefined;
   };
   for (const spot of otherSongLines(entry, songs, words)) {
@@ -293,8 +299,8 @@ function pickLine(
 }
 
 // The context to ask about: the first with a lyric line and a meaning, otherwise the first with a meaning
-const pickContext = (entry: WordEntry): WordContext | undefined => {
-  const contexts = entry.contexts ?? [];
+const pickContext = (entry: WordEntry, meanings?: string[]): WordContext | undefined => {
+  const contexts = (entry.contexts ?? []).filter((c) => !meanings || meanings.includes(meaningKey(c.definition)));
   return (
     contexts.find((c) => c.definition?.trim() && c.context?.trim() && findWordInLine(c.context, entry.word)) ??
     contexts.find((c) => c.definition?.trim())
@@ -564,7 +570,7 @@ export function lineBoostGains(line: string, language: string, words: WordEntry[
     const entry = byId.get(id);
     if (!entry) continue;
     const from = skillPoints(entry, 'meaning') ?? 0;
-    const to = skillPoints({ ...entry, ...afterLineBoost(entry, now) }, 'meaning') ?? 0;
+    const to = skillPoints({ ...entry, ...afterLineBoost(entry, now, definitionInLine(entry.contexts, line)) }, 'meaning') ?? 0;
     if (to > from) gains.push({ entry, from, to });
   }
   return gains;
@@ -666,12 +672,18 @@ export function* reviewItems(
   for (const entry of ordered) {
     if (covered.has(entry.id)) continue;
     // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
+    const askable = force ? [] : askableTypes(entry, now, skills);
     const plans: QuizPlan[] = force
       ? [force]
-      : askableTypes(entry, now, skills).flatMap((t) => {
+      : askable.flatMap((t) => {
           const type = ALL_QUIZ_TYPES.find((q) => q.id === t.id);
           return type ? [planOf(type)] : [];
         });
+    // A word with several meanings is asked Meaning about one it knows least, from a line using it (LYR-80);
+    // a quiz type tried by hand keeps every line
+    const focusType = skillType(askable[0]?.id);
+    const weakest = !force && focusType?.skills.includes('meaning') ? weakestMeanings(entry) : [];
+    const focus = weakest.length ? weakest : undefined;
     if (!plans.length) continue;
     // Whole-line quizzes count toward several skills, so they're left out while some skill is unticked
     if (lines && !force && !skills) {
@@ -684,11 +696,11 @@ export function* reviewItems(
     }
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
-    const pickedLine = pickLine(entry, songs, random, words);
+    const pickedLine = pickLine(entry, songs, random, words, focus);
     // Every line the word was saved from uses it in another sense than its saved meaning: not asked
     if (pickedLine === 'mismatched') continue;
     const picked = pickedLine;
-    const context = picked?.context ?? picked?.match ?? pickContext(entry);
+    const context = picked?.context ?? picked?.match ?? pickContext(entry, focus);
     const answer = answerFor(entry, context);
     if (!answer) continue;
     const other = picked?.song;

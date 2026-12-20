@@ -11,7 +11,7 @@ import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation'
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
 import { prepareEmojiSuggestions } from '../utils/emojiSuggestion';
-import { splitIpas } from '../utils/ipaList';
+import { displayIpa, splitIpas } from '../utils/ipaList';
 import { brAndPt, isPortugueseLanguage } from '../languages/portuguese';
 import { findSearchMatches } from '../utils/search';
 import { nextDueAt } from '../utils/wordQuiz';
@@ -26,13 +26,15 @@ import MasteryLevelBadge from './MasteryLevelBadge';
 import MasteryLevelSelector from './MasteryLevelSelector';
 import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
+import RollingText from './RollingText';
 import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
-import { wordScore } from '../utils/skills';
+import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
+import { perfMark } from '../utils/perfLog';
 
 interface WordCardProps {
   item: WordEntry;
@@ -110,6 +112,8 @@ function WordCard({
   const [choosingLevel, setChoosingLevel] = useState(false);
   useEffect(() => setChoosingLevel(false), [item.id]);
   const swipeableRef = useRef<Swipeable>(null);
+  // A long word stopped by a tap is dragged sideways, so the card's swipe to delete waits meanwhile (LYR-178)
+  const [wordHeld, setWordHeld] = useState(false);
   // Learn: a German word can be split into its parts by hand
   const split = useCompoundSplit(item.word, showClose && isGermanLanguage([item.language]));
   // Only the Learn screen's card for the selected word, not every card in the Words list
@@ -165,6 +169,7 @@ function WordCard({
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
+    perfMark('word details tap');
     openWordDetails({
       word: item.word,
       wordId: item.id,
@@ -360,6 +365,7 @@ function WordCard({
             artistName={contextArtist}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
+            onWordHeld={setWordHeld}
           />
         )}
       </TouchableOpacity>
@@ -371,6 +377,7 @@ function WordCard({
       ref={swipeableRef}
       renderRightActions={renderDeleteActions}
       overshootRight={false}
+      enabled={!wordHeld}
     >
       {card}
     </Swipeable>
@@ -405,10 +412,28 @@ interface WordsCardContentProps {
   showLyricLine: boolean;
 }
 
+/**
+ * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
+ * with "…" (LYR-178)
+ */
+function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; onHeld?: (held: boolean) => void }) {
+  return (
+    <RollingText fadeColor={Colors.surface} onHeldChange={onHeld}>
+      <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} />
+      {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} />}
+      {ipas.length > 1 && (
+        <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
+          <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
+        </View>
+      )}
+    </RollingText>
+  );
+}
+
 /** What a Words card or row shows of a saved word */
 function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | undefined) {
   const ipas = splitIpas(item.pronunciation);
-  const ipa = ipas[0] ? (ipas[0].includes('/') || ipas[0].includes('[') ? ipas[0] : `/${ipas[0]}/`) : '';
+  const ipa = displayIpa(item.pronunciation);
   const meaning = context?.definition || item.contexts?.find((c) => c.definition)?.definition || item.definitions?.[0]?.text;
   const partOfSpeech = context?.partOfSpeech ?? item.contexts?.find((c) => c.partOfSpeech)?.partOfSpeech;
   const line = context?.context?.trim();
@@ -426,17 +451,11 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
     <View style={styles.rowWrap}>
       <View style={[styles.rowCell, width(cols.word)]}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} numberOfLines={1} />
-        {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} numberOfLines={1} />}
-        {ipas.length > 1 && (
-          <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
-            <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
-          </View>
-        )}
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} />
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
-          <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(item.masteryLevel || 'Seen') }]} />
+          <LevelDots item={item} color={getMasteryLevelColor(item.masteryLevel || 'Seen')} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
       </View>
@@ -494,25 +513,19 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
 }
 
 /** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, onWordHeld }: WordsCardContentProps & { onWordHeld?: (held: boolean) => void }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const level = item.masteryLevel || 'Seen';
   return (
     <View>
       <View style={styles.wordsTop}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} numberOfLines={1} />
-        {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} numberOfLines={1} />}
-        {ipas.length > 1 && (
-          <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
-            <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
-          </View>
-        )}
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} onHeld={onWordHeld} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
       <View style={styles.wordsMeaningRow}>
         <View style={styles.levelPill}>
-          <View style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(level) }]} />
+          <LevelDots item={item} color={getMasteryLevelColor(level)} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
         {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
@@ -547,6 +560,22 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
 }
 
 const webWordBreak = Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {};
+
+/**
+ * The score pill's dot in the word's level color, or one dot per meaning in each meaning's own
+ * Meaning level color for a word with several meanings (LYR-80)
+ */
+function LevelDots({ item, color }: { item: WordEntry; color: string }) {
+  const senses = meaningScores(item);
+  if (!senses.length) return <View style={[styles.levelDot, { backgroundColor: color }]} />;
+  return (
+    <View style={styles.levelDots} accessible accessibilityLabel={`${senses.length} meanings`}>
+      {senses.map((s) => (
+        <View key={s.key} style={[styles.levelDot, { backgroundColor: getMasteryLevelColor(scoreLevel(s.points)) }]} />
+      ))}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   cardRow: {
@@ -635,6 +664,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: Colors.surfaceLight,
   },
+  levelDots: { flexDirection: 'row', gap: 3 },
   levelDot: {
     width: 7,
     height: 7,

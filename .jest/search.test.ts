@@ -47,7 +47,8 @@ describe('exact search in quotes', () => {
     expect(matchesSearch('geht', '"e"')).toBe(false);
     expect(matchesSearch('e', '"e"')).toBe(true);
     expect(matchesSearch('Ich sage: E', '"e"')).toBe(true);
-    expect(matchesSearch('l\'été', '"ete"')).toBe(false);
+    expect(matchesSearch('l\'été', '"ete"')).toBe(true);
+    expect(matchesSearch('étés', '"ete"')).toBe(false);
     expect(matchesSearch('bei', 'e')).toBe(true);
   });
   it('accepts curly quotes and ignores accents and case', () => {

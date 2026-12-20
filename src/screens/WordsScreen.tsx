@@ -15,6 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
+import { useFindShortcut } from '../hooks/useFindShortcut';
 import { useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -864,6 +865,12 @@ export default function WordsScreen() {
     setPendingDeletions(prev => prev.filter(d => d.id !== itemId));
   };
 
+  const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  useFindShortcut(() => navigation.isFocused(), () => {
+    if (showSearch) searchInputRef.current?.focus();
+    else setShowSearch(true);
+  });
+
   const searchInput = (
     <TextInput
       style={styles.searchInput}
@@ -872,6 +879,7 @@ export default function WordsScreen() {
       value={searchQuery}
       onChangeText={setSearchQuery}
       autoFocus={showSearch}
+      ref={searchInputRef}
     />
   );
 

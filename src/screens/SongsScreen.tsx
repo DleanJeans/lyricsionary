@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
+import { useFindShortcut } from '../hooks/useFindShortcut';
 import { Ionicons } from '@expo/vector-icons';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { autoPlaySpotifySong } from '../services/spotify';
@@ -623,6 +624,12 @@ export default function SongsScreen() {
     </TouchableOpacity>
   );
 
+  const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  useFindShortcut(() => navigation.isFocused(), () => {
+    if (showSearch) searchInputRef.current?.focus();
+    else setShowSearch(true);
+  });
+
   const searchInput = (
     <TextInput
       style={styles.searchInput}
@@ -631,6 +638,7 @@ export default function SongsScreen() {
       value={searchQuery}
       onChangeText={setSearchQuery}
       autoFocus={showSearch}
+      ref={searchInputRef}
     />
   );
 

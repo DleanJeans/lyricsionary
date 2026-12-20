@@ -141,7 +141,8 @@ const FrequencyRow = React.memo(function FrequencyRow({
   const color = level ? getMasteryLevelColor(level) : undefined;
   const [hovered, setHovered] = useState(false);
   const hoverable = !!hoverActions && Platform.OS === 'web';
-  const trailing = <FrequencyTrailing item={item} known={level === 'Known' || listedKnown} hovered={hoverable && hovered} actions={actions} />;
+  const known = level === 'Known' || listedKnown;
+  const trailing = <Text style={styles.frequencyCount}>×{item.count}</Text>;
   return (
     <HoldableRow
       style={[styles.frequencyRow, table && styles.frequencyTableRow, highlighted && styles.highlightRow]}
@@ -157,6 +158,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{rank}</Text>
+      {hoverable && hovered && <FrequencyHoverActions item={item} known={known} actions={actions} />}
       {table ? (
         <>
           <View style={[styles.tableCell, styles.tableWordCell]}>
@@ -197,27 +199,22 @@ const FrequencyRow = React.memo(function FrequencyRow({
   );
 });
 
-/** A FrequencyRow's right end: the hover buttons (web) and the count */
-function FrequencyTrailing({ item, known, hovered, actions }: { item: WordFrequency; known: boolean; hovered: boolean; actions: FrequencyRowActions }) {
+/** Mark 100% and Ignore, laid over the row's left end on hover (web) so the text and count don't move */
+function FrequencyHoverActions({ item, known, actions }: { item: WordFrequency; known: boolean; actions: FrequencyRowActions }) {
   return (
-    <>
-      {hovered && (
-        <View style={styles.hoverActions}>
-          {wordSheetActions({ known, ignored: false }).map((action) =>
-            action === 'mark100' ? (
-              <HoverAction key={action} tip="Mark 100%" onPress={() => actions.mark100(item)}>
-                <Mark100Icon />
-              </HoverAction>
-            ) : (
-              <HoverAction key={action} tip="Ignore" onPress={() => actions.ignore(item)}>
-                <Ionicons name="eye-off-outline" size={18} color={Colors.textSecondary} />
-              </HoverAction>
-            ),
-          )}
-        </View>
+    <View style={styles.hoverActions}>
+      {wordSheetActions({ known, ignored: false }).map((action) =>
+        action === 'mark100' ? (
+          <HoverAction key={action} tip="Mark 100%" onPress={() => actions.mark100(item)}>
+            <Mark100Icon />
+          </HoverAction>
+        ) : (
+          <HoverAction key={action} tip="Ignore" onPress={() => actions.ignore(item)}>
+            <Ionicons name="eye-off-outline" size={18} color={Colors.textSecondary} />
+          </HoverAction>
+        ),
       )}
-      <Text style={styles.frequencyCount}>×{item.count}</Text>
-    </>
+    </View>
   );
 }
 
@@ -1650,8 +1647,8 @@ const styles = StyleSheet.create({
   tableCell: { flexDirection: 'row', alignItems: 'baseline', gap: 8, minWidth: 0, overflow: 'hidden' },
   tableWordCell: { width: 260 },
   tableSongsCell: { width: 130 },
-  // Mark 100% and Ignore beside the count while the mouse is on an Unsaved row (web)
-  hoverActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  // Mark 100% and Ignore over the row's left end while the mouse is on an Unsaved row (web)
+  hoverActions: { position: 'absolute', left: 6, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 2, backgroundColor: Colors.background, zIndex: 1 },
   frequencyTopLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   topFiltersSort: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 12, marginRight: 'auto' },
   topFiltersHint: { fontSize: 12, color: Colors.textMuted },

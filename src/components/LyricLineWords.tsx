@@ -91,6 +91,8 @@ export interface LyricLineInput {
   onWordLayout?: (index: number) => (event: LayoutChangeEvent) => void;
   /** Wraps the drawn line, e.g. in Learn's drag gesture */
   wrap?: (line: ReactElement, layout: LyricLineLayout) => ReactNode;
+  /** The line's words flow into the parent's row, e.g. a sentence in a book's paragraph (LYR-187) */
+  inline?: boolean;
 }
 
 /**
@@ -176,7 +178,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   let lastWordColor: string | undefined;
   const line = (
     <View
-      style={{
+      style={input.inline ? { display: 'contents' } : {
         flexDirection: isRtlSong !== !!I18nManager.isRTL ? 'row-reverse' : 'row',
         flexWrap: 'wrap',
         alignItems: 'flex-end',

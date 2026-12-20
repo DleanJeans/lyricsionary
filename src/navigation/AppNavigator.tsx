@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
@@ -7,6 +7,8 @@ import WebScreen from '../screens/WebScreen';
 import LearnScreen from '../screens/LearnScreen';
 import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
+import BooksScreen from '../screens/BooksScreen';
+import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
@@ -16,6 +18,10 @@ import { RootTabParamList } from '../types';
 import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
 import { HAS_WEB_TAB } from '../utils/webTab';
+import { useBooks } from '../store/useBooks';
+import { counterpartTab, modeOfTab } from '../utils/appMode';
+import { navigationRef } from './navigationRef';
+import { getHostedReview, useIsReviewHosted } from './reviewHost';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
@@ -36,6 +42,9 @@ function TabNavigator() {
       {/* Drawn out of sight as the app opens, not on the first tap (tabs are lazy by default), so its
           song cards are counted behind Learn and show whole the first time Songs is opened */}
       <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
+      {/* Books mode (LYR-187): shown in the tab bar instead of Songs and Learn while it's on */}
+      <Tab.Screen name="Books" component={BooksScreen} />
+      <Tab.Screen name="Read" component={ReadScreen} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen
         name="WordLookup"
@@ -52,9 +61,47 @@ function TabNavigator() {
   );
 }
 
+/**
+ * Books mode (LYR-187): the mode follows the tab shown, so opening Books, the reader, or a song from a word's
+ * context switches to its mode. Only as the app opens does it go the other way: Learn gives way to the reader
+ * when the app was left in Books mode (not while a review is hosted, whose dialog lives in the tab it opened in).
+ */
+function useModeFollowsTab() {
+  const loaded = useBooks((s) => s.loaded);
+  const reviewHosted = useIsReviewHosted();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!loaded) return;
+    const check = () => {
+      if (!navigationRef.isReady()) return;
+      const name = navigationRef.getCurrentRoute()?.name;
+      if (!name) return;
+      const { appMode, setAppMode } = useBooks.getState();
+      const tabMode = modeOfTab(name);
+      if (!opened.current) {
+        if (getHostedReview()) return;
+        opened.current = true;
+        const target = counterpartTab(name, appMode);
+        if (target) (navigationRef as any).navigate('Tabs', { screen: target });
+        return;
+      }
+      if (tabMode && tabMode !== appMode) setAppMode(tabMode);
+    };
+    check();
+    // The first check can come before the navigation is ready, with no state change after it
+    const retry = setInterval(() => (opened.current ? clearInterval(retry) : check()), 300);
+    const unsubscribe = navigationRef.addListener('state', check);
+    return () => {
+      clearInterval(retry);
+      unsubscribe();
+    };
+  }, [loaded, reviewHosted]);
+}
+
 // The drawer's one screen: the tabs. On wide layouts the drawer stays closed and the tab bar's sidebar
 // counts as open (its storage bar measures when shown)
 function TabsScreen() {
+  useModeFollowsTab();
   const navigation = useNavigation<DrawerNavigationProp<Record<string, undefined>>>();
   const isWide = useIsWide();
   const status = useContext(DrawerStatusContext);

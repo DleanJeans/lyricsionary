@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
+import type { BookPlace } from '../types';
 import { meaningKey } from '../utils/wordMeanings';
 
 export interface WordSenseData {
@@ -16,6 +17,10 @@ export interface WordSenseData {
   definition: string;
   songId?: string;
   songName?: string;
+  /** A context from a book (LYR-187) */
+  bookId?: string;
+  bookTitle?: string;
+  bookAt?: BookPlace;
   translation?: string;
   translationIcons?: (string | null)[];
   fromSong?: boolean;

@@ -1,3 +1,5 @@
+import { useBooks } from '../store/useBooks';
+import { tabInMode } from '../utils/appMode';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -104,9 +106,21 @@ const TAB_META: Record<
     iconFocused: 'book',
     label: 'Words',
   },
+  // Books mode (LYR-187): Books in Songs' place, and the reader in Learn's
+  Books: {
+    icon: 'library-outline',
+    iconFocused: 'library',
+    label: 'Books',
+  },
+  Read: {
+    icon: 'school-outline',
+    iconFocused: 'school',
+    label: 'Learn',
+  },
 };
 
 export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
+  const appMode = useBooks((s) => s.appMode);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= WIDE_BREAKPOINT;
@@ -164,7 +178,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         {/* Nav items */}
         {sidebarRoutes(state.routes).map((route) => {
           const meta = TAB_META[route.name];
-          if (!meta) return null;
+          if (!meta || !tabInMode(route.name, appMode)) return null;
           const focused = state.routes[state.index].key === route.key;
           return (
             <Pressable
@@ -237,7 +251,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     >
       {state.routes.map((route, index) => {
         const meta = TAB_META[route.name];
-        if (!meta) return null;
+        if (!meta || !tabInMode(route.name, appMode)) return null;
         const focused = index === state.index;
         return (
           <Pressable

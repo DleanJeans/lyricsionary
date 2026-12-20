@@ -1,0 +1,260 @@
+import React, { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import ScreenWrapper from '../components/ScreenWrapper';
+import ModeSwitch from '../components/ModeSwitch';
+import ConfirmDialog from '../components/ConfirmDialog';
+import LanguageSelect from '../components/LanguageSelect';
+import { Text } from '../components/Text';
+import { Colors } from '../constants/theme';
+import { getFlagForLanguage } from '../constants/languages';
+import { bookProgress, useBooks } from '../store/useBooks';
+import { pickBookFile } from '../services/bookText';
+import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
+import type { Book } from '../types';
+
+interface PendingImport {
+  fileName: string;
+  size: number;
+  parsed: ParsedBook;
+  fileHash: string;
+  title: string;
+  author: string;
+  language: string;
+}
+
+const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB`;
+
+/** Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one to delete it */
+export default function BooksScreen() {
+  const navigation = useNavigation<any>();
+  const books = useBooks((s) => s.books);
+  const addBook = useBooks((s) => s.addBook);
+  const openBook = useBooks((s) => s.openBook);
+  const deleteBook = useBooks((s) => s.deleteBook);
+  const [pending, setPending] = useState<PendingImport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Book | null>(null);
+
+  const sorted = useMemo(
+    () => [...books].filter((b) => !b.archivedAt).sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt)),
+    [books],
+  );
+
+  const startImport = async () => {
+    setError(null);
+    try {
+      const file = await pickBookFile();
+      if (!file) return;
+      setBusy(true);
+      // Let the spinner draw before the parse holds the thread
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const parsed = parseEpub(file.data);
+      setPending({
+        fileName: file.name,
+        size: file.data.length,
+        parsed,
+        fileHash: hashBytes(file.data),
+        title: parsed.title,
+        author: parsed.author ?? '',
+        language: parsed.language ?? '',
+      });
+    } catch (e) {
+      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (book: Book) => {
+    openBook(book.id);
+    navigation.navigate('Read', { bookId: book.id });
+  };
+
+  const finishImport = async () => {
+    if (!pending || !pending.language) return;
+    setBusy(true);
+    try {
+      const same = books.find((b) => b.fileHash === pending.fileHash);
+      const book =
+        same ??
+        (await addBook(pending.parsed, {
+          title: pending.title,
+          author: pending.author,
+          languages: [pending.language],
+          fileHash: pending.fileHash,
+        }));
+      setPending(null);
+      open(book);
+    } catch (e) {
+      setError(`The book couldn't be saved: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stats = pending ? countBookWords(pending.parsed.chapters) : null;
+
+  return (
+    <ScreenWrapper>
+      <ModeSwitch current="books" />
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>Books</Text>
+        <TouchableOpacity style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
+          {busy && !pending ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="add" size={18} color={Colors.white} />}
+          <Text style={styles.importText}>Import EPUB</Text>
+        </TouchableOpacity>
+      </View>
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <FlatList
+        data={sorted}
+        keyExtractor={(b) => b.id}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>No books yet. Import an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const progress = bookProgress(item);
+          const chapter = item.chapters[item.position.chapter];
+          return (
+            <Pressable
+              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              onPress={() => open(item)}
+              onLongPress={() => setToDelete(item)}
+              accessibilityRole="button"
+              accessibilityHint="Opens the book. Hold to delete it."
+            >
+              {item.cover ? (
+                <Image source={{ uri: item.cover }} style={styles.cover} resizeMode="cover" />
+              ) : (
+                <View style={[styles.cover, styles.coverBlank]}>
+                  <Ionicons name="book-outline" size={22} color={Colors.textMuted} />
+                </View>
+              )}
+              <View style={styles.cardText}>
+                <Text style={styles.bookTitle}>{item.title}</Text>
+                <Text style={styles.meta}>
+                  {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
+                </Text>
+                <Text style={styles.meta}>
+                  {item.lastOpenedAt
+                    ? `${chapter?.title ?? `Chapter ${item.position.chapter + 1}`} · ${Math.round(progress * 100)}% read`
+                    : `Not opened yet · ${item.wordCount.toLocaleString()} words`}
+                </Text>
+                <View style={styles.bar}>
+                  <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+                </View>
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+
+      <Modal visible={!!pending} transparent animationType="fade" onRequestClose={() => setPending(null)}>
+        <View style={styles.overlay}>
+          <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent}>
+            <Text style={styles.sheetTitle}>Import a book</Text>
+            {pending && (
+              <>
+                <Text style={styles.meta}>{`${pending.fileName} · ${formatKb(pending.size)}`}</Text>
+                <Text style={styles.label}>Title</Text>
+                <RNTextInput
+                  style={styles.input}
+                  value={pending.title}
+                  onChangeText={(title) => setPending({ ...pending, title })}
+                  accessibilityLabel="Title"
+                />
+                <Text style={styles.label}>Author</Text>
+                <RNTextInput
+                  style={styles.input}
+                  value={pending.author}
+                  onChangeText={(author) => setPending({ ...pending, author })}
+                  accessibilityLabel="Author"
+                />
+                <Text style={styles.label}>Language{pending.parsed.language ? ' (from the book)' : ''}</Text>
+                <LanguageSelect value={pending.language} onValueChange={(language) => setPending({ ...pending, language })} />
+                {stats && (
+                  <View style={styles.found}>
+                    <Text style={styles.foundTitle}>Found</Text>
+                    <Text style={styles.foundText}>
+                      {`${pending.parsed.chapters.length} chapters · ${stats.sentences.toLocaleString()} sentences · ${stats.words.toLocaleString()} words`}
+                    </Text>
+                  </View>
+                )}
+                {books.some((b) => b.fileHash === pending.fileHash) && (
+                  <Text style={styles.foundText}>This book is already in your books, so it opens the one you have.</Text>
+                )}
+                <View style={styles.actions}>
+                  <TouchableOpacity style={styles.cancel} onPress={() => setPending(null)}>
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.confirm, (!pending.language || busy) && styles.disabled]}
+                    onPress={finishImport}
+                    disabled={!pending.language || busy}
+                  >
+                    {busy ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.confirmText}>Import and open</Text>}
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      <ConfirmDialog
+        visible={!!toDelete}
+        title="Delete this book?"
+        message={toDelete ? `${toDelete.title} and its reading place are removed from this device. Words you saved from it stay.` : ''}
+        confirmText="Delete"
+        destructive
+        onConfirm={() => {
+          if (toDelete) void deleteBook(toDelete.id);
+          setToDelete(null);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
+    </ScreenWrapper>
+  );
+}
+
+const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
+  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 1 },
+  importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 14, minHeight: 40 },
+  importText: { color: Colors.white, fontWeight: '600', fontSize: 14 },
+  error: { color: Colors.danger, marginBottom: 12, fontSize: 14 },
+  list: { gap: 12, paddingBottom: 40 },
+  empty: { alignItems: 'center', gap: 12, paddingTop: 60, paddingHorizontal: 24 },
+  emptyText: { color: Colors.textSecondary, textAlign: 'center', fontSize: 15, lineHeight: 22 },
+  card: { flexDirection: 'row', gap: 12, backgroundColor: Colors.surface, borderRadius: 14, padding: 12 },
+  pressed: { opacity: 0.8 },
+  cover: { width: 52, height: 74, borderRadius: 6 },
+  coverBlank: { backgroundColor: Colors.surfaceLight, alignItems: 'center', justifyContent: 'center' },
+  cardText: { flex: 1, gap: 4, minWidth: 0 },
+  bookTitle: { fontSize: 16, fontWeight: '600', color: Colors.text },
+  meta: { fontSize: 13, color: Colors.textSecondary },
+  bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginTop: 4 },
+  barFill: { height: 6, backgroundColor: Colors.primary },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
+  sheet: { maxHeight: '90%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16 },
+  sheetContent: { padding: 20, gap: 8 },
+  sheetTitle: { fontSize: 20, fontWeight: '700', color: Colors.text, marginBottom: 4 },
+  label: { fontSize: 13, color: Colors.textSecondary, marginTop: 8 },
+  input: { backgroundColor: Colors.surfaceLight, borderRadius: 8, borderWidth: 1, borderColor: Colors.border, color: Colors.text, paddingHorizontal: 12, minHeight: 44, fontSize: 16 },
+  found: { backgroundColor: Colors.surfaceLight, borderRadius: 12, padding: 12, gap: 4, marginTop: 12 },
+  foundTitle: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  foundText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
+  cancel: { paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
+  cancelText: { color: Colors.textSecondary, fontSize: 15 },
+  confirm: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center' },
+  confirmText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
+  disabled: { opacity: 0.5 },
+});

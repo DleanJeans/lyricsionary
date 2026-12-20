@@ -19,6 +19,7 @@ import { getFlagForLanguage } from '../constants/languages';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
+import ModeSwitch from '../components/ModeSwitch';
 import { useIsWide } from '../hooks/useLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
@@ -661,6 +662,7 @@ export default function SongsScreen() {
 
   return (
     <ScreenWrapper>
+      <ModeSwitch current="songs" />
       <View style={styles.titleRow}>
         {languageTabsToggle}
         {showSearch ? (

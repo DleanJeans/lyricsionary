@@ -64,7 +64,55 @@ export interface WordContext {
   definitionAt?: number;
   /** The type of word this sense is, e.g. "noun" for Leben "life" and "verb" for Leben "to live" */
   partOfSpeech?: PartOfSpeech;
+  /** A context from a book (Books mode, LYR-187): `context` is its one sentence, and fromSong stays true */
+  bookId?: string;
+  bookTitle?: string;
+  /** Where the sentence is in the book, to open it there */
+  bookAt?: BookPlace;
 }
+
+/** A place in a book's text: chapter, paragraph and sentence, each counted from 0 */
+export interface BookPlace {
+  chapter: number;
+  paragraph: number;
+  sentence?: number;
+}
+
+/** A chapter of a book's text: its title and its paragraphs, each a list of sentences */
+export interface BookChapter {
+  title: string;
+  paragraphs: string[][];
+}
+
+/** A book's text, kept apart from the store (services/bookText), since a book is far bigger than its record */
+export interface BookText {
+  bookId: string;
+  chapters: BookChapter[];
+}
+
+/** A book in Books mode (LYR-187); its text is stored apart, under the same id */
+export interface Book {
+  id: string;
+  title: string;
+  author?: string;
+  languages: string[];
+  format: 'epub' | 'pdf';
+  /** Tells the same file imported again */
+  fileHash: string;
+  /** A small cover picture as a data: URI */
+  cover?: string;
+  chapters: { title: string; paragraphs: number }[];
+  wordCount: number;
+  importedAt: number;
+  lastOpenedAt?: number;
+  openCount?: number;
+  /** Where the reader was last: chapter and paragraph */
+  position: BookPlace;
+  archivedAt?: number;
+}
+
+/** Which half of the app shows: songs (Songs, Learn, Editor) or books (Books and the reader) */
+export type AppMode = 'songs' | 'books';
 
 // Seen: saved, not tested yet. Recognized: picks its meaning from a few. Recalled: comes up with the
 // word from its meaning or the lyric. Known: still right after a couple of weeks.
@@ -157,6 +205,10 @@ export type RootTabParamList = {
   /** focus without a word just goes to the line, e.g. one found by searching the lyrics */
   Learn: { songId?: string; fillIn?: boolean; openKey?: number; focus?: { word?: string; line: string; occurrence?: number } } | undefined;
   Songs: { searchQuery?: string } | undefined;
+  /** Books mode's list of books (LYR-187) */
+  Books: undefined;
+  /** Books mode's reader, Learn's place in Books mode; at: a place to open, e.g. from a word's context */
+  Read: { bookId?: string; at?: BookPlace; word?: string; openKey?: number } | undefined;
   Words: undefined;
   WordLookup: {
     word: string;
@@ -175,6 +227,10 @@ export type RootTabParamList = {
     quizLine?: boolean;
     // IPA the Look Up card already found, so the page doesn't have to be read again
     ipa?: string[];
+    // Opened from a book's sentence in the reader: the context saved is from that book
+    bookId?: string;
+    bookTitle?: string;
+    bookAt?: BookPlace;
     // The page this one was opened from by tapping a word in a context's line, which back goes to
     from?: NonNullable<RootTabParamList['WordLookup']>;
   } | undefined;

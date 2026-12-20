@@ -1,0 +1,28 @@
+import type { AppMode } from '../types';
+
+/**
+ * Songs mode and Books mode (LYR-187): which tabs each shows, and the tab that takes another's place when the
+ * mode switches, e.g. Songs becomes Books and Learn becomes the reader
+ */
+
+const SONGS_ONLY = ['Editor', 'Learn', 'Songs'];
+const BOOKS_ONLY = ['Books', 'Read'];
+const COUNTERPARTS: Record<string, string> = { Songs: 'Books', Books: 'Songs', Learn: 'Read', Read: 'Learn', Editor: 'Books' };
+
+/** Whether a tab shows in the tab bar and sidebar in a mode */
+export function tabInMode(name: string, mode: AppMode): boolean {
+  if (mode === 'books') return !SONGS_ONLY.includes(name);
+  return !BOOKS_ONLY.includes(name);
+}
+
+/** The tab to show after switching to `mode` from `name`, or undefined when `name` shows in both modes */
+export function counterpartTab(name: string, mode: AppMode): string | undefined {
+  return tabInMode(name, mode) ? undefined : COUNTERPARTS[name];
+}
+
+/** The mode a tab belongs to, when it belongs to only one */
+export function modeOfTab(name: string): AppMode | undefined {
+  if (SONGS_ONLY.includes(name)) return 'songs';
+  if (BOOKS_ONLY.includes(name)) return 'books';
+  return undefined;
+}

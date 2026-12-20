@@ -1,0 +1,115 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { v4 as uuidv4 } from 'uuid';
+import { create } from 'zustand';
+import { persist } from '../services/storageWrites';
+import { deleteBookText, saveBookText } from '../services/bookText';
+import type { AppMode, Book, BookPlace } from '../types';
+import { countBookWords, type ParsedBook } from '../utils/books/epub';
+
+/**
+ * Books mode (LYR-187): the books and which half of the app shows. Kept apart from useStore so the songs and
+ * words, read by nearly every screen, aren't drawn again when a book's reading position moves. A book's text is
+ * stored apart again (services/bookText), loaded only when the book is opened.
+ */
+
+export const BOOKS_KEY = '@lyricsionary_books';
+export const APP_MODE_KEY = '@lyricsionary_app_mode';
+
+interface BooksState {
+  books: Book[];
+  appMode: AppMode;
+  currentBookId: string | null;
+  loaded: boolean;
+  loadBooks: () => Promise<void>;
+  setAppMode: (mode: AppMode) => void;
+  /** Saves an imported book and its text, and returns the new book */
+  addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string }) => Promise<Book>;
+  updateBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
+  deleteBook: (id: string) => Promise<void>;
+  openBook: (id: string) => void;
+  setPosition: (id: string, position: BookPlace) => void;
+}
+
+const saveBooks = (books: Book[]) => persist(BOOKS_KEY, () => JSON.stringify(books)).catch((e) => console.warn('Saving books failed', e));
+
+export const useBooks = create<BooksState>((set, get) => ({
+  books: [],
+  appMode: 'songs',
+  currentBookId: null,
+  loaded: false,
+
+  loadBooks: async () => {
+    const [booksJson, mode] = await Promise.all([AsyncStorage.getItem(BOOKS_KEY), AsyncStorage.getItem(APP_MODE_KEY)]);
+    let books: Book[] = [];
+    try {
+      books = booksJson ? (JSON.parse(booksJson) as Book[]) : [];
+    } catch {
+      books = [];
+    }
+    const latest = [...books].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0];
+    set({ books, appMode: mode === 'books' ? 'books' : 'songs', currentBookId: latest?.id ?? null, loaded: true });
+  },
+
+  setAppMode: (mode) => {
+    if (get().appMode === mode) return;
+    set({ appMode: mode });
+    persist(APP_MODE_KEY, mode).catch(() => {});
+  },
+
+  addBook: async (parsed, details) => {
+    const id = uuidv4();
+    const now = Date.now();
+    const book: Book = {
+      id,
+      title: details.title.trim() || parsed.title,
+      author: details.author?.trim() || undefined,
+      languages: details.languages,
+      format: 'epub',
+      fileHash: details.fileHash,
+      cover: parsed.cover,
+      chapters: parsed.chapters.map((c) => ({ title: c.title, paragraphs: c.paragraphs.length })),
+      wordCount: countBookWords(parsed.chapters).words,
+      importedAt: now,
+      position: { chapter: 0, paragraph: 0 },
+    };
+    await saveBookText({ bookId: id, chapters: parsed.chapters });
+    const books = [book, ...get().books];
+    set({ books });
+    await saveBooks(books);
+    return book;
+  },
+
+  updateBook: (id, updates) => {
+    const books = get().books.map((b) => (b.id === id ? { ...b, ...updates } : b));
+    set({ books });
+    void saveBooks(books);
+  },
+
+  deleteBook: async (id) => {
+    const books = get().books.filter((b) => b.id !== id);
+    set({ books, currentBookId: get().currentBookId === id ? books[0]?.id ?? null : get().currentBookId });
+    await saveBooks(books);
+    await deleteBookText(id).catch(() => {});
+  },
+
+  openBook: (id) => {
+    const now = Date.now();
+    const books = get().books.map((b) => (b.id === id ? { ...b, lastOpenedAt: now, openCount: (b.openCount ?? 0) + 1 } : b));
+    set({ books, currentBookId: id });
+    void saveBooks(books);
+  },
+
+  setPosition: (id, position) => {
+    const book = get().books.find((b) => b.id === id);
+    if (!book || (book.position.chapter === position.chapter && book.position.paragraph === position.paragraph)) return;
+    get().updateBook(id, { position: { chapter: position.chapter, paragraph: position.paragraph } });
+  },
+}));
+
+/** How far into a book a place is, 0 to 1, by paragraphs */
+export function bookProgress(book: Pick<Book, 'chapters' | 'position'>): number {
+  const total = book.chapters.reduce((sum, c) => sum + c.paragraphs, 0);
+  if (!total) return 0;
+  const before = book.chapters.slice(0, book.position.chapter).reduce((sum, c) => sum + c.paragraphs, 0);
+  return Math.min(1, (before + book.position.paragraph) / total);
+}

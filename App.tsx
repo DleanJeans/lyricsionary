@@ -28,6 +28,7 @@ import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotify
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
+import { useBooks } from './src/store/useBooks';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview, type HostedReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
@@ -289,6 +290,7 @@ function AppContent() {
         track('compound splits', loadCompoundSplits),
         track('Learn settings', loadLearnSettings),
         track('activity', loadActivity),
+        track('books', () => useBooks.getState().loadBooks()),
       ]);
       if (!mounted) return;
       if (!safeStart) {

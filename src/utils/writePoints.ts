@@ -35,7 +35,8 @@ export function writeGains(words: WordEntry[], result: WriteResult, language: st
       const to = skillPoints(after, skill) ?? 0;
       skills.push({ skill, from, to });
     };
-    if (!result.built) add('writing', { ...entry, ...lineAnswerChanges(entry, 'write-sentence', true, now) });
+    // Translate (LYR-190) grades the foreign words you understood: Meaning only
+    if (!result.built && !result.foreign) add('writing', { ...entry, ...lineAnswerChanges(entry, 'write-sentence', true, now) });
     add('meaning', { ...entry, ...afterLineBoost(entry, now) });
     gains.push({ entry, skills });
   }

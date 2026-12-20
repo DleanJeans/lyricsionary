@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import { Colors, Radius, ui } from '../constants/theme';
@@ -25,6 +26,11 @@ import {
   scrambleWords,
   shouldAccept,
   writeLines,
+  compareTranslating,
+  splitSentences,
+  linkLabel,
+  linkUrl,
+  newWordsToSave,
   type WriteResult,
   type WriteToken,
 } from '../utils/writeCompare';
@@ -39,12 +45,12 @@ import Toast from './Toast';
 import { signed, StepBar } from './WordQuiz';
 
 /** The saved words a checked sentence gave Writing and Meaning points to, each with a row per skill (as Quiz's Also got points) */
-function WritePoints({ gains }: { gains: WriteGain[] }) {
+function WritePoints({ gains, understood = false }: { gains: WriteGain[]; understood?: boolean }) {
   return (
     <View style={styles.pointsBox} accessible accessibilityLabel={`Words that got points: ${gains.map((g) => `${g.entry.word} ${g.skills.map((s) => `${SKILL_NAMES[s.skill]} ${s.from} → ${s.to}`).join(', ')}`).join('; ')}`}>
       <View style={styles.pointsHeader}>
         <Text style={styles.pointsTitle}>Words that got points</Text>
-        <Text style={styles.pointsSubtitle} numberOfLines={1}>saved words you wrote right</Text>
+        <Text style={styles.pointsSubtitle} numberOfLines={1}>{understood ? 'saved words you understood' : 'saved words you wrote right'}</Text>
       </View>
       {gains.map(({ entry, skills }) => (
         <View key={entry.id} style={styles.pointsWord}>
@@ -80,8 +86,31 @@ export interface WriteEntry {
   back?: string;
   /** Built from DeepL's scrambled words: half points */
   built?: boolean;
+  /**
+   * Translate (LYR-190): `source` is foreign text (in `to`) found in the wild, `guess` your translation into `from`,
+   * `translation` DeepL's and `back` yours put back into `to`. Without it, a Write entry
+   */
+  mode?: 'translate';
+  /** Where the foreign text came from */
+  link?: string;
   at: number;
 }
+
+/** Write: your language into the one you learn. Translate (LYR-190): foreign text from anywhere into yours */
+type Direction = 'write' | 'translate';
+
+/** What's typed and checked in one direction, kept while the other is open */
+interface Draft {
+  source: string;
+  guess: string;
+  hints: string[];
+  step: Step;
+  result: CheckedResult | null;
+  lineIndex: number;
+  link: string;
+  savedId: string | null;
+}
+type CheckedResult = { result: WriteResult; translation: string; source: string; back?: string };
 
 interface WriteSettings {
   from: string;
@@ -207,6 +236,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const lookupOpen = useEmbeddedLookup((s) => !!s.params);
   const words = useStore((s) => s.words);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
+  const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
   const boostLineMeaning = useStore((s) => s.boostLineMeaning);
   // The saved words the checked sentence gave points to, shown under the sentence
   const [gains, setGains] = useState<WriteGain[]>([]);
@@ -218,6 +248,18 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
 
   const [tabPicked, setTab] = useState<'new' | 'saved'>('new');
+  // Translate (LYR-190): the other way round, foreign text from anywhere into your language
+  const [direction, setDirection] = useState<Direction>('write');
+  const translating = direction === 'translate';
+  // The pasted text's language and the one you translate it into
+  const sourceLang = translating ? to : from;
+  const guessLang = translating ? from : to;
+  // Where pasted text came from, and whether its box is open
+  const [link, setLink] = useState('');
+  const [linkOpen, setLinkOpen] = useState(false);
+  // The pasted text shows as words to tap once it's in, until the pencil opens it again
+  const [editingSource, setEditingSource] = useState(true);
+  const drafts = useRef<Partial<Record<Direction, Draft>>>({});
   // With Saved in the right panel there are no tabs
   const tab = panel ? 'new' : tabPicked;
   const [step, setStep] = useState<Step>('write');
@@ -226,16 +268,16 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const [hints, setHints] = useState<string[]>([]);
   const [prompt, setPrompt] = useState<string | null>(null);
   // DeepL's latest translation and the text it's of
-  const [deepl, setDeepl] = useState<{ source: string; text: string } | null>(null);
+  const [deepl, setDeepl] = useState<{ source: string; text: string; dir: Direction } | null>(null);
   // Yours put back into the language you wrote in, to take another way of saying it
-  const [back, setBack] = useState<{ source: string; text: string } | null>(null);
+  const [back, setBack] = useState<{ source: string; text: string; dir: Direction } | null>(null);
   const [backWaitOver, setBackWaitOver] = useState(false);
   // Bumped by Check, so what's typed goes to DeepL at once instead of after the typing pause
   const [flushKey, setFlushKey] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [slow, setSlow] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ result: WriteResult; translation: string; source: string; back?: string } | null>(null);
+  const [result, setResult] = useState<CheckedResult | null>(null);
   // The line being tried, when several were written
   const [lineIndex, setLineIndex] = useState(0);
   // The saved entry shown or retried, so saving again updates it
@@ -248,14 +290,16 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
-  const fullTranslation = deepl && source.trim() && sameText(deepl.source, source) ? deepl.text : null;
+  // Pasted text is tried a sentence at a time
+  const sourceText = translating ? splitSentences(source) : source;
+  const fullTranslation = deepl && deepl.dir === direction && sourceText.trim() && sameText(deepl.source, sourceText) ? deepl.text : null;
   // Several lines are tried one at a time, each against its own line of the translation
-  const lines = writeLines(source, fullTranslation);
+  const lines = writeLines(sourceText, fullTranslation);
   const line = lines[Math.min(lineIndex, Math.max(lines.length - 1, 0))];
   const lineSource = line?.source ?? source.trim();
   const translation = fullTranslation ? line?.translation ?? fullTranslation : null;
   const lastLine = lineIndex >= lines.length - 1;
-  const backText = back && guess.trim() && sameText(back.source, guess) ? back.text : null;
+  const backText = back && back.dir === direction && guess.trim() && sameText(back.source, guess) ? back.text : null;
   const todayPoints = today.day === localDayOf(Date.now()) ? today : { points: 0, sentences: 0 };
 
   useEffect(() => {
@@ -303,10 +347,17 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const check = (text = translation) => {
     if (!text || !guess.trim()) return;
-    const plain = compareWriting(guess, text, { hints, sameWord });
-    // Said another way than DeepL's, but it reads back as what you wrote: all of it counts
-    const read = shouldAccept(plain, backText, lineSource) ? acceptWriting(plain) : plain;
-    const compared = tiles ? builtFromWords(read) : read;
+    let compared: WriteResult;
+    if (translating) {
+      // Translate grades the foreign words your translation carried over
+      const read = compareTranslating(lineSource, guess, text, backText, { hints, sameWord });
+      compared = tiles ? builtFromWords(read) : read;
+    } else {
+      const plain = compareWriting(guess, text, { hints, sameWord });
+      // Said another way than DeepL's, but it reads back as what you wrote: all of it counts
+      const read = shouldAccept(plain, backText, lineSource) ? acceptWriting(plain) : plain;
+      compared = tiles ? builtFromWords(read) : read;
+    }
     setResult({ result: compared, translation: text, source: lineSource, back: backText ?? undefined });
     setStep('result');
     setChecking(false);
@@ -314,7 +365,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     const base = today.day === day ? today : { day, points: 0, sentences: 0 };
     setToday({ day, points: base.points + compared.points, sentences: base.sentences + 1 });
     // Saved words written right count toward Writing (not when picked from the scrambled words) and give Meaning a little, even before it is full
-    const found = writeGains(words, compared, to, Date.now());
+    const found = translating && !compared.foreign ? [] : writeGains(words, compared, to, Date.now());
     setGains(found);
     const writing = found.filter((g) => g.skills.some((s) => s.skill === 'writing' && s.to > s.from)).map((g) => ({ id: g.entry.id, correct: true }));
     const meaning = found.filter((g) => g.skills.some((s) => s.skill === 'meaning' && s.to > s.from)).map((g) => g.entry.id);
@@ -350,6 +401,45 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setChecking(false);
     setPrompt(null);
     setLineIndex(0);
+    setLink('');
+    setLinkOpen(false);
+    setEditingSource(true);
+  };
+
+  // Write and Translate keep what's typed in each, so swapping back finds it as it was
+  const switchDirection = (next: Direction) => {
+    if (next === direction) return;
+    drafts.current[direction] = { source, guess, hints, step, result, lineIndex, link, savedId };
+    const d = drafts.current[next];
+    useEmbeddedLookup.getState().close();
+    setTiles(null);
+    setPicked([]);
+    setChecking(false);
+    setGains([]);
+    setPrompt(null);
+    setSource(d?.source ?? '');
+    setGuess(d?.guess ?? '');
+    setHints(d?.hints ?? []);
+    setStep(d?.step ?? 'write');
+    setResult(d?.result ?? null);
+    setLineIndex(d?.lineIndex ?? 0);
+    setLink(d?.link ?? '');
+    setLinkOpen(false);
+    setSavedId(d?.savedId ?? null);
+    setEditingSource(!d?.source.trim());
+    setDirection(next);
+  };
+
+  const pasteSource = async () => {
+    try {
+      const text = (await Clipboard.getStringAsync()).trim();
+      if (!text) return showToast('Nothing to paste. Copy some text first');
+      setSource(text);
+      setEditingSource(false);
+      setTimeout(() => guessRef.current?.focus(), 50);
+    } catch {
+      showToast("Couldn't read the clipboard. Paste into the box instead");
+    }
   };
 
   const nextLine = () => {
@@ -399,7 +489,19 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const save = () => {
     if (!result) return;
-    const entry: WriteEntry = { id: savedId ?? `w${Date.now()}`, from, to, source: result.source, guess: guess.trim(), translation: result.translation, hints, back: result.back, built: result.result.built || undefined, at: Date.now() };
+    const entry: WriteEntry = {
+      id: savedId ?? `w${Date.now()}`,
+      from,
+      to,
+      source: result.source,
+      guess: guess.trim(),
+      translation: result.translation,
+      hints,
+      back: result.back,
+      built: result.result.built || undefined,
+      ...(translating ? { mode: 'translate' as const, link: link.trim() || undefined } : {}),
+      at: Date.now(),
+    };
     setEntries([entry, ...entries.filter((e) => e.id !== entry.id)]);
     setSavedId(entry.id);
     showToast('Saved. Find it under Saved');
@@ -419,10 +521,15 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setTiles(null);
     setPicked([]);
     setSettings({ ...settings, from: entry.from, to: entry.to });
+    const dir: Direction = entry.mode === 'translate' ? 'translate' : 'write';
+    setDirection(dir);
+    setLink(entry.link ?? '');
+    setLinkOpen(false);
+    setEditingSource(false);
     setSource(entry.source);
     setGuess(entry.guess);
     setHints(entry.hints ?? []);
-    setDeepl({ source: entry.source, text: entry.translation });
+    setDeepl({ source: dir === 'translate' ? splitSentences(entry.source) : entry.source, text: entry.translation, dir });
     setGains([]);
     setResult({ result: entryResult(entry, sameWord), translation: entry.translation, source: entry.source, back: entry.back });
     setLineIndex(0);
@@ -436,8 +543,13 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setTiles(null);
     setPicked([]);
     setSettings({ ...settings, from: entry.from, to: entry.to });
+    const dir: Direction = entry.mode === 'translate' ? 'translate' : 'write';
+    setDirection(dir);
+    setLink(entry.link ?? '');
+    setLinkOpen(false);
+    setEditingSource(false);
     setSource(entry.source);
-    setDeepl({ source: entry.source, text: entry.translation });
+    setDeepl({ source: dir === 'translate' ? splitSentences(entry.source) : entry.source, text: entry.translation, dir });
     setGuess('');
     setHints([]);
     setResult(null);
@@ -454,7 +566,29 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const lookUp = (word: string) => {
     if (!result) return;
     const saved = findSavedWord(words, word, to);
-    openWordDetails({ word, wordId: saved?.id, lyricsLine: result.translation, translationLine: result.source, originalLanguages: [to], source: 'Learn' });
+    // The sentence in the language you learn is the line, the other its translation
+    const [line, other] = translating ? [result.source, result.translation] : [result.translation, result.source];
+    openWordDetails({ word, wordId: saved?.id, lyricsLine: line, translationLine: other, originalLanguages: [to], source: 'Learn' });
+  };
+
+  // Translate: a word of the pasted text, looked up before checking (with DeepL's line once it's in)
+  const lookUpForeign = (word: string, line: string) => {
+    const saved = findSavedWord(words, word, to);
+    openWordDetails({ word, wordId: saved?.id, lyricsLine: line, translationLine: step === 'result' && result?.source === line ? result.translation : undefined, originalLanguages: [to], source: 'Learn' });
+  };
+
+  // Translate: the words of the checked sentence you didn't get and haven't saved, to save with it as their context
+  const toSave = useMemo(
+    () => (result && translating ? newWordsToSave(result.result, (w) => !!findSavedWord(words, w, to) || !!findSavedWord(words, w.toLowerCase(), to)) : []),
+    [result, translating, words, to]
+  );
+  const saveNewWords = async () => {
+    if (!result || !toSave.length) return;
+    const list = toSave;
+    for (const word of list) {
+      await addOrUpdateWord(word, to, undefined, [{ context: result.source, translation: result.translation }], 'Seen');
+    }
+    showToast(list.length === 1 ? `Saved ${list[0]}` : `Saved ${list.length} words`);
   };
 
   const savedHere = useMemo(() => entries.filter((e) => isSameLanguage(e.to, to)).sort((a, b) => b.at - a.at), [entries, to]);
@@ -475,7 +609,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const deeplCard = (
     <View style={styles.box}>
       {label(
-        to,
+        guessLang,
         'DEEPL',
         translation ? (
           <View style={styles.readyRow}>
@@ -495,7 +629,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       )}
       <View>
         <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={4}>
-          {translation ?? (source.trim() ? lineSource : 'Your sentence in ' + to + ' shows up here')}
+          {translation ?? (source.trim() ? lineSource : 'Your sentence in ' + guessLang + ' shows up here')}
         </Text>
         {!!source.trim() && (
           <View style={styles.hiddenOver} pointerEvents="none">
@@ -507,12 +641,13 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     </View>
   );
 
-  const tokens = <S extends string>(list: WriteToken<S>[]) => (
+  const tokens = <S extends string>(list: WriteToken<S>[], tappable = true) => (
     <View style={styles.tokens}>
       {list.map((t, i) =>
         t.word ? (
           <TouchableOpacity
             key={i}
+            disabled={!tappable}
             onPress={() => lookUp(t.text)}
             style={[styles.token, tokenStyle[t.status as string]]}
             accessibilityRole="button"
@@ -532,7 +667,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const titleBlock = (
     <View style={sideBySide && styles.titleWide}>
       <Text style={styles.title} numberOfLines={1}>
-        Write in {to}
+        {translating ? `Translate from ${to}` : `Write in ${to}`}
       </Text>
       <Text style={styles.subtitle} numberOfLines={1}>
         Today: {formatPoints(todayPoints.points)} {todayPoints.points === 1 ? 'point' : 'points'}
@@ -549,15 +684,27 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       {!compact && titleBlock}
       {sideBySide && <View style={styles.flex} />}
       <View style={[styles.langRow, sideBySide && styles.langRowWide]}>
-        <TouchableOpacity style={styles.langPill} onPress={() => setPicking('from')} accessibilityRole="button" accessibilityLabel={`Write from ${from}`}>
-          {flag(from)}
-          {!compact && <Text style={styles.langText}>{from}</Text>}
+        {/* Translate swaps the pills: the language you learn first, as that's what's pasted */}
+        <TouchableOpacity style={styles.langPill} onPress={() => setPicking(translating ? 'to' : 'from')} accessibilityRole="button" accessibilityLabel={translating ? `Translate from ${to}` : `Write from ${from}`}>
+          {flag(sourceLang)}
+          {(!compact || translating) && <Text style={styles.langText}>{sourceLang}</Text>}
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
-        <Ionicons name="arrow-forward" size={15} color={Colors.textSecondary} />
-        <TouchableOpacity style={styles.langPill} onPress={() => setPicking('to')} accessibilityRole="button" accessibilityLabel={`Write in ${to}`}>
-          {flag(to)}
-          <Text style={styles.langText}>{to}</Text>
+        <TouchableOpacity
+          style={styles.swap}
+          onPress={() => {
+            setTab('new');
+            switchDirection(translating ? 'write' : 'translate');
+          }}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={translating ? `Swap: write in ${to}` : `Swap: translate from ${to}`}
+        >
+          <Ionicons name="swap-horizontal" size={17} color={Colors.primaryLight} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.langPill} onPress={() => setPicking(translating ? 'from' : 'to')} accessibilityRole="button" accessibilityLabel={translating ? `Translate into ${from}` : `Write in ${to}`}>
+          {flag(guessLang)}
+          {(!compact || !translating) && <Text style={styles.langText}>{guessLang}</Text>}
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
@@ -585,10 +732,15 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     <View style={styles.tabs}>
       <TabSwitch
         fill
-        selected={tab}
-        onSelect={setTab}
+        selected={tab === 'saved' ? 'saved' : direction}
+        onSelect={(key) => {
+          if (key === 'saved') return setTab('saved');
+          setTab('new');
+          switchDirection(key);
+        }}
         options={[
-          { key: 'new', label: 'New', icon: 'add' },
+          { key: 'write', label: 'Write', icon: 'create-outline' },
+          { key: 'translate', label: 'Translate', icon: 'globe-outline' },
           { key: 'saved', label: 'Saved', icon: 'bookmark-outline', badge: savedHere.length },
         ]}
       />
@@ -612,7 +764,105 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     </TouchableOpacity>
   );
 
-  const sourceBox = (
+  // Translate: the pasted text's words, each saved one in its level colour, tapped to look up
+  const foreignWords = (text: string, big = false) => (
+    <View style={styles.tokens}>
+      {text.split('\n').map((sentence, li) => (
+        <React.Fragment key={li}>
+          {compareWriting('', sentence).translation.map((t, i) => {
+            if (!t.word) return t.text.trim() ? <Text key={`${li}-${i}`} style={styles.punct}>{t.text.trim()}</Text> : null;
+            const saved = findSavedWord(words, t.text, to) ?? findSavedWord(words, t.text.toLowerCase(), to);
+            return (
+              <TouchableOpacity key={`${li}-${i}`} onPress={() => lookUpForeign(t.text, sentence)} style={styles.foreignWord} accessibilityRole="button" accessibilityLabel={`Look up ${t.text}`}>
+                <Text style={[styles.tokenText, big && styles.foreignBig, saved ? { color: getMasteryLevelColor(saved.masteryLevel) } : styles.foreignNew]}>{t.text}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+
+  const linkChip = !!link.trim() && (
+    <TouchableOpacity style={styles.linkChip} onPress={() => void Linking.openURL(linkUrl(link)).catch(() => undefined)} accessibilityRole="link" accessibilityLabel={`Open ${linkLabel(link)}`}>
+      <Ionicons name="link-outline" size={13} color={Colors.textSecondary} />
+      <Text style={styles.linkText}>{linkLabel(link)}</Text>
+    </TouchableOpacity>
+  );
+
+  const foundBox = (
+    <View style={[styles.box, (editingSource || !source.trim()) && styles.boxFocus, sideBySide && styles.boxSide, compact && styles.boxCompact]}>
+      {label(
+        to,
+        lines.length > 1 && !editingSource ? `FOUND IN THE WILD · ${lines.length} SENTENCES` : 'FOUND IN THE WILD',
+        editingSource || !source.trim() ? (
+          compact ? undefined : <Text style={styles.labelHint}>{to} text from anywhere</Text>
+        ) : (
+          <View style={styles.readyRow}>
+            <TouchableOpacity onPress={() => setEditingSource(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit the text">
+              <Ionicons name="pencil" size={15} color={Colors.textSecondary} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={reset} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear the text">
+              <Ionicons name="close" size={17} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )
+      )}
+      {editingSource || !source.trim() ? (
+        <TextInput
+          style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
+          value={source}
+          onChangeText={setSource}
+          onBlur={() => source.trim() && setEditingSource(false)}
+          onKeyPress={onKeyPress}
+          multiline
+          autoFocus={!source && editingSource}
+          placeholder={`Paste a sentence or a paragraph in ${to}`}
+          placeholderTextColor={Colors.textMuted}
+        />
+      ) : (
+        foreignWords(sourceText, true)
+      )}
+      {linkOpen && (
+        <TextInput
+          style={[styles.input, styles.linkInput]}
+          value={link}
+          onChangeText={setLink}
+          onBlur={() => setLinkOpen(false)}
+          onSubmitEditing={() => setLinkOpen(false)}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder="Where it's from, e.g. a link"
+          placeholderTextColor={Colors.textMuted}
+        />
+      )}
+      <View style={styles.foundRow}>
+        {!source.trim() && (
+          <TouchableOpacity style={styles.smallOutline} onPress={pasteSource} accessibilityRole="button">
+            <Ionicons name="clipboard-outline" size={15} color={Colors.primaryLight} />
+            <Text style={styles.outlineText}>Paste</Text>
+          </TouchableOpacity>
+        )}
+        {!linkOpen && (link.trim() ? (
+          <>
+            {linkChip}
+            <TouchableOpacity onPress={() => setLinkOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change where it's from">
+              <Ionicons name="pencil" size={13} color={Colors.textMuted} />
+            </TouchableOpacity>
+          </>
+        ) : (
+          <TouchableOpacity style={styles.smallOutline} onPress={() => setLinkOpen(true)} accessibilityRole="button">
+            <Ionicons name="link-outline" size={15} color={Colors.primaryLight} />
+            <Text style={styles.outlineText}>Add where it's from</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  const sourceBox = translating ? foundBox : (
     <View style={[styles.box, sideBySide && styles.boxSide, compact && styles.boxCompact]}>
       {label(from, "WHAT'S ON YOUR MIND", compact ? undefined : <Text style={styles.labelHint}>any language you know</Text>)}
       <TextInput
@@ -645,8 +895,8 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const translationBox = (
     <View style={[styles.box, styles.boxFocus, sideBySide && styles.boxSide, compact && styles.boxCompact]}>
-      {label(to, lines.length > 1 ? `MY TRANSLATION · LINE ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
-      {lines.length > 1 && <Text style={styles.sourceNow}>{lineSource}</Text>}
+      {label(guessLang, lines.length > 1 ? `MY TRANSLATION · ${translating ? 'SENTENCE' : 'LINE'} ${lineIndex + 1} OF ${lines.length}` : 'MY TRANSLATION')}
+      {lines.length > 1 && (translating ? foreignWords(lineSource) : <Text style={styles.sourceNow}>{lineSource}</Text>)}
       {tiles ? (
         <View style={styles.builtRow}>
           {picked.length === 0 && <Text style={styles.builtEmpty}>Tap the words below in order</Text>}
@@ -672,7 +922,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           multiline
           autoCapitalize="sentences"
           autoCorrect={false}
-          placeholder={source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
+          placeholder={translating ? (source.trim() ? `Say it in ${from}` : `Then say it in ${from} here`) : source.trim() ? `Write it in ${to}` : `Then try it in ${to} here`}
           placeholderTextColor={Colors.textMuted}
         />
       )}
@@ -713,7 +963,9 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const writeTip = (
     <Text style={[styles.tip, sideBySide && styles.flex]}>
-      DeepL translates in the background as you type and stays blurred until you check. Hint adds the next missing word (no points for it). Several lines are checked one at a time.
+      {translating
+        ? `DeepL translates it into ${from} in the background and stays blurred until you check. Then the ${to} words you understood turn green. Tap any word to look it up; Hint adds the next missing word (no points for it). Long text goes a sentence at a time.`
+        : 'DeepL translates in the background as you type and stays blurred until you check. Hint adds the next missing word (no points for it). Several lines are checked one at a time.'}
     </Text>
   );
 
@@ -748,7 +1000,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   /* ─── Steps ─────────────────────────────────────── */
   const writeStep = sideBySide ? (
     <>
-      {promptBlock ?? askPrompt}
+      {!translating && (promptBlock ?? askPrompt)}
       <View style={styles.sideRow}>
         {sourceBox}
         {translationBox}
@@ -759,18 +1011,66 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     </>
   ) : (
     <>
-      {promptBlock}
+      {!translating && promptBlock}
       {sourceBox}
       {deeplCard}
       {translationBox}
       {bank ?? buildLink}
       {checkButtons}
       {writeTip}
-      {!prompt && askPrompt}
+      {!prompt && !translating && askPrompt}
     </>
   );
 
-  const resultStep = result && (
+  const translateResult = result && result.result.foreign !== undefined && (
+    <>
+      <View style={styles.scoreCard}>
+        <View style={styles.scoreRow}>
+          <Text style={styles.scoreBig}>+{formatPoints(result.result.points)}</Text>
+          <View style={styles.flex}>
+            <ScoreBar result={result.result} />
+            <View style={styles.legend}>
+              <Legend color={Colors.success} text={result.result.foreign ? `${result.result.right} understood` : `${result.result.right} right`} />
+              {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
+              {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
+              {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
+              {result.result.built && <Legend color={Colors.textMuted} text="built from words, half points" />}
+            </View>
+          </View>
+        </View>
+      </View>
+      <View style={styles.box}>
+        {label(to, 'FOUND IN THE WILD', linkChip || undefined)}
+        {result.result.foreign ? tokens(result.result.translation) : foreignWords(result.source)}
+        {toSave.length > 0 && (
+          <TouchableOpacity style={styles.promptAsk} onPress={saveNewWords} accessibilityRole="button" accessibilityLabel={`Save ${toSave.join(', ')}`}>
+            <Ionicons name="add" size={15} color={Colors.primaryLight} />
+            <Text style={styles.tip}>
+              <Text style={styles.link}>{toSave.length === 1 ? 'Save the new word' : `Save ${toSave.length} new words`}</Text> {toSave.join(', ')}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      <View style={sideBySide ? styles.sideRow : styles.stack}>
+        <View style={[styles.box, sideBySide && styles.flex]}>
+          {label(from, 'DEEPL')}
+          {result.result.foreign ? <Text style={styles.plainLine}>{result.translation}</Text> : tokens(result.result.translation, false)}
+        </View>
+        <View style={[styles.box, sideBySide && styles.flex]}>
+          {label(from, 'MY TRANSLATION')}
+          {result.result.foreign ? <Text style={styles.plainLine}>{guess}</Text> : tokens(result.result.guess, false)}
+        </View>
+      </View>
+      {gains.length > 0 && <WritePoints gains={gains} understood />}
+      <Text style={styles.tip}>
+        {result.result.foreign
+          ? `Green ${to} words came back when DeepL put yours into ${to}, so you understood them. Close (yellow) came back in another form, worth half a point. ${isWide ? 'Click' : 'Tap'} any word to look it up or save it.`
+          : `DeepL couldn't put yours back into ${to} in time, so it's compared with DeepL's ${from} word by word.`}
+      </Text>
+    </>
+  );
+
+  const resultStep = result && (translating ? translateResult : (
     <>
       <View style={styles.scoreCard}>
         <View style={styles.scoreRow}>
@@ -819,14 +1119,14 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         {isWide ? 'Click any word to see it on the right.' : 'Tap any word to look it up or save it.'} Close (yellow) is the right word in another form, worth half a point.
       </Text>
     </>
-  );
+  ));
 
   const savedList = (
     <>
       {savedHere.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="bookmark-outline" size={28} color={Colors.textMuted} />
-          <Text style={styles.tip}>Sentences you save in {to} show up here.</Text>
+          <Text style={styles.tip}>Sentences you save in {to}, written or translated, show up here.</Text>
         </View>
       ) : (
         savedHere.map((entry) => (
@@ -881,12 +1181,12 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           </TouchableOpacity>
           {lastLine ? (
             <TouchableOpacity style={[styles.primary, sideBySide ? styles.primaryWide : styles.flex]} onPress={reset} accessibilityRole="button">
-              <Text style={styles.primaryText}>Write another</Text>
+              <Text style={styles.primaryText}>{translating ? 'Translate another' : 'Write another'}</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity style={[styles.primary, sideBySide ? styles.primaryWide : styles.flex, styles.rowCenter]} onPress={nextLine} accessibilityRole="button">
               <Text style={styles.primaryText}>
-                Next line {lineIndex + 2}/{lines.length}
+                {translating ? 'Next sentence' : 'Next line'} {lineIndex + 2}/{lines.length}
               </Text>
               <Ionicons name="arrow-forward" size={16} color={Colors.white} />
             </TouchableOpacity>
@@ -897,9 +1197,9 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       {panel && <View style={styles.panel}>{showLookup ? lookupPanel : savedPanel}</View>}
       </View>
       {!panel && showLookup && <View style={styles.lookupOver}>{lookupPanel}</View>}
-      <DeepLWorker from={from} to={to} text={source} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text })} />
-      {/* Yours back into the language you wrote in, to tell another way of saying it */}
-      <DeepLWorker from={to} to={from} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text })} />
+      <DeepLWorker from={sourceLang} to={guessLang} text={sourceText} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text, dir: direction })} />
+      {/* Yours back into the pasted text's language: another way of saying it (Write), the words understood (Translate) */}
+      <DeepLWorker from={guessLang} to={sourceLang} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text, dir: direction })} />
       {picking && (
         <LanguageSelect
           value={picking === 'from' ? from : to}
@@ -924,6 +1224,10 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
 /** A saved entry's result, taken as all right when it read back as what was written */
 function entryResult(entry: WriteEntry, sameWord: (a: string, b: string) => boolean): WriteResult {
+  if (entry.mode === 'translate') {
+    const read = compareTranslating(entry.source, entry.guess, entry.translation, entry.back, { hints: entry.hints, sameWord });
+    return entry.built ? builtFromWords(read) : read;
+  }
   const plain = compareWriting(entry.guess, entry.translation, { hints: entry.hints, sameWord });
   const read = shouldAccept(plain, entry.back, entry.source) ? acceptWriting(plain) : plain;
   return entry.built ? builtFromWords(read) : read;
@@ -1007,8 +1311,48 @@ function SavedEntry({
         : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
     <View style={styles.entry}>
-      <Text style={styles.entrySource}>{entry.source}</Text>
-      {revealed ? (
+      {entry.mode === 'translate' && (
+        <View style={styles.entryKind}>
+          <Ionicons name="globe-outline" size={13} color={Colors.textSecondary} />
+          <Text style={styles.entryKindText}>Translated</Text>
+          {!!entry.link && (
+            <TouchableOpacity style={styles.linkChip} onPress={() => void Linking.openURL(linkUrl(entry.link!)).catch(() => undefined)} accessibilityRole="link" accessibilityLabel={`Open ${linkLabel(entry.link)}`}>
+              <Ionicons name="link-outline" size={12} color={Colors.textSecondary} />
+              <Text style={styles.linkText}>{linkLabel(entry.link)}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      {entry.mode === 'translate' && revealed && result.foreign ? (
+        <View style={styles.tokens}>
+          {result.translation.map((t, i) =>
+            t.word ? (
+              <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
+                <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
+              </View>
+            ) : t.text.trim() ? (
+              <Text key={i} style={styles.punctSmall}>
+                {t.text.trim()}
+              </Text>
+            ) : null
+          )}
+        </View>
+      ) : (
+        <Text style={[styles.entrySource, entry.mode === 'translate' && styles.plainLine]}>{entry.source}</Text>
+      )}
+      {entry.mode === 'translate' ? (
+        revealed ? (
+          <TouchableOpacity onPress={onOpen} accessibilityRole="button" accessibilityLabel="Open the result">
+            <Text style={styles.plainLine}>{entry.translation}</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={reveal} accessibilityRole="button" accessibilityLabel="Reveal the translation">
+            <Text style={[styles.blurred, styles.blurredSmall]} numberOfLines={3}>
+              {entry.translation}
+            </Text>
+          </TouchableOpacity>
+        )
+      ) : revealed ? (
         <TouchableOpacity onPress={onOpen} style={styles.tokens} accessibilityRole="button" accessibilityLabel="Open the result">
           {(result.accepted ? result.guess : result.translation).map((t, i) =>
             t.word ? (
@@ -1125,6 +1469,19 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 14, color: Colors.textSecondary, marginTop: 2 },
   langRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   langPill: { ...ui.chip, paddingHorizontal: 10 },
+  // Translate (LYR-190)
+  swap: { width: 34, height: 32, borderRadius: 16, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  foreignWord: { paddingHorizontal: 1 },
+  foreignBig: { fontSize: 18, lineHeight: 27 },
+  foreignNew: { color: Colors.text },
+  foundRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  smallOutline: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, paddingVertical: 6, paddingHorizontal: 10 },
+  linkChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 11, borderWidth: 1, borderColor: Colors.border, paddingVertical: 2, paddingHorizontal: 8 },
+  linkText: { fontSize: 12.5, color: Colors.textSecondary },
+  linkInput: { minHeight: 0, fontSize: 15 },
+  plainLine: { fontSize: 16, lineHeight: 23, color: Colors.text },
+  entryKind: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  entryKindText: { fontSize: 12, color: Colors.textSecondary },
   langText: ui.chipText,
   flag: { fontSize: 13 },
   switchRow: { flexDirection: 'row', marginBottom: 14 },

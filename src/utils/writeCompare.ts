@@ -34,6 +34,11 @@ export interface WriteResult {
   accepted?: boolean;
   /** Put together from DeepL's scrambled words (Build it from words): half points */
   built?: boolean;
+  /**
+   * Translate (LYR-190): `translation` holds the foreign text you translated, its words marked by whether your
+   * translation, put back into that language, carried them over
+   */
+  foreign?: boolean;
 }
 
 // Han, kana and Hangul syllables are compared one character at a time, as they have no spaces
@@ -303,4 +308,84 @@ export function formatWaitLeft(ms: number): string {
   if (minutes < 1) return '<1m';
   if (minutes < 60) return `${minutes}m`;
   return `${Math.ceil(minutes / 60)}h`;
+}
+
+/**
+ * Translate (LYR-190): foreign text pasted from anywhere, one sentence a line, so DeepL keeps a line for each
+ * and they are tried one at a time. Line breaks already there stay.
+ */
+export function splitSentences(text: string): string {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .flatMap((l) => l.split(/(?<=[.!?…。！？]["“”»«']?)\s+(?=\S)/u))
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Translate (LYR-190): grades how much of a foreign sentence your translation understood. DeepL puts yours
+ * back into the foreign language, and each word of the original that comes back is right (in another form,
+ * close). When yours means the same as DeepL's translation, every word counts. Each Hint takes a word's point.
+ * Without the way back (DeepL too slow), yours is compared with DeepL's translation word by word instead.
+ */
+export function compareTranslating(
+  foreignText: string,
+  guessText: string,
+  translationText: string,
+  backTranslation: string | null | undefined,
+  options: { hints?: string[]; sameWord?: (a: string, b: string) => boolean } = {}
+): WriteResult {
+  const hints = options.hints ?? [];
+  if (!backTranslation?.trim()) return { ...compareWriting(guessText, translationText, { hints }), foreign: false };
+  const read = compareWriting(backTranslation, foreignText, { sameWord: options.sameWord });
+  const sameMeaning = meansTheSame(guessText, translationText);
+  const translation = sameMeaning ? read.translation.map((t) => (t.word ? { ...t, status: 'right' as const } : t)) : read.translation;
+  const words = translation.filter((t) => t.word);
+  const rightAll = words.filter((t) => t.status === 'right').length;
+  const close = words.filter((t) => t.status === 'close').length;
+  const hinted = Math.min(hints.length, rightAll + close);
+  const right = Math.max(0, rightAll - hinted);
+  const closeLeft = close - Math.max(0, hinted - rightAll);
+  return {
+    guess: tokenize(guessText),
+    translation,
+    right,
+    close: closeLeft,
+    hinted,
+    missed: words.length - rightAll - close,
+    total: words.length,
+    points: right + closeLeft / 2,
+    orderDiffers: false,
+    foreign: true,
+  };
+}
+
+/** A link where pasted text came from, shown short: the site's name, e.g. reddit.com */
+export function linkLabel(link: string): string {
+  const host = link.trim().replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0];
+  return host || link.trim();
+}
+
+/** A link as typed, made openable (https:// added when it has no scheme) */
+export function linkUrl(link: string): string {
+  const trimmed = link.trim();
+  return /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+/** Translate (LYR-190): the foreign words you didn't get (missed or close) that aren't saved yet, once each */
+export function newWordsToSave(result: WriteResult, isSaved: (word: string) => boolean): string[] {
+  if (!result.foreign) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of result.translation) {
+    if (!t.word || (t.status !== 'missed' && t.status !== 'close') || /^\p{N}+$/u.test(t.text)) continue;
+    const key = normalizeWord(t.text);
+    if (seen.has(key) || isSaved(t.text)) continue;
+    seen.add(key);
+    out.push(t.text);
+  }
+  return out;
 }

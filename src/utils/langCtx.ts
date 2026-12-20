@@ -7,6 +7,7 @@ import { songWordIndex } from './lyricGaps';
 import { getRomanceBaseWord } from '../languages/romance';
 import { isStressLanguage } from '../languages/russian';
 import { isSplitPhrase } from './splitPhrases';
+import { phraseTogether } from './splitGap';
 import { isCapitalizedWord, spellingsOf } from './wordForms';
 import { germanTrailingElisionRegex } from '../languages/german/clipped';
 import { getGermanExpandedForm } from '../languages/german/clipped';
@@ -24,7 +25,10 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
     for (const [key, entry] of songWordIndex(words, [other])) if (!wordEntryIndex.has(key)) wordEntryIndex.set(key, entry);
   }
   // Saved phrases whose words sit apart in a line, e.g. hört … auf for aufhören
-  const savedSplitPhrases = [...new Set(wordEntryIndex.values())].flatMap((entry) => spellingsOf(entry).filter(isSplitPhrase));
+  const savedSplitPhrases = [...new Set([...new Set(wordEntryIndex.values())].flatMap((entry) => spellingsOf(entry).filter(isSplitPhrase)))];
+  // Such a phrase saved with its words together too, e.g. komm vor beside komm … vor, is that one: it's what
+  // Look Up saves, with the meaning it was given (LYR-79)
+  preferTogether(wordEntryIndex);
   // German keeps nouns apart from the verbs and other words spelled like them: Leben and leben are two entries
   const exactEntries = new Map<string, WordEntry>();
   if (languages?.[0] && isGermanLanguage([languages[0]])) {
@@ -32,6 +36,7 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
     for (const entry of inLanguage) if (!exactEntries.has(entry.word)) exactEntries.set(entry.word, entry);
     // A word saved on its own comes before the same spelling merged into another word as a form
     for (const entry of inLanguage) for (const form of entry.forms ?? []) if (!exactEntries.has(form)) exactEntries.set(form, entry);
+    preferTogether(exactEntries);
   }
   const isGermanFirst = exactEntries.size > 0;
   const findWordEntry = (candidate: string) => {
@@ -92,4 +97,13 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
     languages, wordEntryIndex, savedSplitPhrases, findWordEntry, findSavedEntry, elidedStartsOf,
     hasFrenchLanguage, hasItalianLanguage, isGermanSong, isKoreanSong, isStressSong, isRtlSong,
   };
+}
+
+/** A phrase whose words sit apart, e.g. komm … vor, stands for the one saved with its words together (komm vor), when both are saved */
+function preferTogether(index: Map<string, WordEntry>) {
+  for (const key of [...index.keys()]) {
+    if (!isSplitPhrase(key)) continue;
+    const together = index.get(phraseTogether(key));
+    if (together) index.set(key, together);
+  }
 }

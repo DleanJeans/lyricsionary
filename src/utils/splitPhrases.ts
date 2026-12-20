@@ -1,13 +1,15 @@
 import { cleanLyricWord, splitLyricTokens } from './cleanLyrics';
 import { isGermanParticle } from '../languages/german/separableVerbs';
 import { getWiktionaryLemmas } from './wiktionary';
+import { SPLIT_GAP } from './splitGap';
+
+export { SPLIT_GAP };
 
 /**
  * Phrases whose words sit apart in a line, e.g. the German separable verb "hört … auf" in
  * "Wann hört all dieser Schmerz auf?", or "turn … off" in "turn it off". They're saved as a form of
  * what Wiktionary calls them (aufhören, turn off), written with an ellipsis between the parts.
  */
-export const SPLIT_GAP = ' … ';
 
 export const isSplitPhrase = (word: string | null | undefined): boolean => !!word && word.includes(SPLIT_GAP);
 

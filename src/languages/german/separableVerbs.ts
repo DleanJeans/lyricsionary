@@ -1,5 +1,5 @@
 import { cleanLyricWord } from '../../utils/cleanLyrics';
-import { SPLIT_GAP } from '../../utils/splitPhrases';
+import { SPLIT_GAP } from '../../utils/splitGap';
 
 // German separable verb particles, e.g. auf in "hört … auf" (aufhören)
 const GERMAN_PARTICLES = new Set([

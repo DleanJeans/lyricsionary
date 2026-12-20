@@ -4,6 +4,7 @@ import { mergeHistories } from './wordHistory';
 import { findWordSpots } from './wordLines';
 import { isSameLanguage } from '../constants/languages';
 import { isGermanLanguage } from '../languages/german';
+import { phraseTogether } from './splitGap';
 
 /** How a saved word is written: as saved, then the forms merged into it, e.g. vouloir, veux, voulez */
 export const spellingsOf = (entry: WordEntry): string[] => [entry.word, ...(entry.forms ?? [])];
@@ -33,9 +34,18 @@ export const isCapitalizedWord = (word: string): boolean => {
 /** Whether a word is spelled exactly as a saved word or one of its forms, capitals included */
 export const hasExactSpelling = (entry: WordEntry, word: string): boolean => spellingsOf(entry).includes(word);
 
-/** The saved word in a language that a word is, as saved or as a merged form; the saved spelling wins */
+/**
+ * The saved word in a language that a word is, as saved or as a merged form; the saved spelling wins. A phrase
+ * whose words sit apart, e.g. komm … vor, is the phrase saved with its words together first (komm vor), as
+ * Look Up saves it and keeps its meaning there
+ */
 export const findSavedWord = (words: WordEntry[], word: string | undefined, language: string): WordEntry | undefined => {
   if (!word) return undefined;
+  const together = phraseTogether(word);
+  return (together !== word ? findSavedSpelling(words, together, language) : undefined) ?? findSavedSpelling(words, word, language);
+};
+
+const findSavedSpelling = (words: WordEntry[], word: string, language: string): WordEntry | undefined => {
   const lower = word.toLowerCase();
   const inLanguage = words.filter((w) => isSameLanguage(w.language, language));
   // A German noun is its own word, apart from the verb it's spelled like: Leben isn't the saved leben, and

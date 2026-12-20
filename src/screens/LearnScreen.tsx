@@ -95,7 +95,7 @@ import LemmaMergeHint from '../components/LemmaMergeHint';
 import WordSheet from '../components/WordSheet';
 import Dictation from '../components/Dictation';
 import SplitPhraseHint from '../components/SplitPhraseHint';
-import { findSavedWord, hasExactSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
+import { findSavedWord, hasExactSpelling, hasSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
 import { withPreferredVariant } from '../languages/portuguese';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
@@ -1845,12 +1845,12 @@ export default function LearnScreen() {
   }, [savedNeedsIpaId, selectedWord, selectedLineIndex, selectedOccurrence, songLanguage]);
 
   // A phrase whose words sit apart, saved from Look Up with them together, e.g. "hört auf" for hört … auf,
-  // takes it as a form, so the line shows it saved
+  // takes it as a form, so the line shows it saved, also when it was saved apart before (komm … vor, LYR-79)
   useEffect(() => {
-    if (!selectedWord || !isSplitPhrase(selectedWord) || selectedWordSaved || !songLanguage) return;
+    if (!selectedWord || !isSplitPhrase(selectedWord) || !songLanguage) return;
     const together = findSavedWord(words, splitPhraseParts(selectedWord).join(' '), songLanguage);
-    if (together) void useStore.getState().updateWordEntry(together.id, { forms: [...(together.forms ?? []), selectedWord] });
-  }, [words, selectedWord, selectedWordSaved, songLanguage]);
+    if (together && !hasSpelling(together, selectedWord)) void useStore.getState().updateWordEntry(together.id, { forms: [...(together.forms ?? []), selectedWord] });
+  }, [words, selectedWord, songLanguage]);
 
   // Quiz mode is offered once every word in the song is saved (or ignored)
   // Lines whose words are all ignored have nothing to quiz

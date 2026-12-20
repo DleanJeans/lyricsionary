@@ -10,7 +10,8 @@ import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordCo
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
-import { findSavedWord, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
+import { findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
+import { phraseTogether } from '../utils/splitGap';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
@@ -594,6 +595,10 @@ export const useStore = create<AppState>((set, get) => ({
 
   addOrUpdateWord: async (word, language, pronunciation, contexts, masteryLevel, audio, pronunciationPT) => {
     const existing = findSavedWord(get().words, word, language);
+    // A phrase whose words sit apart, e.g. komm … vor, is saved with its words together (komm vor), as Look Up
+    // saves it, and keeps the words apart as a form, so the line shows it saved
+    const together = phraseTogether(word);
+    const apartForm = together !== word ? word : undefined;
     let words: WordEntry[];
     const levelChange = existing ? levelChangeEvent(existing.masteryLevel, masteryLevel, Date.now()) : null;
     if (existing) {
@@ -613,13 +618,15 @@ export const useStore = create<AppState>((set, get) => ({
               ...(levelChange && masteryLevel ? skillsForLevel(w, masteryLevel, Date.now()) : {}),
               history: levelChange ? addWordEvent(w.history, levelChange) : w.history,
               audio: audio ?? w.audio,
+              ...(apartForm && !hasSpelling(w, apartForm) ? { forms: [...(w.forms ?? []), apartForm] } : {}),
             }
           : w
       );
     } else {
       const entry: WordEntry = {
         id: uuidv4(),
-        word,
+        word: together,
+        ...(apartForm ? { forms: [apartForm] } : {}),
         language,
         pronunciation: pronunciation ?? '',
         ...(pronunciationPT ? { pronunciationPT } : {}),
@@ -903,9 +910,12 @@ export const useStore = create<AppState>((set, get) => ({
         continue;
       }
       const context = [item.context].filter((c) => c.context || c.emoji || c.ipa || c.definition);
+      // A phrase whose words sit apart is saved with them together, the words apart as a form (komm vor, komm … vor)
+      const together = phraseTogether(item.word);
       added.push({
         id: uuidv4(),
-        word: item.word,
+        word: together,
+        ...(together !== item.word ? { forms: [item.word] } : {}),
         language,
         pronunciation: item.pronunciation ?? '',
         contexts: context,

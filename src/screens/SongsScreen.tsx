@@ -34,7 +34,8 @@ import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
 import { buildReviewItems, canReview, dueWords } from '../utils/reviewQuiz';
-import { isQuizSongLocked, useQuizLockedSong } from '../utils/quizSongLock';
+import { isQuizSongLocked } from '../utils/quizSongLock';
+import { useQuizLockedSongWhileShown } from '../hooks/useQuizLockedSongWhileShown';
 import { resumeReview } from '../navigation/reviewResume';
 import { resumeHostedReview, startReview } from '../navigation/reviewHost';
 import { lyricsToLearn } from '../utils/ignoredLines';
@@ -120,7 +121,7 @@ export default function SongsScreen() {
   const route = useRoute<RouteProp<RootTabParamList, 'Songs'>>();
   const songs = useStoreWhileShown((s) => s.songs);
   const excludedLanguages = useStoreWhileShown((s) => s.excludedLanguages);
-  const quizLockedSong = useQuizLockedSong();
+  const quizLockedSong = useQuizLockedSongWhileShown();
   const setCurrentSongId = useStore((s) => s.setCurrentSongId);
   const deleteSong = useStore((s) => s.deleteSong);
   const updateSong = useStore((s) => s.updateSong);
@@ -137,6 +138,8 @@ export default function SongsScreen() {
   const [songToDelete, setSongToDelete] = useState<Song | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // The list follows the search a moment behind the typing (each key searches every song's lyrics)
+  const listQuery = useDeferredValue(searchQuery);
   const [sortMode, setSortMode] = usePersistedState('@lyricsionary_songs_sort', 'lastOpened', isSortMode);
   const [showLanguageTabs, setShowLanguageTabs] = useState(true);
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
@@ -364,9 +367,11 @@ export default function SongsScreen() {
     [songWords, dueIds]
   );
 
-  const archivedCount = songs.filter((s) => s.archivedAt).length;
+  const archivedCount = useMemo(() => songs.filter((s) => s.archivedAt).length, [songs]);
+  // Sorted and filtered again only when what they go by changes, not on every draw (each key typed)
+  const sortedSongs = useMemo(() => {
   const listed = archivedCount && showArchived ? songs.filter((s) => s.archivedAt) : songs.filter((s) => !s.archivedAt);
-  const sortedSongs = [...listed].sort((a, b) => {
+  return [...listed].sort((a, b) => {
     switch (sortMode) {
       case 'progress':
         return (wordProgress.get(b.id)?.percent ?? 0) - (wordProgress.get(a.id)?.percent ?? 0);
@@ -379,22 +384,23 @@ export default function SongsScreen() {
         return comparePlain(sortMode)(a, b);
     }
   });
+  }, [songs, archivedCount, showArchived, sortMode, wordProgress]);
 
   // Apply language filter
-  const languageFilteredSongs =
+  const languageFilteredSongs = useMemo(() =>
     selectedLanguages.length > 0
       ? sortedSongs.filter((s) => (s.originalLanguages ?? []).some((lang) => selectedLanguages.includes(lang)))
-      : sortedSongs;
+      : sortedSongs, [sortedSongs, selectedLanguages]);
 
   // Apply search filter
-  const filteredSongs = searchQuery.trim()
+  const filteredSongs = useMemo(() => listQuery.trim()
     ? languageFilteredSongs.filter(
         (s) =>
-          matchesSearch(s.songName, searchQuery) ||
-          matchesSearch(s.artistName, searchQuery) ||
-          findLyricMatch(s, searchQuery) !== null,
+          matchesSearch(s.songName, listQuery) ||
+          matchesSearch(s.artistName, listQuery) ||
+          findLyricMatch(s, listQuery) !== null,
       )
-    : languageFilteredSongs;
+    : languageFilteredSongs, [languageFilteredSongs, listQuery]);
 
   const toggleSearch = () => {
     if (showSearch) {
@@ -446,7 +452,7 @@ export default function SongsScreen() {
   };
 
   const renderSong = ({ item }: { item: Song }) => {
-    const matchedLine = searchQuery.trim() ? (findMatch(item, searchQuery)?.line ?? null) : null;
+    const matchedLine = listQuery.trim() ? (findMatch(item, listQuery)?.line ?? null) : null;
     const isLoadingThisSong = loadingSongId === item.id;
     const isAnySongLoading = loadingSongId !== null;
     const quizLocked = quizLockedSong === item.id;
@@ -489,13 +495,13 @@ export default function SongsScreen() {
             {/* Title and artist get the whole width, so long names show (more of) themselves */}
             <HighlightedText
               text={item.songName}
-              query={searchQuery}
+              query={listQuery}
               style={styles.songName}
               numberOfLines={2}
             />
             <HighlightedText
               text={item.artistName || 'Unknown Artist'}
-              query={searchQuery}
+              query={listQuery}
               style={styles.artistName}
               numberOfLines={2}
             />
@@ -577,7 +583,7 @@ export default function SongsScreen() {
         )}
         {matchedLine && (
           <View style={styles.matchedLineContainer}>
-            <HighlightedText text={matchedLine} query={searchQuery} style={styles.matchedLine} numberOfLines={1} />
+            <HighlightedText text={matchedLine} query={listQuery} style={styles.matchedLine} numberOfLines={1} />
           </View>
         )}
       </TouchableOpacity>
@@ -693,7 +699,7 @@ export default function SongsScreen() {
             actionLabel="Create New Lyrics"
             onAction={() => navigation.navigate('Editor')}
           />
-        ) : listed.length === 0 ? (
+        ) : sortedSongs.length === 0 ? (
           <EmptyState
             icon="archive-outline"
             title="Every song is archived"

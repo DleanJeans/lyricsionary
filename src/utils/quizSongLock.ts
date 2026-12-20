@@ -23,12 +23,13 @@ export const getQuizLockedSong = () => lockedSongId;
 /** Whether Learn's Song button (or opening it from Songs) is blocked for this song */
 export const isQuizSongLocked = (songId: string | undefined | null) => !!songId && songId === lockedSongId;
 
-const subscribe = (listener: () => void) => {
+export const subscribeQuizLockedSong = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-export const useQuizLockedSong = () => useSyncExternalStore(subscribe, () => lockedSongId, () => lockedSongId);
+export const useQuizLockedSong = () => useSyncExternalStore(subscribeQuizLockedSong, () => lockedSongId, () => lockedSongId);
+
 
 /** The Song button is locked only while a review question hides its song: never in the line-by-line quiz, which has no review to lock it */
 export const songButtonLocked = (lockedId: string | null, songId: string | undefined | null, reviewRunning: boolean) =>

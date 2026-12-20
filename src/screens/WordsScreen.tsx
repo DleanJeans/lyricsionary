@@ -422,6 +422,9 @@ export default function WordsScreen() {
   }, [words, sort]);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // The lists follow the search a moment behind the typing, so each key shows at once in the box and
+  // React can drop a search the next key makes out of date (each one goes over every list's words)
+  const listQuery = React.useDeferredValue(searchQuery);
   const [selectedLanguages, setSelectedLanguages] = usePersistedState<string[]>(
     '@lyricsionary_words_languages',
     [],
@@ -533,7 +536,7 @@ export default function WordsScreen() {
       levelOf.set(w, level);
       counts[level] = (counts[level] ?? 0) + 1;
     }
-    const searched = searchQuery.trim() ? languageFrequencies.filter((w) => matchesSearch(w.word, searchQuery)) : languageFrequencies;
+    const searched = listQuery.trim() ? languageFrequencies.filter((w) => matchesSearch(w.word, listQuery)) : languageFrequencies;
     const top = searched.filter((w) => (!hideSavedInTop || levelOf.get(w) === 'Unsaved') && !hiddenTopLevels.includes(levelOf.get(w)!));
     const levelRank = (w: WordFrequency) => TOP_LEVELS.indexOf(levelOf.get(w)!);
     const by = {
@@ -546,12 +549,12 @@ export default function WordsScreen() {
       unsavedFrequencyCount: counts.Unsaved ?? 0,
       topLevelCounts: counts,
       // Ties keep the order of appearances (the list is already sorted by them)
-      topFrequencies: sortBySearch(by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top, searchQuery, (w) => [w.word]),
+      topFrequencies: sortBySearch(by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top, listQuery, (w) => [w.word]),
       unsavedFrequencies: searched.filter((w) => levelOf.get(w) === 'Unsaved' && !!getPreloadedWord(w.language, w.word)),
     };
     // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordFrequencies, selectedLanguages, savedWordIndex, searchQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
+  }, [wordFrequencies, selectedLanguages, savedWordIndex, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
   const commonLang = React.useMemo(() => commonLanguage(selectedLanguages), [selectedLanguages]);
@@ -565,15 +568,15 @@ export default function WordsScreen() {
     const items = list.map((word, i) => ({ word, language: commonLang, rank: i + 1 }));
     // Elided starts like c' and l' keep their rank but aren't listed
     return sortBySearch(items.filter((w) => !w.word.endsWith("'") &&
-      (!searchQuery.trim() || matchesSearch(w.word, searchQuery)) &&
+      (!listQuery.trim() || matchesSearch(w.word, listQuery)) &&
       (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language)))),
-      searchQuery, (w) => [w.word]);
+      listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topMode, topColumns, commonLang, searchQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
+  }, [topMode, topColumns, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
   // Where Common starts: a few dozen rows above the pill's word while you're on what the pill opened
   // (its language, no search, saved words shown), else at the top
   const commonAnchorIndex = commonAnchor && commonLang && languageKey(commonLang) === languageKey(commonAnchor.language) &&
-    !searchQuery.trim() && !hideSavedInTop ? commonItems.findIndex((w) => wordKey(w.language, w.word) === commonAnchor.key) : -1;
+    !listQuery.trim() && !hideSavedInTop ? commonItems.findIndex((w) => wordKey(w.language, w.word) === commonAnchor.key) : -1;
   const commonStart = listStartAbove(commonAnchorIndex, COMMON_ROWS_ABOVE, commonMoreAbove);
   const commonShown = React.useMemo(() => (commonStart ? commonItems.slice(commonStart) : commonItems), [commonItems, commonStart]);
   // The pill's settings changed (another language, a search): Common starts at the top from then on
@@ -584,9 +587,9 @@ export default function WordsScreen() {
   const missedItems = React.useMemo(() => {
     if (!openedViews.has('top') || !(topColumns || topMode === 'missed')) return [];
     const inLanguages = selectedLanguages.length ? words.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : words;
-    return sortBySearch(missedWords(inLanguages).filter((w) => !searchQuery.trim() || matchesSearch(w.word, searchQuery)), searchQuery, (w) => [w.word]);
+    return sortBySearch(missedWords(inLanguages).filter((w) => !listQuery.trim() || matchesSearch(w.word, listQuery)), listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topMode, topColumns, words, selectedLanguages, searchQuery, view]);
+  }, [topMode, topColumns, words, selectedLanguages, listQuery, view]);
 
   const ignoreFrequencyWord = (item: WordFrequency) => {
     void toggleIgnoredWord(item.word, item.language);
@@ -782,7 +785,7 @@ export default function WordsScreen() {
   }, [languageFilteredWords, selectedLevel, trickyOnly, thisWeekOnly]);
 
   // Apply search filter: the word, its language, IPA or any of its meanings, ignoring accents
-  const searchedWords = React.useMemo(() => searchSavedWords(levelFilteredWords, searchQuery), [levelFilteredWords, searchQuery]);
+  const searchedWords = React.useMemo(() => searchSavedWords(levelFilteredWords, listQuery), [levelFilteredWords, listQuery]);
 
   // A searched word that isn't saved can be looked up on Wiktionary, e.g. one seen outside any song, in
   // the language filtered on, else the one most words are saved in (Look Up can change it)
@@ -1173,7 +1176,7 @@ export default function WordsScreen() {
           <WordCard
             item={item}
             tableRow={isWide}
-            searchQuery={searchQuery}
+            searchQuery={listQuery}
             showDelete={!selecting}
             showClose={false}
             onDelete={handleDelete}
@@ -1218,7 +1221,7 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, isWide, searchQuery, selecting, selectedIds, showLyricLines, handleDelete]);
+  ), [stableSearchedWords, words.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete]);
 
   return (
     <ScreenWrapper>

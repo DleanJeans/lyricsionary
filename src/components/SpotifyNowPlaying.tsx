@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getSpotifyPlayback, type SpotifyPlayback } from '../services/spotify';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
-import { isSameTrack } from '../utils/syncedLyrics';
+import { isSameTrack, samePlayback } from '../utils/syncedLyrics';
 import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
@@ -22,16 +22,23 @@ export default function SpotifyNowPlaying({
 }) {
   const connected = useStore((s) => s.spotifyConnected);
   const songs = useStore((s) => s.songs);
-  const focused = useIsFocused();
   const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
 
-  useEffect(() => {
-    if (!connected || !focused) return;
-    const refresh = () => getSpotifyPlayback().then(setPlayback, () => setPlayback(null));
-    void refresh();
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [connected, focused]);
+  // While the screen shows (a focus effect, so leaving it draws nothing); a poll that tells nothing new
+  // keeps the last one
+  useFocusEffect(
+    useCallback(() => {
+      if (!connected) return;
+      const refresh = () =>
+        getSpotifyPlayback().then(
+          (next) => setPlayback((prev) => (samePlayback(prev, next) ? prev : next)),
+          () => setPlayback(null),
+        );
+      void refresh();
+      const timer = setInterval(() => void refresh(), POLL_MS);
+      return () => clearInterval(timer);
+    }, [connected]),
+  );
 
   if (!connected || !playback?.isPlaying || !playback.trackName) return null;
   const saved = songs.find((s) => isSameTrack(s.songName, s.artistName ?? '', playback.trackName, playback.artists));

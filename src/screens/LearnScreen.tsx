@@ -1,8 +1,9 @@
 import { usePerfRender } from '../utils/perfLog';
+import { afterPaint } from '../utils/afterPaint';
 import { clearAutoSaved, markAutoSaved } from '../utils/autoSavedWord';
 import { reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { findShortcutAction } from '../utils/findShortcut';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
@@ -54,7 +55,7 @@ import { buildKnownGermanWords, getCompoundParts } from '../languages/german/com
 import { renderLyricLine } from '../components/LyricLineWords';
 import { fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
-import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
+import { lineHasWord, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { draggedPhrase, isCjkWord } from '../utils/cjkWords';
 import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
@@ -106,6 +107,8 @@ const PREVIEW_MAX_WORDS = 8;
 // Words looked up together while preloading, and the delay before the next one starts, so each one's spinner pops up in turn and Wiktionary isn't hammered
 const PRELOAD_BATCH = 5;
 const PRELOAD_STAGGER_MS = 150;
+// The fewest milliseconds between draws of the lines that preloaded or fitted meanings came in for
+const PRELOAD_FLUSH_MIN_MS = 120;
 
 export default function LearnScreen() {
   usePerfRender('Learn screen');
@@ -120,8 +123,13 @@ export default function LearnScreen() {
   const freshWords = useRef(false);
   const keptWords = useRef<WordEntry[] | null>(null);
   const [, refreshWords] = useReducer((n: number) => n + 1, 0);
+  // Whether Learn shows (set from focus events further down). Hidden behind another screen, Learn keeps its
+  // words too: a word saved, marked or deleted in Words or Word Details recounted the whole song behind it,
+  // slowing that screen down. Learn catches up as it's shown again.
+  const learnFocusedRef = useRef<boolean>(navigation.isFocused?.() ?? true);
   const storedWords = useStore((s) => {
-    if (!holdWords.current || freshWords.current || !keptWords.current) keptWords.current = s.words;
+    const hold = holdWords.current || !learnFocusedRef.current;
+    if (!hold || freshWords.current || !keptWords.current) keptWords.current = s.words;
     return keptWords.current;
   });
   useEffect(() => {
@@ -268,7 +276,34 @@ export default function LearnScreen() {
   // A new word (or none) stops the folding, so tapping another word mid-close opens the card back up
   useEffect(() => setClosingWordCard(false), [selectedWord]);
   // Wide: Look Up opens in the right panel; it closes when another word is tapped or the song changes
-  const learnFocused = useIsFocused();
+  // Whether Learn shows, from focus events. The focus hook drew the whole of Learn again on leaving it, in the
+  // same moment the next screen (Word Details, another tab) drew, which held that screen up on a phone.
+  // Now the ref changes at once and the drawn value a frame later; on a phone, leaving draws nothing (what
+  // needs it there, the lookups for the lines shown, reads the ref).
+  const [learnFocused, setLearnFocused] = useState(learnFocusedRef.current);
+  // Counts the returns to Learn, so the lookups for the lines shown start again
+  const [learnFocusCount, setLearnFocusCount] = useState(0);
+  const drawsOnBlur = isWide || Platform.OS === 'web';
+  useEffect(() => {
+    const offFocus = navigation.addListener('focus', () => {
+      learnFocusedRef.current = true;
+      void afterPaint(() => {
+        if (!learnFocusedRef.current) return;
+        setLearnFocused(true);
+        setLearnFocusCount((n) => n + 1);
+      });
+    });
+    const offBlur = navigation.addListener('blur', () => {
+      learnFocusedRef.current = false;
+      if (drawsOnBlur) void afterPaint(() => {
+        if (!learnFocusedRef.current) setLearnFocused(false);
+      });
+    });
+    return () => {
+      offFocus();
+      offBlur();
+    };
+  }, [navigation, drawsOnBlur]);
   const lookupParams = useEmbeddedLookup((s) => s.params);
   useEffect(() => {
     return hostLookupWhile('Learn', isWide && learnFocused);
@@ -1118,6 +1153,10 @@ export default function LearnScreen() {
 
   // Saved words in view have their Wiktionary meanings read, so the line's translation can pick the one it's about
   const fittingRequestedRef = useRef(new Set<string>());
+  const fittingFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (fittingFlushRef.current) clearTimeout(fittingFlushRef.current);
+  }, []);
   useEffect(() => {
     if (!showMeaning || !visibleRange) return;
     for (let li = visibleRange.from; li <= visibleRange.to; li++) {
@@ -1132,7 +1171,23 @@ export default function LearnScreen() {
         fittingRequestedRef.current.add(key);
         getWiktionaryDefinitions(entry.word, entry.language).then((defs) => {
           if (!defs?.length || !preloadAliveRef.current) return;
-          setPreloadedLines((prev) => Object.fromEntries(Object.keys(prev).concat(lines.map((_, i) => String(i))).map((i) => [i, (prev[+i] ?? 0) + 1])));
+          // Only the lines with the word are drawn again, and the meanings that come in together are drawn in
+          // one go: each one drew every line of the song again before
+          lines.forEach((l, i) => {
+            if (lineHasWord(l.original, entry.word)) preloadDirtyRef.current.add(i);
+          });
+          if (fittingFlushRef.current) return;
+          fittingFlushRef.current = setTimeout(() => {
+            fittingFlushRef.current = null;
+            if (!preloadAliveRef.current || preloadDirtyRef.current.size === 0) return;
+            const dirty = [...preloadDirtyRef.current];
+            preloadDirtyRef.current.clear();
+            setPreloadedLines((prev) => {
+              const next = { ...prev };
+              for (const index of dirty) next[index] = (next[index] ?? 0) + 1;
+              return next;
+            });
+          }, PRELOAD_FLUSH_MIN_MS);
         }).catch(() => {});
       }
     }
@@ -1167,8 +1222,16 @@ export default function LearnScreen() {
       return made;
     };
   }, [ctxFor, isIgnoredWord, isListedWord, markMode, marked, gapEntry, compoundSplits, knownGermanWords]);
-  // Anything else the lines show from: a change to it redraws every line
-  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, selectedWord, selectedLineIndex, selectedOccurrence, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, dragRange, loadingWords, markMode, lines, ignoredLineSet]);
+  // Anything else the lines show from: a change to it redraws every line. The tapped word, a drag and the
+  // words being looked up redraw only the lines they show on (lineSelection, under lineVersions)
+  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, markMode, lines, ignoredLineSet]);
+  const lineSelection = useMemo((): LineSelection => ({
+    word: selectedWord,
+    lineIndex: selectedLineIndex,
+    occurrence: selectedOccurrence,
+    drag: dragRange,
+    loading: loadingWords,
+  }), [selectedWord, selectedLineIndex, selectedOccurrence, dragRange, loadingWords]);
   const renderPressableText = useCallback((text: string, lineIndex: number) => {
     // Each lookup about the line's words is noted down, so a change to the saved, ignored or picked words
     // redraws only the lines whose answers change (lineVersions)
@@ -1284,26 +1347,29 @@ export default function LearnScreen() {
         return <GestureDetector gesture={drag}>{drawn}</GestureDetector>;
       },
     });
-  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines, showLineFlags]);
+  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines, showLineFlags, lineSelection]);
 
   // A number per line that changes when the line has to be drawn again: all of them when anything but the
   // words changes, else only for the lines whose lookups now get other answers
-  const lineVersionsRef = useRef<{ drawAll: object; versions: number[] }>({ drawAll: drawAllLines, versions: [] });
+  const lineVersionsRef = useRef<{ drawAll: object; selection: LineSelection; versions: number[] }>({ drawAll: drawAllLines, selection: lineSelection, versions: [] });
   const lineVersions = useMemo(() => {
     const prev = lineVersionsRef.current;
     const drawAll = prev.drawAll !== drawAllLines;
     if (drawAll) lineLookupsRef.current.clear();
+    const selected = drawAll || prev.selection === lineSelection
+      ? new Set<number>()
+      : selectionChangedLines(prev.selection, lineSelection, lines.length, (i) => [lines[i].original, ...(lineLookupsRef.current.get(i)?.keys() ?? [])]);
     const versions = lines.map((_, i) => {
       const version = prev.versions[i] ?? 0;
-      if (drawAll) return version + 1;
+      if (drawAll || selected.has(i)) return version + 1;
       const byText = lineLookupsRef.current.get(i);
       if (!byText) return version;
       for (const [text, notes] of byText) if (!sameLookups(lookupsFor(lineLanguagesOf(text)), notes)) return version + 1;
       return version;
     });
-    lineVersionsRef.current = { drawAll: drawAllLines, versions };
+    lineVersionsRef.current = { drawAll: drawAllLines, selection: lineSelection, versions };
     return versions;
-  }, [lookupsFor, lineLanguagesOf, drawAllLines, lines]);
+  }, [lookupsFor, lineLanguagesOf, drawAllLines, lineSelection, lines]);
 
   // Line shown in the settings preview: the selected line, otherwise the
   // shortest-enough line with the most saved words that have an emoji or IPA
@@ -1668,13 +1734,14 @@ export default function LearnScreen() {
       }
       return firstFound ?? { ipa: '' };
     };
+    // At most one draw of Learn every PRELOAD_FLUSH_MIN_MS while words come in: each draw is of the whole screen
     const flushSoon = (delay: number) => {
-      if (!preloadFlushRef.current) preloadFlushRef.current = setTimeout(flush, delay);
+      if (!preloadFlushRef.current) preloadFlushRef.current = setTimeout(flush, Math.max(delay, PRELOAD_FLUSH_MIN_MS));
     };
     // Up to five words are looked up at once, in reading order, each starting a moment after the one before: a word's
     // spinner pops up as its lookup starts, and turns into its IPA when it's done
     const pump = () => {
-      if (!preloadAliveRef.current || !preloadAllowedRef.current || preloadPumpTimerRef.current) return;
+      if (!preloadAliveRef.current || !preloadAllowedRef.current || !learnFocusedRef.current || preloadPumpTimerRef.current) return;
       if (preloadActiveRef.current >= PRELOAD_BATCH) return;
       // Lookups the user asked for (a tapped word, the quiz) go first: the next word waits while any are queued
       if (wiktionaryRequestsWaiting() > 0) {
@@ -1715,7 +1782,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songShown, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
+  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

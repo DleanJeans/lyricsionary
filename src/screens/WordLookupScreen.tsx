@@ -4,7 +4,7 @@ import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -137,10 +137,28 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   );
   const navigation: any = embedded ? hostedNavigation : realNavigation;
   const route: WordLookupRouteProp = embedded ? ({ params: hostedParams ?? undefined } as any) : realRoute;
-  const focusedReal = useIsFocused();
-  const isFocused = embedded ? false : focusedReal;
-  // A review that stepped aside for this page comes back once it's left
-  useEffect(() => (isFocused ? () => void resumeReview('lookup') : undefined), [isFocused]);
+  // Whether the page shows, from focus events into a ref: the focus hook drew the whole page again when it
+  // was left (and, in a right panel, whenever the screen hosting it was left)
+  const focusedRef = useRef(!embedded && (realNavigation.isFocused?.() ?? true));
+  useEffect(() => {
+    if (embedded) return;
+    focusedRef.current = realNavigation.isFocused?.() ?? true;
+    // A review that stepped aside for this page comes back once it's left
+    const leave = () => {
+      if (!focusedRef.current) return;
+      focusedRef.current = false;
+      void resumeReview('lookup');
+    };
+    const offFocus = realNavigation.addListener('focus', () => {
+      focusedRef.current = true;
+    });
+    const offBlur = realNavigation.addListener('blur', leave);
+    return () => {
+      offFocus();
+      offBlur();
+      leave();
+    };
+  }, [embedded, realNavigation]);
   const { word, wordId, songId, songName, artistName, lyricsLine, translationLine, originalLanguages: routeLanguages, lang: routeLang, source, quizLine, occurrence: routeOccurrence, ipa: routeIpa } = route.params || {};
   const originalLanguages = useMemo(() => routeLanguages ?? (routeLang ? [routeLang] : undefined), [routeLanguages, routeLang]);
   // On a phone a new word's page shows at once, its header with a spinner under it, and its details are
@@ -611,11 +629,12 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, [displayWord, wiktionaryWord, lookupSource]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || !isFocused) {
+    if (Platform.OS !== 'android' || embedded) {
       return;
     }
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!focusedRef.current) return false;
       if (menuOpen) {
         setMenuOpen(false);
         return true;
@@ -640,7 +659,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     return () => {
       backHandler.remove();
     };
-  }, [menuOpen, sheetUp, isFocused, navigation, source, songId]);
+  }, [menuOpen, sheetUp, embedded, navigation, source, songId]);
 
   // `at` is where a definition was picked in the line's translation
   const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {

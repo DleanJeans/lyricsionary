@@ -1,5 +1,5 @@
-import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NavigationContext } from '@react-navigation/native';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   findSpotifyTrackUri,
   getSpotifyDevices,
@@ -19,7 +19,7 @@ import {
 } from '../services/spotify';
 import { getSyncedLyrics } from '../services/syncedLyrics';
 import type { Song } from '../types';
-import { isSameTrack, lineAtTime, lineEndTime, matchSyncedLines, parseLrc, stepLine } from '../utils/syncedLyrics';
+import { isSameTrack, lineAtTime, lineEndTime, lineProgressAt, matchSyncedLines, parseLrc, playbackProgressAt, samePlayback, stepLine } from '../utils/syncedLyrics';
 
 const POLL_MS = 1500;
 const TICK_MS = 250;
@@ -33,8 +33,13 @@ export interface SpotifyLyricsSync {
   /** When each line starts, null for lines without a time */
   times: (number | null)[];
   currentLine: number | null;
-  /** How far through the current line the song is, 0 to 1 */
+  /** How far through the current line the song was at the last draw, 0 to 1 */
   lineProgress: number;
+  /**
+   * How far through the current line the song is at a moment, 0 to 1. The progress bar asks for it itself
+   * several times a second, so the whole of Learn draws again only when the playing line changes.
+   */
+  lineProgressAt: (at: number) => number;
   error: string | null;
   clearError: () => void;
   seekToLine: (lineIndex: number) => Promise<void>;
@@ -64,18 +69,23 @@ export interface SpotifyLyricsSync {
 
 /** Follows Spotify while it plays the song open in Learn, and seeks it by lyric line */
 export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], enabled: boolean): SpotifyLyricsSync {
-  const focused = useIsFocused();
+  // Whether Learn shows, told by focus events into a ref: the focus hook drew the whole of Learn again on
+  // leaving it, right as the next screen opened
+  const navigation = useContext(NavigationContext);
+  const focusedRef = useRef(navigation?.isFocused() ?? true);
   const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
   const [lrc, setLrc] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  const active = enabled && focused && !!song;
+  const active = enabled && !!song;
 
   const isThisSong = !!song && !!playback && isSameTrack(song.songName, song.artistName ?? '', playback.trackName, playback.artists);
 
   const refresh = useCallback(async () => {
     try {
-      setPlayback(await getSpotifyPlayback());
+      const next = await getSpotifyPlayback();
+      // A poll that tells nothing new keeps the last one, so Learn doesn't draw again every poll
+      setPlayback((prev) => (samePlayback(prev, next) ? prev : next));
       setError(null);
     } catch (e) {
       setError(spotifyErrorMessage(e));
@@ -83,13 +93,35 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     }
   }, []);
 
-  // What Spotify plays, every couple of seconds while Learn is open
+  // What Spotify plays, every couple of seconds while Learn is open and shown
   useEffect(() => {
     if (!active) return;
-    void refresh();
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [active, refresh]);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) return;
+      void refresh();
+      timer = setInterval(() => void refresh(), POLL_MS);
+    };
+    const stop = () => {
+      if (timer) clearInterval(timer);
+      timer = null;
+    };
+    focusedRef.current = navigation?.isFocused() ?? true;
+    if (focusedRef.current) start();
+    const offFocus = navigation?.addListener('focus', () => {
+      focusedRef.current = true;
+      start();
+    });
+    const offBlur = navigation?.addListener('blur', () => {
+      focusedRef.current = false;
+      stop();
+    });
+    return () => {
+      stop();
+      offFocus?.();
+      offBlur?.();
+    };
+  }, [active, refresh, navigation]);
 
   // The song's synced lyrics, looked up once Spotify's track gives its length, or right away
   const durationMs = isThisSong ? playback?.durationMs : undefined;
@@ -111,18 +143,11 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
 
   const times = useMemo(() => (lrc ? matchSyncedLines(lines, parseLrc(lrc)) : []), [lrc, lines]);
 
-  // Moves the playing line along between polls
-  useEffect(() => {
-    if (!active || !playback?.isPlaying) return;
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(timer);
-  }, [active, playback?.isPlaying]);
-
-  const progress = playback ? playback.progressMs + (playback.isPlaying ? Math.max(0, now - playback.readAt) : 0) : 0;
+  const progress = playback ? playbackProgressAt(playback, now) : 0;
   const currentLine = isThisSong && times.length ? lineAtTime(times, progress) : null;
-  const lineStart = currentLine !== null ? times[currentLine] : null;
-  const lineEnd = currentLine !== null ? lineEndTime(times, currentLine, playback?.durationMs) : null;
-  const lineProgress = lineStart != null && lineEnd !== null && lineEnd > lineStart ? Math.min(1, Math.max(0, (progress - lineStart) / (lineEnd - lineStart))) : 0;
+  const lineProgress = lineProgressAt(times, currentLine, progress, playback?.durationMs);
+  const lineProgressAtNow = (at: number) =>
+    playback && currentLine !== null ? lineProgressAt(times, currentLine, playbackProgressAt(playback, at), playback.durationMs) : 0;
 
   // Looping a line: back to its start whenever it ends, so it can be sung along to
   const [loopLine, setLoopLine] = useState<number | null>(null);
@@ -153,6 +178,23 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     setLoopCount((count) => count + 1);
     void seekToLine(loopLine);
   });
+
+  // Moves the playing line along between polls. It draws Learn again only when the line changes (or a line
+  // loops or stops at its end, which go by the progress); the progress bar moves itself (lineProgressAt).
+  // It ticked 4 times a second before, for any track, drawing the whole of Learn each time.
+  const tickRef = useRef({ currentLine, watching: false });
+  tickRef.current = { currentLine, watching: loopLine !== null || stopAfterLine !== null };
+  const ticking = active && isThisSong && times.length > 0 && !!playback?.isPlaying;
+  useEffect(() => {
+    if (!ticking || !playback) return;
+    const timer = setInterval(() => {
+      if (!focusedRef.current) return;
+      const at = Date.now();
+      const { currentLine: shown, watching } = tickRef.current;
+      if (watching || lineAtTime(times, playbackProgressAt(playback, at)) !== shown) setNow(at);
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, [ticking, playback, times]);
 
   const run = async (action: () => Promise<void>) => {
     try {
@@ -247,6 +289,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     times,
     currentLine,
     lineProgress,
+    lineProgressAt: lineProgressAtNow,
     error,
     clearError: () => setError(null),
     seekToLine,

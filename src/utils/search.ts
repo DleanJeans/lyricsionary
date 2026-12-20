@@ -22,6 +22,25 @@ function fold(text: string): { folded: string; origins: number[] } {
   return { folded, origins };
 }
 
+// Plain ASCII folds by lowercasing alone
+const ASCII = /^[\x00-\x7f]*$/;
+// Texts folded already (a search types several letters over the same thousands of words, meanings
+// included): each was folded a character at a time on every key, which took a second on a phone
+const foldedTexts = new Map<string, string>();
+const FOLDED_KEPT = 50_000;
+
+/** fold(text).folded, kept for the texts searched again and again */
+export function foldText(text: string): string {
+  if (ASCII.test(text)) return text.toLowerCase();
+  let folded = foldedTexts.get(text);
+  if (folded === undefined) {
+    if (foldedTexts.size >= FOLDED_KEPT) foldedTexts.clear();
+    folded = fold(text).folded;
+    foldedTexts.set(text, folded);
+  }
+  return folded;
+}
+
 const QUOTES = '"\u201c\u201d\u201e\u00ab\u00bb';
 const QUOTED = new RegExp(`^[${QUOTES}](.+)[${QUOTES}]$`, 's');
 const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}\p{M}]/u.test(c);
@@ -53,7 +72,7 @@ function occurrences(folded: string, q: string, exact: boolean): number[] {
  */
 export function findSearchMatches(text: string, query: string): Array<[number, number]> {
   const exact = exactQuery(query);
-  const q = fold(exact ?? query.trim()).folded;
+  const q = foldText(exact ?? query.trim());
   if (!q) return [];
   const { folded, origins } = fold(text);
   const matches: Array<[number, number]> = [];
@@ -71,9 +90,9 @@ export function findSearchMatches(text: string, query: string): Array<[number, n
 export function matchesSearch(text: string | undefined, query: string): boolean {
   if (!text) return false;
   const exact = exactQuery(query);
-  const q = fold(exact ?? query.trim()).folded;
+  const q = foldText(exact ?? query.trim());
   if (!q) return true;
-  const folded = fold(text).folded;
+  const folded = foldText(text);
   return exact ? occurrences(folded, q, true).length > 0 : folded.includes(q);
 }
 
@@ -87,7 +106,7 @@ function foldedLines(song: LyricSource) {
   if (!cached) {
     const original = song.originalLyrics.split('\n');
     const sources = [original, ...song.translations.map((t) => t.lyrics.split('\n'))].map((lines) =>
-      lines.map((line) => fold(line).folded),
+      lines.map((line) => foldText(line)),
     );
     cached = { original, sources };
     foldedCache.set(song, cached);
@@ -101,7 +120,7 @@ function foldedLines(song: LyricSource) {
  */
 export function findLyricMatch(song: LyricSource, query: string): { line: string; original: string } | null {
   const exact = exactQuery(query);
-  const q = fold(exact ?? query.trim()).folded;
+  const q = foldText(exact ?? query.trim());
   if (!q) return null;
   const { original, sources } = foldedLines(song);
   const texts = [song.originalLyrics, ...song.translations.map((t) => t.lyrics)];
@@ -118,9 +137,9 @@ export function findLyricMatch(song: LyricSource, query: string): { line: string
 export function searchRank(text: string | undefined, query: string): number {
   if (!text) return 3;
   const exact = exactQuery(query);
-  const q = fold(exact ?? query.trim()).folded;
+  const q = foldText(exact ?? query.trim());
   if (!q) return 0;
-  const folded = fold(text).folded.trim();
+  const folded = foldText(text).trim();
   if (folded === q) return 0;
   if (exact) return occurrences(folded, q, true).length ? 2 : 3;
   if (folded.startsWith(q)) return 1;

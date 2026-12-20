@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, StyleSheet, TouchableOpacity, View } from 'react-native';
 import FoldAway, { useSwipe } from './FoldAway';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -8,6 +8,7 @@ import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
+const PROGRESS_TICK_MS = 250;
 
 type BarMode = 'full' | 'icons';
 
@@ -73,7 +74,24 @@ function TogglePill({
 }
 
 /** A bar that glides to each new progress instead of jumping, and snaps when the line changes or goes back */
-function LineProgress({ value, line, playing }: { value: number; line: number | null; playing: boolean }) {
+/**
+ * The playing line's progress bar. It moves itself a few times a second (progressAt) rather than Learn
+ * drawing everything again to move it.
+ */
+function LineProgress({ value: drawnValue, line, playing, progressAt }: { value: number; line: number | null; playing: boolean; progressAt?: (at: number) => number }) {
+  const [tickValue, setTickValue] = useState(drawnValue);
+  const progressAtRef = useRef(progressAt);
+  progressAtRef.current = progressAt;
+  useEffect(() => {
+    setTickValue(drawnValue);
+    if (!playing || !progressAtRef.current) return;
+    const timer = setInterval(() => {
+      const at = progressAtRef.current;
+      if (at) setTickValue(at(Date.now()));
+    }, PROGRESS_TICK_MS);
+    return () => clearInterval(timer);
+  }, [drawnValue, line, playing]);
+  const value = progressAt ? tickValue : drawnValue;
   const anim = useRef(new Animated.Value(value)).current;
   const prev = useRef({ value, line });
   useEffect(() => {
@@ -241,7 +259,7 @@ function SpotifyBarBody({
               </TouchableOpacity>
             )}
           </View>
-          <LineProgress value={sync.lineProgress} line={sync.currentLine} playing={sync.isPlaying} />
+          <LineProgress value={sync.lineProgress} line={sync.currentLine} playing={sync.isPlaying} progressAt={sync.lineProgressAt} />
           <Animated.View
             style={{
               overflow: 'hidden',

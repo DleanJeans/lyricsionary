@@ -170,19 +170,38 @@ export function countWordOccurrences(
 
 // The last ranking of every saved song's words, kept until the songs or ignored words change; Words and
 // each word's Top #n share it
-let lastRanking: { songs: unknown; ignored: unknown; list: WordFrequency[] } | null = null;
+let lastRanking: { songs: SongLyrics[]; ignored: unknown; list: WordFrequency[] } | null = null;
 
-/** countWordOccurrences of the saved songs without the ignored words, remembered for the same songs and ignored words */
+/**
+ * The same lyrics to rank: the same songs in the same order with the same lyrics, ignored lines and
+ * languages. Opening a song makes a new list of songs (it notes when the song was opened), which isn't a
+ * reason to merge and sort every song's words again: that took a second or more on a phone with many songs.
+ */
+export function sameRankedLyrics(a: SongLyrics[], b: SongLyrics[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === y) continue;
+    if (x.originalLyrics !== y.originalLyrics || x.ignoredLines !== y.ignoredLines || x.originalLanguages !== y.originalLanguages) return false;
+  }
+  return true;
+}
+
+/** countWordOccurrences of the saved songs without the ignored words, remembered for the same lyrics and ignored words */
 export function rankSavedWords<I>(songs: SongLyrics[], ignored: I, makeChecker: (ignored: I) => (word: string, language: string) => boolean): WordFrequency[] {
-  if (lastRanking?.songs !== songs || lastRanking.ignored !== ignored) {
+  if (!lastRanking || lastRanking.ignored !== ignored || !sameRankedLyrics(lastRanking.songs, songs)) {
     lastRanking = { songs, ignored, list: countWordOccurrences(songs, makeChecker(ignored)) };
+  } else if (lastRanking.songs !== songs) {
+    lastRanking.songs = songs;
   }
   return lastRanking.list;
 }
 
 /** Whether rankSavedWords has these songs and ignored words ranked already, so Top #n is quick */
 export const isRankingReady = (songs: SongLyrics[], ignored: unknown) =>
-  lastRanking?.songs === songs && lastRanking.ignored === ignored && placesBySpelling.has(lastRanking.list);
+  !!lastRanking && lastRanking.ignored === ignored && sameRankedLyrics(lastRanking.songs, songs) && placesBySpelling.has(lastRanking.list);
 
 /** A word as Top #n needs it */
 interface RankedWord { word: string; language: string; forms?: string[] }

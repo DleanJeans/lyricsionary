@@ -54,3 +54,68 @@ export function sameLookups(lookups: WordLookups, notes: LineLookupNotes): boole
   }
   return true;
 }
+
+/** What Learn's lines show of the tapped word, a drag across words and the words being looked up */
+export interface LineSelection {
+  word: string | null;
+  lineIndex: number | null;
+  occurrence: number;
+  drag: { lineIndex: number; from: number; to: number } | null;
+  /** `lineIndex:occurrence:word` of each word being looked up */
+  loading: ReadonlySet<string>;
+}
+
+// Letters and digits only, so a word is found in a line however it's written there (J’ai, b-b-baby)
+const lettersOf = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The lines a change of the tapped word, the drag or the words being looked up draws differently: the old
+ * and new selected lines, the lines with the old or new word in them (every one of its spots is
+ * highlighted), the dragged lines and the lines of words starting or ending a lookup. Every line was drawn
+ * again for each tap before, three times for a word not saved yet. `textsOf` gives a line's texts (its
+ * lyric, and its romanization where it's drawn too).
+ */
+export function selectionChangedLines(prev: LineSelection, next: LineSelection, lineCount: number, textsOf: (lineIndex: number) => string[]): Set<number> {
+  const changed = new Set<number>();
+  const add = (i: number | null | undefined) => {
+    if (i !== null && i !== undefined && i >= 0 && i < lineCount) changed.add(i);
+  };
+  if (prev.word !== next.word || prev.lineIndex !== next.lineIndex || prev.occurrence !== next.occurrence) {
+    add(prev.lineIndex);
+    add(next.lineIndex);
+  }
+  if (prev.word !== next.word) {
+    const words = [prev.word, next.word].map((w) => (w ? lettersOf(w) : '')).filter(Boolean);
+    if (words.length) {
+      for (let i = 0; i < lineCount; i++) {
+        if (changed.has(i)) continue;
+        if (textsOf(i).some((text) => {
+          const letters = lettersOf(text);
+          return words.some((w) => letters.includes(w));
+        })) changed.add(i);
+      }
+    }
+  }
+  const sameDrag = prev.drag === next.drag ||
+    (!!prev.drag && !!next.drag && prev.drag.lineIndex === next.drag.lineIndex && prev.drag.from === next.drag.from && prev.drag.to === next.drag.to);
+  if (!sameDrag) {
+    add(prev.drag?.lineIndex);
+    add(next.drag?.lineIndex);
+  }
+  if (prev.loading !== next.loading) {
+    for (const [a, b] of [[prev.loading, next.loading], [next.loading, prev.loading]] as const) {
+      for (const key of a) {
+        if (b.has(key)) continue;
+        const line = Number(key.slice(0, key.indexOf(':')));
+        if (Number.isInteger(line)) add(line);
+      }
+    }
+  }
+  return changed;
+}
+
+/** Whether a word is in a line, however it's written there (a superset: "la" is in "là-bas" too) */
+export const lineHasWord = (text: string, word: string): boolean => {
+  const letters = lettersOf(word);
+  return !!letters && lettersOf(text).includes(letters);
+};

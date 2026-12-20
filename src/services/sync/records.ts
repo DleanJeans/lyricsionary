@@ -15,6 +15,8 @@ export interface SyncRecord {
   id: string;
   /** The record's JSON text, null for a deleted one */
   data: string | null;
+  /** hashText(data), when it's known already (a song or word whose text was kept from an earlier sync) */
+  hash?: string;
 }
 
 /** A record as the cloud has it */
@@ -72,11 +74,29 @@ export function hashText(text: string | null): string {
   return `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}:${text.length}`;
 }
 
+/** A record's hash, the one it carries when it's known */
+export const recordHash = (r: SyncRecord): string => r.hash ?? hashText(r.data);
+
+// Each song's and word's JSON text and hash, by the object itself. The store makes a new object for a song
+// or word that changes, so one unchanged since the last sync is not turned into text and hashed again:
+// doing that for every song and word after each change (a word marked, an answer) held the app up for
+// a second or more on a phone with many words
+const recordTexts = new WeakMap<object, { data: string; hash: string }>();
+const recordText = (item: Song | WordEntry) => {
+  let kept = recordTexts.get(item);
+  if (!kept) {
+    const data = JSON.stringify(item);
+    kept = { data, hash: hashText(data) };
+    recordTexts.set(item, kept);
+  }
+  return kept;
+};
+
 /** Every record this device has, from its songs, words and synced keys' stored text */
 export function localRecords(songs: Song[], words: WordEntry[], keys: Record<string, string | null>): SyncRecord[] {
   const records: SyncRecord[] = [];
-  for (const song of songs) records.push({ kind: 'song', id: song.id, data: JSON.stringify(song) });
-  for (const word of words) records.push({ kind: 'word', id: word.id, data: JSON.stringify(word) });
+  for (const song of songs) records.push({ kind: 'song', id: song.id, ...recordText(song) });
+  for (const word of words) records.push({ kind: 'word', id: word.id, ...recordText(word) });
   for (const [key, value] of Object.entries(keys)) {
     if (value !== null) records.push({ kind: 'key', id: key, data: value });
   }
@@ -148,13 +168,13 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
   if (local.data === null) return remote;
   if (remote.data === null) return local;
   try {
-    if (local.kind === 'word') return { ...local, data: JSON.stringify(mergeWords(JSON.parse(local.data), JSON.parse(remote.data))) };
-    if (local.kind === 'song') return { ...local, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
+    if (local.kind === 'word') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeWords(JSON.parse(local.data), JSON.parse(remote.data))) };
+    if (local.kind === 'song') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'key' && local.id === 'activity') {
-      return { ...local, data: JSON.stringify(mergeActivity(JSON.parse(local.data), JSON.parse(remote.data))) };
+      return { kind: local.kind, id: local.id, data: JSON.stringify(mergeActivity(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
     if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages')) {
-      return { ...local, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };
+      return { kind: local.kind, id: local.id, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
   } catch {
     // Text that isn't JSON: keep this device's
@@ -189,7 +209,7 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
     const id = recordDocId(r);
     const remoteHash = hashText(r.data);
     const mine = localById.get(id) ?? { kind: r.kind, id: r.id, data: null };
-    const myHash = hashText(mine.data);
+    const myHash = recordHash(mine);
     if (myHash === remoteHash) {
       settled.add(id);
       hashes[id] = remoteHash;
@@ -216,7 +236,7 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
 
   const push: SyncRecord[] = [];
   for (const [id, r] of final) {
-    const hash = hashText(r.data);
+    const hash = recordHash(r);
     if (!settled.has(id) && hashes[id] !== hash) push.push(r);
     hashes[id] = hash;
   }

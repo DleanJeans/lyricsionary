@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
-import React, { useEffect, useMemo, useState } from 'react';
+import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -13,6 +13,7 @@ import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
 import { startReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import type { RootTabParamList, WordEntry } from '../types';
 import { buildReviewItems } from '../utils/reviewQuiz';
 import ReviewDoneView from '../components/ReviewDoneView';
@@ -47,7 +48,9 @@ const toneColor = { good: Colors.success, ok: Colors.warning, bad: Colors.danger
 const languageName = (lang: string) => getLanguageNameFromCode(lang) ?? lang;
 
 function usePastReviews(): ReviewLog[] | null {
-  const words = useStore((s) => s.words);
+  // Kept while another screen shows: this screen stays mounted once opened, and rebuilding every review
+  // from every word's answers on each answer given elsewhere (a quiz) slowed that screen down
+  const words = useStoreWhileShown((s) => s.words);
   const [saved, setSaved] = useState<ReviewLog[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -234,7 +237,7 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
 
 /** A past review, opened as the Review done page it ended on (LYR-122), with "Review the wrong words again" docked under it */
 function ReviewDetail({ review }: { review: ReviewLog }) {
-  const words = useStore((s) => s.words);
+  const words = useStoreWhileShown((s) => s.words);
   const byId = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
   const { right, total } = reviewScore(review);
   const cards = useMemo(() => pastDoneCards(review), [review]);
@@ -291,7 +294,6 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
 export default function ReviewHistoryScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'ReviewHistory'>>();
-  const focused = useIsFocused();
   const reviews = usePastReviews();
   const id = route.params?.id;
   const from = route.params?.from;
@@ -301,21 +303,21 @@ export default function ReviewHistoryScreen() {
     else navigation.navigate(settingsBackTarget(from));
   };
 
-  useEffect(() => {
-    if (!focused) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back();
-      return true;
-    });
-    return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focused, id, from]);
+  // Focus effects, not the focus hook, which drew the whole screen (its cards included) again on leaving it
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        back();
+        return true;
+      });
+      return () => sub.remove();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, from]),
+  );
 
   const isWide = useIsWide();
   const lookupParams = useEmbeddedLookup((s) => s.params);
-  useEffect(() => {
-    return hostLookupWhile('ReviewHistory', isWide && focused);
-  }, [isWide, focused]);
+  useFocusEffect(useCallback(() => hostLookupWhile('ReviewHistory', isWide), [isWide]));
 
   const title = open ? `${reviewDayLabel(open.startedAt)}, ${reviewTimeLabel(open.startedAt)}` : 'Review history';
   return (

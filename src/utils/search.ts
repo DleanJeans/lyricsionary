@@ -113,3 +113,30 @@ export function findLyricMatch(song: LyricSource, query: string): { line: string
   }
   return null;
 }
+
+/** How well the text matches the query: 0 the whole text, 1 starts with it, 2 contains it, 3 not at all */
+export function searchRank(text: string | undefined, query: string): number {
+  if (!text) return 3;
+  const exact = exactQuery(query);
+  const q = fold(exact ?? query.trim()).folded;
+  if (!q) return 0;
+  const folded = fold(text).folded.trim();
+  if (folded === q) return 0;
+  if (exact) return occurrences(folded, q, true).length ? 2 : 3;
+  if (folded.startsWith(q)) return 1;
+  return folded.includes(q) ? 2 : 3;
+}
+
+/**
+ * Items best match first for a search: the word equal to the query, then words starting with it, then
+ * the rest. Ties keep their order. `words` are the texts that count (a word and its forms); other
+ * matches (a meaning, the language) come last.
+ */
+export function sortBySearch<T>(items: T[], query: string, words: (item: T) => Array<string | undefined>): T[] {
+  if (!query.trim()) return items;
+  const rank = (item: T) => Math.min(...words(item).map((w) => searchRank(w, query)), 3);
+  return items
+    .map((item, i) => ({ item, i, r: rank(item) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.item);
+}

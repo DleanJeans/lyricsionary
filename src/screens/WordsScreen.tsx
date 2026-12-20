@@ -39,7 +39,7 @@ import Mark100Icon from '../components/Mark100Icon';
 import { withTooltip } from '../components/SpotifyConnect';
 import { wordSheetActions } from '../utils/wordSheetActions';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
-import { matchesSearch, plainQuery } from '../utils/search';
+import { matchesSearch, plainQuery, sortBySearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
 import BulkEditBar from '../components/BulkEditBar';
 import SongFilter from '../components/SongFilter';
@@ -527,7 +527,7 @@ export default function WordsScreen() {
       unsavedFrequencyCount: counts.Unsaved ?? 0,
       topLevelCounts: counts,
       // Ties keep the order of appearances (the list is already sorted by them)
-      topFrequencies: by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top,
+      topFrequencies: sortBySearch(by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top, searchQuery, (w) => [w.word]),
       unsavedFrequencies: searched.filter((w) => levelOf.get(w) === 'Unsaved' && !!getPreloadedWord(w.language, w.word)),
     };
     // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
@@ -545,9 +545,10 @@ export default function WordsScreen() {
     const list = vocabList(commonLang)?.words ?? [];
     const items = list.map((word, i) => ({ word, language: commonLang, rank: i + 1 }));
     // Elided starts like c' and l' keep their rank but aren't listed
-    return items.filter((w) => !w.word.endsWith("'") &&
+    return sortBySearch(items.filter((w) => !w.word.endsWith("'") &&
       (!searchQuery.trim() || matchesSearch(w.word, searchQuery)) &&
-      (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language))));
+      (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language)))),
+      searchQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topMode, topColumns, commonLang, searchQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
   // Where Common starts: a few dozen rows above the pill's word while you're on what the pill opened
@@ -564,7 +565,7 @@ export default function WordsScreen() {
   const missedItems = React.useMemo(() => {
     if (!openedViews.has('top') || !(topColumns || topMode === 'missed')) return [];
     const inLanguages = selectedLanguages.length ? words.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : words;
-    return missedWords(inLanguages).filter((w) => !searchQuery.trim() || matchesSearch(w.word, searchQuery));
+    return sortBySearch(missedWords(inLanguages).filter((w) => !searchQuery.trim() || matchesSearch(w.word, searchQuery)), searchQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topMode, topColumns, words, selectedLanguages, searchQuery, view]);
 
@@ -756,7 +757,7 @@ export default function WordsScreen() {
 
   // Apply search filter: the word, its language, IPA or any of its meanings, ignoring accents
   const searchedWords = searchQuery.trim()
-    ? levelFilteredWords.filter((w) =>
+    ? sortBySearch(levelFilteredWords.filter((w) =>
         [
           w.word,
           w.language,
@@ -766,7 +767,7 @@ export default function WordsScreen() {
           ...(w.definitions ?? []).map((d) => d.text),
           ...(w.contexts ?? []).map((c) => c.definition),
         ].some((text) => matchesSearch(text, searchQuery)),
-      )
+      ), searchQuery, (w) => [w.word, ...(w.forms ?? [])])
     : levelFilteredWords;
 
   // A searched word that isn't saved can be looked up on Wiktionary, e.g. one seen outside any song, in

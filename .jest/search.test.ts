@@ -1,4 +1,4 @@
-import { exactQuery, findSearchMatches, matchesSearch, plainQuery } from '../src/utils/search';
+import { exactQuery, findSearchMatches, matchesSearch, plainQuery, searchRank, sortBySearch } from '../src/utils/search';
 
 const matched = (text: string, query: string) => findSearchMatches(text, query).map(([s, e]) => text.slice(s, e));
 
@@ -64,5 +64,23 @@ describe('exact search in quotes', () => {
     expect(exactQuery('""')).toBeNull();
     expect(plainQuery(' "e" ')).toBe('e');
     expect(plainQuery(' e ')).toBe('e');
+  });
+});
+
+describe('sortBySearch', () => {
+  const words = ['geht', 'ne', 'es', 'e', 'er', 'nach', 'É'];
+  const sorted = (q: string) => sortBySearch(words, q, (w) => [w]);
+  it('puts the exact word first, then words starting with it, then the rest', () => {
+    expect(sorted('e')).toEqual(['e', 'É', 'es', 'er', 'geht', 'ne', 'nach']);
+  });
+  it('keeps the order of ties and of no search', () => {
+    expect(sorted('')).toBe(words);
+    expect(sorted('e').slice(2, 4)).toEqual(['es', 'er']);
+  });
+  it('ranks quoted queries as exact first', () => {
+    expect(searchRank('e', '"e"')).toBe(0);
+    expect(searchRank('geht', 'e')).toBe(2);
+    expect(searchRank('er', 'e')).toBe(1);
+    expect(searchRank('nach', 'e')).toBe(3);
   });
 });

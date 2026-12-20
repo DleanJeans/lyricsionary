@@ -19,7 +19,7 @@ import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
 import { LANGUAGES, findTranslationLanguageName, getLanguageNameFromCode, isRomanized, translationLanguagesFor } from '../constants/languages';
 import { matchesSearch } from '../utils/search';
-import { openWebPage } from '../utils/webTab';
+import { HAS_WEB_TAB, openWebPage } from '../utils/webTab';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
@@ -36,6 +36,7 @@ import FabBubble from '../components/FabBubble';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation } from '../utils/deeplTranslation';
 import { deeplCode } from '../components/DeepLWorker';
+import { lyricsSearchQuery, lyricsSearchUrl } from '../utils/lyricsSearchUrl';
 import { hasExtensionDeepL, translateViaExtension } from '../utils/extensionDeepL';
 import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
@@ -576,8 +577,9 @@ export default function EditorScreen() {
 
   const handleGoogleSearch = () => {
     const romanizedTab = isRomanized(translations[activeTab - 1]?.language ?? '');
-    const query = encodeURIComponent(`${songName} ${artistName} ${romanizedTab ? 'romanized ' : ''}lyrics`);
-    openWebPage(navigation, `${GOOGLE_SEARCH_URL}&q=${query}`, setWebUrl);
+    const query = lyricsSearchQuery(songName, artistName, romanizedTab);
+    // On web a plain Google search opens in a new browser tab, where the importer extension reads the lyrics
+    openWebPage(navigation, lyricsSearchUrl(query, !HAS_WEB_TAB), setWebUrl);
   };
 
   // Picking some lines of the original to translate with DeepL into the open translation tab

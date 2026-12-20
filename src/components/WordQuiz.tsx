@@ -32,6 +32,7 @@ import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation'
 import { answerReachedWord, flushPendingQuizSaves, pendingQuizSaves } from '../utils/pendingQuizSaves';
 import { gradientStyle } from '../utils/gradientStyle';
 import { quizKeyAction } from '../utils/quizKeys';
+import RollingText from './RollingText';
 
 interface WordQuizProps {
   /** Tells the host the word as shown now: what the answer will save before it's saved, then the saved word, and the old one on Undo */
@@ -550,7 +551,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const fadeIn = restored ? undefined : growIn();
   const ipaText = (ipa: string) => (
     <Animated.View entering={fadeIn} style={styles.optionIpaBox}>
-      <Text style={styles.optionIpa} numberOfLines={1}>{formatIpa(ipa, true)}</Text>
+      {/* Rolls when it doesn't fit instead of "…" (LYR-178); no fade, the option's colour changes */}
+      <RollingText>
+        <Text style={styles.optionIpa}>{formatIpa(ipa, true)}</Text>
+      </RollingText>
     </Animated.View>
   );
   const optionGrid = pick && (!answeredView || keepOptions) ? (

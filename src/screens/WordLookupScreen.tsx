@@ -76,6 +76,7 @@ import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS'
 import { afterPaint } from '../utils/afterPaint';
 import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
 import { lookupKeyOf, pullsBrowserUp } from '../utils/lookupOpen';
+import RollingText from '../components/RollingText';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
@@ -1210,7 +1211,10 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
             <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
-            <Text style={[styles.headerTitle, styles.headerTitleInRow]} numberOfLines={1}>{displayWord}</Text>
+            {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
+            <RollingText fadeColor={Colors.surface}>
+              <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
+            </RollingText>
           </View>
         ) : (
           <Text style={styles.headerTitle}>{displayWord}</Text>

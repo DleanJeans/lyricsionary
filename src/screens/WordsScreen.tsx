@@ -61,6 +61,7 @@ import { useBackToReview } from '../navigation/backToReview';
 import { useIsReviewHosted } from '../navigation/reviewHost';
 import { formatEventDay } from '../utils/wordHistory';
 import { makeKnownListChecker } from '../utils/knownList';
+import RollingText from '../components/RollingText';
 
 interface PendingDeletion {
   id: string;
@@ -164,8 +165,11 @@ const FrequencyRow = React.memo(function FrequencyRow({
       {table ? (
         <>
           <View style={[styles.tableCell, styles.tableWordCell]}>
-            <Text style={[styles.frequencyWord, !!color && { color }]} numberOfLines={1}>{item.word}</Text>
-            {!!ipa && <Text style={styles.frequencyIpa} numberOfLines={1}>{formatIpa(ipa, showIpaBrackets)}</Text>}
+            {/* Rolls when it doesn't fit instead of "…" (LYR-178) */}
+            <RollingText fadeColor={Colors.background}>
+              <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+              {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
+            </RollingText>
           </View>
           <View style={[styles.tableCell, { flex: 1 }]}>
             {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={1}>{meaning}</Text>}

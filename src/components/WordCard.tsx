@@ -26,6 +26,7 @@ import MasteryLevelBadge from './MasteryLevelBadge';
 import MasteryLevelSelector from './MasteryLevelSelector';
 import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
+import RollingText from './RollingText';
 import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
@@ -111,6 +112,8 @@ function WordCard({
   const [choosingLevel, setChoosingLevel] = useState(false);
   useEffect(() => setChoosingLevel(false), [item.id]);
   const swipeableRef = useRef<Swipeable>(null);
+  // A long word stopped by a tap is dragged sideways, so the card's swipe to delete waits meanwhile (LYR-178)
+  const [wordHeld, setWordHeld] = useState(false);
   // Learn: a German word can be split into its parts by hand
   const split = useCompoundSplit(item.word, showClose && isGermanLanguage([item.language]));
   // Only the Learn screen's card for the selected word, not every card in the Words list
@@ -362,6 +365,7 @@ function WordCard({
             artistName={contextArtist}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
+            onWordHeld={setWordHeld}
           />
         )}
       </TouchableOpacity>
@@ -373,6 +377,7 @@ function WordCard({
       ref={swipeableRef}
       renderRightActions={renderDeleteActions}
       overshootRight={false}
+      enabled={!wordHeld}
     >
       {card}
     </Swipeable>
@@ -407,6 +412,24 @@ interface WordsCardContentProps {
   showLyricLine: boolean;
 }
 
+/**
+ * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
+ * with "…" (LYR-178)
+ */
+function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; onHeld?: (held: boolean) => void }) {
+  return (
+    <RollingText fadeColor={Colors.surface} onHeldChange={onHeld}>
+      <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} />
+      {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} />}
+      {ipas.length > 1 && (
+        <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
+          <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
+        </View>
+      )}
+    </RollingText>
+  );
+}
+
 /** What a Words card or row shows of a saved word */
 function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | undefined) {
   const ipas = splitIpas(item.pronunciation);
@@ -428,13 +451,7 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
     <View style={styles.rowWrap}>
       <View style={[styles.rowCell, width(cols.word)]}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} numberOfLines={1} />
-        {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} numberOfLines={1} />}
-        {ipas.length > 1 && (
-          <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
-            <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
-          </View>
-        )}
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} />
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
@@ -496,20 +513,14 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
 }
 
 /** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine }: WordsCardContentProps) {
+function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, onWordHeld }: WordsCardContentProps & { onWordHeld?: (held: boolean) => void }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const level = item.masteryLevel || 'Seen';
   return (
     <View>
       <View style={styles.wordsTop}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <HighlightedText text={item.word} query={searchQuery} style={styles.wordsWord} numberOfLines={1} />
-        {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} numberOfLines={1} />}
-        {ipas.length > 1 && (
-          <View style={styles.moreChip} accessibilityLabel={`${ipas.length - 1} more IPA`}>
-            <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
-          </View>
-        )}
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} onHeld={onWordHeld} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
       <View style={styles.wordsMeaningRow}>

@@ -41,7 +41,7 @@ import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } fr
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
-import { useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
+import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
@@ -1656,6 +1656,8 @@ function ReviewQuestion({
   }, [quizTypeName, quizTypeInfo?.version, refreshing]);
   return (
     <View style={styles.question}>
+      {/* Where the word stands in the Prioritize list, not tappable: Words would show the answer (LYR-189) */}
+      {!answered && <QuizStandingPill entry={entry} isWide={isWide} />}
       {showLine && !answered && (
         <Text style={[styles.line, speak && styles.lineCentered]}>
           {lineWord && wordAt ? (

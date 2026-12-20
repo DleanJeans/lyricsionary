@@ -36,6 +36,32 @@ export function commonRank(entry: Pick<WordEntry, 'word' | 'language' | 'forms'>
   return rank === undefined ? null : rank + 1;
 }
 
+/** Where Common's ranges end before the quiz is answered: 1-50, 50-100, 100-200, 200-500, 500-1,000, ... (LYR-189) */
+const COMMON_RANGE_ENDS = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+/**
+ * The range a word's place on the frequency list falls in, as the Top #n pill shows it before the quiz is
+ * answered: the exact place would give the answer away. Ranges roughly double (1-2-5), so even the narrowest
+ * holds 50 words; past 10,000 they run in steps of 5,000.
+ */
+export function commonRange(rank: number): { from: number; to: number } {
+  let from = 1;
+  for (const end of COMMON_RANGE_ENDS) {
+    if (rank <= end) return { from, to: end };
+    from = end;
+  }
+  const to = Math.ceil(rank / 5000) * 5000;
+  return { from: to - 5000, to };
+}
+
+const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** "Top #50-100 common", the pill's text for a Common rank before the quiz is answered */
+export function commonRangeLabel(rank: number): string {
+  const { from, to } = commonRange(rank);
+  return `Top #${thousands(from)}-${thousands(to)} common`;
+}
+
 /** The language Common lists (it shows one list): the first picked in the language menu that has a frequency list; none under All languages */
 export function commonLanguage(selected: string[]): string | null {
   return selected.find(hasVocabTest) ?? null;

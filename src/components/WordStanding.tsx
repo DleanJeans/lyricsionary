@@ -13,8 +13,9 @@ import { Text } from './Text';
 import WordFrequencyPill from './WordFrequency';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { DEFAULT_REVIEW_PRIORITY, isReviewPriority, normalizeReviewPriority, REVIEW_PRIORITY_KEY, type StoredReviewPriority } from '../utils/reviewQuiz';
-import { commonRank, missedRank, type TopMode } from '../utils/topModes';
+import { commonRangeLabel, commonRank, missedRank, type TopMode } from '../utils/topModes';
 import { openWordsTop } from '../navigation/openWordsTop';
+import { missedCountLabel } from '../utils/wordHistory';
 
 type Songs = ReturnType<typeof useStore.getState>['songs'];
 type Ignored = ReturnType<typeof useStore.getState>['ignoredWords'];
@@ -178,6 +179,57 @@ export default function WordStanding({ entry, before, placeholder = false, segme
 }
 
 /**
+ * Where the word stands, shown while its quiz is still asked (LYR-189). The same pill as under the answer
+ * but never tappable, since the list in Words would show the answer: Seen and Missed name the exact place,
+ * Common a range. Missed also says how often the word was missed: always on a wide screen, in place of the
+ * place on a tap on a narrow one, which has no room for both.
+ */
+export function QuizStandingPill({ entry, isWide }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; isWide?: boolean }) {
+  const songs = useStore((s) => s.songs);
+  const ignoredWords = useStore((s) => s.ignoredWords);
+  const [stored] = usePersistedState<StoredReviewPriority>(REVIEW_PRIORITY_KEY, DEFAULT_REVIEW_PRIORITY, isReviewPriority);
+  const mode: TopMode = normalizeReviewPriority(stored).most;
+  const allWords = useStore((s) => (mode === 'missed' ? s.words : null));
+  // Seen needs every song counted; until then there is no pill rather than a long count while the quiz opens
+  const ready = useFactsReady();
+  const [showCount, setShowCount] = React.useState(false);
+  const rank = useMemo(() => {
+    if (mode === 'common') return commonRank(entry);
+    if (mode === 'missed') return missedRank(entry, allWords ?? []);
+    return ready ? rankInSeenList(entry, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey) : null;
+  }, [mode, ready, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
+  if (rank === null) return null;
+  const icon = <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />;
+  const place = mode === 'common' ? commonRangeLabel(rank) : `Top #${rank} ${mode}`;
+  const count = mode === 'missed' ? missedCountLabel(entry) : null;
+  if (count && !isWide) {
+    // Narrow: a tap swaps the place for how often it was missed, and back
+    return (
+      <View style={styles.quizRow}>
+        <TouchableOpacity style={[styles.item, styles.pill, { flexShrink: 1 }]} onPress={() => setShowCount((v) => !v)} hitSlop={6} accessibilityRole="button" accessibilityLabel={showCount ? count : place}>
+          {icon}
+          <Text style={styles.text}>{showCount ? count : place}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.quizRow}>
+      <View style={[styles.item, styles.pill, { flexShrink: 1 }]} accessible accessibilityLabel={count ? `${place}, ${count}` : place}>
+        {icon}
+        <Text style={styles.text}>{place}</Text>
+        {count ? (
+          <>
+            <View style={styles.quizLine} />
+            <Text style={styles.text}>{count.replace(/^Missed /, '')}</Text>
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/**
  * The wrong answers as a pill of their own, on the Don't count line of Review's word card, so the
  * songs | Top #n pill above keeps its room (LYR-167)
  */
@@ -208,6 +260,8 @@ const styles = StyleSheet.create({
   segment: { paddingHorizontal: 10, paddingVertical: 6 },
   // Outlined like the split pill above it, and shrinks before Don't count does
   wrongPill: { borderColor: SEGMENT_LINE, flexShrink: 1, minWidth: 0 },
+  quizRow: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '100%' },
+  quizLine: { width: 1, alignSelf: 'stretch', marginVertical: 2, backgroundColor: SEGMENT_LINE },
   segmentLine: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: SEGMENT_LINE },
 });
 

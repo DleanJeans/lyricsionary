@@ -50,6 +50,12 @@ export function formatEventDay(at: number, now: number): string {
 }
 
 /** How often and when the word was answered wrong, e.g. "Wrong once · yesterday", or null if never (LYR-167) */
+/** How often a word was answered wrong, "Missed once" / "Missed 3 times", for the quiz's Top #n pill (LYR-189); none if never */
+export function missedCountLabel(entry: Pick<WordEntry, 'quiz'>): string | null {
+  const wrong = entry.quiz?.wrong ?? 0;
+  return wrong > 0 ? `Missed ${wrong === 1 ? 'once' : `${wrong} times`}` : null;
+}
+
 export function wrongNoteOf(entry: Pick<WordEntry, 'quiz'>, now = Date.now()): string | null {
   const wrong = entry.quiz?.wrong ?? 0;
   if (wrong <= 0) return null;

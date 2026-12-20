@@ -16,6 +16,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 ## UI conventions
 - Settings go in `src/screens/SettingsScreen.tsx` (opened by the cog in the sidebar account row), not in the sidebar. The sidebar shows progress only, plus Updates and Restart/Reload.
 - Web: on any screen with an empty right side, Word Details (Look Up) opens in the right-side panel (like the Words screen), never full screen. Open it ONLY with `openWordDetails(params, { navigation?, beforeScreen? })` (src/navigation/embeddedLookup.ts): it uses the panel whenever a screen hosts one, else the full screen. Never `navigate('WordLookup')` or check `hosted === '<Screen>'` by hand (this regressed in LYR-112 and LYR-123); `.jest/wordDetailsPanel.test.ts` fails on it. A screen with a panel calls `hostLookupWhile('<Screen>', isWide && focused)` and renders `<WordLookupScreen embedded />` on the right (see Words, Review history).
+- No text in the UI may be clipped or truncated with "..." (no `numberOfLines`/`ellipsizeMode` truncation, no `text-overflow: ellipsis`, no fixed widths that cut text). Layouts must fit the full text: use `minWidth`, `flexShrink`, wrapping or a smaller font. `.jest/noClippedText.test.ts` guards the time tracker (`UsageTime`).
 - Device text-to-speech fallback: `src/utils/speechFallback.ts` and `src/services/textToSpeech(.web).ts`; voice items use `speech:` URLs.
 - Mixed-language songs use per-word language, with the line language as fallback (`src/utils/lineLanguage.ts`, `wordLanguagesOf`).
 

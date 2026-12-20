@@ -16,11 +16,11 @@ function Row({ start, name, today, week, total }: { start: React.ReactNode; name
       accessibilityLabel={`${name}: ${formatUsage(today)} today, ${formatUsage(week)} in the last 7 days`}
     >
       <View style={styles.start}>{start}</View>
-      <Text style={[styles.name, total && styles.totalText]} numberOfLines={1}>
+      <Text style={[styles.name, total && styles.totalText]}>
         {name}
       </Text>
-      <Text style={[styles.cell, styles.today, total && styles.totalText]} numberOfLines={1}>{formatUsage(today)}</Text>
-      <Text style={[styles.cell, styles.week, total && styles.totalText]} numberOfLines={1}>{formatUsage(week)}</Text>
+      <Text style={[styles.cell, styles.today, total && styles.totalText]}>{formatUsage(today)}</Text>
+      <Text style={[styles.cell, styles.week, total && styles.totalText]}>{formatUsage(week)}</Text>
     </View>
   );
 }
@@ -35,7 +35,7 @@ export default function UsageTime() {
         <View style={styles.start}>
           <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
         </View>
-        <Text style={[styles.name, styles.header]} numberOfLines={1}>Time</Text>
+        <Text style={[styles.name, styles.header]}>Time</Text>
         <Text style={[styles.cell, styles.today, styles.header]}>Today</Text>
         <Text style={[styles.cell, styles.week, styles.header]}>7 days</Text>
       </View>
@@ -47,7 +47,7 @@ export default function UsageTime() {
   );
 }
 
-// Fits "<1m"/"59m" today and "10h 59m" over 7 days, leaving the name room in the narrow web sidebar
+// Minimum widths (the columns grow to fit the full text, never clipped); fits "<1m"/"59m" today and "10h 59m" over 7 days, leaving the name room in the narrow web sidebar
 const TODAY_WIDTH = 38;
 const WEEK_WIDTH = 50;
 
@@ -58,8 +58,8 @@ const styles = StyleSheet.create({
   start: { width: 18, alignItems: 'center' },
   flag: { fontSize: 14 },
   name: { flex: 1, fontSize: 13, color: Colors.textSecondary },
-  today: { width: TODAY_WIDTH },
-  week: { width: WEEK_WIDTH },
+  today: { minWidth: TODAY_WIDTH, flexShrink: 0 },
+  week: { minWidth: WEEK_WIDTH, flexShrink: 0 },
   cell: { textAlign: 'right', fontSize: 13, fontWeight: '600', color: Colors.text, fontVariant: ['tabular-nums'] },
   header: { fontSize: 10, fontWeight: '600', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4 },
   totalText: { fontWeight: '700', color: Colors.text },

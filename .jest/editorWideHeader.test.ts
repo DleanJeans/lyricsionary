@@ -12,7 +12,7 @@ describe('wide Editor header (LYR-76)', () => {
   it('lays the song, artist and language boxes side by side', () => {
     expect(editor).toMatch(/<SongMetadataHeader[^>]*\binline\b/);
     expect(editor).toMatch(/wideTitleEditing: \{[^}]*flexDirection: 'row'/);
-    expect(header).toMatch(/inputRowInline: \{[^}]*flex: 1[^}]*marginBottom: 0/);
+    expect(header).toMatch(/inputRowInline: \{[^}]*marginBottom: 0/);
   });
 
   it('puts the Google Search link in a row under the boxes', () => {
@@ -50,5 +50,20 @@ describe('wide header buttons', () => {
     const newBtn = editor.indexOf('styles.wideNew}', divider);
     expect(divider).toBeGreaterThan(actions);
     expect(newBtn).toBeGreaterThan(divider);
+  });
+});
+
+describe('wide header fits its text', () => {
+  it('song and artist boxes size to their text instead of clipping', () => {
+    expect(header).toMatch(/function AutoWidthInput/);
+    expect(header).toMatch(/inline \? \(\s*<AutoWidthInput value=\{songName\}/);
+    expect(header).toMatch(/inline \? \(\s*<AutoWidthInput value=\{artistName\}/);
+    expect(header).toMatch(/inputRowInline: \{[^}]*flexGrow: 0/);
+  });
+  it('the buttons are pushed to the right and the link is not cut with an ellipsis', () => {
+    expect(editor).toMatch(/<View style=\{\{ flex: 1 \}\} \/>\s*<TouchableOpacity style=\{styles\.addTab\}/);
+    const links = editor.slice(editor.indexOf('styles.wideLinks}'), editor.indexOf('styles.wideLinks}') + 2500);
+    expect(links).toContain('styles.wideSourceUrlText');
+    expect(links).not.toMatch(/styles\.wideSourceUrlText\][^>]*numberOfLines/);
   });
 });

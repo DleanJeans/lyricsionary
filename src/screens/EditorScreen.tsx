@@ -1310,7 +1310,7 @@ export default function EditorScreen() {
           showLanguageSelect={true}
         />
       </View>
-      {!isEditingMetadata && <View style={{ flex: 1 }} />}
+      <View style={{ flex: 1 }} />
       <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
         <Ionicons name="add" size={20} color={Colors.primary} />
         <Text style={styles.addTabText}>Add Translation</Text>
@@ -1359,7 +1359,7 @@ export default function EditorScreen() {
             ) : (
               <Ionicons name="link-outline" size={18} color={Colors.textSecondary} />
             )}
-            <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
+            <Text style={[styles.sourceUrlText, styles.wideSourceUrlText]}>{pageTitle || currentSourceUrl}</Text>
           </TouchableOpacity>
         )}
         </View>
@@ -1524,15 +1524,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   wideHeaderTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
-  wideLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  wideLinks: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wideTitle: { minWidth: 220, maxWidth: 420 },
-  wideTitleEditing: { flexGrow: 1, flexBasis: 560, minWidth: 560, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 360 },
+  wideTitleEditing: { flexShrink: 0, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  wideSourceUrlText: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   wideActions: { width: 260, marginBottom: -16 },
   wideDivider: { width: 1, height: 28, backgroundColor: Colors.border },
   wideNew: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: Colors.surfaceLight },
   wideNewText: { color: Colors.primaryLight, fontSize: 14, fontWeight: '600' },
-  wideChip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: Colors.surfaceLight },
+  wideChip: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: Colors.surfaceLight },
   wideChipText: { color: Colors.primaryLight, fontSize: 14 },
   colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   colHeaderTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },

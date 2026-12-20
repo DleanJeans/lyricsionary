@@ -33,6 +33,7 @@ import { Text } from './Text';
 import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
+import { perfMark } from '../utils/perfLog';
 
 interface WordCardProps {
   item: WordEntry;
@@ -165,6 +166,7 @@ function WordCard({
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
+    perfMark('word details tap');
     openWordDetails({
       word: item.word,
       wordId: item.id,

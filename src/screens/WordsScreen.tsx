@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
@@ -22,6 +22,7 @@ import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
+import { searchSavedWords } from '../utils/savedWordSearch';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
@@ -292,6 +293,12 @@ const CommonRow = React.memo(function CommonRow({
   );
 });
 
+/** Opens a word's Word Details, marked for the timing recorder (up to Word Details' "word details drawn") */
+const openWord: typeof openWordDetails = (params, options) => {
+  perfMark('word details tap');
+  return openWordDetails(params, options);
+};
+
 export default function WordsScreen() {
   usePerfRender('Words screen');
   const navigation = useNavigation<any>();
@@ -355,12 +362,24 @@ export default function WordsScreen() {
   const openedViews = useRef(new Set<string>()).current;
   openedViews.add(view);
   const isWide = useIsWide();
-  // Wide: Word Details opens in a panel on the right (as in Learn); the address stays /words
-  const wordsFocused = useIsFocused();
+  // Wide: Word Details opens in a panel on the right (as in Learn); the address stays /words.
+  // Told by focus events, not the focus hook, which drew this whole screen again (its search included) each
+  // time a word was opened from it on mobile, before Word Details could show
   const lookupParams = useEmbeddedLookup((s) => s.params);
   React.useEffect(() => {
-    return hostLookupWhile('Words', isWide && wordsFocused);
-  }, [isWide, wordsFocused]);
+    let release = hostLookupWhile('Words', isWide && navigation.isFocused());
+    const host = (hosting: boolean) => {
+      release();
+      release = hostLookupWhile('Words', isWide && hosting);
+    };
+    const offFocus = navigation.addListener('focus', () => host(true));
+    const offBlur = navigation.addListener('blur', () => host(false));
+    return () => {
+      offFocus();
+      offBlur();
+      release();
+    };
+  }, [isWide, navigation]);
   // With room for them, Top shows Common, Seen and Missed side by side as columns, and Unsaved shows its
   // words as a grid of cards, instead of one long list with most of the width empty
   const { width: windowWidth } = useWindowDimensions();
@@ -643,7 +662,7 @@ export default function WordsScreen() {
   const rowActionsRef = useRef({ navigation, setHeld, markKnown, ignoreFrequencyWord });
   rowActionsRef.current = { navigation, setHeld, markKnown, ignoreFrequencyWord };
   const rowActions = React.useMemo<FrequencyRowActions>(() => ({
-    open: (item) => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation: rowActionsRef.current.navigation }),
+    open: (item) => openWord({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation: rowActionsRef.current.navigation }),
     hold: (held) => rowActionsRef.current.setHeld(held),
     mark100: (item) => rowActionsRef.current.markKnown(item),
     ignore: (item) => rowActionsRef.current.ignoreFrequencyWord(item),
@@ -693,7 +712,7 @@ export default function WordsScreen() {
     return (
       <TouchableOpacity
         style={[styles.frequencyRow, lit('missed', item.language, item.word) && styles.highlightRow]}
-        onPress={() => openWordDetails({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
+        onPress={() => openWord({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
       >
         <Text style={styles.frequencyRank}>{index + 1}</Text>
         <View style={styles.frequencyWordColumn}>
@@ -707,12 +726,14 @@ export default function WordsScreen() {
     );
   };
 
-  const pendingIds = new Set(pendingDeletions.map(d => d.id));
-  const filteredWords = sortedWords.filter(w => !pendingIds.has(w.id));
-
-  // Apply language filter
-  const onlyLanguageWords =
-    selectedLanguages.length > 0 ? filteredWords.filter((w) => selectedLanguages.includes(w.language)) : filteredWords;
+  // The Saved list's filters are kept between draws (the search folds every word's texts, which took long
+  // on a phone each time the screen drew)
+  const onlyLanguageWords = React.useMemo(() => {
+    const pendingIds = new Set(pendingDeletions.map(d => d.id));
+    const filteredWords = sortedWords.filter(w => !pendingIds.has(w.id));
+    // Apply language filter
+    return selectedLanguages.length > 0 ? filteredWords.filter((w) => selectedLanguages.includes(w.language)) : filteredWords;
+  }, [sortedWords, pendingDeletions, selectedLanguages]);
 
   // Songs the language's words were saved from, most words first, for the song filter
   const songsWithWords = React.useMemo(() => {
@@ -732,43 +753,36 @@ export default function WordsScreen() {
   // The song filter applies before the counts and Review, to review one song's words. A song with
   // no words in the chosen languages doesn't filter.
   const songFilterId = songsWithWords.some((s) => s.song.id === selectedSongId) ? selectedSongId : null;
-  const languageFilteredWords = songFilterId
+  const languageFilteredWords = React.useMemo(() => songFilterId
     ? onlyLanguageWords.filter((w) => (w.contexts ?? []).some((c) => c.songId === songFilterId))
-    : onlyLanguageWords;
+    : onlyLanguageWords, [onlyLanguageWords, songFilterId]);
 
   // Count each level among the language's words, then apply the level filter
-  const levelCounts: Partial<Record<MasteryLevel, number>> = {};
-  for (const w of languageFilteredWords) {
-    const level = w.masteryLevel || 'Seen';
-    levelCounts[level] = (levelCounts[level] ?? 0) + 1;
-  }
-  const now = Date.now();
-  const trickyCount = languageFilteredWords.filter((w) => isTricky(w.quiz, now)).length;
-  // Saved in the last 7 days, like the sidebar's count
-  const savedThisWeek = (w: WordEntry) => (w.savedAt ?? 0) > now - WEEK_MS;
-  const thisWeekCount = languageFilteredWords.filter(savedThisWeek).length;
-  const missedCount = languageFilteredWords.filter((w) => (w.quiz?.wrong ?? 0) > 0).length;
-  const levelFilteredWords = languageFilteredWords.filter(
-    (w) =>
-      (!selectedLevel || (w.masteryLevel || 'Seen') === selectedLevel) &&
-      (!trickyOnly || isTricky(w.quiz, now)) &&
-      (!thisWeekOnly || savedThisWeek(w))
-  );
+  const { levelCounts, trickyCount, thisWeekCount, missedCount, levelFilteredWords } = React.useMemo(() => {
+    const counts: Partial<Record<MasteryLevel, number>> = {};
+    for (const w of languageFilteredWords) {
+      const level = w.masteryLevel || 'Seen';
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    const now = Date.now();
+    // Saved in the last 7 days, like the sidebar's count
+    const savedThisWeek = (w: WordEntry) => (w.savedAt ?? 0) > now - WEEK_MS;
+    return {
+      levelCounts: counts,
+      trickyCount: languageFilteredWords.filter((w) => isTricky(w.quiz, now)).length,
+      thisWeekCount: languageFilteredWords.filter(savedThisWeek).length,
+      missedCount: languageFilteredWords.filter((w) => (w.quiz?.wrong ?? 0) > 0).length,
+      levelFilteredWords: languageFilteredWords.filter(
+        (w) =>
+          (!selectedLevel || (w.masteryLevel || 'Seen') === selectedLevel) &&
+          (!trickyOnly || isTricky(w.quiz, now)) &&
+          (!thisWeekOnly || savedThisWeek(w))
+      ),
+    };
+  }, [languageFilteredWords, selectedLevel, trickyOnly, thisWeekOnly]);
 
   // Apply search filter: the word, its language, IPA or any of its meanings, ignoring accents
-  const searchedWords = searchQuery.trim()
-    ? sortBySearch(levelFilteredWords.filter((w) =>
-        [
-          w.word,
-          w.language,
-          w.pronunciation,
-          w.note,
-          ...(w.forms ?? []),
-          ...(w.definitions ?? []).map((d) => d.text),
-          ...(w.contexts ?? []).map((c) => c.definition),
-        ].some((text) => matchesSearch(text, searchQuery)),
-      ), searchQuery, (w) => [w.word, ...(w.forms ?? [])])
-    : levelFilteredWords;
+  const searchedWords = React.useMemo(() => searchSavedWords(levelFilteredWords, searchQuery), [levelFilteredWords, searchQuery]);
 
   // A searched word that isn't saved can be looked up on Wiktionary, e.g. one seen outside any song, in
   // the language filtered on, else the one most words are saved in (Look Up can change it)
@@ -1221,7 +1235,7 @@ export default function WordsScreen() {
       {lookUpWord && (
         <TouchableOpacity
           style={styles.lookUpRow}
-          onPress={() => openWordDetails({ word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' }, { navigation })}
+          onPress={() => openWord({ word: lookUpWord, originalLanguages: [lookUpLanguage], source: 'Words' }, { navigation })}
           accessibilityRole="button"
           accessibilityLabel={`Look up ${lookUpWord} on Wiktionary`}
         >

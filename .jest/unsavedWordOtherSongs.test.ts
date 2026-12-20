@@ -1,4 +1,5 @@
 import { otherSongLines } from '../src/utils/reviewQuiz';
+import { savedContextsKey } from '../src/utils/lookupOpen';
 
 declare const require: (id: string) => any;
 const { readFileSync } = require('fs');
@@ -17,7 +18,15 @@ describe('Also in your songs for an unsaved word', () => {
 
   it('the screen does not require a saved word for the section', () => {
     const src: string = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
-    expect(src).toContain('useUnsavedContexts(existingWord?.word ?? (displayWord || undefined)');
+    expect(src).toContain('useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined');
     expect(src).not.toMatch(/\{existingWord && \(\s*<UnsavedContextCards/);
+  });
+});
+
+describe('the unsaved sentences are looked for again only when the saved lines change', () => {
+  it('the key leaves out the meanings', () => {
+    expect(savedContextsKey([{ songId: 'a', context: 'Ich bin hier', definition: 'am' } as any]))
+      .toBe(savedContextsKey([{ songId: 'a', context: 'Ich bin hier', definition: 'am, I am' } as any]));
+    expect(savedContextsKey([{ songId: 'a', context: 'Ich bin hier' } as any])).not.toBe(savedContextsKey([{ songId: 'b', context: 'Ich bin hier' } as any]));
   });
 });

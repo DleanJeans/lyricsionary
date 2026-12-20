@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  ActivityIndicator,
   View,
   FlatList,
   StyleSheet,
@@ -358,9 +359,12 @@ export default function WordsScreen() {
   // Top and Unsaved both list the lyrics' words by how often they come up
   const listsFrequencies = showFrequency || showUnsaved;
   const view: 'saved' | 'top' | 'unsaved' = showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved';
-  // Views opened since the screen came up stay drawn, hidden, so switching back to one is instant
-  const openedViews = useRef(new Set<string>()).current;
-  openedViews.add(view);
+  // Views (and Top's lists) drawn since the screen came up stay drawn, hidden, so switching back to one is
+  // instant. One not drawn yet shows a spinner first and is worked out and drawn right after (drawnViews,
+  // below): drawn in the same go as the tap, opening Words or a tab the first time took seconds on a phone
+  const [drawnViews, setDrawnViews] = useState<ReadonlySet<string>>(() => new Set());
+  const topDrawn = React.useMemo(() => [...drawnViews].some((key) => key.startsWith('top:')), [drawnViews]);
+  const openedViews = React.useMemo(() => ({ has: (v: string) => (v === 'top' ? topDrawn : drawnViews.has(v)) }), [drawnViews, topDrawn]);
   const isWide = useIsWide();
   // Wide: Word Details opens in a panel on the right (as in Learn); the address stays /words.
   // Told by focus events, not the focus hook, which drew this whole screen again (its search included) each
@@ -562,8 +566,9 @@ export default function WordsScreen() {
   const topMode: TopMode = storedTopMode === 'common' && !commonLang ? 'seen' : storedTopMode;
   // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
   const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
+  const commonDrawn = drawnViews.has('top:common') || drawnViews.has('top:columns');
   const commonItems = React.useMemo(() => {
-    if (!openedViews.has('top') || !(topColumns || topMode === 'common') || !commonLang) return [];
+    if (!commonDrawn || !commonLang) return [];
     const list = vocabList(commonLang)?.words ?? [];
     const items = list.map((word, i) => ({ word, language: commonLang, rank: i + 1 }));
     // Elided starts like c' and l' keep their rank but aren't listed
@@ -572,7 +577,7 @@ export default function WordsScreen() {
       (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language)))),
       listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topMode, topColumns, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown, view]);
+  }, [commonDrawn, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown]);
   // Where Common starts: a few dozen rows above the pill's word while you're on what the pill opened
   // (its language, no search, saved words shown), else at the top
   const commonAnchorIndex = commonAnchor && commonLang && languageKey(commonLang) === languageKey(commonAnchor.language) &&
@@ -584,12 +589,43 @@ export default function WordsScreen() {
     if (commonAnchor && commonAnchorIndex < 0 && commonItems.length) setCommonAnchor(null);
   }, [commonAnchor, commonAnchorIndex, commonItems.length]);
   // Missed: saved words answered wrong, most missed first, in the languages picked
+  const missedDrawn = drawnViews.has('top:missed') || drawnViews.has('top:columns');
   const missedItems = React.useMemo(() => {
-    if (!openedViews.has('top') || !(topColumns || topMode === 'missed')) return [];
+    if (!missedDrawn) return [];
     const inLanguages = selectedLanguages.length ? words.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : words;
     return sortBySearch(missedWords(inLanguages).filter((w) => !listQuery.trim() || matchesSearch(w.word, listQuery)), listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topMode, topColumns, words, selectedLanguages, listQuery, view]);
+  }, [missedDrawn, words, selectedLanguages, listQuery]);
+
+  // The view (or Top list) on screen: drawn a frame after its spinner, the first time. Top and Unsaved
+  // count the songs' words first, a few songs at a time so the screen keeps answering taps
+  const viewKey = view === 'top' ? `top:${topColumns ? 'columns' : topMode}` : view;
+  const viewDrawn = drawnViews.has(viewKey);
+  const songsRef = useRef(songs);
+  songsRef.current = songs;
+  React.useEffect(() => {
+    if (viewDrawn) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let next = 0;
+    const draw = () => {
+      if (cancelled) return;
+      const all = songsRef.current;
+      if (viewKey !== 'saved' && viewKey !== 'top:common' && viewKey !== 'top:missed' && !areSongWordsCounted(all)) {
+        precountSongWords(all.slice(next, next + 4));
+        next += 4;
+        timer = setTimeout(draw, 0);
+        return;
+      }
+      perfMark('words view drawn');
+      setDrawnViews((prev) => new Set(prev).add(viewKey));
+    };
+    void afterPaint(draw);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [viewKey, viewDrawn]);
 
   const ignoreFrequencyWord = (item: WordFrequency) => {
     void toggleIgnoredWord(item.word, item.language);
@@ -1384,8 +1420,8 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {openedViews.has('saved') && <View style={[styles.viewPane, view !== 'saved' && styles.hiddenPane]}>{savedList}</View>}
-      {openedViews.has('top') && <View style={[styles.viewPane, view !== 'top' && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
+      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{savedList}</View>}
+      {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
             {topColumnKeys.map((mode, i) => {
@@ -1422,7 +1458,12 @@ export default function WordsScreen() {
         ) : (
           <React.Fragment key={topMode}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</React.Fragment>
         )}</View>}
-      {openedViews.has('unsaved') && <View style={[styles.viewPane, view !== 'unsaved' && styles.hiddenPane]}>{unsavedList}</View>}
+      {openedViews.has('unsaved') && <View style={[styles.viewPane, (view !== 'unsaved' || !viewDrawn) && styles.hiddenPane]}>{unsavedList}</View>}
+      {!viewDrawn && (
+        <View style={[styles.viewPane, styles.viewLoading]} accessibilityLabel="Loading">
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      )}
       <WordActionSheet
         word={held?.item.word ?? null}
         color={held?.color}
@@ -1497,6 +1538,10 @@ const styles = StyleSheet.create({
   },
   hiddenPane: {
     display: 'none',
+  },
+  viewLoading: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   lookUpRow: {
     flexDirection: 'row',

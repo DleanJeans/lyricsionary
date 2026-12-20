@@ -117,6 +117,20 @@ export function areSongWordsCounted(songs: SongLyrics[]): boolean {
   return songs.every((song) => songWordCounts.has(song));
 }
 
+// The same order as localeCompare, from one collator: localeCompare made a new one for each of the tens of
+// thousands of comparisons when ranking every song's words, which took seconds on a phone
+let collator: Intl.Collator | null | undefined;
+const compareWords = (a: string, b: string): number => {
+  if (collator === undefined) {
+    try {
+      collator = new Intl.Collator();
+    } catch {
+      collator = null;
+    }
+  }
+  return collator ? collator.compare(a, b) : a.localeCompare(b);
+};
+
 /**
  * Count how often each word appears across the original lyrics of saved songs, sorted by appearances
  * (most first): each song's lines with the word, a line counting once however often the word is in it or
@@ -165,7 +179,7 @@ export function countWordOccurrences(
       songCount: e.songs.size,
       sentenceCount: e.sentences.size,
     }))
-    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
+    .sort((a, b) => b.count - a.count || compareWords(a.word, b.word));
 }
 
 // The last ranking of every saved song's words, kept until the songs or ignored words change; Words and

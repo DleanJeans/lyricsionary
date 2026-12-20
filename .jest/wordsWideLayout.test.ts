@@ -49,8 +49,9 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
     expect(words).toContain("mode === 'unsaved' ? unsavedColumnList");
     expect(words).toContain('contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table');
     // Common and Missed's rows are worked out whenever their column shows, not only on their own tab
-    expect(words).toContain("!(topColumns || topMode === 'common')");
-    expect(words).toContain("!(topColumns || topMode === 'missed')");
+    // Common and Missed are worked out for the columns too, once they're drawn (LYR-176)
+    expect(words).toContain("const commonDrawn = drawnViews.has('top:common') || drawnViews.has('top:columns');");
+    expect(words).toContain("const missedDrawn = drawnViews.has('top:missed') || drawnViews.has('top:columns');");
   });
 
   it('shows Mark 100% and Ignore on hover on Unsaved rows (web), with tooltips, in place of the long press', () => {

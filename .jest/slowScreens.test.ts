@@ -232,3 +232,21 @@ describe('opening a song keeps the Top ranking', () => {
     expect(sameRankedLyrics(songs, [songs[0]])).toBe(false);
   });
 });
+
+describe('Words shows at once, then draws a view or Top list the first time it opens', () => {
+  const src = read('src/screens/WordsScreen.tsx');
+  it('shows a spinner for a view not drawn yet, and draws it a frame later', () => {
+    expect(src).toContain("const viewKey = view === 'top' ? `top:${topColumns ? 'columns' : topMode}` : view;");
+    expect(src).toMatch(/void afterPaint\(draw\);/);
+    expect(src).toMatch(/\{!viewDrawn && \(\s*<View style=\{\[styles\.viewPane, styles\.viewLoading\]\}[^>]*>\s*<ActivityIndicator/);
+    // No list is drawn in the tap's own go any more
+    expect(src).not.toContain('openedViews.add(view)');
+  });
+  it('counts the songs a few at a time before Top or Unsaved draws', () => {
+    expect(src).toMatch(/precountSongWords\(all\.slice\(next, next \+ 4\)\);/);
+  });
+  it("Common and Missed are worked out once drawn, not again on each switch", () => {
+    expect(src).toContain("}, [commonDrawn, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown]);");
+    expect(src).toContain('}, [missedDrawn, words, selectedLanguages, listQuery]);');
+  });
+});

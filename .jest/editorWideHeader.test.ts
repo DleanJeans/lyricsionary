@@ -67,3 +67,13 @@ describe('wide header fits its text', () => {
     expect(links).not.toMatch(/styles\.wideSourceUrlText\][^>]*numberOfLines/);
   });
 });
+
+describe('wide Original column header', () => {
+  it('shows one Original tab that is also the main version, and "Add version"', () => {
+    const wide = editor.slice(editor.indexOf('styles.colVersions}'));
+    expect(wide).toMatch(/k === 0 \? 'Original'/);
+    expect(wide).not.toMatch(/k === 0 \? 'Main'/);
+    expect(wide).toContain('Add version');
+    expect(editor).not.toContain('Add original</Text>');
+  });
+});

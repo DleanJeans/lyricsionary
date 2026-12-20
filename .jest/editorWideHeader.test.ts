@@ -1,4 +1,5 @@
 export {};
+
 declare const require: (path: string) => any;
 declare const __dirname: string;
 const { readFileSync } = require('fs');
@@ -21,5 +22,33 @@ describe('wide Editor header (LYR-76)', () => {
     expect(top).toBeGreaterThan(-1);
     expect(links).toBeGreaterThan(top);
     expect(source).toBeGreaterThan(links);
+  });
+});
+
+import { hasSongTitle } from '../src/utils/songTitle';
+
+describe('boxes stay open when empty', () => {
+  it('collapses only when there is a name, artist or language', () => {
+    expect(hasSongTitle('', '  ', [])).toBe(false);
+    expect(hasSongTitle('Zu wenig', '', [])).toBe(true);
+    expect(hasSongTitle('', 'Liebestrunken', [])).toBe(true);
+    expect(hasSongTitle('', '', ['German'])).toBe(true);
+  });
+  it('the Editor derives the open state from it', () => {
+    expect(editor).toMatch(/hasSongTitle\(songName, artistName, originalLanguages\)/);
+  });
+});
+
+describe('wide header buttons', () => {
+  it('Google Search is a compact chip, not a full-width bar', () => {
+    expect(editor).toMatch(/wideChip: \{[^}]*height: 36/);
+    expect(editor).toContain('Search lyrics on Google');
+  });
+  it('New sits at the right end after a divider', () => {
+    const actions = editor.indexOf('styles.wideActions');
+    const divider = editor.indexOf('styles.wideDivider', actions);
+    const newBtn = editor.indexOf('styles.wideNew}', divider);
+    expect(divider).toBeGreaterThan(actions);
+    expect(newBtn).toBeGreaterThan(divider);
   });
 });

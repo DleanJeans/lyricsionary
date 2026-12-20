@@ -136,10 +136,12 @@ const styles = StyleSheet.create({
   inputRowInline: {
     flex: 1,
     minWidth: 150,
+    height: 48,
     marginBottom: 0,
   },
   languageInline: {
-    minWidth: 220,
+    minWidth: 240,
+    flexGrow: 1.3,
     overflow: 'hidden',
   },
   textInput: {

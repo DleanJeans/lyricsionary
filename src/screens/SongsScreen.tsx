@@ -1,5 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
-import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue, useReducer, useRef } from 'react';
 import {
   View,
   FlatList,
@@ -237,6 +237,26 @@ export default function SongsScreen() {
   // screen are counted before its first frame, so its cards never show cut down first. Sorting by
   // progress waits for them all, so the list doesn't jump.
   const [statsCount, setStatsCount] = useState(() => (navigation.isFocused() ? FIRST_COUNTED : 0));
+  // Whether Songs shows, from focus events. Out of sight, the list keeps the cards it drew last: each few
+  // songs counted made a new list, which drew every card again (about half a second each time on a
+  // phone, twenty times over while the launch review was up). It catches up once Songs shows.
+  const songsShownRef = useRef<boolean>(navigation.isFocused());
+  const [, redrawShown] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    songsShownRef.current = navigation.isFocused();
+    const offFocus = navigation.addListener('focus', () => {
+      songsShownRef.current = true;
+      redrawShown();
+    });
+    const offBlur = navigation.addListener('blur', () => {
+      songsShownRef.current = false;
+    });
+    return () => {
+      offFocus();
+      offBlur();
+    };
+  }, [navigation]);
+  const heldListRef = useRef<React.ReactElement | null>(null);
   useEffect(() => {
     if (statsCount >= songs.length) return;
     const timer = setTimeout(() => setStatsCount((count) => count + STATS_CHUNK), 0);
@@ -719,18 +739,25 @@ export default function SongsScreen() {
             }}
           />
         )
+      ) : songsShownRef.current || !heldListRef.current ? (
+        (heldListRef.current = (
+          <FlatList
+            key={numColumns}
+            numColumns={numColumns}
+            data={filteredSongs}
+            extraData={quizLockedSong}
+            keyExtractor={(item) => item.id}
+            renderItem={renderSong}
+            columnWrapperStyle={isWide ? styles.row : undefined}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            // Cards a few screens around the one shown, not twenty: each one is drawn again when the
+            // counts change
+            windowSize={7}
+          />
+        ))
       ) : (
-        <FlatList
-          key={numColumns}
-          numColumns={numColumns}
-          data={filteredSongs}
-          extraData={quizLockedSong}
-          keyExtractor={(item) => item.id}
-          renderItem={renderSong}
-          columnWrapperStyle={isWide ? styles.row : undefined}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-        />
+        heldListRef.current
       )}
       {showPlaylists && (
         <SpotifyPlaylists

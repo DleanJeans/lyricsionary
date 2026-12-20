@@ -628,7 +628,7 @@ export default function SongsScreen() {
   useFindShortcut(() => navigation.isFocused(), () => {
     if (showSearch) searchInputRef.current?.focus();
     else setShowSearch(true);
-  });
+  }, showSearch, toggleSearch);
 
   const searchInput = (
     <TextInput

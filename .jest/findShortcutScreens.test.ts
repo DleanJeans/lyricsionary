@@ -11,5 +11,6 @@ describe('Ctrl+F on screens with search', () => {
     const src = readFileSync('src/hooks/useFindShortcut.ts', 'utf8');
     expect(src).toContain('e.preventDefault()');
     expect(src).toContain('isFindShortcut');
+    expect(src).toContain("'Escape'");
   });
 });

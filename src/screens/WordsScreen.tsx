@@ -869,7 +869,7 @@ export default function WordsScreen() {
   useFindShortcut(() => navigation.isFocused(), () => {
     if (showSearch) searchInputRef.current?.focus();
     else setShowSearch(true);
-  });
+  }, showSearch, toggleSearch);
 
   const searchInput = (
     <TextInput

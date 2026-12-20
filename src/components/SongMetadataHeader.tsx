@@ -23,6 +23,22 @@ interface SongMetadataHeaderProps {
   inline?: boolean;
 }
 
+// Sized to its text: an invisible copy of the text sets the width, and the real input fills it, so long names are never clipped
+function AutoWidthInput({ value, placeholder, onChangeText }: { value: string; placeholder: string; onChangeText?: (text: string) => void }) {
+  return (
+    <View style={styles.autoWrap}>
+      <Text numberOfLines={1} style={styles.autoMeasure}>{value || placeholder}</Text>
+      <TextInput
+        style={[styles.textInput, styles.autoInput]}
+        placeholder={placeholder}
+        placeholderTextColor={Colors.textMuted}
+        value={value}
+        onChangeText={onChangeText}
+      />
+    </View>
+  );
+}
+
 export default function SongMetadataHeader({
   songName,
   artistName,
@@ -42,23 +58,31 @@ export default function SongMetadataHeader({
       <>
         <View style={rowStyle}>
           <Ionicons name="musical-note-outline" size={20} color={Colors.textSecondary} />
-          <TextInput
-            style={styles.textInput}
-            placeholder="Song Name"
-            placeholderTextColor={Colors.textMuted}
-            value={songName}
-            onChangeText={onSongNameChange}
-          />
+          {inline ? (
+            <AutoWidthInput value={songName} placeholder="Song Name" onChangeText={onSongNameChange} />
+          ) : (
+            <TextInput
+              style={styles.textInput}
+              placeholder="Song Name"
+              placeholderTextColor={Colors.textMuted}
+              value={songName}
+              onChangeText={onSongNameChange}
+            />
+          )}
         </View>
         <View style={rowStyle}>
           <Ionicons name="person-outline" size={20} color={Colors.textSecondary} />
-          <TextInput
-            style={styles.textInput}
-            placeholder="Artist Name"
-            placeholderTextColor={Colors.textMuted}
-            value={artistName}
-            onChangeText={onArtistNameChange}
-          />
+          {inline ? (
+            <AutoWidthInput value={artistName} placeholder="Artist Name" onChangeText={onArtistNameChange} />
+          ) : (
+            <TextInput
+              style={styles.textInput}
+              placeholder="Artist Name"
+              placeholderTextColor={Colors.textMuted}
+              value={artistName}
+              onChangeText={onArtistNameChange}
+            />
+          )}
         </View>
         {showLanguageSelect && (
           <View style={[rowStyle, { gap: 14 }, inline && styles.languageInline]}>
@@ -134,15 +158,34 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   inputRowInline: {
-    flex: 1,
-    minWidth: 150,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    minWidth: 120,
     height: 48,
     marginBottom: 0,
   },
   languageInline: {
-    minWidth: 240,
-    flexGrow: 1.3,
-    overflow: 'hidden',
+    minWidth: 120,
+  },
+  autoWrap: {
+    flexShrink: 0,
+    marginLeft: 10,
+    justifyContent: 'center',
+  },
+  autoMeasure: {
+    fontSize: 16,
+    opacity: 0,
+    paddingHorizontal: 2,
+  },
+  autoInput: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    marginLeft: 0,
+    paddingVertical: 0,
   },
   textInput: {
     flex: 1,

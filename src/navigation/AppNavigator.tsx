@@ -15,6 +15,7 @@ import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
 import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
+import { HAS_WEB_TAB } from '../utils/webTab';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
@@ -30,7 +31,7 @@ function TabNavigator() {
       detachInactiveScreens={false}
     >
       <Tab.Screen name="Editor" component={EditorScreen} />
-      <Tab.Screen name="Web" component={WebScreen} />
+      {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebScreen} />}
       <Tab.Screen name="Learn" component={LearnScreen} />
       {/* Drawn out of sight as the app opens, not on the first tap (tabs are lazy by default), so its
           song cards are counted behind Learn and show whole the first time Songs is opened */}

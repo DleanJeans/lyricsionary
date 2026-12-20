@@ -3,6 +3,7 @@ import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
+import { HAS_WEB_TAB } from '../utils/webTab';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -125,7 +126,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     () => ({
       navigate: (name: string, params?: any) => {
         if (name === 'WordLookup' && params) useEmbeddedLookup.getState().open(params);
-        else if (name === 'Web') realNavigation.navigate('Web');
+        else if (name === 'Web' && HAS_WEB_TAB) realNavigation.navigate('Web');
         else useEmbeddedLookup.getState().close();
       },
       goBack: () => useEmbeddedLookup.getState().close(),

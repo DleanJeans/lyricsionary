@@ -43,6 +43,7 @@ import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
 import AddTranslationModal from '../components/AddTranslationModal';
 import EditorColumns from '../components/EditorColumns';
+import { hasSongTitle } from '../utils/songTitle';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
 
 
@@ -106,7 +107,9 @@ export default function EditorScreen() {
   const [selectedLanguage, setSelectedLanguage] = useState(LANGUAGES[0].name);
   const [pendingSourceUrls, setPendingSourceUrls] = useState<Record<number, string>>({});
   const [pendingPageTitles, setPendingPageTitles] = useState<Record<number, string>>({});
-  const [isEditingMetadata, setIsEditingMetadata] = useState(true);
+  const [metadataOpen, setIsEditingMetadata] = useState(true);
+  // The boxes stay open while there is nothing to show as a title: song, artist and languages all empty
+  const isEditingMetadata = metadataOpen || !hasSongTitle(songName, artistName, originalLanguages);
   const [isShowingOriginal, setIsShowingOriginal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -1294,7 +1297,6 @@ export default function EditorScreen() {
         </TouchableOpacity>
       )}
       <View style={[styles.wideTitle, isEditingMetadata && styles.wideTitleEditing]}>
-        {isEditingMetadata && !isEditMode && <Text style={styles.title}>New Lyrics</Text>}
         <SongMetadataHeader
           songName={songName}
           artistName={artistName}
@@ -1313,11 +1315,6 @@ export default function EditorScreen() {
         <Ionicons name="add" size={20} color={Colors.primary} />
         <Text style={styles.addTabText}>Add Translation</Text>
       </TouchableOpacity>
-      {isEditMode && (
-        <TouchableOpacity style={styles.iconButton} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
-          <Ionicons name="add" size={22} color={Colors.primary} />
-        </TouchableOpacity>
-      )}
       <View style={styles.wideActions}>
         <EditorActionButtons
           showPasteAction={!currentLyrics.trim()}
@@ -1331,19 +1328,28 @@ export default function EditorScreen() {
           onClear={handleClear}
         />
       </View>
+      {isEditMode && (
+        <>
+          <View style={styles.wideDivider} />
+          <TouchableOpacity style={styles.wideNew} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
+            <Ionicons name="add" size={18} color={Colors.primary} />
+            <Text style={styles.wideNewText}>New</Text>
+          </TouchableOpacity>
+        </>
+      )}
       </View>
       {showWideLinks && (
         <View style={styles.wideLinks}>
         {!currentLyrics && (
-          <TouchableOpacity style={[styles.searchButton, searchDisabled && styles.disabled]} disabled={searchDisabled} onPress={handleGoogleSearch}>
-            <Ionicons name="search" size={18} color={Colors.white} />
-            <Text style={styles.searchButtonText}>Google Search</Text>
+          <TouchableOpacity style={[styles.wideChip, searchDisabled && styles.disabled]} disabled={searchDisabled} onPress={handleGoogleSearch}>
+            <Ionicons name="search" size={15} color={Colors.primaryLight} />
+            <Text style={styles.wideChipText}>Search lyrics on Google</Text>
           </TouchableOpacity>
         )}
         {!currentLyrics && activeTab > 0 && originalLyrics && !isRomanized(translations[activeTab - 1]?.language ?? '') && (
-          <TouchableOpacity style={[styles.searchButton, styles.deeplButton]} onPress={handleGetTranslation}>
-            <Ionicons name="language" size={18} color={Colors.white} />
-            <Text style={styles.searchButtonText}>Get Translation</Text>
+          <TouchableOpacity style={styles.wideChip} onPress={handleGetTranslation}>
+            <Ionicons name="language" size={15} color={Colors.primaryLight} />
+            <Text style={styles.wideChipText}>Get Translation</Text>
           </TouchableOpacity>
         )}
         {showSourceUrl && !!currentSourceUrl && (
@@ -1522,7 +1528,12 @@ const styles = StyleSheet.create({
   wideTitle: { minWidth: 220, maxWidth: 420 },
   wideTitleEditing: { flexGrow: 1, flexBasis: 560, minWidth: 560, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
   wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 360 },
-  wideActions: { width: 240, marginBottom: -16 },
+  wideActions: { width: 260, marginBottom: -16 },
+  wideDivider: { width: 1, height: 28, backgroundColor: Colors.border },
+  wideNew: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: Colors.surfaceLight },
+  wideNewText: { color: Colors.primaryLight, fontSize: 14, fontWeight: '600' },
+  wideChip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: Colors.surfaceLight },
+  wideChipText: { color: Colors.primaryLight, fontSize: 14 },
   colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   colHeaderTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
   colName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },

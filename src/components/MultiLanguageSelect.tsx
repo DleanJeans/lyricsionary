@@ -101,7 +101,7 @@ export default function MultiLanguageSelect({
             setInternalShowModal(true);
           }}
         >
-          <Text style={[styles.selectText, value.length === 0 && styles.selectPlaceholder]}>{getDisplayText()}</Text>
+          <Text numberOfLines={1} style={[styles.selectText, value.length === 0 && styles.selectPlaceholder]}>{getDisplayText()}</Text>
           <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
         </TouchableOpacity>
       )}

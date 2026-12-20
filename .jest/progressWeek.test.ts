@@ -36,6 +36,6 @@ describe('time in the app table', () => {
   it('right-aligns the time cells in fixed-width columns', () => {
     expect(src).toMatch(/cell: \{ textAlign: 'right'/);
     expect(src).toMatch(/today: \{ minWidth: TODAY_WIDTH/);
-    expect(src).toMatch(/week: \{ width: WEEK_WIDTH \}/);
+    expect(src).toMatch(/week: \{ minWidth: WEEK_WIDTH/);
   });
 });

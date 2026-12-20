@@ -1,7 +1,7 @@
 # Lyricsionary workflow and project rules
 
 Read this before starting any task. Short rules live in `AGENTS.md`; the details are here.
-The Linear workflow (issues, status, push comments, commit format) is in [linear-workflow.md](linear-workflow.md), with `<TEAM>` = `LYR` and `<workspace>` = `dleanjeans`. Team page: https://linear.app/dleanjeans/team/LYR/all
+The Plane workflow (issues, status, push comments, commit format) is in [plane-workflow.md](plane-workflow.md), with `<TEAM>` = `LYR` and `<workspace>` = `lyricsionary`. Project page: https://app.plane.so/lyricsionary/projects/
 
 ## Building and shipping
 - Commit straight to main, no branches or PRs.

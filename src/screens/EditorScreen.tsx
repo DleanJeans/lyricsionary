@@ -1283,20 +1283,23 @@ export default function EditorScreen() {
   });
   const columnLyrics = [version > 0 ? extraOriginals[version - 1]?.lyrics ?? '' : originalLyrics, ...translations.map((t) => t.lyrics)];
 
+  const showWideLinks = !currentLyrics || (showSourceUrl && !!currentSourceUrl);
   const wideHeader = (
     <View style={styles.wideHeader}>
+      <View style={styles.wideHeaderTop}>
       {!isEditMode && currentSongId && (
         <TouchableOpacity style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
           <Ionicons name="arrow-back" size={22} color={Colors.primary} />
         </TouchableOpacity>
       )}
-      <View style={styles.wideTitle}>
+      <View style={[styles.wideTitle, isEditingMetadata && styles.wideTitleEditing]}>
         {isEditingMetadata && !isEditMode && <Text style={styles.title}>New Lyrics</Text>}
         <SongMetadataHeader
           songName={songName}
           artistName={artistName}
           originalLanguages={originalLanguages}
           isEditing={isEditingMetadata}
+          inline
           onPress={() => setIsEditingMetadata(true)}
           onSongNameChange={setSongName}
           onArtistNameChange={setArtistName}
@@ -1304,29 +1307,7 @@ export default function EditorScreen() {
           showLanguageSelect={true}
         />
       </View>
-      {!currentLyrics && (
-        <TouchableOpacity style={[styles.searchButton, searchDisabled && styles.disabled]} disabled={searchDisabled} onPress={handleGoogleSearch}>
-          <Ionicons name="search" size={18} color={Colors.white} />
-          <Text style={styles.searchButtonText}>Google Search</Text>
-        </TouchableOpacity>
-      )}
-      {!currentLyrics && activeTab > 0 && originalLyrics && !isRomanized(translations[activeTab - 1]?.language ?? '') && (
-        <TouchableOpacity style={[styles.searchButton, styles.deeplButton]} onPress={handleGetTranslation}>
-          <Ionicons name="language" size={18} color={Colors.white} />
-          <Text style={styles.searchButtonText}>Get Translation</Text>
-        </TouchableOpacity>
-      )}
-      {showSourceUrl && !!currentSourceUrl && (
-        <TouchableOpacity style={styles.wideSourceUrl} onPress={() => { setWebUrl(currentSourceUrl); navigation.navigate('Web'); }}>
-          {getFaviconUrl(currentSourceUrl) ? (
-            <Image source={{ uri: getFaviconUrl(currentSourceUrl)! }} style={styles.sourceUrlIcon} />
-          ) : (
-            <Ionicons name="link-outline" size={18} color={Colors.textSecondary} />
-          )}
-          <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
-        </TouchableOpacity>
-      )}
-      <View style={{ flex: 1 }} />
+      {!isEditingMetadata && <View style={{ flex: 1 }} />}
       <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
         <Ionicons name="add" size={20} color={Colors.primary} />
         <Text style={styles.addTabText}>Add Translation</Text>
@@ -1349,6 +1330,33 @@ export default function EditorScreen() {
           onClear={handleClear}
         />
       </View>
+      </View>
+      {showWideLinks && (
+        <View style={styles.wideLinks}>
+        {!currentLyrics && (
+          <TouchableOpacity style={[styles.searchButton, searchDisabled && styles.disabled]} disabled={searchDisabled} onPress={handleGoogleSearch}>
+            <Ionicons name="search" size={18} color={Colors.white} />
+            <Text style={styles.searchButtonText}>Google Search</Text>
+          </TouchableOpacity>
+        )}
+        {!currentLyrics && activeTab > 0 && originalLyrics && !isRomanized(translations[activeTab - 1]?.language ?? '') && (
+          <TouchableOpacity style={[styles.searchButton, styles.deeplButton]} onPress={handleGetTranslation}>
+            <Ionicons name="language" size={18} color={Colors.white} />
+            <Text style={styles.searchButtonText}>Get Translation</Text>
+          </TouchableOpacity>
+        )}
+        {showSourceUrl && !!currentSourceUrl && (
+          <TouchableOpacity style={styles.wideSourceUrl} onPress={() => { setWebUrl(currentSourceUrl); navigation.navigate('Web'); }}>
+            {getFaviconUrl(currentSourceUrl) ? (
+              <Image source={{ uri: getFaviconUrl(currentSourceUrl)! }} style={styles.sourceUrlIcon} />
+            ) : (
+              <Ionicons name="link-outline" size={18} color={Colors.textSecondary} />
+            )}
+            <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
+          </TouchableOpacity>
+        )}
+        </View>
+      )}
     </View>
   );
 
@@ -1500,10 +1508,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   wideHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: Colors.surface,
@@ -1511,7 +1516,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: 14,
   },
+  wideHeaderTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  wideLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
   wideTitle: { minWidth: 220, maxWidth: 420 },
+  wideTitleEditing: { flexGrow: 1, flexBasis: 560, minWidth: 560, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
   wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 360 },
   wideActions: { width: 240, marginBottom: -16 },
   colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },

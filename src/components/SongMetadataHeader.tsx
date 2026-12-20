@@ -19,6 +19,8 @@ interface SongMetadataHeaderProps {
   showLanguageSelect?: boolean;
   /** Names wrap to show in full, and the flags are left to the screen to show elsewhere */
   fullNames?: boolean;
+  /** Editing: the boxes sit side by side in a row instead of stacked */
+  inline?: boolean;
 }
 
 export default function SongMetadataHeader({
@@ -32,11 +34,13 @@ export default function SongMetadataHeader({
   onLanguagesChange,
   showLanguageSelect = false,
   fullNames = false,
+  inline = false,
 }: SongMetadataHeaderProps) {
+  const rowStyle = inline ? [styles.inputRow, styles.inputRowInline] : styles.inputRow;
   if (isEditing) {
     return (
       <>
-        <View style={styles.inputRow}>
+        <View style={rowStyle}>
           <Ionicons name="musical-note-outline" size={20} color={Colors.textSecondary} />
           <TextInput
             style={styles.textInput}
@@ -46,7 +50,7 @@ export default function SongMetadataHeader({
             onChangeText={onSongNameChange}
           />
         </View>
-        <View style={styles.inputRow}>
+        <View style={rowStyle}>
           <Ionicons name="person-outline" size={20} color={Colors.textSecondary} />
           <TextInput
             style={styles.textInput}
@@ -57,7 +61,7 @@ export default function SongMetadataHeader({
           />
         </View>
         {showLanguageSelect && (
-          <View style={[styles.inputRow, { gap: 14 }]}>
+          <View style={[rowStyle, { gap: 14 }, inline && styles.languageInline]}>
             <Ionicons name="language-outline" size={20} color={Colors.textSecondary} />
             <MultiLanguageSelect
               value={originalLanguages}
@@ -128,6 +132,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  inputRowInline: {
+    flex: 1,
+    minWidth: 150,
+    marginBottom: 0,
+  },
+  languageInline: {
+    minWidth: 220,
+    overflow: 'hidden',
   },
   textInput: {
     flex: 1,

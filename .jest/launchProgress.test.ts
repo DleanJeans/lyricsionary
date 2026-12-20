@@ -253,3 +253,25 @@ describe('launch review with several languages due', () => {
     expect(session).toContain('const byLanguage = !!props.wordsForLanguage && !!props.dueTotals;');
   });
 });
+
+// Nhọm's recording: "render Review picker 1260 ms", drawn twice as the app opened
+describe('review picker draws first, counts its tally after', () => {
+  const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+  const part = src.slice(src.indexOf('const [savedTally, setSavedTally]'), src.indexOf('const tallied = useMemo('));
+
+  it('works the due tally out after the first frame, not while drawing', () => {
+    expect(part).toMatch(/afterPaint\(\(\) => \{\s*if \(live\) setSavedTally\(dueTallyKept\(/);
+    // Nothing in the draw itself goes through every saved word
+    expect(part).not.toMatch(/useMemo\([\s\S]*dueTally\(/);
+  });
+
+  it('keeps the tally, so the picker drawn again (Learn changing layout) reuses it', () => {
+    expect(part).toContain('useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(allWords, excludedLanguages) : null))');
+    expect(src).toMatch(/export function keptDueTally[\s\S]*?tallyKept\.words === words && tallyKept\.excluded === excluded/);
+  });
+
+  it('until the tally is in, the counts are the ones the picker was opened with', () => {
+    expect(src).toContain('const liveDue = props.dueTotals ? tallied : null;');
+    expect(src).toContain('languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? tallied?.[l] ?? 0])');
+  });
+});

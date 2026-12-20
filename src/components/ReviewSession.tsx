@@ -14,10 +14,11 @@ import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
+import { afterPaint } from '../utils/afterPaint';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills';
@@ -336,6 +337,19 @@ function setupAfterResume() {
   else endReview();
 }
 
+/** The last due tally over the saved words, for a minute or until they change (LYR-177) */
+let tallyKept: { words: readonly WordEntry[]; excluded: unknown; at: number; tally: SkillTally } | null = null;
+const TALLY_KEPT_MS = 60_000;
+export function keptDueTally(words: readonly WordEntry[], excluded: unknown, now = Date.now()): SkillTally | null {
+  return tallyKept && tallyKept.words === words && tallyKept.excluded === excluded && now - tallyKept.at < TALLY_KEPT_MS ? tallyKept.tally : null;
+}
+function dueTallyKept(words: WordEntry[], excluded: Parameters<typeof isLanguageExcluded>[0]): SkillTally {
+  const now = Date.now();
+  const tally = dueTally(words, now, (l) => isLanguageExcluded(excluded, l));
+  tallyKept = { words, excluded, at: now, tally };
+  return tally;
+}
+
 /** Asks which language to review first when the due words are in more than one, then the session */
 export default function ReviewSession(props: ReviewSessionProps) {
   usePerfRender('Review picker');
@@ -379,15 +393,27 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const excludedLanguages = useStore((s) => s.excludedLanguages);
   // Which skills each due word could be asked about, worked out once: before, every skill toggle went
   // through every saved word's quiz types again to count them, which held the tap up (LYR-160)
-  const tally = useMemo(
-    () =>
-      !choosing
-        ? null
-        : props.dueTotals
-          ? dueTally(allWords, Date.now(), (l) => isLanguageExcluded(excludedLanguages, l))
-          : tallyBySkills(props.dueItems.map((i) => i.entry), Date.now()),
-    [choosing, props.dueTotals, props.dueItems, allWords, excludedLanguages]
+  // The tally over every saved word took over a second on a phone with 1,880 words, and held the picker up
+  // when the app opens on it (LYR-177): the picker draws first with the counts it was opened with, and the
+  // tally comes a frame later (kept, so the picker drawn again as Learn changes layout doesn't redo it)
+  const [savedTally, setSavedTally] = useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(allWords, excludedLanguages) : null));
+  useEffect(() => {
+    if (!choosing || !props.dueTotals) return;
+    const kept = keptDueTally(allWords, excludedLanguages);
+    if (kept) return setSavedTally(kept);
+    let live = true;
+    void afterPaint(() => {
+      if (live) setSavedTally(dueTallyKept(allWords, excludedLanguages));
+    });
+    return () => {
+      live = false;
+    };
+  }, [choosing, props.dueTotals, allWords, excludedLanguages]);
+  const itemsTally = useMemo(
+    () => (choosing && !props.dueTotals ? tallyBySkills(props.dueItems.map((i) => i.entry), Date.now()) : null),
+    [choosing, props.dueTotals, props.dueItems]
   );
+  const tally = !choosing ? null : props.dueTotals ? savedTally : itemsTally;
   // A toggle only adds up the tally's numbers for the ticked skills
   const tallied = useMemo(() => (tally ? countsForSkills(tally, skills) : null), [tally, skillsPicked]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveDue = props.dueTotals ? tallied : null;

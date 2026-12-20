@@ -1132,10 +1132,10 @@ export default function EditorScreen() {
               setVersion(extraOriginals.length + 1);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Add another original"
+            accessibilityLabel="Add another version"
           >
             <Ionicons name="add" size={14} color={Colors.primary} />
-            <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add original</Text>
+            <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add version</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
@@ -1189,7 +1189,7 @@ export default function EditorScreen() {
     const favicon = getFaviconUrl(columnUrl(c));
     return (
       <View key={c} style={styles.colHeader}>
-        <View style={styles.colHeaderTop}>
+        {c > 0 && <View style={styles.colHeaderTop}>
           <TouchableOpacity
             style={styles.colName}
             onPress={() => {
@@ -1234,17 +1234,20 @@ export default function EditorScreen() {
               <Ionicons name="close" size={16} color={Colors.textSecondary} />
             </TouchableOpacity>
           )}
-        </View>
-        {c === 0 && (extraOriginals.length > 0 || !!originalLyrics.trim()) && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.versionRowContent}>
+        </View>}
+        {c === 0 && (
+          <View style={styles.colVersions}>
             {[null, ...extraOriginals].map((extra, k) => {
               const url = k === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[-k] ?? extra?.sourceUrl ?? '';
-              const vname = k === 0 ? 'Main' : originalVersionName({ label: extra?.label, sourceUrl: url }, k - 1);
+              const vname = k === 0 ? 'Original' : originalVersionName({ label: extra?.label, sourceUrl: url }, k - 1);
               return (
                 <TouchableOpacity
                   key={k === 0 ? 'main' : extra!.id}
                   style={[styles.versionChip, version === k && styles.versionChipActive]}
-                  onPress={() => { setVersion(k); setActiveTab(0); setShowSourceUrl(true); }}
+                  onPress={() => {
+                    if (activeTab === 0 && version === k) setShowSourceUrl(!showSourceUrl);
+                    else { setVersion(k); setActiveTab(0); setShowSourceUrl(true); }
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`Show original version ${vname}`}
                 >
@@ -1275,12 +1278,12 @@ export default function EditorScreen() {
                 setActiveTab(0);
               }}
               accessibilityRole="button"
-              accessibilityLabel="Add another original"
+              accessibilityLabel="Add another version"
             >
               <Ionicons name="add" size={14} color={Colors.primary} />
-              <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add original</Text>
+              <Text style={[styles.versionChipText, { color: Colors.primary }]}>Add version</Text>
             </TouchableOpacity>
-          </ScrollView>
+          </View>
         )}
       </View>
     );
@@ -1536,6 +1539,7 @@ const styles = StyleSheet.create({
   wideChip: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: Colors.surfaceLight },
   wideChipText: { color: Colors.primaryLight, fontSize: 14 },
   colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  colVersions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   colHeaderTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
   colName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   colNameText: { color: Colors.textSecondary, fontSize: 14, fontWeight: '700' },

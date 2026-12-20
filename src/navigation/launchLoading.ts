@@ -23,8 +23,18 @@ export function getLaunchPhase(): LaunchPhase {
 export function setLaunchPhase(next: LaunchPhase) {
   // Once the app is open it stays open: a late step can't bring the loading screen back
   if (phase.kind === 'ready') return;
+  if (next.kind !== phase.kind) stepWatchers.forEach((w) => w(next.kind));
   phase = next;
   listeners.forEach((l) => l());
+}
+
+/** Told each step of the start as it ends, and each phase as it begins, for the timing recorder (LYR-177) */
+const stepWatchers = new Set<(step: string) => void>();
+export function onLaunchStep(watcher: (step: string) => void): () => void {
+  stepWatchers.add(watcher);
+  return () => {
+    stepWatchers.delete(watcher);
+  };
 }
 
 /** Learn's review has shown its first screen (the language picker or a quiz) */
@@ -173,6 +183,7 @@ export function finishLaunchStep(...names: string[]) {
   const finished = names.filter((n) => progress.steps.includes(n) && !progress.done.includes(n));
   if (!finished.length) return;
   finished.forEach((n) => finishedSteps.add(n));
+  finished.forEach((n) => stepWatchers.forEach((w) => w(`${n} done`)));
   progress = { ...progress, done: [...progress.done, ...finished] };
   progressChanged();
 }

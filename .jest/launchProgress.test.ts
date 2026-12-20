@@ -5,6 +5,8 @@ import {
   getLaunchProgress,
   hideLaunchCover,
   launchCoverGone,
+  onLaunchStep,
+  setLaunchPhase,
   shownAt,
   launchCenterShift,
   launchCreepFraction,
@@ -129,7 +131,7 @@ describe('launch progress', () => {
     it('the bar is driven by the steps, with no looping sweep', () => {
       expect(screen).toContain('launchFraction(');
       expect(screen).not.toMatch(/sweep/);
-      expect(screen.match(/Animated\.loop/g)).toHaveLength(1);
+      expect(screen).not.toContain('Animated.loop');
       expect(screen).toContain('measureInWindow');
       expect(screen).toContain('launchCenterShift(');
     });
@@ -192,5 +194,41 @@ describe('launch bar keeps moving and fills before the screen goes', () => {
       expect(learn).toMatch(/const launchCover = launchCoverShown \?/);
       expect(screen).toContain('hideLaunchCover');
     });
+  });
+});
+
+// Nhọm: the bar rubber-banded, and the start takes about 10 seconds
+describe('launch bar on the UI thread, and the start timed', () => {
+  beforeEach(() => {
+    resetLaunchProgress();
+    resetLaunchPhase();
+  });
+
+  it('moves on the UI thread, where a redraw of the screen cannot put it back', () => {
+    const screen = readFileSync(join(__dirname, '../src/components/LaunchLoading.tsx'), 'utf8');
+    expect(screen).toContain("from 'react-native-reanimated'");
+    expect(screen).toContain('scheduleOnUI(');
+    // A React Native Animated value would be drawn again at its old value on each redraw
+    expect(screen).not.toMatch(/new Animated\.Value|\.interpolate\(/);
+    // Never back: the UI thread starts from wherever the bar is
+    expect(screen).toMatch(/Math\.max\(fill\.value, goal\)/);
+  });
+
+  it('tells the timing recorder each step as it ends and each phase as it begins', () => {
+    const seen: string[] = [];
+    const stop = onLaunchStep((s) => seen.push(s));
+    planLaunchSteps(['update check', 'on screen']);
+    setLaunchPhase({ kind: 'checking' });
+    finishLaunchStep('update check');
+    setLaunchPhase({ kind: 'ready' });
+    stop();
+    finishLaunchStep('on screen');
+    expect(seen).toEqual(['checking', 'update check done', 'ready']);
+  });
+
+  it('App marks the start in the timing recorder, with the review built timed', () => {
+    const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8');
+    expect(app).toMatch(/onLaunchStep\(\(step\) => perfMark\(/);
+    expect(app).toContain("perfTime('start: launch review built', () => launchReviewNow())");
   });
 });

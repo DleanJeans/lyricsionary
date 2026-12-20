@@ -1,4 +1,4 @@
-import { loadPerfOn, usePerfRender } from './src/utils/perfLog';
+import { loadPerfOn, perfMark, perfTime, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
 import React, { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -42,7 +42,9 @@ import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
-import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+// The timing recorder (sidebar) shows each step of the start, to find what makes it slow (LYR-177)
+onLaunchStep((step) => perfMark(`start: ${step}`));
 
 // The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
 if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
@@ -231,6 +233,7 @@ function AppContent() {
         void saveCrash(toReport(error, 'rejection', { shown: false }));
       }
       if (!mounted) return;
+      perfMark('start: saved data loaded');
       const checksUpdate = !__DEV__ && Platform.OS !== 'web';
       // What the loading screen's bar fills with (LYR-177): the steps below, as each one finishes
       planLaunchSteps([...(checksUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
@@ -315,6 +318,7 @@ function AppContent() {
         if (saved) markStartupStep('saved review');
         try {
           left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
+          if (saved) perfMark('start: saved review rebuilt');
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);
@@ -330,7 +334,7 @@ function AppContent() {
           setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
         } else if (!reloadedElsewhere()) {
           markStartupStep('launch review');
-          const launch = launchReviewNow();
+          const launch = perfTime('start: launch review built', () => launchReviewNow());
           // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
           finishLaunchStep('launch review');
           await paint();

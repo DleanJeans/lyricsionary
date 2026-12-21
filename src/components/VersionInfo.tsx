@@ -115,7 +115,7 @@ export default function VersionInfo() {
 
   // A found update: one button that reloads into it (the two buttons come back after the reload)
   if (updateReady) {
-    const label = 'Update ready, reload';
+    const label = 'Update available. Reload to update.';
     return (
       <View style={styles.container}>
         <TouchableOpacity

@@ -32,7 +32,8 @@ export default function VersionInfo() {
     const w = e.nativeEvent.layout.width;
     setWidths((prev) => (Math.abs((prev[key] ?? 0) - w) < 1 ? prev : { ...prev, [key]: w }));
   };
-  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - 26, label);
+  // The check button has no icon, so its label gets the whole width; the others keep room for theirs
+  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, 13, 8);
 
   const notify = (title: string, message: string) => {
     if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
@@ -145,10 +146,7 @@ export default function VersionInfo() {
         {isChecking ? (
           <ActivityIndicator size="small" color={Colors.text} />
         ) : (
-          <>
-            <Ionicons name="refresh-outline" size={18} color={Colors.text} />
-            <Text style={[styles.updateButtonText, { fontSize: labelSize('check', 'Check for updates') }]} numberOfLines={1}>Check for updates</Text>
-          </>
+          <Text style={[styles.updateButtonText, { fontSize: labelSize('check', 'Check for updates') }]} numberOfLines={1}>Check for updates</Text>
         )}
       </TouchableOpacity>
 

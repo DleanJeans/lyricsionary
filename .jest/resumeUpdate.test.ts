@@ -62,3 +62,13 @@ describe('apply updates on next launch', () => {
     expect(onReady).not.toHaveBeenCalled();
   });
 });
+
+describe('check button label (LYR-194)', () => {
+  it('the check button has no icon, so its label fits a narrow button at a readable size', () => {
+    expect(fitFontSize(120, 'Check for updates', 13, 8)).toBeGreaterThanOrEqual(8);
+  });
+  it('VersionInfo draws no refresh icon on the check button', async () => {
+    const fs = await import('fs');
+    expect(fs.readFileSync('src/components/VersionInfo.tsx', 'utf8')).not.toContain('refresh-outline');
+  });
+});

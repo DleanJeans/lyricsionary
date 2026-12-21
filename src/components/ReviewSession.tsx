@@ -1721,7 +1721,7 @@ function ReviewQuestion({
       {speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} big={isWide} />}
       {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
-      {hintShown ? <Text style={styles.hint}>{hintedTranslation(hintText!)}</Text> : null}
+      {hintShown ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
         hideLevelTrack
         aboveGiveUp={nextHint || showPickHint ? (

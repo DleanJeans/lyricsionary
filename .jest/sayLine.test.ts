@@ -108,5 +108,6 @@ describe('Say the line (LYR-211)', () => {
     // What was heard shows above the mic
     const panel = src('components/SayLine.tsx');
     expect(panel.indexOf('<HeardTry')).toBeLessThan(panel.indexOf('<MicButton'));
+    expect(panel).toMatch(/<MicButton speech=\{speech\} what="line" \/>/);
   });
 });

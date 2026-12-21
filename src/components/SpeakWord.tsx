@@ -118,7 +118,7 @@ export function useSpeakWord({
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */
-export function MicButton({ speech, small = false }: { speech: SpeakWord; small?: boolean }) {
+export function MicButton({ speech, small = false, what = 'word' }: { speech: SpeakWord; small?: boolean; what?: 'word' | 'line' }) {
   const { off, listening, hearing } = speech;
   return (
     <TouchableOpacity
@@ -127,7 +127,7 @@ export function MicButton({ speech, small = false }: { speech: SpeakWord; small?
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off }}
-      accessibilityLabel={off ? `This ${speechDeviceWord()} can't recognize speech` : listening ? 'Stop listening' : 'Say the word'}
+      accessibilityLabel={off ? `This ${speechDeviceWord()} can't recognize speech` : listening ? 'Stop listening' : `Say the ${what}`}
     >
       <Ionicons name={off ? 'mic-off' : listening ? 'stop' : 'mic'} size={small ? 20 : 28} color={off ? Colors.textMuted : Colors.white} />
     </TouchableOpacity>

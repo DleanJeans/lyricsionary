@@ -108,7 +108,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
         <View style={styles.middle}>
           <HeardTry speech={speech} />
           <SpeakDictation speech={speech} />
-          {speech.mode !== 'dictation' && <MicButton speech={speech} />}
+          {speech.mode !== 'dictation' && <MicButton speech={speech} what="line" />}
           <Text style={styles.status}>{status}</Text>
           {speech.listening && speech.live ? <Text style={styles.live}>{speech.live}</Text> : null}
         </View>

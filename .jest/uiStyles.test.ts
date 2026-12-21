@@ -41,6 +41,10 @@ describe('screens use the shared styles', () => {
     expect(src).not.toMatch(/savedSegment|modeSegment|accessibilityRole="radiogroup"/);
   });
 
+  it("keeps Write's underlined Write | Translate | Saved tabs (LYR-190)", () => {
+    expect(read('src/components/WriteMode.tsx')).toMatch(/<TabSwitch\s+underline/);
+  });
+
   it.each([
     'src/components/LanguageTabButtons.tsx',
     'src/screens/SongsScreen.tsx',

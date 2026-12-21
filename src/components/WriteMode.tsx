@@ -730,8 +730,9 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const tabs = (
     <View style={styles.tabs}>
+      {/* The underlined tabs Write had before the app-wide switch style (LYR-183), as asked back */}
       <TabSwitch
-        fill
+        underline
         selected={tab === 'saved' ? 'saved' : direction}
         onSelect={(key) => {
           if (key === 'saved') return setTab('saved');

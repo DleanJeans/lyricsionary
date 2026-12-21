@@ -17,7 +17,7 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
@@ -25,7 +25,37 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   fill?: boolean;
   /** Only the open tab shows its name, the others are icons (with their badge), for rows shared with buttons */
   short?: boolean;
+  /** Full-width tabs over a line, the open one underlined (Write's Write | Translate | Saved, LYR-190) */
+  underline?: boolean;
 }) {
+  if (underline) {
+    return (
+      <View style={styles.lineRow} accessibilityRole="tablist">
+        {options.map((o) => {
+          const on = o.key === selected && !o.disabled;
+          return (
+            <TouchableOpacity
+              key={o.key}
+              style={[styles.lineTab, on && styles.lineTabOn, o.disabled && styles.optionOff]}
+              onPress={() => onSelect(o.key)}
+              disabled={o.disabled}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on, disabled: !!o.disabled }}
+              accessibilityLabel={o.accessibilityLabel ?? o.label}
+            >
+              {o.icon ? <Ionicons name={o.icon} size={15} color={on ? Colors.white : Colors.textSecondary} /> : null}
+              <Text style={[styles.lineText, on && styles.textOn]}>{o.label}</Text>
+              {o.badge && o.badge > 0 ? (
+                <View style={styles.lineBadge}>
+                  <Text style={styles.lineBadgeText}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    );
+  }
   return (
     <View style={[styles.switch, fill && styles.fill]} accessibilityRole="tablist">
       {options.map((o) => {
@@ -83,4 +113,10 @@ const styles = StyleSheet.create({
   badge: { minWidth: 18, paddingHorizontal: 4, borderRadius: 8, backgroundColor: 'rgba(162,155,254,0.18)', alignItems: 'center' },
   badgeOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
   badgeText: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
+  lineRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: Colors.border },
+  lineTab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  lineTabOn: { borderBottomColor: Colors.primary },
+  lineText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+  lineBadge: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
+  lineBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.white },
 });

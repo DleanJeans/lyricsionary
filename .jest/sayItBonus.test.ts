@@ -19,9 +19,12 @@ const src = (file: string) => readFileSync(join(__dirname, '..', 'src', file), '
 beforeEach(() => setSpeakingOff([]));
 
 describe('say the word after a right review answer for Speaking (LYR-205)', () => {
-  it('is offered once Speaking is unlocked and on, until Say the word is ticked off', () => {
+  it('is offered while Speaking is on, even locked at 0% Meaning, until Say the word is ticked off', () => {
     expect(isUnlocked(base(), 'speaking')).toBe(false);
-    expect(offersSayIt(base())).toBe(false);
+    expect(offersSayIt(base())).toBe(true);
+    const locked = { ...base(), ...afterSayIt(base(), 0, start) };
+    expect(locked.quizTypes?.[SAY_IT_TYPE]).toEqual({ correct: true, at: start });
+    expect(skillPoints(locked, 'speaking')!).toBeGreaterThan(0);
     const w = unlocked();
     expect(offersSayIt(w)).toBe(true);
     setSpeakingOff(['German']);

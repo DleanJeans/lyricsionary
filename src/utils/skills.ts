@@ -824,11 +824,11 @@ export const SAY_IT_TYPE = 'say-word';
 
 /**
  * Whether a right review answer offers to say the word for Speaking: Speaking is on for its language and
- * unlocked for the word (Meaning 50%), and Say the word isn't ticked off yet, so saying it now saves that
- * quiz its own turn later
+ * Say the word isn't ticked off yet, so saying it now saves that quiz its own turn later. Locked Speaking
+ * (Meaning under 50%) only keeps Say the word from being asked on its own; the row shows even at 0%.
  */
 export function offersSayIt(word: SkillWord): boolean {
-  if (!hasNeed(word, 'speak') || !isUnlocked(word, 'speaking')) return false;
+  if (!hasNeed(word, 'speak')) return false;
   return !word.quizTypes?.[SAY_IT_TYPE]?.correct;
 }
 

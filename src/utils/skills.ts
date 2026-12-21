@@ -88,6 +88,10 @@ export interface TypeResult {
 export const HINT_COST = 5;
 export const hintedTypePoints = (hints: number) => Math.max(0, TYPE_POINTS - HINT_COST * hints);
 
+/** What hints cost in every other quiz (LYR-208): one flat 15 off the 25, however many hints (Show translation, Highlight, Hear it) are taken */
+export const QUIZ_HINT_COST = 15;
+export const quizHintedPoints = (hints: number) => (hints > 0 ? TYPE_POINTS - QUIZ_HINT_COST : TYPE_POINTS);
+
 /** The share of the type's 25 points the result holds: 1 when ticked off, the part a hinted answer kept, else 0 */
 export const typeUnits = (result: TypeResult | undefined): number =>
   !result ? 0 : result.correct ? 1 : Math.max(0, Math.min(TYPE_POINTS, result.points ?? 0)) / TYPE_POINTS;

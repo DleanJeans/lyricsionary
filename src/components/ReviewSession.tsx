@@ -21,7 +21,7 @@ import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
-import { askableTypes, hintedTypePoints, isRefreshDue, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1728,7 +1728,7 @@ function ReviewQuestion({
   const sayPoints = hintedTypePoints(sayHints.length);
   // Hints taken, for what a right answer is worth: "I can't say it" counts as one that keeps nothing
   const quizHints = (sayGap ? sayHints.length : hints) + (cantSay ? 1 : 0);
-  const quizHintPoints = sayGap && !cantSay ? sayPoints : 0;
+  const quizHintPoints = cantSay ? 0 : sayGap ? sayPoints : quizHintedPoints(hints);
   // A speaking quiz's word in its line, which time it comes up, for the line drawn like Learn's (LYR-201)
   const sayOccurrence = speak && line && lineWord && wordAt ? occurrenceAt(line, lineWord, wordAt.start) : 1;
   const switchSpeaking = () => {
@@ -1884,8 +1884,7 @@ function ReviewQuestion({
             {hintSectionCost?.kind === 'lose' ? (
               <>
                 <Text style={styles.hintLabel}> · </Text>
-                <Text style={[styles.hintLabel, styles.hintLabelStruck]}>+{hintSectionCost.points}</Text>
-                <Text style={styles.hintLabelTitle}> +0</Text>
+                <Text style={styles.hintLabelTitle}>−{QUIZ_HINT_COST}</Text>
                 <Text style={styles.hintLabel}> points</Text>
               </>
             ) : hintSectionCost?.kind === 'refresh' ? (

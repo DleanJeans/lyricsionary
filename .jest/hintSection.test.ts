@@ -1,17 +1,22 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { quizHintedPoints } from '../src/utils/skills';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../src/utils/hintSection';
 
 describe('quiz hint section (LYR-136)', () => {
-  it('shows +25 struck through and +0 when a hint would cost the answer', () => {
-    expect(hintCost({ costs: true, refreshing: false })).toEqual({ kind: 'lose', points: 25 });
-    expect(hintCostLabel(hintCost({ costs: true, refreshing: false }))).toBe('Hints. This answer earns 0 points instead of 25');
+  it('shows −15 points when a hint would cost the answer', () => {
+    expect(hintCost({ costs: true, refreshing: false })).toEqual({ kind: 'lose', points: 15 });
+    expect(hintCostLabel(hintCost({ costs: true, refreshing: false }))).toBe('Hints. This answer earns 15 points less');
   });
 
   it('shows −25 points on a refresh and nothing once the hint is free', () => {
     expect(hintCost({ costs: true, refreshing: true })).toEqual({ kind: 'refresh', points: 25 });
     expect(hintCost({ costs: false, refreshing: true })).toBeNull();
     expect(hintCostLabel(null)).toBe('Hints');
+  });
+
+  it('a hinted right answer keeps 10 of the 25, however many hints', () => {
+    expect([0, 1, 2, 3].map(quizHintedPoints)).toEqual([25, 10, 10, 10]);
   });
 
   it('keeps "Hint" and the cost out of the segments', () => {

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import ModeSwitch from '../components/ModeSwitch';
+import BookCover from '../components/BookCover';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text } from '../components/Text';
@@ -33,10 +34,14 @@ export default function BooksScreen() {
   const addBook = useBooks((s) => s.addBook);
   const openBook = useBooks((s) => s.openBook);
   const deleteBook = useBooks((s) => s.deleteBook);
+  const setCover = useBooks((s) => s.setCover);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Book | null>(null);
+  // The book whose long-press menu is open
+  const [menuBook, setMenuBook] = useState<Book | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const sorted = useMemo(
     () => [...books].filter((b) => !b.archivedAt).sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt)),
@@ -61,6 +66,27 @@ export default function BooksScreen() {
         author: parsed.author ?? '',
         language: parsed.language ?? '',
       });
+    } catch (e) {
+      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Picks an EPUB again and takes only its cover for a book already imported, so nothing is imported twice
+  const changeCover = async (book: Book) => {
+    setMenuBook(null);
+    setError(null);
+    setNotice(null);
+    try {
+      const file = await pickBookFile();
+      if (!file) return;
+      setBusy(true);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const { cover } = parseEpub(file.data);
+      if (!cover) return setError('This EPUB has no cover picture.');
+      await setCover(book.id, cover);
+      setNotice(`Cover updated for ${book.title}`);
     } catch (e) {
       setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -108,6 +134,7 @@ export default function BooksScreen() {
         </TouchableOpacity>
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
+      {notice && <Text style={styles.notice}>{notice}</Text>}
 
       <FlatList
         data={sorted}
@@ -126,17 +153,11 @@ export default function BooksScreen() {
             <Pressable
               style={({ pressed }) => [styles.card, pressed && styles.pressed]}
               onPress={() => open(item)}
-              onLongPress={() => setToDelete(item)}
+              onLongPress={() => setMenuBook(item)}
               accessibilityRole="button"
-              accessibilityHint="Opens the book. Hold to delete it."
+              accessibilityHint="Opens the book. Hold for its cover and delete options."
             >
-              {item.cover ? (
-                <Image source={{ uri: item.cover }} style={styles.cover} resizeMode="cover" />
-              ) : (
-                <View style={[styles.cover, styles.coverBlank]}>
-                  <Ionicons name="book-outline" size={22} color={Colors.textMuted} />
-                </View>
-              )}
+              <BookCover book={item} />
               <View style={styles.cardText}>
                 <Text style={styles.bookTitle}>{item.title}</Text>
                 <Text style={styles.meta}>
@@ -208,6 +229,29 @@ export default function BooksScreen() {
         </View>
       </Modal>
 
+      <Modal visible={!!menuBook} transparent animationType="fade" onRequestClose={() => setMenuBook(null)}>
+        <Pressable style={styles.overlay} onPress={() => setMenuBook(null)} accessibilityLabel="Close menu">
+          <View style={styles.menu}>
+            <Text style={styles.sheetTitle}>{menuBook?.title}</Text>
+            <TouchableOpacity style={styles.menuRow} onPress={() => menuBook && changeCover(menuBook)} accessibilityRole="button">
+              <Ionicons name="image-outline" size={20} color={Colors.text} />
+              <Text style={styles.menuText}>Change cover from an EPUB</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => {
+                setToDelete(menuBook);
+                setMenuBook(null);
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+              <Text style={[styles.menuText, { color: Colors.danger }]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Modal>
+
       <ConfirmDialog
         visible={!!toDelete}
         title="Delete this book?"
@@ -229,14 +273,16 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 14, minHeight: 40 },
   importText: { color: Colors.white, fontWeight: '600', fontSize: 14 },
+  notice: { color: Colors.success, marginBottom: 12, fontSize: 14 },
+  menu: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 12, gap: 4 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 8 },
+  menuText: { fontSize: 16, color: Colors.text, flexShrink: 1 },
   error: { color: Colors.danger, marginBottom: 12, fontSize: 14 },
   list: { gap: 12, paddingBottom: 40 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 60, paddingHorizontal: 24 },
   emptyText: { color: Colors.textSecondary, textAlign: 'center', fontSize: 15, lineHeight: 22 },
   card: { flexDirection: 'row', gap: 12, backgroundColor: Colors.surface, borderRadius: 14, padding: 12 },
   pressed: { opacity: 0.8 },
-  cover: { width: 52, height: 74, borderRadius: 6 },
-  coverBlank: { backgroundColor: Colors.surfaceLight, alignItems: 'center', justifyContent: 'center' },
   cardText: { flex: 1, gap: 4, minWidth: 0 },
   bookTitle: { fontSize: 16, fontWeight: '600', color: Colors.text },
   meta: { fontSize: 13, color: Colors.textSecondary },

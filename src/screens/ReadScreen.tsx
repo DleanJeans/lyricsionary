@@ -28,6 +28,7 @@ import { loadPreloadedIpa } from '../utils/preloadedIpa';
 import type { WordLookups } from '../utils/lineLookups';
 import type { BookText, RootTabParamList, WordEntry } from '../types';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
+import BookCover from '../components/BookCover';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 
@@ -292,7 +293,10 @@ export default function ReadScreen() {
     <ScreenWrapper row>
       <View style={styles.main}>
         <View style={styles.header}>
-          <Text style={styles.title}>{book.title}</Text>
+          <View style={styles.titleRow}>
+            <BookCover book={book} width={34} />
+            <Text style={[styles.title, styles.titleText]}>{book.title}</Text>
+          </View>
           <View style={styles.controls}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
@@ -420,6 +424,8 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleText: { flex: 1, minWidth: 0 },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   iconButton: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: Colors.surface },
   chapterButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: Colors.surface, flexShrink: 1 },

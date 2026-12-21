@@ -26,8 +26,8 @@ export class EpubError extends Error {
   }
 }
 
-// Bigger covers aren't kept: the book's record is read with every start
-const MAX_COVER_BYTES = 120_000;
+// A cover is stored as its own file (services/bookCover), not in the book's record, so only a silly size is refused
+const MAX_COVER_BYTES = 4_000_000;
 
 // Block elements: each starts a new paragraph
 const BLOCK_TAGS = new Set([
@@ -211,6 +211,67 @@ function toBase64(bytes: Uint8Array): string {
   return out;
 }
 
+type ManifestItem = { href: string; type: string; props: string };
+
+const IMAGE_BY_EXTENSION: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
+
+/** An item's image type from the OPF, or from its file extension when the OPF leaves it out or says something else */
+const imageType = (item: ManifestItem): string | undefined =>
+  item.type.startsWith('image/') && item.type !== 'image/svg+xml' ? item.type : IMAGE_BY_EXTENSION[item.href.split('?')[0].split('.').pop()?.toLowerCase() ?? ''];
+
+/**
+ * The book's cover picture. In order: the EPUB 3 cover-image item, the EPUB 2 cover meta, the cover page the
+ * guide points to (its first image), a picture named cover, then the first picture of the book.
+ */
+export function findCover(
+  files: Record<string, Uint8Array>,
+  opfPath: string,
+  els: XmlElement[],
+  manifest: Map<string, ManifestItem>,
+): { type: string; bytes: Uint8Array } | undefined {
+  const pick = (item: ManifestItem | undefined) => {
+    const type = item && imageType(item);
+    const path = item && resolvePath(opfPath, item.href);
+    const bytes = path ? files[path] ?? files[decodeURIComponent(path)] : undefined;
+    return type && bytes ? { type, bytes } : undefined;
+  };
+  const items = [...manifest.entries()];
+  const metaCover = els.find((el) => localName(el.name) === 'meta' && el.attrs.name === 'cover')?.attrs.content ?? '';
+  const direct =
+    pick(items.find(([, m]) => m.props.split(' ').includes('cover-image'))?.[1]) ??
+    pick(manifest.get(metaCover)) ??
+    // Some EPUBs name the file in the cover meta instead of the item's id
+    pick(items.find(([, m]) => !!metaCover && m.href.endsWith(metaCover))?.[1]);
+  if (direct) return direct;
+
+  // The cover page from the guide (EPUB 2) or the cover item of the manifest: an XHTML page around the picture
+  const guide = els.find((el) => localName(el.name) === 'reference' && el.attrs.type === 'cover')?.attrs.href;
+  const pagePath = guide ? resolvePath(opfPath, guide) : undefined;
+  const pageItem = items.find(([id, m]) => /^cover(page)?$/i.test(id) && /html|xml/.test(m.type))?.[1];
+  const page = pagePath ?? (pageItem ? resolvePath(opfPath, pageItem.href) : undefined);
+  const xhtml = page ? readText(files, page) : undefined;
+  if (page && xhtml) {
+    const src = /<img[^>]*\ssrc\s*=\s*["']([^"']+)["']/i.exec(xhtml)?.[1] ?? /<image[^>]*href\s*=\s*["']([^"']+)["']/i.exec(xhtml)?.[1];
+    if (src) {
+      const path = resolvePath(page, src);
+      const found = pick({ href: relativePath(opfPath, path), type: items.find(([, m]) => resolvePath(opfPath, m.href) === path)?.[1].type ?? '', props: '' });
+      if (found) return found;
+    }
+  }
+
+  const images = items.map(([, m]) => m).filter((m) => imageType(m));
+  return pick(images.find((m) => /cover/i.test(m.href))) ?? pick(images[0]);
+}
+
+/** A link from the file at `base` to the zip path `target` (both full paths in the zip), so resolvePath gets back to it */
+function relativePath(base: string, target: string): string {
+  const from = base.split('/').slice(0, -1);
+  const to = target.split('/');
+  let i = 0;
+  while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++;
+  return [...from.slice(i).map(() => '..'), ...to.slice(i)].join('/');
+}
+
 export function parseEpub(data: Uint8Array): ParsedBook {
   let files: Record<string, Uint8Array>;
   try {
@@ -234,7 +295,7 @@ export function parseEpub(data: Uint8Array): ParsedBook {
 
   const els = xmlElements(opf);
   const meta = (name: string) => els.find((el) => localName(el.name) === name)?.text.replace(/\s+/g, ' ').trim() || undefined;
-  const manifest = new Map<string, { href: string; type: string; props: string }>();
+  const manifest = new Map<string, ManifestItem>();
   for (const el of els) {
     if (localName(el.name) === 'item' && el.attrs.id && el.attrs.href) {
       manifest.set(el.attrs.id, { href: el.attrs.href, type: el.attrs['media-type'] ?? '', props: el.attrs.properties ?? '' });
@@ -261,14 +322,8 @@ export function parseEpub(data: Uint8Array): ParsedBook {
   }
   if (chapters.length === 0) throw new EpubError('No text was found in this EPUB', 'empty');
 
-  let cover: string | undefined;
-  const coverItem =
-    [...manifest.values()].find((m) => m.props.split(' ').includes('cover-image')) ??
-    manifest.get(els.find((el) => localName(el.name) === 'meta' && el.attrs.name === 'cover')?.attrs.content ?? '');
-  if (coverItem && coverItem.type.startsWith('image/')) {
-    const bytes = files[resolvePath(opfPath, coverItem.href)];
-    if (bytes && bytes.length <= MAX_COVER_BYTES) cover = `data:${coverItem.type};base64,${toBase64(bytes)}`;
-  }
+  const found = findCover(files, opfPath, els, manifest);
+  const cover = found && found.bytes.length <= MAX_COVER_BYTES ? `data:${found.type};base64,${toBase64(found.bytes)}` : undefined;
 
   return { title: meta('title') ?? 'Untitled book', author: meta('creator'), language, chapters, cover };
 }

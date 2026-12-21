@@ -106,8 +106,12 @@ export interface Book {
   format: 'epub' | 'pdf';
   /** Tells the same file imported again */
   fileHash: string;
-  /** A small cover picture as a data: URI */
+  /** The cover as a data: URI, kept in the record by books imported before LYR-216 */
   cover?: string;
+  /** The cover is stored apart (services/bookCover), under the same id */
+  hasCover?: boolean;
+  /** When the cover was last replaced, to redraw it */
+  coverAt?: number;
   chapters: { title: string; paragraphs: number }[];
   wordCount: number;
   importedAt: number;

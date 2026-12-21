@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from '../services/storageWrites';
 import { deleteBookText, saveBookText } from '../services/bookText';
+import { deleteBookCover, saveBookCover } from '../services/bookCover';
+import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 
@@ -25,6 +27,8 @@ interface BooksState {
   /** Saves an imported book and its text, and returns the new book */
   addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string }) => Promise<Book>;
   updateBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
+  /** Replaces a book's cover with a picture (a data: URI), without touching the rest of the book */
+  setCover: (id: string, cover: string) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
   openBook: (id: string) => void;
   setPosition: (id: string, position: BookPlace) => void;
@@ -66,13 +70,14 @@ export const useBooks = create<BooksState>((set, get) => ({
       languages: details.languages,
       format: 'epub',
       fileHash: details.fileHash,
-      cover: parsed.cover,
       chapters: parsed.chapters.map((c) => ({ title: c.title, paragraphs: c.paragraphs.length })),
       wordCount: countBookWords(parsed.chapters).words,
       importedAt: now,
       position: { chapter: 0, paragraph: 0 },
     };
     await saveBookText({ bookId: id, chapters: parsed.chapters });
+    // A cover that can't be saved just leaves the book without one
+    if (parsed.cover) book.hasCover = await saveBookCover(id, parsed.cover).then(() => true, () => false);
     const books = [book, ...get().books];
     set({ books });
     await saveBooks(books);
@@ -85,11 +90,19 @@ export const useBooks = create<BooksState>((set, get) => ({
     void saveBooks(books);
   },
 
+  setCover: async (id, cover) => {
+    await saveBookCover(id, cover);
+    rememberBookCover(id, cover);
+    get().updateBook(id, { cover: undefined, hasCover: true, coverAt: Date.now() });
+  },
+
   deleteBook: async (id) => {
     const books = get().books.filter((b) => b.id !== id);
     set({ books, currentBookId: get().currentBookId === id ? books[0]?.id ?? null : get().currentBookId });
     await saveBooks(books);
     await deleteBookText(id).catch(() => {});
+    await deleteBookCover(id).catch(() => {});
+    forgetBookCover(id);
   },
 
   openBook: (id) => {

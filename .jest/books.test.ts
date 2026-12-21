@@ -16,6 +16,12 @@ vi.mock('../src/services/bookText', () => ({
   deleteBookText: async (id: string) => void savedTexts.delete(id),
   pickBookFile: async () => null,
 }));
+const savedCovers = new Map<string, string>();
+vi.mock('../src/services/bookCover', () => ({
+  saveBookCover: async (id: string, cover: string) => void savedCovers.set(id, cover),
+  loadBookCover: async (id: string) => savedCovers.get(id) ?? null,
+  deleteBookCover: async (id: string) => void savedCovers.delete(id),
+}));
 
 // Books mode, Phase 1 (LYR-187)
 describe('splitSentences', () => {
@@ -112,6 +118,33 @@ describe('parseEpub', () => {
     expect(hashBytes(epub())).toBe(hashBytes(epub()));
   });
 
+  it('finds the cover however the EPUB names it, and keeps big ones', () => {
+    const png = new Uint8Array(300_000).fill(7);
+    const withOpf = (items: string, extra = '') =>
+      epub({ 'OEBPS/content.opf': strToU8(OPF.replace('<item id="css"', `${items}<item id="css"`).replace('</package>', `${extra}</package>`)), 'OEBPS/images/front.png': png });
+    // EPUB 3 cover-image, over the old 120 KB cap
+    const v3 = parseEpub(withOpf('<item id="i" href="images/front.png" media-type="image/png" properties="cover-image"/>'));
+    expect(v3.cover?.startsWith('data:image/png;base64,')).toBe(true);
+    // EPUB 2 guide: a cover page around the picture
+    const page = '<html><body><div><img src="../images/front.png" alt=""/></div></body></html>';
+    const guide = parseEpub(
+      epub({
+        'OEBPS/content.opf': strToU8(
+          OPF.replace('<item id="css"', '<item id="cp" href="text/cover.xhtml" media-type="application/xhtml+xml"/><item id="im" href="images/front.png" media-type="image/png"/><item id="css"').replace(
+            '</package>',
+            '<guide><reference type="cover" href="text/cover.xhtml"/></guide></package>',
+          ),
+        ),
+        'OEBPS/text/cover.xhtml': strToU8(page),
+        'OEBPS/images/front.png': png,
+      }),
+    );
+    expect(guide.cover).toBe(v3.cover);
+    // No declaration: a picture named cover, then the first picture
+    expect(parseEpub(withOpf('<item id="i" href="images/front.png" media-type="image/png"/>')).cover).toBe(v3.cover);
+    expect(parseEpub(epub()).cover).toBeUndefined();
+  });
+
   it('keeps a heading and leaves out scripts and styles', () => {
     expect(xhtmlParagraphs('<h2>Title</h2><script>x()</script><p>One <i>two</i>.</p>')).toEqual({ heading: 'Title', paragraphs: ['Title', 'One two.'] });
   });
@@ -161,5 +194,20 @@ describe('the books store', () => {
     await useBooks.getState().deleteBook('book-1');
     expect(useBooks.getState().books).toEqual([]);
     expect(savedTexts.has('book-1')).toBe(false);
+  });
+
+  it('stores a cover apart from the book record, and removes it with the book', async () => {
+    const { useBooks } = await import('../src/store/useBooks');
+    const parsed = { ...parseEpub(epub()), cover: 'data:image/png;base64,AAAA' };
+    const book = await useBooks.getState().addBook(parsed, { title: 'T', languages: ['German'], fileHash: 'c' });
+    expect(book.cover).toBeUndefined();
+    expect(book.hasCover).toBe(true);
+    expect(savedCovers.get('book-1')).toBe('data:image/png;base64,AAAA');
+    await useBooks.getState().setCover('book-1', 'data:image/png;base64,BBBB');
+    expect(savedCovers.get('book-1')).toBe('data:image/png;base64,BBBB');
+    expect(useBooks.getState().books[0].coverAt).toBeGreaterThan(0);
+    expect(useBooks.getState().books).toHaveLength(1);
+    await useBooks.getState().deleteBook('book-1');
+    expect(savedCovers.has('book-1')).toBe(false);
   });
 });

@@ -67,6 +67,8 @@ export const SYNCED_KEYS = [
   // More one-off migrations on the synced words
   'senses_migrated',
   'case_twins_merged',
+  // The reader's own text size, spacing and audio settings (LYR-214)
+  'book_settings',
 ] as const;
 
 // Not synced on purpose: 'books' and 'app_mode' (a book's text and cover are files on one device, so a synced

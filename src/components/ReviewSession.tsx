@@ -1664,7 +1664,7 @@ function ReviewQuestion({
   return (
     <View style={styles.question}>
       {/* Where the word stands in the Prioritize list, not tappable: Words would show the answer (LYR-189) */}
-      {!answered && <QuizStandingPill entry={entry} isWide={isWide} />}
+      {!answered && <QuizStandingPill entry={entry} isWide={isWide} centered={listen || speak} />}
       {showLine && !answered && (
         <Text style={[styles.line, speak && styles.lineCentered]}>
           {lineWord && wordAt ? (

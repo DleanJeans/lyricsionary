@@ -184,7 +184,7 @@ export default function WordStanding({ entry, before, placeholder = false, segme
  * Common a range. Missed also says how often the word was missed: always on a wide screen, in place of the
  * place on a tap on a narrow one, which has no room for both.
  */
-export function QuizStandingPill({ entry, isWide }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; isWide?: boolean }) {
+export function QuizStandingPill({ entry, isWide, centered = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; isWide?: boolean; /** Listening and Speaking quizzes centre their prompt, so the pill sits in the middle (LYR-200) */ centered?: boolean }) {
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const [stored] = usePersistedState<StoredReviewPriority>(REVIEW_PRIORITY_KEY, DEFAULT_REVIEW_PRIORITY, isReviewPriority);
@@ -205,7 +205,7 @@ export function QuizStandingPill({ entry, isWide }: { entry: Pick<WordEntry, 'wo
   if (count && !isWide) {
     // Narrow: a tap swaps the place for how often it was missed, and back
     return (
-      <View style={styles.quizRow}>
+      <View style={[styles.quizRow, centered && styles.quizRowCentered]}>
         <TouchableOpacity style={[styles.item, styles.pill, { flexShrink: 1 }]} onPress={() => setShowCount((v) => !v)} hitSlop={6} accessibilityRole="button" accessibilityLabel={showCount ? count : place}>
           {icon}
           <Text style={styles.text}>{showCount ? count : place}</Text>
@@ -214,7 +214,7 @@ export function QuizStandingPill({ entry, isWide }: { entry: Pick<WordEntry, 'wo
     );
   }
   return (
-    <View style={styles.quizRow}>
+    <View style={[styles.quizRow, centered && styles.quizRowCentered]}>
       <View style={[styles.item, styles.pill, { flexShrink: 1 }]} accessible accessibilityLabel={count ? `${place}, ${count}` : place}>
         {icon}
         <Text style={styles.text}>{place}</Text>
@@ -261,6 +261,7 @@ const styles = StyleSheet.create({
   // Outlined like the split pill above it, and shrinks before Don't count does
   wrongPill: { borderColor: SEGMENT_LINE, flexShrink: 1, minWidth: 0 },
   quizRow: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '100%' },
+  quizRowCentered: { alignSelf: 'center' },
   quizLine: { width: 1, alignSelf: 'stretch', marginVertical: 2, backgroundColor: SEGMENT_LINE },
   segmentLine: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: SEGMENT_LINE },
 });

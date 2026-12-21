@@ -52,7 +52,12 @@ describe('GOOGLE_DARK_JS', () => {
 });
 
 describe('webFrameDarkFilter', () => {
-  it('darkens only Wiktionary frames on web', () => {
+  it('darkens Google frames on web, which always load white in an iframe', () => {
+    expect(webFrameDarkFilter('https://www.google.com/search?igu=1&q=English+define+hallo')).toContain('invert');
+    expect(webFrameDarkFilter('https://www.google.de/search?igu=1&q=x')).toContain('invert');
+    expect(webFrameDarkFilter('https://google.com.evil.io/search?q=x')).toBeUndefined();
+  });
+  it('darkens Wiktionary frames on web and leaves other sites alone', () => {
     expect(isWiktionaryUrl('https://en.m.wiktionary.org/wiki/Liebe?minervanightmode=1')).toBe(true);
     expect(isWiktionaryUrl('https://wiktionary.org.evil.io/')).toBe(false);
     expect(webFrameDarkFilter('https://en.wiktionary.org/wiki/Liebe')).toContain('invert');

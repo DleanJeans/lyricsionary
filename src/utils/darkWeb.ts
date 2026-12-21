@@ -25,7 +25,8 @@ s.textContent='html{background:#f0f0e5!important;filter:invert(1) hue-rotate(180
 (document.head||document.documentElement).appendChild(s);
 }catch(e){}})();true;`;
 
-// The web iframe is cross-origin, so only the app-side backdrop can be dark there.
+// Native only: the web shim (WebView.web.tsx) can't inject into its cross-origin iframe and uses
+// webFrameDarkFilter instead.
 export function darkWebViewProps(uri?: string | null) {
   return {
     backgroundColor: WEBVIEW_DARK_BACKGROUND,
@@ -45,9 +46,13 @@ export function isWiktionaryUrl(uri?: string | null): boolean {
   }
 }
 
-// Wiktionary's ?minervanightmode=1 is gone and its night theme lives in a cookie the web app's
-// cross-origin iframe can't set, so the iframe itself is inverted from outside (pictures flipped
-// back isn't possible from here, but they stay readable).
+// Pages the web app's cross-origin iframe can't restyle, so the iframe itself is inverted from outside
+// (pictures inside can't be flipped back from here, but they stay readable):
+// - Wiktionary: ?minervanightmode=1 is gone and its night theme lives in a cookie the iframe can't set.
+// - Google: the framed search (igu=1) still loads white even with the iframe's color-scheme: dark
+//   (its theme setting is a cookie the iframe can't use), so it gets the same treatment (LYR-39).
+const FRAME_DARK_FILTER = 'invert(0.92) hue-rotate(180deg)';
+
 export function webFrameDarkFilter(uri?: string | null): string | undefined {
-  return isWiktionaryUrl(uri) ? 'invert(0.92) hue-rotate(180deg)' : undefined;
+  return isWiktionaryUrl(uri) || isGoogleUrl(uri) ? FRAME_DARK_FILTER : undefined;
 }

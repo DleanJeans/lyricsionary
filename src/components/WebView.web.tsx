@@ -71,6 +71,6 @@ const iframeStyles: React.CSSProperties = {
   width: '100%',
   height: '100%',
   border: 'none',
-  colorScheme: 'dark', // hint only: cross-origin pages like Google can't be restyled from here
+  colorScheme: 'dark', // hint only: Google and Wiktionary ignore it, so webFrameDarkFilter darkens them
   flex: 1,
 };

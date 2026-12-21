@@ -111,9 +111,10 @@ describe('Say the word layout (LYR-201 follow-up)', () => {
   const lineWords = readFileSync(join(__dirname, '../src/components/LyricLineWords.tsx'), 'utf8');
 
   it('goes line, flag and prompt, mic, then IPA and recordings', () => {
-    const mic = quiz.indexOf('styles.micButton');
+    // The mic box (SpeakWord.tsx) comes after the prompt, with the IPA and recordings under the mic inside it
+    const mic = quiz.indexOf('<SpeakWordBox speech={speech}>');
     expect(mic).toBeGreaterThan(quiz.indexOf('style={[styles.promptRow'));
-    expect(quiz.indexOf('{!answered && belowSpeak}')).toBeGreaterThan(mic);
+    expect(quiz.indexOf('<SpeakWordBox speech={speech}>{belowSpeak}</SpeakWordBox>')).toBe(mic);
     const below = session.indexOf('belowSpeak={speak ? (');
     expect(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below)).toBeGreaterThan(below);
     expect(session.indexOf("kind === 'meaning' && !audioHidden && <PronunciationAudio", below)).toBeGreaterThan(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below));

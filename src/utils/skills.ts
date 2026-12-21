@@ -812,3 +812,26 @@ export function migrateToSkills<W extends SkillWord & { masteryLevel?: MasteryLe
   } else w = { ...w, refresh: undefined };
   return { ...w, masteryLevel: scoreLevel(wordScore(w)) };
 }
+
+// ---- Say it for Speaking (LYR-205): after a right review answer, saying the word counts as Say the word ----
+
+/** The quiz type a word said after a review answer counts as: Say the word, the easy one */
+export const SAY_IT_TYPE = 'say-word';
+
+/**
+ * Whether a right review answer offers to say the word for Speaking: Speaking is on for its language and
+ * unlocked for the word (Meaning 50%), and Say the word isn't ticked off yet, so saying it now saves that
+ * quiz its own turn later
+ */
+export function offersSayIt(word: SkillWord): boolean {
+  if (!hasNeed(word, 'speak') || !isUnlocked(word, 'speaking')) return false;
+  return !word.quizTypes?.[SAY_IT_TYPE]?.correct;
+}
+
+/** The points saying it is worth: Say the word's 25, less 5 for each hint taken (the IPA, the recording) */
+export const sayItPoints = (hints: number) => hintedTypePoints(hints);
+
+/** What saying the word after a review answer changes: Say the word ticked off, or with hints the points kept */
+export function afterSayIt(word: SkillWord, hints: number, now: number): SkillChanges {
+  return afterTypeAnswer(word, SAY_IT_TYPE, true, hints > 0, now, undefined, hints > 0 ? sayItPoints(hints) : 0);
+}

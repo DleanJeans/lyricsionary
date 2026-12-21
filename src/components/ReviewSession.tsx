@@ -21,7 +21,7 @@ import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
 import { type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
-import { askableTypes, hintedTypePoints, isRefreshDue, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { askableTypes, hintedTypePoints, isRefreshDue, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -43,6 +43,9 @@ import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } fr
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
+import HintButton from './HintButton';
+import SayItRow, { type SayItState } from './SayItRow';
+import { canAskSpeaking } from '../services/speechRecognition';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
@@ -256,6 +259,8 @@ interface QuestionState {
   sayHints?: SayHint[];
   /** "I can't say it" was tapped: the word shows and plays, to be said after hearing it */
   cantSay?: boolean;
+  /** The say-it row after a right answer (LYR-205): its hints and whether the word was said */
+  sayIt?: SayItState | null;
 }
 
 /** A speaking gap quiz's hints (LYR-201): meanings over the line's words, the translation, then the meaning highlighted in it */
@@ -269,24 +274,9 @@ function occurrenceAt(line: string, word: string, start: number): number {
   return at >= 0 ? at + 1 : 1;
 }
 
-/** One of a speaking gap quiz's hints: what it shows and its 5 points, greyed out once taken (LYR-201) */
+/** One of a speaking gap quiz's hints, drawn by the shared HintButton (LYR-201) */
 function SayHintButton({ hint, used, costs, onPress }: { hint: SayHint; used: boolean; costs: boolean; onPress: () => void }) {
-  return (
-    <BusyTouchable
-      spinnerColor={Colors.primaryLight}
-      onPress={onPress}
-      disabled={used}
-      hitSlop={4}
-      style={[ui.outlineButtonCompact, styles.sayHint, used && styles.sayHintUsed]}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: used }}
-      accessibilityLabel={`Hint: ${SAY_HINT_LABELS[hint].toLowerCase()}${costs ? `, costs 5 points` : ''}${used ? ', taken' : ''}`}
-    >
-      <Ionicons name={SAY_HINT_ICONS[hint] as any} size={15} color={used ? Colors.textMuted : Colors.primaryLight} />
-      <Text style={[ui.outlineCompactText, used && { color: Colors.textMuted }]}>{SAY_HINT_LABELS[hint]}</Text>
-      {costs ? <Text style={[styles.sayHintCost, used && styles.hintLabelStruck]}>−5</Text> : null}
-    </BusyTouchable>
-  );
+  return <HintButton icon={SAY_HINT_ICONS[hint]} label={SAY_HINT_LABELS[hint]} used={used} costs={costs} onPress={onPress} />;
 }
 
 /** One of a speaking quiz's actions in their shared box: I don't remember, I can't say it, Can't use the mic (LYR-201) */
@@ -1650,7 +1640,23 @@ function ReviewQuestion({
   const [sayHints, setSayHints] = useState<SayHint[]>(kept?.sayHints ?? []);
   // "I can't say it": the word shows and plays, and saying it after hearing it earns nothing but isn't a miss
   const [cantSay, setCantSay] = useState(!!kept?.cantSay);
-  if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay };
+  // After a right answer, saying the word counts as Say the word (LYR-205): offered once the answer is in,
+  // for a quiz that neither asked for speech nor played or showed the word's sound (listening, IPA)
+  const [sayIt, setSayIt] = useState<SayItState | null>(kept?.sayIt ?? null);
+  const offersSay = !practice && !speak && !listen && !ipa && offersSayIt(entry) && canAskSpeaking();
+  // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
+  const sayItOpen = !!sayIt && !sayIt.said;
+  const answeredRight = (correct: boolean, partial?: 'close' | 'hinted') => {
+    if (correct && offersSay) setSayIt({ hints: [], said: false });
+    onAnswered(correct, partial);
+  };
+  const saidIt = () => {
+    const hints = sayIt?.hints.length ?? 0;
+    setSayIt((was) => (was ? { ...was, said: true } : was));
+    // The answer itself is saved first, so saying it adds to it rather than being written over
+    void flushPendingQuizSaves().then(() => useStore.getState().recordSayIt(entry.id, hints));
+  };
+  if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay, sayIt };
   const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
@@ -1961,7 +1967,8 @@ function ReviewQuestion({
         restoreRef={quizState}
         restoreKey={`${entry.id}-${practice ? "r" : "f"}`}
         onRestoreChange={onQuizStateChange}
-        onAnswered={onAnswered}
+        onAnswered={answeredRight}
+        hideAnswerIpa={sayItOpen}
         isWide={isWide}
         practice={practice}
         typed={(!!ipa && kind === 'lyric') || !!item.typed}
@@ -1996,7 +2003,7 @@ function ReviewQuestion({
           top: (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} />
+              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
@@ -2041,7 +2048,7 @@ function ReviewQuestion({
                       <Text style={[styles.iconButtonText, savedLine && { color: Colors.success }]}>{savedLine ? 'Saved' : 'Save'}</Text>
                     </BusyTouchable>
                   )}
-                  {inline ? null : <PlayLineButton song={song} line={line} style={styles.iconButton} />}
+                  {inline || sayItOpen ? null : <PlayLineButton song={song} line={line} style={styles.iconButton} />}
                   {songId && !inline ? (
                     <BusyTouchable spinnerColor={Colors.primaryLight}
                       hitSlop={6}
@@ -2063,6 +2070,10 @@ function ReviewQuestion({
             ) : null}
           </>
           ),
+          // Say it for Speaking, under the kept options (LYR-205)
+          bottom: correct && sayIt ? (
+            <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={saidIt} />
+          ) : undefined,
         })}
       />
       {listen && !answered && <SwitchQuizButton onPress={() => setNoAudio(true)} />}
@@ -2149,7 +2160,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, correct, verdict, onLookUp, facts, wrong }: { onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, correct, verdict, onLookUp, facts, wrong }: { /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
@@ -2174,7 +2185,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           </View>
         )}
         <View style={{ marginLeft: 'auto' }}>
-          <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />
+          {hideAudio ? null : <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />}
         </View>
       </View>
       <View style={styles.wordRow}>
@@ -2402,9 +2413,6 @@ const styles = StyleSheet.create({
   sayAudio: { alignItems: 'center' },
   sayBelow: { alignSelf: 'stretch', alignItems: 'center', gap: 4 },
   sayHintRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sayHint: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
-  sayHintUsed: { borderColor: Colors.border },
-  sayHintCost: { fontSize: 13, fontWeight: '500', color: Colors.textMuted },
   sayActions: {
     alignSelf: 'stretch',
     flexDirection: 'row',

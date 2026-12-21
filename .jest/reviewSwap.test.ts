@@ -48,9 +48,12 @@ describe('Say the word quiz when speech cannot be recognized', () => {
   const { readFileSync } = require('node:fs') as typeof import('node:fs');
   const quiz = readFileSync('src/components/WordQuiz.tsx', 'utf8');
   const session = readFileSync('src/components/ReviewSession.tsx', 'utf8');
+  // The mic itself lives in SpeakWord.tsx, shared with Review's say-it row (LYR-205)
+  const speak = readFileSync('src/components/SpeakWord.tsx', 'utf8');
   it('greys the mic out and hides the note and "I can\'t say it"', () => {
-    expect(quiz).toMatch(/speechOff \? 'mic-off'/);
-    expect(quiz).toMatch(/!answered && mode === 'recognizer' && <Text style=\{styles\.speakHint\}/);
+    expect(speak).toMatch(/off \? 'mic-off'/);
+    expect(speak).toMatch(/speech\.mode === 'recognizer' && <Text style=\{styles\.status\}/);
+    expect(quiz).toMatch(/answered \? \(\s*<View style=\{styles\.speakBox\} \/>\s*\) : \(\s*<SpeakWordBox speech=\{speech\}>/);
     expect(quiz).toMatch(/typed && !answered && !speechOff && !renderGiveUp &&/);
     // Review's box of speaking actions (LYR-201) leaves "I can't say it" out too
     expect(session).toMatch(/!cantSay && speechMode !== 'none' \? <SayAction icon="volume-medium-outline" label="I can't say it"/);
@@ -60,7 +63,8 @@ describe('Say the word quiz when speech cannot be recognized', () => {
     expect(session).toMatch(/speechMode === 'dictation' \? "Can't use dictation\?"/);
   });
   it('shows the dictation box in a browser without a recognizer', () => {
-    expect(quiz).toMatch(/mode === 'dictation' && <DictationBox/);
+    expect(speak).toMatch(/if \(speech\.mode !== 'dictation'\) return null;\s*return <DictationBox/);
+    expect(speak).toMatch(/<SpeakDictation speech=\{speech\} \/>/);
   });
 });
 

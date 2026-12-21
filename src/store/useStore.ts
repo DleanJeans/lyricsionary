@@ -22,7 +22,7 @@ import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, afterRetryMiss, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -260,6 +260,8 @@ interface AppState {
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number) => Promise<WordEntry | undefined>;
+  /** The word said into the mic after a right review answer (LYR-205): counts as Say the word, 5 points less for each hint */
+  recordSayIt: (id: string, hints: number) => Promise<void>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
@@ -778,6 +780,14 @@ export const useStore = create<AppState>((set, get) => ({
     void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
     await get().recordActivity({ answers: 1 });
     return before;
+  },
+
+  recordSayIt: async (id, hints) => {
+    const before = get().words.find((w) => w.id === id);
+    if (!before) return;
+    const now = Date.now();
+    const history = addWordEvent(before.history, { at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, ...(hints > 0 ? { hinted: true } : {}) });
+    await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), history });
   },
 
   recordLineAnswer: async (lineTypeId, results, line) => {

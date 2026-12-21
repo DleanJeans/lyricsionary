@@ -1,3 +1,4 @@
+import type { Book } from '../types';
 import { useBooks } from '../store/useBooks';
 import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -80,6 +81,12 @@ type SenseListItem =
       block: WordSenseData;
     };
 
+/** The title of the chapter a book context is from */
+function chapterOf(book: Book | undefined, block: WordSenseData): string | undefined {
+  const at = block.bookAt?.chapter;
+  return at === undefined ? undefined : book?.chapters[at]?.title;
+}
+
 export default function WordSenseList({
   language,
   onWordPress,
@@ -107,7 +114,7 @@ export default function WordSenseList({
     // A context from a book shows the book and its author where a song's name and artist would be
     if (block.bookId && !block.songId) {
       const book = books.find((b) => b.id === block.bookId);
-      return { song: undefined, songTitle: book?.title ?? block.bookTitle, songArtist: book?.author };
+      return { song: undefined, songTitle: book?.title ?? block.bookTitle, songArtist: book?.author, fromBook: true, chapterTitle: chapterOf(book, block) };
     }
     const song = block.songId ? songsById.get(block.songId) : undefined;
     return {

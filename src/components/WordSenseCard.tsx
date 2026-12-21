@@ -51,6 +51,10 @@ interface WordSenseCardProps {
   /** The song the line is from, shown at the top of the card */
   songTitle?: string;
   songArtist?: string;
+  /** The line is from a book: its header shows a book icon */
+  fromBook?: boolean;
+  /** A book context's chapter, shown under its sentence */
+  chapterTitle?: string;
   /** The song the line is from, to keep a note on the line there */
   song?: Song;
   /** Folded, the card shows only its line, translation and meaning; tap it to open it */
@@ -96,6 +100,8 @@ export default function WordSenseCard({
   isRemoved = false,
   songTitle,
   songArtist,
+  fromBook,
+  chapterTitle,
   song,
   expanded = true,
   onExpand,
@@ -151,7 +157,7 @@ export default function WordSenseCard({
       style={styles.header}
       {...(openSong ? { onPress: openSong, accessibilityRole: 'button', accessibilityLabel: `Open ${songTitle} in Learn` } : {})}
     >
-      <Ionicons name="musical-notes" size={14} color={songTitle ? Colors.primaryLight : Colors.textMuted} />
+      <Ionicons name={fromBook ? 'book' : 'musical-notes'} size={14} color={songTitle ? Colors.primaryLight : Colors.textMuted} />
       <MarqueeRow>
         {songTitle ? (
           <>
@@ -242,6 +248,7 @@ export default function WordSenseCard({
               selectedTranslation={definition}
               selectedTranslationAt={definitionAt}
             />
+            {chapterTitle ? <Text style={styles.chapterText}>{chapterTitle}</Text> : null}
           </View>
         ) : (
           <TextInput
@@ -534,6 +541,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: Colors.text,
+  },
+  chapterText: {
+    marginTop: 6,
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   headerArtist: {
     flexShrink: 1,

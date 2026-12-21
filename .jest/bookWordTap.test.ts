@@ -27,3 +27,19 @@ describe('Book contexts in Look Up (LYR-213)', () => {
     expect(src('screens/LearnScreen.tsx')).toContain('<TappedWordCard');
   });
 });
+
+describe('Header marquee and icon (LYR-213)', () => {
+  it('a book context shows a book icon, and the marquee slides on the native driver', () => {
+    expect(src('components/WordSenseCard.tsx')).toContain("fromBook ? 'book'");
+    const marquee = src('components/MarqueeRow.tsx');
+    expect(marquee).toContain('useNativeDriver: true');
+    expect(marquee).not.toContain('useNativeDriver: false');
+  });
+});
+
+describe('Chapter under a book context (LYR-213)', () => {
+  it('the card shows the chapter title under the sentence', () => {
+    expect(src('components/WordSenseCard.tsx')).toContain('chapterTitle');
+    expect(src('components/WordSenseList.tsx')).toContain('chapterOf(book, block)');
+  });
+});

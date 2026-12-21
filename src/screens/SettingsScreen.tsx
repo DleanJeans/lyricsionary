@@ -10,6 +10,7 @@ import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import LevelButtonSkills from '../components/LevelButtonSkills';
+import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -77,6 +78,9 @@ export default function SettingsScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Section title="Account">
             <AccountCard />
+          </Section>
+          <Section title="Languages">
+            <NativeLanguages />
           </Section>
           <Section title="Quiz">
             <LevelButtonSkills />

@@ -3,6 +3,7 @@ import { cleanLyricWord, isLyricWord, splitLyricTokens } from '../utils/cleanLyr
 import { getWiktionaryDefinitions, getWiktionaryPronunciation } from '../utils/wiktionary';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
 import { hasPreloadedIpa, preloadedIpaKey, setPreloadedWord } from '../utils/preloadedIpa';
+import { isNativeLanguage } from '../utils/nativeLanguages';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 
 /** Lookups at once, and the pause before the next one starts, so Wiktionary isn't hammered */
@@ -47,6 +48,7 @@ export function useBookPreload({
   enabled,
   isSaved,
   isQuiet,
+  nativeLanguages = [],
 }: {
   paragraphs: string[][];
   visible: { from: number; to: number } | null;
@@ -54,6 +56,8 @@ export function useBookPreload({
   enabled: boolean;
   isSaved: (word: string) => boolean;
   isQuiet: (word: string) => boolean;
+  /** Words in these languages are never preloaded */
+  nativeLanguages?: string[];
 }) {
   const [version, setVersion] = useState(0);
   const pending = useRef(new Set<string>());
@@ -79,7 +83,7 @@ export function useBookPreload({
 
   const language = languages[0];
   useEffect(() => {
-    if (!enabled || !visible || !language) return;
+    if (!enabled || !visible || !language || isNativeLanguage(language, nativeLanguages)) return;
     // What's on screen first, then a screen's worth below it
     const from = Math.max(0, visible.from);
     const to = Math.min(paragraphs.length - 1, visible.to + (visible.to - visible.from + 1));
@@ -137,7 +141,7 @@ export function useBookPreload({
       }, STAGGER_MS);
     };
     pump();
-  }, [enabled, visible, paragraphs, language]);
+  }, [enabled, visible, paragraphs, language, nativeLanguages]);
 
   return {
     version,

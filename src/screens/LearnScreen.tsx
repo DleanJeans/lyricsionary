@@ -101,6 +101,7 @@ import { findSavedWord, hasExactSpelling, hasSpelling, isCapitalizedWord, spelli
 import { withPreferredVariant } from '../languages/portuguese';
 import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
+import { isNativeLanguage, useNativeLanguages } from '../utils/nativeLanguages';
 import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
@@ -1642,6 +1643,7 @@ export default function LearnScreen() {
     };
   }, []);
   const preloadSongLanguage = song?.originalLanguages?.[0];
+  const [nativeLanguages] = useNativeLanguages();
   // Words looked up in earlier sessions show at once, and aren't asked again
   const [preloadCacheLoaded, setPreloadCacheLoaded] = useState(false);
   useEffect(() => {
@@ -1672,6 +1674,8 @@ export default function LearnScreen() {
         const wordLangs = wordLanguagesOf(lines[lineIndex].original, word) ?? lineLangs;
         const lineLanguage = wordLangs?.[0] ?? language;
         if (!word || !isLyricWord(word) || /\p{N}/u.test(word) || word.includes(' ') || isCjkWord(word)) continue;
+        // Native-language words aren't looked up on their own (Settings), only when tapped
+        if (isNativeLanguage(lineLanguage, nativeLanguages)) continue;
         // Elided words, e.g. l'essence, show their parts' IPA instead
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
         if (lineCtx.findSavedEntry(word)) continue;
@@ -1792,7 +1796,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf]);
+  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf, nativeLanguages]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

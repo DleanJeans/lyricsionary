@@ -29,6 +29,7 @@ import type { WordLookups } from '../utils/lineLookups';
 import type { BookText, RootTabParamList, WordEntry } from '../types';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import { useBookPreload } from '../hooks/useBookPreload';
+import { useNativeLanguages } from '../utils/nativeLanguages';
 
 /**
  * Books mode's reader, in Learn's place (LYR-187): one chapter at a time, each sentence drawn by Learn's line
@@ -133,7 +134,9 @@ export default function ReadScreen() {
     };
   }, [ctx, languages, words, isIgnored, isListed, compoundSplits]);
 
+  const [nativeLanguages] = useNativeLanguages();
   const preload = useBookPreload({
+    nativeLanguages,
     paragraphs,
     visible,
     languages,

@@ -17,7 +17,7 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false, compact = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
@@ -27,6 +27,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   short?: boolean;
   /** Full-width tabs over a line, the open one underlined (Write's Write | Translate | Saved, LYR-190) */
   underline?: boolean;
+  /** Tighter padding and text, so two switches fit side by side on a phone (Review picker's Prioritize most | Recently saved) */
+  compact?: boolean;
 }) {
   if (underline) {
     return (
@@ -64,7 +66,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
         return (
           <TouchableOpacity
             key={o.key}
-            style={[styles.option, fill && styles.optionFill, iconOnly && styles.optionShort, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -73,7 +75,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
             accessibilityLabel={o.accessibilityLabel ?? o.label}
           >
             {o.icon ? <Ionicons name={o.icon} size={14} color={on ? Colors.white : Colors.textSecondary} /> : null}
-            {iconOnly ? null : <Text style={[styles.text, on && styles.textOn]}>{o.label}</Text>}
+            {iconOnly ? null : <Text style={[styles.text, compact && styles.textCompact, on && styles.textOn]} numberOfLines={1}>{o.label}</Text>}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
                 <Text style={[styles.badgeText, on && styles.textOn]}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
@@ -104,6 +106,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: 13,
   },
+  optionCompact: { paddingHorizontal: 6 },
+  textCompact: { fontSize: 12 },
   optionShort: { paddingHorizontal: 8 },
   optionFill: { flex: 1, justifyContent: 'center' },
   optionOn: { backgroundColor: Colors.primary },

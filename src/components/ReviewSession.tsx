@@ -699,6 +699,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 <Text style={styles.sectionLabel}>{PRIORITIZE_LABEL}</Text>
                 <TabSwitch
                   selected={most}
+                  compact
                   onSelect={(key) => setPriority({ ...priority, most: key })}
                   options={firsts.map((key) => ({ key, label: FIRST_LABELS[key], accessibilityLabel: `Most ${key}` }))}
                 />
@@ -707,6 +708,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 <Text style={styles.sectionLabel}>{SAVED_LABEL}</Text>
                 <TabSwitch
                   selected={priority.saved}
+                  compact
                   onSelect={(key) => setPriority({ ...priority, saved: key })}
                   options={(['newest', 'oldest'] as const).map((key) => ({ key, label: key === 'newest' ? 'Newest' : 'Oldest', accessibilityLabel: `${key === 'newest' ? 'Newest' : 'Oldest'} saved first` }))}
                 />
@@ -2497,9 +2499,9 @@ const styles = StyleSheet.create({
   priorityCard: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 },
   skillChip: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 5, borderRadius: Radius.tile, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   skillChipText: { fontSize: 11, color: Colors.textSecondary },
-  // Prioritize Most and Recently saved side by side on a phone; they wrap only on a very narrow screen
-  priorityRowCard: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 10 },
-  priorityGroup: { gap: 4 },
+  // Prioritize most and Recently saved ALWAYS share one row: no flexWrap (it dropped Recently saved to a second row each time the pills grew, LYR-202); the switches are compact so both fit a phone
+  priorityRowCard: { flexDirection: 'row', columnGap: 8, alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 10 },
+  priorityGroup: { gap: 4, flexShrink: 1 },
   dueCount: { marginLeft: 'auto', fontSize: 13, color: Colors.textSecondary },
   mixFlag: { fontSize: 15 },
   sizeHint: {

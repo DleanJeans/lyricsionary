@@ -19,7 +19,7 @@ import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, la
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
-import { type Quiz } from '../utils/wordQuiz';
+import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
 import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
@@ -561,7 +561,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     }
     // Words no longer due since the review opened (e.g. answered on another device and synced) are left out
     const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words, skills).map((w) => w.id)) : null;
-    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || askableTypes(i.entry, Date.now(), skills).length > 0));
+    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || dueTypes(i.entry, Date.now(), skills).length > 0));
     const ordered = prioritizeItems(items, { ...priority, most }, state.songs, state.words);
     await songModeOn();
     if (skills) {

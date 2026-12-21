@@ -4,7 +4,7 @@ import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { afterLineAnswer, afterTypeAnswer, askableTypes, nextAskableAt, scoreLevel, wordScore } from './skills';
+import { afterLineAnswer, afterTypeAnswer, askableSkillMask, askableTypes, nextAskableAt, scoreLevel, skillMask, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -19,6 +19,11 @@ export interface QuizStats {
   lastWrongAt?: number;
   /** The local day ("2026-10-25") of the last answer that counted toward the next level */
   lastCountedDay?: string;
+  /**
+   * When each skill last had a quiz of its own (the skill the quiz type belongs to), for its own
+   * cooldown (LYR-209). Missing on words last answered before it: their last answer cools every skill.
+   */
+  skillAt?: Partial<Record<Skill, number>>;
 }
 
 export const QUIZ_RULES = {
@@ -28,8 +33,10 @@ export const QUIZ_RULES = {
   toRecalled: 3,
   /** Days a Recalled word goes without a quiz before a correct answer makes it Known */
   knownAfterDays: 14,
-  /** A word is quizzed once in this long, right or wrong, so its answers are spread out over the day */
+  /** A skill of a word is quizzed once in this long, right or wrong, so its answers are spread out over the day */
   cooldownMs: 4 * 60 * 60 * 1000,
+  /** A quiz of any skill holds the word's other skills off this long, so a word isn't asked twice in a row (LYR-209) */
+  otherSkillsMs: 60 * 60 * 1000,
   options: 4,
 };
 
@@ -49,9 +56,46 @@ export const localDay = (time: number) => {
 export const isCoolingDown = (quiz: QuizStats | undefined, now: number) =>
   !!quiz?.lastAnsweredAt && now - quiz.lastAnsweredAt < QUIZ_RULES.cooldownMs;
 
-/** Whether Review can ask the word now: not quizzed in the last few hours, and one of its skills can count (skills.ts) */
+/**
+ * When a skill of the word can be quizzed again (LYR-209): 4 hours after its own last quiz, and at
+ * least 1 hour after a quiz of any skill. A word last answered before skills had their own times
+ * waits the 4 hours on every skill, as it used to.
+ */
+export function skillRestedAt(quiz: QuizStats | undefined, skill: Skill): number {
+  const last = quiz?.lastAnsweredAt;
+  if (last === undefined) return 0;
+  if (!quiz?.skillAt) return last + QUIZ_RULES.cooldownMs;
+  const own = quiz.skillAt[skill];
+  return Math.max(own === undefined ? 0 : own + QUIZ_RULES.cooldownMs, last + QUIZ_RULES.otherSkillsMs);
+}
+
+/** Whether the skill was quizzed too recently, or another skill of the word in the last hour (LYR-209) */
+export const isSkillCoolingDown = (quiz: QuizStats | undefined, skill: Skill, now: number) => now < skillRestedAt(quiz, skill);
+
+/** The quiz types Review can ask the word now (askableTypes), leaving out the skills still cooling down */
+export const dueTypes = (entry: WordEntry, now: number, only?: readonly Skill[]): SkillType[] =>
+  askableTypes(entry, now, only).filter((t) => !isSkillCoolingDown(entry.quiz, t.skills[0], now));
+
+/** The skills Review could ask the word about now as a skillMask, like askableSkillMask but without the ones cooling down */
+export const dueSkillMask = (entry: WordEntry, now: number): number =>
+  askableSkillMask(entry, now) & ~skillMask(SKILLS.filter((s) => isSkillCoolingDown(entry.quiz, s, now)));
+
+/** Whether Review can ask the word now: one of its skills can count and isn't cooling down (skills.ts, LYR-209) */
 export function isDue(entry: WordEntry, now: number): boolean {
-  return !isCoolingDown(entry.quiz, now) && askableTypes(entry, now).length > 0;
+  return dueTypes(entry, now).length > 0;
+}
+
+/**
+ * The skills the word had a quiz of its own on earlier today, other than `skill` (LYR-209), so a
+ * result can say the word was already asked today about something else. Only words answered since
+ * skills got their own times know this.
+ */
+export function otherSkillsToday(quiz: QuizStats | undefined, skill: Skill | undefined, now: number): Skill[] {
+  const today = localDay(now);
+  return (Object.entries(quiz?.skillAt ?? {}) as [Skill, number][])
+    .filter(([s, at]) => s !== skill && at <= now && localDay(at) === today)
+    .sort((a, b) => a[1] - b[1])
+    .map(([s]) => s);
 }
 
 /** Days a wrong answer keeps a word on the Tricky list */
@@ -74,12 +118,26 @@ export function compareMostMissed(a: QuizStats | undefined, b: QuizStats | undef
   return (b?.wrong ?? 0) - (a?.wrong ?? 0) || share(b) - share(a);
 }
 
-/** When a quiz will next count toward the word's skills: now when due, null for a word at 100% with no refresh */
-export function nextDueAt(entry: WordEntry, now: number): number | null {
+/**
+ * When a quiz will next count toward the word's skills, and which skill it's for: now when due, null for
+ * a word at 100% with no refresh. Each skill waits out its own cooldown (skillRestedAt, LYR-209).
+ */
+export function nextDue(entry: WordEntry, now: number): { at: number; skill?: Skill } | null {
   const askable = nextAskableAt(entry, now);
   if (askable === null) return null;
-  const cooled = entry.quiz?.lastAnsweredAt !== undefined ? entry.quiz.lastAnsweredAt + QUIZ_RULES.cooldownMs : now;
-  return Math.max(askable, cooled, now);
+  const from = Math.max(askable, now);
+  let best: { at: number; skill?: Skill } | null = null;
+  for (const t of askableTypes(entry, from)) {
+    const skill = t.skills[0];
+    const at = Math.max(from, skillRestedAt(entry.quiz, skill));
+    if (!best || at < best.at) best = { at, skill };
+  }
+  return best ?? { at: from };
+}
+
+/** When a quiz will next count toward the word's skills: now when due, null for a word at 100% with no refresh */
+export function nextDueAt(entry: WordEntry, now: number): number | null {
+  return nextDue(entry, now)?.at ?? null;
 }
 
 /** "Due now", "Due in 3 hours", "Due tomorrow" or "Due in 12 days", for the word card */
@@ -147,6 +205,12 @@ export function recordAnswer(
   return { masteryLevel: current, quiz: right };
 }
 
+/** The quiz stats with the skill the quiz type belongs to marked as just quizzed (LYR-209) */
+function withSkillAt(quiz: QuizStats, quizType: string | undefined, now: number): QuizStats {
+  const skill = skillType(quizType)?.skills[0];
+  return skill ? { ...quiz, skillAt: { ...quiz.skillAt, [skill]: now } } : quiz;
+}
+
 /**
  * Everything an answer changes on a word: its quiz stats (cooldown, Tricky), its quiz type results
  * and refresh (skills.ts), and the level its score stands for
@@ -166,7 +230,7 @@ export function answerChanges(
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
   const skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition, hintPoints);
-  return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
+  return { quiz: withSkillAt(quiz, quizType, now), ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
 /** What a saved word's result in a whole-line typing quiz changes on it (skills.ts afterLineAnswer) */
@@ -178,7 +242,8 @@ export function lineAnswerChanges(
   /** The meaning the line uses, for a word with several (LYR-80) */
   definition?: string
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
-  const { quiz } = recordAnswer(word.masteryLevel, word.quiz, 'lyric', correct, now);
+  const { quiz: answered } = recordAnswer(word.masteryLevel, word.quiz, 'lyric', correct, now);
+  const quiz = withSkillAt(answered, lineTypeId, now);
   const skills = afterLineAnswer(word, lineTypeId, correct, now, definition);
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }

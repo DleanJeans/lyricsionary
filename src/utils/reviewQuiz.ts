@@ -9,8 +9,8 @@ import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningIn
 import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
-import { buildLyricQuiz, buildMeaningQuiz, isCoolingDown, isDue, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { afterLineBoost, askableSkillMask, askableTypes, definitionInLine, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, type Skill } from './skills';
+import { buildLyricQuiz, buildMeaningQuiz, dueSkillMask, dueTypes, isCoolingDown, isDue, isSkillCoolingDown, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
+import { afterLineBoost, askableTypes, definitionInLine, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, type Skill } from './skills';
 import { meaningKey } from './wordMeanings';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
@@ -672,7 +672,12 @@ export function* reviewItems(
   for (const entry of ordered) {
     if (covered.has(entry.id)) continue;
     // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
-    const askable = force ? [] : askableTypes(entry, now, skills);
+    // Skills still cooling down (LYR-209) come last, so a due word is asked about a skill that's rested
+    const allAskable = force ? [] : askableTypes(entry, now, skills);
+    const askable = [
+      ...allAskable.filter((t) => !isSkillCoolingDown(entry.quiz, t.skills[0], now)),
+      ...allAskable.filter((t) => isSkillCoolingDown(entry.quiz, t.skills[0], now)),
+    ];
     const plans: QuizPlan[] = force
       ? [force]
       : askable.flatMap((t) => {
@@ -815,7 +820,7 @@ export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = wor
   return words.filter((w) => {
     if (!isDue(w, now) || isIgnoredForLines(w.word, w.language)) return false;
     // Words whose ticked skills are all full add no points, so they're not asked
-    if (skills && !askableTypes(w, now, skills).length) return false;
+    if (skills && !dueTypes(w, now, skills).length) return false;
     const isPhrase = isCjkWord(w.word) || /\s/.test(w.word.trim());
     return isPhrase || !inPhrases.get(w.language)?.has(phraseWordKey(w.word));
   });
@@ -831,7 +836,7 @@ export function dueCountsByLanguage(words: WordEntry[], now: number, isExcluded:
 }
 
 /**
- * Words by language and by the skills they could be asked about now (askableSkillMask, 0 to 15): row[mask]
+ * Words by language and by the skills they could be asked about now (dueSkillMask, 0 to 15): row[mask]
  * is how many. Worked out once, so the review picker's skill toggles count from it without going through
  * every saved word's quiz types again on each tap.
  */
@@ -839,7 +844,7 @@ export type SkillTally = Record<string, number[]>;
 
 export function tallyBySkills(words: readonly WordEntry[], now: number): SkillTally {
   const tally: SkillTally = {};
-  for (const w of words) (tally[w.language] ??= new Array(1 << SKILLS.length).fill(0))[askableSkillMask(w, now)]++;
+  for (const w of words) (tally[w.language] ??= new Array(1 << SKILLS.length).fill(0))[dueSkillMask(w, now)]++;
   return tally;
 }
 
@@ -850,7 +855,7 @@ export function dueTally(words: WordEntry[], now: number, isExcluded: (language:
 
 /**
  * How many words of each language a tally has for the ticked skills, the same as filtering by
- * askableTypes(word, now, skills); with no skills (all four ticked) every word counts
+ * dueTypes(word, now, skills); with no skills (all four ticked) every word counts
  */
 export function countsForSkills(tally: SkillTally, skills?: readonly Skill[]): Record<string, number> {
   const want = skills ? skillMask(skills) : 0;

@@ -135,7 +135,15 @@ function mergeQuiz(ahead: QuizStats | undefined, behind: QuizStats | undefined):
     lastAnsweredAt: latest(a.lastAnsweredAt, b.lastAnsweredAt),
     lastCorrectAt: latest(a.lastCorrectAt, b.lastCorrectAt),
     lastWrongAt: latest(a.lastWrongAt, b.lastWrongAt),
+    // Each skill's last quiz of the two (LYR-209); none when neither form has them
+    ...(a.skillAt || b.skillAt ? { skillAt: mergeSkillAt(a.skillAt, b.skillAt) } : {}),
   };
+}
+
+function mergeSkillAt(a: QuizStats['skillAt'], b: QuizStats['skillAt']): QuizStats['skillAt'] {
+  const merged: NonNullable<QuizStats['skillAt']> = { ...a };
+  for (const [skill, at] of Object.entries(b ?? {}) as [keyof typeof merged, number][]) merged[skill] = latest(merged[skill], at);
+  return merged;
 }
 
 /**

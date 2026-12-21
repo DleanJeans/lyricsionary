@@ -12,3 +12,11 @@ describe('Review language picker, 0 due (LYR-199)', () => {
     expect(src).toContain('disabled: none');
   });
 });
+
+describe('Review picker Start review (LYR-199)', () => {
+  it('is named Start review and off with no skill ticked', () => {
+    expect(src).not.toContain('Start reviewing');
+    expect(src).toContain('const canStart = picked.length > 0 && skillsPicked.length > 0');
+    expect(src).toContain('disabled={!canStart || !!building}');
+  });
+});

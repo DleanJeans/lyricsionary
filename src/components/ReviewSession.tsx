@@ -449,6 +449,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   );
   // A language with nothing due can't be ticked, counted or started (LYR-199)
   const picked = pickedSel.filter((l) => counts[l] > 0);
+  // No ticked skill means nothing to ask, so Start review is off
+  const canStart = picked.length > 0 && skillsPicked.length > 0;
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
   const multi = picked.length > 1;
@@ -473,7 +475,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     setPicked((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
   };
   const confirm = async () => {
-    if (!picked.length || !size || building) return;
+    if (!canStart || !size || building) return;
     setBuilding({ done: 0, total: size });
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     await tick();
@@ -663,8 +665,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 />
               </View>
             </View>
-            <TouchableOpacity style={[styles.button, (!picked.length || !!building) && { opacity: 0.4 }]} disabled={!picked.length || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start reviewing" accessibilityState={{ disabled: !picked.length }}>
-              {building ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.buttonText}>Start reviewing</Text>}
+            <TouchableOpacity style={[styles.button, (!canStart || !!building) && { opacity: 0.4 }]} disabled={!canStart || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start review" accessibilityState={{ disabled: !canStart }}>
+              {building ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.buttonText}>Start review</Text>}
             </TouchableOpacity>
           </View>
     </Shell>

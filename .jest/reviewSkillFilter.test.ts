@@ -37,13 +37,13 @@ describe('review skill filter', () => {
     expect(skillFilter(DEFAULT_REVIEW_SKILLS)).toBeUndefined();
     expect(skillFilter(['meaning', 'speaking'])).toEqual(['meaning', 'speaking']);
     expect(toggleSkill(DEFAULT_REVIEW_SKILLS, 'speaking')).toEqual(['meaning', 'listening', 'writing']);
-    expect(toggleSkill(['writing'], 'writing')).toEqual(['writing']);
+    expect(toggleSkill(['writing'], 'writing')).toEqual([]);
     expect(toggleSkill(['meaning'], 'listening')).toEqual(['meaning', 'listening']);
   });
 
   it('only accepts a saved list of known skills', () => {
     expect(isReviewSkills(['meaning'])).toBe(true);
-    expect(isReviewSkills([])).toBe(false);
+    expect(isReviewSkills([])).toBe(true);
     expect(isReviewSkills(['dancing'])).toBe(false);
   });
 });

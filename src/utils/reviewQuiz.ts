@@ -1194,15 +1194,15 @@ export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean;
 /** The skills the review picker asks about, kept for next time: all four to start with */
 export const DEFAULT_REVIEW_SKILLS: Skill[] = [...SKILLS];
 export const isReviewSkills = (v: unknown): v is Skill[] =>
-  Array.isArray(v) && v.length > 0 && v.every((s) => SKILLS.includes(s as Skill));
+  Array.isArray(v) && v.every((s) => SKILLS.includes(s as Skill));
 /** The ticked skills in skill order, or undefined (no filter) when all four are ticked */
 export const skillFilter = (picked: readonly Skill[]): Skill[] | undefined => {
   const ticked = SKILLS.filter((s) => picked.includes(s));
   return ticked.length === SKILLS.length ? undefined : ticked;
 };
-/** Ticks or unticks a skill; the last ticked one stays on */
+/** Ticks or unticks a skill; the last one can be unticked too (the picker then disables Start review) */
 export const toggleSkill = (picked: readonly Skill[], skill: Skill): Skill[] =>
-  picked.includes(skill) ? (picked.length > 1 ? picked.filter((s) => s !== skill) : [...picked]) : SKILLS.filter((s) => s === skill || picked.includes(s));
+  picked.includes(skill) ? picked.filter((s) => s !== skill) : SKILLS.filter((s) => s === skill || picked.includes(s));
 
 /**
  * The saved words "more words" falls back on once nothing is due: the round's languages, not already in

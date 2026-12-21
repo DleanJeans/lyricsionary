@@ -1,8 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { type ReactNode } from 'react';
+import React, { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
+import { firstLineEnd, toolbarLeft } from '../utils/firstLineEnd';
 import { withTooltip } from './SpotifyConnect';
+
+// Loaded only on web (react-dom has no type declarations here, and the phone app never needs it)
+const createPortal = (children: ReactNode, container: Element): ReactNode =>
+  (require('react-dom') as { createPortal: (c: ReactNode, el: Element) => ReactNode }).createPortal(children, container);
 
 interface Props {
   children: ReactNode;
@@ -22,14 +27,58 @@ interface Props {
   hovered: boolean;
 }
 
-/** On web, shows an edit (pencil) button, and a play button for synced songs, right after where the original line ends while the mouse is over the line block (see hovered) */
+/**
+ * On web, while the mouse is over the line block (see hovered), shows a floating toolbar (play for synced songs,
+ * copy, edit, ignore, language, translation) right after where the original's FIRST line ends (LYR-196).
+ * No room is kept for it, so a line wraps only at the split: the toolbar floats over whatever is there, the
+ * right panel included. It is drawn in a portal on document.body so the lyrics' scroll view can't clip it;
+ * React still counts it as inside the line block, so moving onto it keeps the line hovered.
+ */
 export default function LineHoverActions({ children, onCopy, onEdit, onToggleIgnored, ignored, onChangeLanguage, onEditTranslation, onPlay, rowHeight, hovered }: Props) {
-  if (Platform.OS !== 'web' || !(onCopy || onEdit || onToggleIgnored || onChangeLanguage || onEditTranslation || onPlay)) return <>{children}</>;
+  const wrapRef = useRef<View>(null);
+  const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
+  const count = [onPlay, onCopy, onEdit, onToggleIgnored, onChangeLanguage, onEditTranslation].filter(Boolean).length;
+  const web = Platform.OS === 'web' && count > 0;
+
+  useLayoutEffect(() => {
+    if (!web || !hovered) return;
+    const place = () => {
+      const node = wrapRef.current as unknown as HTMLElement | null;
+      const words = node && findWordsRow(node);
+      if (!node || !words) return;
+      const rtl = getComputedStyle(words).flexDirection === 'row-reverse';
+      const end = firstLineEnd(Array.from(words.children).map((child) => child.getBoundingClientRect()), rtl);
+      if (!end) return;
+      const width = toolbarWidth(count);
+      setSpot({
+        left: toolbarLeft(end.x, width, window.innerWidth, rtl),
+        // Centered on the lyric row of the first line, below its IPA and meaning
+        top: end.bottom - rowHeight / 2 - TOOLBAR_HEIGHT / 2,
+      });
+    };
+    place();
+    // The line moves under a still mouse when the lyrics scroll or the window resizes
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [web, hovered, rowHeight, count]);
+
+  // The toolbar sits outside the lyrics' scroll view, so a wheel over it scrolls the lyrics by hand
+  const scrollLyrics = (e: { deltaX: number; deltaY: number }) => {
+    let el = (wrapRef.current as unknown as HTMLElement | null)?.parentElement;
+    while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    el?.scrollBy(e.deltaX, e.deltaY);
+  };
+
+  if (!web) return <>{children}</>;
   return (
-    <View style={styles.wrap}>
+    <View ref={wrapRef} style={styles.wrap}>
       {children}
-      {hovered && (
-        <View style={[styles.buttons, { height: rowHeight }]}>
+      {hovered && spot && typeof document !== 'undefined' && createPortal(
+        <View style={[styles.toolbar, { left: spot.left, top: spot.top }]} {...{ onWheel: scrollLyrics }}>
           {onPlay && <HoverButton icon="play" tip="Play this line" onPress={onPlay} />}
           {onCopy && <HoverButton icon="copy-outline" tip="Copy" onPress={onCopy} />}
           {onEdit && <HoverButton icon="create-outline" tip="Edit line" onPress={onEdit} />}
@@ -38,10 +87,21 @@ export default function LineHoverActions({ children, onCopy, onEdit, onToggleIgn
           )}
           {onChangeLanguage && <HoverButton icon="globe-outline" tip="Change language" onPress={onChangeLanguage} />}
           {onEditTranslation && <HoverButton icon="language-outline" tip="Edit translation" onPress={onEditTranslation} />}
-        </View>
+        </View>,
+        document.body,
       )}
     </View>
   );
+}
+
+/** The row that wraps the line's words: the first element inside the line that wraps its children */
+function findWordsRow(node: HTMLElement): HTMLElement | null {
+  const all = node.querySelectorAll<HTMLElement>('*');
+  for (const el of Array.from(all)) {
+    if (getComputedStyle(el).flexWrap === 'wrap') return el;
+  }
+  // An ignored line is plain text: its first child is the whole line
+  return (node.firstElementChild as HTMLElement | null) ?? null;
 }
 
 function HoverButton({ icon, tip, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; tip: string; onPress: () => void }) {
@@ -52,13 +112,27 @@ function HoverButton({ icon, tip, onPress }: { icon: React.ComponentProps<typeof
   );
 }
 
-// Up to six 28px buttons with no gap and the 8px of space before them
-const BUTTONS_WIDTH = 8 + 6 * 28;
+const BUTTON = 28;
+const TOOLBAR_HEIGHT = 34;
+// Buttons with no gap, plus the toolbar's padding and border
+const toolbarWidth = (count: number) => count * BUTTON + 2 * 3 + 2;
 
 const styles = StyleSheet.create({
-  // Shrinks to the line's width so the buttons sit right at its end; the room left on the right keeps them on screen
-  wrap: { position: 'relative', alignSelf: 'flex-start', maxWidth: '100%', paddingRight: BUTTONS_WIDTH },
-  // At the bottom, where the lyric row is, below the IPA and meaning
-  buttons: { position: 'absolute', bottom: 0, right: 0, width: BUTTONS_WIDTH, flexDirection: 'row', alignItems: 'center', gap: 0, paddingLeft: 8 },
-  button: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  wrap: { position: 'relative', maxWidth: '100%' },
+  toolbar: {
+    // Fixed to the window, since it is drawn on document.body
+    position: 'fixed' as 'absolute',
+    zIndex: 1000,
+    height: TOOLBAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0,
+    paddingHorizontal: 3,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    boxShadow: '0px 6px 18px rgba(0, 0, 0, 0.5)',
+  },
+  button: { width: BUTTON, height: BUTTON, alignItems: 'center', justifyContent: 'center' },
 });

@@ -14,10 +14,9 @@ describe('Learn line hover buttons (LYR-106)', () => {
   it('the line view wraps each original line in LineHoverActions, which only shows on web while hovered', () => {
     expect(read('components/LearnLyricsView.tsx')).toContain('<LineHoverActions');
     const hover = read('components/LineHoverActions.tsx');
-    expect(hover).toContain("Platform.OS !== 'web'");
+    expect(hover).toContain("Platform.OS === 'web'");
     expect(read('components/LearnLyricsView.tsx')).toContain('lineBlockHover(setHovered)');
     expect(read('components/LearnLyricsView.tsx')).toContain("alignItems: 'baseline'");
-    expect(hover).toContain('bottom: 0');
     expect(hover).not.toContain('borderRadius: 14');
   });
 });

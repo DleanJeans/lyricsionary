@@ -47,12 +47,16 @@ function openLearn() {
   else nav.navigate('Learn');
 }
 
-/** Starts a review in Learn's Quiz mode, and goes to Learn; returns its key */
-export function startReview(review: Omit<HostedReview, 'key' | 'shown'>) {
+/**
+ * Starts a review in Learn's Quiz mode, and goes to Learn; returns its key. `open: false` stays on the
+ * screen that's showing (a review taken over from another device, LYR-204): Learn shows it when it's open,
+ * and the other screens' strip leads back to it
+ */
+export function startReview(review: Omit<HostedReview, 'key' | 'shown'>, { open = true }: { open?: boolean } = {}) {
   current = { ...review, key: Date.now(), shown: Date.now() };
   resetQuizSongSkip();
   notify();
-  openLearn();
+  if (open) openLearn();
   return current.key;
 }
 

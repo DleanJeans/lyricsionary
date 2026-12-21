@@ -26,6 +26,11 @@ export function onPersist(listener: (key: string) => void): () => void {
   return () => persistListeners.delete(listener);
 }
 
+/** Tells the save listeners (cloud sync) about a key written straight to storage, without persist */
+export function notifyStored(key: string): void {
+  persistListeners.forEach((listener) => listener(key));
+}
+
 export function persist(key: string, value: string | (() => string)): Promise<void> {
   persistListeners.forEach((listener) => listener(key));
   return new Promise((resolve, reject) => {

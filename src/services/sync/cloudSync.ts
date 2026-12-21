@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import {
-  collection, doc, getCountFromServer, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
+  collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
   type QueryConstraint, type QueryDocumentSnapshot, type QuerySnapshot,
 } from 'firebase/firestore';
 import { create } from 'zustand';
@@ -14,7 +14,8 @@ import { reloadPersistedKeys } from '../../hooks/usePersistedState';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
-import { KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
+import { docId, hashText, KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
+import { loadReviewState, REVIEW_PROGRESS_SYNC_ID } from '../../utils/reviewProgress';
 
 export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
 export const CACHED_USER_KEY = '@lyricsionary_cached_user';
@@ -173,16 +174,43 @@ async function push(uid: string, records: SyncRecord[]): Promise<number> {
   return sent;
 }
 
+/**
+ * What a sync did to the review left half way (LYR-204): another device's review came in, to carry on
+ * here, or the review was finished or closed on another device. `wasLive`: a review still in time to carry
+ * on was saved here before it went.
+ */
+export type SyncedReviewChange = { kind: 'came' } | { kind: 'gone'; wasLive: boolean };
+
+const reviewListeners = new Set<(change: SyncedReviewChange) => void>();
+
+/** Calls back when a sync brings another device's review left half way, or takes the one here away */
+export function onSyncedReview(listener: (change: SyncedReviewChange) => void): () => void {
+  reviewListeners.add(listener);
+  return () => reviewListeners.delete(listener);
+}
+
 /** Puts records from the cloud (or merged) into the app's data and storage */
 let applying = false;
 
 async function applyRecords(records: SyncRecord[]): Promise<void> {
+  const review = records.find((r) => r.kind === 'key' && r.id === REVIEW_PROGRESS_SYNC_ID);
+  // Read before it's replaced, to know whether a review that could still be carried on was here
+  const wasLive = review?.data === null ? (await loadReviewState()) !== null : false;
   applying = true;
   try {
     await applyRecordsNow(records);
   } finally {
     applying = false;
   }
+  if (!review) return;
+  const change: SyncedReviewChange = review.data === null ? { kind: 'gone', wasLive } : { kind: 'came' };
+  reviewListeners.forEach((listener) => {
+    try {
+      listener(change);
+    } catch (e) {
+      console.warn('Taking over the synced review failed', e);
+    }
+  });
 }
 
 async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
@@ -312,6 +340,32 @@ function syncSoon() {
   }, CHANGE_DELAY_MS);
 }
 
+const REVIEW_DOC = docId('key', REVIEW_PROGRESS_SYNC_ID);
+/** The quick look at the cloud's review, at most this often */
+const REVIEW_LOOK_MS = 10_000;
+let lastReviewLook = 0;
+
+/**
+ * Coming back to the app (or, on the web, to its window) soon after a sync doesn't sync again, but a review
+ * may have moved on another device meanwhile: one document read tells, and only then does it sync (LYR-204)
+ */
+async function lookForReviewElsewhere(): Promise<void> {
+  const user = useSyncStatus.getState().user;
+  const now = Date.now();
+  if (!user || running || now - lastReviewLook < REVIEW_LOOK_MS) return;
+  lastReviewLook = now;
+  try {
+    const snap = await getDoc(doc(firestore(), 'users', user.uid, 'records', REVIEW_DOC));
+    if (!snap.exists()) return;
+    const v = snap.data();
+    const cloudHash = hashText(v.deleted ? null : String(v.data));
+    const state = await readState(user.uid);
+    if (cloudHash !== (state.hashes[REVIEW_DOC] ?? 'deleted')) void syncNow();
+  } catch {
+    // Offline: the next sync brings it
+  }
+}
+
 let started = false;
 
 /** Starts syncing whenever someone is signed in: now, on changes, and when the app comes back or goes away */
@@ -342,11 +396,17 @@ export function startCloudSync(): void {
     if (!applying && synced.has(key)) syncSoon();
   });
   AppState.addEventListener('change', (appState) => {
-    if (!useSyncStatus.getState().user || !syncOnAppState(appState, scheduleState())) return;
+    if (!useSyncStatus.getState().user) return;
+    if (!syncOnAppState(appState, scheduleState())) {
+      if (appState === 'active') void lookForReviewElsewhere();
+      return;
+    }
     if (changeTimer) clearTimeout(changeTimer);
     changeTimer = null;
     void syncNow();
   });
+  // The web page can stay visible while another window (or the phone) is used: coming back to it looks too
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('focus', () => void lookForReviewElsewhere());
 
 }
 

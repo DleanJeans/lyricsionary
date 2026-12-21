@@ -40,7 +40,8 @@ const LAUNCH_PICK_SIZE = REVIEW_SIZES[REVIEW_SIZES.length - 1];
 import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
-import { startCloudSync } from './src/services/sync/cloudSync';
+import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
+import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
@@ -172,6 +173,10 @@ function AppContent() {
     setLaunchTotals(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigationReady, launchReview]);
+  // A review left half way on another device carries on here once a sync brings it (LYR-204)
+  const launchSetupRef = useRef(launchSetup);
+  launchSetupRef.current = launchSetup;
+  useEffect(() => onSyncedReview((change) => void takeOverSyncedReview(change, { setup: () => launchSetupRef.current(), beforeReady: setResumedReview })), []);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;
     startReview({ dueItems: resumedReview.items, startSize: resumedReview.items.length, past: resumedReview.past, skills: resumedReview.skills, resume: true, setup: launchSetup });

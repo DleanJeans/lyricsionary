@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { notifyStored } from '../services/storageWrites';
 import { resumedReviewItem, type ReviewItem, type ReviewSong, type ReviewWay } from './reviewQuiz';
 import { SKILLS, type Skill } from './skills';
 import type { WordEntry } from '../types';
@@ -124,13 +125,53 @@ export function pastAndNow(past: ReviewPast, answers: boolean[], partials: Recor
   return { results: [...past.results, ...answers], partials: { ...past.partials, ...shifted } };
 }
 
+/** The storage key's name as cloud sync knows it (it syncs, so a review left on one device carries on on another, LYR-204) */
+export const REVIEW_PROGRESS_SYNC_ID = 'review_progress';
+
+// Saves and clears run one after another, so a clear never lands before an earlier save
+let writes: Promise<void> = Promise.resolve();
+const queue = (step: () => Promise<void>) => {
+  writes = writes.then(step).catch(() => {});
+};
+
+/** The saved review's text without when it was saved, keys sorted, to tell whether anything moved */
+export function reviewContent(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const { savedAt, ...rest } = JSON.parse(raw);
+    const sorted = (v: unknown): unknown =>
+      Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+    return JSON.stringify(sorted(rest));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Remembers the running review. Saving the same review again (a reload or a review taken over from another
+ * device drawing it again) keeps the stored text and its time as they are, so the time stays the time the
+ * review last moved: cloud sync keeps the review that moved last when two devices both changed it (LYR-204)
+ */
 export function saveReviewProgress(review: SavedReview) {
-  AsyncStorage.setItem(KEY, JSON.stringify({ ...review, done: review.results.length, savedAt: Date.now() })).catch(() => {});
+  const text = JSON.stringify({ ...review, done: review.results.length });
+  queue(async () => {
+    const before = await AsyncStorage.getItem(KEY);
+    if (before !== null && reviewContent(before) === reviewContent(text)) return;
+    await AsyncStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(text), savedAt: Date.now() }));
+    notifyStored(KEY);
+  });
 }
 
 export function clearReviewProgress() {
-  AsyncStorage.removeItem(KEY).catch(() => {});
+  queue(async () => {
+    if ((await AsyncStorage.getItem(KEY)) === null) return;
+    await AsyncStorage.removeItem(KEY);
+    notifyStored(KEY);
+  });
 }
+
+/** Waits for the saves and clears asked for so far */
+export const reviewWritesDone = () => writes;
 
 const isPartlyRight = (v: unknown): v is PartlyRight => v === 'close' || v === 'hinted';
 
@@ -145,6 +186,7 @@ export function resumedAnswerOf(item: Pick<ReviewItem, 'resumedAnswer'> | undefi
 /** The remembered review, or null when there is none or it's too old */
 export async function loadReviewState(now = Date.now()): Promise<SavedReview | null> {
   try {
+    await writes;
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw);

@@ -55,6 +55,8 @@ export const SYNCED_KEYS = [
   // One-off migrations already run on the synced words, so a new device doesn't run them again
   'skills_migrated',
   'bare_known_moved',
+  // The review left half way, so it carries on on another device (LYR-204)
+  'review_progress',
 ] as const;
 
 /** Firestore document ids can't have a slash */
@@ -162,6 +164,35 @@ export function mergeUsage<T extends Record<string, unknown>>(local: T, remote: 
   return merged as T;
 }
 
+interface SavedReviewText {
+  ids?: unknown;
+  results?: unknown;
+  current?: { answer?: unknown };
+  savedAt?: unknown;
+}
+
+/** How many of a saved review's words are answered, counting the shown quiz when its result is up */
+const reviewAnswered = (r: SavedReviewText) => (Array.isArray(r.results) ? r.results.length : 0) + (r.current?.answer ? 1 : 0);
+
+/** Whether `later`'s words still to ask are the last ones of `earlier`'s: the same review, carried further */
+function carriesOn(earlier: SavedReviewText, later: SavedReviewText): boolean {
+  if (!Array.isArray(earlier.ids) || !Array.isArray(later.ids) || later.ids.length > earlier.ids.length) return false;
+  const skip = earlier.ids.length - later.ids.length;
+  return later.ids.every((id, i) => id === (earlier.ids as unknown[])[skip + i]);
+}
+
+/**
+ * The review left half way, when it moved on two devices since the last sync (LYR-204): the same review
+ * keeps the device that got further with it; two different reviews keep the one that moved last
+ */
+export function mergeReviewProgress(local: SavedReviewText, remote: SavedReviewText): 'local' | 'remote' {
+  const further = (a: SavedReviewText, b: SavedReviewText) => carriesOn(b, a) && reviewAnswered(a) > reviewAnswered(b);
+  if (further(remote, local)) return 'remote';
+  if (further(local, remote)) return 'local';
+  const at = (r: SavedReviewText) => (typeof r.savedAt === 'number' ? r.savedAt : 0);
+  return at(remote) > at(local) ? 'remote' : 'local';
+}
+
 /** The record to keep when both this device and the cloud changed it since the last sync */
 export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
   // An edit beats a delete
@@ -172,6 +203,9 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'song') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'key' && local.id === 'activity') {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeActivity(JSON.parse(local.data), JSON.parse(remote.data))) };
+    }
+    if (local.kind === 'key' && local.id === 'review_progress') {
+      return mergeReviewProgress(JSON.parse(local.data), JSON.parse(remote.data)) === 'remote' ? remote : local;
     }
     if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages')) {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };

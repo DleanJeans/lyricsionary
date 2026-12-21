@@ -1330,7 +1330,8 @@ export default function WordsScreen() {
       <View style={styles.titleRow}>
         {/* Same-width slots on both sides, so the view switch sits at the screen's center, over the Top sub-tabs */}
         <View style={styles.titleSide}>{languageMenu}</View>
-        {showSearch ? searchInput : <View style={styles.titleCenter}>{viewSwitch}</View>}
+        {isWide && backToReviewShown && !showSearch && <BackToReviewStrip inline />}
+        {showSearch ? searchInput : <View style={isWide && backToReviewShown ? styles.titleTabs : styles.titleCenter}>{viewSwitch}</View>}
         <View style={[styles.titleSide, { alignItems: 'flex-end' }]}>{openSearchButton}</View>
       </View>
 
@@ -1530,8 +1531,8 @@ export default function WordsScreen() {
           else ignoreFrequencyWord(held.item);
         }}
       />
-      <BackToReviewStrip />
-      <View style={[styles.toastStack, backToReviewShown && { bottom: BACK_TO_REVIEW_STRIP_SPACE + 8 }]} pointerEvents="box-none">
+      {!isWide && <BackToReviewStrip />}
+      <View style={[styles.toastStack, backToReviewShown && !isWide && { bottom: BACK_TO_REVIEW_STRIP_SPACE + 8 }]} pointerEvents="box-none">
         {justIgnored.map((item) => (
           <Toast
             key={`ignored-${item.language}-${item.word}`}
@@ -1650,6 +1651,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 10,
   },
+  titleTabs: { alignItems: 'center' },
   titleCenter: {
     flex: 1,
     alignItems: 'center',

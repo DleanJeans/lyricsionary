@@ -14,7 +14,7 @@ export const BACK_TO_REVIEW_STRIP_SPACE = 84;
  * Floats at the bottom of Words (above the tab bar) after a review quiz's Top #n pill opened it, and
  * takes you back to the quiz in Learn
  */
-export default function BackToReviewStrip() {
+export default function BackToReviewStrip({ inline = false }: { inline?: boolean }) {
   const fromReview = useBackToReview((s) => s.fromReview);
   const place = useBackToReview((s) => s.place);
   const reviewHosted = useIsReviewHosted();
@@ -27,7 +27,7 @@ export default function BackToReviewStrip() {
   const fill = useAnimatedStyle(() => ({ width: `${fraction.value * 100}%` }));
   if (!shown || !text) return null;
   return (
-    <View style={styles.strip}>
+    <View style={[styles.strip, inline && styles.inline]}>
       <View style={styles.info}>
         <Text style={[styles.title, { fontSize: 14 }]} numberOfLines={1}>{text.title}</Text>
         <View style={styles.subRow}>
@@ -84,6 +84,8 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
+  // Wide web: a compact strip in Words' top row, between the language menu and the tabs
+  inline: { position: 'relative', left: undefined, right: undefined, bottom: undefined, flex: 1, minWidth: 0, maxWidth: 420, shadowOpacity: 0, elevation: 0, zIndex: 1, paddingVertical: 6, marginHorizontal: 6 },
   info: { flex: 1, minWidth: 0 },
   title: { color: Colors.text, fontWeight: '600' },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },

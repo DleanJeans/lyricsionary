@@ -64,6 +64,7 @@ const LEARN_SETTINGS_KEY = '@lyricsionary_learn_settings';
 const ACTIVITY_KEY = '@lyricsionary_activity';
 const REVIEW_REMINDER_KEY = '@lyricsionary_review_reminder';
 const AUTO_UPDATE_KEY = '@lyricsionary_auto_update_on_resume';
+const APPLY_NEXT_LAUNCH_KEY = '@lyricsionary_apply_updates_next_launch';
 const WORD_QUIZ_NOTIFICATION_KEY = '@lyricsionary_word_quiz_notification';
 
 export interface IgnoredWord {
@@ -273,6 +274,9 @@ interface AppState {
   /** Looks for an update when the app comes back to the front, and restarts into it when nothing is in progress */
   autoUpdateOnResume: boolean;
   setAutoUpdateOnResume: (on: boolean) => Promise<void>;
+  /** A downloaded update waits for the next launch (or a tap on the update button) instead of restarting the app (LYR-191) */
+  applyUpdatesOnNextLaunch: boolean;
+  setApplyUpdatesOnNextLaunch: (on: boolean) => Promise<void>;
   /** An update is downloaded (or, on web, deployed) and waits for a tap on the sidebar's reload button */
   updateReady: boolean;
   setUpdateReady: (ready: boolean) => void;
@@ -800,13 +804,15 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadActivity: async () => {
     try {
-      const [json, reminder, quizNotification, autoUpdate] = await Promise.all([
+      const [json, reminder, quizNotification, autoUpdate, nextLaunch] = await Promise.all([
         AsyncStorage.getItem(ACTIVITY_KEY),
         AsyncStorage.getItem(REVIEW_REMINDER_KEY),
         AsyncStorage.getItem(WORD_QUIZ_NOTIFICATION_KEY),
         AsyncStorage.getItem(AUTO_UPDATE_KEY),
+        AsyncStorage.getItem(APPLY_NEXT_LAUNCH_KEY),
       ]);
       if (autoUpdate) set({ autoUpdateOnResume: JSON.parse(autoUpdate) === true });
+      if (nextLaunch) set({ applyUpdatesOnNextLaunch: JSON.parse(nextLaunch) !== false });
       if (quizNotification) set({ wordQuizNotification: { ...get().wordQuizNotification, ...JSON.parse(quizNotification) } });
       if (json) set({ activity: JSON.parse(json) });
       if (reminder) set({ reviewReminder: JSON.parse(reminder) === true });
@@ -823,6 +829,12 @@ export const useStore = create<AppState>((set, get) => ({
   setAutoUpdateOnResume: async (on) => {
     set({ autoUpdateOnResume: on });
     await persist(AUTO_UPDATE_KEY, () => JSON.stringify(on));
+  },
+  // Per device, never synced; on by default so an update never reloads the app mid-use (LYR-191)
+  applyUpdatesOnNextLaunch: true,
+  setApplyUpdatesOnNextLaunch: async (on) => {
+    set({ applyUpdatesOnNextLaunch: on });
+    await persist(APPLY_NEXT_LAUNCH_KEY, () => JSON.stringify(on));
   },
   wordQuizNotification: { on: false, everyHours: 4 },
 

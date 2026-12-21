@@ -42,6 +42,7 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { startCloudSync } from './src/services/sync/cloudSync';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
+import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
 import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
 // The timing recorder (sidebar) shows each step of the start, to find what makes it slow (LYR-177)
@@ -242,16 +243,23 @@ function AppContent() {
       if (!mounted) return;
       perfMark('start: saved data loaded');
       const checksUpdate = !__DEV__ && Platform.OS !== 'web';
+      // Applied on next launch (LYR-191): the update only downloads in the background, so the launch never
+      // waits on it or restarts; the sidebar's update button shows once it's in
+      const nextLaunch = useStore.getState().applyUpdatesOnNextLaunch;
+      const blocksOnUpdate = checksUpdate && !nextLaunch;
       // What the loading screen's bar fills with (LYR-177): the steps below, as each one finishes
-      planLaunchSteps([...(checksUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
+      planLaunchSteps([...(blocksOnUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
       // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready
       setDataLoaded(true);
+      const updateCheck = { check: () => Updates.checkForUpdateAsync(), fetch: () => Updates.fetchUpdateAsync() };
+      if (checksUpdate && nextLaunch) {
+        void downloadUpdateInBackground({ ...updateCheck, onReady: () => useStore.getState().setUpdateReady(true) });
+      }
       // An update is checked for first and restarted into, before a review is built for nothing
-      if (checksUpdate) {
+      if (blocksOnUpdate) {
         markStartupStep('update check');
         const outcome = await updateBeforeLaunch({
-          check: () => Updates.checkForUpdateAsync(),
-          fetch: () => Updates.fetchUpdateAsync(),
+          ...updateCheck,
           // Restarting into the update is a finished start, not one that froze
           reload: () => {
             markStartupDone();

@@ -3,7 +3,7 @@ import { Platform, TextInput } from 'react-native';
 import { getHostedReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
 import { reloadForUpdate } from '../utils/otaResume';
-import { canReloadNow, shouldCheckOnResume } from '../utils/resumeUpdate';
+import { afterUpdateDownload, shouldCheckOnResume } from '../utils/resumeUpdate';
 import { isWebUpdateAvailable } from '../utils/webUpdate';
 import { flushWrites } from './storageWrites';
 import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
@@ -33,9 +33,16 @@ export async function checkUpdateOnResume() {
       if (!(await Updates.checkForUpdateAsync()).isAvailable) return;
       await Updates.fetchUpdateAsync();
     }
-    // Off, or a review or typing going on: the sidebar shows one reload button instead of restarting under the person
-    const auto = useStore.getState().autoUpdateOnResume;
-    if (!auto || !canReloadNow({ reviewRunning: !!getHostedReview(), typing: isTyping() })) {
+    // Applied on next launch (LYR-191), auto reload off, or a review or typing going on: the sidebar shows one
+    // update button instead of restarting under the person
+    const { applyUpdatesOnNextLaunch, autoUpdateOnResume } = useStore.getState();
+    const action = afterUpdateDownload({
+      applyOnNextLaunch: applyUpdatesOnNextLaunch,
+      autoReload: autoUpdateOnResume,
+      reviewRunning: !!getHostedReview(),
+      typing: isTyping(),
+    });
+    if (action === 'wait') {
       useStore.getState().setUpdateReady(true);
       return;
     }

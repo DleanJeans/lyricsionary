@@ -159,6 +159,13 @@ describe('launch loading screen', () => {
       expect(app).toContain('reloadForUpdate({ resume: false })');
     });
 
+    it('with updates applied on next launch, the launch only downloads in the background (LYR-191)', () => {
+      const init = app.slice(app.indexOf('async function initialize()'));
+      expect(init).toContain("const blocksOnUpdate = checksUpdate && !nextLaunch;");
+      expect(init).toMatch(/if \(checksUpdate && nextLaunch\) \{\s*void downloadUpdateInBackground\(/);
+      expect(init).toContain('if (blocksOnUpdate) {');
+    });
+
     it('Learn covers every layout while the app starts, and the review tells it when it shows', () => {
       const covers = learn.match(/\{launchCover\}/g) ?? [];
       const wrappers = learn.match(/<\/ScreenWrapper>/g) ?? [];

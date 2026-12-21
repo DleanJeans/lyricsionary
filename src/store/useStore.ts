@@ -12,6 +12,7 @@ import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/w
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
+import { mergeCaseTwins } from '../utils/caseTwins';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
 import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
@@ -28,6 +29,7 @@ const WORDS_KEY = '@lyricsionary_words';
 const SKILLS_MIGRATED_KEY = '@lyricsionary_skills_migrated';
 // Words with several meanings got a Meaning bar for each (LYR-80), once
 const SENSES_MIGRATED_KEY = '@lyricsionary_senses_migrated';
+const CASE_TWINS_MERGED_KEY = '@lyricsionary_case_twins_merged';
 const SPEAKING_OFF_KEY = '@lyricsionary_speaking_off';
 
 /** An answer as the review log keeps it */
@@ -589,6 +591,15 @@ export const useStore = create<AppState>((set, get) => ({
           migratedWords = migratedWords.map((w) => splitSenses(w));
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
           await AsyncStorage.setItem(SENSES_MIGRATED_KEY, '1');
+        }
+        // German words saved twice with another case and the same meaning (er and Er, both "he") become one, once (LYR-207)
+        if (!(await AsyncStorage.getItem(CASE_TWINS_MERGED_KEY))) {
+          const { words: merged, merged: count } = mergeCaseTwins(migratedWords);
+          if (count) {
+            migratedWords = merged;
+            await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
+          }
+          await AsyncStorage.setItem(CASE_TWINS_MERGED_KEY, '1');
         }
         set({ words: migratedWords });
         if (JSON.stringify(migratedWords) !== JSON.stringify(loadedWords)) {

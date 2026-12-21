@@ -63,7 +63,8 @@ const findSavedSpelling = (words: WordEntry[], word: string, language: string): 
 };
 
 const meaningKey = (text: string) => text.trim().toLowerCase();
-const meaningsOf = (entry: WordEntry): string[] =>
+/** A saved word's meanings, in lowercase, to tell whether two spellings mean the same */
+export const meaningsOf = (entry: WordEntry): string[] =>
   [...entry.contexts.map((c) => c.definition), ...(entry.definitions ?? []).map((d) => d.text)]
     .filter((m): m is string => !!m?.trim())
     .map(meaningKey);

@@ -655,6 +655,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       if (backToPage()) return true;
       if (source === 'Words') {
         navigation.navigate('Words');
+      } else if (source === 'Learn' && bookId) {
+        navigation.navigate('Read', { bookId });
       } else if (source === 'Learn' && songId) {
         navigation.navigate('Learn', { songId });
       } else {
@@ -666,7 +668,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     return () => {
       backHandler.remove();
     };
-  }, [menuOpen, sheetUp, embedded, navigation, source, songId]);
+  }, [menuOpen, sheetUp, embedded, navigation, source, songId, bookId]);
 
   // `at` is where a definition was picked in the line's translation
   const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {
@@ -782,6 +784,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     if (!shouldLeaveAfterSave(embedded)) return;
     if (source === 'Words') {
       navigation.navigate('Words');
+    } else if (source === 'Learn' && bookId) {
+      navigation.navigate('Read', { bookId });
     } else if (source === 'Learn' && songId) {
       navigation.navigate('Learn', { songId });
     } else {
@@ -820,6 +824,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     if (backToPage()) return;
     if (source === 'Words') {
       navigation.navigate('Words');
+    } else if (source === 'Learn' && bookId) {
+      navigation.navigate('Read', { bookId });
     } else if (source === 'Learn' && songId) {
       navigation.navigate('Learn', { songId });
     } else {

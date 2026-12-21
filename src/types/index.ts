@@ -71,6 +71,13 @@ export interface WordContext {
   bookAt?: BookPlace;
 }
 
+/** The book and place a tapped word came from, passed to Look Up in place of a song */
+export interface BookRef {
+  bookId: string;
+  bookTitle?: string;
+  bookAt?: BookPlace;
+}
+
 /** A place in a book's text: chapter, paragraph and sentence, each counted from 0 */
 export interface BookPlace {
   chapter: number;

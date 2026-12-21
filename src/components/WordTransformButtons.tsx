@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Text } from './Text';
+import type { BookRef } from '../types';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, ui, Radius } from '../constants/theme';
@@ -14,6 +15,7 @@ interface WordTransformButtonsProps {
   songId?: string;
   songName?: string;
   artistName?: string;
+  book?: BookRef;
   lyricsLine?: string;
   translationLine?: string;
   originalLanguages?: string[];
@@ -31,6 +33,7 @@ export default function WordTransformButtons({
   songId,
   songName,
   artistName,
+  book,
   lyricsLine,
   translationLine,
   originalLanguages,
@@ -95,6 +98,7 @@ export default function WordTransformButtons({
       translationLine,
       originalLanguages,
       source,
+      ...book,
       occurrence,
     }, { navigation });
   };

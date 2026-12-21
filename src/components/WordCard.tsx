@@ -34,6 +34,7 @@ import { Text } from './Text';
 import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
+import type { BookRef } from '../types';
 import RowUndoButton from './RowUndoButton';
 import { perfMark } from '../utils/perfLog';
 
@@ -49,6 +50,8 @@ interface WordCardProps {
   songId?: string;
   songName?: string;
   artistName?: string;
+  /** Books mode: the book's place the word was tapped at, in place of a song */
+  book?: BookRef;
   lyricsLine?: string;
   translationLine?: string;
   originalLanguages?: string[];
@@ -103,6 +106,7 @@ function WordCard({
   songId,
   songName,
   artistName,
+  book,
   lyricsLine,
   translationLine,
   originalLanguages,
@@ -195,6 +199,7 @@ function WordCard({
       translationLine,
       originalLanguages,
       source,
+      ...book,
       occurrence,
     }, { navigation });
   };
@@ -354,6 +359,7 @@ function WordCard({
                 translationLine={translationLine}
                 originalLanguages={originalLanguages}
                 source="Learn"
+                book={book}
                 occurrence={occurrence}
                 hideOriginalWord
                 compact

@@ -6,6 +6,9 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { renderLyricLine } from '../components/LyricLineWords';
 import WordLookupScreen from './WordLookupScreen';
+import WordCard from '../components/WordCard';
+import NewWordCard from '../components/NewWordCard';
+import WordSheet from '../components/WordSheet';
 import { Colors } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
@@ -155,6 +158,12 @@ export default function ReadScreen() {
     };
   }, [isWide, navigation]);
 
+  // The sheet over the bottom of the reader, narrow only; closing slides it down before the word is let go of
+  const [closingCard, setClosingCard] = useState(false);
+  const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
+  const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
+  const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
+
   const pressWord = useCallback(
     (paragraph: number, sentence: number, tapped: string, occurrence: number) => {
       if (!book) return;
@@ -162,6 +171,12 @@ export default function ReadScreen() {
       if (!cleaned || !isTappableLyric(cleaned)) return;
       setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
       const saved = findSavedWord(useStore.getState().words, cleaned, languages[0] ?? '');
+      // Narrow: the word opens in the sheet (as in a song's Learn), whose Look up button opens Word Details.
+      // Wide: Word Details opens in the right panel at once
+      if (!isWide) {
+        setClosingCard(false);
+        return;
+      }
       openWordDetails(
         {
           word: cleaned,
@@ -177,7 +192,7 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, languages, navigation, paragraphs],
+    [book, chapter, isWide, languages, navigation, paragraphs],
   );
 
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
@@ -323,6 +338,35 @@ export default function ReadScreen() {
           />
         )}
       </View>
+
+      {!isWide && selected && (
+        <WordSheet resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
+          {selectedEntry ? (
+            <WordCard
+              inSheet
+              item={selectedEntry}
+              showDelete={false}
+              showClose
+              onClose={() => setClosingCard(true)}
+              source="Learn"
+              book={cardBook}
+              lyricsLine={selectedSentence}
+              originalLanguages={languages}
+              occurrence={selected.occurrence}
+            />
+          ) : (
+            <NewWordCard
+              inSheet
+              word={selected.word}
+              book={cardBook}
+              lyricsLine={selectedSentence}
+              originalLanguages={languages}
+              onClose={() => setClosingCard(true)}
+              occurrence={selected.occurrence}
+            />
+          )}
+        </WordSheet>
+      )}
 
       {isWide && lookupParams && (
         <View style={styles.lookupPanel}>

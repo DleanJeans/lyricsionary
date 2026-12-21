@@ -17,14 +17,17 @@ import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import WordTransformButtons from './WordTransformButtons';
+import type { BookRef } from '../types';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
 import { findSavedWord } from '../utils/wordForms';
 
 interface NewWordCardProps {
   word: string;
-  songId: string;
-  songName: string;
-  artistName: string;
+  songId?: string;
+  songName?: string;
+  artistName?: string;
+  /** Books mode: the book's place the word was tapped at, in place of a song */
+  book?: BookRef;
   lyricsLine?: string;
   translationLine?: string;
   originalLanguages?: string[];
@@ -42,6 +45,7 @@ export default function NewWordCard({
   songId,
   songName,
   artistName,
+  book,
   lyricsLine,
   translationLine,
   originalLanguages,
@@ -94,6 +98,7 @@ export default function NewWordCard({
       translationLine,
       originalLanguages,
       source: 'Learn',
+      ...book,
       occurrence,
       ipa: wiktionary.ipa,
     }, { navigation });
@@ -202,6 +207,7 @@ export default function NewWordCard({
         translationLine={translationLine}
         originalLanguages={originalLanguages}
         source="Learn"
+        book={book}
         hideOriginalWord
         compact
         extraWords={showSplit ? compoundParts?.map((p) => p.lookup) : undefined}

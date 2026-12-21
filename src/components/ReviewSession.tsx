@@ -1170,6 +1170,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const checkShown = !!session && !finished && !answered && !typePicker && !!pickCheck;
   const nextShown = !!session && !finished && answered && !typePicker;
   // What sits last keeps clear of the navigation bar
+  // The skills panel sits right under the scrolling quiz when no button row or building bar is between them,
+  // so the quiz's content ends with this gap, clear of the panel once scrolled to the bottom (LYR-201)
+  const dockTouching = skillsDocked && !checkShown && !nextShown && !buildingShown;
   const bottomPad = !inline && buildingShown ? { paddingBottom: Math.max(insets.bottom, 48) / 2 } : null;
   return (
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
@@ -1258,7 +1261,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled">
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -2320,6 +2323,7 @@ const styles = StyleSheet.create({
   body: {
     gap: 8,
   },
+  bodyAboveDock: { paddingBottom: SKILLS_DOCK_GAP },
   typeTagRow: {
     flexShrink: 1,
     flexDirection: 'row',

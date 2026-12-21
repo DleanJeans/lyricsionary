@@ -92,3 +92,14 @@ describe('speaking quiz screens (LYR-201)', () => {
     expect(quiz).toMatch(/onPress=\{onReportLanguage\}[^>]*style=\{styles\.flagButton\}/);
   });
 });
+
+describe('gap under the quiz above the skills panel (LYR-201)', () => {
+  const session = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+  it('ends the scrolling quiz with the dock gap whenever the panel sits right under it, in every quiz type', () => {
+    expect(session).toMatch(/const dockTouching = skillsDocked && !checkShown && !nextShown && !buildingShown;/);
+    expect(session).toMatch(/contentContainerStyle=\{\[styles\.body, dockTouching && styles\.bodyAboveDock\]\}/);
+    expect(session).toContain('bodyAboveDock: { paddingBottom: SKILLS_DOCK_GAP }');
+    // Under the content, not on the panel: the panel keeps its own spacing
+    expect(session).toContain('skillsDockTouching: { marginTop: -REVIEW_CARD_GAP }');
+  });
+});

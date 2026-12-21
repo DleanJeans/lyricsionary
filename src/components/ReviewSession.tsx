@@ -363,7 +363,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const allWords = useStore((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
   // Languages ticked for this review; none to start with
-  const [picked, setPicked] = useState<string[]>([]);
+  const [pickedSel, setPicked] = useState<string[]>([]);
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
@@ -447,6 +447,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const counts: Record<string, number> = Object.fromEntries(
     languages.map((l) => [l, liveDue ? liveDue[l] ?? 0 : props.dueTotals?.[l] ?? tallied?.[l] ?? 0])
   );
+  // A language with nothing due can't be ticked, counted or started (LYR-199)
+  const picked = pickedSel.filter((l) => counts[l] > 0);
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
   const multi = picked.length > 1;
@@ -467,6 +469,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     }
   }
   const toggle = (lang: string) => {
+    if (!counts[lang]) return;
     setPicked((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
   };
   const confirm = async () => {
@@ -557,15 +560,17 @@ export default function ReviewSession(props: ReviewSessionProps) {
           <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingTop: 0 }}>
             <View style={styles.languageList}>
               {languages.map((lang, i) => {
-                const on = picked.includes(lang);
+                const none = !counts[lang];
+                const on = !none && picked.includes(lang);
                 const name = getLanguageNameFromCode(lang) ?? lang;
                 return (
                   <TouchableOpacity
                     key={lang}
-                    style={[styles.languageRow, i > 0 && styles.languageRowDivider, !on && { opacity: 0.55 }]}
+                    style={[styles.languageRow, i > 0 && styles.languageRowDivider, !on && { opacity: none ? 0.35 : 0.55 }]}
                     onPress={() => toggle(lang)}
+                    disabled={none}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
+                    accessibilityState={{ checked: on, disabled: none }}
                     accessibilityLabel={`${name}, ${counts[lang]} due`}
                   >
                     <CefrFlagRing progress={levels[lang]} size={30} />

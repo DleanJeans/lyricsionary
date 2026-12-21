@@ -19,3 +19,6 @@ export function wordsTableColumns(showLyricLine: boolean): WordsTableColumns {
 export function usesSwipeDelete(tableRow: boolean, os: string): boolean {
   return !(tableRow && os === 'web');
 }
+
+/** Width of the slot holding an Unsaved row's Mark 100% and Ignore buttons (two 30px buttons and their gap), kept even while hidden */
+export const ROW_ACTIONS_SLOT_WIDTH = 64;

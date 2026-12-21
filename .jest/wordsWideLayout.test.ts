@@ -61,8 +61,8 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
     expect(words).toContain('tip="Mark 100%" onPress={() => actions.mark100(item)}');
     expect(words).toContain('tip="Ignore" onPress={() => actions.ignore(item)}');
     expect(words).toContain('withTooltip(true, tip');
-    // LYR-171: the buttons are laid over the row's left end, so the count and "n songs · n lines" don't move
-    expect(words).toMatch(/hoverActions: \{ position: 'absolute', left: /);
+    // LYR-220: the buttons have a slot of their own beside "n songs · n lines" (hidden, not removed), so nothing moves
+    expect(words).toMatch(/hoverActions: \{ width: ROW_ACTIONS_SLOT_WIDTH/);
     expect(words).toContain('<FrequencyHoverActions item={item}');
     expect(words).not.toContain('FrequencyTrailing');
     const row = read('src/components/HoldableRow.tsx');

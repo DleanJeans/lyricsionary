@@ -56,6 +56,7 @@ import {
   commonLanguage, isTopColumnSharesOf, isTopMode, listStartAbove, missedWords, resizeTopColumns, topColumnCount, topColumnsFor,
   topColumnSharesDefault, unsavedAsTable, wordsListWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
+import { ROW_ACTIONS_SLOT_WIDTH } from '../utils/wordsTable';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
@@ -148,6 +149,8 @@ const FrequencyRow = React.memo(function FrequencyRow({
   const hoverable = !!hoverActions && Platform.OS === 'web';
   const known = level === 'Known' || listedKnown;
   const trailing = <Text style={styles.frequencyCount}>×{item.count}</Text>;
+  // Mark 100% / Ignore take their own slot (hidden until the mouse is on the row), so showing them moves nothing (LYR-220)
+  const actionButtons = hoverable ? <FrequencyHoverActions item={item} known={known} actions={actions} shown={hovered} /> : null;
   return (
     <HoldableRow
       style={[styles.frequencyRow, table && styles.frequencyTableRow, highlighted && styles.highlightRow]}
@@ -163,7 +166,6 @@ const FrequencyRow = React.memo(function FrequencyRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{rank}</Text>
-      {hoverable && hovered && <FrequencyHoverActions item={item} known={known} actions={actions} />}
       {table ? (
         <>
           <View style={[styles.tableCell, styles.tableWordCell]}>
@@ -176,6 +178,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
           <View style={[styles.tableCell, { flex: 1 }]}>
             {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={1}>{meaning}</Text>}
           </View>
+          {actionButtons}
           <View style={[styles.tableCell, styles.tableSongsCell]}>
             <Text style={styles.frequencySongs} numberOfLines={1}>
               {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
@@ -197,9 +200,18 @@ const FrequencyRow = React.memo(function FrequencyRow({
             {meaning}
           </Text>
         )}
-        <Text style={styles.frequencySongs}>
-          {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
-        </Text>
+        {countOnTop && hoverable ? (
+          <View style={styles.frequencySongsLine}>
+            <Text style={[styles.frequencySongs, { flex: 1 }]}>
+              {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
+            </Text>
+            {actionButtons}
+          </View>
+        ) : (
+          <Text style={styles.frequencySongs}>
+            {item.songCount} {item.songCount === 1 ? 'song' : 'songs'} · {item.sentenceCount} {item.sentenceCount === 1 ? 'line' : 'lines'}
+          </Text>
+        )}
       </View>
       {!countOnTop && trailing}
       </>)}
@@ -207,10 +219,10 @@ const FrequencyRow = React.memo(function FrequencyRow({
   );
 });
 
-/** Mark 100% and Ignore, laid over the row's left end on hover (web) so the text and count don't move */
-function FrequencyHoverActions({ item, known, actions }: { item: WordFrequency; known: boolean; actions: FrequencyRowActions }) {
+/** Mark 100% and Ignore, in a slot of their own beside the songs text; visible only while the mouse is on the row (web) */
+function FrequencyHoverActions({ item, known, actions, shown }: { item: WordFrequency; known: boolean; actions: FrequencyRowActions; shown: boolean }) {
   return (
-    <View style={styles.hoverActions}>
+    <View style={[styles.hoverActions, !shown && styles.hoverActionsHidden]} pointerEvents={shown ? 'auto' : 'none'}>
       {wordSheetActions({ known, ignored: false }).map((action) =>
         action === 'mark100' ? (
           <HoverAction key={action} tip="Mark 100%" onPress={() => actions.mark100(item)}>
@@ -1745,7 +1757,9 @@ const styles = StyleSheet.create({
   tableWordCell: { width: 260 },
   tableSongsCell: { width: 130 },
   // Mark 100% and Ignore over the row's left end while the mouse is on an Unsaved row (web)
-  hoverActions: { position: 'absolute', left: 6, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 2, backgroundColor: Colors.background, zIndex: 1 },
+  hoverActions: { width: ROW_ACTIONS_SLOT_WIDTH, flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
+  hoverActionsHidden: { opacity: 0 },
+  frequencySongsLine: { flexDirection: 'row', alignItems: 'center' },
   frequencyTopLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   topFiltersSort: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 12, marginRight: 'auto' },
   topFiltersHint: { fontSize: 12, color: Colors.textMuted },

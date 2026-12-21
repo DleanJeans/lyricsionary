@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { renderLyricLine } from '../components/LyricLineWords';
@@ -17,6 +17,7 @@ import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { findShortcutAction } from '../utils/findShortcut';
+import { readerBackStep, titleFitsBeside, titleRoomBeside } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isWordIgnored } from '../store/useStore';
@@ -76,6 +77,7 @@ export default function ReadScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [headerWidth, setHeaderWidth] = useState(360);
   const listRef = useRef<FlatList<string[]>>(null);
   const scrollTarget = useRef<number | null>(null);
 
@@ -452,6 +454,29 @@ export default function ReadScreen() {
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
 
+  // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
+  // then goes back to the Books list rather than leaving Books mode
+  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, markMode, searchOpen };
+  const backStateRef = useRef(backState);
+  backStateRef.current = backState;
+  const backActions = useRef({ closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch });
+  backActions.current = { closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch };
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        const step = readerBackStep(backStateRef.current);
+        if (step === 'settings') backActions.current.closeSettings();
+        else if (step === 'word') backActions.current.closeCard();
+        else if (step === 'pick') backActions.current.exitMarkMode();
+        else if (step === 'search') backActions.current.closeSearch();
+        else navigation.navigate('Books');
+        return true;
+      });
+      return () => sub.remove();
+    }, [navigation])
+  );
+
   if (!book) {
     return (
       <ScreenWrapper>
@@ -469,46 +494,59 @@ export default function ReadScreen() {
   const chapterTitle = text?.chapters[chapter]?.title ?? book.chapters[chapter]?.title ?? `Chapter ${chapter + 1}`;
   const chapterCount = text?.chapters.length ?? book.chapters.length;
 
+  // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
+  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth), 20, PixelRatio.getFontScale());
+  const pills = (
+    <View style={styles.pills}>
+      <TouchableOpacity
+        style={[styles.pill, searchOpen && styles.pillOn]}
+        hitSlop={6}
+        onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={searchOpen ? 'Close search' : 'Search the book'}
+      >
+        <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.pill, markMode && styles.pillOn]}
+        hitSlop={6}
+        onPress={markMode ? exitMarkMode : startMarkMode}
+        accessibilityRole="button"
+        accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+      >
+        <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.pill, settingsOpen && !settingsClosing && styles.pillOn]}
+        hitSlop={6}
+        onPress={openSettings}
+        accessibilityRole="button"
+        accessibilityLabel="Book settings"
+      >
+        <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
+      </TouchableOpacity>
+    </View>
+  );
+
   return (
     <ScreenWrapper row>
       <View style={styles.main}>
         <View style={styles.header}>
-          {/* The pills sit beside the title, as in Learn's header; a long title wraps under nothing */}
-          <View style={styles.titleRow}>
+          {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
+          <View style={styles.titleRow} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
             <BookCover book={book} width={34} />
             <View style={styles.titleText}>
               <Text style={styles.title}>{book.title}</Text>
-              {!!book.author && <Text style={styles.author}>{book.author}</Text>}
+              {pillsBeside ? (
+                !!book.author && <Text style={styles.author}>{book.author}</Text>
+              ) : (
+                <View style={styles.authorRow}>
+                  <Text style={[styles.author, styles.authorText]}>{book.author ?? ''}</Text>
+                  {pills}
+                </View>
+              )}
             </View>
-            <View style={styles.pills}>
-              <TouchableOpacity
-                style={[styles.pill, searchOpen && styles.pillOn]}
-                hitSlop={6}
-                onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel={searchOpen ? 'Close search' : 'Search the book'}
-              >
-                <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.pill, markMode && styles.pillOn]}
-                hitSlop={6}
-                onPress={markMode ? exitMarkMode : startMarkMode}
-                accessibilityRole="button"
-                accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
-              >
-                <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.pill, settingsOpen && !settingsClosing && styles.pillOn]}
-                hitSlop={6}
-                onPress={openSettings}
-                accessibilityRole="button"
-                accessibilityLabel="Book settings"
-              >
-                <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+            {pillsBeside && pills}
           </View>
           <View style={styles.controls}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
@@ -742,6 +780,8 @@ const styles = StyleSheet.create({
   titleText: { flex: 1, minWidth: 0 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
   author: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  authorText: { flex: 1, marginTop: 0 },
   pills: { flexDirection: 'row', gap: 6, flexShrink: 0, paddingTop: 2 },
   // Learn's header pills: the filter chip look (LYR-183)
   pill: {

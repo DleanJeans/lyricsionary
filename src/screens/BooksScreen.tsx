@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import ModeSwitch from '../components/ModeSwitch';
 import BookCover from '../components/BookCover';
+import { useBackToQuit } from '../hooks/useBackToQuit';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text } from '../components/Text';
@@ -30,6 +31,8 @@ const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toL
 /** Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one to delete it */
 export default function BooksScreen() {
   const navigation = useNavigation<any>();
+  // Back on the Books list asks to quit, as on Songs, instead of falling back to Songs mode (LYR-214)
+  useBackToQuit();
   const books = useBooks((s) => s.books);
   const addBook = useBooks((s) => s.addBook);
   const openBook = useBooks((s) => s.openBook);

@@ -1,0 +1,30 @@
+/**
+ * Whether a book's title fits beside the Read screen's pills (LYR-214): in at most two lines, with no word
+ * wider than the room, so a long word is never broken in the middle ("ess entiellement"). Estimated from the
+ * text's length, since web can't report how text wraps; a title that doesn't fit takes the whole row and the
+ * pills move to the chapter row.
+ */
+export function titleFitsBeside(title: string, room: number, fontSize: number, fontScale = 1): boolean {
+  if (room <= 0) return false;
+  const size = fontSize * fontScale;
+  const words = title.trim().split(/\s+/);
+  const longest = Math.max(0, ...words.map((w) => w.length));
+  // A long word's bold letters are about 0.58 of the size each; a line of mixed letters about 0.55 each
+  if (longest * size * 0.58 > room) return false;
+  return Math.ceil((title.trim().length * size * 0.55) / room) <= 2;
+}
+
+/** Room left for the title beside the cover and the pills, from the whole header row's width */
+export const TITLE_COVER_WIDTH = 34;
+export const TITLE_GAP = 10;
+export const PILLS_WIDTH = 3 * 44 + 2 * 6;
+export const titleRoomBeside = (rowWidth: number) => rowWidth - TITLE_COVER_WIDTH - PILLS_WIDTH - 2 * TITLE_GAP;
+
+/** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
+export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: boolean; selected: boolean; markMode: boolean; searchOpen: boolean }): 'settings' | 'word' | 'pick' | 'search' | 'books' {
+  if (s.settingsOpen && !s.settingsClosing) return 'settings';
+  if (s.selected) return 'word';
+  if (s.markMode) return 'pick';
+  if (s.searchOpen) return 'search';
+  return 'books';
+}

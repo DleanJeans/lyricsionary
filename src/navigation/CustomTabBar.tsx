@@ -115,7 +115,7 @@ const TAB_META: Record<
   Read: {
     icon: 'school-outline',
     iconFocused: 'school',
-    label: 'Learn',
+    label: 'Read',
   },
 };
 

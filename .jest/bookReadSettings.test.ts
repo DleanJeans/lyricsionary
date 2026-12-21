@@ -90,3 +90,25 @@ describe('book search', () => {
     expect(matchParts('Nichts.', 'x')).toEqual({ before: 'Nichts.', match: '', after: '' });
   });
 });
+
+describe('Read screen header and Back (LYR-214)', async () => {
+  const { titleFitsBeside, titleRoomBeside, readerBackStep } = await import('../src/utils/books/readerHeader');
+
+  it('keeps a short title beside the pills and moves a long one to its own row', () => {
+    const phone = titleRoomBeside(360 - 32);
+    expect(titleFitsBeside('Die Verwandlung', phone, 20)).toBe(true);
+    // A word too wide for the room would be broken in the middle ("ess entiellement")
+    expect(titleFitsBeside('Pourquoi nous sommes essentiellement bons', phone, 20, 1.3)).toBe(false);
+    expect(titleFitsBeside('Pourquoi nous sommes essentiellement bons', titleRoomBeside(900), 20)).toBe(true);
+    expect(titleFitsBeside('Anything', 0, 20)).toBe(false);
+  });
+
+  it('closes the topmost thing first, then goes back to Books', () => {
+    const none = { settingsOpen: false, settingsClosing: false, selected: false, markMode: false, searchOpen: false };
+    expect(readerBackStep({ ...none, settingsOpen: true, selected: true })).toBe('settings');
+    expect(readerBackStep({ ...none, settingsOpen: true, settingsClosing: true, searchOpen: true })).toBe('search');
+    expect(readerBackStep({ ...none, selected: true, markMode: true })).toBe('word');
+    expect(readerBackStep({ ...none, markMode: true, searchOpen: true })).toBe('pick');
+    expect(readerBackStep(none)).toBe('books');
+  });
+});

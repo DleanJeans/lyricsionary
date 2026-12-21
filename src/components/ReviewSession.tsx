@@ -1765,6 +1765,9 @@ function ReviewQuestion({
             showMeanings={sayHints.includes('meanings')}
             gapToken={GAP}
             centered
+            // Tighter rows than Learn's, with room above the words only once meanings show there
+            lineHeightRatio={1.35}
+            annotationRoom={sayHints.includes('meanings')}
           />
         </View>
       ) : showLine && !answered && (
@@ -1827,18 +1830,23 @@ function ReviewQuestion({
         </View>
       ) : null}
       {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={startSong} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
-      {speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio key={cantSay ? 'again' : 'asked'} audio={entry.audio ?? []} wordId={entry.id} big={isWide} autoPlay={cantSay} />}
-      {/* "I can't say it" in a gap quiz: the word's recording plays, to be said after it */}
-      {speak && kind === 'lyric' && cantSay && !answered ? (
-        <View style={styles.sayAudio}>
-          <AnswerAudio entry={entry} autoPlay />
-        </View>
-      ) : null}
-      {speakIpa && !answered && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
         hideLevelTrack
+        // A speaking quiz's IPA and recordings go under the mic, so the mic stays clear of the skills panel (LYR-201)
+        belowSpeak={speak ? (
+          <View style={styles.sayBelow}>
+            {speakIpa && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
+            {kind === 'meaning' && !audioHidden && <PronunciationAudio key={cantSay ? 'again' : 'asked'} audio={entry.audio ?? []} wordId={entry.id} big={isWide} autoPlay={cantSay} />}
+            {/* "I can't say it" in a gap quiz: the word's recording plays, to be said after it */}
+            {kind === 'lyric' && cantSay ? (
+              <View style={styles.sayAudio}>
+                <AnswerAudio entry={entry} autoPlay />
+              </View>
+            ) : null}
+          </View>
+        ) : undefined}
         aboveGiveUp={sayHintsOpen.length ? (
           <View style={styles.hintSection}>
             <View style={styles.hintLabelRow} accessible accessibilityLabel={sayHintCosts ? `Hints. This answer earns ${sayPoints} points of ${TYPE_POINTS}` : 'Hints'}>
@@ -2392,6 +2400,7 @@ const styles = StyleSheet.create({
   // The speaking quizzes (LYR-201): the line drawn like Learn's, the hints, and the actions' box
   sayLine: { alignSelf: 'stretch', alignItems: 'center' },
   sayAudio: { alignItems: 'center' },
+  sayBelow: { alignSelf: 'stretch', alignItems: 'center', gap: 4 },
   sayHintRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   sayHint: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   sayHintUsed: { borderColor: Colors.border },

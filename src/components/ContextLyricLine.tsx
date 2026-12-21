@@ -38,6 +38,9 @@ interface ContextLyricLineProps {
   /** A token in the line that stands for a blanked-out word, drawn as the gap */
   gapToken?: string;
   centered?: boolean;
+  /** Tighter rows (LYR-201): a row's height as a multiple of the font size, and no room kept for meanings not shown */
+  lineHeightRatio?: number;
+  annotationRoom?: boolean;
 }
 
 /**
@@ -59,6 +62,8 @@ export default function ContextLyricLine({
   showMeanings,
   gapToken,
   centered,
+  lineHeightRatio,
+  annotationRoom,
 }: ContextLyricLineProps) {
   const words = useStore((s) => s.words);
   const storeIpa = useStore((s) => s.showIpa);
@@ -151,6 +156,8 @@ export default function ContextLyricLine({
         onWordPress: onWordPress || onOccurrencePress ? handlePress : undefined,
         gapToken,
         centered,
+        lineHeightRatio,
+        annotationRoom,
       })}
     </>
   );

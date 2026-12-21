@@ -126,6 +126,8 @@ interface WordQuizProps {
   onPickCheck?: (pick: PickCheck | null) => void;
   /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
   aboveGiveUp?: ReactNode;
+  /** Drawn right under a spoken quiz's mic or Dictation box, e.g. Say the word's IPA and recordings (LYR-201) */
+  belowSpeak?: ReactNode;
 }
 
 /** What renderAnswered draws: above the options (the word card) and below them (e.g. the line card) */
@@ -203,7 +205,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -673,6 +675,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
               <Text style={[styles.heardText, { color: Colors.text }]}>{heardTry}</Text>
             </View>
           )}
+          {!answered && belowSpeak}
         </View>
       ) : typed ? (
         <View>
@@ -1004,6 +1007,8 @@ const styles = StyleSheet.create({
   },
   promptRowCentered: {
     justifyContent: 'center',
+    // The flag button sits level with the prompt beside it (LYR-201)
+    alignItems: 'center',
   },
   promptTextCentered: {
     flexShrink: 1,
@@ -1013,7 +1018,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   // A light box shows the flag can be tapped
-  flagButton: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: Radius.badge, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  // Its box reaches past the text line by the same amount above and below, so its middle stays on the line's
+  flagButton: { paddingHorizontal: 6, paddingVertical: 2, marginVertical: -3, borderRadius: Radius.badge, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
   promptText: {
     flex: 1,
   },

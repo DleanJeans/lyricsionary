@@ -7,6 +7,7 @@ import { getWiktionaryPronunciation, type WiktionaryAudio } from '../utils/wikti
 import { useStore } from '../store/useStore';
 import AudioPlayer, { type AudioPlayerHandle } from './AudioPlayer';
 import { Text } from './Text';
+import Dropdown, { MenuItem } from './Dropdown';
 import { cleanAudioLabel, mainAudioFirst, shortAudioLabels } from '../utils/audioLabels';
 import { isSpeechUrl, parseSpeechUrl, speechLang, withSpeechFallback } from '../utils/speechFallback';
 import { speak } from '../services/textToSpeech';
@@ -258,27 +259,36 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           )}
         </BusyTouchable>
       )}
-      {tools && word && recordings.length > 1 && !fixing && (
+      {/* Choosing the recording to autoplay or flagging a wrong one: done with the button that ends the mode */}
+      {tools && word && (starring || fixing) && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton, starring && styles.starOn]}
-          onPress={() => setStarring((on) => !on)}
+          onPress={() => (starring ? setStarring(false) : setFixing(false))}
           hitSlop={6}
           accessibilityRole="button"
-          accessibilityLabel={starring ? 'Done choosing the recording to autoplay' : 'Choose the recording to autoplay'}
+          accessibilityLabel={starring ? 'Done choosing the recording to autoplay' : 'Done fixing recordings'}
         >
-          <Ionicons name={starring ? 'star' : 'star-outline'} size={14} color={starring ? Colors.background : Colors.primaryLight} />
+          <Ionicons name={starring ? 'star' : 'checkmark'} size={14} color={starring ? Colors.background : Colors.primaryLight} />
         </BusyTouchable>
       )}
-      {tools && word && recordings.length > 0 && !starring && (
-        <BusyTouchable spinnerColor={Colors.primaryLight}
-          style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
-          onPress={() => setFixing((on) => !on)}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={fixing ? 'Done fixing recordings' : 'Wrong audio? Remove a recording'}
+      {/* Both start from one ⋮ menu, so the row keeps to one line where it can (LYR-201) */}
+      {tools && word && recordings.length > 0 && !starring && !fixing && (
+        <Dropdown
+          icon="ellipsis-vertical"
+          plain
+          iconColor={Colors.primaryLight}
+          buttonStyle={[styles.button, compact && styles.buttonCompact, styles.moreButton, styles.menuButton]}
+          accessibilityLabel="More for these recordings"
         >
-          <Ionicons name={fixing ? 'checkmark' : 'flag-outline'} size={14} color={Colors.primaryLight} />
-        </BusyTouchable>
+          {(close) => (
+            <>
+              {recordings.length > 1 && (
+                <MenuItem kind="action" checked={false} icon="star-outline" iconColor={Colors.warning} label="Choose which plays first" onPress={() => { close(); setStarring(true); }} />
+              )}
+              <MenuItem kind="action" checked={false} icon="flag-outline" iconColor={Colors.primaryLight} label="Wrong audio? Remove one" onPress={() => { close(); setFixing(true); }} />
+            </>
+          )}
+        </Dropdown>
       )}
       {collapsed && !fixing && !starring && audio.length > 1 && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
@@ -371,6 +381,8 @@ const styles = StyleSheet.create({
     paddingLeft: 6,
     paddingRight: 6,
   },
+  // The ⋮ takes the pills' height, not the plain dropdown button's
+  menuButton: { height: 'auto', alignSelf: 'stretch' },
   buttonMain: {
     borderWidth: 1,
     borderColor: Colors.warning,

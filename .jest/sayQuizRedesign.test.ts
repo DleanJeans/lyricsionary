@@ -103,3 +103,38 @@ describe('gap under the quiz above the skills panel (LYR-201)', () => {
     expect(session).toContain('skillsDockTouching: { marginTop: -REVIEW_CARD_GAP }');
   });
 });
+
+describe('Say the word layout (LYR-201 follow-up)', () => {
+  const session = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
+  const quiz = readFileSync(join(__dirname, '../src/components/WordQuiz.tsx'), 'utf8');
+  const audio = readFileSync(join(__dirname, '../src/components/PronunciationAudio.tsx'), 'utf8');
+  const lineWords = readFileSync(join(__dirname, '../src/components/LyricLineWords.tsx'), 'utf8');
+
+  it('goes line, flag and prompt, mic, then IPA and recordings', () => {
+    const mic = quiz.indexOf('styles.micButton');
+    expect(mic).toBeGreaterThan(quiz.indexOf('style={[styles.promptRow'));
+    expect(quiz.indexOf('{!answered && belowSpeak}')).toBeGreaterThan(mic);
+    const below = session.indexOf('belowSpeak={speak ? (');
+    expect(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below)).toBeGreaterThan(below);
+    expect(session.indexOf("kind === 'meaning' && !audioHidden && <PronunciationAudio", below)).toBeGreaterThan(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below));
+    // Nothing of the word's sound is drawn above the prompt any more
+    expect(session).not.toMatch(/\{speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio/);
+  });
+
+  it('centers the flag button on the prompt line', () => {
+    expect(quiz).toMatch(/promptRowCentered: \{\s*justifyContent: 'center',[\s\S]*?alignItems: 'center',/);
+  });
+
+  it('draws the line with tighter rows and no room for meanings until they show', () => {
+    expect(session).toMatch(/lineHeightRatio=\{1\.35\}/);
+    expect(session).toMatch(/annotationRoom=\{sayHints\.includes\('meanings'\)\}/);
+    expect(lineWords).toContain("const lineH = fontSize * (input.lineHeightRatio ?? 1.6);");
+    expect(lineWords).not.toMatch(/lineHeight: fontSize \* 1\.6 \}\}>\{text\}/);
+  });
+
+  it('puts choosing the autoplay recording and flagging a wrong one in a ⋮ menu', () => {
+    expect(audio).toMatch(/<Dropdown\s+icon="ellipsis-vertical"/);
+    expect(audio).toMatch(/label="Choose which plays first"/);
+    expect(audio).toMatch(/label="Wrong audio\? Remove one"/);
+  });
+});

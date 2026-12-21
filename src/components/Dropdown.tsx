@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors, Opacity, Radius } from '../constants/theme';
 import { Text } from './Text';
 
@@ -17,19 +17,23 @@ interface DropdownProps {
   /** Text with an icon and ▾ but no border or fill, e.g. the sort in a slim toolbar line */
   link?: boolean;
   accessibilityLabel: string;
+  /** The button's own look in place of the plain one's, e.g. a ⋮ shaped like the recording pills beside it */
+  buttonStyle?: StyleProp<ViewStyle>;
+  /** The ⋮ icon's color, with a custom buttonStyle */
+  iconColor?: string;
   /** The menu's items; `close` closes the menu */
   children: (close: () => void) => React.ReactNode;
 }
 
 /** A small button with a ▾ that opens its menu right under it */
-export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, children }: DropdownProps) {
+export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, children }: DropdownProps) {
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const open = () =>
     buttonRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   const close = () => setAnchor(null);
-  const color = selected ? Colors.white : link ? Colors.primaryLight : Colors.textSecondary;
+  const color = iconColor ?? (selected ? Colors.white : link ? Colors.primaryLight : Colors.textSecondary);
   const menuWidth = 240;
   // Lined up with the button's left edge, moved left when that would run off the screen
   const left = anchor ? Math.max(8, Math.min(anchor.x, windowWidth - menuWidth - 8)) : 0;
@@ -42,6 +46,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
         style={({ pressed }) => [
           plain ? styles.plainButton : link ? styles.linkButton : styles.button,
           selected && styles.buttonSelected,
+          buttonStyle,
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -82,8 +87,8 @@ interface MenuItemProps {
   /** Shown at the end, e.g. how many words it'd show */
   count?: number;
   checked: boolean;
-  /** A check for a filter that's on or off, a dot for one choice out of a few */
-  kind?: 'check' | 'radio';
+  /** A check for a filter that's on or off, a dot for one choice out of a few, or a plain action with no mark */
+  kind?: 'check' | 'radio' | 'action';
   onPress: () => void;
 }
 
@@ -92,17 +97,17 @@ export function MenuItem({ icon, iconColor = Colors.textSecondary, label, labelI
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.item, checked && styles.itemChecked, pressed && styles.pressed]}
-      accessibilityRole={kind === 'radio' ? 'radio' : 'checkbox'}
-      accessibilityState={{ checked }}
+      accessibilityRole={kind === 'radio' ? 'radio' : kind === 'action' ? 'button' : 'checkbox'}
+      accessibilityState={kind === 'action' ? undefined : { checked }}
       accessibilityLabel={[label, badge ? badgeHint : undefined, labelIcon ? labelIconHint : undefined].filter(Boolean).join(', ')}
     >
-      <View style={styles.mark}>
+      {kind === 'action' ? null : <View style={styles.mark}>
         {kind === 'radio' ? (
           <Ionicons name={checked ? 'radio-button-on' : 'radio-button-off'} size={16} color={checked ? Colors.primaryLight : Colors.textMuted} />
         ) : checked ? (
           <Ionicons name="checkmark" size={17} color={Colors.primaryLight} />
         ) : null}
-      </View>
+      </View>}
       {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={17} color={iconColor} /> : icon}
       {labelIcon || badge ? (
         <View style={styles.labelRow}>

@@ -97,6 +97,10 @@ export interface LyricLineInput {
   gapToken?: string;
   /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
   centered?: boolean;
+  /** A row's height as a multiple of the font size, 1.6 unless set, e.g. tighter in Review's speaking quiz */
+  lineHeightRatio?: number;
+  /** false leaves no room above the words for meanings that aren't shown, so the rows sit closer */
+  annotationRoom?: boolean;
 }
 
 /**
@@ -111,6 +115,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   } = input;
   const { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = input.settings;
   const { hasFrenchLanguage, hasItalianLanguage, isGermanSong, isStressSong, isRtlSong } = input.ctx;
+  // How tall a row of words is, and whether each word keeps room above it for a meaning: a quiz's line is tighter (LYR-201)
+  const lineH = fontSize * (input.lineHeightRatio ?? 1.6);
+  const roomStyle = input.annotationRoom === false ? styles.annotationNone : null;
   const findSavedEntry = lookups.saved as (word: string) => WordEntry | undefined;
   const findWordEntry = lookups.entry as (word: string) => WordEntry | undefined;
   const isIgnoredWord = (word: string, _language: string) => lookups.ignored(word);
@@ -125,7 +132,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     return (
       <Text
         onLongPress={onLongPress}
-        style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.textMuted }}
+        style={{ fontSize, lineHeight: lineH, color: Colors.textMuted }}
       >
         {text}
       </Text>
@@ -190,7 +197,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         rowGap: wideWordSpacing ? fontSize * 0.4 : 0,
       }}
     >
-      {!!lineFlag && <Text style={[styles.lineFlag, { fontSize: fontSize - 4, lineHeight: fontSize * 1.6 }]}>{lineFlag}</Text>}
+      {!!lineFlag && <Text style={[styles.lineFlag, { fontSize: fontSize - 4, lineHeight: lineH }]}>{lineFlag}</Text>}
       {textWords.map((word, i) => {
         const runStart = flagRuns.starts.get(i);
         const runEnd = flagRuns.ends.get(i);
@@ -212,8 +219,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         if (input.gapToken && word.includes(input.gapToken)) {
           return (
             <View key={i} style={{ alignItems: 'center' }}>
-              <View style={styles.annotationSpace} />
-              <Text accessibilityLabel="Gap to fill in" style={[styles.gap, { fontSize, lineHeight: fontSize * 1.6 }]}>
+              <View style={[styles.annotationSpace, roomStyle]} />
+              <Text accessibilityLabel="Gap to fill in" style={[styles.gap, { fontSize, lineHeight: lineH }]}>
                 {word}
               </Text>
             </View>
@@ -222,7 +229,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         if (!word.trim()) {
           // Wide spacing: more room between words, so a tap lands on the one meant
           return (
-            <Text key={i} style={{ fontSize, lineHeight: fontSize * 1.6, marginHorizontal: wideWordSpacing ? fontSize * 0.3 : 0 }}>
+            <Text key={i} style={{ fontSize, lineHeight: lineH, marginHorizontal: wideWordSpacing ? fontSize * 0.3 : 0 }}>
               {word}
             </Text>
           );
@@ -302,7 +309,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
 
           return (
             <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
-              <View style={[styles.annotationSpace, startOnly && { alignSelf: 'flex-start' }]}>
+              <View style={[styles.annotationSpace, roomStyle, startOnly && { alignSelf: 'flex-start' }]}>
                 {shouldShowEmoji && (
                   <Text style={styles.wordAnnotation}>
                     {effectiveEmoji}
@@ -323,7 +330,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   </View>
                 )}
               </View>
-              <Text style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.text }}>
+              <Text style={{ fontSize, lineHeight: lineH, color: Colors.text }}>
                 {elisionParts.map((part, pi) => {
                   const partEntry = partEntries[pi];
                   // The start of the word, e.g. j', is selected on its own; the rest selects the whole word
@@ -351,7 +358,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   const displayPart = displayParts[pi] || part;
                   return (
                     <React.Fragment key={pi}>
-                    {pi === 0 && renderEdge(leading, partColor, fontSize)}
+                    {pi === 0 && renderEdge(leading, partColor, fontSize, lineH)}
                     <Text
                       onPress={onWordPress && (() => isElidedStart && !markMode
                         ? onWordPress(part, startOccurrence)
@@ -361,7 +368,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         color: partColor,
                         fontWeight: isPartActiveOccurrence ? '700' : '400',
                         fontSize,
-                        lineHeight: fontSize * 1.6,
+                        lineHeight: lineH,
                       }}
                     >
                       {displayPart}
@@ -369,7 +376,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     </React.Fragment>
                   );
                 })}
-                {renderEdge(trailing, lastWordColor ?? Colors.text, fontSize)}
+                {renderEdge(trailing, lastWordColor ?? Colors.text, fontSize, lineH)}
               </Text>
             </View>
           );
@@ -457,12 +464,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           const isGapSelected = isActiveOccurrence;
           return (
             <View key={i} style={{ alignItems: 'center' }}>
-              <View style={styles.annotationSpace} />
+              <View style={[styles.annotationSpace, roomStyle]} />
               <Text
                 onPress={onGapPress && (() => onGapPress(gap, word, occurrenceMap[i] || 1))}
                 accessibilityRole="button"
                 accessibilityLabel="Gap to fill in"
-                style={[styles.gap, isGapSelected && styles.gapSelected, { fontSize, lineHeight: fontSize * 1.6 }]}
+                style={[styles.gap, isGapSelected && styles.gapSelected, { fontSize, lineHeight: lineH }]}
               >
                 {GAP}
               </Text>
@@ -510,7 +517,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 color: wordColor,
                 fontWeight: isActiveOccurrence ? ('700' as const) : ('400' as const),
                 fontSize,
-                lineHeight: fontSize * 1.6,
+                lineHeight: lineH,
               },
               !!wordEntry && {
                 textDecorationLine: 'underline' as const,
@@ -522,18 +529,18 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               <View key={i} onLayout={onWordLayout?.(i)} style={{ flexDirection: 'row' }}>
                 {phraseWordList.map((pw, pi) => (
                   <View key={pi} style={{ alignItems: 'center' }}>
-                    <View style={styles.annotationSpace}>
+                    <View style={[styles.annotationSpace, roomStyle]}>
                       {!!ownIpas[pi] && <Text style={styles.wordAnnotation}>{ownIpas[pi]}</Text>}
                     </View>
                     <Text
                       onPress={onWordPress && (() => onWordPress(word, occurrenceMap[i] || 1, single))}
                       onLongPress={onLongPress}
-                      style={{ fontSize, lineHeight: fontSize * 1.6, color: Colors.text }}
+                      style={{ fontSize, lineHeight: lineH, color: Colors.text }}
                     >
-                      {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize)}
+                      {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
                       <Text style={phraseStyle}>{pw}</Text>
                       {pi < phraseWordList.length - 1 && <Text style={phraseStyle}>{' '}</Text>}
-                      {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize)}
+                      {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
                     </Text>
                   </View>
                 ))}
@@ -565,7 +572,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         return (
           <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
             {keepAnnotationSpace && (
-              <View style={styles.annotationSpace}>
+              <View style={[styles.annotationSpace, roomStyle]}>
                 {shouldShowEmoji && (
                   <Text style={styles.wordAnnotation}>
                     {effectiveEmoji}
@@ -595,7 +602,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               onLongPress={onLongPress}
               style={{
                 fontSize,
-                lineHeight: fontSize * 1.6,
+                lineHeight: lineH,
                 color: Colors.text,
                 fontWeight: isActiveOccurrence ? '700' : '400',
               }}
@@ -619,7 +626,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                             color: partColor,
                             fontWeight: isActiveOccurrence ? '700' : '400',
                             fontSize,
-                            lineHeight: fontSize * 1.6,
+                            lineHeight: lineH,
                           }}
                         >
                           {part.text}{part.after}
@@ -632,14 +639,14 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               ) : (
                 // The punctuation around the word takes its color, e.g. the brackets in (Amore) and the question mark in mich?
                 <>
-                  {renderEdge(edgePunctuation.leading, wordColor, fontSize)}
+                  {renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
                   <Text
                     style={[
                       {
                         color: wordColor,
                         fontWeight: isActiveOccurrence ? '700' : '400',
                         fontSize,
-                        lineHeight: fontSize * 1.6,
+                        lineHeight: lineH,
                       },
                       // A saved phrase, from this song or another, reads as one: tout à fait
                       isPhrase && !!wordEntry && {
@@ -651,7 +658,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   >
                     {stressedWord}
                   </Text>
-                  {renderEdge(edgePunctuation.trailing, wordColor, fontSize)}
+                  {renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
                 </>
               )}
             </Text>
@@ -667,9 +674,9 @@ const GAP = '_____';
 export const isSpacedClosingPunctuation = (token: string) => /^[?!:;»”’)\]}….,]+$/.test(token);
 
 // Punctuation next to a word (brackets, quotes, commas, ?) is colored like the word
-function renderEdge(text: string, color: string, fontSize: number): React.ReactNode {
+function renderEdge(text: string, color: string, fontSize: number, lineHeight = fontSize * 1.6): React.ReactNode {
   if (!text) return text;
-  return <Text style={{ color, fontSize, lineHeight: fontSize * 1.6 }}>{text}</Text>;
+  return <Text style={{ color, fontSize, lineHeight }}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -684,6 +691,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
   },
+  annotationNone: { minHeight: 0, marginBottom: 0 },
   annotationStack: {
     alignItems: 'center',
   },

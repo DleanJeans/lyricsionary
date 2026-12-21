@@ -57,6 +57,7 @@ import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from 
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
+import { sliderPositionOf, sliderValueAt } from '../utils/sliderScale';
 import { speechDeviceWord, type SpeechMode } from '../services/speechRecognition';
 
 /** Prioritize Most: Missed, Seen (in the user's own songs) or Common (the language's frequency list) */
@@ -325,7 +326,7 @@ const HANDLE = 22;
 const SAVED_LABEL = 'Recently saved';
 const PER_LANGUAGE_PRESETS = [1, 3, 5, 10, 20];
 
-/** A slider from 1 to max whose steps grow the further right it goes, so small counts are easy to hit */
+/** A slider from 1 to max: linear up to LINEAR_SLIDER_MAX, above that steps grow the further right it goes, so small counts are easy to hit */
 function LogSlider({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
   const width = useRef(1);
   const startX = useRef(0);
@@ -335,7 +336,7 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
   change.current = onChange;
   const at = (x: number) => {
     const t = Math.max(0, Math.min(1, (x - HANDLE / 2) / Math.max(1, width.current - HANDLE)));
-    change.current(Math.max(1, Math.min(maxRef.current, Math.round(Math.exp(t * Math.log(maxRef.current))))));
+    change.current(sliderValueAt(t, maxRef.current));
   };
   const pan = useRef(
     PanResponder.create({
@@ -347,7 +348,7 @@ function LogSlider({ value, max, onChange }: { value: number; max: number; onCha
       onPanResponderMove: (_e, g) => at(startX.current + g.dx),
     })
   ).current;
-  const t = max > 1 ? Math.log(Math.max(1, value)) / Math.log(max) : 0;
+  const t = sliderPositionOf(value, max);
   return (
     <View
       style={{ alignSelf: 'stretch', height: 28, justifyContent: 'center' }}

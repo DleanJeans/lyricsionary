@@ -6,14 +6,15 @@ import { buildLangCtx, type LangCtx } from './langCtx';
 import { knownMeanings as knownMeaningsOf, meaningLookupWord, meaningsVersion, translationLanguageIndex } from './translationLanguage';
 
 // Common words that tell Romance, German and English apart, for lines with no saved words (or few). A word in
-// several languages shares its vote.
+// several languages shares its vote, so it's listed in each: in is German and English as well as Italian, so in
+// a German line it goes by the words around it (LYR-195)
 export const MARKERS: Record<string, string> = {
   french: "pourquoi je j suis es est pas mes mon ma même avec dans pour nous vous qui quoi comme t'en m'en s'en c'est n'a ne jamais toujours aussi très moi toi lui elle ils elles des du au aux le la les un une et ou où mais donc que cette ces ton tes ta sa ses son te me se de en tu ce si leur leurs sans sous sur être avoir faire aller peux veux dois fait dit",
   italian: "per sei sono è non mio mia miei mie tuo tua del della dei delle nel nella con ma anche perché cosa come io tu lui lei noi voi loro il lo la le gli un una uno e o che questo questa ci vi mi ti si di da in su più sempre mai già me te se",
   spanish: "de en si por para soy eres es son no mi mis tu tus del al los las con pero también porque qué cómo yo tú él ella nosotros ellos el la lo un una y o que este esta se me te nos más siempre nunca ya muy",
   portuguese: "de em por para sou és é são não meu minha meus minhas teu tua do da dos das no na nos nas com mas também porque quê como eu tu ele ela nós vocês o a os as um uma e ou que este esta se me te mais sempre nunca já muito",
-  german: "ich du er sie es wir ihr nicht isch han hesch bisch nöd nid kei gsi öppis chli und oder aber mit für von zu der die das den dem ein eine mein dein ist bin bist sind war auch noch nur wenn dass wie was",
-  english: "i you he she it we they not and or but with for from to the a an my your is am are was were also still only if that how what",
+  german: "ich du er sie es wir ihr nicht isch han hesch bisch nöd nid kei gsi öppis chli und oder aber mit für von zu der die das den dem ein eine mein dein ist bin bist sind war auch noch nur wenn dass wie was in im an am auf aus bei mir mich dir dich",
+  english: "i you he she it we they not and or but with for from to the a an my your is am are was were also still only if that how what in on at of",
 };
 // Spellings only some languages have, for words that aren't common or saved: même and paradis aren't Italian,
 // spaghetti isn't French

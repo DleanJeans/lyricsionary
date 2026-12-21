@@ -174,3 +174,20 @@ describe("a word's meanings in the line's translation tell its language (LYR-13)
     expect(wordsNeedingMeanings({ ...mixed, translations: [] }, line)).toEqual([]);
   });
 });
+
+// DJ's German and Italian song (LYR-195): in is Italian as well as German, so it follows the German words around it
+describe('German and Italian song', () => {
+  const line = "Ich kam ma' rüber, wollt was sagen, spielte mir nicht in die Karten";
+  const song = { originalLanguages: ['German', 'Italian'], originalLyrics: line };
+
+  it.each([[[] as WordEntry[]], [[entry('in', 'Italian')]]])('in is German in a German line', (words) => {
+    expect(lineLanguagesOf(song, line, words)?.[0]).toBe('German');
+    for (const w of ['in', 'die', 'nicht', 'mir', 'Karten']) expect(wordLanguagesOf(song, line, w, words)?.[0]).toBe('German');
+  });
+
+  it('in stays Italian in an Italian line', () => {
+    const italian = 'Sono in una città che non conosco';
+    const it2 = { originalLanguages: ['German', 'Italian'], originalLyrics: italian };
+    expect(wordLanguagesOf(it2, italian, 'in', [])?.[0]).toBe('Italian');
+  });
+});

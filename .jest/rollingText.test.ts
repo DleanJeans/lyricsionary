@@ -39,23 +39,28 @@ describe('LYR-178: long words and IPA roll back and forth instead of "…"', () 
     expect(rollFades(0, 0)).toEqual({ left: false, right: false });
   });
 
-  it('rolls twice, then rests; a tap while rolling stops it and lets it be dragged', () => {
+  it('rolls twice, then rests; a tap while rolling stops it; a sideways drag scrolls it at any time', () => {
     expect(ROLL.rounds).toBe(2);
     const src = read('src/components/RollingText.tsx');
     // The tap is taken only while rolling, so a resting word still opens on a tap
     expect(src).toMatch(/<Pressable\s+disabled=\{!rolling\}\s+onPress=\{hold\}/);
-    // Dragging only once stopped, so a card's swipe to delete keeps working otherwise
-    expect(src).toMatch(/scrollEnabled=\{held\}/);
+    // The text's own drag moves it (the scroll view never scrolls by hand), and starts before a row's swipe
+    expect(src).toMatch(/scrollEnabled=\{false\}/);
+    expect(src).toMatch(/Gesture\.Pan\(\)[\s\S]*\.activeOffsetX\(\[-DRAG_START, DRAG_START\]\)/);
+    expect(src).toMatch(/const DRAG_START = [1-9];/);
+    expect(src).toMatch(/clamp\(dragFrom\.value - e\.translationX, 0, overShared\.value\)/);
+    expect(src).toMatch(/pan\.withRef\(dragRef\)/);
     // Reduce motion: no rolling, the pieces wrap
     expect(src).toMatch(/if \(reduceMotion\)[\s\S]*styles\.wrap/);
     // The move runs on the UI thread
     expect(src).toMatch(/scrollTo\(ref, now, 0, false\)/);
   });
 
-  it('a Words card pauses its swipe to delete while its word is held', () => {
+  it('a Words card swipe to delete waits for a drag on its long word, so the drag scrolls the word (LYR-178 follow-up)', () => {
     const src = read('src/components/WordCard.tsx');
-    expect(src).toMatch(/onWordHeld=\{setWordHeld\}/);
-    expect(src).toMatch(/enabled=\{!wordHeld\}/);
+    expect(src).toMatch(/wordDragRef=\{wordDragRef\}/);
+    expect(src).toMatch(/<Swipeable[\s\S]*waitFor=\{wordDragRef\}/);
+    expect(src).toMatch(/<RollingText fadeColor=\{Colors\.surface\} dragRef=\{dragRef\}>/);
   });
 
   it('no word or IPA is cut with "…" where it used to be', () => {

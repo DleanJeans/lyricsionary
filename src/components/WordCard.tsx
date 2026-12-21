@@ -3,7 +3,7 @@ import { openWordDetails } from '../navigation/embeddedLookup';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
-import { Swipeable } from 'react-native-gesture-handler';
+import { Swipeable, type GestureType } from 'react-native-gesture-handler';
 import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
@@ -127,8 +127,8 @@ function WordCard({
   const [choosingLevel, setChoosingLevel] = useState(false);
   useEffect(() => setChoosingLevel(false), [item.id]);
   const swipeableRef = useRef<Swipeable>(null);
-  // A long word stopped by a tap is dragged sideways, so the card's swipe to delete waits meanwhile (LYR-178)
-  const [wordHeld, setWordHeld] = useState(false);
+  // A sideways drag on a long word scrolls the word: the card's swipe to delete waits for it (LYR-178)
+  const wordDragRef = useRef<GestureType | undefined>(undefined);
   // Learn: a German word can be split into its parts by hand
   const split = useCompoundSplit(item.word, showClose && isGermanLanguage([item.language]));
   // Only the Learn screen's card for the selected word, not every card in the Words list
@@ -381,7 +381,7 @@ function WordCard({
             artistName={contextArtist}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
-            onWordHeld={setWordHeld}
+            wordDragRef={wordDragRef}
           />
         )}
       </TouchableOpacity>
@@ -393,7 +393,7 @@ function WordCard({
       ref={swipeableRef}
       renderRightActions={renderDeleteActions}
       overshootRight={false}
-      enabled={!wordHeld}
+      waitFor={wordDragRef}
     >
       {card}
     </Swipeable>
@@ -432,9 +432,9 @@ interface WordsCardContentProps {
  * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
  * with "…" (LYR-178)
  */
-function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld, struck }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; onHeld?: (held: boolean) => void; struck?: boolean }) {
+function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; dragRef?: React.MutableRefObject<GestureType | undefined>; struck?: boolean }) {
   return (
-    <RollingText fadeColor={Colors.surface} onHeldChange={onHeld}>
+    <RollingText fadeColor={Colors.surface} dragRef={dragRef}>
       <HighlightedText text={item.word} query={searchQuery} style={struck ? [styles.wordsWord, styles.wordStruck] : styles.wordsWord} />
       {!!ipa && <HighlightedText text={ipa} query={searchQuery} style={styles.wordsIpa} />}
       {ipas.length > 1 && (
@@ -566,14 +566,14 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
 }
 
 /** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, onWordHeld }: WordsCardContentProps & { onWordHeld?: (held: boolean) => void }) {
+function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, wordDragRef }: WordsCardContentProps & { wordDragRef?: React.MutableRefObject<GestureType | undefined> }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const level = item.masteryLevel || 'Seen';
   return (
     <View>
       <View style={styles.wordsTop}>
         <Text style={styles.wordsEmoji}>{flag}</Text>
-        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} onHeld={onWordHeld} />
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
       <View style={styles.wordsMeaningRow}>

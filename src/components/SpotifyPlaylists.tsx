@@ -13,6 +13,7 @@ import {
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { isSameTrack } from '../utils/syncedLyrics';
+import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
@@ -102,8 +103,8 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
                 color={song ? Colors.success : Colors.textMuted}
               />
               <View style={styles.track}>
-                <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-                <Text style={styles.meta} numberOfLines={1}>{item.artists}</Text>
+                <MarqueeRow style={{ flex: 0 }}><Text style={styles.name}>{item.name}</Text></MarqueeRow>
+                <MarqueeRow style={{ flex: 0 }}><Text style={styles.meta}>{item.artists}</Text></MarqueeRow>
               </View>
               <Text style={song ? styles.learn : styles.getLyrics}>{song ? 'Learn' : 'Get lyrics'}</Text>
             </TouchableOpacity>
@@ -165,7 +166,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, color: Colors.textMuted, paddingTop: 10 },
   summary: { fontSize: 13, color: Colors.textSecondary, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  track: { flex: 1 },
+  track: { flex: 1, minWidth: 0 },
   name: { flex: 1, fontSize: 14, color: Colors.text },
   meta: { fontSize: 12, color: Colors.textMuted },
   learn: { fontSize: 13, fontWeight: '600', color: Colors.success },

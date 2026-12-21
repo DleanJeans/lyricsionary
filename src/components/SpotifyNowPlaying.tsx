@@ -7,6 +7,7 @@ import { getSpotifyPlayback, type SpotifyPlayback } from '../services/spotify';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { isSameTrack, samePlayback } from '../utils/syncedLyrics';
+import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
@@ -55,9 +56,11 @@ export default function SpotifyNowPlaying({
       <Ionicons name="musical-note" size={18} color={SPOTIFY_GREEN} />
       <View style={styles.text}>
         <Text style={styles.label}>Playing on Spotify</Text>
-        <Text style={styles.track} numberOfLines={1}>
-          {playback.trackName} · {playback.artists}
-        </Text>
+        <MarqueeRow style={styles.marquee}>
+          <Text style={styles.track}>
+            {playback.trackName} · {playback.artists}
+          </Text>
+        </MarqueeRow>
       </View>
       <Text style={styles.action}>{saved ? 'Learn' : 'Get lyrics'}</Text>
       <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
@@ -78,7 +81,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(29, 185, 84, 0.4)',
   },
-  text: { flex: 1 },
+  text: { flex: 1, minWidth: 0 },
+  marquee: { flex: 0 },
   label: { fontSize: 11, color: SPOTIFY_GREEN, fontWeight: '600' },
   track: { fontSize: 14, color: Colors.text },
   action: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },

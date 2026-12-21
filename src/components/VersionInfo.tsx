@@ -33,7 +33,7 @@ export default function VersionInfo() {
     setWidths((prev) => (Math.abs((prev[key] ?? 0) - w) < 1 ? prev : { ...prev, [key]: w }));
   };
   // The check button has no icon, so its label gets the whole width; the others keep room for theirs
-  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, 13, 8);
+  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, key === 'check' ? 16 : 13, 8);
 
   const notify = (title: string, message: string) => {
     if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
@@ -153,7 +153,7 @@ export default function VersionInfo() {
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
       <TouchableOpacity style={styles.restartButton} onPress={handleRestart} onLayout={measure('restart')} accessibilityRole="button">
         <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={18} color={Colors.text} />
-        <Text style={[styles.updateButtonText, { fontSize: labelSize('restart', RESTART_LABEL) }]} numberOfLines={1}>{RESTART_LABEL}</Text>
+        <Text style={[styles.updateButtonText, { fontSize: 14 }]} numberOfLines={1}>{RESTART_LABEL}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -175,8 +175,9 @@ const styles = StyleSheet.create({
     gap: 8,
     flex: 1,
   },
+  // Just wide enough for its icon and label, so Check for updates gets the rest and a bigger font
   restartButton: {
-    flex: 1,
+    flexShrink: 0,
     backgroundColor: Colors.surfaceLight,
     flexDirection: 'row',
     alignItems: 'center',

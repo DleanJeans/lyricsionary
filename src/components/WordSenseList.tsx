@@ -1,3 +1,4 @@
+import { useBooks } from '../store/useBooks';
 import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -101,7 +102,13 @@ export default function WordSenseList({
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
+  const books = useBooks((s) => s.books);
   const songOf = (block: WordSenseData) => {
+    // A context from a book shows the book and its author where a song's name and artist would be
+    if (block.bookId && !block.songId) {
+      const book = books.find((b) => b.id === block.bookId);
+      return { song: undefined, songTitle: book?.title ?? block.bookTitle, songArtist: book?.author };
+    }
     const song = block.songId ? songsById.get(block.songId) : undefined;
     return {
       song,

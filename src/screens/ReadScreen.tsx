@@ -6,8 +6,9 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { renderLyricLine } from '../components/LyricLineWords';
 import WordLookupScreen from './WordLookupScreen';
-import WordCard from '../components/WordCard';
-import NewWordCard from '../components/NewWordCard';
+import TappedWordCard from '../components/TappedWordCard';
+import LemmaMergeHint from '../components/LemmaMergeHint';
+import Toast from '../components/Toast';
 import WordSheet from '../components/WordSheet';
 import { Colors } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
@@ -25,7 +26,7 @@ import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
 import { findSavedWord } from '../utils/wordForms';
 import { loadPreloadedIpa } from '../utils/preloadedIpa';
 import type { WordLookups } from '../utils/lineLookups';
-import type { BookText, RootTabParamList } from '../types';
+import type { BookText, RootTabParamList, WordEntry } from '../types';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import { useBookPreload } from '../hooks/useBookPreload';
 
@@ -160,6 +161,14 @@ export default function ReadScreen() {
 
   // The sheet over the bottom of the reader, narrow only; closing slides it down before the word is let go of
   const [closingCard, setClosingCard] = useState(false);
+  // A word just removed from its card, offered back with Undo for a few seconds
+  const [removedWord, setRemovedWord] = useState<WordEntry | null>(null);
+  const restoreWord = useStore((s) => s.restoreWord);
+  useEffect(() => {
+    if (!removedWord) return;
+    const timer = setTimeout(() => setRemovedWord(null), 5000);
+    return () => clearTimeout(timer);
+  }, [removedWord]);
   const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
@@ -341,31 +350,35 @@ export default function ReadScreen() {
 
       {!isWide && selected && (
         <WordSheet resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
-          {selectedEntry ? (
-            <WordCard
-              inSheet
-              item={selectedEntry}
-              showDelete={false}
-              showClose
-              onClose={() => setClosingCard(true)}
-              source="Learn"
-              book={cardBook}
-              lyricsLine={selectedSentence}
-              originalLanguages={languages}
-              occurrence={selected.occurrence}
-            />
-          ) : (
-            <NewWordCard
-              inSheet
-              word={selected.word}
-              book={cardBook}
-              lyricsLine={selectedSentence}
-              originalLanguages={languages}
-              onClose={() => setClosingCard(true)}
-              occurrence={selected.occurrence}
-            />
-          )}
+          {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
+          <TappedWordCard
+            word={selected.word}
+            entry={selectedEntry ?? null}
+            book={cardBook}
+            lyricsLine={selectedSentence}
+            originalLanguages={languages}
+            occurrence={selected.occurrence}
+            ignoreLanguage={languages[0] || 'unknown'}
+            onClose={() => setClosingCard(true)}
+            onRemoved={(entry) => {
+              setSelected(null);
+              setRemovedWord(entry);
+            }}
+            onLowercased={(kept) => setSelected((prev) => (prev ? { ...prev, word: kept.word } : prev))}
+          />
         </WordSheet>
+      )}
+
+      {removedWord && (
+        <View style={styles.toastStack} pointerEvents="box-none">
+          <Toast
+            message={<>Removed<Text style={{ fontWeight: 'bold' }}> {removedWord.word}</Text></>}
+            onUndo={() => {
+              void restoreWord(removedWord);
+              setRemovedWord(null);
+            }}
+          />
+        </View>
       )}
 
       {isWide && lookupParams && (
@@ -400,6 +413,7 @@ export default function ReadScreen() {
 }
 
 const styles = StyleSheet.create({
+  toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },

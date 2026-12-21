@@ -21,14 +21,12 @@ import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
 import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
 import LearnSettingsMenu from '../components/LearnSettingsMenu';
 import EmptyState from '../components/EmptyState';
-import NewWordCard from '../components/NewWordCard';
-import WordTransformButtons from '../components/WordTransformButtons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { Text } from '../components/Text';
 import LaunchLoading from '../components/LaunchLoading';
 import { launchReviewShown, launchSongShown, useLaunchCoverShown, useLaunchPhase } from '../navigation/launchLoading';
-import WordCard from '../components/WordCard';
+import TappedWordCard from '../components/TappedWordCard';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
@@ -2255,80 +2253,30 @@ export default function LearnScreen() {
 
   // Wide layouts (web) have no word card: tapping a word opens Word Details on the right
   const wordCardPanel = isWide ? null : (
-    selectedWord && selectedWordEntry ? (
-      <View style={[styles.wordCardContainer, !isWide && styles.wordCardInSheet]}>
-        <WordCard
-          inSheet={!isWide}
-          item={selectedWordEntry}
-          showDelete={false}
-          showClose={true}
-          onClose={closeWordCard}
-          onRemove={(item) => {
-            // Closed first, so the word isn't saved again as a new word being tapped
-            setSelectedWord(null);
-            setRemovedWord({ entry: item });
-            void deleteWord(item.id);
-          }}
-          onIgnore={(item) => {
-            // Ignored first, so the word isn't saved again while it stays selected; its card then
-            // shows it as ignored, with the button to unignore it, so no toast covers it
-            void toggleIgnoredWord(item.word, ignoreLanguage);
-            void deleteWord(item.id);
-            clearAutoSaved();
-          }}
-          onLowercase={async (item) => {
-            const kept = await lowercaseWord(item.id);
-            if (kept) setSelectedWord(kept.word);
-          }}
-          stepper={!isWide && wordSpots.length > 1 ? (
-            <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
-          ) : undefined}
-          source="Learn"
-          songId={song.id}
-          songName={song.songName}
-          artistName={song.artistName}
-          lyricsLine={selectedLine ?? undefined}
-          translationLine={selectedTranslationLine}
-          originalLanguages={activeLanguages}
-          occurrence={selectedOccurrence}
-          quiz={meaningQuiz(selectedWordEntry)}
-          quizPending={meaningQuizPending}
-          quizAnswered={meaningQuizAnswered}
-          justSaved={justSavedWord?.toLowerCase() === selectedWordEntry.word.toLowerCase()}
-        />
-        {/* Kept for a saved word with an apostrophe (l'envers), to look up and save the part after it */}
-        {/['’‘]/.test(selectedWordEntry.word) && (
-          <View style={styles.savedAlsoLookUp}>
-            <WordTransformButtons
-              word={selectedWordEntry.word}
-              songId={song.id}
-              songName={song.songName}
-              artistName={song.artistName}
-              lyricsLine={selectedLine ?? undefined}
-              translationLine={selectedTranslationLine}
-              originalLanguages={activeLanguages}
-              source="Learn"
-              occurrence={selectedOccurrence}
-              hideOriginalWord
-              compact
-            />
-          </View>
-        )}
-      </View>
-    ) : selectedWord ? (
-      <NewWordCard
+    selectedWord ? (
+      <TappedWordCard
         word={selectedWord}
-        songId={song.id}
-        songName={song.songName}
-        artistName={song.artistName}
+        entry={selectedWordEntry}
+        song={song}
         lyricsLine={selectedLine ?? undefined}
         translationLine={selectedTranslationLine}
         originalLanguages={activeLanguages}
-        onClose={closeWordCard}
-        isWide={isWide}
         occurrence={selectedOccurrence}
+        ignoreLanguage={ignoreLanguage}
+        onClose={closeWordCard}
+        onRemoved={(item) => {
+          setSelectedWord(null);
+          setRemovedWord({ entry: item });
+        }}
+        onLowercased={(kept) => setSelectedWord(kept.word)}
+        stepper={!isWide && wordSpots.length > 1 ? (
+          <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
+        ) : undefined}
+        quiz={selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined}
+        quizPending={meaningQuizPending}
+        quizAnswered={meaningQuizAnswered}
+        justSaved={!!selectedWordEntry && justSavedWord?.toLowerCase() === selectedWordEntry.word.toLowerCase()}
         loading={fetchingWord === selectedWord}
-        inSheet={!isWide}
       />
     ) : null);
   const dictationPanel = dictation && lines[dictation.lineIndex] ? (

@@ -19,3 +19,11 @@ describe('Book mode word tap (LYR-213)', () => {
     expect(src('components/WordCard.tsx')).toContain('...book,');
   });
 });
+
+describe('Book contexts in Look Up (LYR-213)', () => {
+  it('a book context shows the book and author in the card header, and the reader reuses the Learn word card', () => {
+    expect(src('components/WordSenseList.tsx')).toContain('book?.author');
+    expect(src('screens/ReadScreen.tsx')).toContain('<TappedWordCard');
+    expect(src('screens/LearnScreen.tsx')).toContain('<TappedWordCard');
+  });
+});

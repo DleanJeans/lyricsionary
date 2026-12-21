@@ -16,6 +16,9 @@ const DEVICE_ONLY_KEYS = [
   // What this install last synced with the cloud
   '@lyricsionary_sync_state',
   '@lyricsionary_usage_languages',
+  // A book's text and cover are files on this device, so a copied books list would hold books that can't open
+  '@lyricsionary_books',
+  '@lyricsionary_app_mode',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
 const FORMAT = 'lyricsionary-backup';

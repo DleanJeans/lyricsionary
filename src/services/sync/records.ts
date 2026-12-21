@@ -57,7 +57,20 @@ export const SYNCED_KEYS = [
   'bare_known_moved',
   // The review left half way, so it carries on on another device (LYR-204)
   'review_progress',
+  // Languages the user already knows, so Wiktionary isn't fetched for them (LYR-215)
+  'native_languages',
+  // Which skills the review picker has ticked, and the Spotify song mode and header menu choices (LYR-210)
+  'review_skills',
+  'quiz_song_mode',
+  'spotify_bar_mode',
+  'spotify_bar_hidden',
+  // More one-off migrations on the synced words
+  'senses_migrated',
+  'case_twins_merged',
 ] as const;
+
+// Not synced on purpose: 'books' and 'app_mode' (a book's text and cover are files on one device, so a synced
+// list would show books that can't open elsewhere; see the LYR-218 note), 'speak_paused_until' (the mic).
 
 /** Firestore document ids can't have a slash */
 export const docId = (kind: RecordKind, id: string) => `${kind}~${id.replace(/\//g, '%2F')}`;

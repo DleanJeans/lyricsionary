@@ -98,3 +98,13 @@ describe('Synced time stats', () => {
     expect(JSON.parse(r.data!)).toEqual({ a: 9, b: 1 });
   });
 });
+
+describe('LYR-218 synced settings', () => {
+  it('syncs the native languages, review skills, Spotify prefs and migration flags, but not the books list', () => {
+    expect(SYNCED_KEYS).toEqual(
+      expect.arrayContaining(['native_languages', 'review_skills', 'quiz_song_mode', 'spotify_bar_mode', 'spotify_bar_hidden', 'senses_migrated', 'case_twins_merged'])
+    );
+    expect(SYNCED_KEYS).not.toContain('books');
+    expect(SYNCED_KEYS).not.toContain('app_mode');
+  });
+});

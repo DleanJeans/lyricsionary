@@ -86,3 +86,16 @@ describe('Backup file for seeding the web build (LYR-88)', () => {
     expect(parseBackup(JSON.stringify(file)).data).toEqual(file.data);
   });
 });
+
+describe('Backup books', () => {
+  it('leaves the books list out, since the book files stay on the device', async () => {
+    await AsyncStorage.clear();
+    await AsyncStorage.multiSet([
+      ['@lyricsionary_words', '[]'],
+      ['@lyricsionary_books', '[{"id":"b"}]'],
+      ['@lyricsionary_app_mode', 'books'],
+    ]);
+    const backup = await createBackup('Lyricsionary');
+    expect(Object.keys(backup.data)).toEqual(['@lyricsionary_words']);
+  });
+});

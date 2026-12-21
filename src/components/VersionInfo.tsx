@@ -33,7 +33,7 @@ export default function VersionInfo() {
     setWidths((prev) => (Math.abs((prev[key] ?? 0) - w) < 1 ? prev : { ...prev, [key]: w }));
   };
   // The check button has no icon, so its label gets the whole width; the others keep room for theirs
-  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, key === 'check' ? 16 : 13, 8);
+  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, key === 'restart' ? 13 : 16, 8);
 
   const notify = (title: string, message: string) => {
     if (Platform.OS === 'web') window.alert(`${title}\n${message}`);

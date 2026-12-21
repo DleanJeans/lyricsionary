@@ -62,6 +62,52 @@ const findSavedSpelling = (words: WordEntry[], word: string, language: string): 
   return inLanguage.find((w) => w.word.toLowerCase() === lower) ?? inLanguage.find((w) => hasSpelling(w, word));
 };
 
+const meaningKey = (text: string) => text.trim().toLowerCase();
+const meaningsOf = (entry: WordEntry): string[] =>
+  [...entry.contexts.map((c) => c.definition), ...(entry.definitions ?? []).map((d) => d.text)]
+    .filter((m): m is string => !!m?.trim())
+    .map(meaningKey);
+
+/**
+ * A German word saved with another case and the same meaning, e.g. er for a line-opening Er, both "he" (LYR-207).
+ * German keeps case apart (LYR-10: muss isn't Muss), so only a shared meaning makes them one word: Leben "life" and
+ * leben "to live" stay two, and so do Sie "you" and sie "she"
+ */
+export const findCaseTwin = (
+  words: WordEntry[],
+  word: string,
+  language: string,
+  contexts: readonly WordContext[] | undefined
+): WordEntry | undefined => {
+  if (!isGermanLanguage([language])) return undefined;
+  const meanings = new Set(contexts?.map((c) => c.definition).filter((m): m is string => !!m?.trim()).map(meaningKey));
+  if (!meanings.size) return undefined;
+  const lower = word.toLowerCase();
+  return words.find(
+    (w) =>
+      isSameLanguage(w.language, language) &&
+      spellingsOf(w).some((s) => s !== word && s.toLowerCase() === lower) &&
+      meaningsOf(w).some((m) => meanings.has(m))
+  );
+};
+
+/**
+ * A word that takes in its case twin's line: the lowercase spelling is the word (er, with Er as a form), unless it's a
+ * noun, which keeps its capital; a line it already has isn't added again
+ */
+export const withCaseTwin = (
+  entry: WordEntry,
+  spelling: string,
+  contexts: readonly WordContext[] | undefined
+): Pick<WordEntry, 'word' | 'forms' | 'contexts'> => {
+  const added = (contexts ?? []).filter((c) => c.context || c.emoji || c.ipa || c.definition);
+  const isNoun = [...entry.contexts, ...added].some((c) => c.partOfSpeech === 'noun');
+  const word = !isNoun && isCapitalizedWord(entry.word) && !isCapitalizedWord(spelling) ? spelling : entry.word;
+  const forms = [...new Set([...(entry.forms ?? []), entry.word, spelling])].filter((f) => f !== word);
+  const seen = new Set(entry.contexts.map(contextKey));
+  return { word, forms, contexts: [...entry.contexts, ...added.filter((c) => !seen.has(contextKey(c)))] };
+};
+
 /** Other saved words in the same language that could be merged into this one */
 export const mergeCandidates = (words: WordEntry[], entry: WordEntry): WordEntry[] =>
   words

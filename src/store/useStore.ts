@@ -10,7 +10,7 @@ import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordCo
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
-import { findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, splitForm } from '../utils/wordForms';
+import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
@@ -607,8 +607,23 @@ export const useStore = create<AppState>((set, get) => ({
     const together = phraseTogether(word);
     const apartForm = together !== word ? word : undefined;
     let words: WordEntry[];
+    // The same word with another case and the same meaning, e.g. a line-opening Er for the saved er (LYR-207), takes
+    // the new line and spelling instead of being saved twice; its level and recordings stay as they were
+    const twin = existing ? undefined : findCaseTwin(get().words, word, language, contexts);
     const levelChange = existing ? levelChangeEvent(existing.masteryLevel, masteryLevel, Date.now()) : null;
-    if (existing) {
+    if (twin) {
+      words = get().words.map((w) =>
+        w.id === twin.id
+          ? {
+              ...w,
+              ...withCaseTwin(w, word, contexts),
+              lastLookedUp: Date.now(),
+              pronunciation: w.pronunciation || pronunciation || '',
+              audio: w.audio ?? audio,
+            }
+          : w
+      );
+    } else if (existing) {
       words = get().words.map((w) =>
         w.id === existing.id
           ? {
@@ -650,12 +665,13 @@ export const useStore = create<AppState>((set, get) => ({
     // A word on the known list is now a saved word of its own, and leaves the list in the same change,
     // so the screens are drawn once for it, not once for the word and again for the list
     const before = get().knownLists;
-    const knownLists = !existing && makeKnownListChecker(before)(word, language) ? removeFromKnownList(before, language, [word]) : before;
+    const isNew = !existing && !twin;
+    const knownLists = isNew && makeKnownListChecker(before)(word, language) ? removeFromKnownList(before, language, [word]) : before;
     set(knownLists !== before ? { words, knownLists } : { words });
     // Counted at once too, not after the words were written (a write waits a moment and can take a while)
     const saves = [persist(WORDS_KEY, () => JSON.stringify(words))];
     if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
-    if (!existing) saves.push(get().recordActivity({ saved: 1 }));
+    if (isNew) saves.push(get().recordActivity({ saved: 1 }));
     await Promise.all(saves);
   },
 
@@ -931,6 +947,14 @@ export const useStore = create<AppState>((set, get) => ({
         continue;
       }
       const context = [item.context].filter((c) => c.context || c.emoji || c.ipa || c.definition);
+      // The same word with another case and the same meaning takes the line and spelling instead (LYR-207)
+      const twin = findCaseTwin(words, item.word, language, context);
+      if (twin) {
+        const merged = { ...twin, ...withCaseTwin(twin, item.word, context) };
+        words = words.map((w) => (w.id === twin.id ? merged : w));
+        byId.set(twin.id, merged);
+        continue;
+      }
       // A phrase whose words sit apart is saved with them together, the words apart as a form (komm vor, komm … vor)
       const together = phraseTogether(item.word);
       added.push({

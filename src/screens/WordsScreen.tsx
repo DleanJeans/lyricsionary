@@ -30,7 +30,7 @@ import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigati
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard, { type RowUndo } from '../components/WordCard';
-import { createDeleteTimers, isUndoShortcut, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo, type DeleteTimers } from '../utils/pendingDelete';
+import { createDeleteTimers, isUndoShortcut, ROW_FOLD_MS, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo, type DeleteTimers } from '../utils/pendingDelete';
 import LevelBar from '../components/LevelBar';
 import { CefrCard, CefrFlagRing, CefrPill, CefrSheet } from '../components/CefrLevel';
 import { cefrByLanguage, cefrFor, type CefrProgress } from '../utils/cefr';
@@ -483,12 +483,21 @@ export default function WordsScreen() {
   rowUndoOnRef.current = rowUndoOn;
   // The row under the pointer: its wait stops meanwhile
   const [undoPausedId, setUndoPausedId] = useState<string | null>(null);
+  // Rows whose wait ended and that are folding away
+  const [foldingIds, setFoldingIds] = useState<Set<string>>(new Set());
   const deleteTimersRef = useRef<DeleteTimers | null>(null);
   if (!deleteTimersRef.current) {
-    deleteTimersRef.current = createDeleteTimers((id) => {
+    const finish = (id: string) => {
       deleteWord(id);
       setPendingDeletions((prev) => prev.filter((d) => d.id !== id));
       setUndoPausedId((prev) => (prev === id ? null : prev));
+      setFoldingIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    };
+    deleteTimersRef.current = createDeleteTimers((id, immediate) => {
+      // A table row folds away before it goes (LYR-188); leaving the screen, and the toast, delete at once
+      if (immediate || !rowUndoOnRef.current) return finish(id);
+      setFoldingIds((prev) => new Set(prev).add(id));
+      setTimeout(() => finish(id), ROW_FOLD_MS);
     });
   }
 
@@ -1226,10 +1235,10 @@ export default function WordsScreen() {
     const map = new Map<string, RowUndo>();
     if (!rowUndoOn) return map;
     for (const d of pendingDeletions) {
-      map.set(d.id, { durationMs: ROW_UNDO_MS, paused: undoPausedId === d.id, onUndo: handleUndo, onHover: handleUndoHover });
+      map.set(d.id, { durationMs: ROW_UNDO_MS, folding: foldingIds.has(d.id), foldMs: ROW_FOLD_MS, paused: undoPausedId === d.id, onUndo: handleUndo, onHover: handleUndoHover });
     }
     return map;
-  }, [rowUndoOn, pendingDeletions, undoPausedId, handleUndo, handleUndoHover]);
+  }, [rowUndoOn, pendingDeletions, undoPausedId, foldingIds, handleUndo, handleUndoHover]);
   const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
     words.length === 0 ? (
       <EmptyState

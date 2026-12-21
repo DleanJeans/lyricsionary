@@ -82,6 +82,9 @@ interface WordCardProps {
 
 export interface RowUndo {
   durationMs: number;
+  /** The wait ended: the row folds away over foldMs, then the word is deleted */
+  folding: boolean;
+  foldMs: number;
   /** The pointer is on the row, so the wait stops */
   paused: boolean;
   onUndo: (id: string) => void;
@@ -384,7 +387,7 @@ function WordCard({
       </TouchableOpacity>
   );
   // Wide web rows have no swipe: the trash button at the row's end deletes instead, and turns into Undo for a few seconds (LYR-188)
-  if (!swipeDelete) return card;
+  if (!swipeDelete) return <FoldingRow folding={!!rowUndo?.folding} ms={rowUndo?.foldMs ?? 0}>{card}</FoldingRow>;
   return (
     <Swipeable
       ref={swipeableRef}
@@ -440,6 +443,31 @@ function WordAndIpa({ item, ipa, ipas, searchQuery, onHeld, struck }: { item: Wo
         </View>
       )}
     </RollingText>
+  );
+}
+
+/** A web table row that folds to nothing when its Undo wait ends (LYR-188): its height and opacity ease to 0 */
+function FoldingRow({ folding, ms, children }: { folding: boolean; ms: number; children: React.ReactNode }) {
+  const height = useRef(0);
+  const [phase, setPhase] = useState<'idle' | 'start' | 'end'>('idle');
+  useEffect(() => {
+    if (!folding) return setPhase('idle');
+    // Reduced motion: no fold, the row just goes when the word does
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    setPhase('start');
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPhase('end')));
+    return () => cancelAnimationFrame(frame);
+  }, [folding]);
+  if (phase === 'idle') return <View onLayout={(e) => { height.current = e.nativeEvent.layout.height; }}>{children}</View>;
+  return (
+    <View
+      style={[
+        { overflow: 'hidden', height: phase === 'start' ? height.current : 0, opacity: phase === 'start' ? 1 : 0 },
+        { transitionProperty: 'height, opacity', transitionDuration: `${ms}ms`, transitionTimingFunction: 'ease' } as any,
+      ]}
+    >
+      {children}
+    </View>
   );
 }
 

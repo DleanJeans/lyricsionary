@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createDeleteTimers, isUndoShortcut, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo } from '../src/utils/pendingDelete';
+import { createDeleteTimers, isUndoShortcut, ROW_FOLD_MS, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo } from '../src/utils/pendingDelete';
 
 // LYR-188: web's Words table shows Undo in the deleted word's row, with a wait that hover pauses
 describe('usesRowUndo', () => {
@@ -25,7 +25,7 @@ describe('createDeleteTimers', () => {
     vi.advanceTimersByTime(6999);
     expect(onExpire).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(onExpire).toHaveBeenCalledWith('a');
+    expect(onExpire).toHaveBeenCalledWith('a', false);
     expect(timers.has('a')).toBe(false);
   });
 
@@ -61,7 +61,7 @@ describe('createDeleteTimers', () => {
     timers.start('b', 7000);
     timers.pause('b');
     timers.flush();
-    expect(onExpire.mock.calls.map((c) => c[0])).toEqual(['a', 'b']);
+    expect(onExpire.mock.calls).toEqual([['a', true], ['b', true]]);
     vi.advanceTimersByTime(10000);
     expect(onExpire).toHaveBeenCalledTimes(2);
   });
@@ -83,5 +83,12 @@ describe('Words screen wiring', () => {
   it('gives table rows their own Undo and keeps the toast for the rest', () => {
     expect(screen).toContain('rowUndo={rowUndos.get(item.id)}');
     expect(screen).toContain('!rowUndoOn && pendingDeletions.map');
+  });
+  it('folds a row away when its wait ends, but deletes at once when the screen is left', () => {
+    expect(ROW_FOLD_MS).toBeGreaterThan(0);
+    expect(screen).toContain('if (immediate || !rowUndoOnRef.current) return finish(id);');
+    expect(screen).toContain('setTimeout(() => finish(id), ROW_FOLD_MS)');
+    const card = readFileSync(join(__dirname, '../src/components/WordCard.tsx'), 'utf8');
+    expect(card).toContain('<FoldingRow folding={!!rowUndo?.folding}');
   });
 });

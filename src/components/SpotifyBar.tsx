@@ -118,8 +118,6 @@ function SpotifyBarBody({
   follow,
   onToggleFollow,
   onDictation,
-  onDismiss,
-  hideStatus,
   onHide,
 }: {
   sync: SpotifyLyricsSync;
@@ -129,10 +127,6 @@ function SpotifyBarBody({
   onToggleFollow: () => void;
   /** Hides the line and plays it, to write it down */
   onDictation?: (lineIndex: number) => void;
-  /** Hides the bar for good for a song with no synced lyrics */
-  onDismiss?: () => void;
-  /** Leaves out the status once it was closed, keeping the Play button */
-  hideStatus?: boolean;
   /** The song's due words, to review from the bar while it plays */
   /** A second swipe up, on the already folded bar, slides the whole bar away */
   onHide: () => void;
@@ -156,80 +150,20 @@ function SpotifyBarBody({
   // Loops the tapped word's line, or else the one playing
   const lineToLoop = canPlaySelected ? selectedLineIndex : sync.isThisSong ? sync.currentLine : null;
   const looping = sync.loopLine !== null;
-  const status =
-    sync.error ??
-    (hideStatus && !sync.isThisSong
-      ? null
-      : hideStatus
-      ? sync.isPlaying
-        ? 'Playing on Spotify, no synced lyrics'
-        : 'Paused on Spotify, no synced lyrics'
-      : sync.timings === 'loading'
-      ? 'Looking for synced lyrics...'
-      : sync.timings === 'none'
-        ? 'No synced lyrics found for this song'
-        : !sync.isThisSong
-          ? sync.queued
-            ? 'In your queue'
-            : 'Not playing on Spotify'
-          : null);
+  // Only the error shows here; every other state (no synced lyrics, not playing) lives in the header's Spotify menu
+  const status = sync.error;
   return (
     <View style={styles.container}>
-      {!(sync.timings === 'ready' && sync.isThisSong) && <Ionicons name="musical-note" size={16} color={SPOTIFY_GREEN} />}
       {status ? (
-        <Text style={styles.status} numberOfLines={1}>
-          {status}
-        </Text>
+        <>
+          <Text style={styles.status}>
+            {status}
+          </Text>
+          <TouchableOpacity onPress={sync.clearError} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hide this">
+            <Ionicons name="close" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+        </>
       ) : null}
-      {!sync.isThisSong && (
-        <TouchableOpacity
-          style={styles.queue}
-          onPress={() => void sync.queueSong()}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={sync.queued ? 'Skip to this song in the Spotify queue' : 'Add this song to the Spotify queue'}
-        >
-          <Ionicons name={sync.queued ? 'play-skip-forward' : 'list'} size={14} color={sync.queued ? SPOTIFY_GREEN : Colors.text} />
-          <Text style={styles.queueText}>{sync.queued ? 'Play now' : 'Queue'}</Text>
-        </TouchableOpacity>
-      )}
-      {!sync.isThisSong && !sync.queued && (
-        <TouchableOpacity
-          style={[styles.fromLine, sync.startingSong && styles.controlDisabled]}
-          onPress={() => void sync.playSong()}
-          disabled={sync.startingSong}
-          accessibilityRole="button"
-          accessibilityLabel="Play this song on Spotify"
-        >
-          <Ionicons name="play" size={14} color={Colors.white} />
-          <Text style={styles.fromLineText}>{sync.startingSong ? 'Starting...' : 'Play'}</Text>
-        </TouchableOpacity>
-      )}
-      {sync.timings !== 'ready' && sync.isThisSong && (
-        <ControlButton icon={sync.isPlaying ? 'pause' : 'play'} label={sync.isPlaying ? 'Pause' : 'Play'} onPress={() => void sync.togglePlay()} />
-      )}
-      {sync.timings !== 'ready' && sync.isThisSong && (
-        <TouchableOpacity
-          style={[styles.control, sync.repeating && styles.repeatOn]}
-          onPress={() => void sync.toggleRepeat()}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel="On repeat"
-          accessibilityState={{ selected: sync.repeating }}
-        >
-          <Ionicons name="infinite" size={20} color={sync.repeating ? '#000' : Colors.text} />
-        </TouchableOpacity>
-      )}
-      {status && (sync.error || onDismiss) && (
-        <TouchableOpacity
-          onPress={sync.error ? sync.clearError : onDismiss}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Hide this"
-        >
-          <Ionicons name="close" size={16} color={Colors.textMuted} />
-        </TouchableOpacity>
-      )}
       {sync.timings === 'ready' && sync.isThisSong && (
         <View style={styles.full} {...swipe.panHandlers}>
           <View style={styles.headRow}>
@@ -314,8 +248,7 @@ export default function SpotifyBar({
   onHiddenChange,
   ...props
 }: Omit<React.ComponentProps<typeof SpotifyBarBody>, 'onHide'> & { hidden: boolean; onHiddenChange: (hidden: boolean) => void }) {
-  // Only the whole-song controls slide away; the Play and Queue states always stay
-  const away = hidden && props.sync.timings === 'ready' && props.sync.isThisSong;
+  const away = hidden;
   return (
     <FoldAway collapsed={away}>
       <SpotifyBarBody {...props} onHide={() => onHiddenChange(true)} />

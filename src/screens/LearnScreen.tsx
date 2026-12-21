@@ -76,6 +76,8 @@ import { buildRestInBackground, endReview, getHostedReview, startReview, useHost
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
+import SpotifyMenu from '../components/SpotifyMenu';
+import { showsSpotifyBar, showsSpotifyMenu } from '../utils/spotifyMenu';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
@@ -606,16 +608,6 @@ export default function LearnScreen() {
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
   const spotify = useSpotifyLyricsSync(song, originalLines, spotifyConnected);
-  // Songs whose "No synced lyrics" bar was closed, so it stays hidden for them
-  const [noSyncHiddenSongs, setNoSyncHiddenSongs] = usePersistedState<string[]>(
-    '@lyricsionary_no_sync_hidden_songs',
-    [],
-    (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
-  );
-  const noSyncHidden = !!song && noSyncHiddenSongs.includes(song.id);
-  // Closing the "Playing, no synced lyrics" note hides the whole bar for this song until the app restarts
-  const [playingNoteClosed, setPlayingNoteClosed] = useState<string[]>([]);
-  const barGone = !!song && noSyncHidden && spotify.timings === 'none' && spotify.isThisSong && playingNoteClosed.includes(song.id);
   const nextLine = useNextLineToLearn(song, originalLines);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
   // A long press on a line's word copies the line with its translations, to share it
@@ -2620,11 +2612,10 @@ export default function LearnScreen() {
           />
         </View>
       )}
-      {spotifyConnected && !barGone && !namesHidden && !inQuiz && (
+      {spotifyConnected && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}
-          hideStatus={noSyncHidden && spotify.timings === 'none'}
           sync={spotify}
           selectedLineIndex={selectedLineIndex}
           follow={followSpotify}
@@ -2634,8 +2625,6 @@ export default function LearnScreen() {
             setDictation({ lineIndex, checked: false });
             void spotify.playLine(lineIndex);
           }}
-          // Only "No synced lyrics" can be closed; "Not playing" holds the Play button
-          onDismiss={song && spotify.timings === 'none' ? () => (noSyncHidden ? setPlayingNoteClosed([...playingNoteClosed, song.id]) : setNoSyncHiddenSongs([...noSyncHiddenSongs, song.id])) : undefined}
         />
       )}
       {hostedReview && !inQuiz && !stripDismissed && !!reviewStatus?.item && (
@@ -2771,8 +2760,14 @@ export default function LearnScreen() {
   );
 
   const headerMove = LinearTransition.duration(250);
+  const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
+  // Song tab with Spotify connected and no full controls bar: the Spotify icon opens Play / Queue
+  const spotifyMenu = spotifyConnected && !namesHidden && !inQuiz && showsSpotifyMenu(spotify) ? <SpotifyMenu sync={spotify} /> : null;
+  // With the compact header the names flow around the buttons, so the icon joins them
+  const menuInButtons = headerCompact && !showSwitch;
   const headerButtons = (
     <View style={styles.headerRight}>
+      {menuInButtons && spotifyMenu}
       {!inQuiz && (
       <TouchableOpacity
         style={[styles.headerBtn, searchOpen && styles.headerBtnOn]}
@@ -2806,7 +2801,6 @@ export default function LearnScreen() {
       </TouchableOpacity>
     </View>
   );
-  const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
   const besideSwitch = headerButtonsBesideSwitch(isWide, showSwitch, inQuiz);
   // Wide layouts: the search input sits in the toolbar row between the switch and the buttons; phones keep it above the lyrics
   const searchBar = (
@@ -2891,6 +2885,7 @@ export default function LearnScreen() {
                 </View>
                 {/* Song mode: why the quiz's song isn't playing, with a way to start it */}
                 {inQuiz && <QuizSongPill songName={song.songName} artistName={song.artistName} />}
+                {!menuInButtons && spotifyMenu}
               </View>
             )}
           </Animated.View>

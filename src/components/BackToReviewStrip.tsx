@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   // Wide web: a compact strip in Words' top row, between the language menu and the tabs
-  inline: { position: 'relative', left: undefined, right: undefined, bottom: undefined, flex: 1, minWidth: 0, maxWidth: 420, shadowOpacity: 0, elevation: 0, zIndex: 1, paddingVertical: 6, marginHorizontal: 6 },
+  inline: { position: 'relative', left: undefined, right: undefined, bottom: undefined, width: 260, flexShrink: 1, minWidth: 0, shadowOpacity: 0, elevation: 0, zIndex: 1, paddingVertical: 4, paddingHorizontal: 10, gap: 8, borderRadius: 12, marginHorizontal: 6 },
   info: { flex: 1, minWidth: 0 },
   title: { color: Colors.text, fontWeight: '600' },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },

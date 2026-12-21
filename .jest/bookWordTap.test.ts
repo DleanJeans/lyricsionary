@@ -34,6 +34,7 @@ describe('Header marquee and icon (LYR-213)', () => {
     const marquee = src('components/MarqueeRow.tsx');
     expect(marquee).toContain('useNativeDriver: true');
     expect(marquee).not.toContain('useNativeDriver: false');
+    expect(marquee).toContain('onContentSizeChange');
   });
 });
 

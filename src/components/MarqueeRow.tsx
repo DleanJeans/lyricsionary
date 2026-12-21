@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Animated, Easing, ScrollView, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 
 /**
  * A row that keeps its content on one line: when it's wider than the room it has, it slowly scrolls to
@@ -28,19 +28,24 @@ export default function MarqueeRow({ children, style }: { children: React.ReactN
     return () => loop.stop();
   }, [overflow, offset]);
 
+  // The ScrollView only measures the content (its size can exceed the room); the content slides by transform
   return (
-    <View style={[styles.scroll, style]} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      <Animated.View
-        style={[styles.content, { transform: [{ translateX: offset }] }]}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      >
-        {children}
-      </Animated.View>
-    </View>
+    <ScrollView
+      horizontal
+      scrollEnabled={false}
+      showsHorizontalScrollIndicator={false}
+      style={[styles.scroll, style]}
+      contentContainerStyle={styles.contentBox}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      onContentSizeChange={(w) => setWidth(w)}
+    >
+      <Animated.View style={[styles.content, { transform: [{ translateX: offset }] }]}>{children}</Animated.View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
-  content: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  scroll: { flex: 1 },
+  contentBox: { alignItems: 'center' },
+  content: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

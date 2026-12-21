@@ -118,6 +118,7 @@ function SpotifyBarBody({
   follow,
   onToggleFollow,
   onDictation,
+  onSayLine,
   onHide,
 }: {
   sync: SpotifyLyricsSync;
@@ -127,6 +128,8 @@ function SpotifyBarBody({
   onToggleFollow: () => void;
   /** Hides the line and plays it, to write it down */
   onDictation?: (lineIndex: number) => void;
+  /** Opens Say the line for the selected line (LYR-211) */
+  onSayLine?: (lineIndex: number) => void;
   /** The song's due words, to review from the bar while it plays */
   /** A second swipe up, on the already folded bar, slides the whole bar away */
   onHide: () => void;
@@ -236,6 +239,7 @@ function SpotifyBarBody({
             <TogglePill compact={collapsed} icon={follow ? 'locate' : 'locate-outline'} label="Auto-scroll" on={follow} onPress={onToggleFollow} />
             {canPlaySelected && <TogglePill compact={collapsed} icon="play" label="Play line" onPress={() => void sync.seekToLine(selectedLineIndex!)} accent />}
             {canPlaySelected && onDictation && <TogglePill compact={collapsed} icon="create-outline" label="Dictate" onPress={() => onDictation(selectedLineIndex!)} accent />}
+            {canPlaySelected && onSayLine && <TogglePill compact={collapsed} icon="mic-outline" label="Say line" onPress={() => onSayLine(selectedLineIndex!)} accent />}
           </View>
         </View>
       )}

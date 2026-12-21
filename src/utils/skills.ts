@@ -54,6 +54,8 @@ export const SKILL_TYPES: SkillType[] = [
   // Whole-line typing (lineTyping.ts): each saved word in the line counts toward these skills on its own (afterLineAnswer)
   { id: 'line-listen', name: 'Listen and type the line', version: 'hard', skills: ['writing', 'listening'], needs: ['line'], bonus: true },
   { id: 'line-translate', name: 'Translate and type the line', version: 'hard', skills: ['writing', 'meaning'], needs: ['line'], bonus: true },
+  // Learn's Say the line (LYR-211): each saved word said right in a whole line ticks off its next Speaking type
+  { id: 'line-say', name: 'Say the line', version: 'easy', skills: ['speaking'], needs: ['line', 'speak'], bonus: true },
   // Learn's Write mode: a saved word written right in your own sentence counts toward Writing, even before Meaning is full
   { id: 'write-sentence', name: 'Write a sentence', version: 'easy', skills: ['writing'], needs: [], bonus: true },
 ];

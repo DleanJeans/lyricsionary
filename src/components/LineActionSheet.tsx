@@ -13,6 +13,8 @@ interface Props {
   /** Languages of the line's translations that can be edited */
   translationLanguages: string[];
   onClose: () => void;
+  /** Opens Say the line for it (LYR-211); left out for an ignored line */
+  onSay?: () => void;
   onCopy: () => void;
   onEditLine: () => void;
   /** Whether the line is left out of learning */
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation) */
-export default function LineActionSheet({ visible, line, translationLanguages, onClose, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage }: Props) {
+export default function LineActionSheet({ visible, line, translationLanguages, onClose, onSay, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage }: Props) {
   const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
   const pick = (action: () => void) => () => {
     onClose();
@@ -43,6 +45,7 @@ export default function LineActionSheet({ visible, line, translationLanguages, o
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { paddingBottom: bottomSpace }]}>
           <Text style={styles.line} numberOfLines={2}>{line}</Text>
+          {onSay && <Action icon="mic-outline" label="Say this line" onPress={pick(onSay)} />}
           <Action icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
           <Action icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
           <Action

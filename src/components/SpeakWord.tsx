@@ -24,6 +24,8 @@ export interface SpeakWord {
   note: string | null;
   /** The closest thing heard on a wrong try, as plain text: coloring it against the word would give it away */
   heardTry: string | null;
+  /** A whole line (LYR-211): what's been heard so far while listening */
+  live: string | null;
   listen: () => void;
   stop: () => void;
   /** What was said (heard or dictated): right calls onRight, wrong can be tried again */
@@ -37,6 +39,8 @@ export function useSpeakWord({
   done,
   onRight,
   onMode,
+  line = false,
+  onHeard,
 }: {
   word: string;
   language: string;
@@ -46,6 +50,10 @@ export function useSpeakWord({
   done: boolean;
   onRight: () => void;
   onMode?: (mode: SpeechMode) => void;
+  /** `word` is a whole lyric line, said in one go (LYR-211) */
+  line?: boolean;
+  /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
+  onHeard?: (alternatives: string[]) => boolean;
 }): SpeakWord {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
@@ -58,14 +66,22 @@ export function useSpeakWord({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
   const [heardTry, setHeardTry] = useState<string | null>(null);
+  const [live, setLive] = useState<string | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
-  const latest = useRef({ word, done, onRight });
-  latest.current = { word, done, onRight };
+  const latest = useRef({ word, done, onRight, onHeard });
+  latest.current = { word, done, onRight, onHeard };
 
   const heard = (alternatives: string[], wrongNote: string) => {
     const now = latest.current;
     if (now.done) return;
+    if (now.onHeard) {
+      // A line: what was heard shows whole, right or not, since its words are already on screen
+      setHeardTry(alternatives[0] ?? null);
+      if (now.onHeard(alternatives)) now.onRight();
+      else setNote(wrongNote);
+      return;
+    }
     if (checkSpokenAnswer(alternatives, now.word)) now.onRight();
     else {
       setNote(wrongNote);
@@ -77,6 +93,7 @@ export function useSpeakWord({
     if (done || listening || off) return;
     setNote(null);
     setHeardTry(null);
+    setLive(null);
     setListening(true);
     setHearing(false);
     stopListening.current = listenForWord(
@@ -86,16 +103,18 @@ export function useSpeakWord({
         stopListening.current = null;
         setListening(false);
         setHearing(false);
+        setLive(null);
         if (outcome.type === 'denied') return setNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
         if (outcome.type === 'unavailable') return setMode(speechFallbackMode());
         if (outcome.type === 'nothing') return setNote("Didn't catch that. Tap the mic and try again.");
         heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
       },
-      () => setHearing(true)
+      () => setHearing(true),
+      line ? { line: true, onPartial: setLive } : undefined
     );
   };
 
-  return { mode, off, listening, hearing, note, heardTry, listen, stop: () => stopListening.current?.(), heard };
+  return { mode, off, listening, hearing, note, heardTry, live, listen, stop: () => stopListening.current?.(), heard };
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */

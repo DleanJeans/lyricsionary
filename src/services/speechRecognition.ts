@@ -130,8 +130,30 @@ export function outcomeOnError(error: string | undefined, heard: string[]): List
   };
 }
 
-/** The recognizer's options for hearing one word (or a short phrase) */
-export function listenOptions(language: string, word: string) {
+/** How to listen: for one word (the default), or for a whole lyric line said in one go (LYR-211) */
+export interface ListenHow {
+  /** A whole line: the free-form model, which keeps listening through a sentence */
+  line?: boolean;
+  /** What's been heard so far, as it comes in, for a line shown while it's said */
+  onPartial?: (text: string) => void;
+}
+
+/** The recognizer's options for hearing one word (or a short phrase), or a whole line */
+export function listenOptions(language: string, word: string, how: ListenHow = {}) {
+  if (how.line) {
+    return {
+      lang: speechLocale(language),
+      interimResults: true,
+      maxAlternatives: 5,
+      contextualStrings: [word],
+      continuous: false,
+      // A sung line is a sentence: the dictation models wait for it to end, the web-search one cuts it short
+      androidIntentOptions: {
+        EXTRA_LANGUAGE_MODEL: 'free_form',
+      },
+      iosTaskHint: 'dictation',
+    };
+  }
   return {
     lang: speechLocale(language),
     // Partial guesses too, since a short word may get no final one
@@ -160,6 +182,7 @@ export function listenForWord(
   word: string,
   onDone: (outcome: ListenOutcome) => void,
   onReady?: () => void,
+  how?: ListenHow,
 ): () => void {
   if (!hasSpeechModule()) {
     onDone({
@@ -167,7 +190,7 @@ export function listenForWord(
     });
     return () => {};
   }
-  return listenWith(Module, language, word, onDone, onReady);
+  return listenWith(Module, language, word, onDone, onReady, how);
 }
 
 /** listenForWord with a given speech module */
@@ -177,6 +200,7 @@ export function listenWith(
   word: string,
   onDone: (outcome: ListenOutcome) => void,
   onReady?: () => void,
+  how: ListenHow = {},
 ): () => void {
   let finished = false;
   let final: string[] = [];
@@ -212,6 +236,7 @@ export function listenWith(
           if (!alternatives.length) return;
           if (event?.isFinal === false) partial = alternatives;
           else final = alternatives;
+          if (!finished) how.onPartial?.(alternatives[0]);
         }),
         module.addListener('error', (event: any) => finish(outcomeOnError(event?.error, heard()))),
         module.addListener('end', () => {
@@ -228,7 +253,7 @@ export function listenWith(
           );
         }),
       );
-      module.start(listenOptions(language, word));
+      module.start(listenOptions(language, word, how));
     } catch {
       finish({
         type: 'unavailable',

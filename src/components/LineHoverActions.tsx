@@ -11,6 +11,8 @@ const createPortal = (children: ReactNode, container: Element): ReactNode =>
 
 interface Props {
   children: ReactNode;
+  /** Opens Say the line (LYR-211): first, as the toolbar's one learning action */
+  onSay?: () => void;
   onCopy?: () => void;
   onEdit?: () => void;
   onToggleIgnored?: () => void;
@@ -29,15 +31,15 @@ interface Props {
 
 /**
  * On web, while the mouse is over the line block (see hovered), shows a floating toolbar (play for synced songs,
- * copy, edit, ignore, language, translation) right after where the original's FIRST line ends (LYR-196).
+ * say the line, copy, edit, ignore, language, translation) right after where the original's FIRST line ends (LYR-196).
  * No room is kept for it, so a line wraps only at the split: the toolbar floats over whatever is there, the
  * right panel included. It is drawn in a portal on document.body so the lyrics' scroll view can't clip it;
  * React still counts it as inside the line block, so moving onto it keeps the line hovered.
  */
-export default function LineHoverActions({ children, onCopy, onEdit, onToggleIgnored, ignored, onChangeLanguage, onEditTranslation, onPlay, rowHeight, hovered }: Props) {
+export default function LineHoverActions({ children, onSay, onCopy, onEdit, onToggleIgnored, ignored, onChangeLanguage, onEditTranslation, onPlay, rowHeight, hovered }: Props) {
   const wrapRef = useRef<View>(null);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
-  const count = [onPlay, onCopy, onEdit, onToggleIgnored, onChangeLanguage, onEditTranslation].filter(Boolean).length;
+  const count = [onPlay, onSay, onCopy, onEdit, onToggleIgnored, onChangeLanguage, onEditTranslation].filter(Boolean).length;
   const web = Platform.OS === 'web' && count > 0;
 
   useLayoutEffect(() => {
@@ -80,6 +82,7 @@ export default function LineHoverActions({ children, onCopy, onEdit, onToggleIgn
       {hovered && spot && typeof document !== 'undefined' && createPortal(
         <View style={[styles.toolbar, { left: spot.left, top: spot.top }]} {...{ onWheel: scrollLyrics }}>
           {onPlay && <HoverButton icon="play" tip="Play this line" onPress={onPlay} />}
+          {onSay && <HoverButton icon="mic-outline" tip="Say this line" onPress={onSay} />}
           {onCopy && <HoverButton icon="copy-outline" tip="Copy" onPress={onCopy} />}
           {onEdit && <HoverButton icon="create-outline" tip="Edit line" onPress={onEdit} />}
           {onToggleIgnored && (

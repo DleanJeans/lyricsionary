@@ -96,6 +96,8 @@ import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import WordSheet from '../components/WordSheet';
 import Dictation from '../components/Dictation';
+import SayLine from '../components/SayLine';
+import { SAY_LINE_TYPE } from '../utils/sayLine';
 import SplitPhraseHint from '../components/SplitPhraseHint';
 import { findSavedWord, hasExactSpelling, hasSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
 import { withPreferredVariant } from '../languages/portuguese';
@@ -149,6 +151,7 @@ export default function LearnScreen() {
   const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const restoreWord = useStore((s) => s.restoreWord);
+  const recordLineAnswer = useStore((s) => s.recordLineAnswer);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const knownLists = useStore((s) => s.knownLists);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -651,6 +654,14 @@ export default function LearnScreen() {
   // Dictation: a line hidden until it's written down from listening
   const [dictation, setDictation] = useState<{ lineIndex: number; checked: boolean } | null>(null);
   useEffect(() => setDictation(null), [song?.id]);
+  // Say the line (LYR-211): the line said into the mic for Speaking points, in the same panel spot as Dictation
+  const [sayLineIndex, setSayLineIndex] = useState<number | null>(null);
+  useEffect(() => setSayLineIndex(null), [song?.id]);
+  const openSayLine = (lineIndex: number) => {
+    setSelectedWord(null);
+    setDictation(null);
+    setSayLineIndex(lineIndex);
+  };
   // Quiz mode: one quiz on each line in turn, or on the line Spotify plays, in place of the lyrics
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
@@ -2331,7 +2342,20 @@ export default function LearnScreen() {
     />
   ) : null;
 
-  const lookupDirectly = opensLookupDirectly(isWide, inQuiz, !!(dictationPanel || gapPanel));
+  const sayLineText = sayLineIndex !== null ? lines[sayLineIndex]?.original : undefined;
+  const sayLinePanel = sayLineIndex !== null && sayLineText?.trim() ? (
+    <SayLine
+      key={sayLineIndex}
+      line={sayLineText}
+      language={lineLanguagesOf(sayLineText)?.[0] ?? song?.originalLanguages?.[0] ?? ''}
+      findEntry={(word) => ctxFor(wordLanguagesOf(sayLineText, word)).findSavedEntry(word)}
+      onPlay={spotifyConnected && spotify.timings === 'ready' ? () => void spotify.playLine(sayLineIndex) : undefined}
+      onSaid={(ids) => void recordLineAnswer(SAY_LINE_TYPE, ids.map((id) => ({ id, correct: true })), sayLineText)}
+      onClose={() => setSayLineIndex(null)}
+    />
+  ) : null;
+
+  const lookupDirectly = opensLookupDirectly(isWide, inQuiz, !!(dictationPanel || sayLinePanel || gapPanel));
   // Learn returns early with no song, so this effect lives in a component of its own (OpenLookupDirectly):
   // a hook here would change the hook count when a song opens (React error #310)
   const openLookupDirectly = () => {
@@ -2403,7 +2427,7 @@ export default function LearnScreen() {
     ? <SplitPhraseHint suggestion={separableVerb ?? undefined} trim={phraseTrim} />
     : null;
 
-  const wordPanel = inQuiz ? null : dictationPanel ?? gapPanel ?? (wordCardPanel && (wordSpots.length > 1 || selectedWordEntry || selectedLine?.trim()) ? (
+  const wordPanel = inQuiz ? null : dictationPanel ?? sayLinePanel ?? gapPanel ?? (wordCardPanel && (wordSpots.length > 1 || selectedWordEntry || selectedLine?.trim()) ? (
     <View>
       {isWide ? (
         <>
@@ -2444,6 +2468,7 @@ export default function LearnScreen() {
     if (inQuiz) return;
     setSelectedWord(null);
     setDictation(null);
+    setSayLineIndex(null);
     autoLineByLine.current = false;
     setLineByLine(null);
     setMode('quiz');
@@ -2622,9 +2647,11 @@ export default function LearnScreen() {
           onToggleFollow={() => setFollowSpotify(!followSpotify)}
           onDictation={inQuiz ? undefined : (lineIndex) => {
             setSelectedWord(null);
+            setSayLineIndex(null);
             setDictation({ lineIndex, checked: false });
             void spotify.playLine(lineIndex);
           }}
+          onSayLine={inQuiz ? undefined : openSayLine}
         />
       )}
       {hostedReview && !inQuiz && !stripDismissed && !!reviewStatus?.item && (
@@ -2710,6 +2737,7 @@ export default function LearnScreen() {
         onRevealOriginal={(lineIndex) => setRevealedOriginals((prev) => new Set(prev).add(lineIndex))}
         scrollToLine={scrollToLine}
         onCopyLine={copyLine}
+        onSayLine={inQuiz ? undefined : openSayLine}
         onEditLine={(lineIndex) => navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now() })}
         onToggleIgnoreLine={(lineIndex) => toggleLineIgnored(lines[lineIndex].original)}
         isLineIgnored={(original) => isLineIgnored(song, original)}
@@ -2739,6 +2767,7 @@ export default function LearnScreen() {
             .filter((t) => localSelectedLanguages.includes(t.language) && t.text.trim())
             .map((t) => t.language)}
           onClose={() => setHeldLine(null)}
+          onSay={inQuiz || isLineIgnored(song, lines[heldLine].original) ? undefined : () => openSayLine(heldLine)}
           onCopy={() => copyLine(heldLine)}
           onEditLine={() => navigation.navigate('Editor', { songId: song.id, lineIndex: heldLine, lineKey: Date.now() })}
           ignored={isLineIgnored(song, lines[heldLine].original)}
@@ -3020,7 +3049,7 @@ export default function LearnScreen() {
             closing={closingWordCard}
             onClosed={() => setSelectedWord(null)}
             onHeight={setSheetHeight}
-            onClose={dictationPanel ? () => setDictation(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
+            onClose={dictationPanel ? () => setDictation(null) : sayLinePanel ? () => setSayLineIndex(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
           >
             {wordPanel}
           </WordSheet>

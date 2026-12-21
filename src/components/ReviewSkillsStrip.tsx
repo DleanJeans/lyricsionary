@@ -35,17 +35,22 @@ function SkillBar({ rows, before, skill }: { rows: Rows; before: Rows; skill: Ro
   );
 }
 
-/** The points counting up, a lock while waiting for Meaning, or why the skill is off */
-function SkillValue({ row }: { row: Rows[number] }) {
-  if (row.note === 'Off' || row.note === 'No audio') return <Text style={styles.value} numberOfLines={1}>{row.note}</Text>;
-  if (row.locked && !row.points) {
-    return (
-      <View style={styles.value} accessibilityLabel={`Unlocks when Meaning is ${row.note}`}>
-        <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
-      </View>
-    );
-  }
-  return <CountUpText style={styles.value} value={row.points} />;
+/** The points counting up, or why the skill is off. Narrower while the names are hidden, so the bars reach further right (LYR-206) */
+function SkillValue({ row, named }: { row: Rows[number]; named: boolean }) {
+  const style = [styles.value, !named && styles.valueTight];
+  if (row.note === 'Off' || row.note === 'No audio') return <Text style={style} numberOfLines={1}>{row.note}</Text>;
+  return <CountUpText style={style} value={row.points} />;
+}
+
+/** A locked skill's line in place of its bar and points: "Unlocked at [Meaning icon] n%" (LYR-206) */
+function UnlockLine({ at, below = false }: { at: number; below?: boolean }) {
+  return (
+    <View style={[styles.unlock, below && styles.unlockBelow]} accessible accessibilityLabel={`Unlocked at Meaning ${at}%`}>
+      <Text style={styles.unlockText}>Unlocked at</Text>
+      <Ionicons name={SKILL_ICONS.meaning as any} size={12} color={Colors.textSecondary} />
+      <Text style={styles.unlockText}>{`${at}%`}</Text>
+    </View>
+  );
 }
 
 /**
@@ -69,19 +74,21 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
     <Pressable style={styles.container} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => (
         <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
-          {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width */}
+          {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width. A locked skill says what unlocks it in place of the bar and points */}
           <View style={styles.cellTop}>
             <Ionicons name={SKILL_ICONS[r.skill] as any} size={16} color={r.active ? Colors.primaryLight : Colors.textMuted} />
             {named ? (
               <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)} style={styles.nameBox}>
                 <Text style={[styles.name, r.active && styles.nameOn]} numberOfLines={1}>{SKILL_NAMES[r.skill]}</Text>
               </Animated.View>
+            ) : r.unlockAt !== null ? (
+              <UnlockLine at={r.unlockAt} />
             ) : (
               <SkillBar rows={rows} before={rowsBefore} skill={r.skill} />
             )}
-            <SkillValue row={r} />
+            {r.unlockAt === null && <SkillValue row={r} named={named} />}
           </View>
-          {named && <SkillBar rows={rows} before={rowsBefore} skill={r.skill} />}
+          {named && (r.unlockAt !== null ? <UnlockLine at={r.unlockAt} below /> : <SkillBar rows={rows} before={rowsBefore} skill={r.skill} />)}
         </Animated.View>
       ))}
       <View style={styles.scoreRow}>
@@ -105,6 +112,12 @@ const styles = StyleSheet.create({
   nameOn: { color: Colors.text, fontWeight: '700' },
   bar: { flex: 1, flexDirection: 'row', minWidth: 0 },
   value: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right', flexShrink: 0, minWidth: 29 },
+  // Names hidden: 22 still fits "100" and lets the bars reach 7 px further right (LYR-206)
+  valueTight: { minWidth: 22 },
+  // Wraps rather than cuts off if a screen is ever too narrow; it fits on one line from 320 px wide
+  unlock: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 3, minWidth: 0 },
+  unlockBelow: { flex: 0 },
+  unlockText: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },
   scoreRow: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
   scoreName: { fontSize: 12, color: Colors.textSecondary, flexShrink: 0 },
   scoreChip: { flexShrink: 0, minWidth: 44, fontSize: 12, fontWeight: '700', textAlign: 'center', color: Colors.textSecondary, backgroundColor: 'rgba(160, 160, 184, 0.12)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },

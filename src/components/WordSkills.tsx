@@ -176,12 +176,16 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
   if (!typeId) return <View style={styles.cell}><View style={styles.dash} /></View>;
   const result = entry.quizTypes?.[typeId];
   const possible = availableTypes(entry).some((t) => t.id === typeId);
+  // A hinted right answer that kept part of the points (LYR-201) shows half done
+  const partial = !!result && !result.correct && (result.points ?? 0) > 0;
   const icon = !result
     ? <Ionicons name="ellipse-outline" size={20} color={Colors.textMuted} />
     : result.correct
       ? <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-      : <Ionicons name="close-circle" size={20} color={Colors.danger} />;
-  const label = !result ? 'not asked yet' : result.correct ? 'right' : 'wrong';
+      : partial
+        ? <Ionicons name="contrast" size={20} color={Colors.warning} />
+        : <Ionicons name="close-circle" size={20} color={Colors.danger} />;
+  const label = !result ? 'not asked yet' : result.correct ? 'right' : partial ? `right with hints, ${result.points} of 25 points` : 'wrong';
   return (
     <TouchableOpacity
       style={[styles.cell, !possible && styles.faded]}

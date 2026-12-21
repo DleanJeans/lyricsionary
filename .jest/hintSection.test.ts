@@ -26,7 +26,8 @@ describe('quiz hint section (LYR-136)', () => {
 
   it('sits at the bottom of the quiz, right above "I don\'t remember"', () => {
     const review = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-    expect(review).toMatch(/aboveGiveUp=\{nextHint \|\| showPickHint/);
+    expect(review).toMatch(/aboveGiveUp=\{sayHintsOpen\.length \? \(/);
+    expect(review).toMatch(/\) : nextHint \|\| showPickHint \? \(/);
     const quiz = readFileSync(join(__dirname, '../src/components/WordQuiz.tsx'), 'utf8');
     const slot = quiz.indexOf('{!answered && aboveGiveUp}');
     expect(slot).toBeGreaterThan(-1);

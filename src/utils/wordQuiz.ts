@@ -160,10 +160,12 @@ export function answerChanges(
   hinted = false,
   quizType?: string,
   /** The meaning asked about, for a word with several (LYR-80) */
-  definition?: string
+  definition?: string,
+  /** What a hinted right answer keeps on its quiz type (LYR-201), else it keeps nothing */
+  hintPoints = 0
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
-  const skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition);
+  const skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition, hintPoints);
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 

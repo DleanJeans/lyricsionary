@@ -23,7 +23,8 @@ describe('pick quiz result in Review (LYR-132)', () => {
   it('Review always keeps the options through the answer, with no Compact version or switch', () => {
     const src = readFileSync('src/components/ReviewSession.tsx', 'utf8');
     expect(src).toMatch(/^\s*keepOptions$/m);
-    expect(src).not.toMatch(/Compact|PickOptionChips|PickViewSwitch|usePickResultView/);
+    // The shared compact outline button styles (LYR-183, used by LYR-201's hints) aren't a Compact pick view
+    expect(src).not.toMatch(/(?<!ui\.outline(?:Button)?)Compact|PickOptionChips|PickViewSwitch|usePickResultView/);
     expect(src.indexOf('top: (')).toBeLessThan(src.indexOf('<AnsweredWordCard entry={current}'));
     expect(readFileSync('src/store/useStore.ts', 'utf8')).not.toMatch(/pickResultView/);
   });

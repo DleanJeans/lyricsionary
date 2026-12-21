@@ -77,7 +77,20 @@ export const SKILL_TYPE_ROWS: { name: string; easy?: string; hard?: string; skil
 export interface TypeResult {
   correct: boolean;
   at: number;
+  /**
+   * A right answer that took hints keeps part of the type's points (LYR-201): 25 less 5 for each hint. The
+   * type isn't ticked off (correct stays false), so it's asked again until a clean answer fills it to 25.
+   */
+  points?: number;
 }
+
+/** Points a hinted right answer keeps on its quiz type (LYR-201): 5 off the 25 for each hint, 0 once none are left */
+export const HINT_COST = 5;
+export const hintedTypePoints = (hints: number) => Math.max(0, TYPE_POINTS - HINT_COST * hints);
+
+/** The share of the type's 25 points the result holds: 1 when ticked off, the part a hinted answer kept, else 0 */
+export const typeUnits = (result: TypeResult | undefined): number =>
+  !result ? 0 : result.correct ? 1 : Math.max(0, Math.min(TYPE_POINTS, result.points ?? 0)) / TYPE_POINTS;
 
 /** Credit carried over from the old levels, in 25-point units per skill: easy ones fill only the first half */
 export type SkillCarry = Partial<Record<Skill, { easy?: number; hard?: number }>>;
@@ -177,9 +190,10 @@ function singlePoints(word: SkillWord, skill: Skill): number | null {
   let hard = 0;
   for (const [id, result] of Object.entries(word.quizTypes ?? {})) {
     const type = skillType(id);
-    if (!result.correct || !type?.skills.includes(skill)) continue;
-    if (type.version === 'easy') easy++;
-    else hard++;
+    const units = typeUnits(result);
+    if (!units || !type?.skills.includes(skill)) continue;
+    if (type.version === 'easy') easy += units;
+    else hard += units;
   }
   const carried = unitPoints(carryEasy, carryHard);
   const earned = unitPoints(carryEasy + easy, carryHard + hard);
@@ -482,13 +496,21 @@ export function nextAskableAt(word: SkillWord, now: number): number | null {
  * The type's result and carried credit after an answer on a word scored as one meaning, or null when
  * nothing changes (a hinted answer on a type never asked)
  */
-function typeTick(word: SkillWord, type: SkillType, typeId: string, correct: boolean, hinted: boolean, now: number, refreshing: boolean): Pick<SkillWord, 'quizTypes' | 'skillCarry'> | null {
+function typeTick(word: SkillWord, type: SkillType, typeId: string, correct: boolean, hinted: boolean, now: number, refreshing: boolean, hintPoints = 0): Pick<SkillWord, 'quizTypes' | 'skillCarry'> | null {
   const before = word.quizTypes?.[typeId];
   const right = correct && !hinted;
+  // A hinted right answer that keeps points (LYR-201): the type holds them, or more if it held more already
+  const kept = correct && hinted && hintPoints > 0 ? Math.min(TYPE_POINTS - 1, hintPoints) : 0;
   let quizTypes = word.quizTypes;
   if (right) quizTypes = { ...quizTypes, [typeId]: { correct: true, at: now } };
+  else if (kept) {
+    const held = before && !before.correct ? before.points ?? 0 : 0;
+    quizTypes = { ...quizTypes, [typeId]: { correct: false, at: now, points: Math.max(kept, held) } };
+  }
   else if (!correct || before?.correct || refreshing) quizTypes = { ...quizTypes, [typeId]: { correct: false, at: now } };
   else if (hinted && !before) return null;
+  // A hinted answer that kept nothing leaves a type's earlier partial points as they were
+  else if (hinted) return null;
   let skillCarry = word.skillCarry;
   if (refreshing && !right) {
     skillCarry = { ...skillCarry };
@@ -509,29 +531,30 @@ function nextRefresh(before: SkillWord, after: SkillWord, refreshing: boolean, r
 }
 
 /** afterTypeAnswer on the word's own results, and on one meaning's (`key`) when given */
-function typeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, key?: string): SkillChanges {
+function typeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, key?: string, hintPoints = 0): SkillChanges {
   const type = skillType(typeId);
   const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh, senses: word.senses };
   if (!type || !typeId) return unchanged;
   const refreshing = isRefreshDue(word, now);
-  const ticks = typeTick(word, type, typeId, correct, hinted, now, refreshing);
+  const ticks = typeTick(word, type, typeId, correct, hinted, now, refreshing, hintPoints);
   if (!ticks) return unchanged;
   // The word's own results keep every type, since Listening, Writing and Speaking and a hard answer a day go by them
-  const senses = key ? withSense(word, key, (s) => typeTick(s, type, typeId, correct, hinted, now, refreshing) ?? s) : word.senses;
+  const senses = key ? withSense(word, key, (s) => typeTick(s, type, typeId, correct, hinted, now, refreshing, hintPoints) ?? s) : word.senses;
   return { ...ticks, senses, refresh: nextRefresh(word, { ...word, ...ticks, senses }, refreshing, correct && !hinted, now) };
 }
 
 /**
  * The word's quiz type results and refresh after an answer. Right ticks the type off; wrong marks it
  * to be asked again. A hinted answer ticks nothing off, and on a type already ticked off (a refresh)
- * it takes the tick away, like a wrong one. A miss on a refresh also takes a carried hard unit away
+ * it takes the tick away, like a wrong one, unless it keeps `hintPoints` (LYR-201: 25 less 5 a hint),
+ * which the type then holds instead. A miss on a refresh also takes a carried hard unit away
  * from each skill the type counts toward, so a word carried over at 100% drops too. On a word with
  * several meanings, a type that counts toward Meaning also counts for the meaning asked (`definition`,
  * else the one Review asks next).
  */
-export function afterTypeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, definition?: string): SkillChanges {
+export function afterTypeAnswer(word: SkillWord, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, definition?: string, hintPoints = 0): SkillChanges {
   const key = typeId && countsMeaning(typeId) ? meaningFor(word, definition) : undefined;
-  return typeAnswer(word, typeId, correct, hinted, now, key);
+  return typeAnswer(word, typeId, correct, hinted, now, key, hintPoints);
 }
 
 /**

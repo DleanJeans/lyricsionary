@@ -51,11 +51,13 @@ describe('Say the word quiz when speech cannot be recognized', () => {
   it('greys the mic out and hides the note and "I can\'t say it"', () => {
     expect(quiz).toMatch(/speechOff \? 'mic-off'/);
     expect(quiz).toMatch(/!answered && mode === 'recognizer' && <Text style=\{styles\.speakHint\}/);
-    expect(quiz).toMatch(/typed && !answered && !speechOff &&/);
+    expect(quiz).toMatch(/typed && !answered && !speechOff && !renderGiveUp &&/);
+    // Review's box of speaking actions (LYR-201) leaves "I can't say it" out too
+    expect(session).toMatch(/!cantSay && speechMode !== 'none' \? <SayAction icon="volume-medium-outline" label="I can't say it"/);
   });
   it('says why on the switch button, with "device" on web', () => {
-    expect(session).toMatch(/speechMode === 'none' \? `This \$\{speechDeviceWord\(\)\} can't recognize speech here\. Try another quiz\.`/);
-    expect(session).toMatch(/speechMode === 'dictation' \? "Can't use dictation\? Try another quiz"/);
+    expect(session).toMatch(/speechMode === 'none' \? `No speech on this \$\{speechDeviceWord\(\)\}\? Try another quiz`/);
+    expect(session).toMatch(/speechMode === 'dictation' \? "Can't use dictation\?"/);
   });
   it('shows the dictation box in a browser without a recognizer', () => {
     expect(quiz).toMatch(/mode === 'dictation' && <DictationBox/);

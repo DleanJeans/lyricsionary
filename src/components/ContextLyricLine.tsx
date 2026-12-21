@@ -32,6 +32,12 @@ interface ContextLyricLineProps {
   onWordPress?: (word: string, occurrence: number) => void;
   /** The current word again, when it's in the line more than once, was tapped */
   onOccurrencePress?: (occurrence: number) => void;
+  /** Overrides Learn's settings for what shows above the words: IPA, and meanings with their emoji (Review's speaking quiz, LYR-201) */
+  showIpa?: boolean;
+  showMeanings?: boolean;
+  /** A token in the line that stands for a blanked-out word, drawn as the gap */
+  gapToken?: string;
+  centered?: boolean;
 }
 
 /**
@@ -49,12 +55,19 @@ export default function ContextLyricLine({
   fontSize = 16,
   onWordPress,
   onOccurrencePress,
+  showIpa: ipaShown,
+  showMeanings,
+  gapToken,
+  centered,
 }: ContextLyricLineProps) {
   const words = useStore((s) => s.words);
-  const showIpa = useStore((s) => s.showIpa);
+  const storeIpa = useStore((s) => s.showIpa);
   const showIpaBrackets = useStore((s) => s.showIpaBrackets);
-  const showEmoji = useStore((s) => s.showEmoji);
-  const showMeaning = useStore((s) => s.showMeaning);
+  const storeEmoji = useStore((s) => s.showEmoji);
+  const storeMeaning = useStore((s) => s.showMeaning);
+  const showIpa = ipaShown ?? storeIpa;
+  const showEmoji = showMeanings ?? storeEmoji;
+  const showMeaning = showMeanings ?? storeMeaning;
   const showLineFlags = useStore((s) => s.showLineFlags);
   const showMasteryLevelColors = useStore((s) => s.showMasteryLevelColors);
   const quietKnownWords = useStore((s) => s.quietKnownWords);
@@ -136,6 +149,8 @@ export default function ContextLyricLine({
         selectedOccurrence: occurrence,
         ignoredLine: !!song?.ignoredLines?.includes(lineIgnoreKey(line)),
         onWordPress: onWordPress || onOccurrencePress ? handlePress : undefined,
+        gapToken,
+        centered,
       })}
     </>
   );

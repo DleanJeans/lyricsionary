@@ -257,7 +257,7 @@ interface AppState {
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
-  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string) => Promise<WordEntry | undefined>;
+  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number) => Promise<WordEntry | undefined>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
@@ -739,12 +739,12 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition) => {
+  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition, hintPoints = 0) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
-    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition);
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints);
     const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
     await get().updateWordEntry(id, { ...after, history });
     const saved = get().words.find((w) => w.id === id);

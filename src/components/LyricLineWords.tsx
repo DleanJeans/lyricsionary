@@ -93,6 +93,10 @@ export interface LyricLineInput {
   wrap?: (line: ReactElement, layout: LyricLineLayout) => ReactNode;
   /** The line's words flow into the parent's row, e.g. a sentence in a book's paragraph (LYR-187) */
   inline?: boolean;
+  /** A token that stands for a quiz's blanked-out word, drawn as the gap, e.g. "_____" in Review's speaking quiz (LYR-201) */
+  gapToken?: string;
+  /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
+  centered?: boolean;
 }
 
 /**
@@ -182,6 +186,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         flexDirection: isRtlSong !== !!I18nManager.isRTL ? 'row-reverse' : 'row',
         flexWrap: 'wrap',
         alignItems: 'flex-end',
+        justifyContent: input.centered ? 'center' : undefined,
         rowGap: wideWordSpacing ? fontSize * 0.4 : 0,
       }}
     >
@@ -203,6 +208,17 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   );
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
   function renderWord(word: string, i: number) {
+        // A quiz's blanked-out word: the gap in the quiz's color, with room above like the words around it
+        if (input.gapToken && word.includes(input.gapToken)) {
+          return (
+            <View key={i} style={{ alignItems: 'center' }}>
+              <View style={styles.annotationSpace} />
+              <Text accessibilityLabel="Gap to fill in" style={[styles.gap, { fontSize, lineHeight: fontSize * 1.6 }]}>
+                {word}
+              </Text>
+            </View>
+          );
+        }
         if (!word.trim()) {
           // Wide spacing: more room between words, so a tap lands on the one meant
           return (

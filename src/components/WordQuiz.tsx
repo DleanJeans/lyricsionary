@@ -68,6 +68,13 @@ interface WordQuizProps {
   switchedHint?: boolean;
   /** Hints taken: each halves what a right answer is worth, down to half a point, and it can't level the word up */
   hints?: number;
+  /** What a hinted right answer keeps on its quiz type, e.g. 25 less 5 a hint in a speaking gap quiz (LYR-201); else nothing */
+  hintPoints?: number;
+  /**
+   * Draws the actions under an unanswered typed or spoken quiz in place of its "I don't remember" link, e.g.
+   * Review's box of speaking actions (LYR-201); giveUp shows the answer as a miss
+   */
+  renderGiveUp?: (giveUp: () => void) => ReactNode;
   /** Said without the recording to hear, so worth 4 points instead of 3 */
   noAudio?: boolean;
   /** Told whether the quiz is showing and not answered yet, e.g. to hide what would give the answer away */
@@ -196,7 +203,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -359,7 +366,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           boosted.current = was;
         });
       }
-      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType, askedMeaning).then((was) => {
+      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType, askedMeaning, right && hints > 0 && !slipped ? hintPoints : 0).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -390,7 +397,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType, askedMeaning) });
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType, askedMeaning, right && hinted && !slipped ? hintPoints : 0) });
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
@@ -631,14 +638,16 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
       <RevealInstant.Provider value={!!renderAnswered && restored}>
       {answeredView ? parts!.top : (
         <View style={[styles.promptRow, (spoken || centered) && styles.promptRowCentered]}>
-          <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
-            {getFlagForLanguage(entry.language)}
-          </Text>
+          {/* The language flag is itself the button that says the line is in another language (LYR-201) */}
           {onReportLanguage && !answered ? (
-            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} accessibilityRole="button" accessibilityLabel="Line in another language?">
-              <Ionicons name="flag-outline" size={16} color={Colors.primaryLight} />
+            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} style={styles.flagButton} accessibilityRole="button" accessibilityLabel={`${entry.language} line. Tap if it's in another language`}>
+              <Text style={styles.flag}>{getFlagForLanguage(entry.language)}</Text>
             </BusyTouchable>
-          ) : null}
+          ) : (
+            <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
+              {getFlagForLanguage(entry.language)}
+            </Text>
+          )}
           <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
         </View>
       )}
@@ -758,7 +767,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           {!answered && showAudio && !current.audio && <AudioPrefetch entry={current} />}
           {answered && showAudio && <AnswerAudio entry={current} autoPlay={correct} />}
           {!answered && aboveGiveUp}
-          {typed && !answered && !speechOff && (
+          {typed && !answered && renderGiveUp ? renderGiveUp(() => void submitTyped(true)) : null}
+          {typed && !answered && !speechOff && !renderGiveUp && (
             <BusyTouchable spinnerColor={Colors.textSecondary} style={styles.giveUp} onPress={() => submitTyped(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the answer">
               <Text style={styles.giveUpText}>{spoken ? "I can't say it" : "I don't remember"}</Text>
             </BusyTouchable>
@@ -1002,6 +1012,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
   },
+  // A light box shows the flag can be tapped
+  flagButton: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: Radius.badge, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
   promptText: {
     flex: 1,
   },

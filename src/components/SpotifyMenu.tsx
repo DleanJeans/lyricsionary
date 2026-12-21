@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, StatusBar, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Colors } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { spotifyMenuStatus } from '../utils/spotifyMenu';
@@ -8,6 +8,8 @@ import { Text } from './Text';
 
 const SPOTIFY_GREEN = '#1DB954';
 const POPOVER_WIDTH = 270;
+// Clear of the icon, so it stays visible and tapping it again (the backdrop) closes the menu
+const POPOVER_GAP = 14;
 
 /**
  * Learn's Song tab, at the right end of the song/artist row: a Spotify icon that opens a dropdown with
@@ -20,6 +22,8 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const open = () => ref.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   const close = () => setAnchor(null);
+  // On Android the translucent Modal starts above the status bar, but measureInWindow doesn't count it
+  const statusBarOffset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
   const status = spotifyMenuStatus(sync);
   const popLeft = anchor ? Math.max(12, Math.min(anchor.x + anchor.width - POPOVER_WIDTH, screenWidth - POPOVER_WIDTH - 12)) : 0;
 
@@ -38,7 +42,7 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
       <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
         {anchor && (
-          <View style={[styles.pop, { top: anchor.y + anchor.height + 8, left: popLeft }]}>
+          <View style={[styles.pop, { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset, left: popLeft }]}>
             <View style={[styles.arrow, { left: anchor.x + anchor.width / 2 - popLeft - 6 }]} />
             {status ? (
               <View style={styles.statusRow}>

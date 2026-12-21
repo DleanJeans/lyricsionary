@@ -697,9 +697,9 @@ export function* reviewItems(
     // The line is one of the word's saved ones or another song's it wasn't saved from; that one asks
     // for the meaning saved first
     const pickedLine = pickLine(entry, songs, random, words, focus);
-    // Every line the word was saved from uses it in another sense than its saved meaning: not asked
-    if (pickedLine === 'mismatched') continue;
-    const picked = pickedLine;
+    // Every line the word was saved from uses it in another sense than its saved meaning: the word is
+    // asked with no line shown, since it still counts as due (LYR-198: faro "lighthouse" from "Ô Faro")
+    const picked = pickedLine === 'mismatched' ? null : pickedLine;
     const context = picked?.context ?? picked?.match ?? pickContext(entry, focus);
     const answer = answerFor(entry, context);
     if (!answer) continue;

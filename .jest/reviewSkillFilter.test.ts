@@ -59,3 +59,22 @@ describe('more words after a review', () => {
     expect(pool(['meaning'])).toEqual(['2']);
   });
 });
+
+describe('review count with a ticked skill (LYR-198)', () => {
+  it('asks every due word, also one whose only line uses it in another sense', async () => {
+    const { reviewItems } = await import('../src/utils/reviewQuiz');
+    // faro saved as "lighthouse" from "Ô Faro", whose translation is "O Faro"
+    const faro = word('f', { word: 'faro', language: 'Italian', contexts: [{ context: 'Ô Faro', definition: 'lighthouse', songId: 's1' }] });
+    const others = ['casa|house', 'mare|sea', 'notte|night', 'cuore|heart'].map((p, i) => {
+      const [w, d] = p.split('|');
+      return word(`o${i}`, { word: w, language: 'Italian', contexts: [{ context: `la ${w}`, definition: d, songId: 's2' }] });
+    });
+    const songs = [{ id: 's1', songName: 'Mare Nero', originalLyrics: 'Ô Faro', originalLanguages: ['Italian'], translations: [{ language: 'English', lyrics: 'O Faro' }] }] as never[];
+    const all = [faro, ...others];
+    const due = dueWords([faro], now, all, ['meaning']);
+    expect(due).toHaveLength(1);
+    const made = [...reviewItems(due, all, () => 0, new Map(), songs, undefined, { keepOrder: true, skills: ['meaning'] })];
+    expect(made.map((m) => m.entry.id)).toEqual(['f']);
+    expect(made[0].line).toBeUndefined();
+  });
+});

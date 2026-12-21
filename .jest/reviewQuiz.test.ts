@@ -308,11 +308,15 @@ describe('lines from other songs', () => {
     expect(item.unsaved).toBeUndefined();
   });
 
-  it("does not ask a word from a line whose translation has none of its saved meaning", () => {
+  it("does not show a line whose translation has none of the word's saved meaning", () => {
     // kiffes saved as "smoke hashish" from a line where it means "be into"
     const kiffes = word('kiffes', 'smoke hashish', {}, 'La meuf que tu kiffes');
     const songs = [song('s1', 'La meuf que tu kiffes', { translations: [{ language: 'English', lyrics: "The girl you're into" }] })];
-    expect(buildReviewItems([kiffes], [kiffes, ...others], () => 0, new Map(), songs)).toEqual([]);
+    // Still asked, since it counts as due, but with no line (LYR-198: 20 due gave 18 quizzes)
+    const items = buildReviewItems([kiffes], [kiffes, ...others], () => 0, new Map(), songs);
+    expect(items).toHaveLength(1);
+    expect(items[0].line).toBeUndefined();
+    expect(items[0].wordAt).toBeUndefined();
     // The same line is asked when the meaning is in its translation
     const fits = word('kiffes', 'like, be into', {}, 'La meuf que tu kiffes');
     expect(buildReviewItems([fits], [fits, ...others], () => 0, new Map(), songs)[0]?.line).toBe('La meuf que tu kiffes');

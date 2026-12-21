@@ -200,30 +200,16 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
   );
 }
 
-/**
- * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
- * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
- */
-export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
-  const [open, setOpen] = useState(false);
+/** A saved word's score ring and its skill bars (and one per meaning); tapping a bar sets it. Shared by Word Details and the word card. */
+export function WordSkillBars({ entry, onSetSkill }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
   // The skill (or a meaning's key) whose 0 / 50 / 100% buttons are showing, after tapping its row
   const [editing, setEditing] = useState<string | null>(null);
   const score = wordScore(entry);
   // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
-  // The meaning the Quiz types table shows Meaning's results for
-  const [shownSense, setShownSense] = useState<string | undefined>(() => targetMeaning(entry));
-  const tableSense = shownSense && senses.some((s) => s.key === shownSense) ? shownSense : senses[0]?.key;
-  const resultsFor = (typeId?: string): WordEntry =>
-    tableSense && skillType(typeId)?.skills[0] === 'meaning' ? { ...entry, ...senseWord(entry, tableSense), id: entry.id, word: entry.word } as WordEntry : entry;
-  const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
-  const right = typeIds.filter((id) => resultsFor(id).quizTypes?.[id]?.correct).length;
-  const refreshAt = entry.refresh?.next;
-
   return (
-    <View style={styles.container}>
-      <View style={styles.top}>
+    <View style={styles.top}>
         <View style={styles.skills}>
           {SKILLS.map((skill) => (
             <React.Fragment key={skill}>
@@ -251,6 +237,30 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
         </View>
         <ScoreRing score={score} />
       </View>
+  );
+}
+
+/**
+ * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
+ * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
+ */
+export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const score = wordScore(entry);
+  const senses = meaningScores(entry);
+  const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
+  // The meaning the Quiz types table shows Meaning's results for
+  const [shownSense, setShownSense] = useState<string | undefined>(() => targetMeaning(entry));
+  const tableSense = shownSense && senses.some((s) => s.key === shownSense) ? shownSense : senses[0]?.key;
+  const resultsFor = (typeId?: string): WordEntry =>
+    tableSense && skillType(typeId)?.skills[0] === 'meaning' ? { ...entry, ...senseWord(entry, tableSense), id: entry.id, word: entry.word } as WordEntry : entry;
+  const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
+  const right = typeIds.filter((id) => resultsFor(id).quizTypes?.[id]?.correct).length;
+  const refreshAt = entry.refresh?.next;
+
+  return (
+    <View style={styles.container}>
+      <WordSkillBars entry={entry} onSetSkill={onSetSkill} />
       {score >= 100 && refreshAt ? (
         <Text style={styles.refresh}>{`Refresh quiz on ${new Date(refreshAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</Text>
       ) : null}

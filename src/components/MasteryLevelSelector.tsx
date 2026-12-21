@@ -87,18 +87,23 @@ export default function MasteryLevelSelector({ value, onChange, onRemove }: Mast
           />
         ))}
       </View>
-      {onRemove && (
-        <Pressable
-          style={({ pressed }) => [styles.removeButton, pressed && styles.buttonPressed]}
-          onPress={onRemove}
-          accessibilityRole="button"
-          accessibilityLabel="Remove word"
-        >
-          <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-          <Text style={styles.removeText}>Delete</Text>
-        </Pressable>
-      )}
+      {onRemove && <DeleteWordButton onPress={onRemove} />}
     </View>
+  );
+}
+
+/** The full-width Delete button that unsaves a word, under its level picker or skill bars */
+export function DeleteWordButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.removeButton, pressed && styles.buttonPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Remove word"
+    >
+      <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+      <Text style={styles.removeText}>Delete</Text>
+    </Pressable>
   );
 }
 

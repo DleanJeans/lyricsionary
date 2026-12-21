@@ -43,3 +43,12 @@ describe('Chapter under a book context (LYR-213)', () => {
     expect(src('components/WordSenseList.tsx')).toContain('chapterOf(book, block)');
   });
 });
+
+describe('Word card skill bars (LYR-213)', () => {
+  it('the word card opens the same skill bars as Word Details, not the % buttons', () => {
+    const card = src('components/WordCard.tsx');
+    expect(card).toContain('<WordSkillBars');
+    expect(card).not.toContain('<MasteryLevelSelector');
+    expect(src('components/WordSkills.tsx')).toContain('<WordSkillBars entry={entry}');
+  });
+});

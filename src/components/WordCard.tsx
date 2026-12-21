@@ -23,7 +23,8 @@ import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSp
 import QuickNote from './QuickNote';
 import DueLabel from './DueLabel';
 import MasteryLevelBadge from './MasteryLevelBadge';
-import MasteryLevelSelector from './MasteryLevelSelector';
+import { DeleteWordButton } from './MasteryLevelSelector';
+import { WordSkillBars } from './WordSkills';
 import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
 import RollingText from './RollingText';
@@ -125,7 +126,7 @@ function WordCard({
   rowUndo,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
-  const setWordLevelButton = useStore((s) => s.setWordLevelButton);
+  const setWordSkill = useStore((s) => s.setWordSkill);
   const autoPlayAudio = useStore((s) => s.autoPlayAudio) && showClose;
   // Learn: the level badge opens a level picker, to change it without opening the word
   const [choosingLevel, setChoosingLevel] = useState(false);
@@ -318,14 +319,8 @@ function WordCard({
             )}
             {choosingLevel && (
               <View style={styles.levelPicker}>
-                <MasteryLevelSelector
-                  value={item.masteryLevel || 'Seen'}
-                  onChange={(level) => {
-                    setChoosingLevel(false);
-                    void setWordLevelButton(item.word, item.language, level);
-                  }}
-                  onRemove={onRemove && (() => onRemove(item))}
-                />
+                <WordSkillBars entry={item} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} />
+                {onRemove && <DeleteWordButton onPress={() => onRemove(item)} />}
               </View>
             )}
             {split.parts && !split.editing && (

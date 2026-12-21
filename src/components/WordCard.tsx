@@ -8,6 +8,7 @@ import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { useBookSettings } from '../store/useBookSettings';
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
 import { prepareEmojiSuggestions } from '../utils/emojiSuggestion';
@@ -127,7 +128,10 @@ function WordCard({
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordSkill = useStore((s) => s.setWordSkill);
-  const autoPlayAudio = useStore((s) => s.autoPlayAudio) && showClose;
+  // A book's word follows the Book settings' Auto-play audio (LYR-214), a song's Learn's
+  const learnAutoPlay = useStore((s) => s.autoPlayAudio);
+  const bookAutoPlay = useBookSettings((s) => s.autoPlayAudio);
+  const autoPlayAudio = (book ? bookAutoPlay : learnAutoPlay) && showClose;
   // Learn: the level badge opens a level picker, to change it without opening the word
   const [choosingLevel, setChoosingLevel] = useState(false);
   useEffect(() => setChoosingLevel(false), [item.id]);

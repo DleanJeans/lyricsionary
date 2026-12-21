@@ -28,8 +28,11 @@ export default function WordSheet({
   closing = false,
   onClosed,
   onHeight,
+  name = 'word card',
 }: {
   children: ReactNode;
+  /** What the sheet holds, for screen readers on its handle */
+  name?: string;
   onClose?: () => void;
   resetKey?: string | null;
   closing?: boolean;
@@ -113,7 +116,7 @@ export default function WordSheet({
           style={styles.handleArea}
           activeOpacity={0.6}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Make the word card smaller' : 'Make the word card bigger'}
+          accessibilityLabel={expanded ? `Make the ${name} smaller` : `Make the ${name} bigger`}
         >
           <View style={styles.handle} />
         </TouchableOpacity>

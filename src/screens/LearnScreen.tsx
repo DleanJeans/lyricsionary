@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } 
 import { ActivityIndicator, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
+import PickWordsBar from '../components/PickWordsBar';
 import SongLevelBar from '../components/SongLevelBar';
 import WrapAroundNames from '../components/WrapAroundNames';
 import QuizSongPill from '../components/QuizSongPill';
@@ -30,7 +31,7 @@ import TappedWordCard from '../components/TappedWordCard';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
-import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
+import { Colors, Radius, ui } from '../constants/theme';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
 import { useBackToQuit } from '../hooks/useBackToQuit';
@@ -42,7 +43,7 @@ import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
-import { MASTERY_LEVELS, MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
+import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
@@ -1914,7 +1915,6 @@ export default function LearnScreen() {
     else setHeaderCompact(true);
   };
   const headerSwipe = useSwipe(collapseMore, revealMore);
-  const [markMenuOpen, setMarkMenuOpen] = useState(false);
 
   const excludedLanguages = useStore((s) => s.excludedLanguages);
   // Counted only where the "Review all due words" strip can show: a song's own review, or the line-by-line quiz
@@ -2479,59 +2479,7 @@ export default function LearnScreen() {
   };
   // Swipe the chip row up to fold it away under the title, swipe the title down to bring it back
   // Swiping down brings back the nearest hidden bar: the chip row, then the Spotify bar
-  const pickAction = (run: () => void) => {
-    setMarkMenuOpen(false);
-    run();
-  };
-  const markBar = (
-    <View style={styles.markBarWrap}>
-      <View style={styles.markBar}>
-        <TouchableOpacity onPress={() => { setMarkMenuOpen(false); exitMarkMode(); }} style={styles.markClose} accessibilityRole="button" accessibilityLabel="Stop picking words">
-          <Ionicons name="close" size={22} color={Colors.textSecondary} />
-        </TouchableOpacity>
-        <Text style={styles.markCount} numberOfLines={1}>
-          {marked.size === 0 ? 'Pick words' : `${marked.size} picked`}
-        </Text>
-        <TouchableOpacity
-          onPress={() => setMarkMenuOpen((open) => !open)}
-          disabled={marked.size === 0}
-          style={[styles.markButton, marked.size === 0 && { opacity: 0.4 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Choose what to do with the picked words"
-        >
-          <Ionicons name="options-outline" size={18} color="#fff" />
-          <Text style={styles.markButtonText}>Set to</Text>
-          <Ionicons name={markMenuOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#fff" />
-        </TouchableOpacity>
-      </View>
-      {markMenuOpen && marked.size > 0 && (
-        <View style={styles.markMenu}>
-          {MASTERY_LEVELS.map((level) => (
-            <TouchableOpacity
-              key={level}
-              onPress={() => pickAction(() => markPickedLevel(level))}
-              style={styles.markMenuItem}
-              accessibilityRole="button"
-              accessibilityLabel={`Set picked words to ${level}`}
-            >
-              <View style={[styles.markMenuDot, { backgroundColor: getMasteryLevelColor(level) }]} />
-              <Text style={styles.markMenuText}>{level}</Text>
-            </TouchableOpacity>
-          ))}
-          <View style={styles.markMenuDivider} />
-          <TouchableOpacity
-            onPress={() => pickAction(ignorePicked)}
-            style={styles.markMenuItem}
-            accessibilityRole="button"
-            accessibilityLabel="Ignore picked words"
-          >
-            <Ionicons name="eye-off-outline" size={18} color={Colors.textSecondary} />
-            <Text style={[styles.markMenuText, { color: Colors.textSecondary }]}>Ignore</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </View>
-  );
+  const markBar = <PickWordsBar count={marked.size} onClose={exitMarkMode} onSetLevel={markPickedLevel} onIgnore={ignorePicked} />;
   const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
       {(song?.originalLanguages ?? []).map((lang) => (
@@ -3304,39 +3252,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
   },
-  markBarWrap: { zIndex: 20, elevation: 20 },
-  markMenu: {
-    position: 'absolute',
-    top: '100%',
-    right: 12,
-    minWidth: 190,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.background,
-    elevation: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-  },
-  markMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  markMenuDot: { width: 14, height: 14, borderRadius: 7 },
-  markMenuText: { color: Colors.text, fontSize: 15, fontWeight: '600' },
-  markMenuDivider: { height: 1, marginVertical: 4, backgroundColor: Colors.background },
-  markBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: Colors.surface,
-  },
-  markClose: { padding: 6 },
-  markCount: { flex: 1, color: Colors.textSecondary, fontSize: 14 },
-  markButton: ui.buttonCompact,
   ignoreButton: { backgroundColor: Colors.background },
-  markButtonText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',

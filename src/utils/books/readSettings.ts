@@ -1,0 +1,80 @@
+/**
+ * Book reading settings (LYR-214): the Read screen's own copy of Learn's display settings, so a bigger text
+ * or Meaning off for reading doesn't change how songs look. A book starts from Learn's values the first time.
+ */
+
+export type LineSpacing = 'compact' | 'normal' | 'roomy';
+
+export interface BookSettings {
+  fontSize: number;
+  lineSpacing: LineSpacing;
+  showEmoji: boolean;
+  showMeaning: boolean;
+  showIpa: boolean;
+  showIpaBrackets: boolean;
+  wideWordSpacing: boolean;
+  annotationGap: number;
+  highlightNewWords: boolean;
+  quietKnownWords: boolean;
+  showMasteryLevelColors: boolean;
+  autoPlayAudio: boolean;
+}
+
+export const LINE_SPACINGS: { value: LineSpacing; label: string }[] = [
+  { value: 'compact', label: 'Compact' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'roomy', label: 'Roomy' },
+];
+
+/** A row's height as a multiple of the text size (renderLyricLine's lineHeightRatio; Learn's is 1.6) */
+export const LINE_HEIGHT_RATIO: Record<LineSpacing, number> = { compact: 1.35, normal: 1.6, roomy: 1.95 };
+/** The space under a paragraph as a multiple of the text size */
+export const PARAGRAPH_GAP_RATIO: Record<LineSpacing, number> = { compact: 0.6, normal: 0.9, roomy: 1.3 };
+
+export const BOOK_FONT_MIN = 12;
+export const BOOK_FONT_MAX = 32;
+/** Label gap steps, as in Learn's cycleAnnotationGap */
+export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
+
+const KEYS: (keyof BookSettings)[] = [
+  'fontSize', 'lineSpacing', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
+  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio',
+];
+
+export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
+
+export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATION_GAP_STEPS.indexOf(gap) + 1) % ANNOTATION_GAP_STEPS.length];
+
+/** The book settings Learn's values give, for a first open */
+export function bookSettingsFromLearn(learn: Omit<BookSettings, 'lineSpacing'>): BookSettings {
+  const settings = { lineSpacing: 'normal' } as BookSettings;
+  for (const key of KEYS) if (key !== 'lineSpacing') (settings as any)[key] = learn[key];
+  return settings;
+}
+
+/**
+ * Saved book settings read back: a value missing or of the wrong kind (an older or broken save) takes
+ * Learn's, so a setting added later starts where Learn is
+ */
+export function readBookSettings(json: string | null, learn: Omit<BookSettings, 'lineSpacing'>): BookSettings {
+  const base = bookSettingsFromLearn(learn);
+  let saved: Record<string, unknown> = {};
+  try {
+    const parsed = json ? JSON.parse(json) : null;
+    if (parsed && typeof parsed === 'object') saved = parsed;
+  } catch {
+    // A broken save starts from Learn's values
+  }
+  const out = { ...base };
+  for (const key of KEYS) {
+    const value = saved[key];
+    if (value !== undefined && typeof value === typeof base[key]) (out as any)[key] = value;
+  }
+  if (!LINE_SPACINGS.some((s) => s.value === out.lineSpacing)) out.lineSpacing = 'normal';
+  out.fontSize = clampBookFontSize(out.fontSize);
+  if (!ANNOTATION_GAP_STEPS.includes(out.annotationGap)) out.annotationGap = base.annotationGap;
+  return out;
+}
+
+export const pickBookSettings = (state: BookSettings): BookSettings =>
+  Object.fromEntries(KEYS.map((key) => [key, state[key]])) as unknown as BookSettings;

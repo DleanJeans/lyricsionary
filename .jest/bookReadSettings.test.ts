@@ -1,0 +1,92 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { bookSettingsFromLearn, clampBookFontSize, nextAnnotationGap, readBookSettings } from '../src/utils/books/readSettings';
+import { findInBook, findInChapter, matchParts, searchKey } from '../src/utils/books/search';
+
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
+
+const learn = {
+  fontSize: 18,
+  showEmoji: true,
+  showMeaning: true,
+  showIpa: false,
+  showIpaBrackets: true,
+  wideWordSpacing: false,
+  annotationGap: 1.5,
+  highlightNewWords: false,
+  quietKnownWords: true,
+  showMasteryLevelColors: true,
+  autoPlayAudio: false,
+};
+
+// LYR-214: the Read screen's own settings, started from Learn's
+describe('book reading settings', () => {
+  it('start from Learn values with normal line spacing', () => {
+    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal' });
+    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal' });
+  });
+
+  it('keep saved values and take Learn values for missing or broken ones', () => {
+    const saved = JSON.stringify({ fontSize: 24, showMeaning: false, lineSpacing: 'roomy', showIpa: 'yes', annotationGap: 7 });
+    const out = readBookSettings(saved, learn);
+    expect(out.fontSize).toBe(24);
+    expect(out.showMeaning).toBe(false);
+    expect(out.lineSpacing).toBe('roomy');
+    expect(out.showIpa).toBe(false); // wrong kind: Learn's
+    expect(out.annotationGap).toBe(1.5); // not a step: Learn's
+    expect(readBookSettings('{oops', learn).fontSize).toBe(18);
+    expect(readBookSettings(JSON.stringify({ lineSpacing: 'huge', fontSize: 99 }), learn)).toMatchObject({ lineSpacing: 'normal', fontSize: 32 });
+  });
+
+  it('clamps text size and cycles the label gap like Learn', () => {
+    expect(clampBookFontSize(8)).toBe(12);
+    expect(clampBookFontSize(40)).toBe(32);
+    expect([0, 1.5, 3, 6].map(nextAnnotationGap)).toEqual([1.5, 3, 6, 0]);
+  });
+
+  it('the store loads once from storage and saves changes apart from Learn', async () => {
+    await AsyncStorage.setItem('@lyricsionary_book_settings', JSON.stringify({ fontSize: 22 }));
+    const { useBookSettings, BOOK_SETTINGS_KEY } = await import('../src/store/useBookSettings');
+    const { useStore } = await import('../src/store/useStore');
+    await useBookSettings.getState().load();
+    expect(useBookSettings.getState().fontSize).toBe(22);
+    useBookSettings.getState().changeFontSize(2);
+    useBookSettings.getState().toggle('showMeaning');
+    expect(useBookSettings.getState().fontSize).toBe(24);
+    expect(useStore.getState().fontSize).not.toBe(24);
+    await new Promise((r) => setTimeout(r, 600));
+    const stored = JSON.parse((await AsyncStorage.getItem(BOOK_SETTINGS_KEY)) ?? '{}');
+    expect(stored.fontSize).toBe(24);
+    expect(stored.showMeaning).toBe(!useStore.getState().showMeaning);
+    expect(stored).not.toHaveProperty('loaded');
+  });
+});
+
+describe('book search', () => {
+  const chapters = [
+    { title: 'I', paragraphs: [['Als Gregor Samsa erwachte.', 'Er war verwandelt.'], ['Kein Traum.']] },
+    { title: 'II', paragraphs: [['Seit der Verwandlung   war alles anders.']] },
+    { title: 'III', paragraphs: [['Nichts.']] },
+  ];
+
+  it('finds sentences in a chapter, case and spacing aside', () => {
+    expect(searchKey('  Ver   wand ')).toBe('ver wand');
+    expect(findInChapter(chapters[0].paragraphs, 'VERWAND', 0)).toEqual([{ chapter: 0, paragraph: 0, sentence: 1, text: 'Er war verwandelt.' }]);
+    expect(findInChapter(chapters[1].paragraphs, 'verwandlung war', 1)).toHaveLength(1);
+    expect(findInChapter(chapters[0].paragraphs, '   ')).toEqual([]);
+  });
+
+  it('finds them in the whole book, counting chapters, up to a limit', () => {
+    const all = findInBook(chapters, 'verwand');
+    expect(all.total).toBe(2);
+    expect(all.chapters).toBe(2);
+    expect(all.matches.map((m) => m.chapter)).toEqual([0, 1]);
+    expect(findInBook(chapters, 'verwand', 1)).toMatchObject({ total: 2, matches: [{ chapter: 0 }] });
+  });
+
+  it('splits the whole sentence around the match, never cutting it', () => {
+    expect(matchParts('Seit der Verwandlung war', 'verwand')).toEqual({ before: 'Seit der ', match: 'Verwand', after: 'lung war' });
+    expect(matchParts('Nichts.', 'x')).toEqual({ before: 'Nichts.', match: '', after: '' });
+  });
+});

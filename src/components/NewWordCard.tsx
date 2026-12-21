@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
 import { Colors, ui } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { useBookSettings } from '../store/useBookSettings';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import { isGermanLanguage } from '../languages/german';
@@ -57,7 +58,10 @@ export default function NewWordCard({
 }: NewWordCardProps) {
   const navigation = useNavigation<any>();
   const setWordLevelButton = useStore((s) => s.setWordLevelButton);
-  const autoPlayAudio = useStore((s) => s.autoPlayAudio);
+  // A book's word follows the Book settings' Auto-play audio (LYR-214), a song's Learn's
+  const learnAutoPlay = useStore((s) => s.autoPlayAudio);
+  const bookAutoPlay = useBookSettings((s) => s.autoPlayAudio);
+  const autoPlayAudio = book ? bookAutoPlay : learnAutoPlay;
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const toggleKeepIpa = useStore((s) => s.toggleKeepIpa);

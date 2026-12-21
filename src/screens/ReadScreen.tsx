@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, type ViewToken } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { renderLyricLine } from '../components/LyricLineWords';
@@ -10,7 +10,18 @@ import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import WordSheet from '../components/WordSheet';
-import { Colors } from '../constants/theme';
+import PickWordsBar from '../components/PickWordsBar';
+import BookSettingsPanel from '../components/BookSettingsPanel';
+import BookEditDialog from '../components/BookEditDialog';
+import { useBookSettings } from '../store/useBookSettings';
+import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO } from '../utils/books/readSettings';
+import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
+import { findShortcutAction } from '../utils/findShortcut';
+import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
+import { normalizePartOfSpeech } from '../utils/partOfSpeech';
+import { isWordIgnored } from '../store/useStore';
+import type { MasteryLevel } from '../types';
+import { Colors, Radius, Tint } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
@@ -54,6 +65,17 @@ export default function ReadScreen() {
   const [chapterListOpen, setChapterListOpen] = useState(false);
   const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number } | null>(null);
   const [visible, setVisible] = useState<{ from: number; to: number } | null>(null);
+  // The toolbar's pills (LYR-214): search, pick words and Book settings, as in Learn
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchScope, setSearchScope] = useState<'chapter' | 'book'>('chapter');
+  const [searchPos, setSearchPos] = useState(0);
+  const [markMode, setMarkMode] = useState(false);
+  const [marked, setMarked] = useState<Map<string, { word: string; line: number; occurrence: number }>>(new Map());
+  const [toast, setToast] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsClosing, setSettingsClosing] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const listRef = useRef<FlatList<string[]>>(null);
   const scrollTarget = useRef<number | null>(null);
 
@@ -93,19 +115,24 @@ export default function ReadScreen() {
   const paragraphs = text?.chapters[chapter]?.paragraphs ?? [];
   const languages = book?.languages ?? [];
 
-  // Learn's display settings, so the reader looks like a song in Learn
+  // The Book settings (LYR-214): Learn's display settings, the reader's own copy, so the page looks like a song in Learn
   const words = useStore((s) => s.words);
-  const fontSize = useStore((s) => s.fontSize);
-  const setFontSize = useStore((s) => s.setFontSize);
-  const showIpa = useStore((s) => s.showIpa);
-  const showIpaBrackets = useStore((s) => s.showIpaBrackets);
-  const showEmoji = useStore((s) => s.showEmoji);
-  const showMeaning = useStore((s) => s.showMeaning);
-  const showMasteryLevelColors = useStore((s) => s.showMasteryLevelColors);
-  const quietKnownWords = useStore((s) => s.quietKnownWords);
-  const highlightNewWords = useStore((s) => s.highlightNewWords);
-  const wideWordSpacing = useStore((s) => s.wideWordSpacing);
-  const annotationGap = useStore((s) => s.annotationGap);
+  const loadBookSettings = useBookSettings((s) => s.load);
+  useEffect(() => void loadBookSettings(), [loadBookSettings]);
+  const fontSize = useBookSettings((s) => s.fontSize);
+  const lineSpacing = useBookSettings((s) => s.lineSpacing);
+  const showIpa = useBookSettings((s) => s.showIpa);
+  const showIpaBrackets = useBookSettings((s) => s.showIpaBrackets);
+  const showEmoji = useBookSettings((s) => s.showEmoji);
+  const showMeaning = useBookSettings((s) => s.showMeaning);
+  const showMasteryLevelColors = useBookSettings((s) => s.showMasteryLevelColors);
+  const quietKnownWords = useBookSettings((s) => s.quietKnownWords);
+  const highlightNewWords = useBookSettings((s) => s.highlightNewWords);
+  const wideWordSpacing = useBookSettings((s) => s.wideWordSpacing);
+  const annotationGap = useBookSettings((s) => s.annotationGap);
+  const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
+  const ignoreWords = useStore((s) => s.ignoreWords);
+  const focused = useIsFocused();
   const ignoredWords = useStore((s) => s.ignoredWords);
   const knownLists = useStore((s) => s.knownLists);
   const compoundSplits = useStore((s) => s.compoundSplits);
@@ -128,12 +155,12 @@ export default function ReadScreen() {
       entry: ctx.findWordEntry,
       ignored: (candidate) => isIgnored(candidate, language),
       listed: (candidate) => isListed(candidate, language),
-      picked: () => false,
+      picked: (candidate) => markMode && marked.has(candidate.toLowerCase()),
       gap: () => undefined,
       compound: (candidate) => getCompoundParts(candidate, compoundSplits, knownGermanWords),
       splits: () => ctx.savedSplitPhrases,
     };
-  }, [ctx, languages, words, isIgnored, isListed, compoundSplits]);
+  }, [ctx, languages, words, isIgnored, isListed, compoundSplits, markMode, marked]);
 
   const [nativeLanguages] = useNativeLanguages();
   const preload = useBookPreload({
@@ -182,6 +209,23 @@ export default function ReadScreen() {
       if (!book) return;
       const cleaned = cleanLyricWord(tapped);
       if (!cleaned || !isTappableLyric(cleaned)) return;
+      const line = bookLineIndex(paragraph, sentence);
+      // Pick mode: a tap picks the word (or lets it go), every time it comes up
+      if (markMode) {
+        const key = cleaned.toLowerCase();
+        setMarked((prev) => {
+          const next = new Map(prev);
+          if (next.has(key)) next.delete(key);
+          else next.set(key, { word: cleaned, line, occurrence });
+          return next;
+        });
+        return;
+      }
+      // A word takes the settings' place: the sheet on phones, the right panel on wide layouts
+      if (settingsOpen) {
+        if (isWide) setSettingsOpen(false);
+        else setSettingsClosing(true);
+      }
       setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
       const saved = findSavedWord(useStore.getState().words, cleaned, languages[0] ?? '');
       // Narrow: the word opens in the sheet (as in a song's Learn), whose Look up button opens Word Details.
@@ -205,13 +249,14 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs],
+    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen],
   );
 
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
 
+  const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
   const renderParagraph = ({ item, index }: { item: string[]; index: number }) => (
-    <View style={[styles.paragraph, { marginBottom: fontSize * 0.9 }]}>
+    <View style={[styles.paragraph, { marginBottom: fontSize * PARAGRAPH_GAP_RATIO[lineSpacing] }, foundParagraph === index && styles.foundParagraph]}>
       {item.map((sentence, s) => (
         <React.Fragment key={s}>
           {s > 0 && <View style={{ width: fontSize * 0.3 }} />}
@@ -230,8 +275,10 @@ export default function ReadScreen() {
             selectedLineIndex: selected?.line ?? null,
             selectedOccurrence: selected?.occurrence ?? 1,
             isPreloadPending: preload.isPending,
+            markMode,
             onWordPress: (word, occurrence) => pressWord(index, s, word, occurrence),
             inline: true,
+            lineHeightRatio,
           })}
         </React.Fragment>
       ))}
@@ -263,14 +310,147 @@ export default function ReadScreen() {
     return () => clearTimeout(timer);
   }, [paragraphs, chapter]);
 
-  const goToChapter = (next: number) => {
+  const goToChapter = (next: number, paragraph = 0) => {
     if (!text || next < 0 || next >= text.chapters.length) return;
     setChapter(next);
     setSelected(null);
     setVisible(null);
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
-    if (book) setPosition(book.id, { chapter: next, paragraph: 0 });
+    setMarked(new Map());
+    if (paragraph > 0) scrollTarget.current = paragraph;
+    else listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    if (book) setPosition(book.id, { chapter: next, paragraph });
   };
+
+  // Search (LYR-214): this chapter steps through its sentences that have the text; the whole book lists them by chapter
+  const chapterMatches = useMemo(() => (searchOpen ? findInChapter(paragraphs, searchText, chapter) : []), [searchOpen, paragraphs, searchText, chapter]);
+  const bookMatches = useMemo(
+    () => (searchOpen && searchScope === 'book' && text ? findInBook(text.chapters, searchText) : null),
+    [searchOpen, searchScope, text, searchText]
+  );
+  useEffect(() => setSearchPos(0), [searchText, chapter]);
+  const found = searchOpen && searchScope === 'chapter' ? chapterMatches[searchPos] : undefined;
+  const foundParagraph = found?.paragraph ?? null;
+  // The found sentence's paragraph comes into view
+  useEffect(() => {
+    if (!found) return;
+    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: found.paragraph, animated: true, viewPosition: 0.3 }), 60);
+    return () => clearTimeout(timer);
+  }, [found?.paragraph, found?.sentence]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stepSearch = (by: number) => {
+    if (chapterMatches.length) setSearchPos((searchPos + by + chapterMatches.length) % chapterMatches.length);
+  };
+  // A whole-book result opens its chapter at the sentence, then the search steps through that chapter
+  const pendingFind = useRef<BookMatch | null>(null);
+  const openMatch = (match: BookMatch) => {
+    pendingFind.current = match;
+    setSearchScope('chapter');
+    if (match.chapter !== chapter) goToChapter(match.chapter, match.paragraph);
+  };
+  useEffect(() => {
+    const want = pendingFind.current;
+    if (!want || want.chapter !== chapter || !chapterMatches.length) return;
+    pendingFind.current = null;
+    const at = chapterMatches.findIndex((m) => m.paragraph === want.paragraph && m.sentence === want.sentence);
+    if (at >= 0) setSearchPos(at);
+  }, [chapterMatches, chapter]);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchText('');
+    setSearchScope('chapter');
+  };
+  const searchInputRef = useRef<TextInput>(null);
+  // Web: Ctrl+F / Cmd+F opens the book search (and Esc closes it) instead of the browser's find, as in Learn
+  const findState = { web: Platform.OS === 'web', focused, inQuiz: false, hasLyrics: !!text, searchOpen };
+  const findStateRef = useRef(findState);
+  findStateRef.current = findState;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      const action = findShortcutAction(e, findStateRef.current);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'close') closeSearch();
+      else if (action === 'open') setSearchOpen(true);
+      else searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Pick words (LYR-214), as Learn's check-all pill: tapped words are picked, then set to a level or ignored
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const startMarkMode = () => {
+    setSelected(null);
+    setSettingsOpen(false);
+    setMarkMode(true);
+  };
+  const exitMarkMode = () => {
+    setMarkMode(false);
+    setMarked(new Map());
+  };
+  const sentenceOf = (line: number) => paragraphs[Math.floor(line / 1000)]?.[line % 1000] ?? '';
+  const markPickedLevel = (level: MasteryLevel) => {
+    if (!book || marked.size === 0) return;
+    const language = languages[0];
+    if (!language) return;
+    const picked = [...marked.values()].map((item) => {
+      const saved = ctx.findSavedEntry(item.word);
+      if (saved) return { word: item.word, savedId: saved.id, context: { context: sentenceOf(item.line) } };
+      const cached = getPreloadedWord(language, item.word);
+      const definition = getFreshPreloadedWord(language, item.word)?.definitions?.[0];
+      return {
+        word: item.word,
+        pronunciation: cached?.ipa || undefined,
+        context: {
+          context: sentenceOf(item.line),
+          definition: definition?.text,
+          partOfSpeech: definition ? normalizePartOfSpeech(definition.partOfSpeech) : undefined,
+          fromSong: true,
+          occurrence: item.occurrence,
+          bookId: book.id,
+          bookTitle: book.title,
+          bookAt: sentencePlace(chapter, Math.floor(item.line / 1000), item.line % 1000),
+        },
+      };
+    });
+    setMarked(new Map());
+    setToast(`Set ${picked.length} ${picked.length === 1 ? 'word' : 'words'} ${level}`);
+    void setPickedWordsLevel(picked, language, level);
+  };
+  // Ignores the picked words that aren't saved; saved ones are left as they are
+  const ignorePicked = () => {
+    if (marked.size === 0) return;
+    const language = languages[0] || 'unknown';
+    let skipped = 0;
+    const toIgnore: string[] = [];
+    for (const item of marked.values()) {
+      if (ctx.findSavedEntry(item.word)) skipped++;
+      else if (!isWordIgnored(ignoredWords, item.word, language)) toIgnore.push(item.word);
+    }
+    setMarked(new Map());
+    const done = `Ignored ${toIgnore.length} ${toIgnore.length === 1 ? 'word' : 'words'}`;
+    setToast(skipped ? `${done}, ${skipped} saved left as is` : done);
+    if (toIgnore.length) void ignoreWords(toIgnore, language);
+  };
+
+  // Book settings (LYR-214): a sheet over the page on phones, the right panel on wide layouts
+  const openSettings = () => {
+    if (settingsOpen) {
+      if (isWide) setSettingsOpen(false);
+      else setSettingsClosing(true);
+      return;
+    }
+    setMarkMode(false);
+    setMarked(new Map());
+    if (!isWide && selected) setClosingCard(true);
+    setSettingsClosing(false);
+    setSettingsOpen(true);
+  };
+  const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
 
   if (!book) {
     return (
@@ -293,9 +473,42 @@ export default function ReadScreen() {
     <ScreenWrapper row>
       <View style={styles.main}>
         <View style={styles.header}>
+          {/* The pills sit beside the title, as in Learn's header; a long title wraps under nothing */}
           <View style={styles.titleRow}>
             <BookCover book={book} width={34} />
-            <Text style={[styles.title, styles.titleText]}>{book.title}</Text>
+            <View style={styles.titleText}>
+              <Text style={styles.title}>{book.title}</Text>
+              {!!book.author && <Text style={styles.author}>{book.author}</Text>}
+            </View>
+            <View style={styles.pills}>
+              <TouchableOpacity
+                style={[styles.pill, searchOpen && styles.pillOn]}
+                hitSlop={6}
+                onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={searchOpen ? 'Close search' : 'Search the book'}
+              >
+                <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.pill, markMode && styles.pillOn]}
+                hitSlop={6}
+                onPress={markMode ? exitMarkMode : startMarkMode}
+                accessibilityRole="button"
+                accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+              >
+                <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.pill, settingsOpen && !settingsClosing && styles.pillOn]}
+                hitSlop={6}
+                onPress={openSettings}
+                accessibilityRole="button"
+                accessibilityLabel="Book settings"
+              >
+                <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
           </View>
           <View style={styles.controls}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
@@ -308,17 +521,90 @@ export default function ReadScreen() {
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
-            <View style={styles.spacer} />
-            <TouchableOpacity style={styles.iconButton} onPress={() => setFontSize(fontSize - 2)} accessibilityLabel="Smaller text">
-              <Text style={styles.fontButton}>A-</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.iconButton} onPress={() => setFontSize(fontSize + 2)} accessibilityLabel="Bigger text">
-              <Text style={styles.fontButton}>A+</Text>
-            </TouchableOpacity>
           </View>
+          {searchOpen && (
+            <View>
+              <View style={styles.searchBar}>
+                <TextInput
+                  ref={searchInputRef}
+                  style={styles.searchInput}
+                  value={searchText}
+                  onChangeText={setSearchText}
+                  placeholder="Search the book"
+                  placeholderTextColor={Colors.textMuted}
+                  autoFocus
+                  returnKeyType="search"
+                  onSubmitEditing={() => stepSearch(1)}
+                  accessibilityLabel="Search the book"
+                />
+                <Text style={styles.searchCount} numberOfLines={1}>
+                  {!searchText.trim()
+                    ? ''
+                    : searchScope === 'book'
+                    ? `${bookMatches?.total ?? 0} in ${bookMatches?.chapters ?? 0} ${bookMatches?.chapters === 1 ? 'chapter' : 'chapters'}`
+                    : chapterMatches.length
+                    ? `${searchPos + 1}/${chapterMatches.length}`
+                    : '0'}
+                </Text>
+                {searchScope === 'chapter' && (
+                  <>
+                    <TouchableOpacity onPress={() => stepSearch(-1)} disabled={chapterMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
+                      <Ionicons name="chevron-up" size={22} color={chapterMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => stepSearch(1)} disabled={chapterMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
+                      <Ionicons name="chevron-down" size={22} color={chapterMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+                    </TouchableOpacity>
+                  </>
+                )}
+                <TouchableOpacity onPress={closeSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
+                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.scopeRow}>
+                {(['chapter', 'book'] as const).map((scope) => (
+                  <TouchableOpacity
+                    key={scope}
+                    style={[styles.scopeChip, searchScope === scope && styles.pillOn]}
+                    onPress={() => setSearchScope(scope)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: searchScope === scope }}
+                  >
+                    <Text style={[styles.scopeText, searchScope === scope && styles.scopeTextOn]}>{scope === 'chapter' ? 'This chapter' : 'Whole book'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+          {markMode && <PickWordsBar count={marked.size} onClose={exitMarkMode} onSetLevel={markPickedLevel} onIgnore={ignorePicked} />}
         </View>
 
-        {loadError ? (
+        {searchOpen && searchScope === 'book' && searchText.trim() ? (
+          <FlatList
+            key="results"
+            data={bookMatches?.matches ?? []}
+            keyExtractor={(m) => `${m.chapter}:${m.paragraph}:${m.sentence}`}
+            contentContainerStyle={styles.listContent}
+            ListEmptyComponent={<Text style={styles.emptyText}>Not found in this book.</Text>}
+            ListFooterComponent={
+              bookMatches && bookMatches.total > bookMatches.matches.length ? (
+                <Text style={styles.endText}>{`The first ${bookMatches.matches.length} of ${bookMatches.total} are listed. Type more to narrow it down.`}</Text>
+              ) : null
+            }
+            renderItem={({ item }) => {
+              const parts = matchParts(item.text, searchText);
+              return (
+                <TouchableOpacity style={styles.result} onPress={() => openMatch(item)} accessibilityRole="button">
+                  <Text style={styles.resultChapter}>{text?.chapters[item.chapter]?.title ?? `Chapter ${item.chapter + 1}`}</Text>
+                  <Text style={styles.resultText}>
+                    {parts.before}
+                    <Text style={[styles.resultText, styles.resultMatch]}>{parts.match}</Text>
+                    {parts.after}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        ) : loadError ? (
           <View style={styles.center}>
             <Text style={styles.emptyText}>{loadError}</Text>
           </View>
@@ -328,11 +614,12 @@ export default function ReadScreen() {
           </View>
         ) : (
           <FlatList
+            key="page"
             ref={listRef}
             data={paragraphs}
             keyExtractor={(_, i) => `${chapter}:${i}`}
             renderItem={renderParagraph}
-            extraData={[lookups, selected, preload.version, fontSize, showIpa, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords]}
+            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -355,7 +642,27 @@ export default function ReadScreen() {
         )}
       </View>
 
-      {!isWide && selected && (
+      {toast && (
+        <View style={styles.toastStack} pointerEvents="box-none">
+          <Toast message={toast} />
+        </View>
+      )}
+
+      {!isWide && settingsOpen && (
+        <WordSheet
+          name="Book settings"
+          closing={settingsClosing}
+          onClose={() => setSettingsClosing(true)}
+          onClosed={() => {
+            setSettingsOpen(false);
+            setSettingsClosing(false);
+          }}
+        >
+          <BookSettingsPanel book={book} onClose={() => setSettingsClosing(true)} onEditBook={() => setEditOpen(true)} />
+        </WordSheet>
+      )}
+
+      {!isWide && selected && !markMode && (
         <WordSheet resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
           {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
@@ -388,11 +695,19 @@ export default function ReadScreen() {
         </View>
       )}
 
-      {isWide && lookupParams && (
+      {isWide && settingsOpen ? (
+        <View style={styles.lookupPanel}>
+          <ScrollView contentContainerStyle={styles.settingsPanelContent}>
+            <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
+          </ScrollView>
+        </View>
+      ) : isWide && lookupParams ? (
         <View style={styles.lookupPanel}>
           <WordLookupScreen embedded />
         </View>
-      )}
+      ) : null}
+
+      <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
 
       <Modal visible={chapterListOpen} transparent animationType="fade" onRequestClose={() => setChapterListOpen(false)}>
         <Pressable style={styles.overlay} onPress={() => setChapterListOpen(false)}>
@@ -422,16 +737,44 @@ export default function ReadScreen() {
 const styles = StyleSheet.create({
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
-  header: { gap: 8, marginBottom: 12 },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.text },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  header: { gap: 8, marginBottom: 12, zIndex: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   titleText: { flex: 1, minWidth: 0 },
-  controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  title: { fontSize: 20, fontWeight: '700', color: Colors.text },
+  author: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
+  pills: { flexDirection: 'row', gap: 6, flexShrink: 0, paddingTop: 2 },
+  // Learn's header pills: the filter chip look (LYR-183)
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 32,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    borderRadius: Radius.chip,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  pillOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderRadius: 10, backgroundColor: Colors.surface, minWidth: 0 },
+  searchInput: { minWidth: 0, flex: 1, paddingVertical: 10, color: Colors.text, fontSize: 16 },
+  searchCount: { color: Colors.textMuted, fontSize: 13, minWidth: 28, flexShrink: 0, textAlign: 'right' },
+  searchBtn: { padding: 8 },
+  scopeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  scopeChip: { height: 32, paddingHorizontal: 12, borderRadius: Radius.chip, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, justifyContent: 'center' },
+  scopeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  scopeTextOn: { color: Colors.white },
+  foundParagraph: { backgroundColor: Tint.selected, borderRadius: 8 },
+  result: { backgroundColor: Colors.surface, borderRadius: 10, padding: 12, marginBottom: 8, gap: 4 },
+  resultChapter: { fontSize: 12, color: Colors.textMuted },
+  resultText: { fontSize: 15, color: Colors.text, lineHeight: 22 },
+  resultMatch: { backgroundColor: 'rgba(253, 203, 110, 0.3)', fontWeight: '600' },
+  settingsPanelContent: { paddingTop: 8, paddingBottom: 24 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   iconButton: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: Colors.surface },
-  chapterButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: Colors.surface, flexShrink: 1 },
+  chapterButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.surface, flex: 1 },
   chapterText: { color: Colors.textSecondary, fontSize: 14, flexShrink: 1 },
-  fontButton: { color: Colors.text, fontSize: 14, fontWeight: '600' },
-  spacer: { flex: 1 },
   paragraph: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
   listContent: { paddingBottom: 80, maxWidth: 820 },
   nextChapter: { alignSelf: 'center', backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center', marginTop: 12 },

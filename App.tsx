@@ -14,7 +14,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
 import { reportCrash, saveCrash, toReport } from './src/services/crashReport';
 import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS, type StartupProgress } from './src/utils/startupWatchdog';
-import { loadUnfinishedStart, markStartupDone, markStartupStep } from './src/services/startupProgress';
+import { loadUnfinishedStart, markStartupDone, markStartupLeft, markStartupStep } from './src/services/startupProgress';
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
@@ -256,7 +256,9 @@ function AppContent() {
       const blocksOnUpdate = checksUpdate && !nextLaunch;
       // What the loading screen's bar fills with (LYR-177): the steps below, as each one finishes
       planLaunchSteps([...(blocksOnUpdate ? ['update check'] : []), 'update resume', 'saved review', 'launch review', 'on screen']);
-      // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready
+      // The app shows from here, with Learn's loading screen (LYR-158) until the review or song is ready. Drawing
+      // the screens is a step of its own, so a start that freezes there doesn't blame the step before (LYR-230)
+      markStartupStep('opening screens');
       setDataLoaded(true);
       const updateCheck = { check: () => Updates.checkForUpdateAsync(), fetch: () => Updates.fetchUpdateAsync() };
       if (checksUpdate && nextLaunch) {
@@ -323,6 +325,7 @@ function AppContent() {
       let shows: LaunchPhase = { kind: 'ready' };
       const { songs, words } = useStore.getState();
       // After an update reload the app comes back to the song that was open, instead of a launch review
+      markStartupStep('update resume');
       const resume = await track('update resume', takeOtaResume);
       finishLaunchStep('update resume');
       if (resume) {
@@ -336,11 +339,12 @@ function AppContent() {
         const path = webPath();
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
         // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
-        const saved = path === undefined || path === '' || path === '/learn' || isSongPath(path) ? await track('saved review', loadReviewState) : null;
+        const readsSaved = path === undefined || path === '' || path === '/learn' || isSongPath(path);
+        if (readsSaved) markStartupStep('saved review');
+        const saved = readsSaved ? await track('saved review', loadReviewState) : null;
         finishLaunchStep('saved review');
         await paint();
         let left: ReviewItem[] = [];
-        if (saved) markStartupStep('saved review');
         try {
           left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
           if (saved) perfMark('start: saved review rebuilt');
@@ -457,6 +461,8 @@ function AppContent() {
     let wasAway = false;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
+        // Left while it was opening: the start didn't freeze, so the next one needn't skip anything (LYR-230)
+        if (state === 'background') markStartupLeft();
         wasAway = true;
         void flushWrites();
       } else if (wasAway) {

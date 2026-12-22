@@ -1,4 +1,4 @@
-import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, unfinishedStart, STARTUP_TIMEOUT_MS } from '../src/utils/startupWatchdog';
+import { createStartupProgress, createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, unfinishedStart, STARTUP_TIMEOUT_MS } from '../src/utils/startupWatchdog';
 
 declare const require: (path: string) => any;
 declare const __dirname: string;
@@ -82,5 +82,58 @@ describe('startup watchdog', () => {
     // Restarting into an update found at launch isn't a start that froze
     expect(app).toMatch(/reload: \(\) => \{[\s\S]*?markStartupDone\(\);\s*return reloadForUpdate/);
     expect(app).toMatch(/safeStartShown = true;\s*reportCrash\(/);
+  });
+
+  // LYR-230: "stopped at known words move" was reported for a start that got past that step long before
+  describe('start progress', () => {
+    const keeper = () => {
+      const writes: { step: string; at: number; done: boolean }[] = [];
+      const progress = createStartupProgress((p) => writes.push(p), () => 7);
+      const last = () => JSON.stringify(writes[writes.length - 1]);
+      return { progress, writes, last };
+    };
+
+    it('a start left while it opened is no freeze: the next start skips nothing', () => {
+      const { progress, last } = keeper();
+      progress.mark('known words move');
+      progress.mark('opening screens');
+      progress.left();
+      expect(unfinishedStart(last())).toBeNull();
+    });
+
+    it('coming back and freezing later still counts', () => {
+      const { progress, last } = keeper();
+      progress.mark('opening screens');
+      progress.left();
+      progress.mark('launch review');
+      expect(unfinishedStart(last())).toEqual({ step: 'launch review', at: 7, done: false });
+    });
+
+    it('a start that froze names the step it froze in', () => {
+      const { progress, last } = keeper();
+      progress.mark('known words move');
+      progress.mark('opening screens');
+      expect(safeStartMessage(unfinishedStart(last())!)).toContain('stopped at "opening screens"');
+    });
+
+    it('leaving after the app opened writes nothing', () => {
+      const { progress, writes } = keeper();
+      progress.mark('first screen');
+      progress.done();
+      const count = writes.length;
+      progress.left();
+      expect(writes.length).toBe(count);
+    });
+
+    it('the app marks every stretch after the known words move, before it runs', () => {
+      const app = read('App.tsx');
+      const order = (a: string, b: string) => expect(app.indexOf(a)).toBeLessThan(app.indexOf(b));
+      expect(app).toContain("markStartupStep('opening screens');\n      setDataLoaded(true);");
+      order("markStartupStep('update resume')", "track('update resume', takeOtaResume)");
+      order("if (readsSaved) markStartupStep('saved review')", "track('saved review', loadReviewState)");
+      order("markStartupStep('saved review')", 'restoreReviewItems(');
+      // A frozen start can't hear it was left, so hearing it means the app was running
+      expect(app).toMatch(/if \(state === 'background'\) markStartupLeft\(\);/);
+    });
   });
 });

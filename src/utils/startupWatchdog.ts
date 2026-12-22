@@ -100,3 +100,36 @@ export function safeStartMessage(last: StartupProgress): string {
   const when = last.at ? ` (${new Date(last.at).toLocaleString()})` : '';
   return `The last start didn't finish: it stopped at "${last.step}"${when}. This start skipped the saved review and the launch review so the app could open.`;
 }
+
+/**
+ * Keeps the start's progress as it goes (LYR-230). Two things made the next start report a freeze that wasn't one:
+ * - Only some steps were written, so whatever ran after the last one written (opening the screens, the update
+ *   resume, the saved review read, Books mode) was blamed on it, e.g. "known words move", a step that's done in
+ *   a few milliseconds.
+ * - Leaving the app while it opened (closing it, or switching away) counted as a start that froze. A frozen start
+ *   can't hear that it was left, so hearing it means the app was still running: it's no freeze, and the next start
+ *   needn't skip anything. A step after coming back counts again.
+ */
+export function createStartupProgress(write: (progress: StartupProgress) => void, clock: () => number = Date.now) {
+  let step = 'starting';
+  let finished = false;
+  return {
+    /** The start moved on to `name` */
+    mark(name: string) {
+      step = name;
+      finished = false;
+      write({ step, at: clock(), done: false });
+    },
+    /** The app opened: the next start is a normal one */
+    done() {
+      finished = true;
+      write({ step: 'open', at: clock(), done: true });
+    },
+    /** The app went to the background before it opened */
+    left() {
+      if (!finished) write({ step: `left at ${step}`, at: clock(), done: true });
+    },
+    /** The step the start is on */
+    current: () => step,
+  };
+}

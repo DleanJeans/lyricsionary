@@ -44,3 +44,6 @@ export function coverBox(mini: number): { width: number; height: number; scale: 
   const scale = 1 + (miniScale - 1) * mini;
   return { width: COVER_FULL_WIDTH * scale, height: fullH * scale, scale };
 }
+
+/** An icon pill of the Read header: 44 wide, narrower (down to 34) when the row has no room for all of them (LYR-252) */
+export const HEADER_PILL = { width: 44, minWidth: 34, flexShrink: 1, paddingHorizontal: 0 } as const;

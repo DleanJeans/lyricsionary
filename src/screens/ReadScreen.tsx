@@ -28,7 +28,7 @@ import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, versionTextStyle } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { findShortcutAction } from '../utils/findShortcut';
-import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside } from '../utils/books/readerHeader';
+import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isWordIgnored } from '../store/useStore';
@@ -1018,7 +1018,7 @@ export default function ReadScreen() {
     <View style={styles.pills}>
       {versions.length > 0 && (
         <TouchableOpacity
-          style={[styles.pill, !!beside && styles.pillOn]}
+          style={[styles.pill, styles.headerPill, !!beside && styles.pillOn]}
           hitSlop={6}
           onPress={() => setVersionsOpen(true)}
           accessibilityRole="button"
@@ -1029,7 +1029,7 @@ export default function ReadScreen() {
       )}
       {quick && (
         <TouchableOpacity
-          style={[styles.pill, styles.quickPill, quick.on && styles.pillOn]}
+          style={[styles.pill, styles.quickPill, styles.headerQuickPill, quick.on && styles.pillOn]}
           hitSlop={6}
           onPress={() => updateBook(book.id, quick.on ? versionPickChanges(quick.version.id, NO_VERSION) : { besideVersionId: quick.version.id })}
           accessibilityRole="button"
@@ -1040,7 +1040,7 @@ export default function ReadScreen() {
         </TouchableOpacity>
       )}
       <TouchableOpacity
-        style={[styles.pill, searchOpen && styles.pillOn]}
+        style={[styles.pill, styles.headerPill, searchOpen && styles.pillOn]}
         hitSlop={6}
         onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
         accessibilityRole="button"
@@ -1049,7 +1049,7 @@ export default function ReadScreen() {
         <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
       <TouchableOpacity
-        style={[styles.pill, markMode && styles.pillOn]}
+        style={[styles.pill, styles.headerPill, markMode && styles.pillOn]}
         hitSlop={6}
         onPress={markMode ? exitMarkMode : startMarkMode}
         accessibilityRole="button"
@@ -1058,7 +1058,7 @@ export default function ReadScreen() {
         <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
       <TouchableOpacity
-        style={[styles.pill, settingsOpen && !settingsClosing && styles.pillOn]}
+        style={[styles.pill, styles.headerPill, settingsOpen && !settingsClosing && styles.pillOn]}
         hitSlop={6}
         onPress={openSettings}
         accessibilityRole="button"
@@ -1066,7 +1066,7 @@ export default function ReadScreen() {
       >
         <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
-      <TouchableOpacity style={styles.pill} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
+      <TouchableOpacity style={[styles.pill, styles.headerPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
         <Ionicons name="expand-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>
     </View>
@@ -1597,7 +1597,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   showUiTouch: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  pills: { flexDirection: 'row', gap: 6, flexShrink: 0, paddingTop: 2 },
+  // On a narrow phone the pills get narrower instead of running off the screen (LYR-252)
+  pills: { flexDirection: 'row', gap: 6, flexShrink: 1, minWidth: 0, paddingTop: 2 },
+  headerPill: HEADER_PILL,
+  headerQuickPill: { flexShrink: 0, paddingHorizontal: 8 },
   // Learn's header pills: the filter chip look (LYR-183)
   pill: {
     flexDirection: 'row',

@@ -324,7 +324,7 @@ function WordCard({
             {choosingLevel && (
               <View style={styles.levelPicker}>
                 <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} />
-                {onRemove && <DeleteWordButton onPress={() => onRemove(item)} />}
+                {onRemove && <View style={styles.deleteGap}><DeleteWordButton onPress={() => onRemove(item)} /></View>}
               </View>
             )}
             {split.parts && !split.editing && (
@@ -814,6 +814,10 @@ const styles = StyleSheet.create({
   },
   levelPicker: {
     marginTop: 10,
+  },
+  // Space between the last skill row and the Delete button (LYR-236)
+  deleteGap: {
+    marginTop: 16,
   },
   titleWordText: {
     ...webWordBreak,

@@ -53,3 +53,24 @@ describe('Word card skill bars (LYR-213)', () => {
     expect(src('components/WordSkills.tsx')).toContain('<WordSkillBars entry={entry}');
   });
 });
+
+describe('Book drag to select a phrase (LYR-222)', () => {
+  it('a drag across words gives the phrase and which time it comes up', async () => {
+    const { bookDraggedPhrase } = await import('../src/utils/books/dragPhrase');
+    const text = 'He gave up, then gave up again';
+    const words = ['He', ' ', 'gave', ' ', 'up,', ' ', 'then', ' ', 'gave', ' ', 'up', ' ', 'again'];
+    const ends: number[] = [];
+    let at = 0;
+    words.forEach((w, i) => { at += w.length; ends[i] = at; });
+    const first = bookDraggedPhrase(text, words, ends, 2, 4);
+    expect(first?.word).toBe('gave up');
+    expect(first?.occurrence).toBe(1);
+    expect(bookDraggedPhrase(text, words, ends, 8, 10)?.occurrence).toBe(2);
+  });
+
+  it('the reader wraps each paragraph in the drag gesture and passes dragRange to the list', () => {
+    const read = src('screens/ReadScreen.tsx');
+    expect(read).toContain('<GestureDetector gesture={paragraphDrag(index, item)}>');
+    expect(read).toContain('dragRange, marked]}');
+  });
+});

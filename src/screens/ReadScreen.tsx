@@ -4,7 +4,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
-import { renderLyricLine } from '../components/LyricLineWords';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
+import { draggedPhrase } from '../utils/cjkWords';
+import { bookDraggedPhrase } from '../utils/books/dragPhrase';
+import { renderLyricLine, type LyricLineLayout } from '../components/LyricLineWords';
 import WordLookupScreen from './WordLookupScreen';
 import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
@@ -257,7 +261,90 @@ export default function ReadScreen() {
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
 
   const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
+  // Dragging across words selects them as a phrase, as in Learn (LYR-222): where each sentence's words are laid
+  // out (in the paragraph), how they were split, and the words the finger is over
+  const wordRects = useRef<Record<string, (WordRect | undefined)[]>>({});
+  const sentenceLayouts = useRef<Record<string, { text: string; layout: LyricLineLayout }>>({});
+  const [dragRange, setDragRange] = useState<{ paragraph: number; sentence: number; from: number; to: number } | null>(null);
+  const dragStart = useRef<{ sentence: number; token: number } | null>(null);
+
+  const paragraphDrag = (index: number, sentences: string[]) => {
+    const rectsOf = (s: number) => sentences[s] ? (wordRects.current[`${index}:${s}`] ?? []) : [];
+    const usable = (s: number) => {
+      const layout = sentenceLayouts.current[`${index}:${s}`]?.layout;
+      return rectsOf(s).map((r, i) => (layout && layout.textWords[i]?.trim() && cleanLyricWord(layout.textWords[i]) ? r : undefined));
+    };
+    const wordAt = (x: number, y: number) => {
+      let best: { sentence: number; token: number; dist: number } | null = null;
+      sentences.forEach((_, s) => {
+        const token = findWordIndex(usable(s), x, y);
+        const r = token >= 0 ? usable(s)[token] : undefined;
+        if (!r) return;
+        const dy = y < r.y ? r.y - y : y > r.y + r.height ? y - r.y - r.height : 0;
+        const dx = x < r.x ? r.x - x : x > r.x + r.width ? x - r.x - r.width : 0;
+        const dist = dy * 10 + dx;
+        if (!best || dist < best.dist) best = { sentence: s, token, dist };
+      });
+      return best as { sentence: number; token: number; dist: number } | null;
+    };
+    const rangeTo = (x: number, y: number) => {
+      const start = dragStart.current;
+      const sentenceLayout = start && sentenceLayouts.current[`${index}:${start.sentence}`];
+      if (!start || !sentenceLayout) return null;
+      // A drag stays in the sentence it started in
+      const end = findWordIndex(usable(start.sentence), x, y);
+      if (end < 0) return null;
+      return { sentence: start.sentence, ...sentenceLayout, end };
+    };
+    return Gesture.Pan()
+      .runOnJS(true)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .onStart((event) => {
+        const hit = wordAt(event.x - event.translationX, event.y - event.translationY);
+        dragStart.current = hit ? { sentence: hit.sentence, token: hit.token } : null;
+        const r = rangeTo(event.x, event.y);
+        if (r && dragStart.current) {
+          const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
+          setDragRange({ paragraph: index, sentence: r.sentence, from: p.from, to: p.to });
+        }
+      })
+      .onUpdate((event) => {
+        const r = rangeTo(event.x, event.y);
+        if (!r || !dragStart.current) return;
+        const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
+        setDragRange((prev) => (prev && prev.paragraph === index && prev.sentence === r.sentence && prev.from === p.from && prev.to === p.to ? prev : { paragraph: index, sentence: r.sentence, from: p.from, to: p.to }));
+      })
+      .onEnd((event) => {
+        const start = dragStart.current;
+        const r = rangeTo(event.x, event.y);
+        if (!start) return;
+        const info = sentenceLayouts.current[`${index}:${start.sentence}`];
+        if (!info) return;
+        const end = r ? r.end : start.token;
+        const { textWords, tokenEnds, occurrenceMap } = info.layout;
+        if (start.token === end) {
+          pressWord(index, start.sentence, textWords[end], occurrenceMap[end] || 1);
+          return;
+        }
+        const phrase = bookDraggedPhrase(info.text, textWords, tokenEnds, start.token, end);
+        if (!phrase) return;
+        if (phrase.from === phrase.to) {
+          pressWord(index, start.sentence, textWords[phrase.from], occurrenceMap[phrase.from] || 1);
+        } else if (markMode) {
+          for (let j = phrase.from; j <= phrase.to; j++) if (!marked.has(cleanLyricWord(textWords[j]).toLowerCase())) pressWord(index, start.sentence, textWords[j], occurrenceMap[j] || 1);
+        } else {
+          pressWord(index, start.sentence, phrase.word, phrase.occurrence);
+        }
+      })
+      .onFinalize(() => {
+        dragStart.current = null;
+        setDragRange(null);
+      });
+  };
+
   const renderParagraph = ({ item, index }: { item: string[]; index: number }) => (
+    <GestureDetector gesture={paragraphDrag(index, item)}>
     <View style={[styles.paragraph, { marginBottom: fontSize * PARAGRAPH_GAP_RATIO[lineSpacing] }, foundParagraph === index && styles.foundParagraph]}>
       {item.map((sentence, s) => (
         <React.Fragment key={s}>
@@ -281,10 +368,19 @@ export default function ReadScreen() {
             onWordPress: (word, occurrence) => pressWord(index, s, word, occurrence),
             inline: true,
             lineHeightRatio,
+            isDragged: (i) => dragRange?.paragraph === index && dragRange.sentence === s && i >= dragRange.from && i <= dragRange.to,
+            onWordLayout: (i) => (event) => {
+              (wordRects.current[`${index}:${s}`] ??= [])[i] = event.nativeEvent.layout;
+            },
+            wrap: (drawn, layout) => {
+              sentenceLayouts.current[`${index}:${s}`] = { text: sentence, layout };
+              return drawn;
+            },
           })}
         </React.Fragment>
       ))}
     </View>
+    </GestureDetector>
   );
 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -657,7 +753,7 @@ export default function ReadScreen() {
             data={paragraphs}
             keyExtractor={(_, i) => `${chapter}:${i}`}
             renderItem={renderParagraph}
-            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph]}
+            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}

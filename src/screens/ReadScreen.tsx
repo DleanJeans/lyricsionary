@@ -64,6 +64,8 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
+import { besideChoices, besideMatches, besideText as besideSentenceText } from '../utils/books/besideSentence';
+import { useBesideSentences } from '../store/useBesideSentences';
 import { bookChapterFor, draggedSplitRatio, pairedBeside, quickToggle, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
@@ -238,18 +240,32 @@ export default function ReadScreen() {
     [paired, paragraphs, besideParagraphs, ratio],
   );
   const rowOf = useMemo(() => rowOfParagraph(rows, paragraphs.length), [rows, paragraphs.length]);
-  // Each sentence's paired sentence, where the sentences of a row pair one to one: the meaning above a word and a
-  // saved context's translation come from it, as from a song line's translation
+  // Each sentence's paired sentence: the meaning above a word and a saved context's translation come from it,
+  // as from a song line's translation. Sentences pair one to one, one to two or two to one where the lengths are
+  // sure (LYR-237), and a sentence picked in Word Details takes the match's place
+  const sentenceMatches = useMemo(
+    () => (paired ? besideMatches(rows, paragraphs, besideParagraphs, ratio) : new Map<number, { p: number; s: number }[]>()),
+    [paired, rows, paragraphs, besideParagraphs, ratio],
+  );
+  const besidePicks = useBesideSentences((s) => s.picks);
+  const loadBesidePicks = useBesideSentences((s) => s.load);
+  useEffect(() => void loadBesidePicks(), [loadBesidePicks]);
   const pairedSentence = useMemo(() => {
     const map = new Map<number, string>();
-    for (const row of rows) {
-      if (!row.lines) continue;
-      const theirs = row.b.flatMap((p) => besideParagraphs[p] ?? []);
-      let k = 0;
-      for (const p of row.a) (paragraphs[p] ?? []).forEach((_, s) => map.set(bookLineIndex(p, s), theirs[k++]));
+    for (const [line, refs] of sentenceMatches) {
+      const text = besideSentenceText(refs, besideParagraphs);
+      if (text) map.set(line, text);
+    }
+    if (bookId && besideId && paired) {
+      const prefix = `${bookId}>${besideId}@${chapter}.`;
+      for (const [key, text] of Object.entries(besidePicks)) {
+        if (!key.startsWith(prefix)) continue;
+        const [p, s] = key.slice(prefix.length).split('.').map(Number);
+        if (Number.isInteger(p) && Number.isInteger(s) && paragraphs[p]?.[s] !== undefined) map.set(bookLineIndex(p, s), text);
+      }
     }
     return map;
-  }, [rows, paragraphs, besideParagraphs]);
+  }, [sentenceMatches, besideParagraphs, besidePicks, bookId, besideId, chapter, paired, paragraphs]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const besideLanguages = beside?.languages ?? [];
@@ -352,6 +368,28 @@ export default function ReadScreen() {
   const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
+
+  // Word Details reads what the version beside says for the tapped sentence, and what to pick another from (LYR-237)
+  const setBesideLookup = useBesideSentences((s) => s.setLookup);
+  useEffect(() => {
+    // Kept after the word's sheet closes, since Word Details can still be open for it; Word Details checks the place
+    if (!book || !beside || !paired) {
+      setBesideLookup(null);
+      return;
+    }
+    if (!selected || !selectedSentence) return;
+    const paragraph = Math.floor(selected.line / 1000);
+    setBesideLookup({
+      bookId: book.id,
+      versionId: beside.id,
+      versionTitle: beside.title,
+      versionFlag: besideFlag,
+      at: sentencePlace(chapter, paragraph, selected.line % 1000),
+      sentence: selectedSentence,
+      matched: sentenceMatches.get(selected.line) ?? [],
+      choices: besideChoices(rows, paragraph, besideParagraphs),
+    });
+  }, [selected?.line, selectedSentence, book?.id, beside?.id, beside?.title, besideFlag, paired, chapter, sentenceMatches, rows, besideParagraphs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
   // so the sheet shows the same saved word's card: score, skills, Delete, Look up and Also in

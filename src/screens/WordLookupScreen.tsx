@@ -3,6 +3,7 @@ import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
+import { withContextTranslation } from '../utils/books/besideSentence';
 import { HAS_WEB_TAB } from '../utils/webTab';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
@@ -1519,6 +1520,15 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             onUndoRemove={undoRemoveWordSense}
             openByDefault={!(source === 'Words' && !songId)}
             highlightedMeaning={shownMeaning}
+            onTranslationPicked={(block, text) => {
+              // Kept on the saved word at once, unless other edits wait for Save, which then keeps it with them
+              if (hasChanges) return;
+              const existing = findExistingWord();
+              const owner = useStore.getState().words.find((w) => w.id === (block.ownerId ?? existing?.id));
+              if (!owner) return;
+              const contexts = withContextTranslation(owner.contexts ?? [], block, text);
+              if (contexts !== owner.contexts) void updateWordEntry(owner.id, { contexts });
+            }}
           />
 
           {!!(existingWord?.word ?? displayWord) && (

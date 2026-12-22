@@ -5,6 +5,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
 import DeepLWorker from './DeepLWorker';
+import BesideSentencePicker from './BesideSentencePicker';
+import { isLookupSentence, useBesideSentences } from '../store/useBesideSentences';
+import { pickKey } from '../utils/books/besideSentence';
 import { getSentenceTranslation, useSentenceTranslations } from '../store/useSentenceTranslations';
 import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
@@ -70,6 +73,8 @@ interface WordSenseListProps {
   openByDefault?: boolean;
   /** A meaning picked in the Meanings section: its contexts are outlined, the others dimmed */
   highlightedMeaning?: string;
+  /** A sentence of the version beside a book was picked as a context's translation (LYR-237), to keep on the saved word */
+  onTranslationPicked?: (block: WordSenseData, text: string) => void;
 }
 
 type SenseListItem =
@@ -108,6 +113,7 @@ export default function WordSenseList({
   onUndoRemove,
   openByDefault = true,
   highlightedMeaning,
+  onTranslationPicked,
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
@@ -147,6 +153,25 @@ export default function WordSenseList({
   };
 
   // One context is open at a time, so its Wiktionary suggestions show once; the others fold
+  // A book read with a version beside it (LYR-237): the tapped sentence's match there, and the sentence picker
+  const besideLookup = useBesideSentences((s) => s.lookup);
+  const besidePicks = useBesideSentences((s) => s.picks);
+  const setBesidePick = useBesideSentences((s) => s.setPick);
+  const loadBesidePicks = useBesideSentences((s) => s.load);
+  useEffect(() => void loadBesidePicks(), [loadBesidePicks]);
+  const [pickingUid, setPickingUid] = useState<number | null>(null);
+  const besideOf = (block: WordSenseData) => (isLookupSentence(besideLookup, block.bookId, block.bookAt, block.context) ? besideLookup : null);
+  const pickingIndex = pickingUid === null ? -1 : wordSenses.findIndex((b) => b.uid === pickingUid);
+  const pickingBlock = pickingIndex >= 0 ? wordSenses[pickingIndex] : undefined;
+  const pickingLookup = pickingBlock ? besideOf(pickingBlock) : null;
+  const takeBesideSentence = (text: string) => {
+    if (!pickingBlock || !pickingLookup) return;
+    setBesidePick(pickKey(pickingLookup.bookId, pickingLookup.versionId, pickingLookup.at), text);
+    onUpdateWordSense(pickingIndex, 'translation', text);
+    onTranslationPicked?.(pickingBlock, text);
+    setPickingUid(null);
+  };
+
   const [openUid, setOpenUid] = useState<number | null>(null);
   const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
     ? openUid
@@ -187,6 +212,19 @@ export default function WordSenseList({
       {translating ? (
         <DeepLWorker from={language ?? 'English'} to="English" text={translating.text} flushKey={flushKey} onTranslation={(_source, text) => saveDeepLTranslation(text)} />
       ) : null}
+      {pickingLookup && pickingBlock ? (
+        <BesideSentencePicker
+          lookup={pickingLookup}
+          current={pickingBlock.translation}
+          word={displayWord}
+          onUse={takeBesideSentence}
+          onDeepL={() => {
+            setPickingUid(null);
+            setTranslating({ uid: pickingBlock.uid, text: pickingBlock.context.trim() });
+          }}
+          onClose={() => setPickingUid(null)}
+        />
+      ) : null}
       {items.map((item) => {
 
         if (item.type === 'removed') {
@@ -226,6 +264,10 @@ export default function WordSenseList({
         // A DeepL translation of the sentence, shared by every word saved from it, when the line has no translation of its own
         const deeplTranslation = block.translation ? undefined : getSentenceTranslation(sentenceTranslations, block.context);
         const highlighted = !!highlightedMeaning && meaningKey(block.definition) === highlightedMeaning;
+        const beside = besideOf(block);
+        const shownTranslation = block.translation || deeplTranslation;
+        const pickedHere = !!beside && !!block.translation && besidePicks[pickKey(beside.bookId, beside.versionId, beside.at)] === block.translation.trim();
+        const besideTitle = beside ? `${beside.versionFlag ? `${beside.versionFlag} ` : ''}${beside.versionTitle}` : '';
         return (
           <View
             key={block.uid}
@@ -273,6 +315,9 @@ export default function WordSenseList({
               onTranslate={() => setTranslating({ uid: block.uid, text: block.context.trim() })}
               translating={translating?.uid === block.uid}
               onDeleteTranslation={deeplTranslation ? () => setSentenceTranslation(block.context, '') : undefined}
+              besideNote={beside && block.translation ? `From ${beside.versionTitle}, ${pickedHere ? 'picked by you' : 'matched'}` : undefined}
+              besideMissing={beside && !shownTranslation ? `No sure match in ${besideTitle} for this sentence.` : undefined}
+              onPickSentence={beside ? () => setPickingUid(block.uid) : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
               expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
               onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}

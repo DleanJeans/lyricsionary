@@ -71,6 +71,12 @@ interface WordSenseCardProps {
   translating?: boolean;
   /** Removes a DeepL translation made by the button */
   onDeleteTranslation?: () => void;
+  /** A book read with a version beside it (LYR-237): where the translation came from, e.g. "From The Trial, matched" */
+  besideNote?: string;
+  /** No sentence of the version beside was matched to this one */
+  besideMissing?: string;
+  /** Opens the list of the version's sentences, to pick the one that says this */
+  onPickSentence?: () => void;
 }
 
 export default function WordSenseCard({
@@ -116,6 +122,9 @@ export default function WordSenseCard({
   onTranslate,
   translating = false,
   onDeleteTranslation,
+  besideNote,
+  besideMissing,
+  onPickSentence,
 }: WordSenseCardProps) {
   const lineLanguages = useMemo(
     () => (song?.originalLanguages?.length ? song.originalLanguages : language ? [language] : undefined),
@@ -257,6 +266,18 @@ export default function WordSenseCard({
               selectedTranslation={definition}
               selectedTranslationAt={definitionAt}
             />
+            {besideNote && translation ? (
+              <View style={styles.besideNote}>
+                <Ionicons name="book-outline" size={13} color={Colors.primaryLight} />
+                <Text style={styles.besideNoteText}>{besideNote}</Text>
+              </View>
+            ) : null}
+            {besideMissing && !translation ? (
+              <View style={styles.besideMissing}>
+                <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
+                <Text style={styles.besideMissingText}>{besideMissing}</Text>
+              </View>
+            ) : null}
             {chapterTitle ? <Text style={styles.chapterText}>{chapterTitle}</Text> : null}
           </View>
         ) : (
@@ -465,12 +486,18 @@ export default function WordSenseCard({
         </View>
       )}
 
-      {!isRemoved && ((onExplain && word && context.trim()) || (onTranslate && context.trim()) || (translation && onDeleteTranslation)) ? (
+      {!isRemoved && ((onExplain && word && context.trim()) || (onTranslate && context.trim()) || (translation && onDeleteTranslation) || (onPickSentence && context.trim())) ? (
         <View style={styles.actionRow}>
           {onExplain && word && context.trim() ? (
             <TouchableOpacity style={styles.undoButton} onPress={() => onExplain(context.trim())} accessibilityRole="button" accessibilityLabel="Explain in Google">
               <Ionicons name="logo-google" size={16} color={Colors.primaryLight} />
               <Text style={styles.undoButtonText}>Explain in Google</Text>
+            </TouchableOpacity>
+          ) : null}
+          {onPickSentence && context.trim() ? (
+            <TouchableOpacity style={styles.undoButton} onPress={onPickSentence} accessibilityRole="button" accessibilityLabel="Pick sentence">
+              <Ionicons name="swap-horizontal-outline" size={16} color={Colors.primaryLight} />
+              <Text style={styles.undoButtonText}>Pick sentence</Text>
             </TouchableOpacity>
           ) : null}
           {onTranslate && !translation && context.trim() ? (
@@ -756,6 +783,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingVertical: 6,
+  },
+  besideNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+  },
+  besideNoteText: {
+    flexShrink: 1,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  besideMissing: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(253,203,110,0.08)',
+  },
+  besideMissingText: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   undoButtonText: {
     color: Colors.primaryLight,

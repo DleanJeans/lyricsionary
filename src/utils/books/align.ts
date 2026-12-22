@@ -123,6 +123,47 @@ export function sentencesPair(a: string[], b: string[], ratio: number): boolean 
   });
 }
 
+// How often each kind of sentence match comes up inside a paragraph pair (sentences of the book : of the version)
+const SENTENCE_MOVES: [number, number, number][] = [
+  [1, 1, -Math.log(0.89)],
+  [1, 0, -Math.log(0.01)],
+  [0, 1, -Math.log(0.01)],
+  [2, 1, -Math.log(0.045)],
+  [1, 2, -Math.log(0.045)],
+];
+
+// A match is kept when lengths this far apart turn up at least this often in a translation
+const SURE_MATCH = 0.1;
+
+/**
+ * Which sentences of the version say each sentence of the book, inside one paragraph pair (LYR-237): one to one,
+ * one to two or two to one, by length (Gale and Church). A sentence gets null where no match is sure, e.g. one
+ * the version left out, or lengths too far apart.
+ */
+export function matchSentences(a: string[], b: string[], ratio = 1): (number[] | null)[] {
+  const out: (number[] | null)[] = a.map(() => null);
+  if (!a.length || !b.length) return out;
+  if (sentencesPair(a, b, ratio)) return a.map((_, i) => [i]);
+  const sum = (list: string[], end: number, count: number) => {
+    let total = 0;
+    for (let k = end - count; k < end; k++) total += list[k].length;
+    return total + Math.max(0, count - 1);
+  };
+  const steps = alignPath(a.length, b.length, SENTENCE_MOVES, (i, j, da, db) => lengthCost(sum(a, i, da), sum(b, j, db), ratio));
+  let i = 0;
+  let j = 0;
+  for (const [da, db] of steps) {
+    if (da && db) {
+      const sure = Math.exp(-lengthCost(sum(a, i + da, da), sum(b, j + db, db), ratio)) >= SURE_MATCH;
+      const theirs = Array.from({ length: db }, (_, k) => j + k);
+      if (sure) for (let k = 0; k < da; k++) out[i + k] = theirs;
+    }
+    i += da;
+    j += db;
+  }
+  return out;
+}
+
 /**
  * Pairs a chapter's paragraphs with the version's chapter. Every paragraph of both shows up once, in order;
  * a paragraph only one version has gets a row with nothing on the other side.

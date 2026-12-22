@@ -334,6 +334,18 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   // The word (and where it was looked up from) that the form was last filled in for
   const filledLookupRef = useRef<string | undefined>(undefined);
+  // The full screen stays mounted once it's left: leaving it with nothing unsaved fills the form in afresh, so
+  // the same word looked up again shows what is saved now, and its line as NEW if that isn't (LYR-256)
+  const nothingUnsavedRef = useRef(false);
+  const [leftCount, setLeftCount] = useState(0);
+  useEffect(() => {
+    if (embedded) return;
+    return realNavigation.addListener('blur', () => {
+      if (!nothingUnsavedRef.current) return;
+      filledLookupRef.current = undefined;
+      setLeftCount((count) => count + 1);
+    });
+  }, [embedded, realNavigation]);
 
   useEffect(() => {
     if (displayWord) {
@@ -424,7 +436,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         }
       }
     }
-  }, [displayWord, wordId, language, words, songId, bookId, lyricsLine, originalLanguages, routeOccurrence, source, quizLine, cardIpa]);
+  }, [displayWord, wordId, language, words, songId, bookId, lyricsLine, originalLanguages, routeOccurrence, source, quizLine, cardIpa, leftCount]);
 
   const isNewWord = displayWord && !findExistingWord();
 
@@ -451,6 +463,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       .join('||');
     return currentNormalized !== storedNormalized;
   }, [displayWord, isNewWord, language, pronunciation, pronunciationPT, isPortuguese, masteryLevel, note, wordSenses, words, savedSnapshot, formKey]);
+  nothingUnsavedRef.current = !hasChanges;
 
   // The word a language was picked by hand for, which stops the switch to the song's next language
   const languagePickedForRef = useRef<string | undefined>(undefined);
@@ -776,6 +789,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const saved = findSavedWord(useStore.getState().words, displayWord, language);
       if (saved && (saved.note ?? '') !== note.trim()) await updateWordEntry(saved.id, { note: note.trim() || undefined });
       if (!formResetRef.current) setSavedSnapshot(savedKey);
+      // A removed context is gone for good once saved
+      setUndoData(null);
     } finally {
       setIsSaving(false);
     }

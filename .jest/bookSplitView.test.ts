@@ -158,3 +158,13 @@ describe('panel in place of the version (LYR-240)', () => {
     expect(versionColumnBox(2000)).toEqual({ width: 786, right: 400 });
   });
 });
+
+describe('pageFillsWidth (menus hidden fill)', () => {
+  it('widens the page when the menus are hidden on a wide screen', async () => {
+    const { pageFillsWidth } = await import('../src/utils/books/splitView');
+    expect(pageFillsWidth({ sideBySide: false, isWide: true, uiHidden: true })).toBe(true);
+    expect(pageFillsWidth({ sideBySide: false, isWide: true, uiHidden: false })).toBe(false);
+    expect(pageFillsWidth({ sideBySide: false, isWide: false, uiHidden: true })).toBe(false);
+    expect(pageFillsWidth({ sideBySide: true, isWide: true, uiHidden: false })).toBe(true);
+  });
+});

@@ -18,6 +18,11 @@ export function readerLayout(s: { paired: boolean; isWide: boolean }): ReaderLay
   return s.isWide ? 'columns' : 'split';
 }
 
+/** Whether the page text uses the wide cap: two columns, or the menus hidden on a wide screen (nothing else beside it) */
+export function pageFillsWidth(s: { sideBySide: boolean; isWide: boolean; uiHidden: boolean }): boolean {
+  return s.sideBySide || (s.isWide && s.uiHidden);
+}
+
 /** The top pane's share of the split, as dragged; the lower pane keeps at least a few lines */
 export const SPLIT_RATIO_DEFAULT = 0.58;
 export const SPLIT_RATIO_MIN = 0.3;

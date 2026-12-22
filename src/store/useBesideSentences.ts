@@ -46,6 +46,8 @@ interface State {
   picks: BesidePicks;
   loaded: boolean;
   load: () => Promise<void>;
+  /** Reads the picks again, e.g. after a sync brought another device's */
+  reload: () => Promise<void>;
   setPick: (key: string, text: string) => void;
 }
 
@@ -66,6 +68,10 @@ export const useBesideSentences = create<State>((set, get) => ({
         loading = null;
       });
     return loading;
+  },
+  reload: async () => {
+    const json = await AsyncStorage.getItem(BESIDE_PICKS_KEY).catch(() => null);
+    set({ picks: readBesidePicks(json), loaded: true });
   },
   setPick: (key, text) => {
     set((s) => {

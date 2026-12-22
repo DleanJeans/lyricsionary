@@ -75,6 +75,8 @@ export const SYNCED_KEYS = [
   // Books on Google Drive (LYR-219): whether books are kept in Drive and the import folder, and the folder's EPUBs already seen
   'drive_books',
   'drive_inbox_seen',
+  // Sentences of a book's version picked as a context's translation in Word Details (LYR-237)
+  'beside_sentence_picks',
 ] as const;
 
 // Not synced on purpose: 'books' (each book syncs as its own 'book' record instead, LYR-219: a key record would
@@ -267,6 +269,10 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'key' && local.id === 'drive_inbox_seen') {
       const both = [...new Set([...(JSON.parse(remote.data) as string[]), ...(JSON.parse(local.data) as string[])])];
       return { kind: local.kind, id: local.id, data: JSON.stringify(both) };
+    }
+    // Picked sentences of a book's version (LYR-237): both devices' picks, this device's where both picked one
+    if (local.kind === 'key' && local.id === 'beside_sentence_picks') {
+      return { kind: local.kind, id: local.id, data: JSON.stringify({ ...JSON.parse(remote.data), ...JSON.parse(local.data) }) };
     }
     if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages')) {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };

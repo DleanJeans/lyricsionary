@@ -13,6 +13,7 @@ import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
 import { reloadUsage } from '../usageTime';
 import { reloadPersistedKeys } from '../../hooks/usePersistedState';
+import { BESIDE_PICKS_KEY, useBesideSentences } from '../../store/useBesideSentences';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
@@ -275,6 +276,8 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
       store.loadActivity(),
       reloadUsage(),
       reloadPersistedKeys(keys.map((r) => KEY_PREFIX + r.id)),
+      // Picked sentences of a book's version (LYR-237), so another device's picks show at once
+      keys.some((r) => KEY_PREFIX + r.id === BESIDE_PICKS_KEY) ? useBesideSentences.getState().reload() : undefined,
     ]);
   }
 }

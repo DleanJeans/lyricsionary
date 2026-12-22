@@ -138,3 +138,17 @@ describe('wiring', () => {
     expect(list).toContain('<BesideSentencePicker');
   });
 });
+
+describe('syncing picks between devices', () => {
+  it('syncs the picks key and keeps both devices’ picks when both changed', async () => {
+    const { SYNCED_KEYS, mergeRecord } = await import('../src/services/sync/records');
+    expect(SYNCED_KEYS).toContain('beside_sentence_picks');
+    const merged = mergeRecord(
+      { kind: 'key', id: 'beside_sentence_picks', data: JSON.stringify({ 'b>v@0.0.0': 'Mine.', 'b>v@0.0.1': 'Both, mine.' }) },
+      { kind: 'key', id: 'beside_sentence_picks', data: JSON.stringify({ 'b>v@0.1.0': 'Web.', 'b>v@0.0.1': 'Both, web.' }) },
+    );
+    expect(JSON.parse(merged.data!)).toEqual({ 'b>v@0.0.0': 'Mine.', 'b>v@0.1.0': 'Web.', 'b>v@0.0.1': 'Both, mine.' });
+    const sync = readFileSync('src/services/sync/cloudSync.ts', 'utf8');
+    expect(sync).toContain('useBesideSentences.getState().reload()');
+  });
+});

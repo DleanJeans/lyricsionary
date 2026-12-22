@@ -34,3 +34,8 @@ export function webAddressKeepsTab(pathname: string | undefined): boolean {
   if (pathname === undefined) return false;
   return /^\/(read|books|songs|editor|learn\/[^/]+)(\/|$)/.test(pathname.replace(/\/+$/, '') + '/');
 }
+
+/** The app left in Books mode opens in the reader, so the launch review (which opens Learn) doesn't start (LYR-223) */
+export function startsInBooksMode(mode: AppMode): boolean {
+  return mode === 'books';
+}

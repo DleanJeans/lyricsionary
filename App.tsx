@@ -29,6 +29,7 @@ import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
+import { startsInBooksMode } from './src/utils/appMode';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview, type HostedReview } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
@@ -356,7 +357,7 @@ function AppContent() {
           const languages = [...new Set(left.map((i) => i.entry.language))];
           shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: left.length, total: left.length + saved.results.length, languages }), waitFor: 'review' };
           setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
-        } else if (!reloadedElsewhere()) {
+        } else if (!reloadedElsewhere() && !startsInBooksMode(useBooks.getState().appMode)) {
           markStartupStep('launch review');
           const launch = perfTime('start: launch review built', () => launchReviewNow());
           // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)

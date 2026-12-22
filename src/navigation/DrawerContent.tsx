@@ -10,7 +10,7 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import { openSettings } from './navigationRef';
 
-/** The phone's sidebar: progress only, with the account and Settings cog on top and Updates and Restart below */
+/** The phone's sidebar: progress only, with the account and Settings cog on top and Updates and Restart docked at the bottom */
 export default function DrawerContent(props: DrawerContentComponentProps) {
   usePerfRender('Sidebar');
   const insets = useSafeAreaInsets();
@@ -19,7 +19,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
   return (
     <StoreHiddenContext.Provider value={closed}>
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 20), paddingBottom: 20 + insets.bottom }]}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 20), paddingBottom: 20 }]}>
         <SidebarAccountRow
           onOpenSettings={() => {
             openSettings();
@@ -33,11 +33,11 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
             props.navigation.navigate('Tabs', { screen: 'Learn', params: { songId, focus } });
           }}
         />
-
-        <View style={styles.divider} />
-
-        <VersionInfo />
       </ScrollView>
+      {/* Outside the scroll, clear of the system navigation bar */}
+      <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+        <VersionInfo />
+      </View>
     </View>
     </StoreHiddenContext.Provider>
   );
@@ -48,12 +48,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.surface,
   },
+  scroll: {
+    flex: 1,
+  },
   scrollContent: {
     padding: 20,
     gap: 20,
   },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
+  footer: {
+    paddingTop: 12,
+    paddingHorizontal: 12,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
 });

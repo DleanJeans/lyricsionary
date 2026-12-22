@@ -10,11 +10,12 @@ describe('VersionInfo update label', () => {
   });
 });
 
-// LYR-197: the Reload button is sized to its content so Check for updates can use a bigger font
+// LYR-253: both buttons share one style and size, and wrap instead of shrinking or cutting their labels
 describe('VersionInfo button sizing', () => {
   const src = readFileSync(join(__dirname, '../src/components/VersionInfo.tsx'), 'utf8');
-  it('does not stretch the restart button and gives the check label a larger max font (also the update-ready button)', () => {
-    expect(src).toMatch(/restartButton: \{\s*flexShrink: 0,/);
-    expect(src).toContain("key === 'restart' ? 13 : 16");
+  it('gives both buttons the same size and never clips a label', () => {
+    expect(src.match(/style=\{\[styles\.button, /g)).toHaveLength(3);
+    expect(src).toMatch(/button: \{\s*flexGrow: 1,\s*flexBasis: 116,/);
+    expect(src).not.toContain('numberOfLines');
   });
 });

@@ -2,7 +2,6 @@ import {
   afterUpdateDownload,
   canReloadNow,
   downloadUpdateInBackground,
-  fitFontSize,
   RESUME_CHECK_GAP_MS,
   shouldCheckOnResume,
 } from '../src/utils/resumeUpdate';
@@ -12,12 +11,6 @@ describe('update on resume', () => {
   it('checks only when not just checked', () => {
     expect(shouldCheckOnResume({ lastCheckAt: 0, now: RESUME_CHECK_GAP_MS })).toBe(true);
     expect(shouldCheckOnResume({ lastCheckAt: 0, now: RESUME_CHECK_GAP_MS - 1 })).toBe(false);
-  });
-  it('shrinks a label to fit one line, never below the minimum', () => {
-    expect(fitFontSize(300, 'Check for updates')).toBe(13);
-    expect(fitFontSize(80, 'Check for updates')).toBeLessThan(13);
-    expect(fitFontSize(20, 'Check for updates')).toBe(9);
-    expect(fitFontSize(0, 'Check for updates')).toBe(13);
   });
   it('does not restart in a review or while typing', () => {
     expect(canReloadNow({ reviewRunning: false, typing: false })).toBe(true);
@@ -60,15 +53,5 @@ describe('apply updates on next launch', () => {
     ).toBe('failed');
     expect(fetch).not.toHaveBeenCalled();
     expect(onReady).not.toHaveBeenCalled();
-  });
-});
-
-describe('check button label (LYR-194)', () => {
-  it('the check button has no icon, so its label fits a narrow button at a readable size', () => {
-    expect(fitFontSize(120, 'Check for updates', 13, 8)).toBeGreaterThanOrEqual(8);
-  });
-  it('VersionInfo draws no refresh icon on the check button', async () => {
-    const fs = await import('fs');
-    expect(fs.readFileSync('src/components/VersionInfo.tsx', 'utf8')).not.toContain('refresh-outline');
   });
 });

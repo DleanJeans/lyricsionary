@@ -72,11 +72,17 @@ describe('Settings screen', () => {
 
 describe('update buttons', () => {
   const src = read('src/components/VersionInfo.tsx');
-  it('read Check for updates on phone and web alike (LYR-173)', () => {
-    expect(src).toContain('>Check for updates<');
-    expect(src).not.toContain('>Updates<');
+  it('read Check updates on phone and web alike, each with an icon (LYR-253)', () => {
+    expect(src).toContain('>Check updates<');
+    expect(src).not.toContain('Check for updates<');
+    expect(src).toContain('cloud-download-outline');
   });
-  it('restart reads Reload on web', () => {
-    expect(src).toMatch(/RESTART_LABEL = Platform\.OS === 'web' \? 'Reload' : 'Restart app'/);
+  it('restart reads Reload on web and Restart on phone', () => {
+    expect(src).toMatch(/RESTART_LABEL = Platform\.OS === 'web' \? 'Reload' : 'Restart'/);
+  });
+  it('are docked below the scroll on the phone drawer, clear of the navigation bar (LYR-253)', () => {
+    const drawer = read('src/navigation/DrawerContent.tsx');
+    expect(drawer.indexOf('<VersionInfo />')).toBeGreaterThan(drawer.indexOf('</ScrollView>'));
+    expect(drawer).toContain('paddingBottom: 12 + insets.bottom');
   });
 });

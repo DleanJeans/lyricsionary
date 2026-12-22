@@ -5,7 +5,6 @@ import { flushWrites } from '../services/storageWrites';
 import React, { useState } from 'react';
 import { Platform } from 'react-native';
 import { isWebUpdateAvailable } from '../utils/webUpdate';
-import { fitFontSize } from '../utils/resumeUpdate';
 import { useStore } from '../store/useStore';
 import {
   View,
@@ -13,7 +12,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,21 +19,12 @@ import * as Updates from 'expo-updates';
 import { Colors, Radius, Opacity } from '../constants/theme';
 
 /** The restart button's label: the web app reloads its page */
-export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart app';
+export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart';
 
-/** Updates and Restart (Reload on web), side by side at the bottom of the sidebar and in Settings' App, for a quick reload */
+/** Updates and Restart (Reload on web), side by side and the same size (stacked when too narrow), docked at the bottom of the sidebar and in Settings' App */
 export default function VersionInfo() {
   const [isChecking, setIsChecking] = useState(false);
   const updateReady = useStore((s) => s.updateReady);
-  // Labels shrink to stay on one line when the sidebar is narrow
-  const [widths, setWidths] = useState<Record<string, number>>({});
-  const measure = (key: string) => (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    setWidths((prev) => (Math.abs((prev[key] ?? 0) - w) < 1 ? prev : { ...prev, [key]: w }));
-  };
-  // The check button has no icon, so its label gets the whole width; the others keep room for theirs
-  const labelSize = (key: string, label: string) => fitFontSize((widths[key] ?? 0) - 28 - (key === 'check' ? 0 : 26), label, key === 'restart' ? 13 : 16, 8);
-
   const notify = (title: string, message: string) => {
     if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
     else Alert.alert(title, message, [{ text: 'OK' }]);
@@ -119,15 +108,9 @@ export default function VersionInfo() {
     const label = 'Update available. Reload to update.';
     return (
       <View style={styles.container}>
-        <TouchableOpacity
-          style={styles.updateButton}
-          onPress={handleRestart}
-          onLayout={measure('ready')}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-        >
-          <Ionicons name="reload-outline" size={18} color={Colors.text} />
-          <Text style={[styles.updateButtonText, { fontSize: labelSize('ready', label) }]} numberOfLines={1}>{label}</Text>
+        <TouchableOpacity style={[styles.button, styles.primaryButton]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
+          <Ionicons name="reload-outline" size={ICON_SIZE} color={Colors.text} />
+          <Text style={styles.buttonText}>{label}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -135,64 +118,67 @@ export default function VersionInfo() {
 
   return (
     <View style={styles.container}>
-      {/* Check for updates button */}
       <TouchableOpacity
-        style={[styles.updateButton, isChecking && styles.updateButtonDisabled]}
+        style={[styles.button, styles.primaryButton, isChecking && styles.buttonDisabled]}
         onPress={handleUpdateCheck}
-        onLayout={measure('check')}
         disabled={isChecking}
         accessibilityRole="button"
-        accessibilityLabel="Check for updates"
+        accessibilityLabel="Check updates"
       >
         {isChecking ? (
-          <ActivityIndicator size="small" color={Colors.text} />
+          <ActivityIndicator size="small" color={Colors.text} style={styles.spinner} />
         ) : (
-          <Text style={[styles.updateButtonText, { fontSize: labelSize('check', 'Check for updates') }]} numberOfLines={1}>Check for updates</Text>
+          <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
         )}
+        <Text style={styles.buttonText}>Check updates</Text>
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity style={styles.restartButton} onPress={handleRestart} onLayout={measure('restart')} accessibilityRole="button">
-        <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={18} color={Colors.text} />
-        <Text style={[styles.updateButtonText, { fontSize: 14 }]} numberOfLines={1}>{RESTART_LABEL}</Text>
+      <TouchableOpacity style={[styles.button, styles.restartButton]} onPress={handleRestart} accessibilityRole="button">
+        <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={ICON_SIZE} color={Colors.text} />
+        <Text style={styles.buttonText}>{RESTART_LABEL}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
+const ICON_SIZE = 16;
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
-  updateButton: {
+  // Both buttons share one size; the second wraps under the first when the sidebar is too narrow
+  button: {
+    flexGrow: 1,
+    flexBasis: 116,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: Radius.button,
+    gap: 5,
+  },
+  primaryButton: {
     backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: Radius.button,
-    gap: 8,
-    flex: 1,
   },
-  // Just wide enough for its icon and label, so Check for updates gets the rest and a bigger font
   restartButton: {
-    flexShrink: 0,
     backgroundColor: Colors.surfaceLight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: Radius.button,
-    gap: 8,
   },
-  updateButtonDisabled: {
+  buttonDisabled: {
     opacity: Opacity.disabled,
   },
-  updateButtonText: {
-    fontSize: 13,
+  spinner: {
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+  },
+  buttonText: {
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: 12,
     color: Colors.text,
     fontWeight: '600',
   },

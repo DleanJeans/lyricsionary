@@ -48,9 +48,3 @@ export async function downloadUpdateInBackground(deps: {
     return 'failed';
   }
 }
-
-/** Font size that keeps a button's label on one line: the full size when it fits, smaller (down to min) when the button is narrow */
-export function fitFontSize(width: number, text: string, max = 13, min = 9): number {
-  if (width <= 0) return max;
-  return Math.max(min, Math.min(max, Math.floor((width / (text.length * 0.6)) * 10) / 10));
-}

@@ -219,3 +219,38 @@ describe('a book imported again keeps its place (LYR-227)', () => {
     expect(mergeBooks(openedLater, rebuilt)).toMatchObject({ textAt: 10, chapters: [{ title: 'New', paragraphs: 9 }], position: { chapter: 0, paragraph: 3 } });
   });
 });
+
+describe('Reimport from its EPUB (LYR-227)', () => {
+  const linked: Book = {
+    id: 'v', title: 'Mein Titel', author: 'A', languages: ['French'], format: 'epub', fileHash: 'old-hash', wordCount: 1, importedAt: 1,
+    versionGroup: 'g', besideVersionId: 'en', hasCover: true, chapters: [{ title: 'Chapter 1', paragraphs: 2 }], position: { chapter: 0, paragraph: 1 },
+  };
+
+  it('rebuilds a book from a slightly different file, keeping its title, cover and linked versions, and takes the file as its own', async () => {
+    const { useBooks } = await import('../src/store/useBooks');
+    const { rebuildBook } = await import('../src/services/rebuildBook');
+    useBooks.setState({ books: [linked] });
+    savedTexts.set('v', { bookId: 'v', chapters: [{ title: 'Chapter 1', paragraphs: [['Avant-propos'], ['Il était une fois.']] }] });
+    // The same book, with a typo fixed in one paragraph
+    const files = { ...FILES, 'text/c1b.xhtml': page('<p>Puis le soleil revint enfin.</p>') };
+    const parsed = parseEpub(book(files));
+    expect(await rebuildBook('v', parsed, 'new-hash')).toBe(true);
+    expect(useBooks.getState().books[0]).toMatchObject({
+      title: 'Mein Titel', author: 'A', languages: ['French'], versionGroup: 'g', besideVersionId: 'en', hasCover: true, fileHash: 'new-hash',
+      chapters: chapterList(parsed.chapters), position: { chapter: 0, paragraph: 1 },
+    });
+    // Picked again: nothing to rebuild
+    expect(await rebuildBook('v', parsed, 'new-hash')).toBe(false);
+  });
+
+  it('refuses a file that is another book, leaving the book as it was', async () => {
+    const { useBooks } = await import('../src/store/useBooks');
+    const { rebuildBook } = await import('../src/services/rebuildBook');
+    useBooks.setState({ books: [linked] });
+    const oldText = { bookId: 'v', chapters: [{ title: 'Chapter 1', paragraphs: [['Once upon a time.'], ['The end.']] }] };
+    savedTexts.set('v', oldText);
+    await expect(rebuildBook('v', parseEpub(book()), 'other-hash')).rejects.toThrow(/doesn't look like Mein Titel/);
+    expect(useBooks.getState().books[0]).toEqual(linked);
+    expect(savedTexts.get('v')).toEqual(oldText);
+  });
+});

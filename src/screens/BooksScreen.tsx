@@ -124,6 +124,32 @@ export default function BooksScreen() {
     }
   };
 
+  // Reimport (LYR-227): picks the book's EPUB again and rebuilds its text with today's import, keeping the book
+  // itself (title, languages, cover, linked versions), its reading place and the word contexts saved from it
+  const reimport = async (book: Book) => {
+    setMenuBook(null);
+    setError(null);
+    setNotice(null);
+    try {
+      const file = await pickBookFile();
+      if (!file) return;
+      setBusy(true);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const parsed = parseEpub(file.data);
+      const changed = await rebuildBook(book.id, parsed, hashBytes(file.data));
+      void saveBooksToDrive();
+      setNotice(
+        changed
+          ? `${book.title} rebuilt from ${file.name}: ${parsed.chapters.length} chapters`
+          : `${book.title} is already up to date with ${file.name}`,
+      );
+    } catch (e) {
+      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const open = async (book: Book) => {
     // A book from another device downloads first, then opens at its synced place
     if (book.notHere && !(await downloadBook(book.id))) return;
@@ -323,6 +349,10 @@ export default function BooksScreen() {
             <TouchableOpacity style={styles.menuRow} onPress={() => menuBook && changeCover(menuBook)} accessibilityRole="button">
               <Ionicons name="image-outline" size={20} color={Colors.text} />
               <Text style={styles.menuText}>Change cover from an EPUB</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.menuRow} onPress={() => menuBook && reimport(menuBook)} accessibilityRole="button">
+              <Ionicons name="refresh-outline" size={20} color={Colors.text} />
+              <Text style={styles.menuText}>Reimport from its EPUB</Text>
             </TouchableOpacity>
             {sorted.length > 1 && (
               <TouchableOpacity

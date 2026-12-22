@@ -52,3 +52,10 @@ export function placeRemapper(
 /** A book's chapter list as its record keeps it: titles, sizes and the table of contents' nesting */
 export const chapterList = (chapters: BookChapter[]): { title: string; paragraphs: number; level?: number }[] =>
   chapters.map((c) => (c.level ? { title: c.title, paragraphs: c.paragraphs.length, level: c.level } : { title: c.title, paragraphs: c.paragraphs.length }));
+
+/** How much of a book's old text (its paragraphs) is still in the new text, 0 to 1, to tell the same book from another */
+export function sharedText(oldChapters: BookChapter[], newChapters: BookChapter[]): number {
+  const keys = new Set(newChapters.flatMap((c) => c.paragraphs.map((p) => p.join(' '))));
+  const old = oldChapters.flatMap((c) => c.paragraphs.map((p) => p.join(' ')));
+  return old.length ? old.filter((k) => keys.has(k)).length / old.length : 1;
+}

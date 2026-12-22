@@ -6,7 +6,7 @@ import { deleteBookText, loadBookText, saveBookText } from '../services/bookText
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
-import { chapterList, placeRemapper } from '../utils/books/remap';
+import { chapterList, placeRemapper, sharedText } from '../utils/books/remap';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
@@ -31,9 +31,9 @@ interface BooksState {
   /**
    * Rebuilds a book's text from its file imported again (LYR-227), keeping the book: its reading place moves to
    * the same paragraph in the new chapters. Returns how to move other places in it (word contexts), or null when
-   * the text came out the same
+   * the text came out the same. A file picked with Reimport (fileHash) becomes the book's file, even when it differs
    */
-  rebuildBookText: (id: string, parsed: ParsedBook) => Promise<((place: BookPlace) => BookPlace) | null>;
+  rebuildBookText: (id: string, parsed: ParsedBook, fileHash?: string) => Promise<((place: BookPlace) => BookPlace) | null>;
   /** Changes a book, as a change that syncs to the other devices (its updatedAt moves) */
   updateBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
   /** Changes a book without counting as an edit: what was saved to Drive, whether its text is here (LYR-219) */
@@ -108,15 +108,25 @@ export const useBooks = create<BooksState>((set, get) => ({
     return book;
   },
 
-  rebuildBookText: async (id, parsed) => {
+  rebuildBookText: async (id, parsed, fileHash) => {
     const book = get().books.find((b) => b.id === id);
     if (!book) return null;
+    const newFile = fileHash && fileHash !== book.fileHash ? { fileHash } : {};
     const old = book.notHere ? null : await loadBookText(id).catch(() => null);
-    if (old && JSON.stringify(old.chapters) === JSON.stringify(parsed.chapters)) return null;
+    if (old && JSON.stringify(old.chapters) === JSON.stringify(parsed.chapters)) {
+      if (newFile.fileHash) get().updateBook(id, newFile);
+      return null;
+    }
+    // Another file picked by mistake (say, the book's translation) would scatter its place and contexts
+    if (old && newFile.fileHash && sharedText(old.chapters, parsed.chapters) < 0.2) {
+      throw new Error(`This EPUB doesn't look like ${book.title}: hardly any of its text matches, so the book was left as it was.`);
+    }
     const remap = placeRemapper(old?.chapters ?? book.chapters, parsed.chapters);
     await saveBookText({ bookId: id, chapters: parsed.chapters });
     const position = remap(book.position);
+    // The rest of the book stays: its title, author, languages, cover and the versions it's linked with
     get().updateBook(id, {
+      ...newFile,
       chapters: chapterList(parsed.chapters),
       wordCount: countBookWords(parsed.chapters).words,
       position: { chapter: position.chapter, paragraph: position.paragraph },

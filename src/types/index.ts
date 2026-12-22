@@ -60,6 +60,8 @@ export interface WordContext {
   fromSong?: boolean;
   occurrence?: number;
   translation?: string;
+  /** The translation was made by the context's DeepL button (LYR-224), so it can be deleted; a song line's own translation can't */
+  translatedBy?: 'deepl';
   /** Where the definition was picked in the translation, so a word that's there twice keeps the one picked */
   definitionAt?: number;
   /** The type of word this sense is, e.g. "noun" for Leben "life" and "verb" for Leben "to live" */

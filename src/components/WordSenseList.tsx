@@ -4,6 +4,7 @@ import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
+import DeepLWorker from './DeepLWorker';
 import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
@@ -24,6 +25,7 @@ export interface WordSenseData {
   bookTitle?: string;
   bookAt?: BookPlace;
   translation?: string;
+  translatedBy?: 'deepl';
   translationIcons?: (string | null)[];
   fromSong?: boolean;
   occurrence?: number;
@@ -124,6 +126,25 @@ export default function WordSenseList({
     };
   };
 
+  // A context's line being translated by its DeepL button: a hidden DeepL page, kept on the context once it answers
+  const [translating, setTranslating] = useState<{ uid: number; text: string } | null>(null);
+  const [flushKey, setFlushKey] = useState(0);
+  useEffect(() => {
+    if (!translating) return;
+    setFlushKey((k) => k + 1);
+    // Gives up after a while, so the button can be pressed again
+    const timer = setTimeout(() => setTranslating(null), 30000);
+    return () => clearTimeout(timer);
+  }, [translating?.uid]);
+  const saveDeepLTranslation = (translation: string) => {
+    if (!translating) return;
+    const index = wordSenses.findIndex((b) => b.uid === translating.uid);
+    setTranslating(null);
+    if (index < 0) return;
+    onUpdateWordSense(index, 'translation', translation);
+    onUpdateWordSense(index, 'translatedBy', 'deepl');
+  };
+
   // One context is open at a time, so its Wiktionary suggestions show once; the others fold
   const [openUid, setOpenUid] = useState<number | null>(null);
   const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
@@ -162,6 +183,9 @@ export default function WordSenseList({
 
   return (
     <>
+      {translating ? (
+        <DeepLWorker from={language ?? 'English'} to="English" text={translating.text} flushKey={flushKey} onTranslation={(_source, text) => saveDeepLTranslation(text)} />
+      ) : null}
       {items.map((item) => {
 
         if (item.type === 'removed') {
@@ -243,6 +267,12 @@ export default function WordSenseList({
               {...songOf(block)}
               language={language}
               onExplain={onExplain}
+              onTranslate={() => setTranslating({ uid: block.uid, text: block.context.trim() })}
+              translating={translating?.uid === block.uid}
+              onDeleteTranslation={block.translatedBy === 'deepl' ? () => {
+                onUpdateWordSense(currentSenseIndex, 'translation', '');
+                onUpdateWordSense(currentSenseIndex, 'translatedBy', '');
+              } : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
               expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
               onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}

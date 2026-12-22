@@ -66,6 +66,11 @@ interface WordSenseCardProps {
   onWordPress?: (word: string, occurrence: number, songId?: string) => void;
   /** Opens the word's Google tab asking what it means in this line */
   onExplain?: (line: string) => void;
+  /** Translates the line in DeepL and keeps the translation on the context (LYR-224) */
+  onTranslate?: (line: string) => void;
+  translating?: boolean;
+  /** Removes a DeepL translation made by the button */
+  onDeleteTranslation?: () => void;
 }
 
 export default function WordSenseCard({
@@ -108,6 +113,9 @@ export default function WordSenseCard({
   language,
   onWordPress,
   onExplain,
+  onTranslate,
+  translating = false,
+  onDeleteTranslation,
 }: WordSenseCardProps) {
   const lineLanguages = useMemo(
     () => (song?.originalLanguages?.length ? song.originalLanguages : language ? [language] : undefined),
@@ -460,6 +468,20 @@ export default function WordSenseCard({
         <TouchableOpacity style={styles.undoButton} onPress={() => onExplain(context.trim())} accessibilityRole="button" accessibilityLabel="Explain in Google">
           <Ionicons name="logo-google" size={16} color={Colors.primaryLight} />
           <Text style={styles.undoButtonText}>Explain in Google</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {!isRemoved && onTranslate && !translation && context.trim() ? (
+        <TouchableOpacity style={styles.undoButton} disabled={translating} onPress={() => onTranslate(context.trim())} accessibilityRole="button" accessibilityLabel="Translate in DeepL">
+          <Ionicons name="language-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.undoButtonText}>{translating ? 'Translating in DeepL' : 'Translate in DeepL'}</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {!isRemoved && translation && onDeleteTranslation ? (
+        <TouchableOpacity style={styles.undoButton} onPress={onDeleteTranslation} accessibilityRole="button" accessibilityLabel="Delete translation">
+          <Ionicons name="trash-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.undoButtonText}>Delete translation</Text>
         </TouchableOpacity>
       ) : null}
 

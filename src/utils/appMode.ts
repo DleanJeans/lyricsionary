@@ -7,6 +7,8 @@ import type { AppMode } from '../types';
 
 const SONGS_ONLY = ['Editor', 'Learn', 'Songs'];
 const BOOKS_ONLY = ['Books', 'Read'];
+/** Screens of Books mode, which an update reload brings back without a song: the book opens as the one read last */
+export const BOOK_SCREENS = BOOKS_ONLY;
 const COUNTERPARTS: Record<string, string> = { Songs: 'Books', Books: 'Songs', Learn: 'Read', Read: 'Learn', Editor: 'Books' };
 
 /** Whether a tab shows in the tab bar and sidebar in a mode */

@@ -55,7 +55,7 @@ describe('Reader sheet clears the system navbar (LYR)', () => {
   it('the reader gives its sheets a bottom inset, at least 48 when the menus are hidden', () => {
     const read = src('screens/ReadScreen.tsx');
     expect(read.match(/bottomInset=\{sheetBottomInset\}/g)?.length).toBe(2);
-    expect(read).toContain('Math.max(safeBottom, 48)');
+    expect(read).toContain('uiHidden ? Math.max(safeBottom, 48) : 0');
     expect(src('components/WordSheet.tsx')).toContain('8 + bottomInset');
   });
 });

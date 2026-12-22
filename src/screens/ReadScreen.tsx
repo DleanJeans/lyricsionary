@@ -116,7 +116,7 @@ export default function ReadScreen() {
   const uiHidden = useReadingFocus((s) => s.hidden);
   // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
   const safeBottom = useSafeAreaInsets().bottom;
-  const sheetBottomInset = uiHidden ? Math.max(safeBottom, 48) : safeBottom;
+  const sheetBottomInset = uiHidden ? Math.max(safeBottom, 48) : 0;
   const setUiHidden = useReadingFocus((s) => s.setHidden);
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   // LYR-234: the corner button fades out after hideButtonDelay seconds without scrolling and comes back on a scroll

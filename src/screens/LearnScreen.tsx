@@ -2561,7 +2561,7 @@ export default function LearnScreen() {
         hitSlop={6}
         onPress={() => setShowDropdown(true)}
         accessibilityRole="button"
-        accessibilityLabel="Learn settings"
+        accessibilityLabel="Lyrics display settings"
       >
         <Ionicons name="settings-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>

@@ -84,3 +84,18 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
 
 export const pickBookSettings = (state: BookSettings): BookSettings =>
   Object.fromEntries(KEYS.map((key) => [key, state[key]])) as unknown as BookSettings;
+
+/** The settings a Look Up context card draws its line with: a book's line follows Book settings, a song's Learn's (LYR-226) */
+export type LineDisplaySettings = Pick<
+  BookSettings,
+  'showIpa' | 'showIpaBrackets' | 'showEmoji' | 'showMeaning' | 'showMasteryLevelColors' | 'quietKnownWords' | 'highlightNewWords' | 'wideWordSpacing' | 'annotationGap'
+>;
+
+export const LINE_DISPLAY_KEYS: (keyof LineDisplaySettings)[] = [
+  'showIpa', 'showIpaBrackets', 'showEmoji', 'showMeaning', 'showMasteryLevelColors', 'quietKnownWords', 'highlightNewWords', 'wideWordSpacing', 'annotationGap',
+];
+
+export function lineDisplaySettings(fromBook: boolean | undefined, learn: LineDisplaySettings, book: LineDisplaySettings): LineDisplaySettings {
+  const from = fromBook ? book : learn;
+  return Object.fromEntries(LINE_DISPLAY_KEYS.map((key) => [key, from[key]])) as unknown as LineDisplaySettings;
+}

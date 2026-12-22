@@ -229,8 +229,8 @@ export default function LearnSettingsMenu({
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Learn Settings</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close Learn settings">
+            <Text style={styles.modalTitle}>Lyrics Display Settings</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close Lyrics display settings">
               <Ionicons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
           </View>

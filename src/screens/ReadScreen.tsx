@@ -857,7 +857,7 @@ export default function ReadScreen() {
         hitSlop={6}
         onPress={openSettings}
         accessibilityRole="button"
-        accessibilityLabel="Book settings"
+        accessibilityLabel="Book display settings"
       >
         <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
@@ -1063,7 +1063,7 @@ export default function ReadScreen() {
       {!isWide && settingsOpen && (
         <WordSheet
           parentInset={SCREEN_PADDING}
-          name="Book settings"
+          name="Book display settings"
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
           onClosed={() => {

@@ -14,6 +14,9 @@ import { fittingMeaning } from '../utils/fittingMeaning';
 import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import type { WordLookups } from '../utils/lineLookups';
 import { renderLyricLine } from './LyricLineWords';
+import { useShallow } from 'zustand/react/shallow';
+import { useBookSettings } from '../store/useBookSettings';
+import { lineDisplaySettings } from '../utils/books/readSettings';
 
 interface ContextLyricLineProps {
   line: string;
@@ -41,6 +44,8 @@ interface ContextLyricLineProps {
   /** Tighter rows (LYR-201): a row's height as a multiple of the font size, and no room kept for meanings not shown */
   lineHeightRatio?: number;
   annotationRoom?: boolean;
+  /** The line is from a book: IPA, meanings and the rest above the words follow Book settings, not Learn's (LYR-226) */
+  fromBook?: boolean;
 }
 
 /**
@@ -64,21 +69,25 @@ export default function ContextLyricLine({
   centered,
   lineHeightRatio,
   annotationRoom,
+  fromBook,
 }: ContextLyricLineProps) {
   const words = useStore((s) => s.words);
-  const storeIpa = useStore((s) => s.showIpa);
-  const showIpaBrackets = useStore((s) => s.showIpaBrackets);
-  const storeEmoji = useStore((s) => s.showEmoji);
-  const storeMeaning = useStore((s) => s.showMeaning);
-  const showIpa = ipaShown ?? storeIpa;
-  const showEmoji = showMeanings ?? storeEmoji;
-  const showMeaning = showMeanings ?? storeMeaning;
+  const learnDisplay = useStore(useShallow((s) => ({
+    showIpa: s.showIpa, showIpaBrackets: s.showIpaBrackets, showEmoji: s.showEmoji, showMeaning: s.showMeaning,
+    showMasteryLevelColors: s.showMasteryLevelColors, quietKnownWords: s.quietKnownWords,
+    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap,
+  })));
+  const bookDisplay = useBookSettings(useShallow((s) => ({
+    showIpa: s.showIpa, showIpaBrackets: s.showIpaBrackets, showEmoji: s.showEmoji, showMeaning: s.showMeaning,
+    showMasteryLevelColors: s.showMasteryLevelColors, quietKnownWords: s.quietKnownWords,
+    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap,
+  })));
+  const display = lineDisplaySettings(fromBook, learnDisplay, bookDisplay);
+  const { showIpaBrackets, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = display;
+  const showIpa = ipaShown ?? display.showIpa;
+  const showEmoji = showMeanings ?? display.showEmoji;
+  const showMeaning = showMeanings ?? display.showMeaning;
   const showLineFlags = useStore((s) => s.showLineFlags);
-  const showMasteryLevelColors = useStore((s) => s.showMasteryLevelColors);
-  const quietKnownWords = useStore((s) => s.quietKnownWords);
-  const highlightNewWords = useStore((s) => s.highlightNewWords);
-  const wideWordSpacing = useStore((s) => s.wideWordSpacing);
-  const annotationGap = useStore((s) => s.annotationGap);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const knownLists = useStore((s) => s.knownLists);
   const compoundSplits = useStore((s) => s.compoundSplits);

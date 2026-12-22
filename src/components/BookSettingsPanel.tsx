@@ -55,8 +55,8 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.title}>Book Settings</Text>
-        <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close Book settings">
+        <Text style={styles.title}>Book Display Settings</Text>
+        <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close Book display settings">
           <Ionicons name="close" size={24} color={Colors.text} />
         </TouchableOpacity>
       </View>

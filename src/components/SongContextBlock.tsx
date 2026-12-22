@@ -26,6 +26,8 @@ interface SongContextBlockProps {
   /** The line's song, so its words are in the languages, and use the contexts, Learn draws them with */
   song?: React.ComponentProps<typeof ContextLyricLine>['song'];
   onWordPress?: (word: string, occurrence: number) => void;
+  /** The line is from a book, so it follows Book settings (LYR-226) */
+  fromBook?: boolean;
 }
 
 export default function SongContextBlock({
@@ -45,6 +47,7 @@ export default function SongContextBlock({
   languages,
   song,
   onWordPress,
+  fromBook,
 }: SongContextBlockProps) {
   const ranges = useMemo(() => findWordOccurrences(context, word || ''), [context, word]);
   const computedOccurrenceCount = occurrenceCount ?? ranges.length;
@@ -61,6 +64,7 @@ export default function SongContextBlock({
           translation={translation}
           onWordPress={onWordPress}
           onOccurrencePress={onOccurrenceChange}
+          fromBook={fromBook}
         />
       );
     }

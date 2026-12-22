@@ -129,6 +129,15 @@ export function createStartupProgress(write: (progress: StartupProgress) => void
     left() {
       if (!finished) write({ step: `left at ${step}`, at: clock(), done: true });
     },
+    /**
+     * An error took the crash screen while the app was still opening (LYR-232). The crash screen already says
+     * what went wrong, and it stops the start and the app's own handlers, so leaving or reloading from it was
+     * left behind as a start that froze at its last step: the next start showed that instead, in place of
+     * the real error. A crash is no freeze, so the next start is a normal one.
+     */
+    crashed() {
+      if (!finished) write({ step: `crashed at ${step}`, at: clock(), done: true });
+    },
     /** The step the start is on */
     current: () => step,
   };

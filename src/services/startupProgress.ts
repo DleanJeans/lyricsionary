@@ -28,3 +28,8 @@ export function markStartupDone() {
 export function markStartupLeft() {
   progress.left();
 }
+
+/** An error took the crash screen while the app was still opening: not a start that froze (LYR-232) */
+export function markStartupCrashed() {
+  progress.crashed();
+}

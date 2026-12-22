@@ -36,6 +36,9 @@ export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: bool
 export const COVER_FULL_WIDTH = TITLE_COVER_WIDTH;
 export const PILL_HEIGHT = 32;
 export function coverBox(mini: number): { width: number; height: number; scale: number } {
+  // Runs inside useAnimatedStyle on the UI thread: without this, Android throws on the Read screen's first
+  // frame (a non-worklet function called on the UI thread) and the crash screen takes the app's place (LYR-232)
+  'worklet';
   const fullH = Math.round((COVER_FULL_WIDTH * 74) / 52);
   const miniScale = PILL_HEIGHT / fullH;
   const scale = 1 + (miniScale - 1) * mini;

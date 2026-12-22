@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { markStartupCrashed } from './startupProgress';
 
 const KEY = '@lyricsionary_last_crash';
 
@@ -84,6 +85,8 @@ export const installGlobalCrashHandlers = () => {
   if (errorUtils?.setGlobalHandler) {
     const previous = errorUtils.getGlobalHandler?.();
     errorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
+      // The crash screen takes the app's place, so a start still opening ends here: no freeze (LYR-232)
+      markStartupCrashed();
       publish(toReport(error, 'global', { fatal: !!isFatal }));
       // In dev keep the red box; in release the default handler would just close the app
       if (__DEV__) previous?.(error, isFatal);

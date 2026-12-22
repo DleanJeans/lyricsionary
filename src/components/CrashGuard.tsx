@@ -17,6 +17,7 @@ import {
 } from '../services/crashReport';
 import { CRASH_UPDATE_TEXT, CrashUpdateResult, downloadUpdateFromCrash } from '../utils/crashUpdate';
 import { clearReviewProgress } from '../utils/reviewProgress';
+import { markStartupCrashed } from '../services/startupProgress';
 
 installGlobalCrashHandlers();
 
@@ -84,6 +85,8 @@ class Boundary extends React.Component<BoundaryProps, { failed: boolean }> {
     return { failed: true };
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    // The crash screen takes the app's place, so a start still opening ends here: no freeze (LYR-232)
+    markStartupCrashed();
     const report = toReport(error, 'render', { componentStack: info.componentStack ?? undefined, shown: true });
     void saveCrash(report);
     this.props.onCrash(report);

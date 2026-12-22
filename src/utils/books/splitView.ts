@@ -4,17 +4,18 @@ import { NO_VERSION, versionsOf } from './versions';
 
 /**
  * Book side by side as a top/bottom split (LYR-229). Where the version beside used to sit between the book's
- * paragraphs (phones, and wide screens with Word Details or Book settings on the right), the book takes the top
+ * paragraphs (phones), the book takes the top
  * pane and the version its own pane below, under a bar with the version's mini-cover, chapter picker and search.
- * Wide screens with nothing on the right keep the two columns.
+ * Wide screens keep the two columns, also with Word Details or Book settings on the right.
  */
 
 /** How the reader lays out a book and the version beside it */
 export type ReaderLayout = 'single' | 'columns' | 'split';
 
-export function readerLayout(s: { paired: boolean; isWide: boolean; rightPanelOpen: boolean }): ReaderLayout {
+export function readerLayout(s: { paired: boolean; isWide: boolean }): ReaderLayout {
   if (!s.paired) return 'single';
-  return s.isWide && !s.rightPanelOpen ? 'columns' : 'split';
+  // Wide screens keep the two columns even with Word Details or Book settings on the right (LYR-240)
+  return s.isWide ? 'columns' : 'split';
 }
 
 /** The top pane's share of the split, as dragged; the lower pane keeps at least a few lines */

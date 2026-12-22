@@ -22,13 +22,13 @@ const book = (id: string, extra: Partial<Book> = {}): Book => ({
 
 describe('reader layout', () => {
   it('splits top/bottom where the version used to sit inline', () => {
-    expect(readerLayout({ paired: true, isWide: false, rightPanelOpen: false })).toBe('split');
-    expect(readerLayout({ paired: true, isWide: true, rightPanelOpen: true })).toBe('split');
+    expect(readerLayout({ paired: true, isWide: false })).toBe('split');
+    expect(readerLayout({ paired: true, isWide: true })).toBe('columns');
   });
   it('keeps two columns on a wide screen with nothing on the right, and one page with no version', () => {
-    expect(readerLayout({ paired: true, isWide: true, rightPanelOpen: false })).toBe('columns');
-    expect(readerLayout({ paired: false, isWide: false, rightPanelOpen: false })).toBe('single');
-    expect(readerLayout({ paired: false, isWide: true, rightPanelOpen: false })).toBe('single');
+    expect(readerLayout({ paired: true, isWide: true })).toBe('columns');
+    expect(readerLayout({ paired: false, isWide: false })).toBe('single');
+    expect(readerLayout({ paired: false, isWide: true })).toBe('single');
   });
 });
 

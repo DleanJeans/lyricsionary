@@ -568,7 +568,7 @@ export default function ReadScreen() {
   const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
   // Wide and nothing open on the right: the version gets the right column (LYR-217). Otherwise (phones, or Word
   // Details or Book settings on the right) the book takes the top pane and the version its own pane below (LYR-229)
-  const layout = readerLayout({ paired, isWide, rightPanelOpen: settingsOpen || !!lookupParams });
+  const layout = readerLayout({ paired, isWide });
   const sideBySide = layout === 'columns';
   const split = layout === 'split';
   const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {

@@ -15,6 +15,7 @@ import {
   subscribeToCrashes,
   toReport,
 } from '../services/crashReport';
+import { CRASH_UPDATE_TEXT, CrashUpdateResult, downloadUpdateFromCrash } from '../utils/crashUpdate';
 import { clearReviewProgress } from '../utils/reviewProgress';
 
 installGlobalCrashHandlers();
@@ -22,6 +23,16 @@ installGlobalCrashHandlers();
 const CrashScreen = ({ report, previous, onRetry }: { report: CrashReport; previous: boolean; onRetry: () => void }) => {
   const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateResult, setUpdateResult] = useState<CrashUpdateResult | null>(null);
+  const getUpdate = async () => {
+    setUpdating(true);
+    setUpdateResult(null);
+    const result = await downloadUpdateFromCrash();
+    setUpdateResult(result);
+    // 'reloading' keeps the spinner: the app restarts into the update
+    if (result !== 'reloading') setUpdating(false);
+  };
   const copy = async () => {
     await Clipboard.setStringAsync(formatCrash(report));
     setCopied(true);
@@ -43,10 +54,15 @@ const CrashScreen = ({ report, previous, onRetry }: { report: CrashReport; previ
           </>
         )}
       </ScrollView>
+      {!!updateResult && <Text style={styles.updateStatus}>{CRASH_UPDATE_TEXT[updateResult]}</Text>}
       <View style={[styles.buttons, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
         <Pressable style={[styles.button, styles.outline]} onPress={copy}>
           <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={18} color={Colors.text} />
           <Text style={styles.buttonText}>{copied ? 'Copied' : 'Copy'}</Text>
+        </Pressable>
+        <Pressable style={[styles.button, styles.outline, updating && { opacity: 0.6 }]} onPress={getUpdate} disabled={updating} accessibilityRole="button" accessibilityLabel="Download update">
+          <Ionicons name="cloud-download-outline" size={18} color={Colors.text} />
+          <Text style={styles.buttonText}>{updating ? 'Updating…' : 'Update'}</Text>
         </Pressable>
         <Pressable style={[styles.button, styles.filled]} onPress={onRetry}>
           <Ionicons name="refresh" size={18} color={Colors.white} />
@@ -144,6 +160,7 @@ const styles = StyleSheet.create({
   message: { color: Colors.danger, fontSize: 15, fontWeight: '600', marginBottom: 10 },
   section: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 14, marginBottom: 4 },
   stack: { color: Colors.textSecondary, fontSize: 11, fontFamily: 'monospace', lineHeight: 16 },
+  updateStatus: { color: Colors.textSecondary, fontSize: 13, textAlign: 'center', paddingTop: 10 },
   buttons: { flexDirection: 'row', gap: 12, paddingTop: 12 },
   button: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12 },
   outline: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },

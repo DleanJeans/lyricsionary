@@ -686,9 +686,10 @@ export default function ReadScreen() {
   };
 
   // A tap on the page away from a word hides the menus or brings them back (LYR-214, Book settings can turn it off)
+  // The row is not a keyboard stop and has no browser outline, which web showed on Esc, Cmd or Shift after a click (LYR-249)
   const renderRow = (info: { item: ParagraphPair; index: number }) =>
     tapToHideMenus && !markMode ? (
-      <Pressable onPress={pageTap} accessible={false}>
+      <Pressable onPress={pageTap} accessible={false} tabIndex={-1} style={styles.pageTap}>
         {renderRowContent(info)}
       </Pressable>
     ) : (
@@ -1570,6 +1571,7 @@ export default function ReadScreen() {
 }
 
 const styles = StyleSheet.create({
+  pageTap: { outlineStyle: 'none' } as any,
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },

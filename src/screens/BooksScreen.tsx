@@ -7,7 +7,8 @@ import ModeSwitch from '../components/ModeSwitch';
 import BookCover from '../components/BookCover';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide } from '../hooks/useLayout';
-import { bookColumns, BOOK_COLUMN_GAP } from '../utils/books/columns';
+import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
+import { useBooksView } from '../utils/books/booksView';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LanguageSelect from '../components/LanguageSelect';
@@ -51,7 +52,12 @@ export default function BooksScreen() {
   const wide = useIsWide();
   // Width of the list area, so the columns follow the room beside the sidebar and right panel (LYR-242)
   const [listWidth, setListWidth] = useState(0);
-  const columns = bookColumns(listWidth, wide);
+  // List of cards, or a grid of covers (LYR-243), remembered on this device
+  const view = useBooksView((s) => s.view);
+  const setView = useBooksView((s) => s.setView);
+  const grid = view === 'grid';
+  const columns = grid ? gridColumns(listWidth) : bookColumns(listWidth, wide);
+  const tileWidth = gridTileWidth(listWidth, columns);
   const books = useBooks((s) => s.books);
   const addBook = useBooks((s) => s.addBook);
   const openBook = useBooks((s) => s.openBook);
@@ -218,8 +224,27 @@ export default function BooksScreen() {
         )}
         <TouchableOpacity style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
           {busy && !pending ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
-          <Text style={styles.importText}>Import EPUB</Text>
+          <Text style={styles.importText}>{wide ? 'Import EPUB' : 'Import'}</Text>
         </TouchableOpacity>
+        <View style={styles.viewSwitch} accessibilityRole="radiogroup" accessibilityLabel="Show books as">
+          {(
+            [
+              ['list', 'list-outline', 'List'],
+              ['grid', 'grid-outline', 'Grid'],
+            ] as const
+          ).map(([v, icon, label]) => (
+            <TouchableOpacity
+              key={v}
+              style={[styles.viewButton, view === v && styles.viewButtonOn]}
+              onPress={() => setView(v)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: view === v }}
+              accessibilityLabel={label}
+            >
+              <Ionicons name={icon} size={18} color={view === v ? Colors.text : Colors.textSecondary} />
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
       {(error || driveError) && <Text style={styles.error}>{error ?? driveError}</Text>}
       {imported && imported.length > 0 && (
@@ -230,9 +255,9 @@ export default function BooksScreen() {
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
       <FlatList
-        key={columns}
+        key={`${view}-${columns}`}
         numColumns={columns}
-        columnWrapperStyle={columns > 1 ? { gap: BOOK_COLUMN_GAP } : undefined}
+        columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
         onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
         data={groups}
         keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
@@ -245,6 +270,16 @@ export default function BooksScreen() {
         }
         renderItem={({ item: group }) => {
           const [first] = group;
+          if (grid)
+            return (
+              <GridTile
+                group={group}
+                width={tileWidth}
+                part={downloading[first.id]}
+                onOpen={(b) => void open(b)}
+                onMenu={setMenuBook}
+              />
+            );
           const columnStyle = columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const };
           if (group.length === 1) {
             const item = first;
@@ -540,6 +575,81 @@ export default function BooksScreen() {
   );
 }
 
+const flagsOf = (book: Book) => book.languages.map((l) => getFlagForLanguage(l)).join(' ');
+
+/**
+ * A book in the Books grid (LYR-243): its cover with a thin read bar, then the title (with a cloud when saved to
+ * Drive), the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
+ * version, with its flag and % read, opens that version.
+ */
+function GridTile({ group, width, part, onOpen, onMenu }: { group: Book[]; width: number; part?: number; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
+  const [book] = group;
+  const away = book.notHere && part === undefined;
+  const progress = bookProgress(book);
+  const fill = part ?? progress;
+  return (
+    <View style={[styles.tile, { width }]}>
+      <Pressable
+        style={({ pressed }) => [styles.tileCover, pressed && styles.pressed]}
+        onPress={() => onOpen(book)}
+        onLongPress={() => onMenu(book)}
+        accessibilityRole="button"
+        accessibilityLabel={away ? `Download ${book.title}` : `Open ${book.title}`}
+        accessibilityHint={group.length > 1 ? 'Opens the version you read last. Hold for its menu.' : 'Opens the book. Hold for its menu.'}
+      >
+        <View style={away && styles.awayCover}>
+          <BookCover book={book} width={width} />
+        </View>
+        {group.length === 1 && (
+          <View style={styles.tileFlag}>
+            <Text style={styles.tileFlagText}>{flagsOf(book)}</Text>
+          </View>
+        )}
+        {away ? (
+          <View style={styles.tileDownload}>
+            <Ionicons name="cloud-download-outline" size={16} color={Colors.text} />
+            <Text style={styles.downloadText}>{book.textBytes ? `Download · ${formatBytes(book.textBytes)}` : 'Download'}</Text>
+          </View>
+        ) : (
+          (!!book.lastOpenedAt || part !== undefined) && (
+            <View style={styles.tileBar}>
+              <View style={[styles.barFill, styles.tileBarFill, part !== undefined && styles.downloadFill, { width: `${Math.round(fill * 100)}%` }]} />
+            </View>
+          )
+        )}
+      </Pressable>
+      <View style={styles.tileUnder}>
+        <View style={styles.cardText}>
+          <Text style={styles.tileTitle}>
+            {book.title}
+            {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
+          </Text>
+          {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
+          {group.length > 1 && (
+            <View style={styles.tilePills}>
+              {group.map((v, i) => (
+                <TouchableOpacity
+                  key={v.id}
+                  style={[styles.tilePill, i === 0 && styles.tilePillOn]}
+                  onPress={() => onOpen(v)}
+                  onLongPress={() => onMenu(v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${v.title}`}
+                >
+                  <Text style={styles.tilePillText}>{`${flagsOf(v)} ${v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+        <TouchableOpacity style={styles.tileMenu} onPress={() => onMenu(book)} accessibilityRole="button" accessibilityLabel={`Menu for ${book.title}`}>
+          <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 /** Where a book is: its chapter and how much is read, or that it isn't opened yet */
 function placeText(book: Book, progress: number, withPercent = true): string {
   if (!book.lastOpenedAt) return `Not opened yet · ${book.wordCount.toLocaleString()} words`;
@@ -612,6 +722,24 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: Colors.textSecondary },
   bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginTop: 4 },
   barFill: { height: 6, backgroundColor: Colors.primary },
+  viewSwitch: { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 10, padding: 3, gap: 2 },
+  viewButton: { width: 40, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  viewButtonOn: { backgroundColor: Colors.surfaceLight },
+  tile: { gap: 6 },
+  tileCover: { borderRadius: 6, overflow: 'hidden' },
+  awayCover: { opacity: 0.45 },
+  tileFlag: { position: 'absolute', top: 6, right: 6, backgroundColor: 'rgba(15,15,26,0.8)', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
+  tileFlagText: { fontSize: 13 },
+  tileBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.55)' },
+  tileBarFill: { height: 4 },
+  tileDownload: { position: 'absolute', left: 8, right: 8, bottom: 10, minHeight: 36, borderRadius: 8, backgroundColor: 'rgba(15,15,26,0.85)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  tileUnder: { flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
+  tileTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },
+  tileMenu: { width: 36, height: 36, marginRight: -8, marginTop: -6, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  tilePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  tilePill: { minHeight: 30, minWidth: 44, paddingHorizontal: 9, borderRadius: 15, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  tilePillOn: { borderColor: Colors.primaryLight },
+  tilePillText: { fontSize: 13, fontWeight: '600', color: Colors.text },
   groupTop: { minHeight: 24, justifyContent: 'center' },
   versionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: Colors.surfaceLight, borderRadius: 10, padding: 10, marginTop: 4 },
   versionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },

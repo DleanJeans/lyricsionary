@@ -24,6 +24,11 @@ function googleSignin(): GoogleSigninModule {
   return signinModule;
 }
 
+/** The Google sign-in module, for Drive access (LYR-219); null in a build that has none */
+export function googleSigninIfAny(): GoogleSigninModule | null {
+  return canSignIn ? googleSignin() : null;
+}
+
 let authInstance: Auth | null = null;
 function auth(): Auth {
   if (authInstance) return authInstance;

@@ -1,4 +1,4 @@
-import type { Song, WordEntry, WordEvent } from '../../types';
+import type { Book, Song, WordEntry, WordEvent } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
 
 /**
@@ -7,7 +7,10 @@ import type { ActivityLog, DayActivity } from '../../utils/activity';
  * here since the last sync is the one whose text no longer has the hash the last sync saw.
  */
 
-export type RecordKind = 'song' | 'word' | 'key';
+export type RecordKind = 'song' | 'word' | 'key' | 'book';
+
+/** The kinds this build reads from the cloud. Builds before LYR-219 skip 'book', so they never see synced books */
+export const RECORD_KINDS: readonly RecordKind[] = ['song', 'word', 'key', 'book'];
 
 export interface SyncRecord {
   kind: RecordKind;
@@ -69,10 +72,39 @@ export const SYNCED_KEYS = [
   'case_twins_merged',
   // The reader's own text size, spacing and audio settings (LYR-214)
   'book_settings',
+  // Books on Google Drive (LYR-219): whether books are kept in Drive and the import folder, and the folder's EPUBs already seen
+  'drive_books',
+  'drive_inbox_seen',
 ] as const;
 
-// Not synced on purpose: 'books' and 'app_mode' (a book's text and cover are files on one device, so a synced
-// list would show books that can't open elsewhere; see the LYR-218 note), 'speak_paused_until' (the mic).
+// Not synced on purpose: 'books' (each book syncs as its own 'book' record instead, LYR-219: a key record would
+// be written into the books list by builds that can't download a book's text), 'app_mode', 'speak_paused_until' (the mic).
+
+/**
+ * A book's list entry as it syncs (LYR-219): without what's only about this device (whether its text is here),
+ * and without an old book's cover picture kept in the record (it goes to Drive as a file, like other covers)
+ */
+export function bookRecordData(book: Book): string {
+  const { notHere: _notHere, cover, ...rest } = book;
+  return JSON.stringify(cover ? { ...rest, hasCover: true } : rest);
+}
+
+const bookTouchedAt = (b: Book) => Math.max(b.updatedAt ?? 0, b.lastOpenedAt ?? 0, b.importedAt ?? 0);
+
+/** A book changed on two devices: the one changed or opened last, with what either saved to Drive and the opens of both */
+export function mergeBooks(local: Book, remote: Book): Book {
+  const newer = bookTouchedAt(remote) > bookTouchedAt(local) ? remote : local;
+  const other = newer === remote ? local : remote;
+  const merged: Book = { ...newer, openCount: Math.max(local.openCount ?? 0, remote.openCount ?? 0) || undefined };
+  if (!merged.openCount) delete merged.openCount;
+  // Drive's copy is the same for both: keep the newest word of it
+  if ((other.driveAt ?? 0) > (merged.driveAt ?? 0)) {
+    merged.driveAt = other.driveAt;
+    merged.textBytes = other.textBytes;
+  }
+  if ((other.driveCoverAt ?? 0) > (merged.driveCoverAt ?? 0)) merged.driveCoverAt = other.driveCoverAt;
+  return merged;
+}
 
 /** Firestore document ids can't have a slash */
 export const docId = (kind: RecordKind, id: string) => `${kind}~${id.replace(/\//g, '%2F')}`;
@@ -110,8 +142,10 @@ const recordText = (item: Song | WordEntry) => {
 };
 
 /** Every record this device has, from its songs, words and synced keys' stored text */
-export function localRecords(songs: Song[], words: WordEntry[], keys: Record<string, string | null>): SyncRecord[] {
+export function localRecords(songs: Song[], words: WordEntry[], keys: Record<string, string | null>, books: Book[] = []): SyncRecord[] {
   const records: SyncRecord[] = [];
+  // Only books saved to Drive sync: another device can download those (LYR-219)
+  for (const book of books) if (book.driveAt) records.push({ kind: 'book', id: book.id, data: bookRecordData(book) });
   for (const song of songs) records.push({ kind: 'song', id: song.id, ...recordText(song) });
   for (const word of words) records.push({ kind: 'word', id: word.id, ...recordText(word) });
   for (const [key, value] of Object.entries(keys)) {
@@ -216,11 +250,16 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
   try {
     if (local.kind === 'word') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeWords(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'song') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
+    if (local.kind === 'book') return { kind: local.kind, id: local.id, data: bookRecordData(mergeBooks(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'key' && local.id === 'activity') {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeActivity(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
     if (local.kind === 'key' && local.id === 'review_progress') {
       return mergeReviewProgress(JSON.parse(local.data), JSON.parse(remote.data)) === 'remote' ? remote : local;
+    }
+    if (local.kind === 'key' && local.id === 'drive_inbox_seen') {
+      const both = [...new Set([...(JSON.parse(remote.data) as string[]), ...(JSON.parse(local.data) as string[])])];
+      return { kind: local.kind, id: local.id, data: JSON.stringify(both) };
     }
     if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages')) {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };

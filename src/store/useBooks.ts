@@ -26,8 +26,15 @@ interface BooksState {
   loadBooks: () => Promise<void>;
   setAppMode: (mode: AppMode) => void;
   /** Saves an imported book and its text, and returns the new book */
-  addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string }) => Promise<Book>;
+  addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string; driveFileId?: string }) => Promise<Book>;
+  /** Changes a book, as a change that syncs to the other devices (its updatedAt moves) */
   updateBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
+  /** Changes a book without counting as an edit: what was saved to Drive, whether its text is here (LYR-219) */
+  patchBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
+  /** Takes books changed or deleted on another device (cloud sync, LYR-219); a new one is listed without its text */
+  applyRemoteBooks: (changes: { id: string; book: Book | null }[]) => Promise<void>;
+  /** Deletes a book's text and cover here but keeps it listed, to download again from Drive (LYR-219) */
+  removeFromDevice: (id: string) => Promise<void>;
   /** Replaces a book's cover with a picture (a data: URI), without touching the rest of the book */
   setCover: (id: string, cover: string) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
@@ -39,6 +46,8 @@ interface BooksState {
   unlinkVersion: (id: string) => void;
 }
 
+let loading: Promise<void> | null = null;
+
 const saveBooks = (books: Book[]) => persist(BOOKS_KEY, () => JSON.stringify(books)).catch((e) => console.warn('Saving books failed', e));
 
 export const useBooks = create<BooksState>((set, get) => ({
@@ -47,7 +56,8 @@ export const useBooks = create<BooksState>((set, get) => ({
   currentBookId: null,
   loaded: false,
 
-  loadBooks: async () => {
+  // Once: cloud sync can ask before the app's start does, and a second read could drop books a sync just added
+  loadBooks: () => (loading ??= (async () => {
     const [booksJson, mode] = await Promise.all([AsyncStorage.getItem(BOOKS_KEY), AsyncStorage.getItem(APP_MODE_KEY)]);
     let books: Book[] = [];
     try {
@@ -57,7 +67,7 @@ export const useBooks = create<BooksState>((set, get) => ({
     }
     const latest = [...books].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0];
     set({ books, appMode: mode === 'books' ? 'books' : 'songs', currentBookId: latest?.id ?? null, loaded: true });
-  },
+  })()),
 
   setAppMode: (mode) => {
     if (get().appMode === mode) return;
@@ -75,9 +85,11 @@ export const useBooks = create<BooksState>((set, get) => ({
       languages: details.languages,
       format: 'epub',
       fileHash: details.fileHash,
+      ...(details.driveFileId ? { driveFileId: details.driveFileId } : {}),
       chapters: parsed.chapters.map((c) => ({ title: c.title, paragraphs: c.paragraphs.length })),
       wordCount: countBookWords(parsed.chapters).words,
       importedAt: now,
+      updatedAt: now,
       position: { chapter: 0, paragraph: 0 },
     };
     await saveBookText({ bookId: id, chapters: parsed.chapters });
@@ -89,10 +101,44 @@ export const useBooks = create<BooksState>((set, get) => ({
     return book;
   },
 
-  updateBook: (id, updates) => {
+  updateBook: (id, updates) => get().patchBook(id, { ...updates, updatedAt: Date.now() }),
+
+  patchBook: (id, updates) => {
+    if (!get().books.some((b) => b.id === id)) return;
     const books = get().books.map((b) => (b.id === id ? { ...b, ...updates } : b));
     set({ books });
     void saveBooks(books);
+  },
+
+  applyRemoteBooks: async (changes) => {
+    const byId = new Map(get().books.map((b) => [b.id, b]));
+    const gone: string[] = [];
+    for (const { id, book } of changes) {
+      const mine = byId.get(id);
+      if (!book) {
+        if (mine) gone.push(id);
+        byId.delete(id);
+        continue;
+      }
+      // What's only about this device stays: whether the text is here, and an old book's cover kept in its record
+      byId.set(id, mine ? { ...book, notHere: mine.notHere, ...(mine.cover ? { cover: mine.cover } : {}) } : { ...book, notHere: true });
+    }
+    const books = [...byId.values()];
+    const currentBookId = get().currentBookId;
+    set({ books, currentBookId: currentBookId && byId.has(currentBookId) ? currentBookId : books[0]?.id ?? null });
+    await saveBooks(books);
+    for (const id of gone) {
+      await deleteBookText(id).catch(() => {});
+      await deleteBookCover(id).catch(() => {});
+      forgetBookCover(id);
+    }
+  },
+
+  removeFromDevice: async (id) => {
+    get().patchBook(id, { notHere: true });
+    await deleteBookText(id).catch(() => {});
+    await deleteBookCover(id).catch(() => {});
+    forgetBookCover(id);
   },
 
   setCover: async (id, cover) => {

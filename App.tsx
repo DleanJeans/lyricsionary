@@ -41,6 +41,7 @@ import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
+import { startDriveBooks } from './src/services/driveBooks';
 import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
@@ -285,6 +286,8 @@ function AppContent() {
       startOpened('start');
       // Syncs with the cloud once the saved data is loaded, when signed in
       startCloudSync();
+      // Books' text and covers in Google Drive, and the Drive import folder (LYR-219)
+      startDriveBooks();
     }
     // The loading screen gets a frame to show its words before the review is built
     const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));

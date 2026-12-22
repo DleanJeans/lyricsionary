@@ -9,6 +9,7 @@ import AutoUpdateRow from '../components/AutoUpdateRow';
 import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
+import DriveBooksSettings from '../components/DriveBooksSettings';
 import LevelButtonSkills from '../components/LevelButtonSkills';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
@@ -78,6 +79,9 @@ export default function SettingsScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Section title="Account">
             <AccountCard />
+          </Section>
+          <Section title="Books">
+            <DriveBooksSettings />
           </Section>
           <Section title="Languages">
             <NativeLanguages />

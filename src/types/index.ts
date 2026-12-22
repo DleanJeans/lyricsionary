@@ -124,6 +124,18 @@ export interface Book {
   versionGroup?: string;
   /** The version the reader shows beside this book; 'none' for this book alone, unset for the one opened last */
   besideVersionId?: string;
+  /** When the book's list entry last changed (reading place, title...), to keep the newer one when two devices sync (LYR-219) */
+  updatedAt?: number;
+  /** When the book's text was saved to the app's Google Drive folder, so other devices can download it (LYR-219) */
+  driveAt?: number;
+  /** The coverAt of the cover saved to Drive, to save it again once it's replaced */
+  driveCoverAt?: number;
+  /** The size of the book's text file in Drive, in bytes */
+  textBytes?: number;
+  /** The Drive file it was imported from (the import folder), so it isn't imported again */
+  driveFileId?: string;
+  /** Only on this device: the book came from another device and its text isn't here until it's downloaded. Never synced */
+  notHere?: boolean;
 }
 
 /** Which half of the app shows: songs (Songs, Learn, Editor) or books (Books and the reader) */

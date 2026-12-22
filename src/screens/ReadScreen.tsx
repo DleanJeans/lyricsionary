@@ -31,6 +31,7 @@ import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { loadBookText } from '../services/bookText';
+import { downloadBook, useDriveBooks } from '../services/driveBooks';
 import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { ctxForWords } from '../utils/lineLanguage';
 import { makeKnownListChecker } from '../utils/knownList';
@@ -79,6 +80,9 @@ export default function ReadScreen() {
 
   const [text, setText] = useState<BookText | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // A book from another device (LYR-219): its text comes from Drive, then the reader reads it again
+  const [textVersion, setTextVersion] = useState(0);
+  const downloadingHere = useDriveBooks((s) => (bookId ? s.downloading[bookId] !== undefined : false));
   const [chapter, setChapter] = useState(book?.position.chapter ?? 0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
   const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number } | null>(null);
@@ -123,7 +127,7 @@ export default function ReadScreen() {
     return () => {
       cancelled = true;
     };
-  }, [bookId]);
+  }, [bookId, textVersion]);
   // The version beside it: its text, read once per version, then paired with the book's
   const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
   useEffect(() => {
@@ -920,6 +924,16 @@ export default function ReadScreen() {
         ) : loadError ? (
           <View style={styles.center}>
             <Text style={styles.emptyText}>{loadError}</Text>
+            {book?.notHere && (
+              <TouchableOpacity
+                style={styles.downloadButton}
+                disabled={downloadingHere}
+                onPress={() => void downloadBook(book.id).then((ok) => ok && setTextVersion((v) => v + 1))}
+                accessibilityRole="button"
+              >
+                {downloadingHere ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.downloadText}>Download from Drive</Text>}
+              </TouchableOpacity>
+            )}
           </View>
         ) : !text || besideLoading ? (
           <View style={styles.center}>
@@ -1165,6 +1179,8 @@ const styles = StyleSheet.create({
   endText: { textAlign: 'center', color: Colors.textMuted, marginTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   emptyText: { color: Colors.textSecondary, fontSize: 15, textAlign: 'center' },
+  downloadButton: { marginTop: 16, backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center' },
+  downloadText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
   primaryButton: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center' },
   primaryText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },

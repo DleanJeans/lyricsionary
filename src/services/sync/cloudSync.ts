@@ -6,6 +6,8 @@ import {
 } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useStore } from '../../store/useStore';
+import { useBooks } from '../../store/useBooks';
+import type { Book } from '../../types';
 import { flushWrites, onPersist, persist } from '../storageWrites';
 import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
@@ -14,7 +16,7 @@ import { reloadPersistedKeys } from '../../hooks/usePersistedState';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
-import { docId, hashText, KEY_PREFIX, localRecords, planSync, recordDocId, SYNCED_KEYS, type RemoteRecord, type SyncRecord } from './records';
+import { docId, hashText, KEY_PREFIX, localRecords, planSync, RECORD_KINDS, recordDocId, SYNCED_KEYS, type RecordKind, type RemoteRecord, type SyncRecord } from './records';
 import { loadReviewState, REVIEW_PROGRESS_SYNC_ID } from '../../utils/reviewProgress';
 
 export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
@@ -37,6 +39,11 @@ interface SyncState {
   /** Each record's hash as of the last sync, by document id */
   hashes: Record<string, string>;
   lastSyncAt: number | null;
+  /**
+   * Every book record was read once (LYR-219). A build before it skipped book records but still moved its cursor
+   * past them, so the first sync of this build reads them all instead of only what changed since the cursor
+   */
+  booksRead?: boolean;
 }
 
 export interface SyncResult {
@@ -116,8 +123,9 @@ async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecor
       const v = d.data();
       const serverAt = v.serverAt instanceof Timestamp ? v.serverAt.toMillis() : 0;
       newest = Math.max(newest, serverAt);
-      if (v.kind !== 'song' && v.kind !== 'word' && v.kind !== 'key') continue;
-      records.push({ kind: v.kind, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt });
+      // Kinds from a newer build are left for that build
+      if (!(RECORD_KINDS as readonly string[]).includes(v.kind)) continue;
+      records.push({ kind: v.kind as RecordKind, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt });
     }
     fetched += page.docs.length;
     if (total > 0) setProgress({ phase: 'downloading', done: Math.min(fetched, total), total });
@@ -125,6 +133,15 @@ async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecor
     last = page.docs[page.docs.length - 1];
   }
   return { records, cursor: newest };
+}
+
+/** Every book record in the cloud, for the first sync of a build that syncs books (see SyncState.booksRead) */
+async function pullAllBooks(uid: string): Promise<RemoteRecord[]> {
+  const page = await getDocs(query(recordsCollection(uid), where('kind', '==', 'book')));
+  return page.docs.map((d) => {
+    const v = d.data();
+    return { kind: 'book' as const, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt: v.serverAt instanceof Timestamp ? v.serverAt.toMillis() : 0 };
+  });
 }
 
 async function push(uid: string, records: SyncRecord[]): Promise<number> {
@@ -217,6 +234,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
   const songs = records.filter((r) => r.kind === 'song');
   const words = records.filter((r) => r.kind === 'word');
   const keys = records.filter((r) => r.kind === 'key');
+  const books = records.filter((r) => r.kind === 'book');
 
   const replace = <T extends { id: string }>(items: T[], changes: SyncRecord[]): T[] => {
     const byId = new Map(items.map((item) => [item.id, item]));
@@ -235,6 +253,10 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
     const next = replace(useStore.getState().words, words);
     useStore.setState({ words: next });
     void persist(WORDS_KEY, () => JSON.stringify(useStore.getState().words));
+  }
+  if (books.length > 0) {
+    await useBooks.getState().loadBooks();
+    await useBooks.getState().applyRemoteBooks(books.map((r) => ({ id: r.id, book: r.data === null ? null : (JSON.parse(r.data) as Book) })));
   }
   if (keys.length > 0) {
     await flushWrites();
@@ -263,7 +285,9 @@ async function readLocalRecords(): Promise<SyncRecord[]> {
   const keys: Record<string, string | null> = {};
   for (const [key, value] of entries) keys[key.slice(KEY_PREFIX.length)] = value;
   const { songs, words } = useStore.getState();
-  return localRecords(songs, words, keys);
+  // The books list must be read first: an empty one would count as every book deleted here
+  await useBooks.getState().loadBooks();
+  return localRecords(songs, words, keys, useBooks.getState().books);
 }
 
 let running: Promise<SyncResult | null> | null = null;
@@ -305,11 +329,15 @@ async function syncOnce(): Promise<SyncResult | null> {
       }
     }
     const pulled = await pull(user.uid, state.cursor);
+    if (!state.booksRead) {
+      const pulledIds = new Set(pulled.records.filter((r) => r.kind === 'book').map((r) => r.id));
+      pulled.records.push(...(await pullAllBooks(user.uid)).filter((r) => !pulledIds.has(r.id)));
+    }
     const plan = planSync(local, pulled.records, state.hashes);
     if (plan.apply.length > 0) await applyRecords(plan.apply);
     const sent = await push(user.uid, plan.push);
     const now = Date.now();
-    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now };
+    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now, booksRead: true };
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
     const result = { received: plan.apply.length, sent };
     useSyncStatus.setState({ syncing: false, progress: null, lastSyncAt: now, lastResult: result });
@@ -390,6 +418,9 @@ export function startCloudSync(): void {
   });
   useStore.subscribe((state, prev) => {
     if (!applying && (state.songs !== prev.songs || state.words !== prev.words)) syncSoon();
+  });
+  useBooks.subscribe((state, prev) => {
+    if (!applying && state.loaded && state.books !== prev.books) syncSoon();
   });
   const synced = new Set(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
   onPersist((key) => {

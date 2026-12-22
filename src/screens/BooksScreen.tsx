@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -16,6 +16,9 @@ import { pickBookFile } from '../services/bookText';
 import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
 import { versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
+import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
+import { useSyncStatus } from '../services/sync/cloudSync';
+import { formatBytes } from '../utils/books/driveBooks';
 
 interface PendingImport {
   fileName: string;
@@ -26,6 +29,9 @@ interface PendingImport {
   author: string;
   language: string;
 }
+
+/** A book on this device whose text is in Drive: deleting it asks whether to keep it elsewhere (LYR-219) */
+const inDrive = (book: Book) => !!book.driveAt && !book.notHere;
 
 const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB`;
 
@@ -46,6 +52,7 @@ export default function BooksScreen() {
   const unlinkVersion = useBooks((s) => s.unlinkVersion);
   // The book being linked as a version of another one picked from the list (LYR-217)
   const [linking, setLinking] = useState<Book | null>(null);
+  const removeFromDevice = useBooks((s) => s.removeFromDevice);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +60,16 @@ export default function BooksScreen() {
   // The book whose long-press menu is open
   const [menuBook, setMenuBook] = useState<Book | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Books on Google Drive (LYR-219)
+  const signedIn = useSyncStatus((s) => !!s.user);
+  const driveSettings = useDriveBooks((s) => s.settings);
+  const downloading = useDriveBooks((s) => s.downloading);
+  const checking = useDriveBooks((s) => s.checking);
+  const imported = useDriveBooks((s) => s.imported);
+  const driveError = useDriveBooks((s) => s.error);
+  const [removeEverywhere, setRemoveEverywhere] = useState(false);
+  useEffect(() => prepareDrive(), []);
+  const canCheckFolder = signedIn && !!driveSettings.folder && driveAvailable();
 
   const sorted = useMemo(
     () => [...books].filter((b) => !b.archivedAt).sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt)),
@@ -97,6 +114,7 @@ export default function BooksScreen() {
       const { cover } = parseEpub(file.data);
       if (!cover) return setError('This EPUB has no cover picture.');
       await setCover(book.id, cover);
+      void saveBooksToDrive();
       setNotice(`Cover updated for ${book.title}`);
     } catch (e) {
       setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
@@ -105,7 +123,9 @@ export default function BooksScreen() {
     }
   };
 
-  const open = (book: Book) => {
+  const open = async (book: Book) => {
+    // A book from another device downloads first, then opens at its synced place
+    if (book.notHere && !(await downloadBook(book.id))) return;
     openBook(book.id);
     navigation.navigate('Read', { bookId: book.id });
   };
@@ -124,7 +144,8 @@ export default function BooksScreen() {
           fileHash: pending.fileHash,
         }));
       setPending(null);
-      open(book);
+      void saveBooksToDrive();
+      void open(book);
     } catch (e) {
       setError(`The book couldn't be saved: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -139,12 +160,34 @@ export default function BooksScreen() {
       <ModeSwitch current="books" />
       <View style={styles.titleRow}>
         <Text style={styles.title}>Books</Text>
+        {canCheckFolder && (
+          <TouchableOpacity
+            style={styles.checkButton}
+            onPress={() => {
+              setNotice(null);
+              void checkImportFolder().then((titles) => {
+                if (titles.length === 0) setNotice(`No new books in ${driveSettings.folder?.name ?? 'the Drive folder'}`);
+              });
+            }}
+            disabled={checking}
+            accessibilityRole="button"
+            accessibilityLabel="Check the Drive folder for new books"
+          >
+            {checking ? <ActivityIndicator size="small" color={Colors.text} /> : <Ionicons name="file-tray-outline" size={18} color={Colors.text} />}
+            <Text style={styles.checkText}>Check folder</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
           {busy && !pending ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="add" size={18} color={Colors.white} />}
           <Text style={styles.importText}>Import EPUB</Text>
         </TouchableOpacity>
       </View>
-      {error && <Text style={styles.error}>{error}</Text>}
+      {(error || driveError) && <Text style={styles.error}>{error ?? driveError}</Text>}
+      {imported && imported.length > 0 && (
+        <Pressable style={styles.toast} onPress={() => useDriveBooks.setState({ imported: null })} accessibilityRole="button" accessibilityHint="Hides this line">
+          <Text style={styles.toastText}>{`${imported.length} new ${imported.length === 1 ? 'book' : 'books'} from ${driveSettings.folder?.name ?? 'Drive'}: ${imported.join(', ')}`}</Text>
+        </Pressable>
+      )}
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
       <FlatList
@@ -161,10 +204,12 @@ export default function BooksScreen() {
           const progress = bookProgress(item);
           const chapter = item.chapters[item.position.chapter];
           const versions = versionsOf(books, item.id);
+          const part = downloading[item.id];
+          const away = item.notHere && part === undefined;
           return (
             <Pressable
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-              onPress={() => open(item)}
+              style={({ pressed }) => [styles.card, away && styles.away, pressed && styles.pressed]}
+              onPress={() => void open(item)}
               onLongPress={() => setMenuBook(item)}
               accessibilityRole="button"
               accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
@@ -174,6 +219,7 @@ export default function BooksScreen() {
                 <Text style={styles.bookTitle}>{item.title}</Text>
                 <Text style={styles.meta}>
                   {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
+                  {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
                 </Text>
                 <Text style={styles.meta}>
                   {item.lastOpenedAt
@@ -188,9 +234,27 @@ export default function BooksScreen() {
                     </Text>
                   </View>
                 )}
-                <View style={styles.bar}>
-                  <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
-                </View>
+                {part !== undefined ? (
+                  <>
+                    <Text style={styles.meta}>{`Downloading… ${Math.round(part * 100)}%`}</Text>
+                    <View style={styles.bar}>
+                      <View style={[styles.barFill, styles.downloadFill, { width: `${Math.round(part * 100)}%` }]} />
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.bar}>
+                    <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+                  </View>
+                )}
+                {away && (
+                  <View style={styles.downloadRow}>
+                    <TouchableOpacity style={styles.downloadButton} onPress={() => void open(item)} accessibilityRole="button" accessibilityLabel={`Download ${item.title}`}>
+                      <Ionicons name="cloud-download-outline" size={16} color={Colors.text} />
+                      <Text style={styles.downloadText}>{item.textBytes ? `Download · ${formatBytes(item.textBytes)}` : 'Download'}</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.meta}>Not on this device</Text>
+                  </View>
+                )}
               </View>
             </Pressable>
           );
@@ -287,6 +351,7 @@ export default function BooksScreen() {
             <TouchableOpacity
               style={styles.menuRow}
               onPress={() => {
+                setRemoveEverywhere(false);
                 setToDelete(menuBook);
                 setMenuBook(null);
               }}
@@ -346,26 +411,89 @@ export default function BooksScreen() {
       </Modal>
 
       <ConfirmDialog
-        visible={!!toDelete}
+        visible={!!toDelete && !inDrive(toDelete)}
         title="Delete this book?"
-        message={toDelete ? `${toDelete.title} and its reading place are removed from this device. Words you saved from it stay.` : ''}
+        message={toDelete ? `${toDelete.title} and its reading place are removed${toDelete.notHere ? ' from every device' : ' from this device'}. Words you saved from it stay.` : ''}
         confirmText="Delete"
         destructive
         onConfirm={() => {
           if (toDelete) void deleteBook(toDelete.id);
+          // A book from another device is deleted everywhere, with its Drive files
+          if (toDelete?.driveAt) void deleteBookFromDrive(toDelete.id);
           setToDelete(null);
         }}
         onCancel={() => setToDelete(null)}
       />
+
+      <Modal visible={!!toDelete && inDrive(toDelete)} transparent animationType="fade" onRequestClose={() => setToDelete(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.menu}>
+            <Text style={styles.sheetTitle}>{`Delete ${toDelete?.title ?? 'this book'}?`}</Text>
+            {[
+              { everywhere: false, title: 'Remove from this device', text: 'Stays in Drive and on your other devices. Shows here greyed, ready to download again.' },
+              { everywhere: true, title: 'Delete everywhere', text: "Removed from every device and from Drive. The EPUB in your import folder stays, so it isn't imported again." },
+            ].map((c) => (
+              <Pressable
+                key={c.title}
+                style={[styles.choice, removeEverywhere === c.everywhere && styles.choiceOn]}
+                onPress={() => setRemoveEverywhere(c.everywhere)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: removeEverywhere === c.everywhere }}
+              >
+                <View style={[styles.dot, removeEverywhere === c.everywhere && styles.dotOn]} />
+                <View style={styles.cardText}>
+                  <Text style={styles.bookTitle}>{c.title}</Text>
+                  <Text style={styles.meta}>{c.text}</Text>
+                </View>
+              </Pressable>
+            ))}
+            <Text style={styles.meta}>Words you saved from it stay either way.</Text>
+            <View style={styles.actions}>
+              <TouchableOpacity style={styles.cancel} onPress={() => setToDelete(null)}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cancel}
+                onPress={() => {
+                  const book = toDelete;
+                  setToDelete(null);
+                  if (!book) return;
+                  if (removeEverywhere) {
+                    void deleteBook(book.id);
+                    void deleteBookFromDrive(book.id);
+                  } else void removeFromDevice(book.id);
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.cancelText, { color: Colors.danger, fontWeight: '600' }]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 14, minHeight: 40 },
   importText: { color: Colors.white, fontWeight: '600', fontSize: 14 },
+  checkButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
+  checkText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
+  toast: { backgroundColor: Colors.surfaceLight, borderLeftWidth: 3, borderLeftColor: Colors.success, borderRadius: 10, padding: 10, marginBottom: 12 },
+  toastText: { color: Colors.text, fontSize: 14, lineHeight: 20 },
+  away: { opacity: 0.75 },
+  saved: { color: Colors.success },
+  downloadFill: { backgroundColor: Colors.success },
+  downloadRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  downloadButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, minHeight: 36 },
+  downloadText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
+  choice: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: Colors.surfaceLight, borderRadius: 12, padding: 12, borderWidth: 2, borderColor: 'transparent' },
+  choiceOn: { borderColor: Colors.primary },
+  dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: Colors.textSecondary, marginTop: 2 },
+  dotOn: { borderWidth: 6, borderColor: Colors.primary },
   notice: { color: Colors.success, marginBottom: 12, fontSize: 14 },
   menu: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 12, gap: 4 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 8 },

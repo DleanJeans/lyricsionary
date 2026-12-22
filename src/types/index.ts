@@ -126,6 +126,8 @@ export interface Book {
   versionGroup?: string;
   /** The version the reader shows beside this book; 'none' for this book alone, unset for the one opened last */
   besideVersionId?: string;
+  /** The version shown last before the book was set to be read alone, which the Read screen's quick switch brings back (LYR-229) */
+  lastBesideVersionId?: string;
   /** When the book's list entry last changed (reading place, title...), to keep the newer one when two devices sync (LYR-219) */
   updatedAt?: number;
   /** When the book's text was last rebuilt from its file imported again (LYR-227), to save it to Drive again and download it on other devices */

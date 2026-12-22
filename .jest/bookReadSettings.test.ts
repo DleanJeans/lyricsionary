@@ -23,8 +23,8 @@ const learn = {
 // LYR-214: the Read screen's own settings, started from Learn's
 describe('book reading settings', () => {
   it('start from Learn values with normal line spacing', () => {
-    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true });
-    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true });
+    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true, splitRatio: 0.58 });
+    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true, splitRatio: 0.58 });
   });
 
   it('keep saved values and take Learn values for missing or broken ones', () => {

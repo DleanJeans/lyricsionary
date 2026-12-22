@@ -60,8 +60,11 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
+import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
+/** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
+const SPLIT_COVER_WIDTH = 26;
 
 /**
  * Books mode's reader, in Learn's place (LYR-187): one chapter at a time, each sentence drawn by Learn's line
@@ -112,6 +115,15 @@ export default function ReadScreen() {
   const setUiHidden = useReadingFocus((s) => s.setHidden);
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  // Side by side as a top/bottom split (LYR-229): the lower pane's chapter list and search, and the bar being dragged
+  const [versionChaptersOpen, setVersionChaptersOpen] = useState(false);
+  const [vSearchOpen, setVSearchOpen] = useState(false);
+  const [vSearchText, setVSearchText] = useState('');
+  const [vSearchPos, setVSearchPos] = useState(0);
+  const [dragRatio, setDragRatio] = useState<number | null>(null);
+  const splitHeight = useRef(0);
+  const dragFrom = useRef(0);
+  const besideListRef = useRef<FlatList<string[]>>(null);
   const [headerWidth, setHeaderWidth] = useState(360);
   // Tap the cover or title to shrink them into a mini-cover on the button row (LYR-227); tap the mini-cover to bring them back
   const [coverMini, setCoverMini] = useState(false);
@@ -222,6 +234,8 @@ export default function ReadScreen() {
   const highlightNewWords = useBookSettings((s) => s.highlightNewWords);
   const wideWordSpacing = useBookSettings((s) => s.wideWordSpacing);
   const annotationGap = useBookSettings((s) => s.annotationGap);
+  const splitRatio = useBookSettings((s) => s.splitRatio);
+  const setBookSettings = useBookSettings((s) => s.set);
   const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
@@ -510,14 +524,28 @@ export default function ReadScreen() {
   // The version's text: plain, smaller and quieter, like a song's translation lines in Learn
   const translationStyle = { fontSize: Math.max(13, Math.round(fontSize * 0.85)), lineHeight: Math.round(Math.max(13, fontSize * 0.85) * 1.45) };
   const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
-  // Wide and nothing open on the right: the version gets the right column. Otherwise it goes under each paragraph,
-  // so Word Details or Book settings take the translation column's place (LYR-217, as the Books design has it)
-  const sideBySide = paired && isWide && !settingsOpen && !lookupParams;
+  // Wide and nothing open on the right: the version gets the right column (LYR-217). Otherwise (phones, or Word
+  // Details or Book settings on the right) the book takes the top pane and the version its own pane below (LYR-229)
+  const layout = readerLayout({ paired, isWide, rightPanelOpen: settingsOpen || !!lookupParams });
+  const sideBySide = layout === 'columns';
+  const split = layout === 'split';
   const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!paired) {
       const p = row.a[0];
       return draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
+    }
+    // Split: the top pane has only the book; the version is in the lower pane
+    if (split) {
+      return (
+        <View>
+          {row.a.map((p) => (
+            <React.Fragment key={p}>
+              {draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>)}
+            </React.Fragment>
+          ))}
+        </View>
+      );
     }
     const theirs = translationOf(row);
     if (sideBySide) {
@@ -678,6 +706,58 @@ export default function ReadScreen() {
     setSearchScope('chapter');
   };
   const searchInputRef = useRef<TextInput>(null);
+
+  // The split's lower pane (LYR-229) follows the book: it scrolls to the version's paragraphs paired with the first
+  // paragraph on screen, and marks them. Its own search, while open, moves it instead.
+  const hitBeside = useMemo(() => (split && visible ? pairedBeside(rows, visible.from) : []), [split, visible, rows]);
+  useEffect(() => {
+    if (!split || vSearchOpen || !hitBeside.length) return;
+    const timer = setTimeout(() => besideListRef.current?.scrollToIndex({ index: hitBeside[0], animated: true, viewPosition: 0 }), 60);
+    return () => clearTimeout(timer);
+  }, [split, vSearchOpen, hitBeside[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The lower pane's search finds text in the version's chapter; the book above follows to the paired paragraph
+  const vMatches = useMemo(
+    () => (split && vSearchOpen && besideChapter !== null ? findInChapter(besideParagraphs, vSearchText, besideChapter) : []),
+    [split, vSearchOpen, besideParagraphs, vSearchText, besideChapter],
+  );
+  useEffect(() => setVSearchPos(0), [vSearchText, besideChapter]);
+  const vFound = vMatches[vSearchPos];
+  useEffect(() => {
+    if (!vFound) return;
+    const timer = setTimeout(() => {
+      besideListRef.current?.scrollToIndex({ index: vFound.paragraph, animated: true, viewPosition: 0.2 });
+      listRef.current?.scrollToIndex({ index: rowOfBeside(rows, vFound.paragraph), animated: true, viewPosition: 0 });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [vFound?.paragraph, vFound?.sentence]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stepVSearch = (by: number) => {
+    if (vMatches.length) setVSearchPos((vSearchPos + by + vMatches.length) % vMatches.length);
+  };
+  const closeVSearch = () => {
+    setVSearchOpen(false);
+    setVSearchText('');
+  };
+  useEffect(() => {
+    if (!split) closeVSearch();
+  }, [split]);
+  // A chapter picked from the version's list: the book goes to the chapter paired with it
+  const pickVersionChapter = (versionChapter: number) => {
+    setVersionChaptersOpen(false);
+    if (!chapterPairs) return;
+    const next = bookChapterFor(chapterPairs, versionChapter);
+    if (next !== chapter) goToChapter(next);
+  };
+  // Dragging the bar between the panes resizes them; the size is kept in Book settings
+  const splitDrag = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetY([-4, 4])
+    .onStart(() => {
+      dragFrom.current = splitRatio;
+    })
+    .onUpdate((e) => setDragRatio(clampSplitRatio(dragFrom.current + e.translationY / Math.max(1, splitHeight.current))))
+    .onEnd((e) => setBookSettings({ splitRatio: clampSplitRatio(dragFrom.current + e.translationY / Math.max(1, splitHeight.current)) }))
+    .onFinalize(() => setDragRatio(null));
+  const topShare = dragRatio ?? splitRatio;
   // Web: Ctrl+F / Cmd+F opens the book search (and Esc closes it) instead of the browser's find, as in Learn
   const findState = { web: Platform.OS === 'web', focused, inQuiz: false, hasLyrics: !!text, searchOpen };
   const findStateRef = useRef(findState);
@@ -794,11 +874,15 @@ export default function ReadScreen() {
 
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
   // then goes back to the Books list rather than leaving Books mode
-  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen };
+  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;
-  const backActions = useRef({ closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch });
-  backActions.current = { closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch };
+  const closeBothSearches = () => {
+    closeSearch();
+    closeVSearch();
+  };
+  const backActions = useRef({ closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
+  backActions.current = { closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
@@ -834,7 +918,9 @@ export default function ReadScreen() {
   const chapterCount = text?.chapters.length ?? book.chapters.length;
 
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
-  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, versions.length ? 5 : 4), 20, PixelRatio.getFontScale());
+  // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
+  const quick = quickSwitchVersion(books, book.id);
+  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, (versions.length ? 5 : 4) + (quick ? 1.4 : 0)), 20, PixelRatio.getFontScale());
   const pills = (
     <View style={styles.pills}>
       {versions.length > 0 && (
@@ -846,6 +932,18 @@ export default function ReadScreen() {
           accessibilityLabel={beside ? `Versions, showing ${beside.title} beside` : 'Versions'}
         >
           <Ionicons name="language-outline" size={16} color={beside ? Colors.white : Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
+      {quick && (
+        <TouchableOpacity
+          style={[styles.pill, styles.quickPill]}
+          hitSlop={6}
+          onPress={() => updateBook(book.id, { besideVersionId: quick.id })}
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${quick.title} side by side`}
+        >
+          {quick.languages.length > 0 && <Text style={styles.quickFlag}>{quick.languages.map((l) => getFlagForLanguage(l)).join(' ')}</Text>}
+          <Ionicons name="reorder-two-outline" size={18} color={Colors.primaryLight} />
         </TouchableOpacity>
       )}
       <TouchableOpacity
@@ -935,7 +1033,7 @@ export default function ReadScreen() {
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
           </View>
-          {!!beside && !besideLoading && (
+          {!!beside && !besideLoading && !split && (
             <View style={[styles.besideRow, sideBySide && styles.besideRowWide]}>
               {sideBySide ? (
                 <>
@@ -1055,13 +1153,126 @@ export default function ReadScreen() {
             <ActivityIndicator color={Colors.primary} />
           </View>
         ) : (
+          split && beside && versionText && besideChapter !== null ? (
+            // Side by side as a top/bottom split (LYR-229): the book on top, the version below, no panel around it
+            <View style={styles.split} onLayout={(e) => (splitHeight.current = e.nativeEvent.layout.height)}>
+              <View style={{ flex: topShare }}>
+              <FlatList
+                key="page"
+                ref={listRef}
+                data={rows}
+                keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
+                renderItem={renderRow}
+                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, dragRange, marked]}
+                onViewableItemsChanged={onViewableItemsChanged}
+                viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
+                initialNumToRender={8}
+                windowSize={7}
+                onScrollToIndexFailed={({ index, averageItemLength }) => {
+                  listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+                  setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
+                }}
+                contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
+                ListFooterComponent={
+                  chapter < chapterCount - 1 ? (
+                    <TouchableOpacity style={styles.nextChapter} onPress={() => goToChapter(chapter + 1)}>
+                      <Text style={styles.primaryText}>{`Next chapter: ${text.chapters[chapter + 1]?.title ?? chapter + 2}`}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.endText}>The end</Text>
+                  )
+                }
+              />
+              </View>
+              <GestureDetector gesture={splitDrag}>
+                <View style={styles.splitBar} accessibilityLabel="Drag to resize the two panes">
+                  <View style={styles.grip} />
+                  <View style={styles.splitBarRow}>
+                    <TouchableOpacity onPress={() => setVersionsOpen(true)} accessibilityRole="button" accessibilityLabel={`Versions, showing ${beside.title} below`}>
+                      <BookCover book={beside} width={SPLIT_COVER_WIDTH} />
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.chapterButton} onPress={() => setVersionChaptersOpen(true)} accessibilityRole="button" accessibilityLabel={`Chapters of ${beside.title}`}>
+                      <Text style={styles.chapterText}>{`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`} · ${besideChapter + 1}/${versionText.chapters.length}`}</Text>
+                      <Ionicons name="chevron-down" size={14} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.pill, vSearchOpen && styles.pillOn]}
+                      hitSlop={6}
+                      onPress={vSearchOpen ? closeVSearch : () => setVSearchOpen(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={vSearchOpen ? `Close the search of ${beside.title}` : `Search ${beside.title}`}
+                    >
+                      <Ionicons name="search-outline" size={16} color={vSearchOpen ? Colors.white : Colors.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </GestureDetector>
+              {vSearchOpen && (
+                <View style={[styles.searchBar, styles.vSearchBar]}>
+                  <TextInput
+                    style={styles.searchInput}
+                    value={vSearchText}
+                    onChangeText={setVSearchText}
+                    placeholder={`Search ${beside.title}`}
+                    placeholderTextColor={Colors.textMuted}
+                    autoFocus
+                    returnKeyType="search"
+                    onSubmitEditing={() => stepVSearch(1)}
+                    accessibilityLabel={`Search ${beside.title}`}
+                  />
+                  <Text style={styles.searchCount}>{!vSearchText.trim() ? '' : vMatches.length ? `${vSearchPos + 1}/${vMatches.length}` : '0'}</Text>
+                  <TouchableOpacity onPress={() => stepVSearch(-1)} disabled={vMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
+                    <Ionicons name="chevron-up" size={22} color={vMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => stepVSearch(1)} disabled={vMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
+                    <Ionicons name="chevron-down" size={22} color={vMatches.length < 2 ? Colors.textMuted : Colors.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={closeVSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
+                    <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              )}
+              <View style={{ flex: 1 - topShare }}>
+                <FlatList
+                  key={`beside:${besideId}:${besideChapter}`}
+                  ref={besideListRef}
+                  data={besideParagraphs}
+                  keyExtractor={(_, i) => String(i)}
+                  extraData={[hitBeside, vFound, vSearchText, fontSize]}
+                  initialNumToRender={10}
+                  windowSize={7}
+                  onScrollToIndexFailed={({ index, averageItemLength }) => {
+                    besideListRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+                    setTimeout(() => besideListRef.current?.scrollToIndex({ index, animated: false }), 100);
+                  }}
+                  contentContainerStyle={styles.besideListContent}
+                  renderItem={({ item: sentences, index: p }) => (
+                    <Text style={[styles.translation, translationStyle, styles.besideParagraph, { marginBottom: paragraphGap * 0.7 }, hitBeside.includes(p) && styles.besideParagraphHit]}>
+                      {sentences.map((sentence, s) => {
+                        const lead = s > 0 ? ' ' : '';
+                        if (!vFound || vFound.paragraph !== p || vFound.sentence !== s) return lead + sentence;
+                        const parts = matchParts(sentence, vSearchText);
+                        return (
+                          <React.Fragment key={s}>
+                            {lead + parts.before}
+                            <Text style={styles.resultMatch}>{parts.match}</Text>
+                            {parts.after}
+                          </React.Fragment>
+                        );
+                      })}
+                    </Text>
+                  )}
+                />
+              </View>
+            </View>
+          ) : (
           <FlatList
             key="page"
             ref={listRef}
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
             renderItem={renderRow}
-            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, dragRange, marked]}
+            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -1081,6 +1292,7 @@ export default function ReadScreen() {
               )
             }
           />
+          )
         )}
       </View>
 
@@ -1168,7 +1380,7 @@ export default function ReadScreen() {
                     <TouchableOpacity
                       style={styles.versionPick}
                       onPress={() => {
-                        updateBook(book.id, { besideVersionId: v.id });
+                        updateBook(book.id, versionPickChanges(beside?.id, v.id));
                         setVersionsOpen(false);
                       }}
                       accessibilityRole="radio"
@@ -1204,6 +1416,26 @@ export default function ReadScreen() {
             </ScrollView>
             <Text style={styles.sheetHint}>To link more versions, hold a book in Books and pick Link as a version of.</Text>
           </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={versionChaptersOpen} transparent animationType="fade" onRequestClose={() => setVersionChaptersOpen(false)}>
+        <Pressable style={styles.overlay} onPress={() => setVersionChaptersOpen(false)}>
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle}>{beside ? `Chapters of ${beside.title}` : 'Chapters'}</Text>
+            <Text style={styles.sheetHint}>The book above goes to the chapter that pairs with the one you pick.</Text>
+            <ScrollView>
+              {(versionText?.chapters ?? []).map((c, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === besideChapter && styles.chapterRowOn]}
+                  onPress={() => pickVersionChapter(i)}
+                >
+                  <Text style={[styles.chapterRowText, i === besideChapter && styles.chapterRowTextOn]}>{c.title}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
         </Pressable>
       </Modal>
 
@@ -1301,6 +1533,17 @@ const styles = StyleSheet.create({
   translation: { color: Colors.textSecondary },
   translationBlock: { borderLeftWidth: 2, borderLeftColor: Colors.border, paddingLeft: 10 },
   besideRow: { flexDirection: 'row', gap: 28 },
+  // The split (LYR-229): no panel, the lower pane sits on the page under a thin line with the grip and the bar
+  split: { flex: 1, minHeight: 0 },
+  splitBar: { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 12, paddingBottom: 6, marginTop: 4 },
+  grip: { position: 'absolute', top: 4, left: '50%', width: 36, height: 4, marginLeft: -18, borderRadius: 2, backgroundColor: Colors.border },
+  splitBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vSearchBar: { marginBottom: 6 },
+  besideListContent: { paddingTop: 4, paddingBottom: 40, maxWidth: 820 },
+  besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },
+  besideParagraphHit: { borderLeftColor: Colors.primaryLight, color: Colors.text },
+  quickPill: { gap: 4, paddingHorizontal: 10, borderColor: Colors.primaryLight },
+  quickFlag: { fontSize: 14 },
   besideRowWide: { maxWidth: 1600 },
   besideLabel: { fontSize: 13, color: Colors.textMuted },
   sheetHint: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },

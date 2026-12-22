@@ -3,6 +3,8 @@
  * or Meaning off for reading doesn't change how songs look. A book starts from Learn's values the first time.
  */
 
+import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
+
 export type LineSpacing = 'compact' | 'normal' | 'roomy';
 
 export interface BookSettings {
@@ -20,6 +22,8 @@ export interface BookSettings {
   autoPlayAudio: boolean;
   /** A tap on the page, away from a word, hides the menus and the tab bar or brings them back (LYR-214) */
   tapToHideMenus: boolean;
+  /** Side by side as a top/bottom split (LYR-229): the top pane's share of the height, as last dragged */
+  splitRatio: number;
 }
 
 export const LINE_SPACINGS: { value: LineSpacing; label: string }[] = [
@@ -39,12 +43,12 @@ export const BOOK_FONT_MAX = 32;
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
 /** Settings Learn doesn't have, which start at their own defaults */
-type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus';
-const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus'];
+type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus' | 'splitRatio';
+const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus', 'splitRatio'];
 
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
-  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus',
+  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'splitRatio',
 ];
 
 export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
@@ -53,7 +57,7 @@ export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATI
 
 /** The book settings Learn's values give, for a first open */
 export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
-  const settings = { lineSpacing: 'normal', tapToHideMenus: true } as BookSettings;
+  const settings = { lineSpacing: 'normal', tapToHideMenus: true, splitRatio: SPLIT_RATIO_DEFAULT } as BookSettings;
   for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }
@@ -78,6 +82,7 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
   }
   if (!LINE_SPACINGS.some((s) => s.value === out.lineSpacing)) out.lineSpacing = 'normal';
   out.fontSize = clampBookFontSize(out.fontSize);
+  out.splitRatio = clampSplitRatio(out.splitRatio);
   if (!ANNOTATION_GAP_STEPS.includes(out.annotationGap)) out.annotationGap = base.annotationGap;
   return out;
 }

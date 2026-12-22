@@ -118,9 +118,3 @@ export function splitBarParts(s: { uiHidden: boolean; searchOpen: boolean }): { 
 export function panelReplacesVersion(s: { layout: ReaderLayout; panelOpen: boolean; bookResultsShown: boolean }): boolean {
   return s.layout === 'columns' && s.panelOpen && !s.bookResultsShown;
 }
-
-/** The version's column on the page: half the page's content (at most 1600 wide) less the gap between the columns */
-export function versionColumnBox(pageWidth: number): { width: number; right: number } {
-  const content = Math.min(pageWidth, 1600);
-  return { width: Math.max(0, (content - 28) / 2), right: Math.max(0, pageWidth - 1600) };
-}

@@ -68,8 +68,3 @@ export function openWordDetails(
   else showScreen(params);
   return 'screen';
 }
-
-/** Saving a word leaves Look Up as a screen, but keeps it open when it sits in Learn's right panel */
-export function shouldLeaveAfterSave(embedded: boolean): boolean {
-  return !embedded;
-}

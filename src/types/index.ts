@@ -89,6 +89,8 @@ export interface BookPlace {
 export interface BookChapter {
   title: string;
   paragraphs: string[][];
+  /** How deep the table of contents nests it: unset for the top level, 1 for a chapter inside a part (LYR-227) */
+  level?: number;
 }
 
 /** A book's text, kept apart from the store (services/bookText), since a book is far bigger than its record */
@@ -112,7 +114,7 @@ export interface Book {
   hasCover?: boolean;
   /** When the cover was last replaced, to redraw it */
   coverAt?: number;
-  chapters: { title: string; paragraphs: number }[];
+  chapters: { title: string; paragraphs: number; level?: number }[];
   wordCount: number;
   importedAt: number;
   lastOpenedAt?: number;
@@ -126,6 +128,8 @@ export interface Book {
   besideVersionId?: string;
   /** When the book's list entry last changed (reading place, title...), to keep the newer one when two devices sync (LYR-219) */
   updatedAt?: number;
+  /** When the book's text was last rebuilt from its file imported again (LYR-227), to save it to Drive again and download it on other devices */
+  textAt?: number;
   /** When the book's text was saved to the app's Google Drive folder, so other devices can download it (LYR-219) */
   driveAt?: number;
   /** The coverAt of the cover saved to Drive, to save it again once it's replaced */

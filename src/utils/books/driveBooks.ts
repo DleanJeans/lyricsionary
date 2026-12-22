@@ -52,7 +52,8 @@ export function driveWork(book: Book): { text: boolean; cover: boolean } {
   if (book.notHere) return { text: false, cover: false };
   const hasCover = !!(book.hasCover || book.cover);
   return {
-    text: !book.driveAt,
+    // A text rebuilt after it was saved (LYR-227) goes again
+    text: !book.driveAt || (book.textAt ?? 0) > book.driveAt,
     cover: hasCover && (book.driveCoverAt ?? -1) < (book.coverAt ?? 0),
   };
 }

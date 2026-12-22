@@ -122,10 +122,12 @@ export default function ReadScreen() {
     }
   }, [route.params?.bookId, currentBookId, books, openBook]);
 
-  // The text, read once per book; the reader opens where it was left, or at the place asked for
+  // The text, read once per book and again when it's rebuilt (LYR-227); the reader opens where it was left, or at the place asked for
+  const textAt = books.find((b) => b.id === bookId)?.textAt;
   useEffect(() => {
     if (!bookId) return;
     let cancelled = false;
+    openedFor.current = null;
     setText(null);
     setLoadError(null);
     loadBookText(bookId)
@@ -138,7 +140,7 @@ export default function ReadScreen() {
     return () => {
       cancelled = true;
     };
-  }, [bookId, textVersion]);
+  }, [bookId, textVersion, textAt]);
   // The version beside it: its text, read once per version, then paired with the book's
   const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
   useEffect(() => {
@@ -150,7 +152,7 @@ export default function ReadScreen() {
     return () => {
       cancelled = true;
     };
-  }, [besideId]);
+  }, [besideId, beside?.textAt]);
   const besideLoading = !!besideId && besideText?.id !== besideId;
   const versionText = besideId && besideText?.id === besideId ? besideText.text : null;
   const openedFor = useRef<string | null>(null);
@@ -1185,13 +1187,13 @@ export default function ReadScreen() {
               {(text?.chapters ?? []).map((c, i) => (
                 <TouchableOpacity
                   key={i}
-                  style={[styles.chapterRow, i === chapter && styles.chapterRowOn]}
+                  style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === chapter && styles.chapterRowOn]}
                   onPress={() => {
                     setChapterListOpen(false);
                     goToChapter(i);
                   }}
                 >
-                  <Text style={[styles.chapterRowText, i === chapter && styles.chapterRowTextOn]}>{`${i + 1}. ${c.title}`}</Text>
+                  <Text style={[styles.chapterRowText, i === chapter && styles.chapterRowTextOn]}>{c.title}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>

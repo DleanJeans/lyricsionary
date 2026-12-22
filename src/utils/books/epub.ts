@@ -88,9 +88,13 @@ function xmlElements(xml: string): XmlElement[] {
 
 const localName = (name: string) => name.slice(name.indexOf(':') + 1);
 
-/** A chapter's XHTML as its heading and paragraphs of plain text */
-export function xhtmlParagraphs(xhtml: string): { heading?: string; paragraphs: string[] } {
+/**
+ * A chapter's XHTML as its heading and paragraphs of plain text, and for each element id the paragraph it starts
+ * at, so a table of contents entry that points inside the file (ch.xhtml#part2) can start a chapter there
+ */
+export function xhtmlParagraphs(xhtml: string): { heading?: string; paragraphs: string[]; anchors: Map<string, number> } {
   const paragraphs: string[] = [];
+  const anchors = new Map<string, number>();
   let heading: string | undefined;
   let current = '';
   let inHeading = false;
@@ -115,6 +119,9 @@ export function xhtmlParagraphs(xhtml: string): { heading?: string; paragraphs: 
           return;
         }
         if (BLOCK_TAGS.has(name)) flush();
+        const id = attrs.id ?? (name === 'a' ? attrs.name : undefined);
+        // Text already gathered for the paragraph this element sits in belongs before it
+        if (id && !anchors.has(id)) anchors.set(id, paragraphs.length + (current.trim() ? 1 : 0));
         if (HEADING_TAGS.has(name)) {
           inHeading = true;
           headingText = '';
@@ -144,61 +151,205 @@ export function xhtmlParagraphs(xhtml: string): { heading?: string; paragraphs: 
   parser.write(xhtml);
   parser.end();
   flush();
-  return { heading, paragraphs };
+  return { heading, paragraphs, anchors };
 }
 
-/** Chapter titles from the table of contents (EPUB 3 nav or EPUB 2 NCX), by chapter file path */
-function tocTitles(files: Record<string, Uint8Array>, opfPath: string, manifest: Map<string, { href: string; type: string; props: string }>, spineToc?: string): Map<string, string> {
-  const titles = new Map<string, string>();
+/** One entry of a book's table of contents: the file and the anchor in it where it starts, and how deep it's nested */
+export interface TocEntry {
+  path: string;
+  anchor?: string;
+  title: string;
+  /** 0 for the top level, 1 for a chapter inside a part... */
+  level: number;
+}
+
+const cleanTitle = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+function tocTarget(base: string, href: string): { path: string; anchor?: string } {
+  const hash = href.indexOf('#');
+  const anchor = hash >= 0 ? decodeURIComponent(href.slice(hash + 1)) : '';
+  return { path: resolvePath(base, href), ...(anchor ? { anchor } : {}) };
+}
+
+/** The entries of an EPUB 3 nav document's table of contents (its toc nav, not the page list or landmarks) */
+export function navTocEntries(xml: string, navPath: string): TocEntry[] {
+  const lists: { toc: boolean; entries: TocEntry[] }[] = [];
+  let nav: { toc: boolean; entries: TocEntry[] } | null = null;
+  let navDepth = 0;
+  let olDepth = 0;
+  let link: { href: string; text: string } | null = null;
+  const parser = new Parser(
+    {
+      onopentag(rawName, attrs) {
+        const name = localName(rawName.toLowerCase());
+        if (name === 'nav') {
+          navDepth++;
+          if (navDepth === 1) {
+            const type = attrs['epub:type'] ?? attrs.type ?? attrs.role ?? '';
+            nav = { toc: /(^|\s)(doc-)?toc(\s|$)/.test(type), entries: [] };
+            lists.push(nav);
+            olDepth = 0;
+          }
+          return;
+        }
+        if (!nav) return;
+        if (name === 'ol' || name === 'ul') olDepth++;
+        else if (name === 'a' && attrs.href) link = { href: attrs.href, text: '' };
+      },
+      ontext(text) {
+        if (link) link.text += text;
+      },
+      onclosetag(rawName) {
+        const name = localName(rawName.toLowerCase());
+        if (name === 'nav') {
+          navDepth--;
+          if (navDepth === 0) nav = null;
+          return;
+        }
+        if (!nav) return;
+        if (name === 'ol' || name === 'ul') olDepth--;
+        else if (name === 'a' && link) {
+          const title = cleanTitle(link.text);
+          if (title) nav.entries.push({ ...tocTarget(navPath, link.href), title, level: Math.max(0, olDepth - 1) });
+          link = null;
+        }
+      },
+    },
+    { decodeEntities: true },
+  );
+  parser.write(xml);
+  parser.end();
+  return (lists.find((l) => l.toc && l.entries.length > 0) ?? lists.find((l) => l.entries.length > 0))?.entries ?? [];
+}
+
+/** The entries of an EPUB 2 NCX's navMap, nested as its navPoints are (its pageList is page numbers, not chapters) */
+export function ncxTocEntries(xml: string, ncxPath: string): TocEntry[] {
+  const entries: TocEntry[] = [];
+  let inNavMap = false;
+  let depth = 0;
+  let inText = false;
+  let text = '';
+  let label: string | undefined;
+  const parser = new Parser(
+    {
+      onopentag(rawName, attrs) {
+        const name = localName(rawName.toLowerCase());
+        if (name === 'navmap') inNavMap = true;
+        if (!inNavMap) return;
+        if (name === 'navpoint') {
+          depth++;
+          label = undefined;
+        } else if (name === 'text') {
+          inText = true;
+          text = '';
+        } else if (name === 'content' && attrs.src && depth > 0) {
+          const title = label && cleanTitle(label);
+          if (title) entries.push({ ...tocTarget(ncxPath, attrs.src), title, level: depth - 1 });
+          label = undefined;
+        }
+      },
+      ontext(t) {
+        if (inText) text += t;
+      },
+      onclosetag(rawName) {
+        const name = localName(rawName.toLowerCase());
+        if (name === 'navmap') inNavMap = false;
+        if (!inNavMap) return;
+        if (name === 'text') {
+          inText = false;
+          label = text;
+        } else if (name === 'navpoint') depth--;
+      },
+    },
+    { xmlMode: true, decodeEntities: true },
+  );
+  parser.write(xml);
+  parser.end();
+  return entries;
+}
+
+/** The book's table of contents: the EPUB 3 nav, else the EPUB 2 NCX */
+function tocEntries(files: Record<string, Uint8Array>, opfPath: string, manifest: Map<string, ManifestItem>, spineToc?: string): TocEntry[] {
   const nav = [...manifest.values()].find((m) => m.props.split(' ').includes('nav'));
   if (nav) {
     const navPath = resolvePath(opfPath, nav.href);
     const xml = readText(files, navPath);
-    if (xml) {
-      let href: string | undefined;
-      let text = '';
-      const parser = new Parser(
-        {
-          onopentag(name, attrs) {
-            if (name.toLowerCase() === 'a' && attrs.href) {
-              href = resolvePath(navPath, attrs.href);
-              text = '';
-            }
-          },
-          ontext(t) {
-            if (href) text += t;
-          },
-          onclosetag(name) {
-            if (name.toLowerCase() === 'a' && href) {
-              const title = text.replace(/\s+/g, ' ').trim();
-              if (title && !titles.has(href)) titles.set(href, title);
-              href = undefined;
-            }
-          },
-        },
-        { decodeEntities: true },
-      );
-      parser.write(xml);
-      parser.end();
-    }
+    const entries = xml ? navTocEntries(xml, navPath) : [];
+    if (entries.length > 0) return entries;
   }
-  if (titles.size === 0 && spineToc && manifest.get(spineToc)) {
-    const ncxPath = resolvePath(opfPath, manifest.get(spineToc)!.href);
+  const ncx = (spineToc ? manifest.get(spineToc) : undefined) ?? [...manifest.values()].find((m) => m.type === 'application/x-dtbncx+xml');
+  if (ncx) {
+    const ncxPath = resolvePath(opfPath, ncx.href);
     const xml = readText(files, ncxPath);
-    if (xml) {
-      const els = xmlElements(xml);
-      let label: string | undefined;
-      for (const el of els) {
-        if (localName(el.name) === 'text') label = el.text.replace(/\s+/g, ' ').trim();
-        if (localName(el.name) === 'content' && el.attrs.src && label) {
-          const path = resolvePath(ncxPath, el.attrs.src);
-          if (!titles.has(path)) titles.set(path, label);
-          label = undefined;
-        }
-      }
-    }
+    if (xml) return ncxTocEntries(xml, ncxPath);
   }
-  return titles;
+  return [];
+}
+
+/** A spine file's text, as buildChapters takes it */
+export interface SpineText {
+  path: string;
+  heading?: string;
+  /** Each paragraph's sentences */
+  paragraphs: string[][];
+  anchors: Map<string, number>;
+}
+
+/**
+ * The book's chapters, as its table of contents has them (LYR-227): each entry starts a chapter where it points (a
+ * file, or an anchor inside one), and every file after it that the contents don't name is part of that chapter, so
+ * a chapter split over several files reads as one. Parts keep their depth, to show their chapters under them. A
+ * book without a usable table of contents gets a chapter per file.
+ */
+export function buildChapters(spine: SpineText[], toc: TocEntry[]): BookChapter[] {
+  const inSpine = new Set(spine.map((s) => s.path));
+  const byPath = new Map<string, TocEntry[]>();
+  for (const entry of toc) {
+    if (!inSpine.has(entry.path)) continue;
+    byPath.set(entry.path, [...(byPath.get(entry.path) ?? []), entry]);
+  }
+  if (byPath.size === 0) {
+    return spine
+      .filter((s) => s.paragraphs.length > 0)
+      .map((s, i) => ({ title: s.heading ?? `Chapter ${i + 1}`, paragraphs: s.paragraphs }));
+  }
+
+  const chapters: (BookChapter & { level: number })[] = [];
+  let current: (BookChapter & { level: number }) | null = null;
+  const add = (file: SpineText, from: number, to: number) => {
+    if (to <= from) return;
+    // Text before the first entry of the contents: a chapter of its own
+    if (!current) {
+      current = { title: file.heading ?? `Chapter ${chapters.length + 1}`, paragraphs: [], level: 0 };
+      chapters.push(current);
+    }
+    current.paragraphs.push(...file.paragraphs.slice(from, to));
+  };
+  for (const file of spine) {
+    const starts = (byPath.get(file.path) ?? [])
+      .map((entry) => ({ entry, at: Math.min(entry.anchor ? file.anchors.get(entry.anchor) ?? 0 : 0, file.paragraphs.length) }))
+      .sort((a, b) => a.at - b.at);
+    let cursor = 0;
+    for (const { entry, at } of starts) {
+      add(file, cursor, at);
+      cursor = Math.max(cursor, at);
+      current = { title: entry.title, paragraphs: [], level: entry.level };
+      chapters.push(current);
+    }
+    add(file, cursor, file.paragraphs.length);
+  }
+
+  // An entry with no text of its own goes, unless it's a part with chapters under it: then its title is its page
+  const out: BookChapter[] = [];
+  chapters.forEach((c, i) => {
+    if (c.paragraphs.length === 0) {
+      const next = chapters[i + 1];
+      if (!next || next.level <= c.level) return;
+      c.paragraphs = [[c.title]];
+    }
+    out.push(c.level > 0 ? { title: c.title, paragraphs: c.paragraphs, level: c.level } : { title: c.title, paragraphs: c.paragraphs });
+  });
+  return out;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -306,20 +457,28 @@ export function parseEpub(data: Uint8Array): ParsedBook {
 
   const languageCode = meta('language');
   const language = languageCode ? getLanguageNameFromCode(languageCode.split('-')[0].toLowerCase()) ?? undefined : undefined;
-  const titles = tocTitles(files, opfPath, manifest, spineEl?.attrs.toc);
+  const toc = tocEntries(files, opfPath, manifest, spineEl?.attrs.toc);
 
-  const chapters: BookChapter[] = [];
+  const texts: SpineText[] = [];
   for (const idref of spine) {
     const item = manifest.get(idref);
     if (!item || !/html|xml/.test(item.type)) continue;
     const path = resolvePath(opfPath, item.href);
     const xhtml = readText(files, path);
     if (!xhtml) continue;
-    const { heading, paragraphs } = xhtmlParagraphs(xhtml);
-    if (paragraphs.length === 0) continue;
-    const sentences = paragraphs.map((p) => splitSentences(p, language)).filter((s) => s.length > 0);
-    chapters.push({ title: titles.get(path) ?? heading ?? `Chapter ${chapters.length + 1}`, paragraphs: sentences });
+    const { heading, paragraphs, anchors } = xhtmlParagraphs(xhtml);
+    // Each paragraph's sentences; an anchor keeps its place among the paragraphs left
+    const kept: string[][] = [];
+    const keptAt: number[] = [];
+    paragraphs.forEach((p) => {
+      keptAt.push(kept.length);
+      const sentences = splitSentences(p, language);
+      if (sentences.length > 0) kept.push(sentences);
+    });
+    keptAt.push(kept.length);
+    texts.push({ path, heading, paragraphs: kept, anchors: new Map([...anchors].map(([id, at]) => [id, keptAt[Math.min(at, keptAt.length - 1)]])) });
   }
+  const chapters = buildChapters(texts, toc);
   if (chapters.length === 0) throw new EpubError('No text was found in this EPUB', 'empty');
 
   const found = findCover(files, opfPath, els, manifest);

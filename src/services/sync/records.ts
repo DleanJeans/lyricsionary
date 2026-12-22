@@ -103,6 +103,13 @@ export function mergeBooks(local: Book, remote: Book): Book {
     merged.textBytes = other.textBytes;
   }
   if ((other.driveCoverAt ?? 0) > (merged.driveCoverAt ?? 0)) merged.driveCoverAt = other.driveCoverAt;
+  // Chapters rebuilt from the file (LYR-227): the newer text's chapters and place, since the old place counts old chapters
+  if ((other.textAt ?? 0) > (merged.textAt ?? 0)) {
+    merged.textAt = other.textAt;
+    merged.chapters = other.chapters;
+    merged.wordCount = other.wordCount;
+    merged.position = other.position;
+  }
   return merged;
 }
 

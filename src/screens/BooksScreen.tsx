@@ -13,6 +13,7 @@ import { Colors } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
 import { pickBookFile } from '../services/bookText';
+import { rebuildBook } from '../services/rebuildBook';
 import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
 import { versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
@@ -135,6 +136,8 @@ export default function BooksScreen() {
     setBusy(true);
     try {
       const same = books.find((b) => b.fileHash === pending.fileHash);
+      // The same file again: its chapters are rebuilt (LYR-227), and it stays the same book
+      if (same) await rebuildBook(same.id, pending.parsed);
       const book =
         same ??
         (await addBook(pending.parsed, {
@@ -293,7 +296,7 @@ export default function BooksScreen() {
                   </View>
                 )}
                 {books.some((b) => b.fileHash === pending.fileHash) && (
-                  <Text style={styles.foundText}>This book is already in your books, so it opens the one you have.</Text>
+                  <Text style={styles.foundText}>This book is already in your books: its chapters are updated from this file, and it opens where you left off.</Text>
                 )}
                 <View style={styles.actions}>
                   <TouchableOpacity style={styles.cancel} onPress={() => setPending(null)}>
@@ -304,7 +307,7 @@ export default function BooksScreen() {
                     onPress={finishImport}
                     disabled={!pending.language || busy}
                   >
-                    {busy ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.confirmText}>Import and open</Text>}
+                    {busy ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.confirmText}>{books.some((b) => b.fileHash === pending.fileHash) ? 'Update and open' : 'Import and open'}</Text>}
                   </TouchableOpacity>
                 </View>
               </>

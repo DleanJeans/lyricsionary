@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from '../services/storageWrites';
-import { deleteBookText, saveBookText } from '../services/bookText';
+import { deleteBookText, loadBookText, saveBookText } from '../services/bookText';
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
+import { chapterList, placeRemapper } from '../utils/books/remap';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
@@ -27,6 +28,12 @@ interface BooksState {
   setAppMode: (mode: AppMode) => void;
   /** Saves an imported book and its text, and returns the new book */
   addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string; driveFileId?: string }) => Promise<Book>;
+  /**
+   * Rebuilds a book's text from its file imported again (LYR-227), keeping the book: its reading place moves to
+   * the same paragraph in the new chapters. Returns how to move other places in it (word contexts), or null when
+   * the text came out the same
+   */
+  rebuildBookText: (id: string, parsed: ParsedBook) => Promise<((place: BookPlace) => BookPlace) | null>;
   /** Changes a book, as a change that syncs to the other devices (its updatedAt moves) */
   updateBook: (id: string, updates: Partial<Omit<Book, 'id'>>) => void;
   /** Changes a book without counting as an edit: what was saved to Drive, whether its text is here (LYR-219) */
@@ -86,7 +93,7 @@ export const useBooks = create<BooksState>((set, get) => ({
       format: 'epub',
       fileHash: details.fileHash,
       ...(details.driveFileId ? { driveFileId: details.driveFileId } : {}),
-      chapters: parsed.chapters.map((c) => ({ title: c.title, paragraphs: c.paragraphs.length })),
+      chapters: chapterList(parsed.chapters),
       wordCount: countBookWords(parsed.chapters).words,
       importedAt: now,
       updatedAt: now,
@@ -99,6 +106,25 @@ export const useBooks = create<BooksState>((set, get) => ({
     set({ books });
     await saveBooks(books);
     return book;
+  },
+
+  rebuildBookText: async (id, parsed) => {
+    const book = get().books.find((b) => b.id === id);
+    if (!book) return null;
+    const old = book.notHere ? null : await loadBookText(id).catch(() => null);
+    if (old && JSON.stringify(old.chapters) === JSON.stringify(parsed.chapters)) return null;
+    const remap = placeRemapper(old?.chapters ?? book.chapters, parsed.chapters);
+    await saveBookText({ bookId: id, chapters: parsed.chapters });
+    const position = remap(book.position);
+    get().updateBook(id, {
+      chapters: chapterList(parsed.chapters),
+      wordCount: countBookWords(parsed.chapters).words,
+      position: { chapter: position.chapter, paragraph: position.paragraph },
+      // Drive gets the new text, and other devices download it again
+      textAt: Date.now(),
+      notHere: false,
+    });
+    return remap;
   },
 
   updateBook: (id, updates) => get().patchBook(id, { ...updates, updatedAt: Date.now() }),
@@ -120,8 +146,10 @@ export const useBooks = create<BooksState>((set, get) => ({
         byId.delete(id);
         continue;
       }
-      // What's only about this device stays: whether the text is here, and an old book's cover kept in its record
-      byId.set(id, mine ? { ...book, notHere: mine.notHere, ...(mine.cover ? { cover: mine.cover } : {}) } : { ...book, notHere: true });
+      // What's only about this device stays: whether the text is here, and an old book's cover kept in its record.
+      // A book whose chapters were rebuilt on another device (LYR-227) downloads its new text again
+      const rebuilt = !!mine && (book.textAt ?? 0) > (mine.textAt ?? 0);
+      byId.set(id, mine ? { ...book, notHere: mine.notHere || rebuilt, ...(mine.cover ? { cover: mine.cover } : {}) } : { ...book, notHere: true });
     }
     const books = [...byId.values()];
     const currentBookId = get().currentBookId;

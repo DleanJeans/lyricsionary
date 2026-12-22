@@ -1,0 +1,54 @@
+import type { BookChapter, BookPlace } from '../../types';
+
+/**
+ * A book's text rebuilt from the same file (LYR-227: chapters now follow the table of contents) keeps its
+ * paragraphs but groups them into other chapters. This maps a place in the old chapters to the same paragraph in
+ * the new ones, so the reading place and saved word contexts still point at their sentence. The old text, when
+ * it's here, is matched paragraph by paragraph; without it (only the chapter sizes are known), by count.
+ */
+export function placeRemapper(
+  oldChapters: ({ paragraphs: string[][] } | { paragraphs: number })[],
+  newChapters: BookChapter[],
+): (place: BookPlace) => BookPlace {
+  const newPlaces: { chapter: number; paragraph: number; key: string }[] = [];
+  newChapters.forEach((c, chapter) => c.paragraphs.forEach((p, paragraph) => newPlaces.push({ chapter, paragraph, key: p.join(' ') })));
+  const oldStarts: number[] = [];
+  const oldKeys: (string | null)[] = [];
+  for (const c of oldChapters) {
+    oldStarts.push(oldKeys.length);
+    if (typeof c.paragraphs === 'number') for (let i = 0; i < c.paragraphs; i++) oldKeys.push(null);
+    else for (const p of c.paragraphs) oldKeys.push(p.join(' '));
+  }
+  const last = Math.max(0, newPlaces.length - 1);
+  // Old paragraph index -> new paragraph index, walking both in order
+  const map: number[] = [];
+  let j = 0;
+  oldKeys.forEach((key, i) => {
+    if (key === null) {
+      map.push(Math.min(i, last));
+      return;
+    }
+    let found = -1;
+    for (let k = j; k < Math.min(newPlaces.length, j + 50); k++) {
+      if (newPlaces[k].key === key) {
+        found = k;
+        break;
+      }
+    }
+    if (found >= 0) j = found + 1;
+    map.push(found >= 0 ? found : Math.min(j, last));
+  });
+
+  return (place) => {
+    if (newPlaces.length === 0 || oldKeys.length === 0) return { ...place, chapter: 0, paragraph: 0 };
+    const chapter = Math.min(Math.max(0, place.chapter), oldChapters.length - 1);
+    const end = chapter + 1 < oldStarts.length ? oldStarts[chapter + 1] : oldKeys.length;
+    const g = Math.min(oldStarts[chapter] + Math.max(0, place.paragraph), Math.max(oldStarts[chapter], end - 1));
+    const to = newPlaces[map[Math.min(g, map.length - 1)]];
+    return { ...place, chapter: to.chapter, paragraph: to.paragraph };
+  };
+}
+
+/** A book's chapter list as its record keeps it: titles, sizes and the table of contents' nesting */
+export const chapterList = (chapters: BookChapter[]): { title: string; paragraphs: number; level?: number }[] =>
+  chapters.map((c) => (c.level ? { title: c.title, paragraphs: c.paragraphs.length, level: c.level } : { title: c.title, paragraphs: c.paragraphs.length }));

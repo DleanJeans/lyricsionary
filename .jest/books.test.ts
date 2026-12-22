@@ -146,7 +146,7 @@ describe('parseEpub', () => {
   });
 
   it('keeps a heading and leaves out scripts and styles', () => {
-    expect(xhtmlParagraphs('<h2>Title</h2><script>x()</script><p>One <i>two</i>.</p>')).toEqual({ heading: 'Title', paragraphs: ['Title', 'One two.'] });
+    expect(xhtmlParagraphs('<h2>Title</h2><script>x()</script><p>One <i>two</i>.</p>')).toMatchObject({ heading: 'Title', paragraphs: ['Title', 'One two.'] });
   });
 });
 

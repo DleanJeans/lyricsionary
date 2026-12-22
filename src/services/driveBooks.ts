@@ -239,6 +239,11 @@ export async function downloadBook(bookId: string): Promise<boolean> {
       const files = await listAppFiles(token);
       const text = files.find((f) => f.name === textFileName(bookId));
       if (!text) throw new Error("This book's text isn't in Drive yet. Open the app on the device it came from to save it.");
+      const book = useBooks.getState().books.find((b) => b.id === bookId);
+      // Its chapters were rebuilt on another device (LYR-227) and that text isn't saved yet: the old one wouldn't match
+      if (book && (book.textAt ?? 0) > (book.driveAt ?? 0)) {
+        throw new Error("This book's new chapters aren't in Drive yet. Open the app on the device where it was imported again to save them.");
+      }
       setDownloading(bookId, 0.2);
       const json = await readFileText(token, text.id);
       setDownloading(bookId, 0.8);

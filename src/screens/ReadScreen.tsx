@@ -58,6 +58,7 @@ import type { WordLookups } from '../utils/lineLookups';
 import type { BookText, RootTabParamList, WordEntry } from '../types';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
+import ChapterEndLink from '../components/ChapterEndLink';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
@@ -1231,15 +1232,7 @@ export default function ReadScreen() {
                 onScroll={onPageScroll}
                 scrollEventThrottle={100}
                 contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
-                ListFooterComponent={
-                  chapter < chapterCount - 1 ? (
-                    <TouchableOpacity style={styles.nextChapter} onPress={() => goToChapter(chapter + 1)}>
-                      <Text style={styles.primaryText}>{`Next chapter: ${text.chapters[chapter + 1]?.title ?? chapter + 2}`}</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <Text style={styles.endText}>The end</Text>
-                  )
-                }
+                ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
               />
               </Animated.View>
               <GestureDetector gesture={splitDrag}>
@@ -1346,15 +1339,7 @@ export default function ReadScreen() {
             onScroll={onPageScroll}
                 scrollEventThrottle={100}
                 contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
-            ListFooterComponent={
-              chapter < chapterCount - 1 ? (
-                <TouchableOpacity style={styles.nextChapter} onPress={() => goToChapter(chapter + 1)}>
-                  <Text style={styles.primaryText}>{`Next chapter: ${text.chapters[chapter + 1]?.title ?? chapter + 2}`}</Text>
-                </TouchableOpacity>
-              ) : (
-                <Text style={styles.endText}>The end</Text>
-              )
-            }
+            ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
           />
           )
         )}
@@ -1619,7 +1604,6 @@ const styles = StyleSheet.create({
   versionSwapText: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
   listContent: { paddingBottom: 80, maxWidth: 820 },
   listContentWide: { maxWidth: 1600 },
-  nextChapter: { alignSelf: 'center', backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center', marginTop: 12 },
   endText: { textAlign: 'center', color: Colors.textMuted, marginTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   emptyText: { color: Colors.textSecondary, fontSize: 15, textAlign: 'center' },

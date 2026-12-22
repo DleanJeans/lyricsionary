@@ -16,6 +16,7 @@ import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hasNavigationBar, setNavigationBarHidden } from '../utils/navigationBar';
 import WordSheet from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
@@ -116,7 +117,13 @@ export default function ReadScreen() {
   const uiHidden = useReadingFocus((s) => s.hidden);
   // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
   const safeBottom = useSafeAreaInsets().bottom;
-  const sheetBottomInset = uiHidden ? Math.max(safeBottom, 48) : 0;
+  const navBarHideable = hasNavigationBar();
+  const sheetBottomInset = uiHidden ? (navBarHideable ? safeBottom : Math.max(safeBottom, 48)) : 0;
+  // Hide UI also hides the system navigation buttons (a swipe from the edge shows them briefly)
+  useEffect(() => {
+    setNavigationBarHidden(uiHidden);
+    return () => setNavigationBarHidden(false);
+  }, [uiHidden]);
   const setUiHidden = useReadingFocus((s) => s.setHidden);
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   // LYR-234: the corner button fades out after hideButtonDelay seconds without scrolling and comes back on a scroll

@@ -6,9 +6,11 @@ const { readFileSync } = require('fs');
 describe('Word Details after deleting a context', () => {
   const screen: string = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
 
-  it('drops the removed context once saved', () => {
+  it('keeps the removed context card after saving, until Word Details is left', () => {
     const save = screen.slice(screen.indexOf('const handleSave = async'), screen.indexOf('const backToPage ='));
-    expect(save).toContain('setUndoData(null)');
+    expect(save).not.toContain('setUndoData');
+    // Saving changes the words, which must not fill the form in again under the removed card
+    expect(screen).toContain('if (!isNewLookup && (wordId || !existingWord || undoData)) return;');
   });
 
   it('fills the form in afresh after it is left with nothing unsaved', () => {

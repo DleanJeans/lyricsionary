@@ -356,7 +356,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const existingWord = findExistingWord();
       // Picking another language for the same word keeps it and what's been typed, unless the word
       // is saved in that language, whose details then fill in
-      if (!isNewLookup && (wordId || !existingWord)) return;
+      // A removed context's card stays, to undo it, until Word Details is left, saved or not (LYR-256)
+      if (!isNewLookup && (wordId || !existingWord || undoData)) return;
       // The form is filled in again from the saved word, which then is what counts as saved
       formResetRef.current = true;
       setSavedSnapshot(null);
@@ -789,8 +790,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const saved = findSavedWord(useStore.getState().words, displayWord, language);
       if (saved && (saved.note ?? '') !== note.trim()) await updateWordEntry(saved.id, { note: note.trim() || undefined });
       if (!formResetRef.current) setSavedSnapshot(savedKey);
-      // A removed context is gone for good once saved
-      setUndoData(null);
     } finally {
       setIsSaving(false);
     }

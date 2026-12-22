@@ -323,7 +323,7 @@ function WordCard({
             )}
             {choosingLevel && (
               <View style={styles.levelPicker}>
-                <WordSkillBars entry={item} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} />
+                <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} />
                 {onRemove && <DeleteWordButton onPress={() => onRemove(item)} />}
               </View>
             )}

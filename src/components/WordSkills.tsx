@@ -200,8 +200,11 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
   );
 }
 
-/** A saved word's score ring and its skill bars (and one per meaning); tapping a bar sets it. Shared by Word Details and the word card. */
-export function WordSkillBars({ entry, onSetSkill }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
+/**
+ * A saved word's score ring and its skill bars (and one per meaning); tapping a bar sets it. Shared by Word Details and the word card.
+ * `bare` (the word sheet, LYR-224) leaves out the "Tap a skill to set it" hint and the score ring: the sheet's badge shows the score.
+ */
+export function WordSkillBars({ entry, onSetSkill, bare = false }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; bare?: boolean }) {
   // The skill (or a meaning's key) whose 0 / 50 / 100% buttons are showing, after tapping its row
   const [editing, setEditing] = useState<string | null>(null);
   const score = wordScore(entry);
@@ -233,9 +236,9 @@ export function WordSkillBars({ entry, onSetSkill }: { entry: WordEntry; onSetSk
                 ))}
             </React.Fragment>
           ))}
-          {onSetSkill && !editing && <Text style={styles.setHint}>{senses.length ? 'Tap a skill or a meaning to set it' : 'Tap a skill to set it'}</Text>}
+          {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill or a meaning to set it' : 'Tap a skill to set it'}</Text>}
         </View>
-        <ScoreRing score={score} />
+        {!bare && <ScoreRing score={score} />}
       </View>
   );
 }

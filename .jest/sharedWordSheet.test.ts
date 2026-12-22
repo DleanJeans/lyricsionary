@@ -40,3 +40,13 @@ describe('One word sheet for songs and books (LYR-224)', () => {
     expect(hook).toMatch(/context: selectedLine \?\? '',[\s\S]*\.\.\.source,/);
   });
 });
+
+describe('Word sheet skill list (LYR-224)', () => {
+  it('the sheet leaves out the "Tap a skill to set it" hint and the % ring; Word Details keeps them', () => {
+    const skills = src('components/WordSkills.tsx');
+    expect(skills).toContain('{!bare && <ScoreRing score={score} />}');
+    expect(skills).toContain('onSetSkill && !editing && !bare &&');
+    expect(src('components/WordCard.tsx')).toContain('<WordSkillBars entry={item} bare={inSheet}');
+    expect(skills).toContain('<WordSkillBars entry={entry} onSetSkill={onSetSkill} />');
+  });
+});

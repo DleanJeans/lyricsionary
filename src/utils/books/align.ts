@@ -1,0 +1,201 @@
+import type { BookChapter } from '../../types';
+
+/**
+ * Pairs two versions of a book (LYR-217), e.g. an original and its translation, so the reader can show them
+ * side by side: chapters in order (skipping a chapter only one version has, like a title page), then paragraphs
+ * by length inside each chapter pair with the Gale and Church method (a paragraph may match two, or none), then
+ * sentences one to one only where it is sure. Worked out when the reader opens, so nothing is stored.
+ */
+
+/** One row of the reader: paragraphs of the open book (a) and of the version beside it (b) that say the same */
+export interface ParagraphPair {
+  a: number[];
+  b: number[];
+  /** The sentences pair one to one (same count, lengths in line), so the row can show sentence, translation, … */
+  lines: boolean;
+}
+
+const paragraphLength = (sentences: string[]) => sentences.reduce((sum, s) => sum + s.length, 0) + Math.max(0, sentences.length - 1);
+const chapterLength = (chapter: BookChapter) => chapter.paragraphs.reduce((sum, p) => sum + paragraphLength(p), 0);
+
+/** How long the version's text runs for each letter of the book's, e.g. about 0.9 for German into English */
+export function textRatio(a: BookChapter[], b: BookChapter[]): number {
+  const la = a.reduce((sum, c) => sum + chapterLength(c), 0);
+  const lb = b.reduce((sum, c) => sum + chapterLength(c), 0);
+  return la > 0 && lb > 0 ? lb / la : 1;
+}
+
+// Standard normal distribution, by Abramowitz and Stegun 7.1.26
+function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+// Gale and Church (1993): how far apart two lengths are, given the usual ratio and spread of a translation
+const VARIANCE = 6.8;
+function lengthCost(la: number, lb: number, ratio: number): number {
+  if (la === 0 && lb === 0) return 0;
+  const mean = (la + lb / ratio) / 2;
+  const z = (ratio * la - lb) / Math.sqrt(VARIANCE * mean);
+  const p = Math.max(1e-12, 2 * (1 - normalCdf(Math.abs(z))));
+  return -Math.log(p);
+}
+
+// How often each kind of match comes up (paragraphs of the open book : of the version)
+const PARAGRAPH_MOVES: [number, number, number][] = [
+  [1, 1, -Math.log(0.89)],
+  [1, 0, -Math.log(0.005)],
+  [0, 1, -Math.log(0.005)],
+  [2, 1, -Math.log(0.045)],
+  [1, 2, -Math.log(0.045)],
+  [2, 2, -Math.log(0.011)],
+];
+
+/**
+ * Lowest-cost path through an n by m grid, kept to a band around the diagonal so a long chapter stays quick.
+ * Returns the steps taken, as [moves along a, moves along b], from the start.
+ */
+function alignPath(
+  n: number,
+  m: number,
+  moves: [number, number, number][],
+  stepCost: (i: number, j: number, da: number, db: number) => number,
+): [number, number][] {
+  const band = Math.max(50, Math.abs(n - m) + 50);
+  const lo = (i: number) => Math.max(0, Math.round((i * m) / Math.max(1, n)) - band);
+  const hi = (i: number) => Math.min(m, Math.round((i * m) / Math.max(1, n)) + band);
+  const cost: Float64Array[] = [];
+  const back: Int8Array[] = [];
+  const at = (i: number, j: number) => {
+    if (i < 0 || j < lo(i) || j > hi(i)) return Infinity;
+    return cost[i][j - lo(i)];
+  };
+  for (let i = 0; i <= n; i++) {
+    const from = lo(i);
+    const row = new Float64Array(hi(i) - from + 1).fill(Infinity);
+    const rowBack = new Int8Array(row.length).fill(-1);
+    cost.push(row);
+    back.push(rowBack);
+    for (let j = from; j <= hi(i); j++) {
+      if (i === 0 && j === 0) {
+        row[0] = 0;
+        continue;
+      }
+      for (let k = 0; k < moves.length; k++) {
+        const [da, db, prior] = moves[k];
+        if (i - da < 0 || j - db < 0) continue;
+        const before = at(i - da, j - db);
+        if (before === Infinity) continue;
+        const total = before + prior + stepCost(i, j, da, db);
+        if (total < row[j - from]) {
+          row[j - from] = total;
+          rowBack[j - from] = k;
+        }
+      }
+    }
+  }
+  const steps: [number, number][] = [];
+  let i = n;
+  let j = m;
+  while (i > 0 || j > 0) {
+    const k = j >= lo(i) && j <= hi(i) ? back[i][j - lo(i)] : -1;
+    // Off the band (shouldn't happen): finish with single steps
+    const [da, db] = k >= 0 ? moves[k] : i > 0 ? [1, 0] : [0, 1];
+    steps.push([da, db]);
+    i -= da;
+    j -= db;
+  }
+  return steps.reverse();
+}
+
+/** Whether a paragraph pair's sentences pair one to one: the same count, and each pair's lengths near the usual ratio */
+export function sentencesPair(a: string[], b: string[], ratio: number): boolean {
+  if (!a.length || a.length !== b.length) return false;
+  return a.every((sentence, i) => {
+    const la = sentence.length;
+    const lb = b[i].length;
+    if (!la || !lb) return false;
+    const r = lb / (la * ratio);
+    // Short sentences ("Yes.", "Er schwieg.") vary more by nature
+    const slack = Math.min(la, lb) < 25 ? 3 : 1.8;
+    return r <= slack && r >= 1 / slack;
+  });
+}
+
+/**
+ * Pairs a chapter's paragraphs with the version's chapter. Every paragraph of both shows up once, in order;
+ * a paragraph only one version has gets a row with nothing on the other side.
+ */
+export function alignParagraphs(a: string[][], b: string[][], ratio = 1): ParagraphPair[] {
+  const la = a.map(paragraphLength);
+  const lb = b.map(paragraphLength);
+  const sum = (lengths: number[], end: number, count: number) => {
+    let total = 0;
+    for (let k = end - count; k < end; k++) total += lengths[k];
+    return total;
+  };
+  const steps = alignPath(a.length, b.length, PARAGRAPH_MOVES, (i, j, da, db) => lengthCost(sum(la, i, da), sum(lb, j, db), ratio));
+  const rows: ParagraphPair[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [da, db] of steps) {
+    const ra = Array.from({ length: da }, (_, k) => i + k);
+    const rb = Array.from({ length: db }, (_, k) => j + k);
+    const sa = ra.flatMap((p) => a[p]);
+    const sb = rb.flatMap((p) => b[p]);
+    rows.push({ a: ra, b: rb, lines: sentencesPair(sa, sb, ratio) });
+    i += da;
+    j += db;
+  }
+  return rows;
+}
+
+// Chapters are long, so lengths are compared as a ratio (a translation runs 10 to 20% longer or shorter)
+const CHAPTER_MOVES: [number, number, number][] = [
+  [1, 1, 0],
+  [1, 0, 2],
+  [0, 1, 2],
+];
+
+/**
+ * Which chapter of the version goes with each chapter of the book, in order; null for a chapter the version
+ * doesn't have. A short extra chapter (a title page, contents) is skipped readily, a long one only when the
+ * lengths around it show it has no pair.
+ */
+export function pairChapters(a: BookChapter[], b: BookChapter[]): (number | null)[] {
+  const la = a.map(chapterLength);
+  const lb = b.map(chapterLength);
+  const totalA = la.reduce((s, l) => s + l, 0) || 1;
+  const totalB = lb.reduce((s, l) => s + l, 0) || 1;
+  const ratio = totalB / totalA;
+  const steps = alignPath(a.length, b.length, CHAPTER_MOVES, (i, j, da, db) => {
+    if (da && db) {
+      const off = Math.log((lb[j - 1] + 50) / ((la[i - 1] + 50) * ratio));
+      return (off * off) / (2 * 0.3 * 0.3);
+    }
+    // Skipping a chapter costs more the more of the book it holds
+    return da ? 40 * (la[i - 1] / totalA) : 40 * (lb[j - 1] / totalB);
+  });
+  const map: (number | null)[] = new Array(a.length).fill(null);
+  let i = 0;
+  let j = 0;
+  for (const [da, db] of steps) {
+    if (da && db) map[i] = j;
+    i += da;
+    j += db;
+  }
+  return map;
+}
+
+/** For each paragraph of the open book, the row it is in */
+export function rowOfParagraph(rows: ParagraphPair[], paragraphCount: number): number[] {
+  const out = new Array<number>(paragraphCount).fill(0);
+  rows.forEach((row, r) => {
+    for (const p of row.a) out[p] = r;
+  });
+  return out;
+}
+
+/** The reader's rows for a chapter with no version beside it: one paragraph each */
+export const singleRows = (count: number): ParagraphPair[] => Array.from({ length: count }, (_, p) => ({ a: [p], b: [], lines: false }));

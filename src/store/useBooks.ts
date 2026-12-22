@@ -7,6 +7,7 @@ import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
+import { linkBooks, unlinkBook } from '../utils/books/versions';
 
 /**
  * Books mode (LYR-187): the books and which half of the app shows. Kept apart from useStore so the songs and
@@ -32,6 +33,10 @@ interface BooksState {
   deleteBook: (id: string) => Promise<void>;
   openBook: (id: string) => void;
   setPosition: (id: string, position: BookPlace) => void;
+  /** Links two books as versions of each other (LYR-217); a book already linked brings its other versions */
+  linkVersions: (aId: string, bId: string) => void;
+  /** Takes a book out of its versions */
+  unlinkVersion: (id: string) => void;
 }
 
 const saveBooks = (books: Book[]) => persist(BOOKS_KEY, () => JSON.stringify(books)).catch((e) => console.warn('Saving books failed', e));
@@ -97,7 +102,7 @@ export const useBooks = create<BooksState>((set, get) => ({
   },
 
   deleteBook: async (id) => {
-    const books = get().books.filter((b) => b.id !== id);
+    const books = unlinkBook(get().books, id).filter((b) => b.id !== id);
     set({ books, currentBookId: get().currentBookId === id ? books[0]?.id ?? null : get().currentBookId });
     await saveBooks(books);
     await deleteBookText(id).catch(() => {});
@@ -116,6 +121,18 @@ export const useBooks = create<BooksState>((set, get) => ({
     const book = get().books.find((b) => b.id === id);
     if (!book || (book.position.chapter === position.chapter && book.position.paragraph === position.paragraph)) return;
     get().updateBook(id, { position: { chapter: position.chapter, paragraph: position.paragraph } });
+  },
+
+  linkVersions: (aId, bId) => {
+    const books = linkBooks(get().books, aId, bId, uuidv4);
+    set({ books });
+    void saveBooks(books);
+  },
+
+  unlinkVersion: (id) => {
+    const books = unlinkBook(get().books, id);
+    set({ books });
+    void saveBooks(books);
   },
 }));
 

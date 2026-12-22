@@ -14,6 +14,7 @@ import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
 import { pickBookFile } from '../services/bookText';
 import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
+import { versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 
 interface PendingImport {
@@ -28,7 +29,10 @@ interface PendingImport {
 
 const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB`;
 
-/** Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one to delete it */
+/**
+ * Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one for its menu (cover,
+ * linking versions of the same book, LYR-217, and delete)
+ */
 export default function BooksScreen() {
   const navigation = useNavigation<any>();
   // Back on the Books list asks to quit, as on Songs, instead of falling back to Songs mode (LYR-214)
@@ -38,6 +42,10 @@ export default function BooksScreen() {
   const openBook = useBooks((s) => s.openBook);
   const deleteBook = useBooks((s) => s.deleteBook);
   const setCover = useBooks((s) => s.setCover);
+  const linkVersions = useBooks((s) => s.linkVersions);
+  const unlinkVersion = useBooks((s) => s.unlinkVersion);
+  // The book being linked as a version of another one picked from the list (LYR-217)
+  const [linking, setLinking] = useState<Book | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,13 +160,14 @@ export default function BooksScreen() {
         renderItem={({ item }) => {
           const progress = bookProgress(item);
           const chapter = item.chapters[item.position.chapter];
+          const versions = versionsOf(books, item.id);
           return (
             <Pressable
               style={({ pressed }) => [styles.card, pressed && styles.pressed]}
               onPress={() => open(item)}
               onLongPress={() => setMenuBook(item)}
               accessibilityRole="button"
-              accessibilityHint="Opens the book. Hold for its cover and delete options."
+              accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
             >
               <BookCover book={item} />
               <View style={styles.cardText}>
@@ -171,6 +180,14 @@ export default function BooksScreen() {
                     ? `${chapter?.title ?? `Chapter ${item.position.chapter + 1}`} · ${Math.round(progress * 100)}% read`
                     : `Not opened yet · ${item.wordCount.toLocaleString()} words`}
                 </Text>
+                {versions.length > 0 && (
+                  <View style={styles.versionsRow}>
+                    <Ionicons name="link-outline" size={14} color={Colors.primaryLight} />
+                    <Text style={styles.versionsText}>
+                      {`Versions: ${versions.map((v) => `${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`).join(', ')}`}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.bar}>
                   <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
                 </View>
@@ -240,6 +257,33 @@ export default function BooksScreen() {
               <Ionicons name="image-outline" size={20} color={Colors.text} />
               <Text style={styles.menuText}>Change cover from an EPUB</Text>
             </TouchableOpacity>
+            {sorted.length > 1 && (
+              <TouchableOpacity
+                style={styles.menuRow}
+                onPress={() => {
+                  setLinking(menuBook);
+                  setMenuBook(null);
+                }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="link-outline" size={20} color={Colors.text} />
+                <Text style={styles.menuText}>Link as a version of…</Text>
+              </TouchableOpacity>
+            )}
+            {!!menuBook && versionsOf(books, menuBook.id).length > 0 && (
+              <TouchableOpacity
+                style={styles.menuRow}
+                onPress={() => {
+                  unlinkVersion(menuBook.id);
+                  setNotice(`${menuBook.title} is no longer linked to its other versions`);
+                  setMenuBook(null);
+                }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="unlink-outline" size={20} color={Colors.text} />
+                <Text style={styles.menuText}>Unlink from its versions</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.menuRow}
               onPress={() => {
@@ -252,6 +296,52 @@ export default function BooksScreen() {
               <Text style={[styles.menuText, { color: Colors.danger }]}>Delete</Text>
             </TouchableOpacity>
           </View>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={!!linking} transparent animationType="fade" onRequestClose={() => setLinking(null)}>
+        <Pressable style={styles.overlay} onPress={() => setLinking(null)} accessibilityLabel="Close">
+          <Pressable style={styles.menu} onPress={() => {}}>
+            <Text style={styles.sheetTitle}>Link as a version of…</Text>
+            <Text style={styles.foundText}>
+              {`Pick the same book in another language or edition. ${linking?.title ?? ''} then opens with it beside, paragraph by paragraph.`}
+            </Text>
+            <ScrollView style={styles.linkList}>
+              {sorted
+                .filter((b) => linking && b.id !== linking.id)
+                .map((b) => {
+                  const linked = !!linking?.versionGroup && b.versionGroup === linking.versionGroup;
+                  return (
+                    <TouchableOpacity
+                      key={b.id}
+                      style={[styles.linkRow, linked && styles.disabled]}
+                      disabled={linked}
+                      onPress={() => {
+                        if (!linking) return;
+                        linkVersions(linking.id, b.id);
+                        setNotice(`${linking.title} and ${b.title} are linked as versions`);
+                        setLinking(null);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: linked }}
+                    >
+                      <BookCover book={b} width={32} />
+                      <View style={styles.cardText}>
+                        <Text style={styles.menuText}>{b.title}</Text>
+                        <Text style={styles.meta}>
+                          {[b.author, b.languages.map((l) => getFlagForLanguage(l)).join(' '), linked ? 'Already linked' : ''].filter(Boolean).join(' · ')}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+            </ScrollView>
+            <View style={styles.actions}>
+              <TouchableOpacity style={styles.cancel} onPress={() => setLinking(null)} accessibilityRole="button">
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
         </Pressable>
       </Modal>
 
@@ -291,6 +381,10 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: Colors.textSecondary },
   bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginTop: 4 },
   barFill: { height: 6, backgroundColor: Colors.primary },
+  versionsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  versionsText: { fontSize: 13, color: Colors.primaryLight, flexShrink: 1 },
+  linkList: { maxHeight: 360, marginTop: 8 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
   sheet: { maxHeight: '90%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16 },
   sheetContent: { padding: 20, gap: 8 },

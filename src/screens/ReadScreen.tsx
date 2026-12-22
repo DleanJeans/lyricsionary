@@ -47,11 +47,19 @@ import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
+import { getFlagForLanguage } from '../constants/languages';
+import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
+import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
+
+const NO_PARAGRAPHS: string[][] = [];
 
 /**
  * Books mode's reader, in Learn's place (LYR-187): one chapter at a time, each sentence drawn by Learn's line
  * code (renderLyricLine) so words have their level's color and their meaning and IPA above, flowing into
  * paragraphs like a page. Tapping a word opens Word Details with its sentence as the context, from this book.
+ * A book linked with other versions (LYR-217) shows one of them beside it, paragraph pair by paragraph pair:
+ * two columns on wide screens, the translation under each paragraph on phones, and sentence by sentence (like
+ * Learn Song) where the sentences pair one to one.
  */
 export default function ReadScreen() {
   const navigation = useNavigation<any>();
@@ -63,13 +71,19 @@ export default function ReadScreen() {
   const setPosition = useBooks((s) => s.setPosition);
   const bookId = route.params?.bookId ?? currentBookId ?? undefined;
   const book = books.find((b) => b.id === bookId);
+  const updateBook = useBooks((s) => s.updateBook);
+  // The book's other versions (LYR-217) and the one shown beside it
+  const versions = useMemo(() => (bookId ? versionsOf(books, bookId) : []), [books, bookId]);
+  const beside = bookId ? besideVersion(books, bookId) : undefined;
+  const besideId = beside?.id;
 
   const [text, setText] = useState<BookText | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [chapter, setChapter] = useState(book?.position.chapter ?? 0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
   const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number } | null>(null);
-  const [visible, setVisible] = useState<{ from: number; to: number } | null>(null);
+  // The paragraphs on screen (of this book, and the first of the version beside it, LYR-217)
+  const [visible, setVisible] = useState<{ from: number; to: number; besideFrom?: number } | null>(null);
   // The toolbar's pills (LYR-214): search, pick words and Book settings, as in Learn
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -81,8 +95,9 @@ export default function ReadScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(360);
-  const listRef = useRef<FlatList<string[]>>(null);
+  const listRef = useRef<FlatList<ParagraphPair>>(null);
   const scrollTarget = useRef<number | null>(null);
 
   // The book named in the address or by Books becomes the current one
@@ -109,6 +124,20 @@ export default function ReadScreen() {
       cancelled = true;
     };
   }, [bookId]);
+  // The version beside it: its text, read once per version, then paired with the book's
+  const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
+  useEffect(() => {
+    if (!besideId) return;
+    let cancelled = false;
+    loadBookText(besideId)
+      .then((loaded) => !cancelled && setBesideText({ id: besideId, text: loaded }))
+      .catch(() => !cancelled && setBesideText({ id: besideId, text: null }));
+    return () => {
+      cancelled = true;
+    };
+  }, [besideId]);
+  const besideLoading = !!besideId && besideText?.id !== besideId;
+  const versionText = besideId && besideText?.id === besideId ? besideText.text : null;
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!book || !text || openedFor.current === `${book.id}:${route.params?.openKey ?? ''}`) return;
@@ -118,8 +147,36 @@ export default function ReadScreen() {
     scrollTarget.current = at.paragraph;
   }, [book, text, route.params?.at, route.params?.openKey]);
 
-  const paragraphs = text?.chapters[chapter]?.paragraphs ?? [];
+  const paragraphs = text?.chapters[chapter]?.paragraphs ?? NO_PARAGRAPHS;
   const languages = book?.languages ?? [];
+
+  // Pairing with the version beside (LYR-217): chapters in order, then paragraphs by length, then sentences where sure
+  const chapterPairs = useMemo(() => (text && versionText ? pairChapters(text.chapters, versionText.chapters) : null), [text, versionText]);
+  const ratio = useMemo(() => (text && versionText ? textRatio(text.chapters, versionText.chapters) : 1), [text, versionText]);
+  const besideChapter = chapterPairs?.[chapter] ?? null;
+  const besideParagraphs = versionText && besideChapter !== null ? versionText.chapters[besideChapter]?.paragraphs ?? NO_PARAGRAPHS : NO_PARAGRAPHS;
+  const paired = besideChapter !== null && besideParagraphs.length > 0;
+  const rows = useMemo<ParagraphPair[]>(
+    () => (paired ? alignParagraphs(paragraphs, besideParagraphs, ratio) : singleRows(paragraphs.length)),
+    [paired, paragraphs, besideParagraphs, ratio],
+  );
+  const rowOf = useMemo(() => rowOfParagraph(rows, paragraphs.length), [rows, paragraphs.length]);
+  // Each sentence's paired sentence, where the sentences of a row pair one to one: the meaning above a word and a
+  // saved context's translation come from it, as from a song line's translation
+  const pairedSentence = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const row of rows) {
+      if (!row.lines) continue;
+      const theirs = row.b.flatMap((p) => besideParagraphs[p] ?? []);
+      let k = 0;
+      for (const p of row.a) (paragraphs[p] ?? []).forEach((_, s) => map.set(bookLineIndex(p, s), theirs[k++]));
+    }
+    return map;
+  }, [rows, paragraphs, besideParagraphs]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const besideLanguages = beside?.languages ?? [];
+  const besideFlag = besideLanguages.map((l) => getFlagForLanguage(l)).join(' ');
 
   // The Book settings (LYR-214): Learn's display settings, the reader's own copy, so the page looks like a song in Learn
   const words = useStore((s) => s.words);
@@ -245,6 +302,7 @@ export default function ReadScreen() {
           word: cleaned,
           wordId: saved?.id,
           lyricsLine: paragraphs[paragraph]?.[sentence],
+          translationLine: pairedSentence.get(line),
           originalLanguages: languages,
           source: 'Learn',
           occurrence,
@@ -255,7 +313,7 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen],
+    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen, pairedSentence],
   );
 
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
@@ -343,70 +401,162 @@ export default function ReadScreen() {
       });
   };
 
-  const renderParagraph = ({ item, index }: { item: string[]; index: number }) => (
-    <GestureDetector gesture={paragraphDrag(index, item)}>
-    <View style={[styles.paragraph, { marginBottom: fontSize * PARAGRAPH_GAP_RATIO[lineSpacing] }, foundParagraph === index && styles.foundParagraph]}>
-      {item.map((sentence, s) => (
-        <React.Fragment key={s}>
-          {s > 0 && <View style={{ width: fontSize * 0.3 }} />}
-          {renderLyricLine({
-            text: sentence,
-            lineIndex: bookLineIndex(index, s),
-            lineLanguages: languages,
-            wordLanguagesOf: () => languages,
-            ctx,
-            lookups,
-            findWordContext: (entry, line, at) => pickWordContext(entry.contexts, undefined, line, at),
-            fittingMeaning: (entry, wordCtx) => fittingMeaning(entry, wordCtx, undefined, peekWiktionaryDefinitions(entry.word, entry.language) ?? []),
-            settings,
-            flagsOn: false,
-            selectedWord: selected?.word ?? null,
-            selectedLineIndex: selected?.line ?? null,
-            selectedOccurrence: selected?.occurrence ?? 1,
-            isPreloadPending: preload.isPending,
-            markMode,
-            onWordPress: (word, occurrence) => pressWord(index, s, word, occurrence),
-            inline: true,
-            lineHeightRatio,
-            isDragged: (i) => dragRange?.paragraph === index && dragRange.sentence === s && i >= dragRange.from && i <= dragRange.to,
-            onWordLayout: (i) => (event) => {
-              (wordRects.current[`${index}:${s}`] ??= [])[i] = event.nativeEvent.layout;
-            },
-            wrap: (drawn, layout) => {
-              sentenceLayouts.current[`${index}:${s}`] = { text: sentence, layout };
-              return drawn;
-            },
-          })}
-        </React.Fragment>
-      ))}
-    </View>
-    </GestureDetector>
-  );
+  const paragraphGap = fontSize * PARAGRAPH_GAP_RATIO[lineSpacing];
+  const renderSentence = (paragraph: number, s: number, sentence: string) => {
+    const translation = pairedSentence.get(bookLineIndex(paragraph, s));
+    return renderLyricLine({
+      text: sentence,
+      lineIndex: bookLineIndex(paragraph, s),
+      lineLanguages: languages,
+      wordLanguagesOf: () => languages,
+      ctx,
+      lookups,
+      findWordContext: (entry, line, at) => pickWordContext(entry.contexts, undefined, line, at),
+      fittingMeaning: (entry, wordCtx) => fittingMeaning(entry, wordCtx, translation, peekWiktionaryDefinitions(entry.word, entry.language) ?? []),
+      settings,
+      flagsOn: false,
+      selectedWord: selected?.word ?? null,
+      selectedLineIndex: selected?.line ?? null,
+      selectedOccurrence: selected?.occurrence ?? 1,
+      isPreloadPending: preload.isPending,
+      markMode,
+      onWordPress: (word, occurrence) => pressWord(paragraph, s, word, occurrence),
+      inline: true,
+      lineHeightRatio,
+      isDragged: (i) => dragRange?.paragraph === paragraph && dragRange.sentence === s && i >= dragRange.from && i <= dragRange.to,
+      onWordLayout: (i) => (event) => {
+        (wordRects.current[`${paragraph}:${s}`] ??= [])[i] = event.nativeEvent.layout;
+      },
+      wrap: (drawn, layout) => {
+        sentenceLayouts.current[`${paragraph}:${s}`] = { text: sentence, layout };
+        return drawn;
+      },
+    });
+  };
+  const paragraphWords = (index: number) =>
+    (paragraphs[index] ?? []).map((sentence, s) => (
+      <React.Fragment key={s}>
+        {s > 0 && <View style={{ width: fontSize * 0.3 }} />}
+        {renderSentence(index, s, sentence)}
+      </React.Fragment>
+    ));
+  // A paragraph of this book, where a drag across words selects a phrase (LYR-222); `only` keeps the drag to one
+  // sentence when each sentence has its own line (line by line), since word places are measured in their own line
+  const draggable = (p: number, child: React.ReactNode, only?: number) => {
+    const sentences = paragraphs[p] ?? [];
+    return <GestureDetector gesture={paragraphDrag(p, only === undefined ? sentences : sentences.map((t, i) => (i === only ? t : '')))}>{child}</GestureDetector>;
+  };
+  // The version's text: plain, smaller and quieter, like a song's translation lines in Learn
+  const translationStyle = { fontSize: Math.max(13, Math.round(fontSize * 0.85)), lineHeight: Math.round(Math.max(13, fontSize * 0.85) * 1.45) };
+  const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
+  // Wide and nothing open on the right: the version gets the right column. Otherwise it goes under each paragraph,
+  // so Word Details or Book settings take the translation column's place (LYR-217, as the Books design has it)
+  const sideBySide = paired && isWide && !settingsOpen && !lookupParams;
+  const renderRow = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
+    const found = foundParagraph !== null && row.a.includes(foundParagraph);
+    if (!paired) {
+      const p = row.a[0];
+      return draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
+    }
+    const theirs = translationOf(row);
+    if (sideBySide) {
+      return (
+        <View style={[styles.pairRow, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>
+          <View style={styles.pairColumn}>
+            {row.a.map((p, k) => (
+              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, k > 0 && { marginTop: paragraphGap }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+            ))}
+          </View>
+          <View style={styles.pairColumn}>
+            {theirs.map((t, k) => (
+              <Text key={k} style={[styles.translation, translationStyle, k > 0 && { marginTop: paragraphGap }]}>
+                {t}
+              </Text>
+            ))}
+          </View>
+        </View>
+      );
+    }
+    // Close translation: each sentence on its own line with its pair under it, like Learn Song
+    if (row.lines) {
+      return (
+        <View style={[{ marginBottom: paragraphGap }, found && styles.foundParagraph]}>
+          {row.a.flatMap((p) =>
+            (paragraphs[p] ?? []).map((sentence, s) => (
+              <View key={`${p}:${s}`} style={styles.linePair}>
+                {draggable(p, <View style={styles.paragraph}>{renderSentence(p, s, sentence)}</View>, s)}
+                <Text style={[styles.translation, translationStyle]}>{`${besideFlag} ${pairedSentence.get(bookLineIndex(p, s)) ?? ''}`}</Text>
+              </View>
+            )),
+          )}
+        </View>
+      );
+    }
+    // Otherwise the paragraph, then its translation under it
+    return (
+      <View style={[{ marginBottom: paragraphGap }, found && styles.foundParagraph]}>
+        {row.a.map((p, k) => (
+          <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, k > 0 && { marginTop: paragraphGap * 0.5 }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+        ))}
+        {theirs.length > 0 && (
+          <View style={[styles.translationBlock, row.a.length > 0 && { marginTop: 6 }]}>
+            {theirs.map((t, k) => (
+              <Text key={k} style={[styles.translation, translationStyle]}>
+                {k === 0 ? `${besideFlag} ${t}` : t}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  };
 
+  // The list's items are rows (a paragraph, or a paragraph pair with a version beside); the place is kept in paragraphs
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const indexes = viewableItems.map((v) => v.index).filter((i): i is number => i !== null);
-    if (!indexes.length) return;
-    setVisible({ from: Math.min(...indexes), to: Math.max(...indexes) });
+    const shown = indexes.map((i) => rowsRef.current[i]).filter(Boolean);
+    const ours = shown.flatMap((row) => row.a);
+    if (!ours.length) return;
+    const theirs = shown.flatMap((row) => row.b);
+    setVisible({ from: Math.min(...ours), to: Math.max(...ours), besideFrom: theirs.length ? Math.min(...theirs) : undefined });
   }).current;
 
-  // The place is saved as the reader scrolls: the first paragraph on screen
+  // The place is saved as the reader scrolls: the first paragraph on screen, and the version's too, so it opens
+  // at the same place when read on its own
   const currentBook = useRef(book);
   currentBook.current = book;
+  const besidePlace = useRef<{ id?: string; chapter: number | null }>({ chapter: null });
+  besidePlace.current = { id: besideId, chapter: besideChapter };
   useEffect(() => {
     if (!visible || !currentBook.current || scrollTarget.current !== null) return;
     setPosition(currentBook.current.id, { chapter, paragraph: visible.from });
+    const other = besidePlace.current;
+    if (other.id && other.chapter !== null && visible.besideFrom !== undefined) setPosition(other.id, { chapter: other.chapter, paragraph: visible.besideFrom });
   }, [visible, chapter, setPosition]);
 
-  // Goes to the paragraph the book was left at, once the chapter's paragraphs are drawn
+  // Goes to the paragraph the book was left at, once the chapter's rows are drawn
   useEffect(() => {
     const target = scrollTarget.current;
-    if (target === null || !paragraphs.length) return;
+    if (target === null || !paragraphs.length || besideLoading) return;
     const timer = setTimeout(() => {
       scrollTarget.current = null;
-      if (target > 0 && target < paragraphs.length) listRef.current?.scrollToIndex({ index: target, animated: false });
+      const row = rowOf[target] ?? target;
+      if (target > 0 && target < paragraphs.length) listRef.current?.scrollToIndex({ index: row, animated: false });
     }, 50);
     return () => clearTimeout(timer);
-  }, [paragraphs, chapter]);
+  }, [rows, chapter, besideLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Another version picked to show beside (or none): the rows change, so the paragraph at the top is found again
+  const lastRows = useRef(rows);
+  useEffect(() => {
+    const before = lastRows.current;
+    lastRows.current = rows;
+    if (before === rows || before.length === 0 || scrollTarget.current !== null || !visible) return;
+    const row = rowOf[visible.from];
+    if (row === undefined) return;
+    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: row, animated: false }), 50);
+    return () => clearTimeout(timer);
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goToChapter = (next: number, paragraph = 0) => {
     if (!text || next < 0 || next >= text.chapters.length) return;
@@ -431,7 +581,7 @@ export default function ReadScreen() {
   // The found sentence's paragraph comes into view
   useEffect(() => {
     if (!found) return;
-    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: found.paragraph, animated: true, viewPosition: 0.3 }), 60);
+    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: rowOf[found.paragraph] ?? found.paragraph, animated: true, viewPosition: 0.3 }), 60);
     return () => clearTimeout(timer);
   }, [found?.paragraph, found?.sentence]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepSearch = (by: number) => {
@@ -591,9 +741,20 @@ export default function ReadScreen() {
   const chapterCount = text?.chapters.length ?? book.chapters.length;
 
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
-  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth), 20, PixelRatio.getFontScale());
+  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, versions.length ? 4 : 3), 20, PixelRatio.getFontScale());
   const pills = (
     <View style={styles.pills}>
+      {versions.length > 0 && (
+        <TouchableOpacity
+          style={[styles.pill, !!beside && styles.pillOn]}
+          hitSlop={6}
+          onPress={() => setVersionsOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={beside ? `Versions, showing ${beside.title} beside` : 'Versions'}
+        >
+          <Ionicons name="language-outline" size={16} color={beside ? Colors.white : Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         style={[styles.pill, searchOpen && styles.pillOn]}
         hitSlop={6}
@@ -656,6 +817,24 @@ export default function ReadScreen() {
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
           </View>
+          {!!beside && !besideLoading && (
+            <View style={[styles.besideRow, sideBySide && styles.besideRowWide]}>
+              {sideBySide ? (
+                <>
+                  <Text style={[styles.besideLabel, styles.pairColumn]}>{`${languages.map((l) => getFlagForLanguage(l)).join(' ')} ${book.title}`}</Text>
+                  <Text style={[styles.besideLabel, styles.pairColumn]}>{`${besideFlag} ${beside.title}`}</Text>
+                </>
+              ) : (
+                <Text style={styles.besideLabel}>
+                  {!versionText
+                    ? `${beside.title} can't be opened on this device.`
+                    : paired
+                    ? `With ${besideFlag} ${beside.title}`
+                    : `${beside.title} has no chapter that pairs with this one.`}
+                </Text>
+              )}
+            </View>
+          )}
           {searchOpen && (
             <View>
               <View style={styles.searchBar}>
@@ -742,7 +921,7 @@ export default function ReadScreen() {
           <View style={styles.center}>
             <Text style={styles.emptyText}>{loadError}</Text>
           </View>
-        ) : !text ? (
+        ) : !text || besideLoading ? (
           <View style={styles.center}>
             <ActivityIndicator color={Colors.primary} />
           </View>
@@ -750,10 +929,10 @@ export default function ReadScreen() {
           <FlatList
             key="page"
             ref={listRef}
-            data={paragraphs}
-            keyExtractor={(_, i) => `${chapter}:${i}`}
-            renderItem={renderParagraph}
-            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, dragRange, marked]}
+            data={rows}
+            keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
+            renderItem={renderRow}
+            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -762,7 +941,7 @@ export default function ReadScreen() {
               listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
               setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
             }}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
             ListFooterComponent={
               chapter < chapterCount - 1 ? (
                 <TouchableOpacity style={styles.nextChapter} onPress={() => goToChapter(chapter + 1)}>
@@ -804,6 +983,7 @@ export default function ReadScreen() {
             entry={selectedEntry ?? null}
             book={cardBook}
             lyricsLine={selectedSentence}
+            translationLine={selected ? pairedSentence.get(selected.line) : undefined}
             originalLanguages={languages}
             occurrence={selected.occurrence}
             ignoreLanguage={languages[0] || 'unknown'}
@@ -842,6 +1022,58 @@ export default function ReadScreen() {
       ) : null}
 
       <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
+
+      <Modal visible={versionsOpen} transparent animationType="fade" onRequestClose={() => setVersionsOpen(false)}>
+        <Pressable style={styles.overlay} onPress={() => setVersionsOpen(false)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <Text style={styles.sheetTitle}>Versions</Text>
+            <Text style={styles.sheetHint}>Show another version beside this book, paragraph by paragraph.</Text>
+            <ScrollView>
+              {[{ id: NO_VERSION, title: 'This book alone', languages: [] as string[], author: undefined as string | undefined }, ...versions].map((v) => {
+                const on = v.id === NO_VERSION ? !beside : beside?.id === v.id;
+                return (
+                  <View key={v.id} style={[styles.versionRow, on && styles.chapterRowOn]}>
+                    <TouchableOpacity
+                      style={styles.versionPick}
+                      onPress={() => {
+                        updateBook(book.id, { besideVersionId: v.id });
+                        setVersionsOpen(false);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                    >
+                      <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.primary : Colors.textSecondary} />
+                      <View style={styles.versionText}>
+                        <Text style={[styles.chapterRowText, on && styles.chapterRowTextOn]}>
+                          {v.id === NO_VERSION ? v.title : `${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
+                        </Text>
+                        {!!v.author && <Text style={styles.author}>{v.author}</Text>}
+                      </View>
+                    </TouchableOpacity>
+                    {v.id !== NO_VERSION && (
+                      <TouchableOpacity
+                        style={styles.versionSwap}
+                        onPress={() => {
+                          // Reads that version instead, with this book beside it
+                          updateBook(v.id, { besideVersionId: book.id });
+                          setVersionsOpen(false);
+                          openBook(v.id);
+                          navigation.navigate('Read', { bookId: v.id, openKey: Date.now() });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Read ${v.title} instead`}
+                      >
+                        <Text style={styles.versionSwapText}>Read this one</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <Text style={styles.sheetHint}>To link more versions, hold a book in Books and pick Link as a version of.</Text>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal visible={chapterListOpen} transparent animationType="fade" onRequestClose={() => setChapterListOpen(false)}>
         <Pressable style={styles.overlay} onPress={() => setChapterListOpen(false)}>
@@ -912,7 +1144,23 @@ const styles = StyleSheet.create({
   chapterButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.surface, flex: 1 },
   chapterText: { color: Colors.textSecondary, fontSize: 14, flexShrink: 1 },
   paragraph: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
+  // A paragraph pair (LYR-217): this book on the left, the version on the right, sharing one row so they line up
+  pairRow: { flexDirection: 'row', gap: 28 },
+  pairColumn: { flex: 1, minWidth: 0 },
+  linePair: { marginBottom: 8 },
+  translation: { color: Colors.textSecondary },
+  translationBlock: { borderLeftWidth: 2, borderLeftColor: Colors.border, paddingLeft: 10 },
+  besideRow: { flexDirection: 'row', gap: 28 },
+  besideRowWide: { maxWidth: 1600 },
+  besideLabel: { fontSize: 13, color: Colors.textMuted },
+  sheetHint: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
+  versionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingRight: 6 },
+  versionPick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10 },
+  versionText: { flex: 1, minWidth: 0 },
+  versionSwap: { minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: Colors.border },
+  versionSwapText: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
   listContent: { paddingBottom: 80, maxWidth: 820 },
+  listContentWide: { maxWidth: 1600 },
   nextChapter: { alignSelf: 'center', backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center', marginTop: 12 },
   endText: { textAlign: 'center', color: Colors.textMuted, marginTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },

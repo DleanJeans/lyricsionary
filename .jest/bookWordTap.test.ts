@@ -70,7 +70,9 @@ describe('Book drag to select a phrase (LYR-222)', () => {
 
   it('the reader wraps each paragraph in the drag gesture and passes dragRange to the list', () => {
     const read = src('screens/ReadScreen.tsx');
-    expect(read).toContain('<GestureDetector gesture={paragraphDrag(index, item)}>');
+    // Every paragraph is drawn through draggable(), also beside a version (LYR-217)
+    expect(read).toContain('<GestureDetector gesture={paragraphDrag(p, ');
+    expect(read.match(/draggable\(p, </g)?.length).toBeGreaterThanOrEqual(4);
     expect(read).toContain('dragRange, marked]}');
   });
 });

@@ -18,7 +18,8 @@ export function titleFitsBeside(title: string, room: number, fontSize: number, f
 export const TITLE_COVER_WIDTH = 34;
 export const TITLE_GAP = 10;
 export const PILLS_WIDTH = 3 * 44 + 2 * 6;
-export const titleRoomBeside = (rowWidth: number) => rowWidth - TITLE_COVER_WIDTH - PILLS_WIDTH - 2 * TITLE_GAP;
+/** pills: how many pills the header shows (a fourth for a book with versions, LYR-217) */
+export const titleRoomBeside = (rowWidth: number, pills = 3) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
 
 /** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
 export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: boolean; selected: boolean; markMode: boolean; searchOpen: boolean }): 'settings' | 'word' | 'pick' | 'search' | 'books' {

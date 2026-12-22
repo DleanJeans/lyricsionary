@@ -120,6 +120,10 @@ export interface Book {
   /** Where the reader was last: chapter and paragraph */
   position: BookPlace;
   archivedAt?: number;
+  /** Books with the same group are versions of each other, e.g. an original and its translations (LYR-217) */
+  versionGroup?: string;
+  /** The version the reader shows beside this book; 'none' for this book alone, unset for the one opened last */
+  besideVersionId?: string;
 }
 
 /** Which half of the app shows: songs (Songs, Learn, Editor) or books (Books and the reader) */

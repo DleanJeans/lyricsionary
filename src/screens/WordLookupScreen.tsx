@@ -378,7 +378,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             fromSong: c.fromSong ?? false,
             // A word saved before its line was translated gets the translation Learn has now
             ...senseTranslation(c.songId, c.context, c.translation || (c.songId === songId && c.context === lyricsLine ? translationLine : undefined)),
-            translatedBy: c.translatedBy,
             partOfSpeech: c.partOfSpeech,
             definitionAt: c.definitionAt,
             hideAbove: c.hideAbove,
@@ -741,7 +740,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         fromSong: b.fromSong ?? false,
         occurrence: b.occurrence || 1,
         translation: b.translation || undefined,
-        translatedBy: b.translation && b.translatedBy ? b.translatedBy : undefined,
         definitionAt: b.definition ? b.definitionAt : undefined,
         hideAbove: b.hideAbove && b.definition ? true : undefined,
         partOfSpeech: b.definition

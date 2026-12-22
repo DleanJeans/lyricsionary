@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
 import DeepLWorker from './DeepLWorker';
+import { getSentenceTranslation, useSentenceTranslations } from '../store/useSentenceTranslations';
 import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
@@ -25,7 +26,6 @@ export interface WordSenseData {
   bookTitle?: string;
   bookAt?: BookPlace;
   translation?: string;
-  translatedBy?: 'deepl';
   translationIcons?: (string | null)[];
   fromSong?: boolean;
   occurrence?: number;
@@ -128,6 +128,10 @@ export default function WordSenseList({
 
   // A context's line being translated by its DeepL button: a hidden DeepL page, kept on the context once it answers
   const [translating, setTranslating] = useState<{ uid: number; text: string } | null>(null);
+  const sentenceTranslations = useSentenceTranslations((s) => s.sentences);
+  const setSentenceTranslation = useSentenceTranslations((s) => s.set);
+  const loadSentenceTranslations = useSentenceTranslations((s) => s.load);
+  useEffect(() => void loadSentenceTranslations(), [loadSentenceTranslations]);
   const [flushKey, setFlushKey] = useState(0);
   useEffect(() => {
     if (!translating) return;
@@ -138,11 +142,8 @@ export default function WordSenseList({
   }, [translating?.uid]);
   const saveDeepLTranslation = (translation: string) => {
     if (!translating) return;
-    const index = wordSenses.findIndex((b) => b.uid === translating.uid);
+    setSentenceTranslation(translating.text, translation);
     setTranslating(null);
-    if (index < 0) return;
-    onUpdateWordSense(index, 'translation', translation);
-    onUpdateWordSense(index, 'translatedBy', 'deepl');
   };
 
   // One context is open at a time, so its Wiktionary suggestions show once; the others fold
@@ -222,6 +223,8 @@ export default function WordSenseList({
 
         const { block, senseIndex: currentSenseIndex } = item;
         if (isHiddenBlank(block)) return null;
+        // A DeepL translation of the sentence, shared by every word saved from it, when the line has no translation of its own
+        const deeplTranslation = block.translation ? undefined : getSentenceTranslation(sentenceTranslations, block.context);
         const highlighted = !!highlightedMeaning && meaningKey(block.definition) === highlightedMeaning;
         return (
           <View
@@ -258,7 +261,7 @@ export default function WordSenseList({
                   ? (value) => onUpdateWordSense(currentSenseIndex, 'occurrence', value)
                   : undefined
               }
-              translation={block.translation}
+              translation={block.translation || deeplTranslation}
               translationIcons={block.translationIcons}
               fromSong={block.fromSong}
               songName={songName}
@@ -269,10 +272,7 @@ export default function WordSenseList({
               onExplain={onExplain}
               onTranslate={() => setTranslating({ uid: block.uid, text: block.context.trim() })}
               translating={translating?.uid === block.uid}
-              onDeleteTranslation={block.translatedBy === 'deepl' ? () => {
-                onUpdateWordSense(currentSenseIndex, 'translation', '');
-                onUpdateWordSense(currentSenseIndex, 'translatedBy', '');
-              } : undefined}
+              onDeleteTranslation={deeplTranslation ? () => setSentenceTranslation(block.context, '') : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
               expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
               onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}

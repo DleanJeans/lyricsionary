@@ -465,25 +465,27 @@ export default function WordSenseCard({
         </View>
       )}
 
-      {!isRemoved && onExplain && word && context.trim() ? (
-        <TouchableOpacity style={styles.undoButton} onPress={() => onExplain(context.trim())} accessibilityRole="button" accessibilityLabel="Explain in Google">
-          <Ionicons name="logo-google" size={16} color={Colors.primaryLight} />
-          <Text style={styles.undoButtonText}>Explain in Google</Text>
-        </TouchableOpacity>
-      ) : null}
-
-      {!isRemoved && onTranslate && !translation && context.trim() ? (
-        <TouchableOpacity style={styles.undoButton} disabled={translating} onPress={() => onTranslate(context.trim())} accessibilityRole="button" accessibilityLabel="Translate in DeepL">
-          <Ionicons name="language-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.undoButtonText}>{translating ? 'Translating in DeepL' : 'Translate in DeepL'}</Text>
-        </TouchableOpacity>
-      ) : null}
-
-      {!isRemoved && translation && onDeleteTranslation ? (
-        <TouchableOpacity style={styles.undoButton} onPress={onDeleteTranslation} accessibilityRole="button" accessibilityLabel="Delete translation">
-          <Ionicons name="trash-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.undoButtonText}>Delete translation</Text>
-        </TouchableOpacity>
+      {!isRemoved && ((onExplain && word && context.trim()) || (onTranslate && context.trim()) || (translation && onDeleteTranslation)) ? (
+        <View style={styles.actionRow}>
+          {onExplain && word && context.trim() ? (
+            <TouchableOpacity style={styles.undoButton} onPress={() => onExplain(context.trim())} accessibilityRole="button" accessibilityLabel="Explain in Google">
+              <Ionicons name="logo-google" size={16} color={Colors.primaryLight} />
+              <Text style={styles.undoButtonText}>Explain in Google</Text>
+            </TouchableOpacity>
+          ) : null}
+          {onTranslate && !translation && context.trim() ? (
+            <TouchableOpacity style={styles.undoButton} disabled={translating} onPress={() => onTranslate(context.trim())} accessibilityRole="button" accessibilityLabel="Translate in DeepL">
+              <Ionicons name="language-outline" size={16} color={Colors.primaryLight} />
+              <Text style={styles.undoButtonText}>{translating ? 'Translating in DeepL' : 'Translate in DeepL'}</Text>
+            </TouchableOpacity>
+          ) : null}
+          {translation && onDeleteTranslation ? (
+            <TouchableOpacity style={styles.undoButton} onPress={onDeleteTranslation} accessibilityRole="button" accessibilityLabel="Delete translation">
+              <Ionicons name="trash-outline" size={16} color={Colors.primaryLight} />
+              <Text style={styles.undoButtonText}>Delete translation</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       ) : null}
 
       {isRemoved && onUndoRemove && (
@@ -741,6 +743,12 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 12,
     fontStyle: 'italic',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 16,
   },
   undoButton: {
     flexDirection: 'row',

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, quickToggle, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
+import { panelReplacesVersion, versionColumnBox, bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, quickToggle, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
 import { NO_VERSION } from '../src/utils/books/versions';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import type { Book } from '../src/types';
@@ -142,5 +142,19 @@ describe('dragging the bar', () => {
     const screen = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
     expect(screen).not.toMatch(/setDragRatio/);
     expect(screen).toMatch(/<Animated\.View style=\{topPaneStyle\}>/);
+  });
+});
+
+describe('panel in place of the version (LYR-240)', () => {
+  it('replaces the version column only side by side with a panel open', () => {
+    expect(panelReplacesVersion({ layout: 'columns', panelOpen: true, bookResultsShown: false })).toBe(true);
+    expect(panelReplacesVersion({ layout: 'columns', panelOpen: false, bookResultsShown: false })).toBe(false);
+    expect(panelReplacesVersion({ layout: 'columns', panelOpen: true, bookResultsShown: true })).toBe(false);
+    expect(panelReplacesVersion({ layout: 'single', panelOpen: true, bookResultsShown: false })).toBe(false);
+    expect(panelReplacesVersion({ layout: 'split', panelOpen: true, bookResultsShown: false })).toBe(false);
+  });
+  it('covers the right column of the page', () => {
+    expect(versionColumnBox(1000)).toEqual({ width: 486, right: 0 });
+    expect(versionColumnBox(2000)).toEqual({ width: 786, right: 400 });
   });
 });

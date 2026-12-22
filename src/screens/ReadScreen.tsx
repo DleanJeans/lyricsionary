@@ -66,7 +66,7 @@ import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
 import { besideChoices, besideMatches, besideText as besideSentenceText } from '../utils/books/besideSentence';
 import { useBesideSentences } from '../store/useBesideSentences';
-import { bookChapterFor, draggedSplitRatio, pairedBeside, quickToggle, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, panelReplacesVersion, versionColumnBox, draggedSplitRatio, pairedBeside, quickToggle, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -610,6 +610,9 @@ export default function ReadScreen() {
   const layout = readerLayout({ paired, isWide });
   const sideBySide = layout === 'columns';
   const split = layout === 'split';
+  // Wide, side by side: Word Details and Book settings take the version's column in place, so the page does not shift (LYR-240)
+  const [pageWidth, setPageWidth] = useState(0);
+  const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || !!lookupParams), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
   const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!paired) {
@@ -1359,6 +1362,7 @@ export default function ReadScreen() {
               </Animated.View>
             </View>
           ) : (
+          <View style={styles.pageArea} onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}>
           <FlatList
             key="page"
             ref={listRef}
@@ -1379,6 +1383,18 @@ export default function ReadScreen() {
                 contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
             ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
           />
+          {replacesVersion && (
+            <View style={[styles.versionPanel, versionColumnBox(pageWidth)]}>
+              {settingsOpen ? (
+                <ScrollView contentContainerStyle={styles.settingsPanelContent}>
+                  <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
+                </ScrollView>
+              ) : (
+                <WordLookupScreen embedded />
+              )}
+            </View>
+          )}
+          </View>
           )
         )}
       </View>
@@ -1441,13 +1457,13 @@ export default function ReadScreen() {
         </View>
       )}
 
-      {isWide && settingsOpen ? (
+      {isWide && !replacesVersion && settingsOpen ? (
         <View style={styles.lookupPanel}>
           <ScrollView contentContainerStyle={styles.settingsPanelContent}>
             <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
           </ScrollView>
         </View>
-      ) : isWide && lookupParams ? (
+      ) : isWide && !replacesVersion && lookupParams ? (
         <View style={styles.lookupPanel}>
           <WordLookupScreen embedded />
         </View>
@@ -1649,6 +1665,8 @@ const styles = StyleSheet.create({
   downloadText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
   primaryButton: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center' },
   primaryText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
+  pageArea: { flex: 1, minHeight: 0 },
+  versionPanel: { position: 'absolute', top: 0, bottom: 0, backgroundColor: Colors.background },
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
   sheet: { maxHeight: '80%', width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 16, gap: 8 },

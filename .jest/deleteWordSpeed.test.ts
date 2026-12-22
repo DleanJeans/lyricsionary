@@ -31,7 +31,7 @@ describe('deleting a word (LYR-159)', () => {
     await deleting;
   });
 
-  it('closes the Delete Word dialog on the tap, deleting after that frame', () => {
+  it('closes the Unsave Word dialog on the tap, deleting after that frame', () => {
     const screen = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     const handleDelete = screen.slice(screen.indexOf('const handleDelete = '), screen.indexOf('const switchToGoogle = '));
     expect(handleDelete).not.toMatch(/\bawait\b/);

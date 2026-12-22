@@ -213,7 +213,7 @@ function WordCard({
     if (!showDelete) return null;
     return (
       <HoldToDeleteButton
-        accessibilityLabel={`Delete ${item.word}`}
+        accessibilityLabel={`Unsave ${item.word}`}
         onDelete={() => onDelete?.(item, () => swipeableRef.current?.close())}
       />
     );
@@ -559,7 +559,7 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
           onPress={onDelete}
           style={({ hovered, focused }: any) => [styles.rowDelete, (hovered || focused) && styles.rowDeleteActive]}
           accessibilityRole="button"
-          accessibilityLabel={`Delete ${item.word}`}
+          accessibilityLabel={`Unsave ${item.word}`}
         >
           {({ hovered, focused }: any) => (
             <Ionicons name="trash-outline" size={18} color={hovered || focused ? Colors.danger : Colors.textMuted} />
@@ -815,7 +815,7 @@ const styles = StyleSheet.create({
   levelPicker: {
     marginTop: 10,
   },
-  // Space between the last skill row and the Delete button (LYR-236)
+  // Space between the last skill row and the Unsave button (LYR-236)
   deleteGap: {
     marginTop: 16,
   },

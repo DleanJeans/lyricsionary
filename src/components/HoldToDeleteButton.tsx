@@ -58,7 +58,7 @@ export default function HoldToDeleteButton({ onDelete, accessibilityLabel }: Hol
       delayLongPress={HOLD_MS * 4}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint="Hold to delete"
+      accessibilityHint="Hold to unsave"
       // Screen readers can't hold, so their double tap deletes
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'activate' && onDelete()}
       accessibilityActions={[{ name: 'activate' }]}
@@ -68,7 +68,7 @@ export default function HoldToDeleteButton({ onDelete, accessibilityLabel }: Hol
       />
       <Animated.View style={[styles.content, { transform: [{ translateX: shake }] }]}>
         <Ionicons name="trash" size={22} color={Colors.white} />
-        <Text style={styles.text}>{hint ? 'Hold to\ndelete' : 'Hold'}</Text>
+        <Text style={styles.text}>{hint ? 'Hold to\nunsave' : 'Hold'}</Text>
       </Animated.View>
     </Pressable>
   );

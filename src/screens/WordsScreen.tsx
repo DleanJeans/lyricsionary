@@ -1574,7 +1574,7 @@ export default function WordsScreen() {
             key={d.id}
             message={
               <>
-                Deleted
+                Unsaved
                 <Text style={{ fontWeight: 'bold' }}> {d.item.word}</Text>
               </>
             }

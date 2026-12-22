@@ -36,7 +36,7 @@ export default function RowUndoButton({ word, durationMs, paused, onUndo }: { wo
       onPress={onUndo}
       style={({ hovered, focused }: any) => [styles.button, (hovered || focused) && styles.buttonActive]}
       accessibilityRole="button"
-      accessibilityLabel={`Undo delete of ${word}, ${seconds} ${seconds === 1 ? 'second' : 'seconds'} left`}
+      accessibilityLabel={`Undo unsave of ${word}, ${seconds} ${seconds === 1 ? 'second' : 'seconds'} left`}
     >
       <View style={styles.ring}>
         {Platform.OS === 'web' && (

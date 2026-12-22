@@ -9,7 +9,7 @@ interface MasteryLevelSelectorProps {
   /** None for a word not saved yet */
   value?: MasteryLevel;
   onChange: (value: MasteryLevel) => void;
-  /** Adds a full-width Delete button below the levels that unsaves the word, e.g. one saved by an accidental tap */
+  /** Adds a full-width Unsave button below the levels that unsaves the word, e.g. one saved by an accidental tap */
   onRemove?: () => void;
 }
 
@@ -92,17 +92,17 @@ export default function MasteryLevelSelector({ value, onChange, onRemove }: Mast
   );
 }
 
-/** The full-width Delete button that unsaves a word, under its level picker or skill bars */
+/** The full-width Unsave button that unsaves a word, under its level picker or skill bars */
 export function DeleteWordButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       style={({ pressed }) => [styles.removeButton, pressed && styles.buttonPressed]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Remove word"
+      accessibilityLabel="Unsave word"
     >
       <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-      <Text style={styles.removeText}>Delete</Text>
+      <Text style={styles.removeText}>Unsave</Text>
     </Pressable>
   );
 }

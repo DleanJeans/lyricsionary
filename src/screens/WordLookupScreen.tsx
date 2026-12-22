@@ -1231,7 +1231,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             {!!displayWord && (
               <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
             )}
-            {existingWord && <HeaderIcon icon="trash-outline" label="Delete word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
+            {existingWord && <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
           </>
         )}
         {hasOverflow && (
@@ -1651,7 +1651,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                 accessibilityRole="menuitem"
               >
                 <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-                <Text style={[styles.menuText, { color: Colors.danger }]}>Delete word</Text>
+                <Text style={[styles.menuText, { color: Colors.danger }]}>Unsave word</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1692,9 +1692,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       />
       <ConfirmDialog
         visible={showDeleteConfirm}
-        title="Delete Word"
-        message={`Are you sure you want to delete "${displayWord}"? This cannot be undone.`}
-        confirmText="Delete"
+        title="Unsave Word"
+        message={`Are you sure you want to unsave "${displayWord}"? This cannot be undone.`}
+        confirmText="Unsave"
         cancelText="Cancel"
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteConfirm(false)}

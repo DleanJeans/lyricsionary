@@ -15,7 +15,7 @@ interface BulkEditBarProps {
   onDone: () => void;
 }
 
-/** Words' select mode: set the level of, or delete, the selected words */
+/** Words' select mode: set the level of, or unsave, the selected words */
 export default function BulkEditBar({ count, allSelected, onToggleAll, onSetLevel, onDelete, onDone }: BulkEditBarProps) {
   const [confirming, setConfirming] = useState(false);
   return (
@@ -31,7 +31,7 @@ export default function BulkEditBar({ count, allSelected, onToggleAll, onSetLeve
           disabled={!count}
           hitSlop={6}
           accessibilityRole="button"
-          accessibilityLabel="Delete selected words"
+          accessibilityLabel="Unsave selected words"
         >
           <Ionicons name="trash-outline" size={20} color={count ? Colors.danger : Colors.textMuted} />
         </TouchableOpacity>
@@ -56,9 +56,9 @@ export default function BulkEditBar({ count, allSelected, onToggleAll, onSetLeve
       </View>
       <ConfirmDialog
         visible={confirming}
-        title={`Delete ${count} ${count === 1 ? 'word' : 'words'}?`}
+        title={`Unsave ${count} ${count === 1 ? 'word' : 'words'}?`}
         message="Their meanings, notes and quiz progress go with them. This action cannot be undone."
-        confirmText="Delete"
+        confirmText="Unsave"
         onConfirm={() => {
           setConfirming(false);
           onDelete();

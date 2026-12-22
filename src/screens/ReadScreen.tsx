@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -24,7 +25,7 @@ import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { findShortcutAction } from '../utils/findShortcut';
-import { readerBackStep, titleFitsBeside, titleRoomBeside } from '../utils/books/readerHeader';
+import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isWordIgnored } from '../store/useStore';
@@ -112,6 +113,17 @@ export default function ReadScreen() {
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(360);
+  // Tap the cover or title to shrink them into a mini-cover on the button row (LYR-227); tap the mini-cover to bring them back
+  const [coverMini, setCoverMini] = useState(false);
+  const miniProgress = useSharedValue(0);
+  useEffect(() => {
+    miniProgress.value = withTiming(coverMini ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) });
+  }, [coverMini, miniProgress]);
+  const coverBoxStyle = useAnimatedStyle(() => {
+    const b = coverBox(miniProgress.value);
+    return { width: b.width, height: b.height };
+  });
+  const coverScaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverBox(miniProgress.value).scale }] }));
   const listRef = useRef<FlatList<ParagraphPair>>(null);
   const scrollTarget = useRef<number | null>(null);
 
@@ -880,21 +892,37 @@ export default function ReadScreen() {
         ) : (
         <View style={styles.header}>
           {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
-          <View style={styles.titleRow} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
-            <BookCover book={book} width={34} />
-            <View style={styles.titleText}>
-              <Text style={styles.title}>{book.title}</Text>
-              {pillsBeside ? (
-                !!book.author && <Text style={styles.author}>{book.author}</Text>
-              ) : (
-                <View style={styles.authorRow}>
-                  <Text style={[styles.author, styles.authorText]}>{book.author ?? ''}</Text>
-                  {pills}
-                </View>
-              )}
-            </View>
-            {pillsBeside && pills}
-          </View>
+          <Animated.View style={styles.titleRow} layout={LinearTransition.duration(220)} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setCoverMini((m) => !m)}
+              accessibilityRole="button"
+              accessibilityLabel={coverMini ? 'Show the title and cover' : 'Shrink the cover and title'}
+            >
+              <Animated.View style={[styles.coverBox, coverBoxStyle]}>
+                <Animated.View style={[styles.coverScale, coverScaleStyle]}>
+                  <BookCover book={book} width={COVER_FULL_WIDTH} />
+                </Animated.View>
+              </Animated.View>
+            </TouchableOpacity>
+            {coverMini ? (
+              <Animated.View style={styles.miniSpacer} layout={LinearTransition.duration(220)} />
+            ) : (
+              <Animated.View style={styles.titleText} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} layout={LinearTransition.duration(220)}>
+                <TouchableOpacity activeOpacity={0.7} onPress={() => setCoverMini(true)} accessibilityRole="button" accessibilityLabel="Shrink the cover and title">
+                  <Text style={styles.title}>{book.title}</Text>
+                  {pillsBeside && !!book.author && <Text style={styles.author}>{book.author}</Text>}
+                </TouchableOpacity>
+                {!pillsBeside && (
+                  <View style={styles.authorRow}>
+                    <Text style={[styles.author, styles.authorText]}>{book.author ?? ''}</Text>
+                    {pills}
+                  </View>
+                )}
+              </Animated.View>
+            )}
+            {(pillsBeside || coverMini) && pills}
+          </Animated.View>
           <View style={styles.controls}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
@@ -1210,6 +1238,9 @@ const styles = StyleSheet.create({
   header: { gap: 8, marginBottom: 12, zIndex: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   titleText: { flex: 1, minWidth: 0 },
+  coverBox: { overflow: 'hidden' },
+  coverScale: { transformOrigin: 'top left' },
+  miniSpacer: { flex: 1 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
   author: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
   // The author first; when the pills don't fit beside it they wrap under it, at the right

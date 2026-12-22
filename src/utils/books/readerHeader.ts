@@ -31,3 +31,13 @@ export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: bool
   if (s.searchOpen) return 'search';
   return 'books';
 }
+
+/** The Read header's cover when shown in full (beside the title) and as the mini-cover (LYR-227): the mini one is as tall as a pill (32) and keeps the cover's 52:74 shape */
+export const COVER_FULL_WIDTH = TITLE_COVER_WIDTH;
+export const PILL_HEIGHT = 32;
+export function coverBox(mini: number): { width: number; height: number; scale: number } {
+  const fullH = Math.round((COVER_FULL_WIDTH * 74) / 52);
+  const miniScale = PILL_HEIGHT / fullH;
+  const scale = 1 + (miniScale - 1) * mini;
+  return { width: COVER_FULL_WIDTH * scale, height: fullH * scale, scale };
+}

@@ -22,6 +22,8 @@ export interface BookSettings {
   autoPlayAudio: boolean;
   /** A tap on the page, away from a word, hides the menus and the tab bar or brings them back (LYR-214) */
   tapToHideMenus: boolean;
+  /** LYR-234: seconds without scrolling before the corner "show the menus" button fades out (scrolling brings it back) */
+  hideButtonDelay: number;
   /** Side by side as a top/bottom split (LYR-229): the top pane's share of the height, as last dragged */
   splitRatio: number;
 }
@@ -37,18 +39,25 @@ export const LINE_HEIGHT_RATIO: Record<LineSpacing, number> = { compact: 1.35, n
 /** The space under a paragraph as a multiple of the text size */
 export const PARAGRAPH_GAP_RATIO: Record<LineSpacing, number> = { compact: 0.6, normal: 0.9, roomy: 1.3 };
 
+export const HIDE_BUTTON_DELAY_MIN = 0.5;
+export const HIDE_BUTTON_DELAY_MAX = 5;
+export const HIDE_BUTTON_DELAY_STEP = 0.5;
+export const HIDE_BUTTON_DELAY_DEFAULT = 1.5;
+export const clampHideButtonDelay = (seconds: number) =>
+  Math.max(HIDE_BUTTON_DELAY_MIN, Math.min(HIDE_BUTTON_DELAY_MAX, Math.round(seconds / HIDE_BUTTON_DELAY_STEP) * HIDE_BUTTON_DELAY_STEP));
+
 export const BOOK_FONT_MIN = 12;
 export const BOOK_FONT_MAX = 32;
 /** Label gap steps, as in Learn's cycleAnnotationGap */
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
 /** Settings Learn doesn't have, which start at their own defaults */
-type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus' | 'splitRatio';
-const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus', 'splitRatio'];
+type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio';
+const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio'];
 
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
-  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'splitRatio',
+  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
 ];
 
 export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
@@ -57,7 +66,7 @@ export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATI
 
 /** The book settings Learn's values give, for a first open */
 export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
-  const settings = { lineSpacing: 'normal', tapToHideMenus: true, splitRatio: SPLIT_RATIO_DEFAULT } as BookSettings;
+  const settings = { lineSpacing: 'normal', tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT } as BookSettings;
   for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }
@@ -82,6 +91,7 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
   }
   if (!LINE_SPACINGS.some((s) => s.value === out.lineSpacing)) out.lineSpacing = 'normal';
   out.fontSize = clampBookFontSize(out.fontSize);
+  out.hideButtonDelay = clampHideButtonDelay(out.hideButtonDelay);
   out.splitRatio = clampSplitRatio(out.splitRatio);
   if (!ANNOTATION_GAP_STEPS.includes(out.annotationGap)) out.annotationGap = base.annotationGap;
   return out;

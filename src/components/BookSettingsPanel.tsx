@@ -9,7 +9,8 @@ import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { useBookSettings } from '../store/useBookSettings';
 import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
-import { BOOK_FONT_MAX, BOOK_FONT_MIN, LINE_SPACINGS } from '../utils/books/readSettings';
+import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS } from '../utils/books/readSettings';
+import RangeSlider from './RangeSlider';
 import type { Book } from '../types';
 
 const chipIconColor = (on: boolean) => (on ? Colors.white : Colors.textSecondary);
@@ -141,6 +142,14 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
           <Tile label="Auto-play audio" icon="volume-high-outline" on={s.autoPlayAudio} onPress={() => s.toggle('autoPlayAudio')} />
           <Tile label="Tap page to hide menus" icon="expand-outline" on={s.tapToHideMenus} onPress={() => s.toggle('tapToHideMenus')} />
         </View>
+
+        <>
+            <Text style={styles.section}>Corner button fades after</Text>
+            <View style={styles.sizeRow}>
+              <RangeSlider label="Seconds before the corner button fades" value={s.hideButtonDelay} min={HIDE_BUTTON_DELAY_MIN} max={HIDE_BUTTON_DELAY_MAX} step={HIDE_BUTTON_DELAY_STEP} onChange={(n) => s.hideButtonDelay !== n && s.set({ hideButtonDelay: n })} />
+              <Text style={[styles.sizeValue, { minWidth: 44 }]} numberOfLines={1}>{`${s.hideButtonDelay}s`}</Text>
+            </View>
+          </>
 
         <Text style={styles.section}>Book</Text>
         <View style={styles.chips}>

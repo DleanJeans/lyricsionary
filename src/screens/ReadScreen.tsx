@@ -119,6 +119,28 @@ export default function ReadScreen() {
   const sheetBottomInset = uiHidden ? Math.max(safeBottom, 48) : safeBottom;
   const setUiHidden = useReadingFocus((s) => s.setHidden);
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
+  // LYR-234: the corner button fades out after hideButtonDelay seconds without scrolling and comes back on a scroll
+  const hideButtonDelay = useBookSettings((s) => s.hideButtonDelay);
+  const cornerOpacity = useSharedValue(1);
+  const [cornerFaded, setCornerFaded] = useState(false);
+  const cornerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wakeCornerButton = useCallback(() => {
+    if (cornerTimer.current) clearTimeout(cornerTimer.current);
+    cornerOpacity.value = withTiming(1, { duration: 200 });
+    setCornerFaded((faded) => (faded ? false : faded));
+    cornerTimer.current = setTimeout(() => {
+      cornerOpacity.value = withTiming(0, { duration: 400 });
+      setCornerFaded(true);
+    }, hideButtonDelay * 1000);
+  }, [hideButtonDelay, cornerOpacity]);
+  useEffect(() => {
+    if (uiHidden) wakeCornerButton();
+    return () => {
+      if (cornerTimer.current) clearTimeout(cornerTimer.current);
+    };
+  }, [uiHidden, wakeCornerButton]);
+  const cornerStyle = useAnimatedStyle(() => ({ opacity: cornerOpacity.value }));
+  const onPageScroll = uiHidden ? wakeCornerButton : undefined;
   const [versionsOpen, setVersionsOpen] = useState(false);
   // Side by side as a top/bottom split (LYR-229): the lower pane's chapter list and search, and the bar being dragged
   const [versionChaptersOpen, setVersionChaptersOpen] = useState(false);
@@ -1004,9 +1026,11 @@ export default function ReadScreen() {
       <View style={styles.main}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
-          <TouchableOpacity style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
-            <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
-          </TouchableOpacity>
+          <Animated.View style={[styles.showUiButton, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
+            <TouchableOpacity style={styles.showUiTouch} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
+              <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </Animated.View>
         ) : (
         <View style={styles.header}>
           {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
@@ -1197,6 +1221,8 @@ export default function ReadScreen() {
                   listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
                   setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
                 }}
+                onScroll={onPageScroll}
+                scrollEventThrottle={100}
                 contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
                 ListFooterComponent={
                   chapter < chapterCount - 1 ? (
@@ -1272,6 +1298,8 @@ export default function ReadScreen() {
                     besideListRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
                     setTimeout(() => besideListRef.current?.scrollToIndex({ index, animated: false }), 100);
                   }}
+                  onScroll={onPageScroll}
+                  scrollEventThrottle={100}
                   contentContainerStyle={styles.besideListContent}
                   renderItem={({ item: sentences, index: p }) => (
                     <Text style={[styles.translation, translationStyle, styles.besideParagraph, { marginBottom: paragraphGap * 0.7 }, hitBeside.includes(p) && styles.besideParagraphHit]}>
@@ -1308,7 +1336,9 @@ export default function ReadScreen() {
               listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
               setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
             }}
-            contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
+            onScroll={onPageScroll}
+                scrollEventThrottle={100}
+                contentContainerStyle={[styles.listContent, sideBySide && styles.listContentWide]}
             ListFooterComponent={
               chapter < chapterCount - 1 ? (
                 <TouchableOpacity style={styles.nextChapter} onPress={() => goToChapter(chapter + 1)}>
@@ -1514,12 +1544,11 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: 'rgba(26, 26, 46, 0.75)',
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  showUiTouch: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   pills: { flexDirection: 'row', gap: 6, flexShrink: 0, paddingTop: 2 },
   // Learn's header pills: the filter chip look (LYR-183)
   pill: {

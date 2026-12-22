@@ -128,3 +128,10 @@ describe('Read screen header and Back (LYR-214)', async () => {
     useReadingFocus.getState().setHidden(false);
   });
 });
+
+describe('versionTextStyle (LYR-246)', () => {
+  it('matches the book text size and line height', async () => {
+    const { versionTextStyle, LINE_HEIGHT_RATIO } = await import('../src/utils/books/readSettings');
+    expect(versionTextStyle(20, 'roomy')).toEqual({ fontSize: 20, lineHeight: Math.round(20 * LINE_HEIGHT_RATIO.roomy) });
+  });
+});

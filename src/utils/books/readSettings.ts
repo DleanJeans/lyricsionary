@@ -114,3 +114,8 @@ export function lineDisplaySettings(fromBook: boolean | undefined, learn: LineDi
   const from = fromBook ? book : learn;
   return Object.fromEntries(LINE_DISPLAY_KEYS.map((key) => [key, from[key]])) as unknown as LineDisplaySettings;
 }
+
+/** The version beside the book is drawn with the book's own font size and line height (LYR-246) */
+export function versionTextStyle(fontSize: number, lineSpacing: LineSpacing) {
+  return { fontSize, lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO[lineSpacing]) };
+}

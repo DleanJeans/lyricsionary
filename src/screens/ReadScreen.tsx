@@ -62,7 +62,7 @@ import ChapterEndLink from '../components/ChapterEndLink';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
-import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
+import { besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
 import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, spreadRanges } from '../utils/books/besideSentence';
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -97,6 +97,9 @@ export default function ReadScreen() {
   const versions = useMemo(() => (bookId ? versionsOf(books, bookId) : []), [books, bookId]);
   const beside = bookId ? besideVersion(books, bookId) : undefined;
   const besideId = beside?.id;
+  // The version a word's translation comes from: the one beside, or, read alone, a linked one not drawn
+  const source = bookId ? matchVersion(books, bookId) : undefined;
+  const sourceId = source?.id;
 
   const [text, setText] = useState<BookText | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -205,20 +208,21 @@ export default function ReadScreen() {
       cancelled = true;
     };
   }, [bookId, textVersion, textAt]);
-  // The version beside it: its text, read once per version, then paired with the book's
+  // The linked version: its text, read once per version, then paired with the book's
   const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
   useEffect(() => {
-    if (!besideId) return;
+    if (!sourceId) return;
     let cancelled = false;
-    loadBookText(besideId)
-      .then((loaded) => !cancelled && setBesideText({ id: besideId, text: loaded }))
-      .catch(() => !cancelled && setBesideText({ id: besideId, text: null }));
+    loadBookText(sourceId)
+      .then((loaded) => !cancelled && setBesideText({ id: sourceId, text: loaded }))
+      .catch(() => !cancelled && setBesideText({ id: sourceId, text: null }));
     return () => {
       cancelled = true;
     };
-  }, [besideId, beside?.textAt]);
+  }, [sourceId, source?.textAt]);
+  // The page waits only for a version it draws
   const besideLoading = !!besideId && besideText?.id !== besideId;
-  const versionText = besideId && besideText?.id === besideId ? besideText.text : null;
+  const versionText = sourceId && besideText?.id === sourceId ? besideText.text : null;
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!book || !text || openedFor.current === `${book.id}:${route.params?.openKey ?? ''}`) return;
@@ -231,23 +235,27 @@ export default function ReadScreen() {
   const paragraphs = text?.chapters[chapter]?.paragraphs ?? NO_PARAGRAPHS;
   const languages = book?.languages ?? [];
 
-  // Pairing with the version beside (LYR-217): chapters in order, then paragraphs by length, then sentences where sure
+  // Pairing with the linked version (LYR-217): chapters in order, then paragraphs by length, then sentences where sure
   const chapterPairs = useMemo(() => (text && versionText ? pairChapters(text.chapters, versionText.chapters) : null), [text, versionText]);
   const ratio = useMemo(() => (text && versionText ? textRatio(text.chapters, versionText.chapters) : 1), [text, versionText]);
   const besideChapter = chapterPairs?.[chapter] ?? null;
   const besideParagraphs = versionText && besideChapter !== null ? versionText.chapters[besideChapter]?.paragraphs ?? NO_PARAGRAPHS : NO_PARAGRAPHS;
   const paired = besideChapter !== null && besideParagraphs.length > 0;
-  const rows = useMemo<ParagraphPair[]>(
-    () => (paired ? alignParagraphs(paragraphs, besideParagraphs, ratio) : singleRows(paragraphs.length)),
-    [paired, paragraphs, besideParagraphs, ratio],
+  const aloneRows = useMemo<ParagraphPair[]>(() => singleRows(paragraphs.length), [paragraphs.length]);
+  const matchRows = useMemo<ParagraphPair[]>(
+    () => (paired ? alignParagraphs(paragraphs, besideParagraphs, ratio) : aloneRows),
+    [paired, paragraphs, besideParagraphs, ratio, aloneRows],
   );
+  // The page is drawn in pairs only with the version beside it
+  const shownPaired = paired && !!beside;
+  const rows = shownPaired ? matchRows : aloneRows;
   const rowOf = useMemo(() => rowOfParagraph(rows, paragraphs.length), [rows, paragraphs.length]);
   // Each sentence's paired sentence: the meaning above a word and a saved context's translation come from it,
   // as from a song line's translation. Sentences pair one to one, one to two or two to one where the lengths are
   // sure (LYR-237), and a sentence picked in Word Details takes the match's place
   const sentenceMatches = useMemo(
-    () => (paired ? besideMatches(rows, paragraphs, besideParagraphs, ratio) : new Map<number, { p: number; s: number }[]>()),
-    [paired, rows, paragraphs, besideParagraphs, ratio],
+    () => (paired ? besideMatches(matchRows, paragraphs, besideParagraphs, ratio) : new Map<number, { p: number; s: number }[]>()),
+    [paired, matchRows, paragraphs, besideParagraphs, ratio],
   );
   const besidePicks = useBesideSentences((s) => s.picks);
   const loadBesidePicks = useBesideSentences((s) => s.load);
@@ -258,8 +266,8 @@ export default function ReadScreen() {
       const text = besideSentenceText(refs, besideParagraphs);
       if (text) map.set(line, text);
     }
-    if (bookId && besideId && paired) {
-      const prefix = `${bookId}>${besideId}@${chapter}.`;
+    if (bookId && sourceId && paired) {
+      const prefix = `${bookId}>${sourceId}@${chapter}.`;
       for (const [key, text] of Object.entries(besidePicks)) {
         if (!key.startsWith(prefix)) continue;
         const [p, s] = key.slice(prefix.length).split('.').map(Number);
@@ -267,11 +275,12 @@ export default function ReadScreen() {
       }
     }
     return map;
-  }, [sentenceMatches, besideParagraphs, besidePicks, bookId, besideId, chapter, paired, paragraphs]);
+  }, [sentenceMatches, besideParagraphs, besidePicks, bookId, sourceId, chapter, paired, paragraphs]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const besideLanguages = beside?.languages ?? [];
-  const besideFlag = besideLanguages.map((l) => getFlagForLanguage(l)).join(' ');
+  const flagsOf = (b?: typeof book) => (b?.languages ?? []).map((l) => getFlagForLanguage(l)).join(' ');
+  const besideFlag = flagsOf(beside);
+  const sourceFlag = flagsOf(source);
 
   // The Book settings (LYR-214): Learn's display settings, the reader's own copy, so the page looks like a song in Learn
   const words = useStore((s) => s.words);
@@ -371,11 +380,11 @@ export default function ReadScreen() {
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
-  // Word Details reads what the version beside says for the tapped sentence, and what to pick another from (LYR-237)
+  // Word Details reads what the linked version says for the tapped sentence, and what to pick another from (LYR-237)
   const setBesideLookup = useBesideSentences((s) => s.setLookup);
   useEffect(() => {
     // Kept after the word's sheet closes, since Word Details can still be open for it; Word Details checks the place
-    if (!book || !beside || !paired) {
+    if (!book || !source || !paired) {
       setBesideLookup(null);
       return;
     }
@@ -383,15 +392,15 @@ export default function ReadScreen() {
     const paragraph = Math.floor(selected.line / 1000);
     setBesideLookup({
       bookId: book.id,
-      versionId: beside.id,
-      versionTitle: beside.title,
-      versionFlag: besideFlag,
+      versionId: source.id,
+      versionTitle: source.title,
+      versionFlag: sourceFlag,
       at: sentencePlace(chapter, paragraph, selected.line % 1000),
       sentence: selectedSentence,
       matched: sentenceMatches.get(selected.line) ?? [],
-      choices: besideChoices(rows, paragraph, besideParagraphs),
+      choices: besideChoices(matchRows, paragraph, besideParagraphs),
     });
-  }, [selected?.line, selectedSentence, book?.id, beside?.id, beside?.title, besideFlag, paired, chapter, sentenceMatches, rows, besideParagraphs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selected?.line, selectedSentence, book?.id, source?.id, source?.title, sourceFlag, paired, chapter, sentenceMatches, matchRows, besideParagraphs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The version's sentences that say a sentence of the book: the match, or the sentences a pick is made of
   const besideRefsOf = useCallback(
@@ -399,9 +408,9 @@ export default function ReadScreen() {
       const matched = sentenceMatches.get(line) ?? [];
       const text = pairedSentence.get(line);
       if (!text || text === besideSentenceText(matched, besideParagraphs)) return matched;
-      return refsOfText(text, besideChoices(rows, Math.floor(line / 1000), besideParagraphs));
+      return refsOfText(text, besideChoices(matchRows, Math.floor(line / 1000), besideParagraphs));
     },
-    [sentenceMatches, pairedSentence, besideParagraphs, rows],
+    [sentenceMatches, pairedSentence, besideParagraphs, matchRows],
   );
   // The selected word's meaning, marked where the version says the selected sentence, as Learn marks it in a
   // line's translation (LYR-237)
@@ -643,7 +652,7 @@ export default function ReadScreen() {
       },
       wrap: (drawn, layout) => {
         sentenceLayouts.current[`${paragraph}:${s}`] = { text: sentence, layout };
-        if (Platform.OS !== 'web' || !paired) return drawn;
+        if (Platform.OS !== 'web' || !shownPaired) return drawn;
         const line = bookLineIndex(paragraph, s);
         return (
           <View style={styles.sentenceHover} {...lineBlockHover((on) => setHoveredLine((prev) => (on ? line : prev === line ? null : prev)))}>
@@ -671,7 +680,7 @@ export default function ReadScreen() {
   const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
   // Wide and nothing open on the right: the version gets the right column (LYR-217). Otherwise (phones, or Word
   // Details or Book settings on the right) the book takes the top pane and the version its own pane below (LYR-229)
-  const layout = readerLayout({ paired, isWide });
+  const layout = readerLayout({ paired: shownPaired, isWide });
   const sideBySide = layout === 'columns';
   // Menus hidden on a wide screen: the page text fills the room the sidebar left (LYR-244)
   const pageWide = pageFillsWidth({ sideBySide, isWide, uiHidden });
@@ -680,7 +689,7 @@ export default function ReadScreen() {
   const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || !!lookupParams), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
   const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
-    if (!paired) {
+    if (!shownPaired) {
       const p = row.a[0];
       return draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
     }

@@ -127,7 +127,7 @@ describe('wiring', () => {
   const read = (path: string) => readFileSync(path, 'utf8');
   it('passes the match or pick to Word Details and the word sheet, and offers Pick sentence', () => {
     const reader = read('src/screens/ReadScreen.tsx');
-    expect(reader).toContain('besideMatches(rows, paragraphs, besideParagraphs, ratio)');
+    expect(reader).toContain('besideMatches(matchRows, paragraphs, besideParagraphs, ratio)');
     expect(reader).toContain('setBesideLookup({');
     // The selected word's meaning and, on web, the hovered sentence's match are lit on the version's side
     expect(reader).toContain('spreadRanges(refs, besideParagraphs, ranges)');

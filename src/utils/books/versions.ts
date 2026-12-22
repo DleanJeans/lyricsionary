@@ -55,6 +55,18 @@ export function besideVersion(books: Book[], id: string): Book | undefined {
   return others.find((b) => b.id === book.besideVersionId) ?? others[0];
 }
 
+/**
+ * The version a book's sentences are matched with for a word's translation: the one beside it, else, with the
+ * book read alone, the one shown last (or opened most recently). Linked books match with Side by side off too.
+ */
+export function matchVersion(books: Book[], id: string): Book | undefined {
+  const shown = besideVersion(books, id);
+  if (shown) return shown;
+  const last = books.find((b) => b.id === id)?.lastBesideVersionId;
+  const others = versionsOf(books, id);
+  return others.find((b) => b.id === last) ?? others[0];
+}
+
 /** besideVersionId meaning "this book alone" */
 export const NO_VERSION = 'none';
 

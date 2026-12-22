@@ -1,5 +1,7 @@
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { alignParagraphs, pairChapters, rowOfParagraph, sentencesPair, singleRows, textRatio } from '../src/utils/books/align';
-import { besideVersion, linkBooks, NO_VERSION, unlinkBook, versionsOf } from '../src/utils/books/versions';
+import { besideVersion, linkBooks, matchVersion, NO_VERSION, unlinkBook, versionsOf } from '../src/utils/books/versions';
 import { titleRoomBeside } from '../src/utils/books/readerHeader';
 import type { Book, BookChapter } from '../src/types';
 
@@ -159,5 +161,24 @@ describe('pairing chapters', () => {
     const a = [chapter('I', de), chapter('II', de), chapter('III', de)];
     const b = [chapter('Title page', [['The Metamorphosis']]), chapter('1', en), chapter('2', en), chapter('3', en)];
     expect(pairChapters(a, b)).toEqual([1, 2, 3]);
+  });
+});
+
+// LYR-257: a word in a book read alone still gets its translation from a linked version
+describe('the version a book read alone is matched with', () => {
+  const linked = (extra: Partial<Book> = {}) => linkBooks(linkBooks([book('de', extra), book('en'), book('fr')], 'de', 'en', newGroup), 'de', 'fr', newGroup);
+
+  it('is the one beside while shown, else the one shown last, else another linked one', () => {
+    expect(matchVersion(linked({ besideVersionId: 'fr' }), 'de')?.id).toBe('fr');
+    expect(matchVersion(linked({ besideVersionId: NO_VERSION, lastBesideVersionId: 'fr' }), 'de')?.id).toBe('fr');
+    expect(matchVersion(linked({ besideVersionId: NO_VERSION }), 'de')?.id).toBe('en');
+    expect(matchVersion([book('de')], 'de')).toBeUndefined();
+  });
+
+  it('is what the reader loads, matches sentences with and offers in Word Details', () => {
+    const reader = readFileSync(resolve(__dirname, '../src/screens/ReadScreen.tsx'), 'utf8');
+    expect(reader).toContain('loadBookText(sourceId)');
+    expect(reader).toContain('if (!book || !source || !paired)');
+    expect(reader).toContain('const shownPaired = paired && !!beside;');
   });
 });

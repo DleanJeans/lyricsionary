@@ -1,6 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import { afterPaint } from '../utils/afterPaint';
-import { clearAutoSaved, markAutoSaved, savedTapAfter } from '../utils/autoSavedWord';
+import { clearAutoSaved } from '../utils/autoSavedWord';
 import { reviewBadgePosition } from '../utils/quizBadge';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
@@ -94,6 +94,7 @@ import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import WordSheet from '../components/WordSheet';
+import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import Dictation from '../components/Dictation';
 import SayLine from '../components/SayLine';
 import { SAY_LINE_TYPE } from '../utils/sayLine';
@@ -104,7 +105,7 @@ import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { learnOriginal, originalVersionName, translationNames } from '../utils/translationNames';
 import { isNativeLanguage, useNativeLanguages } from '../utils/nativeLanguages';
 import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
-import { isSplitPhrase, joinLineWords, phraseLookupWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
+import { isSplitPhrase, joinLineWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
 
 const PREVIEW_MAX_WORDS = 8;
@@ -146,7 +147,6 @@ export default function LearnScreen() {
     [storedWords, portugueseVariant]
   );
   const updateSong = useStore((s) => s.updateSong);
-  const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
   const deleteWord = useStore((s) => s.deleteWord);
   const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
   const ignoreWords = useStore((s) => s.ignoreWords);
@@ -270,8 +270,7 @@ export default function LearnScreen() {
   // Tapped words whose IPA and meanings are still loading from Wiktionary, as line:occurrence:word,
   // which keep loading after another word is tapped and show a spinner where their IPA goes
   const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
-  const loadingWordKey = (word: string, lineIndex: number | null, occurrence: number) =>
-    `${lineIndex}:${occurrence}:${word.toLowerCase()}`;
+  const loadingWordKey = tapKey;
   // The selected word's fetch, which growing a Chinese or Japanese word from it stops
   const wordFetchRef = useRef<{ word: string; cancelled: boolean } | null>(null);
   // The X on the word card folds it away first on narrow screens, then clears the word
@@ -1431,193 +1430,31 @@ export default function LearnScreen() {
   };
   const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
   const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
-  // The tapped word whose meaning and IPA are still being fetched, so its card shows them loading
-  const [fetchingWord, setFetchingWord] = useState<string | null>(null);
-  // The word a tap just saved, whose card keeps showing Saved until another word is tapped or the card closes
-  const [justSavedWord, setJustSavedWord] = useState<string | null>(null);
-  useEffect(() => {
-    setJustSavedWord(null);
-  }, [selectedWord]);
-  // The tap whose word was saved, so it isn't saved again when deleted while it stays selected
-  const savedTapRef = useRef<string | null>(null);
-  useEffect(() => {
-    const tap = selectedWord ? loadingWordKey(selectedWord, selectedLineIndex, selectedOccurrence) : null;
-    const savedBefore = !!tap && savedTapRef.current === tap;
-    savedTapRef.current = savedTapAfter(savedTapRef.current, tap, selectedWordSaved, selectedWordIgnored);
-    if (!selectedWord || selectedWordSaved || selectedWordIgnored || !songLanguage || !song) return;
-    // Deleted (e.g. in Word Details, opened over Learn) while this tap still has it selected: left unsaved
-    if (savedBefore) return;
-    // A word on the known list, e.g. marked known by a vocabulary test, isn't saved by a tap: only its card's
-    // Save word or level picker saves it, at 100% on every skill
-    if (makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;
-    // An elided word, e.g. j'vois or l'abîme, isn't saved whole: its parts are tapped and saved on their own
-    if (elidedStartsOf(selectedWord).length > 1) return;
-    const job = { word: selectedWord, cancelled: false };
-    wordFetchRef.current = job;
-    const loadingKey = loadingWordKey(selectedWord, selectedLineIndex, selectedOccurrence);
-    setLoadingWords((keys) => new Set(keys).add(loadingKey));
-    const doneLoading = () => setLoadingWords((keys) => {
-      if (!keys.has(loadingKey)) return keys;
+  // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave)
+  const tapSource = useMemo(() => (song ? { songId: song.id, songName: song.songName } : null), [song?.id, song?.songName]);
+  const { fetchingWord, justSavedWord } = useTapAutoSave({
+    word: selectedWord,
+    line: selectedLine,
+    lineIndex: selectedLineIndex,
+    occurrence: selectedOccurrence,
+    translationLine: selectedTranslationLine,
+    languages: activeLanguages,
+    saved: selectedWordSaved,
+    ignored: selectedWordIgnored,
+    source: tapSource,
+    isKorean: isKoreanSong,
+    elidedStartsOf,
+    selectedWordRef,
+    autoSavedWordRef,
+    wordFetchRef,
+    onLoading: (key, loading) => setLoadingWords((keys) => {
+      if (keys.has(key) === loading) return keys;
       const next = new Set(keys);
-      next.delete(loadingKey);
+      if (loading) next.add(key);
+      else next.delete(key);
       return next;
-    });
-    const stillSelected = () => selectedWordRef.current === job.word;
-    setFetchingWord(selectedWord);
-    // A word Wiktionary doesn't have is saved as what it's about: a Korean word without its particles,
-    // e.g. 너 for 너를, or a Spanish or Portuguese verb without its pronouns, e.g. amar for amarte
-    const baseWord = (isKoreanSong ? getKoreanStem(selectedWord, { loose: true }) : null) ??
-      getRomanceBaseWord(selectedWord, activeLanguages, { loose: true });
-    // A song in several languages, e.g. German then French, has each word looked up in the first language that
-    // has it, and the word is saved in that language
-    let wordLanguage = songLanguage;
-    const lookUp = (word: string, language = wordLanguage) => {
-      const cached = preloaded(word, language);
-      if (cached) return Promise.resolve(cached);
-      return Promise.all([getWiktionaryDefinitions(word, language), getWiktionaryPronunciation(word, language)])
-        .then(([definitions, pronunciation]) => ({ word, definitions, pronunciation }));
-    };
-    // What Learn preloaded for the word is used as it is, not asked of Wiktionary again
-    const preloaded = (word: string, language?: string) => {
-      const cached = getFreshPreloadedWord(songLanguage, word);
-      if (!cached || (!cached.ipa && !cached.definitions?.length)) return undefined;
-      if (language && !isSameLanguage(cached.language ?? songLanguage, language)) return undefined;
-      return {
-        word,
-        definitions: cached.definitions?.length ? cached.definitions : null,
-        // No recordings cached: the saved word's card fetches them, as when Wiktionary gave no answer
-        pronunciation: { ipa: cached.ipa ? [cached.ipa] : [], audio: undefined as unknown as [] },
-        language: cached.language ?? songLanguage,
-      };
-    };
-    const lookUpInSongLanguages = async (word: string) => {
-      const cached = preloaded(word);
-      if (cached) {
-        wordLanguage = cached.language;
-        return cached;
-      }
-      const languages = activeLanguages?.length ? activeLanguages : [songLanguage];
-      let first: Awaited<ReturnType<typeof lookUp>> | undefined;
-      for (const language of languages) {
-        const found = await lookUp(word, language);
-        first ??= found;
-        if (found.definitions?.length || found.pronunciation?.ipa.length) {
-          wordLanguage = language;
-          return found;
-        }
-        if (job.cancelled) break;
-      }
-      return first!;
-    };
-    // A phrase whose words sit apart isn't a page on Wiktionary, e.g. hört … auf
-    const firstLookUp = isSplitPhrase(selectedWord)
-      ? Promise.resolve({ word: selectedWord, definitions: null, pronunciation: null })
-      : lookUpInSongLanguages(selectedWord);
-    // The phrase as Wiktionary has it, which it's saved as, with the phrase as written as a form
-    let phraseForm: string | undefined;
-    // A capitalized word opening a line is capitalized by the line, e.g. Dann, and one Wiktionary has
-    // no entry for as written is saved lowercase; otherwise it's saved as written, e.g. a German noun
-    const lowered = selectedWord.toLowerCase();
-    const opensLine = !!selectedLine && selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord) && selectedOccurrence === 1;
-    firstLookUp.then(async (found) => {
-      // The lowercase page is only asked about when it could be used: for a word opening a line, or one with no meaning
-      if (lowered !== selectedWord && !isSplitPhrase(selectedWord) && !/\s/.test(selectedWord) && (opensLine || !found.definitions?.length)) {
-        const asLower = await lookUp(lowered);
-        if (asLower.definitions?.length) found = asLower;
-      }
-      if (baseWord && !found.definitions?.length) {
-        const stemFound = await lookUp(baseWord);
-        if (stemFound.definitions?.length) found = stemFound;
-      }
-      // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde, is saved
-      // as written with the meaning of its full form and that form's IPA without the ending
-      if (!found.definitions?.length) {
-        for (const candidate of clippedFullForms(selectedWord, wordLanguage)) {
-          if (job.cancelled) break;
-          const full = await lookUp(candidate);
-          if (!full.definitions?.length) continue;
-          const ipa = [full.pronunciation?.ipa[0], ...(full.pronunciation?.ipa.slice(1) ?? [])]
-            .map((i) => (i ? (isGermanLanguage([wordLanguage]) ? clippedFormIpa(selectedWord, i) : i) : undefined)).find(Boolean);
-          found = {
-            word: selectedWord,
-            definitions: full.definitions,
-            pronunciation: { ...(full.pronunciation ?? { audio: [] }), ipa: ipa ? [ipa] : [], audio: [] },
-          };
-          break;
-        }
-      }
-      // A phrase whose words sit apart, or a German verb with its particle, as Wiktionary has it:
-      // aufhören for hört … auf or "hört auf", "turn off" for turn … off
-      if (!found.definitions?.length && /\s/.test(selectedWord)) {
-        for (const candidate of await phraseLookupWords(selectedWord, wordLanguage, isGermanLanguage([wordLanguage]))) {
-          if (job.cancelled) break;
-          const phraseFound = await lookUp(candidate);
-          if (phraseFound.definitions?.length) {
-            found = phraseFound;
-            phraseForm = selectedWord;
-            break;
-          }
-        }
-      }
-      return found;
-    }).then(({ word: savedWord, definitions, pronunciation }) => {
-      doneLoading();
-      if (job.cancelled) return;
-      setFetchingWord((word) => (word === job.word ? null : word));
-      // Saved or ignored from elsewhere while it loaded in the background
-      {
-        const { words: savedWords, ignoredWords: ignored } = useStore.getState();
-        // Ignored while it loaded, even with the word still selected: it isn't saved after all
-        if (isWordIgnored(ignored, job.word, songLanguage)) return;
-        if (!stillSelected() && findSavedWord(savedWords, savedWord, wordLanguage)) return;
-      }
-      // A phrase of two or more words, e.g. "give up", is saved only when Wiktionary has it; otherwise
-      // its card stays unsaved for the NEW badge to save it
-      if (/\s/.test(savedWord.trim()) && !definitions?.length) return;
-      const answer = definitions?.length ? pickDefinition(definitions, selectedTranslationLine) ?? definitions[0].text : undefined;
-      const context: WordContext = {
-        context: selectedLine ?? '',
-        definition: answer,
-        partOfSpeech: answer ? normalizePartOfSpeech(definitions!.find((d) => d.text === answer)?.partOfSpeech) : undefined,
-        songId: song.id,
-        songName: song.songName,
-        translation: selectedTranslationLine || undefined,
-        fromSong: !!selectedLine,
-        occurrence: selectedOccurrence,
-      };
-      // Its dictionary form on the known list isn't saved by a tap either, e.g. a lowercase word opening a line
-      if (makeKnownListChecker(useStore.getState().knownLists)(savedWord, wordLanguage)) return;
-      // Without Wiktionary's answer the saved word's card fetches the IPA and recordings itself
-      if (stillSelected()) {
-        autoSavedWordRef.current = savedWord;
-        markAutoSaved(savedWord, wordLanguage);
-      }
-      const { updateWordEntry } = useStore.getState();
-      const addForm = async () => {
-        const entry = phraseForm && findSavedWord(useStore.getState().words, savedWord, wordLanguage);
-        if (entry && phraseForm) await updateWordEntry(entry.id, { forms: [...(entry.forms ?? []), phraseForm] });
-      };
-      // A phrase's dictionary form saved before, e.g. aufhören, takes it as another form, keeping its level
-      const saved = phraseForm ? findSavedWord(useStore.getState().words, savedWord, wordLanguage) : undefined;
-      if (saved) {
-        autoSavedWordRef.current = null;
-        void updateWordEntry(saved.id, { contexts: [...saved.contexts, context] }).then(addForm).then(() => stillSelected() && setJustSavedWord(savedWord));
-        return;
-      }
-      void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], 'Seen', pronunciation?.audio)
-        .then(addForm)
-        .then(() => stillSelected() && setJustSavedWord(savedWord));
-    }, doneLoading);
-    // Tapping another word (or closing the card) lets it keep loading; the same word tapped again,
-    // ignored or saved meanwhile stops it
-    return () => {
-      if (selectedWordRef.current === job.word) job.cancelled = true;
-      if (job.cancelled) doneLoading();
-      if (wordFetchRef.current === job) wordFetchRef.current = null;
-      setFetchingWord(null);
-    };
-    // Saved once per tap, with the line it was tapped in
-  }, [selectedWord, selectedWordSaved, selectedWordIgnored, songLanguage, selectedLineIndex, selectedOccurrence]);
+    }),
+  });
 
   // Unsaved words in the lines on screen (and a screen's worth around them) have their IPA preloaded, so it shows
   // above them like a saved word's. Only the lookup is kept for the session: nothing is saved. Words are asked

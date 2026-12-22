@@ -59,7 +59,8 @@ describe('Learn does not save a deleted word again while it stays selected', () 
   });
 
   it('skips the tap autosave for a tap whose word was saved', () => {
-    const learn = readFileSync('src/screens/LearnScreen.tsx', 'utf8');
+    // Learn's tap autosave moved to the hook it shares with the reader (LYR-224)
+    const learn = readFileSync('src/hooks/useTapAutoSave.ts', 'utf8');
     const effect = learn.slice(learn.indexOf('const savedTapRef = useRef'), learn.indexOf('// A word on the known list, e.g. marked known'));
     expect(effect).toMatch(/savedTapAfter\(/);
     expect(effect).toMatch(/if \(savedBefore\) return;/);

@@ -3,6 +3,9 @@ import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { Colors } from '../constants/theme';
+import { SCREEN_PADDING } from '../utils/sheetInset';
+
+export { SCREEN_PADDING };
 
 interface Props {
   children: React.ReactNode;
@@ -18,7 +21,7 @@ export default function ScreenWrapper({ children, noPadding, row }: Props) {
   const sidebarWidth = useSidebarWidth((s) => s.width);
 
   const paddingTop = isWide ? 20 : Math.max(insets.top, 20) + 12;
-  const paddingLeft = isWide ? sidebarWidth + (noPadding ? 0 : 16) : noPadding ? 0 : 16;
+  const paddingLeft = isWide ? sidebarWidth + (noPadding ? 0 : SCREEN_PADDING) : noPadding ? 0 : SCREEN_PADDING;
 
   return (
     <View
@@ -27,7 +30,7 @@ export default function ScreenWrapper({ children, noPadding, row }: Props) {
         {
           paddingTop,
           paddingLeft,
-          paddingRight: noPadding ? 0 : 16,
+          paddingRight: noPadding ? 0 : SCREEN_PADDING,
         },
       ]}
     >

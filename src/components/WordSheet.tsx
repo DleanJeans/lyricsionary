@@ -2,6 +2,7 @@ import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
+import { sheetInset } from '../utils/sheetInset';
 
 // How much of the screen the sheet can take, resting and dragged up
 const RESTING = 0.45;
@@ -19,7 +20,8 @@ const easing = Easing.out(Easing.cubic);
  * lyrics (moving, not resizing them, so it stays smooth) and tells onHeight how much it covers once it
  * settles, for the lyrics to scroll clear of it. It takes at most about half the screen and scrolls
  * inside; dragging its handle up gives it more room, and dragging it down closes it. With closing, it
- * slides back down and calls onClosed.
+ * slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's content
+ * (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
  */
 export default function WordSheet({
   children,
@@ -29,6 +31,7 @@ export default function WordSheet({
   onClosed,
   onHeight,
   name = 'word card',
+  parentInset = 0,
 }: {
   children: ReactNode;
   /** What the sheet holds, for screen readers on its handle */
@@ -38,6 +41,8 @@ export default function WordSheet({
   closing?: boolean;
   onClosed?: () => void;
   onHeight?: (height: number) => void;
+  /** How far the sheet's parent already sits in from the screen's sides, e.g. a padded ScreenWrapper's SCREEN_PADDING */
+  parentInset?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
@@ -109,7 +114,7 @@ export default function WordSheet({
   ).current;
 
   return (
-    <Animated.View style={[styles.sheet, sheetStyle]} onLayout={onLayout}>
+    <Animated.View style={[styles.sheet, sheetInset(parentInset), sheetStyle]} onLayout={onLayout}>
       <View {...pan.panHandlers}>
         <TouchableOpacity
           onPress={() => setExpanded((v) => !v)}

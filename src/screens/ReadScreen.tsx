@@ -14,6 +14,9 @@ import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import WordSheet from '../components/WordSheet';
+import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
+import { clearAutoSaved } from '../utils/autoSavedWord';
+import { SCREEN_PADDING } from '../components/ScreenWrapper';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
 import BookEditDialog from '../components/BookEditDialog';
@@ -271,6 +274,35 @@ export default function ReadScreen() {
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
+  // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
+  // so the sheet shows the same saved word's card: score, skills, Delete, Look up and Also in
+  const selectedWordRef = useRef<string | null>(null);
+  selectedWordRef.current = selected?.word ?? null;
+  const autoSavedWordRef = useRef<string | null>(null);
+  const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
+  const { fetchingWord, justSavedWord } = useTapAutoSave({
+    word: selected?.word ?? null,
+    line: selectedSentence,
+    lineIndex: selected?.line ?? null,
+    occurrence: selected?.occurrence ?? 1,
+    translationLine: selected ? pairedSentence.get(selected.line) : undefined,
+    languages,
+    saved: !!selectedEntry,
+    ignored: !!selected && isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown'),
+    source: cardBook ?? null,
+    isKorean: ctx.isKoreanSong,
+    elidedStartsOf: ctx.elidedStartsOf,
+    selectedWordRef,
+    autoSavedWordRef,
+    onLoading: (key, loading) => setLoadingWords((keys) => {
+      if (keys.has(key) === loading) return keys;
+      const next = new Set(keys);
+      if (loading) next.add(key);
+      else next.delete(key);
+      return next;
+    }),
+  });
+
   const pressWord = useCallback(
     (paragraph: number, sentence: number, tapped: string, occurrence: number) => {
       if (!book) return;
@@ -293,6 +325,8 @@ export default function ReadScreen() {
         if (isWide) setSettingsOpen(false);
         else setSettingsClosing(true);
       }
+      autoSavedWordRef.current = null;
+      clearAutoSaved();
       setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
       const saved = findSavedWord(useStore.getState().words, cleaned, languages[0] ?? '');
       // Narrow: the word opens in the sheet (as in a song's Learn), whose Look up button opens Word Details.
@@ -411,6 +445,7 @@ export default function ReadScreen() {
     return renderLyricLine({
       text: sentence,
       lineIndex: bookLineIndex(paragraph, s),
+      isLoadingWord: (word, occurrence) => loadingWords.has(tapKey(word, bookLineIndex(paragraph, s), occurrence)),
       lineLanguages: languages,
       wordLanguagesOf: () => languages,
       ctx,
@@ -946,7 +981,7 @@ export default function ReadScreen() {
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
             renderItem={renderRow}
-            extraData={[lookups, selected, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, dragRange, marked]}
+            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -977,6 +1012,7 @@ export default function ReadScreen() {
 
       {!isWide && settingsOpen && (
         <WordSheet
+          parentInset={SCREEN_PADDING}
           name="Book settings"
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
@@ -990,7 +1026,7 @@ export default function ReadScreen() {
       )}
 
       {!isWide && selected && !markMode && (
-        <WordSheet resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
+        <WordSheet parentInset={SCREEN_PADDING} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
           {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
             word={selected.word}
@@ -1007,6 +1043,8 @@ export default function ReadScreen() {
               setRemovedWord(entry);
             }}
             onLowercased={(kept) => setSelected((prev) => (prev ? { ...prev, word: kept.word } : prev))}
+            justSaved={!!selectedEntry && justSavedWord?.toLowerCase() === selectedEntry.word.toLowerCase()}
+            loading={fetchingWord === selected.word}
           />
         </WordSheet>
       )}

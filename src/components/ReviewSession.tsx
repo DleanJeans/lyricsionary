@@ -45,6 +45,7 @@ import LineTypingQuiz from './LineTypingQuiz';
 import PronunciationAudio from './PronunciationAudio';
 import HintButton from './HintButton';
 import SayItRow, { type SayItState } from './SayItRow';
+import NextQuizNote from './NextQuizNote';
 import { canAskSpeaking } from '../services/speechRecognition';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
@@ -2002,7 +2003,7 @@ function ReviewQuestion({
           top: (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} />
+              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
@@ -2159,7 +2160,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, correct, verdict, onLookUp, facts, wrong }: { /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, correct, verdict, onLookUp, facts, wrong, note }: { /** When the word's next quiz counts and what it was asked earlier today, at the bottom (LYR-209) */ note?: React.ReactNode; /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
@@ -2234,6 +2235,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           {` means ${verdict.givenMeaning}`}
         </Text>
       ) : null}
+      {note}
     </View>
   );
 }

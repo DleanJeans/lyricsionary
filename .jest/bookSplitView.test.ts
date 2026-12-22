@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
+import { bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, quickToggle, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
 import { NO_VERSION } from '../src/utils/books/versions';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import type { Book } from '../src/types';
@@ -70,6 +70,14 @@ describe('quick switch', () => {
     expect(versionPickChanges('en', NO_VERSION)).toEqual({ besideVersionId: NO_VERSION, lastBesideVersionId: 'en' });
     expect(versionPickChanges(undefined, NO_VERSION)).toEqual({ besideVersionId: NO_VERSION });
     expect(versionPickChanges('en', 'fr')).toEqual({ besideVersionId: 'fr' });
+  });
+});
+
+describe('quick toggle stays while split is on', () => {
+  const en = book('en');
+  it('shows on while the version is beside, off with the remembered version otherwise', () => {
+    expect(quickToggle([], 'de', en)).toEqual({ version: en, on: true });
+    expect(quickToggle([], 'de', undefined)).toBeUndefined();
   });
 });
 

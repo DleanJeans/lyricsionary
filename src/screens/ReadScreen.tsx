@@ -63,7 +63,7 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
-import { bookChapterFor, draggedSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, draggedSplitRatio, pairedBeside, quickToggle, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -968,7 +968,7 @@ export default function ReadScreen() {
 
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
-  const quick = quickSwitchVersion(books, book.id);
+  const quick = quickToggle(books, book.id, beside);
   const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, (versions.length ? 5 : 4) + (quick ? 1.4 : 0)), 20, PixelRatio.getFontScale());
   const pills = (
     <View style={styles.pills}>
@@ -985,14 +985,14 @@ export default function ReadScreen() {
       )}
       {quick && (
         <TouchableOpacity
-          style={[styles.pill, styles.quickPill]}
+          style={[styles.pill, styles.quickPill, quick.on && styles.pillOn]}
           hitSlop={6}
-          onPress={() => updateBook(book.id, { besideVersionId: quick.id })}
+          onPress={() => updateBook(book.id, quick.on ? versionPickChanges(quick.version.id, NO_VERSION) : { besideVersionId: quick.version.id })}
           accessibilityRole="button"
-          accessibilityLabel={`Show ${quick.title} side by side`}
+          accessibilityLabel={quick.on ? `Show the book alone, without ${quick.version.title} beside it` : `Show ${quick.version.title} side by side`}
         >
-          {quick.languages.length > 0 && <Text style={styles.quickFlag}>{quick.languages.map((l) => getFlagForLanguage(l)).join(' ')}</Text>}
-          <Ionicons name="reorder-two-outline" size={18} color={Colors.primaryLight} />
+          {quick.version.languages.length > 0 && <Text style={styles.quickFlag}>{quick.version.languages.map((l) => getFlagForLanguage(l)).join(' ')}</Text>}
+          <Ionicons name="reorder-two-outline" size={18} color={quick.on ? Colors.white : Colors.primaryLight} />
         </TouchableOpacity>
       )}
       <TouchableOpacity

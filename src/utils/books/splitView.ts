@@ -44,6 +44,16 @@ export function quickSwitchVersion(books: Book[], id: string): Book | undefined 
   return others.find((b) => b.id === book.lastBesideVersionId) ?? others[0];
 }
 
+/**
+ * The quick switch pill (LYR-238): it stays while the version is beside the book (shown on, one tap back to the book
+ * alone); with the book alone it brings the remembered version back
+ */
+export function quickToggle(books: Book[], id: string, beside: Book | undefined): { version: Book; on: boolean } | undefined {
+  if (beside) return { version: beside, on: true };
+  const version = quickSwitchVersion(books, id);
+  return version ? { version, on: false } : undefined;
+}
+
 /** What a pick in the Versions sheet changes: going back to the book alone remembers the version that was shown, for the quick switch */
 export function versionPickChanges(current: string | undefined, picked: string): Pick<Book, 'besideVersionId'> & Partial<Pick<Book, 'lastBesideVersionId'>> {
   if (picked === NO_VERSION && current && current !== NO_VERSION) return { besideVersionId: NO_VERSION, lastBesideVersionId: current };

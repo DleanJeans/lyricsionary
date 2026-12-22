@@ -5,6 +5,9 @@ import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import ModeSwitch from '../components/ModeSwitch';
 import BookCover from '../components/BookCover';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsWide } from '../hooks/useLayout';
+import { bookColumns, BOOK_COLUMN_GAP } from '../utils/books/columns';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LanguageSelect from '../components/LanguageSelect';
@@ -44,6 +47,11 @@ export default function BooksScreen() {
   const navigation = useNavigation<any>();
   // Back on the Books list asks to quit, as on Songs, instead of falling back to Songs mode (LYR-214)
   useBackToQuit();
+  const insets = useSafeAreaInsets();
+  const wide = useIsWide();
+  // Width of the list area, so the columns follow the room beside the sidebar and right panel (LYR-242)
+  const [listWidth, setListWidth] = useState(0);
+  const columns = bookColumns(listWidth, wide);
   const books = useBooks((s) => s.books);
   const addBook = useBooks((s) => s.addBook);
   const openBook = useBooks((s) => s.openBook);
@@ -220,9 +228,13 @@ export default function BooksScreen() {
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
       <FlatList
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? { gap: BOOK_COLUMN_GAP } : undefined}
+        onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
         data={sorted}
         keyExtractor={(b) => b.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
@@ -237,7 +249,7 @@ export default function BooksScreen() {
           const away = item.notHere && part === undefined;
           return (
             <Pressable
-              style={({ pressed }) => [styles.card, away && styles.away, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.card, columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const }, away && styles.away, pressed && styles.pressed]}
               onPress={() => void open(item)}
               onLongPress={() => setMenuBook(item)}
               accessibilityRole="button"

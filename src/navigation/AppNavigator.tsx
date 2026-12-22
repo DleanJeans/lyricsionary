@@ -19,7 +19,7 @@ import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
 import { HAS_WEB_TAB } from '../utils/webTab';
 import { useBooks } from '../store/useBooks';
-import { counterpartTab, modeOfTab } from '../utils/appMode';
+import { counterpartTab, modeOfTab, webAddressKeepsTab } from '../utils/appMode';
 import { navigationRef } from './navigationRef';
 import { getHostedReview, useIsReviewHosted } from './reviewHost';
 
@@ -81,8 +81,10 @@ function useModeFollowsTab() {
       if (!opened.current) {
         if (getHostedReview()) return;
         opened.current = true;
-        const target = counterpartTab(name, appMode);
+        // A web reload at /read or /books stays there, and the mode follows the page (LYR-222)
+        const target = webAddressKeepsTab(typeof window !== 'undefined' ? window.location?.pathname : undefined) ? undefined : counterpartTab(name, appMode);
         if (target) (navigationRef as any).navigate('Tabs', { screen: target });
+        else if (tabMode && tabMode !== appMode) setAppMode(tabMode);
         return;
       }
       if (tabMode && tabMode !== appMode) setAppMode(tabMode);

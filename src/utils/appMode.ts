@@ -26,3 +26,9 @@ export function modeOfTab(name: string): AppMode | undefined {
   if (BOOKS_ONLY.includes(name)) return 'books';
   return undefined;
 }
+
+/** Whether a reload at this web path stays on its screen whatever mode was saved: the address is the user's choice */
+export function webAddressKeepsTab(pathname: string | undefined): boolean {
+  if (pathname === undefined) return false;
+  return /^\/(read|books|songs|editor|learn\/[^/]+)(\/|$)/.test(pathname.replace(/\/+$/, '') + '/');
+}

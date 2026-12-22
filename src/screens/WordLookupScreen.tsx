@@ -210,6 +210,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const unmergeForm = useStore((s) => s.unmergeForm);
   const deleteWord = useStore((s) => s.deleteWord);
   const setWordSkill = useStore((s) => s.setWordSkill);
+  const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const toggleKeepIpa = useStore((s) => s.toggleKeepIpa);
@@ -1420,7 +1421,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           {existingWord && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} />
+              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(existingWord.id, value)} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}

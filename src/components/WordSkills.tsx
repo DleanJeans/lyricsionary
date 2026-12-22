@@ -121,9 +121,9 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
 }
 
 /** The 0 / 50 / 100% buttons a tapped row shows */
-function SetButtons({ value, label, onSet }: { value: number; label: string; onSet: (value: SkillSetting) => void }) {
+function SetButtons({ value, label, onSet, alignEnd }: { value: number; label: string; onSet: (value: SkillSetting) => void; alignEnd?: boolean }) {
   return (
-    <View style={styles.segSet}>
+    <View style={[styles.segSet, alignEnd && styles.segSetEnd]}>
       {SKILL_SETTINGS.map((v) => {
         const current = v === value;
         return (
@@ -204,15 +204,19 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
  * A saved word's score ring and its skill bars (and one per meaning); tapping a bar sets it. Shared by Word Details and the word card.
  * `bare` (the word sheet, LYR-224) leaves out the "Tap a skill to set it" hint and the score ring: the sheet's badge shows the score.
  */
-export function WordSkillBars({ entry, onSetSkill, bare = false }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; bare?: boolean }) {
-  // The skill (or a meaning's key) whose 0 / 50 / 100% buttons are showing, after tapping its row
+export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void; bare?: boolean }) {
+  // The skill (or a meaning's key, or 'all' for the ring) whose 0 / 50 / 100% buttons are showing, after tapping its row
   const [editing, setEditing] = useState<string | null>(null);
   const score = wordScore(entry);
   // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
+  // The value every counted skill is at, lit up in the ring's buttons (-1 when they differ)
+  const points = SKILLS.filter((s) => countsSkill(entry, s)).map((s) => skillPoints(entry, s) ?? 0);
+  const allAt = points.every((p) => p === points[0]) ? points[0] : -1;
   return (
-    <View style={styles.top}>
+    <View style={styles.all}>
+      <View style={styles.top}>
         <View style={styles.skills}>
           {SKILLS.map((skill) => (
             <React.Fragment key={skill}>
@@ -236,10 +240,18 @@ export function WordSkillBars({ entry, onSetSkill, bare = false }: { entry: Word
                 ))}
             </React.Fragment>
           ))}
-          {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill or a meaning to set it' : 'Tap a skill to set it'}</Text>}
+          {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill, a meaning or the ring to set it' : 'Tap a skill or the ring to set it'}</Text>}
         </View>
-        {!bare && <ScoreRing score={score} />}
+        {!bare && (onSetAll ? (
+          <TouchableOpacity onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} accessibilityRole="button" accessibilityLabel={`Score ${score}%. Tap to set all skills`}>
+            <ScoreRing score={score} />
+          </TouchableOpacity>
+        ) : <ScoreRing score={score} />)}
       </View>
+      {editing === 'all' && onSetAll && (
+        <SetButtons value={allAt} label="all skills" alignEnd onSet={(v) => { onSetAll(v); setEditing(null); }} />
+      )}
+    </View>
   );
 }
 
@@ -247,7 +259,7 @@ export function WordSkillBars({ entry, onSetSkill, bare = false }: { entry: Word
  * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
  * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
  */
-export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void }) {
+export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void }) {
   const [open, setOpen] = useState(false);
   const score = wordScore(entry);
   const senses = meaningScores(entry);
@@ -263,7 +275,7 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
 
   return (
     <View style={styles.container}>
-      <WordSkillBars entry={entry} onSetSkill={onSetSkill} />
+      <WordSkillBars entry={entry} onSetSkill={onSetSkill} onSetAll={onSetAll} />
       {score >= 100 && refreshAt ? (
         <Text style={styles.refresh}>{`Refresh quiz on ${new Date(refreshAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</Text>
       ) : null}
@@ -321,6 +333,7 @@ export default function WordSkills({ entry, onPreview, onSetSkill }: { entry: Wo
 
 const styles = StyleSheet.create({
   container: { backgroundColor: Colors.surface, borderRadius: 12, padding: 12, gap: 8 },
+  all: { gap: 2 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   skills: { flex: 1, gap: 8 },
   skillRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -341,6 +354,7 @@ const styles = StyleSheet.create({
   senseSwitch: { flexDirection: 'row', flexShrink: 1, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
   senseSwitchItem: { paddingHorizontal: 9, maxWidth: 120, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
+  segSetEnd: { alignSelf: 'flex-end' },
   segSetItem: { minWidth: 64, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   segSetItemOn: { backgroundColor: Colors.primary },
   segSetText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },

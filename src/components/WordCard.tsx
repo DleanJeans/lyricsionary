@@ -128,6 +128,7 @@ function WordCard({
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordSkill = useStore((s) => s.setWordSkill);
+  const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   // A book's word follows the Book settings' Auto-play audio (LYR-214), a song's Learn's
   const learnAutoPlay = useStore((s) => s.autoPlayAudio);
   const bookAutoPlay = useBookSettings((s) => s.autoPlayAudio);
@@ -323,7 +324,7 @@ function WordCard({
             )}
             {choosingLevel && (
               <View style={styles.levelPicker}>
-                <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} />
+                <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(item.id, value)} />
                 {onRemove && <View style={styles.deleteGap}><DeleteWordButton onPress={() => onRemove(item)} /></View>}
               </View>
             )}

@@ -797,6 +797,13 @@ export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSett
   return { ...own, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
 }
 
+/** Every skill (and every meaning) set by hand to the same value at once: the score ring's buttons */
+export function skillsForAll(word: SkillWord, value: SkillSetting, now: number): SkillChanges {
+  let changes: SkillChanges = {};
+  for (const skill of SKILLS) changes = { ...changes, ...skillsForSetting({ ...word, ...changes }, skill, value, now) };
+  return changes;
+}
+
 /**
  * A word saved before skills, moved over once: its old level carried over (carryFromLevel), its
  * answers since quiz types were saved (2026-11-27) replayed, and a word at 100% given a refresh,

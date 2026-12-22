@@ -1073,7 +1073,7 @@ export default function ReadScreen() {
   );
 
   return (
-    <ScreenWrapper row>
+    <ScreenWrapper row sidebarHidden={uiHidden}>
       <View style={styles.main}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { Colors } from '../constants/theme';
 import { SCREEN_PADDING } from '../utils/sheetInset';
+import { screenPaddingLeft } from '../utils/screenPadding';
 
 export { SCREEN_PADDING };
 
@@ -13,15 +14,17 @@ interface Props {
   noPadding?: boolean;
   /** Make this wrapper flex: 1 row so children can split horizontally */
   row?: boolean;
+  /** The sidebar is hidden, so its room is given back (Read screen with the menus hidden, LYR-244) */
+  sidebarHidden?: boolean;
 }
 
-export default function ScreenWrapper({ children, noPadding, row }: Props) {
+export default function ScreenWrapper({ children, noPadding, row, sidebarHidden }: Props) {
   const insets = useSafeAreaInsets();
   const isWide = useIsWide();
   const sidebarWidth = useSidebarWidth((s) => s.width);
 
   const paddingTop = isWide ? 20 : Math.max(insets.top, 20) + 12;
-  const paddingLeft = isWide ? sidebarWidth + (noPadding ? 0 : SCREEN_PADDING) : noPadding ? 0 : SCREEN_PADDING;
+  const paddingLeft = screenPaddingLeft({ isWide, sidebarWidth, noPadding, sidebarHidden });
 
   return (
     <View

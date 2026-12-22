@@ -1,4 +1,5 @@
 import { reloadForUpdate } from '../utils/otaResume';
+import { DARK_RELOAD } from '../utils/darkReload';
 import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
 import { flushWrites } from '../services/storageWrites';
 import React, { useState } from 'react';
@@ -106,7 +107,7 @@ export default function VersionInfo() {
       return;
     }
     try {
-      await Updates.reloadAsync();
+      await Updates.reloadAsync(DARK_RELOAD);
     } catch (error) {
       Alert.alert('Restart Failed', 'Could not restart the app. Close and reopen it instead.');
       console.error('Error restarting app:', error);

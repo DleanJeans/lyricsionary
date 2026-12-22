@@ -1,13 +1,14 @@
 import { Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 import { isWebUpdateAvailable } from './webUpdate';
+import { DARK_RELOAD } from './darkReload';
 
 export type CrashUpdateResult = 'reloading' | 'none' | 'unavailable' | 'failed';
 
 export interface UpdatesLike {
   checkForUpdateAsync: () => Promise<{ isAvailable: boolean }>;
   fetchUpdateAsync: () => Promise<unknown>;
-  reloadAsync: () => Promise<unknown>;
+  reloadAsync: (options?: typeof DARK_RELOAD) => Promise<unknown>;
 }
 
 /**
@@ -31,7 +32,7 @@ export async function downloadUpdateFromCrash(opts: {
     if (!updates || typeof updates.checkForUpdateAsync !== 'function') return 'unavailable';
     if (!(await updates.checkForUpdateAsync()).isAvailable) return 'none';
     await updates.fetchUpdateAsync();
-    await updates.reloadAsync();
+    await updates.reloadAsync(DARK_RELOAD);
     return 'reloading';
   } catch {
     return 'failed';

@@ -7,6 +7,7 @@ import { useStore } from '../store/useStore';
 import { getHostedReview } from '../navigation/reviewHost';
 import { flushWrites } from '../services/storageWrites';
 import { flushPendingQuizSaves } from './pendingQuizSaves';
+import { DARK_RELOAD } from './darkReload';
 
 const KEY = '@lyricsionary_ota_resume';
 const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'Read'];
@@ -32,7 +33,7 @@ export async function reloadForUpdate({ resume = true }: { resume?: boolean } = 
   } catch {}
   // The window behind the app shows while it restarts; keep it dark instead of a white flash
   try { await SystemUI.setBackgroundColorAsync('#0F0F1A'); } catch {}
-  await Updates.reloadAsync();
+  await Updates.reloadAsync(DARK_RELOAD);
 }
 
 /** After an update reload, takes the remembered song (once); null on a normal start */

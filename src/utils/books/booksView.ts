@@ -29,3 +29,8 @@ AsyncStorage.getItem(BOOKS_VIEW_KEY)
     if (saved !== null) useBooksView.setState({ view: parseBooksView(saved) });
   })
   .catch((e) => console.error('Failed to load the Books view', e));
+
+/** What the Books header's view button switches to (LYR-251) */
+export function otherBooksView(view: BooksView): BooksView {
+  return view === 'grid' ? 'list' : 'grid';
+}

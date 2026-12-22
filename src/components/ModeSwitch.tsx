@@ -1,7 +1,9 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { TabSwitch } from './TabSwitch';
+import { useIsWide } from '../hooks/useLayout';
+import { modeSwitchFills } from '../utils/appMode';
 import type { AppMode } from '../types';
 
 /**
@@ -10,10 +12,11 @@ import type { AppMode } from '../types';
  */
 export default function ModeSwitch({ current }: { current: AppMode }) {
   const navigation = useNavigation<any>();
+  const fill = modeSwitchFills(Platform.OS, useIsWide());
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, !fill && styles.small]}>
       <TabSwitch
-        fill
+        fill={fill}
         options={[
           { key: 'songs', label: 'Songs', icon: 'musical-notes-outline' },
           { key: 'books', label: 'Books', icon: 'library-outline' },
@@ -29,4 +32,5 @@ export default function ModeSwitch({ current }: { current: AppMode }) {
 
 const styles = StyleSheet.create({
   row: { marginBottom: 12 },
+  small: { alignItems: 'flex-start' },
 });

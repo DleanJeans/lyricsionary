@@ -39,3 +39,8 @@ export function webAddressKeepsTab(pathname: string | undefined): boolean {
 export function startsInBooksMode(mode: AppMode): boolean {
   return mode === 'books';
 }
+
+/** Songs | Books stretches across phones; on wide web it's only as wide as its two names (LYR-251) */
+export function modeSwitchFills(os: string, wide: boolean): boolean {
+  return !(os === 'web' && wide);
+}

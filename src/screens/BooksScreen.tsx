@@ -8,7 +8,7 @@ import BookCover from '../components/BookCover';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
-import { useBooksView } from '../utils/books/booksView';
+import { otherBooksView, useBooksView } from '../utils/books/booksView';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LanguageSelect from '../components/LanguageSelect';
@@ -226,25 +226,14 @@ export default function BooksScreen() {
           {busy && !pending ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
           <Text style={styles.importText}>{wide ? 'Import EPUB' : 'Import'}</Text>
         </TouchableOpacity>
-        <View style={styles.viewSwitch} accessibilityRole="radiogroup" accessibilityLabel="Show books as">
-          {(
-            [
-              ['list', 'list-outline', 'List'],
-              ['grid', 'grid-outline', 'Grid'],
-            ] as const
-          ).map(([v, icon, label]) => (
-            <TouchableOpacity
-              key={v}
-              style={[styles.viewButton, view === v && styles.viewButtonOn]}
-              onPress={() => setView(v)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: view === v }}
-              accessibilityLabel={label}
-            >
-              <Ionicons name={icon} size={18} color={view === v ? Colors.text : Colors.textSecondary} />
-            </TouchableOpacity>
-          ))}
-        </View>
+        <TouchableOpacity
+          style={styles.viewToggle}
+          onPress={() => setView(otherBooksView(view))}
+          accessibilityRole="button"
+          accessibilityLabel={grid ? 'Show books as a list' : 'Show books as a grid'}
+        >
+          <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
+        </TouchableOpacity>
       </View>
       {(error || driveError) && <Text style={styles.error}>{error ?? driveError}</Text>}
       {imported && imported.length > 0 && (
@@ -688,8 +677,9 @@ function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  // Grows, so Import and the view button sit at the right edge (LYR-251)
+  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexGrow: 1, flexShrink: 1 },
   // An upload icon and text with no fill or outline (LYR-241)
   importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 8, minHeight: 40 },
   importText: { color: Colors.primaryLight, fontWeight: '600', fontSize: 14 },
@@ -722,9 +712,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: Colors.textSecondary },
   bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginTop: 4 },
   barFill: { height: 6, backgroundColor: Colors.primary },
-  viewSwitch: { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 10, padding: 3, gap: 2 },
-  viewButton: { width: 40, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  viewButtonOn: { backgroundColor: Colors.surfaceLight },
+  viewToggle: { width: 40, height: 40, borderRadius: 10, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   tile: { gap: 6 },
   tileCover: { borderRadius: 6, overflow: 'hidden' },
   awayCover: { opacity: 0.45 },

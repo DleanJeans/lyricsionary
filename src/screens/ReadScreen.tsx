@@ -1026,7 +1026,7 @@ export default function ReadScreen() {
       <View style={styles.main}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
-          <Animated.View style={[styles.showUiButton, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
+          <Animated.View style={[styles.showUiButton, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
             <TouchableOpacity style={styles.showUiTouch} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
               <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
             </TouchableOpacity>
@@ -1538,8 +1538,7 @@ const styles = StyleSheet.create({
   authorText: { flexGrow: 1, marginTop: 0 },
   showUiButton: {
     position: 'absolute',
-    top: 0,
-    right: 0,
+    right: 8,
     zIndex: 20,
     width: 36,
     height: 36,

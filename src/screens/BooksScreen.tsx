@@ -18,7 +18,7 @@ import { bookProgress, useBooks } from '../store/useBooks';
 import { pickBookFile } from '../services/bookText';
 import { rebuildBook } from '../services/rebuildBook';
 import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
-import { versionsOf } from '../utils/books/versions';
+import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
 import { useSyncStatus } from '../services/sync/cloudSync';
@@ -41,7 +41,7 @@ const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toL
 
 /**
  * Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one for its menu (cover,
- * linking versions of the same book, LYR-217, and delete)
+ * linking versions of the same book, LYR-217, and delete). Linked versions share one card with a row each (LYR-241).
  */
 export default function BooksScreen() {
   const navigation = useNavigation<any>();
@@ -84,6 +84,8 @@ export default function BooksScreen() {
     () => [...books].filter((b) => !b.archivedAt).sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt)),
     [books],
   );
+  // One card per book, its linked versions together (LYR-241)
+  const groups = useMemo(() => libraryGroups(books), [books]);
 
   const startImport = async () => {
     setError(null);
@@ -215,7 +217,7 @@ export default function BooksScreen() {
           </TouchableOpacity>
         )}
         <TouchableOpacity style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
-          {busy && !pending ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="add" size={18} color={Colors.white} />}
+          {busy && !pending ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
           <Text style={styles.importText}>Import EPUB</Text>
         </TouchableOpacity>
       </View>
@@ -232,8 +234,8 @@ export default function BooksScreen() {
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? { gap: BOOK_COLUMN_GAP } : undefined}
         onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
-        data={sorted}
-        keyExtractor={(b) => b.id}
+        data={groups}
+        keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
         contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -241,63 +243,81 @@ export default function BooksScreen() {
             <Text style={styles.emptyText}>No books yet. Import an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
           </View>
         }
-        renderItem={({ item }) => {
-          const progress = bookProgress(item);
-          const chapter = item.chapters[item.position.chapter];
-          const versions = versionsOf(books, item.id);
-          const part = downloading[item.id];
-          const away = item.notHere && part === undefined;
+        renderItem={({ item: group }) => {
+          const [first] = group;
+          const columnStyle = columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const };
+          if (group.length === 1) {
+            const item = first;
+            const progress = bookProgress(item);
+            const part = downloading[item.id];
+            const away = item.notHere && part === undefined;
+            return (
+              <Pressable
+                style={({ pressed }) => [styles.card, columnStyle, away && styles.away, pressed && styles.pressed]}
+                onPress={() => void open(item)}
+                onLongPress={() => setMenuBook(item)}
+                accessibilityRole="button"
+                accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
+              >
+                <BookCover book={item} />
+                <View style={styles.cardText}>
+                  <Text style={styles.bookTitle}>{item.title}</Text>
+                  <Text style={styles.meta}>
+                    {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
+                    {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
+                  </Text>
+                  <Text style={styles.meta}>{placeText(item, progress)}</Text>
+                  <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
+                </View>
+              </Pressable>
+            );
+          }
+          // Linked versions (LYR-241): the author on top, then a row per version (cover, flag, title, place, bar).
+          // A row opens its version (with another beside it, as picked in the reader); the top opens the latest one.
+          const authors = [...new Set(group.map((b) => b.author).filter(Boolean))];
           return (
-            <Pressable
-              style={({ pressed }) => [styles.card, columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const }, away && styles.away, pressed && styles.pressed]}
-              onPress={() => void open(item)}
-              onLongPress={() => setMenuBook(item)}
-              accessibilityRole="button"
-              accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
-            >
-              <BookCover book={item} />
+            <View style={[styles.card, columnStyle]}>
               <View style={styles.cardText}>
-                <Text style={styles.bookTitle}>{item.title}</Text>
-                <Text style={styles.meta}>
-                  {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
-                  {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
-                </Text>
-                <Text style={styles.meta}>
-                  {item.lastOpenedAt
-                    ? `${chapter?.title ?? `Chapter ${item.position.chapter + 1}`} · ${Math.round(progress * 100)}% read`
-                    : `Not opened yet · ${item.wordCount.toLocaleString()} words`}
-                </Text>
-                {versions.length > 0 && (
-                  <View style={styles.versionsRow}>
-                    <Ionicons name="link-outline" size={14} color={Colors.primaryLight} />
-                    <Text style={styles.versionsText}>
-                      {`Versions: ${versions.map((v) => `${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`).join(', ')}`}
-                    </Text>
-                  </View>
-                )}
-                {part !== undefined ? (
-                  <>
-                    <Text style={styles.meta}>{`Downloading… ${Math.round(part * 100)}%`}</Text>
-                    <View style={styles.bar}>
-                      <View style={[styles.barFill, styles.downloadFill, { width: `${Math.round(part * 100)}%` }]} />
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.bar}>
-                    <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
-                  </View>
-                )}
-                {away && (
-                  <View style={styles.downloadRow}>
-                    <TouchableOpacity style={styles.downloadButton} onPress={() => void open(item)} accessibilityRole="button" accessibilityLabel={`Download ${item.title}`}>
-                      <Ionicons name="cloud-download-outline" size={16} color={Colors.text} />
-                      <Text style={styles.downloadText}>{item.textBytes ? `Download · ${formatBytes(item.textBytes)}` : 'Download'}</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.meta}>Not on this device</Text>
-                  </View>
-                )}
+                <Pressable
+                  style={({ pressed }) => [styles.groupTop, pressed && styles.pressed]}
+                  onPress={() => void open(first)}
+                  onLongPress={() => setMenuBook(first)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${first.title} and ${group.length - 1} other ${group.length === 2 ? 'version' : 'versions'}`}
+                  accessibilityHint="Opens the version you read last. Hold for its menu."
+                >
+                  <Text style={styles.meta}>{[...authors, 'EPUB'].join(' · ')}</Text>
+                </Pressable>
+                {group.map((v) => {
+                  const progress = bookProgress(v);
+                  const part = downloading[v.id];
+                  const away = v.notHere && part === undefined;
+                  return (
+                    <Pressable
+                      key={v.id}
+                      style={({ pressed }) => [styles.versionRow, away && styles.away, pressed && styles.pressed]}
+                      onPress={() => void open(v)}
+                      onLongPress={() => setMenuBook(v)}
+                      accessibilityRole="button"
+                      accessibilityHint="Opens this version. Hold for its menu: cover, versions and delete."
+                    >
+                      <BookCover book={v} width={36} />
+                      <View style={styles.cardText}>
+                        <View style={styles.versionHead}>
+                          <Text style={styles.versionTitle}>
+                            {`${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
+                            {v.driveAt && !v.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
+                          </Text>
+                          {!!v.lastOpenedAt && <Text style={styles.meta}>{`${Math.round(progress * 100)}%`}</Text>}
+                        </View>
+                        <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
+                        <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
-            </Pressable>
+            </View>
           );
         }}
       />
@@ -376,7 +396,7 @@ export default function BooksScreen() {
                 accessibilityRole="button"
               >
                 <Ionicons name="link-outline" size={20} color={Colors.text} />
-                <Text style={styles.menuText}>Link as a version of…</Text>
+                <Text style={styles.menuText}>Link another version…</Text>
               </TouchableOpacity>
             )}
             {!!menuBook && versionsOf(books, menuBook.id).length > 0 && (
@@ -384,13 +404,13 @@ export default function BooksScreen() {
                 style={styles.menuRow}
                 onPress={() => {
                   unlinkVersion(menuBook.id);
-                  setNotice(`${menuBook.title} is no longer linked to its other versions`);
+                  setNotice(`${menuBook.title} is no longer linked to its other versions and has its own card again`);
                   setMenuBook(null);
                 }}
                 accessibilityRole="button"
               >
                 <Ionicons name="unlink-outline" size={20} color={Colors.text} />
-                <Text style={styles.menuText}>Unlink from its versions</Text>
+                <Text style={styles.menuText}>Unlink: show as its own card</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -520,11 +540,49 @@ export default function BooksScreen() {
   );
 }
 
+/** Where a book is: its chapter and how much is read, or that it isn't opened yet */
+function placeText(book: Book, progress: number, withPercent = true): string {
+  if (!book.lastOpenedAt) return `Not opened yet · ${book.wordCount.toLocaleString()} words`;
+  const chapter = book.chapters[book.position.chapter]?.title ?? `Chapter ${book.position.chapter + 1}`;
+  return withPercent ? `${chapter} · ${Math.round(progress * 100)}% read` : chapter;
+}
+
+/** A book's progress bar, or its download progress, and the Download button for a book that isn't on this device */
+function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book; part?: number; progress: number; away: boolean; onOpen: () => void; thin?: boolean }) {
+  const bar = thin ? [styles.bar, styles.thinBar] : styles.bar;
+  return (
+    <>
+      {part !== undefined ? (
+        <>
+          <Text style={styles.meta}>{`Downloading… ${Math.round(part * 100)}%`}</Text>
+          <View style={bar}>
+            <View style={[styles.barFill, styles.downloadFill, { width: `${Math.round(part * 100)}%` }]} />
+          </View>
+        </>
+      ) : away && thin ? null : (
+        <View style={bar}>
+          <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+        </View>
+      )}
+      {away && (
+        <View style={styles.downloadRow}>
+          <TouchableOpacity style={styles.downloadButton} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Download ${book.title}`}>
+            <Ionicons name="cloud-download-outline" size={16} color={Colors.text} />
+            <Text style={styles.downloadText}>{book.textBytes ? `Download · ${formatBytes(book.textBytes)}` : 'Download'}</Text>
+          </TouchableOpacity>
+          <Text style={styles.meta}>Not on this device</Text>
+        </View>
+      )}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 1 },
-  importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 14, minHeight: 40 },
-  importText: { color: Colors.white, fontWeight: '600', fontSize: 14 },
+  // An upload icon and text with no fill or outline (LYR-241)
+  importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 8, minHeight: 40 },
+  importText: { color: Colors.primaryLight, fontWeight: '600', fontSize: 14 },
   checkButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
   checkText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   toast: { backgroundColor: Colors.surfaceLight, borderLeftWidth: 3, borderLeftColor: Colors.success, borderRadius: 10, padding: 10, marginBottom: 12 },
@@ -554,8 +612,12 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: Colors.textSecondary },
   bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden', marginTop: 4 },
   barFill: { height: 6, backgroundColor: Colors.primary },
-  versionsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  versionsText: { fontSize: 13, color: Colors.primaryLight, flexShrink: 1 },
+  groupTop: { minHeight: 24, justifyContent: 'center' },
+  versionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: Colors.surfaceLight, borderRadius: 10, padding: 10, marginTop: 4 },
+  versionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  versionTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.text },
+  versionPlace: { fontSize: 13, color: Colors.textSecondary },
+  thinBar: { height: 4 },
   linkList: { maxHeight: 360, marginTop: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },

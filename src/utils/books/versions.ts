@@ -57,3 +57,23 @@ export function besideVersion(books: Book[], id: string): Book | undefined {
 
 /** besideVersionId meaning "this book alone" */
 export const NO_VERSION = 'none';
+
+const recency = (b: Book) => b.lastOpenedAt ?? b.importedAt;
+
+/**
+ * The Books list (LYR-241): one entry per book, with a book's linked versions together in one entry, so they
+ * share one card. Archived books are left out; each entry and the list run most recently opened first.
+ */
+export function libraryGroups(books: Book[]): Book[][] {
+  const groups = new Map<string, Book[]>();
+  for (const b of books) {
+    if (b.archivedAt) continue;
+    const key = b.versionGroup ? `g:${b.versionGroup}` : `b:${b.id}`;
+    const list = groups.get(key);
+    if (list) list.push(b);
+    else groups.set(key, [b]);
+  }
+  return [...groups.values()]
+    .map((g) => g.sort((a, b) => recency(b) - recency(a)))
+    .sort((a, b) => recency(b[0]) - recency(a[0]));
+}

@@ -2,7 +2,7 @@
  * Whether a book's title fits beside the Read screen's pills (LYR-214): in at most two lines, with no word
  * wider than the room, so a long word is never broken in the middle ("ess entiellement"). Estimated from the
  * text's length, since web can't report how text wraps; a title that doesn't fit takes the whole row and the
- * pills move to the chapter row.
+ * pills move under it, beside the author.
  */
 export function titleFitsBeside(title: string, room: number, fontSize: number, fontScale = 1): boolean {
   if (room <= 0) return false;
@@ -18,13 +18,15 @@ export function titleFitsBeside(title: string, room: number, fontSize: number, f
 export const TITLE_COVER_WIDTH = 34;
 export const TITLE_GAP = 10;
 export const PILLS_WIDTH = 3 * 44 + 2 * 6;
-/** pills: how many pills the header shows (a fourth for a book with versions, LYR-217) */
-export const titleRoomBeside = (rowWidth: number, pills = 3) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
+/** pills: how many pills the header shows (search, pick, settings, hide menus, and versions for a book that has them, LYR-217) */
+export const titleRoomBeside = (rowWidth: number, pills = 4) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
 
 /** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
-export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: boolean; selected: boolean; markMode: boolean; searchOpen: boolean }): 'settings' | 'word' | 'pick' | 'search' | 'books' {
+export function readerBackStep(s: { settingsOpen: boolean; settingsClosing: boolean; selected: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'settings' | 'word' | 'menus' | 'pick' | 'search' | 'books' {
   if (s.settingsOpen && !s.settingsClosing) return 'settings';
   if (s.selected) return 'word';
+  // Hidden menus come back before anything else is left (LYR-214)
+  if (s.uiHidden) return 'menus';
   if (s.markMode) return 'pick';
   if (s.searchOpen) return 'search';
   return 'books';

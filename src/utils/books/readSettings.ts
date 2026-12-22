@@ -18,6 +18,8 @@ export interface BookSettings {
   quietKnownWords: boolean;
   showMasteryLevelColors: boolean;
   autoPlayAudio: boolean;
+  /** A tap on the page, away from a word, hides the menus and the tab bar or brings them back (LYR-214) */
+  tapToHideMenus: boolean;
 }
 
 export const LINE_SPACINGS: { value: LineSpacing; label: string }[] = [
@@ -36,9 +38,13 @@ export const BOOK_FONT_MAX = 32;
 /** Label gap steps, as in Learn's cycleAnnotationGap */
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
+/** Settings Learn doesn't have, which start at their own defaults */
+type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus';
+const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus'];
+
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
-  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio',
+  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus',
 ];
 
 export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
@@ -46,9 +52,9 @@ export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.
 export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATION_GAP_STEPS.indexOf(gap) + 1) % ANNOTATION_GAP_STEPS.length];
 
 /** The book settings Learn's values give, for a first open */
-export function bookSettingsFromLearn(learn: Omit<BookSettings, 'lineSpacing'>): BookSettings {
-  const settings = { lineSpacing: 'normal' } as BookSettings;
-  for (const key of KEYS) if (key !== 'lineSpacing') (settings as any)[key] = learn[key];
+export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
+  const settings = { lineSpacing: 'normal', tapToHideMenus: true } as BookSettings;
+  for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }
 
@@ -56,7 +62,7 @@ export function bookSettingsFromLearn(learn: Omit<BookSettings, 'lineSpacing'>):
  * Saved book settings read back: a value missing or of the wrong kind (an older or broken save) takes
  * Learn's, so a setting added later starts where Learn is
  */
-export function readBookSettings(json: string | null, learn: Omit<BookSettings, 'lineSpacing'>): BookSettings {
+export function readBookSettings(json: string | null, learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
   const base = bookSettingsFromLearn(learn);
   let saved: Record<string, unknown> = {};
   try {

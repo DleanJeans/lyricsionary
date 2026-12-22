@@ -139,6 +139,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
         <View style={styles.tiles}>
           <Tile label="Mastery colors" icon="color-palette-outline" on={s.showMasteryLevelColors} onPress={() => s.toggle('showMasteryLevelColors')} />
           <Tile label="Auto-play audio" icon="volume-high-outline" on={s.autoPlayAudio} onPress={() => s.toggle('autoPlayAudio')} />
+          <Tile label="Tap page to hide menus" icon="expand-outline" on={s.tapToHideMenus} onPress={() => s.toggle('tapToHideMenus')} />
         </View>
 
         <Text style={styles.section}>Book</Text>

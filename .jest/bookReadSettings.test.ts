@@ -23,8 +23,8 @@ const learn = {
 // LYR-214: the Read screen's own settings, started from Learn's
 describe('book reading settings', () => {
   it('start from Learn values with normal line spacing', () => {
-    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal' });
-    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal' });
+    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true });
+    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true });
   });
 
   it('keep saved values and take Learn values for missing or broken ones', () => {
@@ -95,8 +95,11 @@ describe('Read screen header and Back (LYR-214)', async () => {
   const { titleFitsBeside, titleRoomBeside, readerBackStep } = await import('../src/utils/books/readerHeader');
 
   it('keeps a short title beside the pills and moves a long one to its own row', () => {
-    const phone = titleRoomBeside(360 - 32);
+    const phone = titleRoomBeside(360 - 32, 3);
     expect(titleFitsBeside('Die Verwandlung', phone, 20)).toBe(true);
+    // With the hide-menus pill too (4 pills), the title moves above the pills on a small phone
+    expect(titleFitsBeside('Die Verwandlung', titleRoomBeside(360 - 32), 20)).toBe(false);
+    expect(titleFitsBeside('Die Verwandlung', titleRoomBeside(600), 20)).toBe(true);
     // A word too wide for the room would be broken in the middle ("ess entiellement")
     expect(titleFitsBeside('Pourquoi nous sommes essentiellement bons', phone, 20, 1.3)).toBe(false);
     expect(titleFitsBeside('Pourquoi nous sommes essentiellement bons', titleRoomBeside(900), 20)).toBe(true);
@@ -110,5 +113,18 @@ describe('Read screen header and Back (LYR-214)', async () => {
     expect(readerBackStep({ ...none, selected: true, markMode: true })).toBe('word');
     expect(readerBackStep({ ...none, markMode: true, searchOpen: true })).toBe('pick');
     expect(readerBackStep(none)).toBe('books');
+    // Hidden menus (LYR-214) come back before pick or search is left, after the word sheet closes
+    expect(readerBackStep({ ...none, uiHidden: true, markMode: true, searchOpen: true })).toBe('menus');
+    expect(readerBackStep({ ...none, uiHidden: true, selected: true })).toBe('word');
+  });
+
+  it('hides the tab bar only on the Read screen while its menus are hidden', async () => {
+    const { tabBarHiddenFor, useReadingFocus } = await import('../src/store/useReadingFocus');
+    expect(tabBarHiddenFor('Read', true)).toBe(true);
+    expect(tabBarHiddenFor('Read', false)).toBe(false);
+    expect(tabBarHiddenFor('Words', true)).toBe(false);
+    useReadingFocus.getState().setHidden(true);
+    expect(useReadingFocus.getState().hidden).toBe(true);
+    useReadingFocus.getState().setHidden(false);
   });
 });

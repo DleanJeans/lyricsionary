@@ -12,7 +12,7 @@ interface BookSettingsState extends BookSettings {
   /** Reads the saved settings once; the first time, Learn's values are the start */
   load: () => Promise<void>;
   set: (changes: Partial<BookSettings>) => void;
-  toggle: (key: 'showEmoji' | 'showMeaning' | 'showIpa' | 'showIpaBrackets' | 'wideWordSpacing' | 'highlightNewWords' | 'quietKnownWords' | 'showMasteryLevelColors' | 'autoPlayAudio') => void;
+  toggle: (key: 'showEmoji' | 'showMeaning' | 'showIpa' | 'showIpaBrackets' | 'wideWordSpacing' | 'highlightNewWords' | 'quietKnownWords' | 'showMasteryLevelColors' | 'autoPlayAudio' | 'tapToHideMenus') => void;
   changeFontSize: (by: number) => void;
   cycleAnnotationGap: () => void;
 }

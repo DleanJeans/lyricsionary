@@ -32,6 +32,11 @@ import type { MasteryLevel } from '../types';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
+import { useReadingFocus } from '../store/useReadingFocus';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+/** Set once the hint on how to bring the menus back has been shown (LYR-214) */
+const FOCUS_HINT_KEY = '@lyricsionary_read_focus_hint';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { loadBookText } from '../services/bookText';
 import { downloadBook, useDriveBooks } from '../services/driveBooks';
@@ -102,6 +107,9 @@ export default function ReadScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const uiHidden = useReadingFocus((s) => s.hidden);
+  const setUiHidden = useReadingFocus((s) => s.setHidden);
+  const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(360);
   const listRef = useRef<FlatList<ParagraphPair>>(null);
@@ -491,7 +499,7 @@ export default function ReadScreen() {
   // Wide and nothing open on the right: the version gets the right column. Otherwise it goes under each paragraph,
   // so Word Details or Book settings take the translation column's place (LYR-217, as the Books design has it)
   const sideBySide = paired && isWide && !settingsOpen && !lookupParams;
-  const renderRow = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
+  const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!paired) {
       const p = row.a[0];
@@ -549,6 +557,16 @@ export default function ReadScreen() {
       </View>
     );
   };
+
+  // A tap on the page away from a word hides the menus or brings them back (LYR-214, Book settings can turn it off)
+  const renderRow = (info: { item: ParagraphPair; index: number }) =>
+    tapToHideMenus && !markMode ? (
+      <Pressable onPress={pageTap} accessible={false}>
+        {renderRowContent(info)}
+      </Pressable>
+    ) : (
+      renderRowContent(info)
+    );
 
   // The list's items are rows (a paragraph, or a paragraph pair with a version beside); the place is kept in paragraphs
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -739,9 +757,30 @@ export default function ReadScreen() {
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
 
+  // Hide reading UI (LYR-214): the header, pills and tab bar go; what's open over the page closes first
+  const hideUi = () => {
+    if (settingsOpen) closeSettings();
+    if (searchOpen) closeSearch();
+    if (markMode) exitMarkMode();
+    setUiHidden(true);
+    void AsyncStorage.getItem(FOCUS_HINT_KEY).then((seen) => {
+      if (seen) return;
+      setToast('Tap the page or the corner button to show the menus');
+      void AsyncStorage.setItem(FOCUS_HINT_KEY, '1');
+    });
+  };
+  const pageTap = () => {
+    if (!isWide && selected) setClosingCard(true);
+    else if (settingsOpen && !settingsClosing) closeSettings();
+    else if (uiHidden) setUiHidden(false);
+    else hideUi();
+  };
+  // The menus come back when the reader is left, so the tab bar is never gone elsewhere
+  useFocusEffect(useCallback(() => () => useReadingFocus.getState().setHidden(false), []));
+
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
   // then goes back to the Books list rather than leaving Books mode
-  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, markMode, searchOpen };
+  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;
   const backActions = useRef({ closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch });
@@ -753,6 +792,7 @@ export default function ReadScreen() {
         const step = readerBackStep(backStateRef.current);
         if (step === 'settings') backActions.current.closeSettings();
         else if (step === 'word') backActions.current.closeCard();
+        else if (step === 'menus') useReadingFocus.getState().setHidden(false);
         else if (step === 'pick') backActions.current.exitMarkMode();
         else if (step === 'search') backActions.current.closeSearch();
         else navigation.navigate('Books');
@@ -780,7 +820,7 @@ export default function ReadScreen() {
   const chapterCount = text?.chapters.length ?? book.chapters.length;
 
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
-  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, versions.length ? 4 : 3), 20, PixelRatio.getFontScale());
+  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, versions.length ? 5 : 4), 20, PixelRatio.getFontScale());
   const pills = (
     <View style={styles.pills}>
       {versions.length > 0 && (
@@ -821,12 +861,21 @@ export default function ReadScreen() {
       >
         <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
+      <TouchableOpacity style={styles.pill} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
+        <Ionicons name="expand-outline" size={16} color={Colors.textSecondary} />
+      </TouchableOpacity>
     </View>
   );
 
   return (
     <ScreenWrapper row>
       <View style={styles.main}>
+        {uiHidden ? (
+          // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
+          <TouchableOpacity style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
+            <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        ) : (
         <View style={styles.header}>
           {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
           <View style={styles.titleRow} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
@@ -929,6 +978,7 @@ export default function ReadScreen() {
           )}
           {markMode && <PickWordsBar count={marked.size} onClose={exitMarkMode} onSetLevel={markPickedLevel} onIgnore={ignorePicked} />}
         </View>
+        )}
 
         {searchOpen && searchScope === 'book' && searchText.trim() ? (
           <FlatList
@@ -1160,8 +1210,23 @@ const styles = StyleSheet.create({
   titleText: { flex: 1, minWidth: 0 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
   author: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  authorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  authorText: { flex: 1, marginTop: 0 },
+  // The author first; when the pills don't fit beside it they wrap under it, at the right
+  authorRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  authorText: { flexGrow: 1, marginTop: 0 },
+  showUiButton: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    zIndex: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(26, 26, 46, 0.75)',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
   pills: { flexDirection: 'row', gap: 6, flexShrink: 0, paddingTop: 2 },
   // Learn's header pills: the filter chip look (LYR-183)
   pill: {

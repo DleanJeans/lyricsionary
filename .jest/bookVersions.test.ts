@@ -70,7 +70,7 @@ describe('linking versions', () => {
   });
 
   it('leaves room for a fourth header pill on a book with versions', () => {
-    expect(titleRoomBeside(500, 4)).toBe(titleRoomBeside(500) - 50);
+    expect(titleRoomBeside(500, 5)).toBe(titleRoomBeside(500) - 50);
   });
 });
 

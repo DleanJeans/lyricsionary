@@ -129,3 +129,40 @@ export const pickedText = (picked: BesideRef[], choices: BesideChoice[]): string
     .map(({ p, s }) => choices.find((c) => c.paragraph === p)?.sentences[s] ?? '')
     .filter(Boolean)
     .join(' ');
+
+/** Where a sentence of the version sits: "paragraph.sentence" */
+export const refKey = ({ p, s }: BesideRef): string => `${p}.${s}`;
+
+/**
+ * Ranges found in the version's sentences joined with spaces (as besideText joins them), split back onto each
+ * sentence, so the reader can mark the selected word's meaning where the version's text is drawn (LYR-237)
+ */
+export function spreadRanges(refs: BesideRef[], besideParagraphs: string[][], ranges: Array<[number, number]>): Map<string, Array<[number, number]>> {
+  const out = new Map<string, Array<[number, number]>>();
+  let start = 0;
+  for (const ref of refs) {
+    const sentence = besideParagraphs[ref.p]?.[ref.s] ?? '';
+    if (!sentence) continue;
+    const end = start + sentence.length;
+    const mine = ranges
+      .filter(([a, b]) => a < end && b > start)
+      .map(([a, b]): [number, number] => [Math.max(a, start) - start, Math.min(b, end) - start]);
+    if (mine.length) out.set(refKey(ref), mine);
+    start = end + 1;
+  }
+  return out;
+}
+
+/** A sentence cut into plain and marked pieces, in order */
+export function markedPieces(text: string, ranges: Array<[number, number]> | undefined): { text: string; marked: boolean }[] {
+  if (!ranges?.length) return [{ text, marked: false }];
+  const out: { text: string; marked: boolean }[] = [];
+  let at = 0;
+  for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) {
+    if (a > at) out.push({ text: text.slice(at, a), marked: false });
+    if (b > Math.max(a, at)) out.push({ text: text.slice(Math.max(a, at), b), marked: true });
+    at = Math.max(at, b);
+  }
+  if (at < text.length) out.push({ text: text.slice(at), marked: false });
+  return out;
+}

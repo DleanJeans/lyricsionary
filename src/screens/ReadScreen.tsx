@@ -64,7 +64,9 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
-import { besideChoices, besideMatches, besideText as besideSentenceText } from '../utils/books/besideSentence';
+import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, spreadRanges } from '../utils/books/besideSentence';
+import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
@@ -391,6 +393,62 @@ export default function ReadScreen() {
     });
   }, [selected?.line, selectedSentence, book?.id, beside?.id, beside?.title, besideFlag, paired, chapter, sentenceMatches, rows, besideParagraphs]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The version's sentences that say a sentence of the book: the match, or the sentences a pick is made of
+  const besideRefsOf = useCallback(
+    (line: number) => {
+      const matched = sentenceMatches.get(line) ?? [];
+      const text = pairedSentence.get(line);
+      if (!text || text === besideSentenceText(matched, besideParagraphs)) return matched;
+      return refsOfText(text, besideChoices(rows, Math.floor(line / 1000), besideParagraphs));
+    },
+    [sentenceMatches, pairedSentence, besideParagraphs, rows],
+  );
+  // The selected word's meaning, marked where the version says the selected sentence, as Learn marks it in a
+  // line's translation (LYR-237)
+  const besideMeaning = useMemo(() => {
+    if (!selected || !selectedEntry || !selectedSentence || !paired) return null;
+    const refs = besideRefsOf(selected.line);
+    const text = besideSentenceText(refs, besideParagraphs);
+    if (!text) return null;
+    const wordCtx = pickWordContext(selectedEntry.contexts, undefined, selectedSentence, selected.occurrence);
+    const definitions = withWordForms(
+      [
+        fittingMeaning(selectedEntry, wordCtx, text, peekWiktionaryDefinitions(selectedEntry.word, selectedEntry.language) ?? []),
+        wordCtx?.definition,
+        ...(selectedEntry.definitions ?? []).map((d) => d.text),
+      ].filter((d): d is string => !!d?.trim()),
+    );
+    const pick = wordCtx?.definition && wordCtx.definitionAt !== undefined ? { definition: wordCtx.definition, at: wordCtx.definitionAt } : undefined;
+    const ranges = findPickedHighlight(text, pick) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);
+    return ranges?.length ? spreadRanges(refs, besideParagraphs, ranges) : null;
+  }, [selected, selectedEntry, selectedSentence, paired, besideRefsOf, besideParagraphs]);
+  // Web: the mouse over a sentence of the book marks the version's sentences that say it (LYR-237)
+  const [hoveredLine, setHoveredLine] = useState<number | null>(null);
+  const hoveredBeside = useMemo(() => new Set(hoveredLine === null || !paired ? [] : besideRefsOf(hoveredLine).map(refKey)), [hoveredLine, paired, besideRefsOf]);
+  useEffect(() => setHoveredLine(null), [chapter, besideId]);
+  // A sentence of the version as the reader draws it: the hovered match lit, the selected word's meaning marked
+  const versionSentence = (p: number, s: number, lead = '') => {
+    const sentence = besideParagraphs[p]?.[s];
+    if (!sentence) return null;
+    const key = `${p}.${s}`;
+    const pieces = markedPieces(sentence, besideMeaning?.get(key));
+    const hovered = hoveredBeside.has(key);
+    if (!hovered && pieces.length === 1) return lead + sentence;
+    return (
+      <React.Fragment key={key}>
+        {lead}
+        <Text style={hovered ? styles.besideHovered : undefined}>
+          {pieces.map((piece, i) => (piece.marked ? <Text key={i} style={styles.besideMeaning}>{piece.text}</Text> : piece.text))}
+        </Text>
+      </React.Fragment>
+    );
+  };
+  const versionParagraph = (p: number) => (besideParagraphs[p] ?? []).map((_, s) => versionSentence(p, s, s > 0 ? ' ' : ''));
+  const versionLine = (line: number) => {
+    const refs = besideRefsOf(line);
+    return refs.length ? refs.map((r, k) => versionSentence(r.p, r.s, k > 0 ? ' ' : '')) : pairedSentence.get(line) ?? '';
+  };
+
   // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
   // so the sheet shows the same saved word's card: score, skills, Delete, Look up and Also in
   const selectedWordRef = useRef<string | null>(null);
@@ -585,7 +643,13 @@ export default function ReadScreen() {
       },
       wrap: (drawn, layout) => {
         sentenceLayouts.current[`${paragraph}:${s}`] = { text: sentence, layout };
-        return drawn;
+        if (Platform.OS !== 'web' || !paired) return drawn;
+        const line = bookLineIndex(paragraph, s);
+        return (
+          <View style={styles.sentenceHover} {...lineBlockHover((on) => setHoveredLine((prev) => (on ? line : prev === line ? null : prev)))}>
+            {drawn}
+          </View>
+        );
       },
     });
   };
@@ -642,9 +706,9 @@ export default function ReadScreen() {
             ))}
           </View>
           <View style={styles.pairColumn}>
-            {theirs.map((t, k) => (
+            {row.b.map((p, k) => (
               <Text key={k} style={[styles.translation, translationStyle, k > 0 && { marginTop: paragraphGap }]}>
-                {t}
+                {versionParagraph(p)}
               </Text>
             ))}
           </View>
@@ -659,7 +723,10 @@ export default function ReadScreen() {
             (paragraphs[p] ?? []).map((sentence, s) => (
               <View key={`${p}:${s}`} style={styles.linePair}>
                 {draggable(p, <View style={styles.paragraph}>{renderSentence(p, s, sentence)}</View>, s)}
-                <Text style={[styles.translation, translationStyle]}>{`${besideFlag} ${pairedSentence.get(bookLineIndex(p, s)) ?? ''}`}</Text>
+                <Text style={[styles.translation, translationStyle]}>
+                  {`${besideFlag} `}
+                  {versionLine(bookLineIndex(p, s))}
+                </Text>
               </View>
             )),
           )}
@@ -674,9 +741,10 @@ export default function ReadScreen() {
         ))}
         {theirs.length > 0 && (
           <View style={[styles.translationBlock, row.a.length > 0 && { marginTop: 6 }]}>
-            {theirs.map((t, k) => (
+            {row.b.map((p, k) => (
               <Text key={k} style={[styles.translation, translationStyle]}>
-                {k === 0 ? `${besideFlag} ${t}` : t}
+                {k === 0 && `${besideFlag} `}
+                {versionParagraph(p)}
               </Text>
             ))}
           </View>
@@ -1263,7 +1331,7 @@ export default function ReadScreen() {
                 data={rows}
                 keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
                 renderItem={renderRow}
-                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, dragRange, marked]}
+                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
                 onViewableItemsChanged={onViewableItemsChanged}
                 viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
                 initialNumToRender={8}
@@ -1334,7 +1402,7 @@ export default function ReadScreen() {
                   ref={besideListRef}
                   data={besideParagraphs}
                   keyExtractor={(_, i) => String(i)}
-                  extraData={[hitBeside, vFound, vSearchText, fontSize]}
+                  extraData={[hitBeside, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside]}
                   initialNumToRender={10}
                   windowSize={7}
                   onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -1348,7 +1416,7 @@ export default function ReadScreen() {
                     <Text style={[styles.translation, translationStyle, styles.besideParagraph, { marginBottom: paragraphGap * 0.7 }, hitBeside.includes(p) && styles.besideParagraphHit]}>
                       {sentences.map((sentence, s) => {
                         const lead = s > 0 ? ' ' : '';
-                        if (!vFound || vFound.paragraph !== p || vFound.sentence !== s) return lead + sentence;
+                        if (!vFound || vFound.paragraph !== p || vFound.sentence !== s) return versionSentence(p, s, lead);
                         const parts = matchParts(sentence, vSearchText);
                         return (
                           <React.Fragment key={s}>
@@ -1371,7 +1439,7 @@ export default function ReadScreen() {
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
             renderItem={renderRow}
-            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, dragRange, marked]}
+            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -1652,6 +1720,10 @@ const styles = StyleSheet.create({
   besideListContent: { paddingTop: 4, paddingBottom: 40, maxWidth: 820 },
   besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },
   besideParagraphHit: { borderLeftColor: Colors.primaryLight, color: Colors.text },
+  // LYR-237: the version's sentences that say the hovered one, and the selected word's meaning in them
+  besideHovered: { color: Colors.text, backgroundColor: 'rgba(162, 155, 254, 0.16)', borderRadius: 3 },
+  besideMeaning: { color: Colors.text, backgroundColor: 'rgba(108, 92, 231, 0.45)' },
+  sentenceHover: { display: 'contents' } as any,
   quickPill: { gap: 4, paddingHorizontal: 10, borderColor: Colors.primaryLight },
   quickFlag: { fontSize: 14 },
   besideRowWide: { maxWidth: 1600 },

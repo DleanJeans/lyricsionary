@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { alignParagraphs, matchSentences } from '../src/utils/books/align';
-import { besideChoices, besideMatches, besideText, pickKey, pickedText, refsOfText, togglePicked, withContextTranslation } from '../src/utils/books/besideSentence';
+import { besideChoices, besideMatches, besideText, markedPieces, pickKey, pickedText, refsOfText, spreadRanges, togglePicked, withContextTranslation } from '../src/utils/books/besideSentence';
+import { findDefinitionHighlights } from '../src/utils/definitionHighlight';
 import { isLookupSentence, readBesidePicks, type BesideLookup } from '../src/store/useBesideSentences';
 
 // Word Details takes a book context's translation from the version beside it, with a sentence picker (LYR-237)
@@ -102,12 +103,36 @@ describe('keeping a pick', () => {
   });
 });
 
+describe('marking the selected word’s meaning in the version', () => {
+  const beside = [['First sentence here.'], en];
+  const refs = [{ p: 1, s: 0 }, { p: 1, s: 1 }];
+  it('puts a range found in the joined sentences back on each sentence', () => {
+    const text = besideText(refs, beside);
+    const ranges = findDefinitionHighlights(text, [['cook']])!;
+    expect(spreadRanges(refs, beside, ranges)).toEqual(new Map([['1.0', [[4, 8]]]]));
+    const inSecond = findDefinitionHighlights(text, [['come']])!;
+    expect(spreadRanges(refs, beside, inSecond)).toEqual(new Map([['1.1', [[22, 26]]]]));
+  });
+  it('cuts a sentence into plain and marked pieces', () => {
+    expect(markedPieces('The cook came.', [[4, 8]])).toEqual([
+      { text: 'The ', marked: false },
+      { text: 'cook', marked: true },
+      { text: ' came.', marked: false },
+    ]);
+    expect(markedPieces('Plain.', undefined)).toEqual([{ text: 'Plain.', marked: false }]);
+  });
+});
+
 describe('wiring', () => {
   const read = (path: string) => readFileSync(path, 'utf8');
   it('passes the match or pick to Word Details and the word sheet, and offers Pick sentence', () => {
     const reader = read('src/screens/ReadScreen.tsx');
     expect(reader).toContain('besideMatches(rows, paragraphs, besideParagraphs, ratio)');
     expect(reader).toContain('setBesideLookup({');
+    // The selected word's meaning and, on web, the hovered sentence's match are lit on the version's side
+    expect(reader).toContain('spreadRanges(refs, besideParagraphs, ranges)');
+    expect(reader).toContain('lineBlockHover((on) => setHoveredLine(');
+    expect(reader).toContain('versionSentence(p, s, lead)');
     const list = read('src/components/WordSenseList.tsx');
     expect(list).toContain('onPickSentence={beside ?');
     expect(list).toContain('<BesideSentencePicker');

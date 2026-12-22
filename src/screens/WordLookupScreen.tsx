@@ -76,7 +76,7 @@ import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
 import { afterPaint } from '../utils/afterPaint';
 import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
-import { lookupKeyOf, pullsBrowserUp } from '../utils/lookupOpen';
+import { lookupKeyOf } from '../utils/lookupOpen';
 import RollingText from '../components/RollingText';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
@@ -221,7 +221,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   // Beside the lyrics the header shows its actions as icons when they fit, otherwise in the menu
   const [headerWidth, setHeaderWidth] = useState(0);
   // Where the details were when a drag began, to tell a drag down past their bottom
-  const dragStartYRef = useRef(0);
   const setWebUrl = useStore((s) => s.setWebUrl);
 
   const handleWebViewMessage = (event: { nativeEvent: { data: string } }) => {
@@ -1274,14 +1273,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         style={styles.content}
         contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16 }}
         keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={(e) => {
-          dragStartYRef.current = e.nativeEvent.contentOffset.y;
-        }}
-        onScrollEndDrag={(e) => {
-          // Pulling on past the bottom of the details, once there, pulls the browser up
-          const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-          if (pullsBrowserUp({ startY: dragStartYRef.current, endY: contentOffset.y, viewportHeight: layoutMeasurement.height, contentHeight: contentSize.height })) setSheetUp(true);
-        }}
       >
         {/* Measured against to scroll to a card */}
         {!detailsDrawn ? (

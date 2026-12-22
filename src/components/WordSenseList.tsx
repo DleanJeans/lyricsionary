@@ -73,6 +73,12 @@ interface WordSenseListProps {
   openByDefault?: boolean;
   /** A meaning picked in the Meanings section: its contexts are outlined, the others dimmed */
   highlightedMeaning?: string;
+  /** The card a lookup opened onto, open unless another one is tapped (LYR-259) */
+  anchorUid?: number;
+  /** Each card's view, to keep it where it was on screen across a lookup */
+  cardRef?: (uid: number, view: View | null) => void;
+  /** A card moved or changed size */
+  onCardLayout?: () => void;
   /** A sentence of the version beside a book was picked as a context's translation (LYR-237), to keep on the saved word */
   onTranslationPicked?: (block: WordSenseData, text: string) => void;
 }
@@ -113,6 +119,9 @@ export default function WordSenseList({
   onUndoRemove,
   openByDefault = true,
   highlightedMeaning,
+  anchorUid,
+  cardRef,
+  onCardLayout,
   onTranslationPicked,
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
@@ -175,7 +184,9 @@ export default function WordSenseList({
   const [openUid, setOpenUid] = useState<number | null>(null);
   const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
     ? openUid
-    : openByDefault
+    : anchorUid !== undefined
+      ? anchorUid
+      : openByDefault
       ? (wordSenses.find((b) => b.isNew) ?? wordSenses[0])?.uid
       : undefined;
   // Open a context as soon as it's added
@@ -271,6 +282,9 @@ export default function WordSenseList({
         return (
           <View
             key={block.uid}
+            ref={cardRef ? (view) => cardRef(block.uid, view) : undefined}
+            onLayout={onCardLayout}
+            collapsable={false}
             style={[
               styles.wordSenseWrapper,
               highlighted && styles.highlighted,

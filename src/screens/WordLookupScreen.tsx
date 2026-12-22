@@ -71,13 +71,15 @@ import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
 import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
-import { useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
+import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
 import { afterPaint } from '../utils/afterPaint';
 import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
 import { lookupKeyOf } from '../utils/lookupOpen';
+import { useCardAnchor } from '../hooks/useCardAnchor';
+import type { CardAnchor } from '../utils/cardAnchor';
 import RollingText from '../components/RollingText';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
@@ -171,7 +173,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   // for seconds with no sign that anything was happening
   const lookupKey = lookupKeyOf(route.params);
   const [drawnKey, setDrawnKey] = useState<string | undefined>(() => (embedded ? lookupKey : undefined));
-  const detailsDrawn = embedded || drawnKey === lookupKey;
+  // A page opened onto a context card draws at once too, so the card doesn't blink away (LYR-259)
+  const anchorRef = useRef<{ key: string } | null>(null);
+  const detailsDrawn = embedded || drawnKey === lookupKey || anchorRef.current?.key === lookupKey;
   useEffect(() => {
     if (detailsDrawn) return;
     let cancelled = false;
@@ -211,6 +215,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const toggleKeepIpa = useStore((s) => s.toggleKeepIpa);
   const webViewRef = useRef<WebView>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+  const scrollContentRef = useRef<View>(null);
   const [canGoBackInWebView, setCanGoBackInWebView] = useState(false);
   // The browser sheet pulled up over the details
   const [sheetUp, setSheetUp] = useState(false);
@@ -282,6 +287,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [wordSenses, setWordSenses] = useState<WordSenseData[]>([
     { uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...bookSense, occurrence: routeOccurrence || 1, blank: !lyricsLine }
   ]);
+  const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef);
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -795,10 +801,23 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     }
   };
 
+  // Where each page's card was when one of its words was tapped, for going back to it
+  const leftAnchors = useRef(new Map<string, CardAnchor>());
+
+  // The page about to open shows the card at this place on screen
+  const openOnto = (params: LookupParams, anchor: CardAnchor) => {
+    const key = lookupKeyOf(params);
+    anchorRef.current = { key };
+    cardAnchor.aim(key, anchor);
+  };
+
   // A page opened by tapping a word in a context's line goes back to the page it came from first
   const backToPage = () => {
-    if (!route.params?.from) return false;
-    navigation.navigate('WordLookup', route.params.from);
+    const from = route.params?.from;
+    if (!from) return false;
+    const anchor = leftAnchors.current.get(lookupKeyOf(from));
+    if (anchor) openOnto(from, anchor);
+    navigation.navigate('WordLookup', from);
     return true;
   };
 
@@ -806,7 +825,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const openLineWord = (tapped: string, tappedOccurrence: number, block: WordSenseData) => {
     const blockSong = block.songId ? useStore.getState().songs.find((song) => song.id === block.songId) : undefined;
     const saved = findSavedWord(useStore.getState().words, tapped, language);
-    openWordDetails({
+    const params: LookupParams = {
       word: tapped,
       wordId: saved?.id,
       songId: block.songId ?? songId,
@@ -819,7 +838,16 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       ...(block.bookId ? { bookId: block.bookId, bookTitle: block.bookTitle, bookAt: block.bookAt } : {}),
       occurrence: tappedOccurrence,
       from: route.params,
-    }, { navigation });
+    };
+    // The line's card stays where it is on screen (LYR-259)
+    cardAnchor.measure(block.uid, (offset) => {
+      if (offset !== undefined) {
+        const card = { context: block.context, songId: block.songId, bookId: block.bookId, offset };
+        leftAnchors.current.set(lookupKey, { ...card, occurrence: block.occurrence });
+        openOnto(params, { ...card, songId: block.songId ?? songId, occurrence: tappedOccurrence });
+      }
+      openWordDetails(params, { navigation });
+    });
   };
 
   const handleCancel = () => {
@@ -1031,7 +1059,6 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
   const shownMeaning = meaningPills.saved.some((m) => m.key === highlightedMeaning) ? highlightedMeaning : undefined;
   const highlightedUnsaved = meaningPills.suggested.find((m) => m.key === highlightedMeaning)?.unsavedKey;
-  const scrollContentRef = useRef<View>(null);
   const unsavedCardRefs = useRef(new Map<string, View>());
   const selectMeaning = (key: string | undefined) => {
     setHighlightedMeaning(key);
@@ -1039,7 +1066,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     const card = unsavedKey ? unsavedCardRefs.current.get(unsavedKey) : undefined;
     if (!card || !scrollContentRef.current) return;
     card.measureLayout(scrollContentRef.current, (_x, y) =>
-      scrollViewRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true })
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, y + cardAnchor.spacer - 80), animated: true })
     );
   };
 
@@ -1274,16 +1301,18 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
-        contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16 }}
+        contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16, minHeight: cardAnchor.minHeight }}
         keyboardShouldPersistTaps="handled"
+        {...cardAnchor.scrollProps}
       >
+        {cardAnchor.spacer > 0 && <View style={{ height: cardAnchor.spacer }} />}
         {/* Measured against to scroll to a card */}
         {!detailsDrawn ? (
           <View style={styles.detailsLoading} accessibilityLabel="Loading the word's details">
             <ActivityIndicator size="large" color={Colors.primary} />
           </View>
         ) : (
-        <View ref={scrollContentRef} collapsable={false}>
+        <View ref={scrollContentRef} collapsable={false} onLayout={cardAnchor.hold}>
         {word && (
           <View style={styles.wordTransformButtons}>
             <WordTransformButtons
@@ -1522,6 +1551,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             onUndoRemove={undoRemoveWordSense}
             openByDefault={!(source === 'Words' && !songId)}
             highlightedMeaning={shownMeaning}
+            anchorUid={cardAnchor.openUid}
+            cardRef={cardAnchor.cardRef}
+            onCardLayout={cardAnchor.hold}
             onTranslationPicked={(block, text) => {
               // Kept on the saved word at once, unless other edits wait for Save, which then keeps it with them
               if (hasChanges) return;

@@ -21,8 +21,17 @@ export function readerLayout(s: { paired: boolean; isWide: boolean; rightPanelOp
 export const SPLIT_RATIO_DEFAULT = 0.58;
 export const SPLIT_RATIO_MIN = 0.3;
 export const SPLIT_RATIO_MAX = 0.78;
-export const clampSplitRatio = (ratio: number) =>
-  Number.isFinite(ratio) ? Math.max(SPLIT_RATIO_MIN, Math.min(SPLIT_RATIO_MAX, ratio)) : SPLIT_RATIO_DEFAULT;
+export function clampSplitRatio(ratio: number): number {
+  // Runs on the UI thread while the bar is dragged (the panes resize there, with no React render each frame)
+  'worklet';
+  return Number.isFinite(ratio) ? Math.max(SPLIT_RATIO_MIN, Math.min(SPLIT_RATIO_MAX, ratio)) : SPLIT_RATIO_DEFAULT;
+}
+
+/** The top pane's share for a drag that started at `from` and has moved `dy` points over a split `height` tall */
+export function draggedSplitRatio(from: number, dy: number, height: number): number {
+  'worklet';
+  return clampSplitRatio(from + dy / Math.max(1, height));
+}
 
 /**
  * The version the quick switch shows beside a book read alone: the one shown last, else the version opened most

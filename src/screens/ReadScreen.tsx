@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
@@ -60,7 +61,7 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
-import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, draggedSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -120,9 +121,10 @@ export default function ReadScreen() {
   const [vSearchOpen, setVSearchOpen] = useState(false);
   const [vSearchText, setVSearchText] = useState('');
   const [vSearchPos, setVSearchPos] = useState(0);
-  const [dragRatio, setDragRatio] = useState<number | null>(null);
-  const splitHeight = useRef(0);
-  const dragFrom = useRef(0);
+  // The split's size lives on the UI thread while the bar is dragged (LYR-229): the panes resize there, and the
+  // screen (hundreds of words) isn't drawn again each frame; the size is saved once, when the drag ends
+  const splitHeight = useSharedValue(0);
+  const dragFrom = useSharedValue(0);
   const besideListRef = useRef<FlatList<string[]>>(null);
   const [headerWidth, setHeaderWidth] = useState(360);
   // Tap the cover or title to shrink them into a mini-cover on the button row (LYR-227); tap the mini-cover to bring them back
@@ -236,6 +238,13 @@ export default function ReadScreen() {
   const annotationGap = useBookSettings((s) => s.annotationGap);
   const splitRatio = useBookSettings((s) => s.splitRatio);
   const setBookSettings = useBookSettings((s) => s.set);
+  const topShare = useSharedValue(splitRatio);
+  useEffect(() => {
+    topShare.value = splitRatio;
+  }, [splitRatio, topShare]);
+  const topPaneStyle = useAnimatedStyle(() => ({ flex: topShare.value }));
+  const bottomPaneStyle = useAnimatedStyle(() => ({ flex: 1 - topShare.value }));
+  const saveSplitRatio = useCallback((ratio: number) => setBookSettings({ splitRatio: ratio }), [setBookSettings]);
   const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
@@ -748,16 +757,21 @@ export default function ReadScreen() {
     if (next !== chapter) goToChapter(next);
   };
   // Dragging the bar between the panes resizes them; the size is kept in Book settings
-  const splitDrag = Gesture.Pan()
-    .runOnJS(true)
-    .activeOffsetY([-4, 4])
-    .onStart(() => {
-      dragFrom.current = splitRatio;
-    })
-    .onUpdate((e) => setDragRatio(clampSplitRatio(dragFrom.current + e.translationY / Math.max(1, splitHeight.current))))
-    .onEnd((e) => setBookSettings({ splitRatio: clampSplitRatio(dragFrom.current + e.translationY / Math.max(1, splitHeight.current)) }))
-    .onFinalize(() => setDragRatio(null));
-  const topShare = dragRatio ?? splitRatio;
+  const splitDrag = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-4, 4])
+        .onStart(() => {
+          dragFrom.value = topShare.value;
+        })
+        .onUpdate((e) => {
+          topShare.value = draggedSplitRatio(dragFrom.value, e.translationY, splitHeight.value);
+        })
+        .onEnd(() => {
+          scheduleOnRN(saveSplitRatio, topShare.value);
+        }),
+    [dragFrom, topShare, splitHeight, saveSplitRatio],
+  );
   const barParts = splitBarParts({ uiHidden, searchOpen: vSearchOpen });
   // Web: Ctrl+F / Cmd+F opens the book search (and Esc closes it) instead of the browser's find, as in Learn
   const findState = { web: Platform.OS === 'web', focused, inQuiz: false, hasLyrics: !!text, searchOpen };
@@ -1157,8 +1171,13 @@ export default function ReadScreen() {
         ) : (
           split && beside && versionText && besideChapter !== null ? (
             // Side by side as a top/bottom split (LYR-229): the book on top, the version below, no panel around it
-            <View style={styles.split} onLayout={(e) => (splitHeight.current = e.nativeEvent.layout.height)}>
-              <View style={{ flex: topShare }}>
+            <View
+              style={styles.split}
+              onLayout={(e) => {
+                splitHeight.value = e.nativeEvent.layout.height;
+              }}
+            >
+              <Animated.View style={topPaneStyle}>
               <FlatList
                 key="page"
                 ref={listRef}
@@ -1185,7 +1204,7 @@ export default function ReadScreen() {
                   )
                 }
               />
-              </View>
+              </Animated.View>
               <GestureDetector gesture={splitDrag}>
                 <View style={[styles.splitBar, !barParts.buttons && styles.splitBarBare]} accessibilityLabel="Drag to resize the two panes">
                   <View style={styles.grip} />
@@ -1236,7 +1255,7 @@ export default function ReadScreen() {
                   </TouchableOpacity>
                 </View>
               )}
-              <View style={{ flex: 1 - topShare }}>
+              <Animated.View style={bottomPaneStyle}>
                 <FlatList
                   key={`beside:${besideId}:${besideChapter}`}
                   ref={besideListRef}
@@ -1267,7 +1286,7 @@ export default function ReadScreen() {
                     </Text>
                   )}
                 />
-              </View>
+              </Animated.View>
             </View>
           ) : (
           <FlatList

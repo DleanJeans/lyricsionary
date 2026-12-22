@@ -1,4 +1,5 @@
-import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
+import { readFileSync } from 'node:fs';
+import { bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
 import { NO_VERSION } from '../src/utils/books/versions';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import type { Book } from '../src/types';
@@ -114,5 +115,24 @@ describe('the bar with the menus hidden', () => {
     expect(splitBarParts({ uiHidden: false, searchOpen: true })).toEqual({ buttons: true, search: true });
     expect(splitBarParts({ uiHidden: false, searchOpen: false })).toEqual({ buttons: true, search: false });
     expect(splitBarParts({ uiHidden: true, searchOpen: true })).toEqual({ buttons: false, search: false });
+  });
+});
+
+describe('dragging the bar', () => {
+  it('moves the top share by the drag over the split height, within the limits', () => {
+    expect(draggedSplitRatio(0.5, 100, 1000)).toBeCloseTo(0.6, 5);
+    expect(draggedSplitRatio(0.5, -100, 1000)).toBeCloseTo(0.4, 5);
+    expect(draggedSplitRatio(0.5, 2000, 1000)).toBe(SPLIT_RATIO_MAX);
+    expect(draggedSplitRatio(0.5, 10, 0)).toBe(SPLIT_RATIO_MAX); // before the split is measured
+  });
+  it('runs on the UI thread, so the screen is not drawn again each frame', () => {
+    const src = readFileSync('src/utils/books/splitView.ts', 'utf8');
+    for (const name of ['clampSplitRatio', 'draggedSplitRatio']) {
+      const body = src.slice(src.indexOf(`export function ${name}`));
+      expect(body.slice(0, body.indexOf('return'))).toContain("'worklet';");
+    }
+    const screen = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
+    expect(screen).not.toMatch(/setDragRatio/);
+    expect(screen).toMatch(/<Animated\.View style=\{topPaneStyle\}>/);
   });
 });

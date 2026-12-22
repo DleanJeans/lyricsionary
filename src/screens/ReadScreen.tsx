@@ -15,6 +15,7 @@ import WordLookupScreen from './WordLookupScreen';
 import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WordSheet from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
@@ -113,6 +114,9 @@ export default function ReadScreen() {
   const [settingsClosing, setSettingsClosing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const uiHidden = useReadingFocus((s) => s.hidden);
+  // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
+  const safeBottom = useSafeAreaInsets().bottom;
+  const sheetBottomInset = uiHidden ? Math.max(safeBottom, 48) : safeBottom;
   const setUiHidden = useReadingFocus((s) => s.setHidden);
   const tapToHideMenus = useBookSettings((s) => s.tapToHideMenus);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -1328,6 +1332,7 @@ export default function ReadScreen() {
       {!isWide && settingsOpen && (
         <WordSheet
           parentInset={SCREEN_PADDING}
+          bottomInset={sheetBottomInset}
           name="Book display settings"
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
@@ -1341,7 +1346,7 @@ export default function ReadScreen() {
       )}
 
       {!isWide && selected && !markMode && (
-        <WordSheet parentInset={SCREEN_PADDING} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
+        <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
           {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
             word={selected.word}

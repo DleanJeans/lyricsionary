@@ -50,3 +50,12 @@ describe('Word sheet skill list (LYR-224)', () => {
     expect(skills).toContain('<WordSkillBars entry={entry} onSetSkill={onSetSkill} />');
   });
 });
+
+describe('Reader sheet clears the system navbar (LYR)', () => {
+  it('the reader gives its sheets a bottom inset, at least 48 when the menus are hidden', () => {
+    const read = src('screens/ReadScreen.tsx');
+    expect(read.match(/bottomInset=\{sheetBottomInset\}/g)?.length).toBe(2);
+    expect(read).toContain('Math.max(safeBottom, 48)');
+    expect(src('components/WordSheet.tsx')).toContain('8 + bottomInset');
+  });
+});

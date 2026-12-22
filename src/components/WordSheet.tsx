@@ -32,6 +32,7 @@ export default function WordSheet({
   onHeight,
   name = 'word card',
   parentInset = 0,
+  bottomInset = 0,
 }: {
   children: ReactNode;
   /** What the sheet holds, for screen readers on its handle */
@@ -43,6 +44,8 @@ export default function WordSheet({
   onHeight?: (height: number) => void;
   /** How far the sheet's parent already sits in from the screen's sides, e.g. a padded ScreenWrapper's SCREEN_PADDING */
   parentInset?: number;
+  /** Room under the content when nothing sits below the sheet (e.g. the tab bar is hidden), so buttons clear the system navbar */
+  bottomInset?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
@@ -128,7 +131,7 @@ export default function WordSheet({
       </View>
       <Animated.ScrollView
         style={scrollStyle}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]}
         keyboardShouldPersistTaps="handled"
         bounces={false}
       >

@@ -7,7 +7,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { findShortcutAction } from '../utils/findShortcut';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, LayoutChangeEvent, PanResponder, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import PickWordsBar from '../components/PickWordsBar';
@@ -20,7 +20,8 @@ import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
 import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
-import LearnSettingsMenu from '../components/LearnSettingsMenu';
+import LearnSettingsPanel from '../components/LearnSettingsPanel';
+import SettingsPreview from '../components/SettingsPreview';
 import EmptyState from '../components/EmptyState';
 import ScreenWrapper from '../components/ScreenWrapper';
 import SongMetadataHeader from '../components/SongMetadataHeader';
@@ -358,7 +359,11 @@ export default function LearnScreen() {
   const activeCtx = ctxFor(wordLanguagesOf(selectedLine, selectedWord));
   const { savedSplitPhrases, findWordEntry, findSavedEntry, elidedStartsOf, hasFrenchLanguage, hasItalianLanguage, isGermanSong, isKoreanSong, isStressSong, isRtlSong } = activeCtx;
   const [selectedOccurrence, setSelectedOccurrence] = useState<number>(1);
-  const [showDropdown, setShowDropdown] = useState(false);
+  // Lyrics Display Settings (LYR-258): a sheet over the lyrics on phones, a dialog on wide layouts
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsClosing, setSettingsClosing] = useState(false);
+  const settingsShown = settingsOpen && !settingsClosing;
+  const closeSettings = useCallback(() => (isWide ? setSettingsOpen(false) : setSettingsClosing(true)), [isWide]);
   const [localSelectedLanguages, setLocalSelectedLanguages] = useState<string[]>([]);
   const [unblurredTranslations, setUnblurredTranslations] = useState<Set<string>>(new Set());
   // Lines whose translation was shown since the song opened, even if blurred again, so the word
@@ -784,6 +789,21 @@ export default function LearnScreen() {
   const [writing, setWriting] = useState(false);
   const writeOpened = useRef(false);
   if (writing) writeOpened.current = true;
+  // Whatever takes the Display Settings' place closes them: a word, Word Details, Quiz or Write
+  useEffect(() => {
+    if (!isWide && selectedWord !== null) closeSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedWord]);
+  useEffect(() => closeSettings(), [mode, writing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Android Back closes them
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !learnFocused || !settingsOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeSettings();
+      return true;
+    });
+    return () => sub.remove();
+  }, [learnFocused, settingsOpen, closeSettings]);
   useEffect(() => setWriting(false), [openKey, focus, hostedReview?.key, song?.id]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);
@@ -2531,6 +2551,20 @@ export default function LearnScreen() {
   const spotifyMenu = spotifyConnected && !namesHidden && !inQuiz && showsSpotifyMenu(spotify) ? <SpotifyMenu sync={spotify} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
+  const toggleSettings = () => {
+    if (settingsShown) {
+      closeSettings();
+      return;
+    }
+    // The phone's sheet takes the word card's place
+    if (!isWide) {
+      if (selectedWord !== null) closeWordCard();
+      setDictation(null);
+      setSayLineIndex(null);
+    }
+    setSettingsClosing(false);
+    setSettingsOpen(true);
+  };
   const headerButtons = (
     <View style={styles.headerRight}>
       {menuInButtons && spotifyMenu}
@@ -2557,13 +2591,13 @@ export default function LearnScreen() {
         </TouchableOpacity>
       )}
       <TouchableOpacity
-        style={styles.headerBtn}
+        style={[styles.headerBtn, settingsShown && styles.headerBtnOn]}
         hitSlop={6}
-        onPress={() => setShowDropdown(true)}
+        onPress={toggleSettings}
         accessibilityRole="button"
         accessibilityLabel="Lyrics display settings"
       >
-        <Ionicons name="settings-outline" size={16} color={Colors.textSecondary} />
+        <Ionicons name="settings-outline" size={16} color={settingsShown ? '#fff' : Colors.textSecondary} />
       </TouchableOpacity>
     </View>
   );
@@ -2673,9 +2707,87 @@ export default function LearnScreen() {
     </>
   );
 
+  const settingsPanel = settingsOpen && song ? (
+    <LearnSettingsPanel
+      onClose={closeSettings}
+      preview={isWide ? (
+        <SettingsPreview
+          previewLine={previewLineIndex !== null ? lines[previewLineIndex] : null}
+          previewLineIndex={previewLineIndex ?? 0}
+          fontSize={storedFontSize}
+          selectedLanguages={localSelectedLanguages}
+          reverseLyrics={reverseLyrics}
+          renderPressableText={renderPressableText}
+          showIpa={showIpa}
+          showIpaBrackets={showIpaBrackets}
+          showEmoji={showEmoji}
+          showMeaning={showMeaning}
+          showMasteryLevelColors={showMasteryLevelColors}
+          blurTranslations={blurTranslations}
+          showTranslations={showTranslations}
+        />
+      ) : undefined}
+      onEdit={() => navigation.navigate('Editor', { songId: song.id })}
+      selectedLanguages={localSelectedLanguages}
+      onLanguagesChange={handleLanguageChange}
+      availableTranslations={translationNames(song.translations)}
+      originals={(song.extraOriginals ?? []).filter((e) => e.lyrics.trim()).length > 0
+        ? [{ id: '', name: 'Main', icon: null }, ...(song.extraOriginals ?? []).flatMap((e, i) => (e.lyrics.trim()
+            ? [{ id: e.id, name: originalVersionName(e, i), icon: getFaviconUrl(e.sourceUrl ?? '') }]
+            : []))]
+        : []}
+      originalId={learnOriginal(song).extraIndex < 0 ? '' : song.learnOriginalId ?? ''}
+      originalsMisaligned={!learnOriginal(song).aligned}
+      onOriginalChange={(id) => { void updateSong(song.id, { learnOriginalId: id || undefined }); }}
+      showIpa={showIpa}
+      onShowIpaChange={setShowIpa}
+      showIpaBrackets={showIpaBrackets}
+      onToggleShowIpaBrackets={toggleShowIpaBrackets}
+      showEmoji={showEmoji}
+      onShowEmojiChange={setShowEmoji}
+      showLineFlags={showLineFlags}
+      onToggleLineFlags={() => setShowLineFlags(!showLineFlags)}
+      showMeaning={showMeaning}
+      onShowMeaningChange={setShowMeaning}
+      showSections={showSections}
+      onToggleShowSections={toggleShowSections}
+      onCopySections={() => Clipboard.setStringAsync(formatSongSections(learnOriginal(song).lyrics.split('\n')))}
+      blurTranslations={blurTranslations}
+      onToggleBlur={toggleBlurTranslations}
+      reverseLyrics={reverseLyrics}
+      onToggleReverseLyrics={toggleReverseLyrics}
+      wideWordSpacing={wideWordSpacing}
+      annotationGap={annotationGap}
+      onCycleAnnotationGap={cycleAnnotationGap}
+      onToggleWideWordSpacing={toggleWideWordSpacing}
+      highlightNewWords={highlightNewWords}
+      onToggleHighlightNewWords={toggleHighlightNewWords}
+      quietKnownWords={quietKnownWords}
+      onToggleQuietKnownWords={toggleQuietKnownWords}
+      autoLineByLine={autoLineByLineSetting}
+      onToggleAutoLineByLine={toggleAutoLineByLine}
+      autoPlayAudio={autoPlayAudio}
+      onToggleAutoPlayAudio={toggleAutoPlayAudio}
+      portugueseVariant={portugueseVariant}
+      onTogglePortugueseVariant={() => setPortugueseVariant(portugueseVariant === 'br' ? 'pt' : 'br')}
+      showMasteryLevelColors={showMasteryLevelColors}
+      onToggleShowMasteryLevelColors={toggleShowMasteryLevelColors}
+    />
+  ) : null;
+
   return (
     <ScreenWrapper noPadding>
       {!isWide && learnHeader}
+
+      {isWide && (
+        <Modal visible={!!settingsPanel} transparent animationType="fade" onRequestClose={closeSettings}>
+          <View style={styles.settingsOverlay}>
+            <View style={styles.settingsDialog}>
+              <ScrollView showsVerticalScrollIndicator={false}>{settingsPanel}</ScrollView>
+            </View>
+          </View>
+        </Modal>
+      )}
 
       {searchOpen && !besideSwitch && searchBar}
 
@@ -2687,64 +2799,6 @@ export default function LearnScreen() {
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.loadingText}>Loading song...</Text>
         </View>
-      )}
-
-      {/* Settings Menu */}
-      {song && (
-        <LearnSettingsMenu
-          visible={showDropdown}
-          onClose={() => setShowDropdown(false)}
-          onEdit={() => navigation.navigate('Editor', { songId: song.id })}
-          selectedLanguages={localSelectedLanguages}
-          onLanguagesChange={handleLanguageChange}
-          availableTranslations={translationNames(song.translations)}
-          originals={(song.extraOriginals ?? []).filter((e) => e.lyrics.trim()).length > 0
-            ? [{ id: '', name: 'Main', icon: null }, ...(song.extraOriginals ?? []).flatMap((e, i) => (e.lyrics.trim()
-                ? [{ id: e.id, name: originalVersionName(e, i), icon: getFaviconUrl(e.sourceUrl ?? '') }]
-                : []))]
-            : []}
-          originalId={learnOriginal(song).extraIndex < 0 ? '' : song.learnOriginalId ?? ''}
-          originalsMisaligned={!learnOriginal(song).aligned}
-          onOriginalChange={(id) => { void updateSong(song.id, { learnOriginalId: id || undefined }); }}
-          showIpa={showIpa}
-          onShowIpaChange={setShowIpa}
-          showIpaBrackets={showIpaBrackets}
-          onToggleShowIpaBrackets={toggleShowIpaBrackets}
-          showEmoji={showEmoji}
-          onShowEmojiChange={setShowEmoji}
-          showLineFlags={showLineFlags}
-          onToggleLineFlags={() => setShowLineFlags(!showLineFlags)}
-          showMeaning={showMeaning}
-          onShowMeaningChange={setShowMeaning}
-          showSections={showSections}
-          onToggleShowSections={toggleShowSections}
-          onCopySections={() => Clipboard.setStringAsync(formatSongSections(learnOriginal(song).lyrics.split('\n')))}
-          blurTranslations={blurTranslations}
-          onToggleBlur={toggleBlurTranslations}
-          reverseLyrics={reverseLyrics}
-          onToggleReverseLyrics={toggleReverseLyrics}
-          wideWordSpacing={wideWordSpacing}
-          annotationGap={annotationGap}
-          onCycleAnnotationGap={cycleAnnotationGap}
-          onToggleWideWordSpacing={toggleWideWordSpacing}
-          highlightNewWords={highlightNewWords}
-          onToggleHighlightNewWords={toggleHighlightNewWords}
-          quietKnownWords={quietKnownWords}
-          onToggleQuietKnownWords={toggleQuietKnownWords}
-          autoLineByLine={autoLineByLineSetting}
-          onToggleAutoLineByLine={toggleAutoLineByLine}
-          autoPlayAudio={autoPlayAudio}
-          onToggleAutoPlayAudio={toggleAutoPlayAudio}
-          portugueseVariant={portugueseVariant}
-          onTogglePortugueseVariant={() => setPortugueseVariant(portugueseVariant === 'br' ? 'pt' : 'br')}
-          showMasteryLevelColors={showMasteryLevelColors}
-          onToggleShowMasteryLevelColors={toggleShowMasteryLevelColors}
-          previewLine={previewLineIndex !== null ? lines[previewLineIndex] : null}
-          previewLineIndex={previewLineIndex ?? 0}
-          fontSize={storedFontSize}
-          showTranslations={showTranslations}
-          renderPressableText={renderPressableText}
-        />
       )}
 
       {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
@@ -2789,6 +2843,22 @@ export default function LearnScreen() {
             onClose={dictationPanel ? () => setDictation(null) : sayLinePanel ? () => setSayLineIndex(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
           >
             {wordPanel}
+          </WordSheet>
+        )}
+        {!isWide && settingsPanel && (
+          <WordSheet
+            name="Lyrics display settings"
+            growOnScroll
+            resting={0.35}
+            expandedTo={0.5}
+            closing={settingsClosing}
+            onClose={closeSettings}
+            onClosed={() => {
+              setSettingsOpen(false);
+              setSettingsClosing(false);
+            }}
+          >
+            {settingsPanel}
           </WordSheet>
         )}
       </View>
@@ -2981,6 +3051,19 @@ const styles = StyleSheet.create({
   // Holds the bars and lyrics on phones as the wide layout's left panel does, so they keep their place in the tree
   narrowLeft: {
     flex: 1,
+  },
+  settingsOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  settingsDialog: {
+    width: '90%',
+    maxWidth: 440,
+    maxHeight: '85%',
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
   },
   wordPlaceholder: {
     flex: 1,

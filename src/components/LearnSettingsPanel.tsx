@@ -1,16 +1,16 @@
 import { PORTUGUESE_VARIANT_LABELS, type PortugueseVariant } from '../languages/portuguese';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState, type ReactNode } from 'react';
-import { Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LANGUAGES, ROMANIZED } from '../constants/languages';
-import { Colors, ui } from '../constants/theme';
-import { formatIpa } from '../utils/ipaDisplay';
-import { LearnLyricsLine, type LearnLine } from './LearnLyricsView';
+import { Colors } from '../constants/theme';
+import { Chip, chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { Text } from './Text';
 import type { TranslationName } from '../utils/translationNames';
 
-interface LearnSettingsMenuProps {
-  visible: boolean;
+interface LearnSettingsPanelProps {
+  /** Shown above the settings */
+  preview?: ReactNode;
   onClose: () => void;
   onEdit: () => void;
   selectedLanguages: string[];
@@ -56,101 +56,14 @@ interface LearnSettingsMenuProps {
   showSections: boolean;
   onToggleShowSections: () => void;
   onCopySections: () => Promise<unknown>;
-  previewLine: LearnLine | null;
-  previewLineIndex: number;
-  fontSize: number;
-  showTranslations: boolean;
-  renderPressableText: (text: string, lineIndex: number) => ReactNode;
 }
 
-const NO_UNBLURRED = new Set<string>();
-
-// Shown when the song has no saved words with an emoji or IPA to preview
-const SAMPLE_WORDS = [
-  { text: 'Bonjour', meaning: 'hello', emoji: '👋', ipa: '/bɔ̃.ʒuʁ/', color: Colors.masteryRecognized },
-  { text: 'le', meaning: 'the', emoji: '', ipa: '/lə/', color: Colors.masteryKnown },
-  { text: 'monde', meaning: 'world', emoji: '🌍', ipa: '/mɔ̃d/', color: Colors.masterySeen },
-];
-
-function SamplePreview({
-  showIpa,
-  showIpaBrackets,
-  showEmoji,
-  showMeaning,
-  showMasteryLevelColors,
-  blurTranslations,
-  showTranslations,
-}: {
-  showIpa: boolean;
-  showIpaBrackets: boolean;
-  showEmoji: boolean;
-  showMeaning: boolean;
-  showMasteryLevelColors: boolean;
-  blurTranslations: boolean;
-  showTranslations: boolean;
-}) {
-  return (
-    <View>
-      <View style={styles.sampleLine}>
-        {SAMPLE_WORDS.map((word) => (
-          <View key={word.text} style={styles.sampleWord}>
-            <View style={styles.sampleAnnotations}>
-              {showEmoji && !!word.emoji && <Text style={styles.sampleAnnotation}>{word.emoji}</Text>}
-              {(showMeaning || showIpa) && (
-                <View style={{ alignItems: 'center' }}>
-                  {showMeaning && <Text style={styles.sampleAnnotation}>{word.meaning}</Text>}
-                  {showIpa && <Text style={styles.sampleAnnotation}>{formatIpa(word.ipa, showIpaBrackets)}</Text>}
-                </View>
-              )}
-            </View>
-            <Text style={{ fontSize: 18, color: showMasteryLevelColors ? word.color : Colors.text }}>
-              {word.text}
-            </Text>
-          </View>
-        ))}
-      </View>
-      {showTranslations && (
-        <View style={[styles.sampleTranslation, blurTranslations && styles.sampleTranslationBlurred]}>
-          <Text style={[{ fontSize: 15, color: Colors.primaryLight }, blurTranslations && styles.blurredText]}>
-            Hello world
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function Chip({ label, icon, selected, onPress }: {
-  label: string;
-  icon?: ReactNode;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity style={[styles.chip, selected && styles.chipSelected]} onPress={onPress}>
-      {icon}
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
-function Tile({ label, icon, on, onPress }: {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  on: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity style={[styles.tile, on && styles.tileOn]} onPress={onPress}>
-      <Ionicons name={icon} size={22} color={on ? Colors.primaryLight : Colors.textSecondary} />
-      <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={styles.tileState}>{on ? 'On' : 'Off'}</Text>
-    </TouchableOpacity>
-  );
-}
-
-export default function LearnSettingsMenu({
-  visible,
+/**
+ * Lyrics Display Settings. Phones show it in a sheet like Book Display Settings' (LYR-258), with no preview since
+ * the lyrics above it change as you tap; wide layouts show it in a dialog with one.
+ */
+export default function LearnSettingsPanel({
+  preview,
   onClose,
   onEdit,
   selectedLanguages,
@@ -193,12 +106,7 @@ export default function LearnSettingsMenu({
   showSections,
   onToggleShowSections,
   onCopySections,
-  previewLine,
-  previewLineIndex,
-  fontSize,
-  showTranslations,
-  renderPressableText,
-}: LearnSettingsMenuProps) {
+}: LearnSettingsPanelProps) {
   // A chip for each translation, the Romanized one first; a second one in a language is "English 2" or its label
   const languagesToShow = [...availableTranslations]
     .sort((a, b) => Number(b.language === ROMANIZED.name) - Number(a.language === ROMANIZED.name))
@@ -222,74 +130,36 @@ export default function LearnSettingsMenu({
     setTimeout(() => setCopiedSections(false), 2000);
   };
 
-  const chipIconColor = (selected: boolean) => (selected ? Colors.white : Colors.textSecondary);
-
   return (
-    <Modal visible={visible} transparent animationType="fade">
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Lyrics Display Settings</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close Lyrics display settings">
-              <Ionicons name="close" size={24} color={Colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Live preview of the lyrics with the current settings */}
-            <View style={styles.preview} pointerEvents="none">
-              {previewLine ? (
-                <LearnLyricsLine
-                  lines={[]}
-                  line={previewLine}
-                  lineIndex={previewLineIndex}
-                  fontSize={fontSize}
-                  showTranslations={showTranslations}
-                  selectedLanguages={selectedLanguages}
-                  blurTranslations={blurTranslations}
-                  unblurredTranslations={NO_UNBLURRED}
-                  reverse={reverseLyrics && showTranslations}
-                  renderPressableText={renderPressableText}
-                  onTranslationPress={() => {}}
-                />
-              ) : (
-                <SamplePreview
-                  showIpa={showIpa}
-                  showIpaBrackets={showIpaBrackets}
-                  showEmoji={showEmoji}
-                  showMeaning={showMeaning}
-                  showMasteryLevelColors={showMasteryLevelColors}
-                  blurTranslations={blurTranslations}
-                  showTranslations={showTranslations}
-                />
-              )}
-            </View>
-
-            <Text style={styles.sectionTitle}>Above Words</Text>
+    <View>
+      <SettingsHeader title="Lyrics Display Settings" closeLabel="Close Lyrics display settings" onClose={onClose} />
+      <View style={styles.body}>
+        {preview}
+            <Text style={styles.section}>Above Words</Text>
             <View style={styles.chips}>
               <Chip
                 label="Emoji"
                 icon={<Ionicons name="happy-outline" size={18} color={chipIconColor(showEmoji)} />}
-                selected={showEmoji}
+                on={showEmoji}
                 onPress={() => onShowEmojiChange(!showEmoji)}
               />
               <Chip
                 label="Meaning"
                 icon={<Ionicons name="book-outline" size={18} color={chipIconColor(showMeaning)} />}
-                selected={showMeaning}
+                on={showMeaning}
                 onPress={() => onShowMeaningChange(!showMeaning)}
               />
               <Chip
                 label="IPA"
                 icon={<Ionicons name="volume-medium-outline" size={18} color={chipIconColor(showIpa)} />}
-                selected={showIpa}
+                on={showIpa}
                 onPress={() => onShowIpaChange(!showIpa)}
               />
               {showIpa && (
                 <Chip
                   label="Slashes"
-                  icon={<Text style={[styles.slashesIcon, { color: chipIconColor(showIpaBrackets) }]}>/ /</Text>}
-                  selected={showIpaBrackets}
+                  icon={<Text style={[styles.slashes, { color: chipIconColor(showIpaBrackets) }]}>/ /</Text>}
+                  on={showIpaBrackets}
                   onPress={onToggleShowIpaBrackets}
                 />
               )}
@@ -297,7 +167,7 @@ export default function LearnSettingsMenu({
                 <Chip
                   label={`Portuguese IPA: ${PORTUGUESE_VARIANT_LABELS[portugueseVariant].name}`}
                   icon={<Ionicons name="language-outline" size={18} color={chipIconColor(true)} />}
-                  selected
+                  on
                   onPress={onTogglePortugueseVariant}
                 />
               )}
@@ -306,14 +176,14 @@ export default function LearnSettingsMenu({
 
             {originals.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>Original</Text>
+                <Text style={styles.section}>Original</Text>
                 <View style={styles.chips}>
                   {originals.map((o) => (
                     <Chip
                       key={o.id || 'main'}
                       label={o.name}
                       icon={o.icon ? <Image source={{ uri: o.icon }} style={{ width: 16, height: 16, borderRadius: 3 }} /> : <Ionicons name="musical-notes-outline" size={18} color={chipIconColor(originalId === o.id)} />}
-                      selected={originalId === o.id}
+                      on={originalId === o.id}
                       onPress={() => onOriginalChange(o.id)}
                     />
                   ))}
@@ -328,14 +198,14 @@ export default function LearnSettingsMenu({
 
             {languagesToShow.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>Translations</Text>
+                <Text style={styles.section}>Translations</Text>
                 <View style={styles.chips}>
                   {languagesToShow.map((lang) => (
                     <Chip
                       key={lang.key}
                       label={lang.label}
                       icon={<><Text style={styles.flag}>{lang.flag}</Text>{!!lang.icon && <Image source={{ uri: lang.icon }} style={{ width: 16, height: 16, borderRadius: 3 }} />}</>}
-                      selected={selectedLanguages.includes(lang.key)}
+                      on={selectedLanguages.includes(lang.key)}
                       onPress={() => toggleLanguage(lang.key)}
                     />
                   ))}
@@ -343,61 +213,61 @@ export default function LearnSettingsMenu({
               </>
             )}
 
-            <Text style={styles.sectionTitle}>Lyrics</Text>
+            <Text style={styles.section}>Lyrics</Text>
             <View style={styles.chips}>
               <Chip
                 label="Song sections"
                 icon={<Ionicons name="albums-outline" size={18} color={chipIconColor(showSections)} />}
-                selected={showSections}
+                on={showSections}
                 onPress={onToggleShowSections}
               />
               {/* Translations show and the lyrics blur, to recall each line from its meaning */}
               <Chip
                 label="Reverse"
                 icon={<Ionicons name="swap-vertical-outline" size={18} color={chipIconColor(reverseLyrics)} />}
-                selected={reverseLyrics}
+                on={reverseLyrics}
                 onPress={onToggleReverseLyrics}
               />
               {/* More room between words, for easier tapping */}
               <Chip
                 label="Wide spacing"
                 icon={<Ionicons name="resize-outline" size={18} color={chipIconColor(wideWordSpacing)} />}
-                selected={wideWordSpacing}
+                on={wideWordSpacing}
                 onPress={onToggleWideWordSpacing}
               />
               {/* Room each side of the meaning and IPA above a word, so neighbors don't run together */}
               <Chip
                 label={`Label gap ${annotationGap}`}
                 icon={<Ionicons name="swap-horizontal-outline" size={18} color={chipIconColor(annotationGap > 0)} />}
-                selected={annotationGap > 0}
+                on={annotationGap > 0}
                 onPress={onCycleAnnotationGap}
               />
               {/* Saved words dimmed and new ones bright, to see what's left to learn */}
               <Chip
                 label="New words"
                 icon={<Ionicons name="sparkles-outline" size={18} color={chipIconColor(highlightNewWords)} />}
-                selected={highlightNewWords}
+                on={highlightNewWords}
                 onPress={onToggleHighlightNewWords}
               />
               {/* Known words without IPA and emoji, so the lyrics are less busy */}
               <Chip
                 label="Quiet 100% Meaning"
                 icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(quietKnownWords)} />}
-                selected={quietKnownWords}
+                on={quietKnownWords}
                 onPress={onToggleQuietKnownWords}
               />
               {/* A tapped word shows only its line (1 by 1) while its card is open */}
               <Chip
                 label="Auto 1 by 1"
                 icon={<Ionicons name="reorder-two-outline" size={18} color={chipIconColor(autoLineByLine)} />}
-                selected={autoLineByLine}
+                on={autoLineByLine}
                 onPress={onToggleAutoLineByLine}
               />
               {/* A tapped word plays its pronunciation when its card opens */}
               <Chip
                 label="Auto-play audio"
                 icon={<Ionicons name="volume-medium-outline" size={18} color={chipIconColor(autoPlayAudio)} />}
-                selected={autoPlayAudio}
+                on={autoPlayAudio}
                 onPress={onToggleAutoPlayAudio}
               />
               {/* Debug: copy the detected sections to check them */}
@@ -425,144 +295,19 @@ export default function LearnSettingsMenu({
               <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />
               <Text style={styles.editButtonText}>Edit song</Text>
             </TouchableOpacity>
-          </ScrollView>
-        </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContent: {
-    width: '90%',
-    maxWidth: 440,
-    maxHeight: '85%',
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  closeButton: {
-    padding: 4,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingTop: 16,
-  },
-  preview: {
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  sectionTitle: {
-    ...ui.sectionLabel,
-    marginTop: 18,
-    marginBottom: 8,
-  },
+  ...settingsStyles,
   meaningQuizNote: {
     fontSize: 12,
     color: Colors.textSecondary,
     marginTop: 8,
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  // The app's filter chip (LYR-183)
-  chip: ui.chip,
   iconChip: {
     paddingHorizontal: 12,
-  },
-  chipSelected: ui.chipOn,
-  chipText: ui.chipText,
-  chipTextSelected: ui.chipTextOn,
-  flag: {
-    fontSize: 16,
-  },
-  slashesIcon: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  tiles: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 20,
-  },
-  // The app's tile (LYR-183)
-  tile: {
-    ...ui.tile,
-    flex: 1,
-    gap: 6,
-    padding: 14,
-  },
-  tileOn: ui.tileOn,
-  tileLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-    marginTop: 4,
-  },
-  tileState: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  // The app's outlined button (LYR-183)
-  editButton: {
-    ...ui.outlineButton,
-    marginTop: 14,
-  },
-  editButtonText: ui.outlineText,
-  sampleLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  sampleWord: {
-    alignItems: 'center',
-  },
-  sampleAnnotations: {
-    minHeight: 14,
-    marginBottom: -6,
-    flexDirection: 'row',
-    gap: 4,
-  },
-  sampleAnnotation: {
-    fontSize: 10,
-    color: Colors.textSecondary,
-  },
-  sampleTranslation: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-    marginHorizontal: -4,
-    paddingHorizontal: 4,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  sampleTranslationBlurred: {
-    backgroundColor: Colors.surfaceLight,
-  },
-  blurredText: {
-    filter: 'blur(5px)',
   },
 });

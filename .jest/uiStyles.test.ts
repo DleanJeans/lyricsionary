@@ -51,7 +51,7 @@ describe('screens use the shared styles', () => {
     'src/screens/ReviewHistoryScreen.tsx',
     'src/components/ReviewDoneView.tsx',
     'src/components/NotificationSettings.tsx',
-    'src/components/LearnSettingsMenu.tsx',
+    'src/components/SettingsControls.tsx',
     'src/components/AnkiExport.tsx',
     'src/components/LearnActionBar.tsx',
     'src/components/SidebarStreaks.tsx',

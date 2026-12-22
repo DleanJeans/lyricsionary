@@ -1,9 +1,10 @@
-import React, { type ReactNode, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
-import { Colors, ui } from '../constants/theme';
+import { Colors } from '../constants/theme';
+import { Chip, chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { getFlagForLanguage } from '../constants/languages';
 import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { useBookSettings } from '../store/useBookSettings';
@@ -12,32 +13,6 @@ import { useStore } from '../store/useStore';
 import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS } from '../utils/books/readSettings';
 import RangeSlider from './RangeSlider';
 import type { Book } from '../types';
-
-const chipIconColor = (on: boolean) => (on ? Colors.white : Colors.textSecondary);
-
-function Chip({ label, icon, on, onPress }: { label: string; icon: ReactNode; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity
-      style={[styles.chip, on && styles.chipOn]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-    >
-      {icon}
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
-function Tile({ label, icon, on, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity style={[styles.tile, on && styles.tileOn]} onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: on }}>
-      <Ionicons name={icon} size={22} color={on ? Colors.primaryLight : Colors.textSecondary} />
-      <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={styles.tileState}>{on ? 'On' : 'Off'}</Text>
-    </TouchableOpacity>
-  );
-}
 
 /**
  * Book Settings (LYR-214): the Learn settings that fit reading a book, kept as the book reader's own
@@ -55,12 +30,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
 
   return (
     <View>
-      <View style={styles.header}>
-        <Text style={styles.title}>Book Display Settings</Text>
-        <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close Book display settings">
-          <Ionicons name="close" size={24} color={Colors.text} />
-        </TouchableOpacity>
-      </View>
+      <SettingsHeader title="Book Display Settings" closeLabel="Close Book display settings" onClose={onClose} />
       <View style={styles.body}>
         <Text style={styles.section}>Text size</Text>
         <View style={styles.sizeRow}>
@@ -179,27 +149,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.text },
-  close: { padding: 4 },
-  body: { paddingHorizontal: 20, paddingBottom: 20 },
-  section: { ...ui.sectionLabel, marginTop: 18, marginBottom: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: ui.chip,
-  chipOn: ui.chipOn,
-  chipText: ui.chipText,
-  chipTextOn: ui.chipTextOn,
-  slashes: { fontSize: 15, fontWeight: '600' },
-  flag: { fontSize: 16 },
+  ...settingsStyles,
   sizeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   sizeButton: {
     minWidth: 44,
@@ -216,11 +166,4 @@ const styles = StyleSheet.create({
   sizeFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
   sizeValue: { minWidth: 32, flexShrink: 0, textAlign: 'center', color: Colors.text, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 },
-  tiles: { flexDirection: 'row', gap: 10, marginTop: 20 },
-  tile: { ...ui.tile, flex: 1, gap: 6, padding: 14 },
-  tileOn: ui.tileOn,
-  tileLabel: { fontSize: 14, fontWeight: '600', color: Colors.text, marginTop: 4 },
-  tileState: { fontSize: 12, color: Colors.textSecondary },
-  editButton: { ...ui.outlineButton, marginTop: 14 },
-  editButtonText: ui.outlineText,
 });

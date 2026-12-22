@@ -1489,6 +1489,8 @@ export default function ReadScreen() {
           parentInset={SCREEN_PADDING}
           bottomInset={sheetBottomInset}
           name="Book display settings"
+          growOnScroll
+          expandedTo="full"
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
           onClosed={() => {

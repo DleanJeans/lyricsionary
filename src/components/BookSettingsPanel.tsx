@@ -134,7 +134,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
             onPress={s.cycleAnnotationGap}
           />
           <Chip label="New words" icon={<Ionicons name="sparkles-outline" size={18} color={chipIconColor(s.highlightNewWords)} />} on={s.highlightNewWords} onPress={() => s.toggle('highlightNewWords')} />
-          <Chip label="Quiet known" icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(s.quietKnownWords)} />} on={s.quietKnownWords} onPress={() => s.toggle('quietKnownWords')} />
+          <Chip label="Quiet 100% Meaning" icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(s.quietKnownWords)} />} on={s.quietKnownWords} onPress={() => s.toggle('quietKnownWords')} />
         </View>
 
         <View style={styles.tiles}>

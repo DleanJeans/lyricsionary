@@ -381,7 +381,7 @@ export default function LearnSettingsMenu({
               />
               {/* Known words without IPA and emoji, so the lyrics are less busy */}
               <Chip
-                label="Quiet known"
+                label="Quiet 100% Meaning"
                 icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(quietKnownWords)} />}
                 selected={quietKnownWords}
                 onPress={onToggleQuietKnownWords}

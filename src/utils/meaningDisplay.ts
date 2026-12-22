@@ -3,6 +3,7 @@ import { shownDefinition } from './partOfSpeech';
 import { isSameLanguage } from '../constants/languages';
 import { pickDefinition } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
+import { skillPoints, type SkillWord } from './skills';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {
@@ -86,4 +87,9 @@ export function knownListQuiet(listed: boolean, quietKnownWords: boolean, isActi
 /** The meaning quiz under a tapped word stays off while meanings show above the words (they'd give the answer away) */
 export function meaningQuizHidden(showMeaning: boolean, translationSeen: boolean, lookedUp: boolean): boolean {
   return showMeaning || translationSeen || lookedUp;
+}
+
+/** Whether a saved word's meaning above it stays quiet: its Meaning skill is 100% and quiet is on (LYR). Its IPA and emoji stay unless it is Known */
+export function meaningQuiet(word: SkillWord | null | undefined, quiet: boolean): boolean {
+  return !!word && quiet && (skillPoints(word, 'meaning') ?? 0) >= 100;
 }

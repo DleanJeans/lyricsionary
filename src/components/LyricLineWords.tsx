@@ -10,7 +10,7 @@ import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { firstIpa } from '../utils/ipaList';
-import { knownListQuiet, meaningAbove, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
+import { knownListQuiet, meaningAbove, meaningQuiet, splitPhraseMeaning, unsavedMeaningAbove } from '../utils/meaningDisplay';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import { getCompoundParts, joinCompoundIpa } from '../languages/german/compounds';
 import { groupCjkTokens, groupSpacedWords, isCjkWord } from '../utils/cjkWords';
@@ -297,6 +297,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 const partMeanings = partEntries.map((entry, pi) => {
                   if (!entry) return '';
                   if (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known') return '';
+                  if (meaningQuiet(entry, quietKnownWords)) return '';
                   const partCtx = entry === mainEntry ? ctx : findWordContext(entry, text, occurrenceMap[i] || 1);
                   return meaningAbove(entry, partCtx, fittingMeaning(entry, partCtx));
                 });
@@ -556,7 +557,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
             !!isPreloadPending?.((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)));
         // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
-        const savedMeaning = showMeaning && wordEntry && !knownQuiet ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx)) : '';
+        const savedMeaning = showMeaning && wordEntry && !knownQuiet && !meaningQuiet(wordEntry, quietKnownWords && !isActiveOccurrence) ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx)) : '';
         // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still; known-list words too, unless known words go quiet
         const fullMeaning = savedMeaning || (
           showMeaning && !wordEntry && !isIgnored && !knownListQuiet(listed, quietKnownWords, isActiveOccurrence) && !split && !isPhrase && !compoundParts && cleanedWord

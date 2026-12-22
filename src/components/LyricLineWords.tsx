@@ -345,7 +345,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   const isPartMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
                   const partColor = isPartSelected || isDragged(i) || isPartMarked
                     ? Colors.primary
-                    : isElisionIgnored
+                    : isElisionIgnored || isIgnoredWord(part, lineLanguages?.[0] || 'unknown')
                     ? Colors.textMuted
                     : highlightNewWords
                     ? (partEntry || isListed(part) ? Colors.textMuted : Colors.text)

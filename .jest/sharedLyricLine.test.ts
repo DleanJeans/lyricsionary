@@ -127,6 +127,17 @@ describe('a lyric line drawn by the shared code (Learn and Look Up context cards
   });
 });
 
+describe('an elided word with an ignored part', () => {
+  it("mutes the ignored part (IFS in L'IFS) like the standalone word", () => {
+    const ctx = buildLangCtx([], ['French']);
+    const drawn = texts(draw([], {
+      text: "Voir L'IFS", lineIndex: 0, selectedWord: undefined,
+      lookups: { ...({} as any), saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: (w: string) => w.toLowerCase() === 'ifs', listed: () => false, picked: () => false, gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
+    }));
+    expect(drawn.find((d) => d.text === 'IFS')?.color).toBe(Colors.textMuted);
+  });
+});
+
 describe('fittingMeaning', () => {
   it('picks the saved meaning the translation has when the context one is not in it', () => {
     const auch: WordEntry = {

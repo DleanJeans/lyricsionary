@@ -60,7 +60,7 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
-import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -758,6 +758,7 @@ export default function ReadScreen() {
     .onEnd((e) => setBookSettings({ splitRatio: clampSplitRatio(dragFrom.current + e.translationY / Math.max(1, splitHeight.current)) }))
     .onFinalize(() => setDragRatio(null));
   const topShare = dragRatio ?? splitRatio;
+  const barParts = splitBarParts({ uiHidden, searchOpen: vSearchOpen });
   // Web: Ctrl+F / Cmd+F opens the book search (and Esc closes it) instead of the browser's find, as in Learn
   const findState = { web: Platform.OS === 'web', focused, inQuiz: false, hasLyrics: !!text, searchOpen };
   const findStateRef = useRef(findState);
@@ -855,6 +856,7 @@ export default function ReadScreen() {
   const hideUi = () => {
     if (settingsOpen) closeSettings();
     if (searchOpen) closeSearch();
+    closeVSearch();
     if (markMode) exitMarkMode();
     setUiHidden(true);
     void AsyncStorage.getItem(FOCUS_HINT_KEY).then((seen) => {
@@ -1185,8 +1187,9 @@ export default function ReadScreen() {
               />
               </View>
               <GestureDetector gesture={splitDrag}>
-                <View style={styles.splitBar} accessibilityLabel="Drag to resize the two panes">
+                <View style={[styles.splitBar, !barParts.buttons && styles.splitBarBare]} accessibilityLabel="Drag to resize the two panes">
                   <View style={styles.grip} />
+                  {barParts.buttons && (
                   <View style={styles.splitBarRow}>
                     <TouchableOpacity onPress={() => setVersionsOpen(true)} accessibilityRole="button" accessibilityLabel={`Versions, showing ${beside.title} below`}>
                       <BookCover book={beside} width={SPLIT_COVER_WIDTH} />
@@ -1205,9 +1208,10 @@ export default function ReadScreen() {
                       <Ionicons name="search-outline" size={16} color={vSearchOpen ? Colors.white : Colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
+                  )}
                 </View>
               </GestureDetector>
-              {vSearchOpen && (
+              {barParts.search && (
                 <View style={[styles.searchBar, styles.vSearchBar]}>
                   <TextInput
                     style={styles.searchInput}
@@ -1538,6 +1542,8 @@ const styles = StyleSheet.create({
   splitBar: { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 12, paddingBottom: 6, marginTop: 4 },
   grip: { position: 'absolute', top: 4, left: '50%', width: 36, height: 4, marginLeft: -18, borderRadius: 2, backgroundColor: Colors.border },
   splitBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Menus hidden: only the line and the grip, a little room to grab them
+  splitBarBare: { paddingTop: 10, paddingBottom: 2 },
   vSearchBar: { marginBottom: 6 },
   besideListContent: { paddingTop: 4, paddingBottom: 40, maxWidth: 820 },
   besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },

@@ -77,3 +77,11 @@ export function bookChapterFor(chapterPairs: (number | null)[], versionChapter: 
   const first = chapterPairs.findIndex((v) => v !== null);
   return first >= 0 ? first : 0;
 }
+
+/**
+ * What the split's bar shows: with the menus hidden for reading (Hide the menus), only the thin line and its grip
+ * stay, to tell the panes apart and resize them; the mini-cover, chapter picker, search and its row go too
+ */
+export function splitBarParts(s: { uiHidden: boolean; searchOpen: boolean }): { buttons: boolean; search: boolean } {
+  return { buttons: !s.uiHidden, search: !s.uiHidden && s.searchOpen };
+}

@@ -1,4 +1,4 @@
-import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
+import { bookChapterFor, clampSplitRatio, pairedBeside, quickSwitchVersion, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
 import { NO_VERSION } from '../src/utils/books/versions';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import type { Book } from '../src/types';
@@ -106,5 +106,13 @@ describe("the version's chapter list", () => {
   it('lands near for a chapter only the version has', () => {
     expect(bookChapterFor(pairs, 3)).toBe(1);
     expect(bookChapterFor(pairs, 0)).toBe(0);
+  });
+});
+
+describe('the bar with the menus hidden', () => {
+  it('shows its buttons and search row only while the menus show', () => {
+    expect(splitBarParts({ uiHidden: false, searchOpen: true })).toEqual({ buttons: true, search: true });
+    expect(splitBarParts({ uiHidden: false, searchOpen: false })).toEqual({ buttons: true, search: false });
+    expect(splitBarParts({ uiHidden: true, searchOpen: true })).toEqual({ buttons: false, search: false });
   });
 });

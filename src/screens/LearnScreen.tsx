@@ -1467,6 +1467,7 @@ export default function LearnScreen() {
     selectedWordRef,
     autoSavedWordRef,
     wordFetchRef,
+    onLowercased: setSelectedWord,
     onLoading: (key, loading) => setLoadingWords((keys) => {
       if (keys.has(key) === loading) return keys;
       const next = new Set(keys);

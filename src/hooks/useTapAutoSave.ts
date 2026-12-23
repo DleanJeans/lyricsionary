@@ -13,7 +13,7 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getFreshPreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, phraseLookupWords } from '../utils/splitPhrases';
-import { getWiktionaryDefinitions, getWiktionaryPronunciation } from '../utils/wiktionary';
+import { getWiktionaryDefinitions, getWiktionaryPronunciation, isLowercaseOnlyOnWiktionary } from '../utils/wiktionary';
 import { clippedFullForms } from '../utils/wordTransform';
 
 /** Where a tapped word was tapped, kept on the context it's saved with: a song, or a book's place */
@@ -50,6 +50,8 @@ export interface TapAutoSaveParams {
   wordFetchRef?: MutableRefObject<{ word: string; cancelled: boolean } | null>;
   /** The tap starts or stops loading, for a spinner above the word in the text */
   onLoading?: (key: string, loading: boolean) => void;
+  /** A German capitalized word was saved lowercase: the screen selects that spelling, to show it saved */
+  onLowercased?: (word: string) => void;
 }
 
 /**
@@ -74,6 +76,7 @@ export function useTapAutoSave({
   autoSavedWordRef,
   wordFetchRef,
   onLoading,
+  onLowercased,
 }: TapAutoSaveParams) {
   const songLanguage = activeLanguages?.[0];
   // The tapped word whose meaning and IPA are still being fetched, so its card shows them loading
@@ -155,15 +158,19 @@ export function useTapAutoSave({
       : lookUpInSongLanguages(selectedWord);
     // The phrase as Wiktionary has it, which it's saved as, with the phrase as written as a form
     let phraseForm: string | undefined;
-    // A capitalized word opening a line is capitalized by the line, e.g. Dann, and one Wiktionary has
-    // no entry for as written is saved lowercase; otherwise it's saved as written, e.g. a German noun
+    // A capitalized word is saved lowercase when Wiktionary only has a page in lowercase, e.g. Vas-y, as Look up
+    // does, or when it opens a line, e.g. Dann; otherwise it's saved as written, e.g. a German noun
     const lowered = selectedWord.toLowerCase();
     const opensLine = !!selectedLine && selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord) && selectedOccurrence === 1;
     firstLookUp.then(async (found) => {
-      // The lowercase page is only asked about when it could be used: for a word opening a line, or one with no meaning
-      if (lowered !== selectedWord && !isSplitPhrase(selectedWord) && !/\s/.test(selectedWord) && (opensLine || !found.definitions?.length)) {
-        const asLower = await lookUp(lowered);
-        if (asLower.definitions?.length) found = asLower;
+      if (lowered !== selectedWord && !isSplitPhrase(selectedWord) && !/\s/.test(selectedWord)) {
+        // The meaning can't tell: it's found under the lowercase spelling for the capitalized word too
+        const lowercaseOnly = await isLowercaseOnlyOnWiktionary(selectedWord);
+        if (lowercaseOnly || opensLine || !found.definitions?.length) {
+          const asLower = await lookUp(lowered);
+          if (asLower.definitions?.length) found = asLower;
+          else if (lowercaseOnly) found = { ...found, word: lowered };
+        }
       }
       if (baseWord && !found.definitions?.length) {
         const stemFound = await lookUp(baseWord);
@@ -245,7 +252,12 @@ export function useTapAutoSave({
       }
       void addOrUpdateWord(savedWord, wordLanguage, pronunciation?.ipa[0], [context], 'Seen', pronunciation?.audio)
         .then(addForm)
-        .then(() => stillSelected() && setJustSavedWord(savedWord));
+        .then(() => {
+          if (!stillSelected()) return;
+          // German keeps case apart, so the capitalized selection wouldn't show the lowercase word as saved
+          if (savedWord !== job.word && savedWord === job.word.toLowerCase() && isGermanLanguage([wordLanguage])) onLowercased?.(savedWord);
+          else setJustSavedWord(savedWord);
+        });
     }, doneLoading);
     // Tapping another word (or closing the card) lets it keep loading; the same word tapped again,
     // ignored or saved meanwhile stops it

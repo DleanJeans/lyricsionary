@@ -479,6 +479,7 @@ export default function ReadScreen() {
     elidedStartsOf: ctx.elidedStartsOf,
     selectedWordRef,
     autoSavedWordRef,
+    onLowercased: (word) => setSelected((prev) => (prev ? { ...prev, word } : prev)),
     onLoading: (key, loading) => setLoadingWords((keys) => {
       if (keys.has(key) === loading) return keys;
       const next = new Set(keys);

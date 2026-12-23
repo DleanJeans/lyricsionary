@@ -46,6 +46,12 @@ export function hasWiktionaryEntry(word: string): Promise<boolean | null> {
   return check;
 }
 
+/** Whether a capitalized word has no page as written but one in lowercase, e.g. Vas-y; false when offline */
+export async function isLowercaseOnlyOnWiktionary(word: string): Promise<boolean> {
+  const lower = word.toLowerCase();
+  return lower !== word && (await hasWiktionaryEntry(word)) === false && (await hasWiktionaryEntry(lower)) === true;
+}
+
 /** What Wiktionary has for a word: any page at all, and an entry in the language as a word, not a name */
 export interface WiktionaryWordCheck {
   page: boolean;

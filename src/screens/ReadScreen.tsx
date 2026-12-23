@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, type ViewToken } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -74,6 +74,7 @@ import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { createPlaceSaver } from '../utils/books/placeSaver';
+import { mapKey, readRowSig, setKey } from '../utils/books/readRows';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
@@ -88,6 +89,14 @@ const SPLIT_COVER_WIDTH = 26;
  * two columns on wide screens, the translation under each paragraph on phones, and sentence by sentence (like
  * Learn Song) where the sentences pair one to one.
  */
+/** A row of the reader, drawn again only when the page's look or its own part changes (LYR-305) */
+const ReadRow = React.memo(
+  function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string }) {
+    return <>{draw.current(info)}</>;
+  },
+  (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig,
+);
+
 export default function ReadScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Read'>>();
@@ -598,6 +607,11 @@ export default function ReadScreen() {
     [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen, pairedSentence, place],
   );
 
+  // The rows call the latest press handlers, since a row kept from an earlier render holds its own (LYR-305)
+  const pressWordRef = useRef(pressWord);
+  pressWordRef.current = pressWord;
+  const pageTapRef = useRef(() => {});
+
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
 
   const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
@@ -664,17 +678,17 @@ export default function ReadScreen() {
         const end = r ? r.end : start.token;
         const { textWords, tokenEnds, occurrenceMap } = info.layout;
         if (start.token === end) {
-          pressWord(index, start.sentence, textWords[end], occurrenceMap[end] || 1);
+          pressWordRef.current(index, start.sentence, textWords[end], occurrenceMap[end] || 1);
           return;
         }
         const phrase = bookDraggedPhrase(info.text, textWords, tokenEnds, start.token, end);
         if (!phrase) return;
         if (phrase.from === phrase.to) {
-          pressWord(index, start.sentence, textWords[phrase.from], occurrenceMap[phrase.from] || 1);
+          pressWordRef.current(index, start.sentence, textWords[phrase.from], occurrenceMap[phrase.from] || 1);
         } else if (markMode) {
-          for (let j = phrase.from; j <= phrase.to; j++) if (!marked.has(cleanLyricWord(textWords[j]).toLowerCase())) pressWord(index, start.sentence, textWords[j], occurrenceMap[j] || 1);
+          for (let j = phrase.from; j <= phrase.to; j++) if (!marked.has(cleanLyricWord(textWords[j]).toLowerCase())) pressWordRef.current(index, start.sentence, textWords[j], occurrenceMap[j] || 1);
         } else {
-          pressWord(index, start.sentence, phrase.word, phrase.occurrence);
+          pressWordRef.current(index, start.sentence, phrase.word, phrase.occurrence);
         }
       })
       .onFinalize(() => {
@@ -711,7 +725,7 @@ export default function ReadScreen() {
       selectedOccurrence: selected?.occurrence ?? 1,
       isPreloadPending: preload.isPending,
       markMode,
-      onWordPress: (word, occurrence) => pressWord(paragraph, s, word, occurrence),
+      onWordPress: (word, occurrence) => pressWordRef.current(paragraph, s, word, occurrence),
       inline: true,
       justifyGap: gapOf(paragraph),
       lineHeightRatio,
@@ -843,7 +857,7 @@ export default function ReadScreen() {
   // clicked word, and the popover, left pointing at the old one, wouldn't show until a second click (LYR-292)
   const renderRow = (info: { item: ParagraphPair; index: number }) =>
     (tapToHideMenus || place === 'popover') && !markMode ? (
-      <Pressable onPress={pageTap} accessible={false} tabIndex={-1} style={styles.pageTap}>
+      <Pressable onPress={() => pageTapRef.current()} accessible={false} tabIndex={-1} style={styles.pageTap}>
         {renderRowContent(info)}
       </Pressable>
     ) : (
@@ -925,10 +939,12 @@ export default function ReadScreen() {
   };
 
   // Search (LYR-214): this chapter steps through its sentences that have the text; the whole book lists them by chapter
+  // The whole book is searched a moment after the typing, so a key is drawn first (LYR-305)
+  const bookSearchText = useDeferredValue(searchText);
   const chapterMatches = useMemo(() => (searchOpen ? findInChapter(paragraphs, searchText, chapter) : []), [searchOpen, paragraphs, searchText, chapter]);
   const bookMatches = useMemo(
-    () => (searchOpen && searchScope === 'book' && text ? findInBook(text.chapters, searchText) : null),
-    [searchOpen, searchScope, text, searchText]
+    () => (searchOpen && searchScope === 'book' && text ? findInBook(text.chapters, bookSearchText) : null),
+    [searchOpen, searchScope, text, bookSearchText]
   );
   useEffect(() => setSearchPos(0), [searchText, chapter]);
   const found = searchOpen && searchScope === 'chapter' ? chapterMatches[searchPos] : undefined;
@@ -1134,6 +1150,7 @@ export default function ReadScreen() {
     else if (uiHidden) setUiHidden(false);
     else hideUi();
   };
+  pageTapRef.current = pageTap;
   // The menus come back when the reader is left, so the tab bar is never gone elsewhere
   useFocusEffect(useCallback(() => () => useReadingFocus.getState().setHidden(false), []));
 
@@ -1163,6 +1180,27 @@ export default function ReadScreen() {
       });
       return () => sub.remove();
     }, [navigation])
+  );
+
+  // LYR-305: a change draws again only the rows it touches. The rows are drawn from the latest render through refs,
+  // and each row is kept while what the page draws with (drawKey) and its own part of the selection, drag, search
+  // match and words loading (rowSig) stay the same, so scrolling, search typing or a tap don't build every row again
+  const drawKey = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [paragraphs, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, ctx, lookups, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, marked, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
+  );
+  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, dragRange, foundParagraph, loadingWords });
+  const cellsKey = useMemo(() => ({}), [drawKey, selected, dragRange, foundParagraph, loadingWords]);
+  const drawRowRef = useRef(renderRow);
+  drawRowRef.current = renderRow;
+  const drawKeyRef = useRef(drawKey);
+  drawKeyRef.current = drawKey;
+  const rowSigRef = useRef(rowSig);
+  rowSigRef.current = rowSig;
+  const renderRowItem = useCallback(
+    (info: { item: ParagraphPair; index: number }) => <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} />,
+    [],
   );
 
   if (!book) {
@@ -1441,8 +1479,8 @@ export default function ReadScreen() {
                 ref={listRef}
                 data={rows}
                 keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
-                renderItem={renderRow}
-                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+                renderItem={renderRowItem}
+                extraData={cellsKey}
                 onViewableItemsChanged={onViewableItemsChanged}
                 viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
                 initialNumToRender={8}
@@ -1551,8 +1589,8 @@ export default function ReadScreen() {
             ref={listRef}
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
-            renderItem={renderRow}
-            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+            renderItem={renderRowItem}
+            extraData={cellsKey}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}

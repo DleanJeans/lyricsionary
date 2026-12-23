@@ -73,6 +73,8 @@ describe('Book drag to select a phrase (LYR-222)', () => {
     // Every paragraph is drawn through draggable(), also beside a version (LYR-217)
     expect(read).toContain('<GestureDetector gesture={paragraphDrag(p, ');
     expect(read.match(/draggable\(p, </g)?.length).toBeGreaterThanOrEqual(4);
-    expect(read).toContain('dragRange, marked]}');
+    // The dragged row is drawn again as the drag moves (LYR-305: the list's cells follow dragRange, the row its own part)
+    expect(read).toMatch(/const cellsKey = useMemo\(\(\) => \(\{\}\), \[[^\]]*dragRange/);
+    expect(read).toContain('readRowSig(row, paragraphs, { selected, dragRange');
   });
 });

@@ -10,18 +10,12 @@ import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { useBookSettings } from '../store/useBookSettings';
 import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
-import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS, WORD_DETAILS_PLACES, type WordDetailsPlace } from '../utils/books/readSettings';
+import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS, WORD_DETAILS_PLACES } from '../utils/books/readSettings';
+import { PLACE_ICONS } from './WordDetailsPlaceSwitch';
 import RangeSlider from './RangeSlider';
 import { useIsWide } from '../hooks/useLayout';
 import { MARGIN_SLIDERS, MARGIN_STEP, marginMax, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS } from '../utils/books/margins';
 import type { Book } from '../types';
-
-/** LYR-247: the icon beside each place Word Details can open in */
-const PLACE_ICONS: Record<WordDetailsPlace, keyof typeof Ionicons.glyphMap> = {
-  right: 'arrow-forward-circle-outline',
-  popover: 'chatbox-ellipses-outline',
-  left: 'arrow-back-circle-outline',
-};
 
 /**
  * Book Settings (LYR-214): the Learn settings that fit reading a book, kept as the book reader's own

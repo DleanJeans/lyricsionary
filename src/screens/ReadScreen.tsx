@@ -370,6 +370,8 @@ export default function ReadScreen() {
   // the sidebar's place, instead of the right panel
   const place = wordDetailsPlaceIn({ place: useBookSettings((s) => s.wordDetailsPlace), isWide, isWeb: Platform.OS === 'web' });
   const popoverOpen = place === 'popover' && !!lookupParams;
+  // LYR-288: Word Details' header can move it, where the setting applies
+  const placeSwitch = isWide && Platform.OS === 'web';
   const leftOpen = place === 'left' && !!lookupParams;
   const closeLookup = useCallback(() => useEmbeddedLookup.getState().dismiss(), []);
   useEffect(() => {
@@ -567,7 +569,8 @@ export default function ReadScreen() {
         setClosingCard(false);
         return;
       }
-      if (place === 'popover' && typeof document !== 'undefined') {
+      // Kept in every place: switching to Popover from Word Details' header points at the same word (LYR-288)
+      if (typeof document !== 'undefined') {
         const pressed = lastPressed.current as { isConnected?: boolean } | null;
         setPopoverAnchor(pressed?.isConnected ? pressed : document.activeElement);
       }
@@ -1222,7 +1225,7 @@ export default function ReadScreen() {
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
       {leftOpen && (
         <View style={styles.leftPanel}>
-          <WordLookupScreen embedded />
+          <WordLookupScreen embedded placeSwitch={placeSwitch} />
         </View>
       )}
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
@@ -1548,13 +1551,13 @@ export default function ReadScreen() {
                   <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
                 </ScrollView>
               ) : (
-                <WordLookupScreen embedded />
+                <WordLookupScreen embedded placeSwitch={placeSwitch} />
               )}
             </View>
           )}
           {popoverOpen && (
             <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup}>
-              <WordLookupScreen embedded />
+              <WordLookupScreen embedded placeSwitch={placeSwitch} />
             </WordDetailsPopover>
           )}
           </View>
@@ -1631,7 +1634,7 @@ export default function ReadScreen() {
         </View>
       ) : isWide && !replacesVersion && lookupParams && place === 'right' ? (
         <View style={styles.lookupPanel}>
-          <WordLookupScreen embedded />
+          <WordLookupScreen embedded placeSwitch={placeSwitch} />
         </View>
       ) : null}
 

@@ -38,6 +38,7 @@ import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../component
 import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { withTooltip } from '../components/SpotifyConnect';
+import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { meaningScores, wordScore } from '../utils/skills';
 import PronunciationAudio from '../components/PronunciationAudio';
@@ -122,7 +123,8 @@ function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { ic
   );
 }
 
-export default function WordLookupScreen({ embedded = false }: { embedded?: boolean }) {
+/** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
+export default function WordLookupScreen({ embedded = false, placeSwitch = false }: { embedded?: boolean; placeSwitch?: boolean }) {
   usePerfRender(embedded ? 'Word Details panel' : 'Word Details');
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
@@ -1340,7 +1342,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   };
   // The X lets go of the word in Learn or Words too, so its highlight in the lyrics and translation clears
   const closeEmbedded = () => useEmbeddedLookup.getState().dismiss();
-  const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2 + (existingWord ? 1 : 0);
+  const actionCount = (showSplit ? 1 : 0) + (currentUrl ? 1 : 0) + 2 + (existingWord ? 1 : 0) + (placeSwitch ? 1 : 0);
   const actionsAsIcons = embedded && headerActionsFit(headerWidth, actionCount);
   // Only what has no icon is left for the menu: Keep IPA on an ignored word
   const hasOverflow = headerHasOverflow(actionsAsIcons, isIgnoredNow && !!displayWord);
@@ -1380,6 +1382,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         ) : (
           <Text style={styles.headerTitle}>{displayWord}</Text>
         )}
+        {placeSwitch && <WordDetailsPlaceSwitch />}
         {actionsAsIcons && (
           <>
             {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
@@ -1902,6 +1905,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+    // Over the page below, for the menu that drops from the header (LYR-288)
+    zIndex: 10,
   },
   backButton: {
     padding: 4,

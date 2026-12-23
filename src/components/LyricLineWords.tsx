@@ -351,8 +351,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   const isStartSelected = isElidedStart && !!selectedWord && part.toLowerCase() === selectedWord.toLowerCase() &&
                     lineIndex === selectedLineIndex && startOccurrence === selectedOccurrence;
                   const isPartSelected = (selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase()) || isStartSelected;
-                  const isPartActiveOccurrence = isStartSelected ||
-                    (isPartSelected && lineIndex === selectedLineIndex && (occurrenceMap[i] || 1) === selectedOccurrence);
                   // Picking words to mark picks a word like c'est, I'm or l'envers whole, not its parts
                   const isPartMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
                   const partColor = isPartSelected || isDragged(i) || isPartMarked
@@ -378,7 +376,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       onLongPress={onLongPress}
                       style={{
                         color: partColor,
-                        fontWeight: isPartActiveOccurrence ? '700' : '400',
                         fontSize,
                         lineHeight: lineH,
                       }}
@@ -527,7 +524,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             const phraseStyle = [
               {
                 color: wordColor,
-                fontWeight: isActiveOccurrence ? ('700' as const) : ('400' as const),
                 fontSize,
                 lineHeight: lineH,
               },
@@ -619,7 +615,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 fontSize,
                 lineHeight: lineH,
                 color: Colors.text,
-                fontWeight: isActiveOccurrence ? '700' : '400',
               }}
             >
               {compoundParts && compoundStart >= 0 ? (
@@ -639,7 +634,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         <Text
                           style={{
                             color: partColor,
-                            fontWeight: isActiveOccurrence ? '700' : '400',
                             fontSize,
                             lineHeight: lineH,
                           }}
@@ -659,7 +653,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     style={[
                       {
                         color: wordColor,
-                        fontWeight: isActiveOccurrence ? '700' : '400',
                         fontSize,
                         lineHeight: lineH,
                       },
@@ -682,6 +675,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   }
 }
 
+// The selected word is told apart by color only, never bold: bold is wider and re-wraps the paragraph around it
+
 // A gap in the lyrics, the same length whatever the missing word, so it doesn't give it away
 const GAP = '_____';
 
@@ -699,7 +694,7 @@ const styles = StyleSheet.create({
   lineFlag: { marginRight: 6, alignSelf: 'flex-end', includeFontPadding: false, transform: [{ translateY: 1.5 }] },
   runFlag: { alignSelf: 'flex-end', marginHorizontal: 1, includeFontPadding: false },
   gap: { color: Colors.primary },
-  gapSelected: { fontWeight: '700', backgroundColor: 'rgba(108, 92, 231, 0.18)' },
+  gapSelected: { backgroundColor: 'rgba(108, 92, 231, 0.18)' },
   annotationSpace: {
     minHeight: 14,
     marginBottom: -6,

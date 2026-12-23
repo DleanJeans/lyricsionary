@@ -21,6 +21,7 @@ import VersionInfo from '../components/VersionInfo';
 import { Colors } from '../constants/theme';
 import type { RootTabParamList } from '../types';
 import { settingsBackTarget } from '../utils/settingsNav';
+import { useBooks } from '../store/useBooks';
 
 /** One group of settings in a card, with its title when the part inside doesn't have one */
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -48,7 +49,7 @@ function ShownStatus({ children }: { children: React.ReactNode }) {
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Settings'>>();
-  const back = () => navigation.navigate(settingsBackTarget(route.params?.from));
+  const back = () => navigation.navigate(settingsBackTarget(route.params?.from, useBooks.getState().appMode));
 
   // Android's back goes where the arrow does, not to the first tab. A focus effect, not the focus hook,
   // which drew all of Settings again on leaving it

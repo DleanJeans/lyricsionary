@@ -35,6 +35,7 @@ import {
   type ReviewLogItem,
 } from '../utils/reviewLog';
 import { settingsBackTarget } from '../utils/settingsNav';
+import { useBooks } from '../store/useBooks';
 
 /** Word chips a card measures to fill its row; more than this never fit one row */
 const CHIPS_MEASURED = 16;
@@ -300,7 +301,7 @@ export default function ReviewHistoryScreen() {
   const open = id ? reviews?.find((r) => r.id === id) : undefined;
   const back = () => {
     if (id) navigation.setParams({ id: undefined });
-    else navigation.navigate(settingsBackTarget(from));
+    else navigation.navigate(settingsBackTarget(from, useBooks.getState().appMode));
   };
 
   // Focus effects, not the focus hook, which drew the whole screen (its cards included) again on leaving it

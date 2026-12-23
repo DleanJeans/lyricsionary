@@ -68,6 +68,14 @@ describe('Settings screen', () => {
     expect(settingsBackTarget('Settings')).toBe('Learn');
     expect(settingsBackTarget(undefined)).toBe('Learn');
   });
+
+  it('stays in Books mode: back to the reader or Books, never to Learn', () => {
+    expect(settingsBackTarget('Read', 'books')).toBe('Read');
+    expect(settingsBackTarget('Books', 'books')).toBe('Books');
+    expect(settingsBackTarget('BookLearn', 'books')).toBe('BookLearn');
+    expect(settingsBackTarget('WordLookup', 'books')).toBe('Read');
+    expect(settingsBackTarget(undefined, 'books')).toBe('Read');
+  });
 });
 
 describe('update buttons', () => {

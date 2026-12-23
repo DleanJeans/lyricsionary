@@ -60,11 +60,29 @@ async function missingOnEnglish(word: string, language: string): Promise<boolean
 export async function findNativeWiktionaryPage(word: string, language: string): Promise<string | null> {
   const code = nativeWiktionaryCode(language);
   if (!code || !(await missingOnEnglish(word, language))) return null;
-  // A capitalized word (first in a line) is often filed in lowercase
+  const title = await nativeTitle(code, word);
+  return title === null ? null : nativePageUrl(code, title);
+}
+
+const nativePageUrl = (code: string, title: string) =>
+  `https://${code}.m.wiktionary.org/wiki/${encodeURIComponent(title)}?minervanightmode=1`;
+
+// A capitalized word (first in a line) is often filed in lowercase
+async function nativeTitle(code: string, word: string): Promise<string | null> {
   for (const title of new Set([word, word.toLowerCase()])) {
-    if (await hasNativeEntry(code, title)) {
-      return `https://${code}.m.wiktionary.org/wiki/${encodeURIComponent(title)}?minervanightmode=1`;
-    }
+    if (await hasNativeEntry(code, title)) return title;
   }
   return null;
+}
+
+/** The word's page on the language's own Wiktionary, for the flag button; null for languages without one */
+export async function getNativeWiktionaryUrl(word: string, language: string): Promise<string | null> {
+  const code = nativeWiktionaryCode(language);
+  return code ? nativePageUrl(code, (await nativeTitle(code, word)) ?? word) : null;
+}
+
+/** The flag to switch Wiktionary with: the language's own, or the British one to go back; null if there's no other */
+export function wiktionaryFlag(language: string, showingNative: boolean): string | null {
+  if (!nativeWiktionaryCode(language)) return null;
+  return showingNative ? '🇬🇧' : LANGUAGES.find((entry) => isSameLanguage(entry.name, language))!.flag;
 }

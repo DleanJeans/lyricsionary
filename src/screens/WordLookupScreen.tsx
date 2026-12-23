@@ -75,8 +75,8 @@ import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
-import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
-import { findNativeWiktionaryPage } from '../utils/nativeWiktionary';
+import { focusWiktionaryJS, wiktionaryFlagJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
+import { findNativeWiktionaryPage, getNativeWiktionaryUrl, wiktionaryFlag } from '../utils/nativeWiktionary';
 import { afterPaint } from '../utils/afterPaint';
 import { senseUidPicker } from '../utils/senseCardUids';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
@@ -238,6 +238,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type === 'useDefinition' && data.text) {
         takeWiktionaryDefinition(String(data.text));
+      } else if (data.type === 'toggleWiktionary') {
+        toggleWiktionary();
       } else if (data.type === 'ipa' && data.results && !isPortuguese) {
         setScrapedIpaResults(data.results);
         // Fill in an empty pronunciation with the page's first IPA
@@ -314,7 +316,22 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   // The word's page on the language's own Wiktionary, when English Wiktionary has no entry for it
   const [nativePage, setNativePage] = useState<{ key: string; url: string } | null>(null);
-  const nativeUrl = nativePage && nativePage.key === `${wiktionaryWord}|${language}` ? nativePage.url : undefined;
+  // Which of the two the flag button last chose, over that fallback
+  const [flagChoice, setFlagChoice] = useState<{ key: string; url?: string } | null>(null);
+  const nativeKey = `${wiktionaryWord}|${language}`;
+  const nativeUrl = flagChoice?.key === nativeKey ? flagChoice.url
+    : nativePage?.key === nativeKey ? nativePage.url : undefined;
+  const flag = wiktionaryWord && !isNumberWord(wiktionaryWord) ? wiktionaryFlag(language, !!nativeUrl) : null;
+  const toggleWiktionary = () => {
+    if (!wiktionaryWord) return;
+    if (nativeUrl) {
+      setFlagChoice({ key: nativeKey });
+      return;
+    }
+    void getNativeWiktionaryUrl(wiktionaryWord, language).then((url) => {
+      if (url) setFlagChoice({ key: nativeKey, url });
+    });
+  };
   const nativeUrlRef = useRef(nativeUrl);
   nativeUrlRef.current = nativeUrl;
 
@@ -1257,6 +1274,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
               if (lookupSource === 'wiktionary' && webViewRef.current) {
                 // Night theme, the word's language only, and "+ Use" on each meaning
                 webViewRef.current.injectJavaScript(focusWiktionaryJS(wiktionarySectionId(language)));
+                if (flag) webViewRef.current.injectJavaScript(wiktionaryFlagJS(flag));
               }
               if (lookupSource === 'wiktionary' && !nativeUrl && !cardIpa && webViewRef.current) {
                 webViewRef.current.injectJavaScript(getScrapeIpaJS(language));
@@ -1270,6 +1288,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             injectedJavaScriptBeforeContentLoaded={wiktionaryNightJS}
             onMessage={handleWebViewMessage}
           />
+        ) : null}
+        {/* The web app can't add the button inside Wiktionary's page, so it sits over its top right corner */}
+        {isWebApp && flag && currentUrl && lookupSource === 'wiktionary' ? (
+          <TouchableOpacity
+            onPress={toggleWiktionary}
+            style={styles.flagButton}
+            accessibilityRole="button"
+            accessibilityLabel="Switch Wiktionary"
+          >
+            <Text style={styles.flagButtonText}>{flag}</Text>
+          </TouchableOpacity>
         ) : null}
         {loading && (
           <View style={styles.loadingOverlay}>
@@ -2056,6 +2085,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
+  flagButton: {
+    position: 'absolute',
+    top: 10,
+    right: 14,
+    zIndex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  flagButtonText: { fontSize: 22, lineHeight: 30 },
   webViewWrapper: {
     flex: 1,
   },

@@ -1,4 +1,5 @@
-import { findNativeWiktionaryPage, nativeWiktionaryCode } from '../src/utils/nativeWiktionary';
+import { wiktionaryFlagJS } from '../src/utils/wiktionaryPageJS';
+import { findNativeWiktionaryPage, getNativeWiktionaryUrl, nativeWiktionaryCode, wiktionaryFlag } from '../src/utils/nativeWiktionary';
 import { resetWiktionaryFetchForTests } from '../src/utils/wiktionaryFetch';
 
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
@@ -44,5 +45,36 @@ describe('the target language Wiktionary', () => {
     mockWiktionary({ chat: ['English', 'French'] }, ['chat']);
     expect(await findNativeWiktionaryPage('chat', 'French')).toBeNull();
     expect(await findNativeWiktionaryPage('zzqx', 'French')).toBeNull();
+  });
+});
+
+describe('the flag button', () => {
+  it('shows the language flag, then the British one to go back', () => {
+    expect(wiktionaryFlag('French', false)).toBe('🇫🇷');
+    expect(wiktionaryFlag('French', true)).toBe('🇬🇧');
+    expect(wiktionaryFlag('English', false)).toBeNull();
+  });
+
+  it('opens the page even when the other Wiktionary lacks it', async () => {
+    mockWiktionary({}, ['chat']);
+    expect(await getNativeWiktionaryUrl('Chat', 'French')).toBe('https://fr.m.wiktionary.org/wiki/chat?minervanightmode=1');
+    expect(await getNativeWiktionaryUrl('zzqx', 'French')).toBe('https://fr.m.wiktionary.org/wiki/zzqx?minervanightmode=1');
+  });
+
+  it('goes before the page\'s languages button and asks the app to switch', () => {
+    const inserted: any[] = [];
+    let click: (e: unknown) => void = () => {};
+    const button: any = { style: {}, setAttribute: () => {}, addEventListener: (_: string, fn: any) => { click = fn; } };
+    const languages = { parentNode: { insertBefore: (node: unknown, before: unknown) => inserted.push([node, before]) } };
+    const posted: string[] = [];
+    new Function('location', 'document', 'window', wiktionaryFlagJS('🇫🇷'))(
+      { hostname: 'en.m.wiktionary.org' },
+      { getElementById: () => null, createElement: () => button, querySelector: () => languages },
+      { ReactNativeWebView: { postMessage: (m: string) => posted.push(m) } },
+    );
+    expect(inserted).toEqual([[button, languages]]);
+    expect(button.textContent).toBe('🇫🇷');
+    click({ preventDefault: () => {}, stopPropagation: () => {} });
+    expect(posted).toEqual(['{"type":"toggleWiktionary"}']);
   });
 });

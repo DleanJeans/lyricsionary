@@ -140,3 +140,35 @@ export const focusWiktionaryJS = (sectionId: string) => `
 })(${JSON.stringify(sectionId)});
 true;
 `;
+
+// Puts a flag button left of the page's "19 languages" (else after its title), which posts
+// { type: 'toggleWiktionary' } to switch between English Wiktionary and the language's own
+export const wiktionaryFlagJS = (flag: string) => `
+(function(flag) {
+  try {
+    if (!/(^|\\.)wiktionary\\.org$/.test(location.hostname)) return;
+    var old = document.getElementById('lyricsionary-flag');
+    if (old) old.remove();
+    var button = document.createElement('button');
+    button.id = 'lyricsionary-flag';
+    button.type = 'button';
+    button.textContent = flag;
+    button.setAttribute('aria-label', 'Switch Wiktionary');
+    button.style.cssText = 'display:inline-block;margin:0 8px;padding:2px 10px;border-radius:8px;' +
+      'border:1px solid #54595d;background:transparent;font-size:22px;line-height:30px;vertical-align:middle;cursor:pointer';
+    button.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleWiktionary' }));
+    });
+    var languages = document.querySelector('#p-lang-btn, .mw-portlet-lang, .language-selector');
+    if (languages && languages.parentNode) {
+      languages.parentNode.insertBefore(button, languages);
+      return;
+    }
+    var title = document.querySelector('#firstHeading, .firstHeading');
+    if (title) title.appendChild(button);
+  } catch (e) {}
+})(${JSON.stringify(flag)});
+true;
+`;

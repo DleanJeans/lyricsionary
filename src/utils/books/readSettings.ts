@@ -132,7 +132,18 @@ export function lineDisplaySettings(fromBook: boolean | undefined, learn: LineDi
   return Object.fromEntries(LINE_DISPLAY_KEYS.map((key) => [key, from[key]])) as unknown as LineDisplaySettings;
 }
 
-/** The version beside the book is drawn with the book's own font size and line height (LYR-246) */
-export function versionTextStyle(fontSize: number, lineSpacing: LineSpacing) {
-  return { fontSize, lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO[lineSpacing]) };
+/** Height an annotation row adds above a word: the 10px text's line, and the space is 14px minus a -6px margin */
+const ANNOTATION_ROW = 12;
+const ANNOTATION_SPACE = 8;
+
+/** Extra height each line of the book's text gets from IPA / meaning shown above its words (LYR-246) */
+export function annotationExtra(showIpa: boolean, showMeaning: boolean): number {
+  const rows = (showIpa ? 1 : 0) + (showMeaning ? 1 : 0);
+  return Math.max(ANNOTATION_SPACE, rows * ANNOTATION_ROW - 6);
+}
+
+/** The version beside the book is drawn with the book's own font size and line height; on web the height
+ * IPA or a meaning above the words adds is added too, so both columns' lines stay level (LYR-246) */
+export function versionTextStyle(fontSize: number, lineSpacing: LineSpacing, extra = 0) {
+  return { fontSize, lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO[lineSpacing] + extra) };
 }

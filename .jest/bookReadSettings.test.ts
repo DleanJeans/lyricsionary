@@ -135,3 +135,13 @@ describe('versionTextStyle (LYR-246)', () => {
     expect(versionTextStyle(20, 'roomy')).toEqual({ fontSize: 20, lineHeight: Math.round(20 * LINE_HEIGHT_RATIO.roomy) });
   });
 });
+
+describe('annotationExtra (LYR-246)', () => {
+  it('grows with IPA and meaning above the words', async () => {
+    const { annotationExtra, versionTextStyle } = await import('../src/utils/books/readSettings');
+    expect(annotationExtra(false, false)).toBe(8);
+    expect(annotationExtra(true, false)).toBe(8);
+    expect(annotationExtra(true, true)).toBe(18);
+    expect(versionTextStyle(20, 'normal', 18).lineHeight).toBe(50);
+  });
+});

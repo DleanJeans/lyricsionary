@@ -28,7 +28,7 @@ import BookSettingsPanel from '../components/BookSettingsPanel';
 import { pageMarginStyles } from '../utils/books/margins';
 import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
-import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, versionTextStyle } from '../utils/books/readSettings';
+import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextStyle } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { findShortcutAction } from '../utils/findShortcut';
 import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
@@ -712,7 +712,7 @@ export default function ReadScreen() {
     return <GestureDetector gesture={paragraphDrag(p, only === undefined ? sentences : sentences.map((t, i) => (i === only ? t : '')))}>{child}</GestureDetector>;
   };
   // The version's text: plain, but the same font size and line height as the book's own text, so the two columns match (LYR-246)
-  const translationStyle = versionTextStyle(fontSize, lineSpacing);
+  const translationStyle = versionTextStyle(fontSize, lineSpacing, Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0);
   const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
   // Wide and nothing open on the right: the version gets the right column (LYR-217). Otherwise (phones, or Word
   // Details or Book settings on the right) the book takes the top pane and the version its own pane below (LYR-229)

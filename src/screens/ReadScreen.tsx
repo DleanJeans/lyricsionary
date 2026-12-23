@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, type ViewToken } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, type ViewToken } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -71,6 +71,9 @@ import { besideChoices, besideMatches, besideText as besideSentenceText, markedP
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
+// Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { createPlaceSaver } from '../utils/books/placeSaver';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
@@ -291,7 +294,7 @@ export default function ReadScreen() {
   const sourceFlag = flagsOf(source);
 
   // The Book settings (LYR-214): Learn's display settings, the reader's own copy, so the page looks like a song in Learn
-  const words = useStore((s) => s.words);
+  const words = useStoreWhileShown((s) => s.words);
   const loadBookSettings = useBookSettings((s) => s.load);
   useEffect(() => void loadBookSettings(), [loadBookSettings]);
   const fontSize = useBookSettings((s) => s.fontSize);
@@ -324,9 +327,9 @@ export default function ReadScreen() {
   const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
-  const ignoredWords = useStore((s) => s.ignoredWords);
-  const knownLists = useStore((s) => s.knownLists);
-  const compoundSplits = useStore((s) => s.compoundSplits);
+  const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
+  const knownLists = useStoreWhileShown((s) => s.knownLists);
+  const compoundSplits = useStoreWhileShown((s) => s.compoundSplits);
 
   const [cacheLoaded, setCacheLoaded] = useState(false);
   useEffect(() => {
@@ -863,12 +866,25 @@ export default function ReadScreen() {
   currentBook.current = book;
   const besidePlace = useRef<{ id?: string; chapter: number | null }>({ chapter: null });
   besidePlace.current = { id: besideId, chapter: besideChapter };
+  // Saved once the page stays still (LYR-303): each save changes the books list, which draws the reader, Word
+  // Details and Books again, writes the list and syncs, so saving on every scroll step made scrolling slow
+  const placeSaver = useMemo(() => createPlaceSaver((id, place) => useBooks.getState().setPosition(id, place)), []);
   useEffect(() => {
     if (!visible || !currentBook.current || scrollTarget.current !== null) return;
-    setPosition(currentBook.current.id, { chapter, paragraph: visible.from });
+    placeSaver.note(currentBook.current.id, { chapter, paragraph: visible.from });
     const other = besidePlace.current;
-    if (other.id && other.chapter !== null && visible.besideFrom !== undefined) setPosition(other.id, { chapter: other.chapter, paragraph: visible.besideFrom });
-  }, [visible, chapter, setPosition]);
+    if (other.id && other.chapter !== null && visible.besideFrom !== undefined) placeSaver.note(other.id, { chapter: other.chapter, paragraph: visible.besideFrom });
+  }, [visible, chapter, placeSaver]);
+  // The place waiting is saved when the reader is left, another book opens, or the app goes to the background
+  useEffect(() => () => placeSaver.flush(), [bookId, placeSaver]);
+  useEffect(() => {
+    const offBlur = navigation.addListener('blur', () => placeSaver.flush());
+    const sub = AppState.addEventListener('change', (state) => state !== 'active' && placeSaver.flush());
+    return () => {
+      offBlur();
+      sub.remove();
+    };
+  }, [navigation, placeSaver]);
 
   // Goes to the paragraph the book was left at, once the chapter's rows are drawn
   useEffect(() => {
@@ -902,7 +918,10 @@ export default function ReadScreen() {
     setMarked(new Map());
     if (paragraph > 0) scrollTarget.current = paragraph;
     else listRef.current?.scrollToOffset({ offset: 0, animated: false });
-    if (book) setPosition(book.id, { chapter: next, paragraph });
+    if (book) {
+      placeSaver.forget(book.id);
+      setPosition(book.id, { chapter: next, paragraph });
+    }
   };
 
   // Search (LYR-214): this chapter steps through its sentences that have the text; the whole book lists them by chapter

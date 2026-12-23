@@ -220,6 +220,23 @@ export const useBooks = create<BooksState>((set, get) => ({
   },
 }));
 
+/** What a word's context shows of its book: the reading place moving doesn't change it */
+export type BookLabel = Pick<Book, 'id' | 'title' | 'author' | 'chapters'>;
+let lastLabels: { books: Book[]; labels: BookLabel[] } | null = null;
+
+/**
+ * The books' titles, authors and chapters, the same list while those stay the same (LYR-303): Word Details
+ * reads these, so the reader saving its place doesn't draw it again
+ */
+export function bookLabels(books: Book[]): BookLabel[] {
+  if (lastLabels?.books === books) return lastLabels.labels;
+  const labels = books.map(({ id, title, author, chapters }) => ({ id, title, author, chapters }));
+  const prev = lastLabels?.labels;
+  const same = !!prev && prev.length === labels.length && labels.every((l, i) => l.id === prev[i].id && l.title === prev[i].title && l.author === prev[i].author && l.chapters === prev[i].chapters);
+  lastLabels = { books, labels: same ? prev : labels };
+  return lastLabels.labels;
+}
+
 /** How far into a book a place is, 0 to 1, by paragraphs */
 export function bookProgress(book: Pick<Book, 'chapters' | 'position'>): number {
   const total = book.chapters.reduce((sum, c) => sum + c.paragraphs, 0);

@@ -1,5 +1,4 @@
-import type { Book } from '../types';
-import { useBooks } from '../store/useBooks';
+import { bookLabels, useBooks, type BookLabel } from '../store/useBooks';
 import { isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -95,7 +94,7 @@ type SenseListItem =
     };
 
 /** The title of the chapter a book context is from */
-function chapterOf(book: Book | undefined, block: WordSenseData): string | undefined {
+function chapterOf(book: BookLabel | undefined, block: WordSenseData): string | undefined {
   const at = block.bookAt?.chapter;
   return at === undefined ? undefined : book?.chapters[at]?.title;
 }
@@ -126,7 +125,7 @@ export default function WordSenseList({
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
-  const books = useBooks((s) => s.books);
+  const books = useBooks((s) => bookLabels(s.books));
   const songOf = (block: WordSenseData) => {
     // A context from a book shows the book and its author where a song's name and artist would be
     if (block.bookId && !block.songId) {

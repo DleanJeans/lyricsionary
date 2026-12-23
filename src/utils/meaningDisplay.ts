@@ -3,7 +3,8 @@ import { shownDefinition } from './partOfSpeech';
 import { isSameLanguage } from '../constants/languages';
 import { pickDefinition } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
-import { skillPoints, type SkillWord } from './skills';
+import { hasSenses, meaningKeys, sensePoints, skillPoints, type SkillWord } from './skills';
+import { meaningKey } from './wordMeanings';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {
@@ -89,7 +90,14 @@ export function meaningQuizHidden(showMeaning: boolean, translationSeen: boolean
   return showMeaning || translationSeen || lookedUp;
 }
 
-/** Whether a saved word's meaning above it stays quiet: its Meaning skill is 100% and quiet is on (LYR). Its IPA and emoji stay unless it is Known */
-export function meaningQuiet(word: SkillWord | null | undefined, quiet: boolean): boolean {
-  return !!word && quiet && (skillPoints(word, 'meaning') ?? 0) >= 100;
+/**
+ * Whether a saved word's meaning above it stays quiet: quiet is on and the Meaning of the meaning shown
+ * (this line's context) is 100% (LYR-245). A word with several meanings goes by that meaning's own bar,
+ * not the others'. Its IPA and emoji stay unless it is Known
+ */
+export function meaningQuiet(word: SkillWord | null | undefined, quiet: boolean, shown?: string | null): boolean {
+  if (!word || !quiet) return false;
+  if (!hasSenses(word)) return (skillPoints(word, 'meaning') ?? 0) >= 100;
+  const key = meaningKey(shown ?? undefined);
+  return !!key && meaningKeys(word).includes(key) && sensePoints(word, key) >= 100;
 }

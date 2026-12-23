@@ -297,9 +297,10 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 const partMeanings = partEntries.map((entry, pi) => {
                   if (!entry) return '';
                   if (pi < partEntries.length - 1 && quietKnownWords && entry.masteryLevel === 'Known') return '';
-                  if (meaningQuiet(entry, quietKnownWords)) return '';
                   const partCtx = entry === mainEntry ? ctx : findWordContext(entry, text, occurrenceMap[i] || 1);
-                  return meaningAbove(entry, partCtx, fittingMeaning(entry, partCtx));
+                  const partFit = fittingMeaning(entry, partCtx);
+                  if (meaningQuiet(entry, quietKnownWords, partFit || partCtx?.definition || entry.contexts.find((c) => c.definition)?.definition)) return '';
+                  return meaningAbove(entry, partCtx, partFit);
                 });
                 return (hasFrenchLanguage ? orderElisionMeanings(elisionParts, partMeanings) : partMeanings).filter(Boolean).join(' ');
               })()
@@ -557,7 +558,10 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
             !!isPreloadPending?.((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)));
         // A phrase whose words sit apart shares its meaning among them: "feel like" reads feel over komm, like over vor
-        const savedMeaning = showMeaning && wordEntry && !knownQuiet && !meaningQuiet(wordEntry, quietKnownWords && !isActiveOccurrence) ? meaningAbove(wordEntry, wordCtx, fittingMeaning(wordEntry, wordCtx)) : '';
+        const wordFit = wordEntry ? fittingMeaning(wordEntry, wordCtx) : null;
+        const savedMeaning = showMeaning && wordEntry && !knownQuiet
+          && !meaningQuiet(wordEntry, quietKnownWords && !isActiveOccurrence, wordFit || wordCtx?.definition || wordEntry.contexts.find((c) => c.definition)?.definition)
+          ? meaningAbove(wordEntry, wordCtx, wordFit) : '';
         // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still; known-list words too, unless known words go quiet
         const fullMeaning = savedMeaning || (
           showMeaning && !wordEntry && !isIgnored && !knownListQuiet(listed, quietKnownWords, isActiveOccurrence) && !split && !isPhrase && !compoundParts && cleanedWord

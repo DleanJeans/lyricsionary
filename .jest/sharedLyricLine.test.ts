@@ -182,3 +182,12 @@ describe('Look Up context cards', () => {
     expect(last.color).toBe(getMasteryLevelColor('Recalled'));
   });
 });
+
+// LYR-274: in a justified book paragraph the spaces are the parent's gap
+describe('justified line', () => {
+  it('draws no space tokens', () => {
+    const count = (node: any): number => React.Children.toArray(node.props.children).length;
+    expect(count(draw([], { inline: true, justifyGap: 5 }))).toBe(5);
+    expect(count(draw([], { inline: true }))).toBe(9);
+  });
+});

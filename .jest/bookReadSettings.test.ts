@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { bookSettingsFromLearn, clampBookFontSize, nextAnnotationGap, readBookSettings } from '../src/utils/books/readSettings';
+import { bookSettingsFromLearn, clampBookFontSize, nextAnnotationGap, readBookSettings, canJustify, justifiedWordGap } from '../src/utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, searchKey } from '../src/utils/books/search';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
@@ -23,8 +23,8 @@ const learn = {
 // LYR-214: the Read screen's own settings, started from Learn's
 describe('book reading settings', () => {
   it('start from Learn values with normal line spacing', () => {
-    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right' });
-    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right' });
+    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right' });
+    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right' });
   });
 
   it('keep saved values and take Learn values for missing or broken ones', () => {
@@ -143,5 +143,19 @@ describe('annotationExtra (LYR-246)', () => {
     expect(annotationExtra(true, false)).toBe(8);
     expect(annotationExtra(true, true)).toBe(18);
     expect(versionTextStyle(20, 'normal', 18).lineHeight).toBe(50);
+  });
+});
+
+// LYR-274: justify text
+describe('justify text', () => {
+  it('is off until turned on, and is saved', () => {
+    expect(readBookSettings(null, learn).justifyText).toBe(false);
+    expect(readBookSettings(JSON.stringify({ justifyText: true }), learn).justifyText).toBe(true);
+  });
+
+  it('leaves text written without spaces as it is', () => {
+    expect(canJustify(['Ich—du und er.'])).toBe(true);
+    expect(canJustify(['二人だけの空'])).toBe(false);
+    expect(justifiedWordGap(20, true)).toBeGreaterThan(justifiedWordGap(20, false));
   });
 });

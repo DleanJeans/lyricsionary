@@ -28,7 +28,7 @@ import BookSettingsPanel from '../components/BookSettingsPanel';
 import { pageMarginStyles } from '../utils/books/margins';
 import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
-import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextStyle } from '../utils/books/readSettings';
+import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextStyle, canJustify, justifiedWordGap } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { findShortcutAction } from '../utils/findShortcut';
 import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
@@ -295,6 +295,7 @@ export default function ReadScreen() {
   const loadBookSettings = useBookSettings((s) => s.load);
   useEffect(() => void loadBookSettings(), [loadBookSettings]);
   const fontSize = useBookSettings((s) => s.fontSize);
+  const justifyText = useBookSettings((s) => s.justifyText);
   const lineSpacing = useBookSettings((s) => s.lineSpacing);
   const pageWidth = useBookSettings((s) => s.pageWidth);
   const marginTop = useBookSettings((s) => s.marginTop);
@@ -664,6 +665,14 @@ export default function ReadScreen() {
   };
 
   const paragraphGap = fontSize * PARAGRAPH_GAP_RATIO[lineSpacing];
+  // Justified text (LYR-274): the words' spaces become the paragraph's columnGap; null lays it out as before
+  const gapOf = (p: number) => (justifyText && canJustify(paragraphs[p] ?? []) ? justifiedWordGap(fontSize, wideWordSpacing) : undefined);
+  const justifiedStyle = (p: number) => {
+    const gap = gapOf(p);
+    return gap === undefined ? null : [styles.justified, { columnGap: gap }];
+  };
+  // Fills the last line, which stays at the left
+  const lastLineFill = (p: number) => (gapOf(p) === undefined ? null : <View style={styles.lastLineFill} />);
   const renderSentence = (paragraph: number, s: number, sentence: string) => {
     const translation = pairedSentence.get(bookLineIndex(paragraph, s));
     return renderLyricLine({
@@ -685,6 +694,7 @@ export default function ReadScreen() {
       markMode,
       onWordPress: (word, occurrence) => pressWord(paragraph, s, word, occurrence),
       inline: true,
+      justifyGap: gapOf(paragraph),
       lineHeightRatio,
       isDragged: (i) => dragRange?.paragraph === paragraph && dragRange.sentence === s && i >= dragRange.from && i <= dragRange.to,
       onWordLayout: (i) => (event) => {
@@ -703,12 +713,12 @@ export default function ReadScreen() {
     });
   };
   const paragraphWords = (index: number) =>
-    (paragraphs[index] ?? []).map((sentence, s) => (
+    [...(paragraphs[index] ?? []).map((sentence, s) => (
       <React.Fragment key={s}>
-        {s > 0 && <View style={{ width: fontSize * 0.3 }} />}
+        {s > 0 && gapOf(index) === undefined && <View style={{ width: fontSize * 0.3 }} />}
         {renderSentence(index, s, sentence)}
       </React.Fragment>
-    ));
+    )), <React.Fragment key="fill">{lastLineFill(index)}</React.Fragment>];
   // A paragraph of this book, where a drag across words selects a phrase (LYR-222); `only` keeps the drag to one
   // sentence when each sentence has its own line (line by line), since word places are measured in their own line
   const draggable = (p: number, child: React.ReactNode, only?: number) => {
@@ -716,7 +726,7 @@ export default function ReadScreen() {
     return <GestureDetector gesture={paragraphDrag(p, only === undefined ? sentences : sentences.map((t, i) => (i === only ? t : '')))}>{child}</GestureDetector>;
   };
   // The version's text: plain, but the same font size and line height as the book's own text, so the two columns match (LYR-246)
-  const translationStyle = versionTextStyle(fontSize, lineSpacing, Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0);
+  const translationStyle = [versionTextStyle(fontSize, lineSpacing, Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0), justifyText && styles.justifiedText];
   const translationOf = (row: ParagraphPair) => row.b.map((p) => (besideParagraphs[p] ?? []).join(' '));
   // Wide and nothing open on the right: the version gets the right column (LYR-217). Otherwise (phones, or Word
   // Details or Book settings on the right) the book takes the top pane and the version its own pane below (LYR-229)
@@ -736,7 +746,7 @@ export default function ReadScreen() {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!shownPaired) {
       const p = row.a[0];
-      return draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
+      return draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
     }
     // Split: the top pane has only the book; the version is in the lower pane
     if (split) {
@@ -744,7 +754,7 @@ export default function ReadScreen() {
         <View>
           {row.a.map((p) => (
             <React.Fragment key={p}>
-              {draggable(p, <View style={[styles.paragraph, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>)}
+              {draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>)}
             </React.Fragment>
           ))}
         </View>
@@ -756,7 +766,7 @@ export default function ReadScreen() {
         <View style={[styles.pairRow, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>
           <View style={styles.pairColumn}>
             {row.a.map((p, k) => (
-              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, k > 0 && { marginTop: paragraphGap }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap }]}>{paragraphWords(p)}</View>)}</React.Fragment>
             ))}
           </View>
           <View style={styles.pairColumn}>
@@ -776,7 +786,7 @@ export default function ReadScreen() {
           {row.a.flatMap((p) =>
             (paragraphs[p] ?? []).map((sentence, s) => (
               <View key={`${p}:${s}`} style={styles.linePair}>
-                {draggable(p, <View style={styles.paragraph}>{renderSentence(p, s, sentence)}</View>, s)}
+                {draggable(p, <View style={[styles.paragraph, justifiedStyle(p)]}>{renderSentence(p, s, sentence)}{lastLineFill(p)}</View>, s)}
                 <Text style={[styles.translation, translationStyle]}>
                   {`${besideFlag} `}
                   {versionLine(bookLineIndex(p, s))}
@@ -791,7 +801,7 @@ export default function ReadScreen() {
     return (
       <View style={[{ marginBottom: paragraphGap }, found && styles.foundParagraph]}>
         {row.a.map((p, k) => (
-          <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, k > 0 && { marginTop: paragraphGap * 0.5 }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+          <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap * 0.5 }]}>{paragraphWords(p)}</View>)}</React.Fragment>
         ))}
         {theirs.length > 0 && (
           <View style={[styles.translationBlock, row.a.length > 0 && { marginTop: 6 }]}>
@@ -1395,7 +1405,7 @@ export default function ReadScreen() {
                 data={rows}
                 keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
                 renderItem={renderRow}
-                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
                 onViewableItemsChanged={onViewableItemsChanged}
                 viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
                 initialNumToRender={8}
@@ -1505,7 +1515,7 @@ export default function ReadScreen() {
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
             renderItem={renderRow}
-            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -1783,6 +1793,9 @@ const styles = StyleSheet.create({
   linePair: { marginBottom: 8 },
   translation: { color: Colors.textSecondary },
   translationBlock: { borderLeftWidth: 2, borderLeftColor: Colors.border, paddingLeft: 10 },
+  justified: { justifyContent: 'space-between' },
+  justifiedText: { textAlign: 'justify' },
+  lastLineFill: { flexGrow: 1 },
   besideRow: { flexDirection: 'row', gap: 28 },
   // The split (LYR-229): no panel, the lower pane sits on the page under a thin line with the grip and the bar
   split: { flex: 1, minHeight: 0 },

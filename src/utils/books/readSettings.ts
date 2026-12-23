@@ -3,6 +3,8 @@
  * or Meaning off for reading doesn't change how songs look. A book starts from Learn's values the first time.
  */
 
+import { splitLyricTokens } from '../cleanLyrics';
+import { isCjkWord } from '../cjkWords';
 import { clampMargin, MARGIN_SLIDERS, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS, type PageMarginSettings } from './margins';
 import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
 
@@ -12,6 +14,8 @@ export type LineSpacing = 'compact' | 'normal' | 'roomy';
 export interface BookSettings extends PageMarginSettings {
   fontSize: number;
   lineSpacing: LineSpacing;
+  /** LYR-274: each line of a paragraph but the last reaches the right margin */
+  justifyText: boolean;
   showEmoji: boolean;
   showMeaning: boolean;
   showIpa: boolean;
@@ -65,14 +69,20 @@ export const BOOK_FONT_MAX = 32;
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
 /** Settings Learn doesn't have, which start at their own defaults */
-type BookOnlySetting = 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace';
-const BOOK_ONLY: BookOnlySetting[] = ['lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace'];
+type BookOnlySetting = 'justifyText' | 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace';
+const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace'];
 
 const KEYS: (keyof BookSettings)[] = [
-  'fontSize', 'lineSpacing', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
+  'fontSize', 'lineSpacing', 'justifyText', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
   'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
   'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace',
 ];
+
+/** A justified paragraph's word spaces are gaps between its words, so none is left at a line's end (LYR-274) */
+export const justifiedWordGap = (fontSize: number, wideWordSpacing: boolean) => fontSize * (wideWordSpacing ? 0.88 : 0.28);
+
+/** Chinese, Japanese and Thai are laid out a character at a time with no spaces, so gaps would break their words apart */
+export const canJustify = (sentences: string[]) => !sentences.some((sentence) => splitLyricTokens(sentence).some(isCjkWord));
 
 export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
 
@@ -80,7 +90,7 @@ export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATI
 
 /** The book settings Learn's values give, for a first open */
 export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
-  const settings = { lineSpacing: 'normal', tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right' } as BookSettings;
+  const settings = { lineSpacing: 'normal', justifyText: false, tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right' } as BookSettings;
   for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }

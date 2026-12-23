@@ -162,6 +162,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
 
         <Text style={styles.section}>Words</Text>
         <View style={styles.chips}>
+          <Chip label="Justify text" icon={<Ionicons name="reorder-four-outline" size={18} color={chipIconColor(s.justifyText)} />} on={s.justifyText} onPress={() => s.toggle('justifyText')} />
           <Chip label="Wide spacing" icon={<Ionicons name="resize-outline" size={18} color={chipIconColor(s.wideWordSpacing)} />} on={s.wideWordSpacing} onPress={() => s.toggle('wideWordSpacing')} />
           <Chip
             label={`Label gap ${s.annotationGap}`}

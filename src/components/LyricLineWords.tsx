@@ -93,6 +93,9 @@ export interface LyricLineInput {
   wrap?: (line: ReactElement, layout: LyricLineLayout) => ReactNode;
   /** The line's words flow into the parent's row, e.g. a sentence in a book's paragraph (LYR-187) */
   inline?: boolean;
+  /** Inline only: the space between words, drawn by the parent's columnGap instead of the space tokens, so a
+   * justified paragraph's lines end on a word (LYR-274) */
+  justifyGap?: number;
   /** A token that stands for a quiz's blanked-out word, drawn as the gap, e.g. "_____" in Review's speaking quiz (LYR-201) */
   gapToken?: string;
   /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
@@ -202,6 +205,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         const runStart = flagRuns.starts.get(i);
         const runEnd = flagRuns.ends.get(i);
         // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
+        if (input.justifyGap !== undefined) {
+          if (!word.trim()) return null;
+          const drawn = renderWord(word, i);
+          // Words with no space between them, e.g. "Ich—" "du", take back the parent's gap
+          if (textWords[i + 1]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
+          return drawn;
+        }
         if (!runStart && !runEnd) return <React.Fragment key={i}>{renderWord(word, i)}</React.Fragment>;
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
@@ -214,7 +224,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     </View>
   );
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
-  function renderWord(word: string, i: number) {
+  function renderWord(word: string, i: number): ReactElement<{ style?: unknown }> {
         // A quiz's blanked-out word: the gap in the quiz's color, with room above like the words around it
         if (input.gapToken && word.includes(input.gapToken)) {
           return (

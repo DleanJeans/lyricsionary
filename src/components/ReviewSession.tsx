@@ -15,6 +15,7 @@ import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
+import { reviewAsksSetup, setupOnly } from '../utils/dueReviewSetup';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
@@ -82,8 +83,6 @@ interface ReviewSessionProps {
   dueTotals?: Record<string, number>;
   /** With dueTotals: the words of one language to review, in order; their quizzes are built when it's picked (the launch review) */
   wordsForLanguage?: (language: string) => WordEntry[];
-  /** More of dueItems being built in the background (the review's host), shown as a small bar under the quiz */
-  hostBuilding?: { done: number; total: number };
   /** The session's own quizzes still being built after the first one shows: the review waits for them before it ends */
   building?: { done: number; total: number };
   /** A look at a quiz type from the word page: every answer is practice, nothing is saved, and it closes when done */
@@ -408,8 +407,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const knownLists = useStore((s) => s.knownLists);
   // Languages ticked for this review; none to start with
   const [ticked, setPicked] = useState<string[] | null>(null);
-  // Books' picker (LYR-267) starts with its one language ticked
-  const pickedSel = ticked ?? (props.songsToggle && languages.length === 1 ? languages : []);
+  // A setup with no quiz built yet (Books', every due word in Songs' Learn) always asks, even for one
+  // language: its quizzes are built for the count picked, not for every due word (LYR-290)
+  const setupFirst = setupOnly({ byLanguage, builtItems: props.dueItems.length });
+  // Books' picker (LYR-267), and any setup with one language, starts with that language ticked
+  const pickedSel = ticked ?? ((props.songsToggle || setupFirst) && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
@@ -430,7 +432,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   // Only while the choice shows: during the quizzes it counted every saved word again on each answer
-  const askSetup = languages.length > 1 || !!props.songsToggle;
+  const askSetup = reviewAsksSetup({ languages: languages.length, songsToggle: !!props.songsToggle, byLanguage, builtItems: props.dueItems.length });
   const choosing = askSetup && !started;
   // The words the counts are of
   const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
@@ -744,7 +746,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills, resume, wordFilter }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter }: ReviewSessionProps) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
@@ -1186,7 +1188,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const onShownEntry = useCallback((entry: WordEntry, quick?: string) => setShown({ entry, quick }), []);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
-  const buildingShown = session && !finished && !typePicker && !preview && (growing ?? hostBuilding);
+  const buildingShown = session && !finished && !typePicker && !preview && growing;
   // The skills strip is docked last, under Check or Look up / Next, so it stays put whatever the quiz type (LYR-163)
   const skillsDocked = !!session && !finished && !typePicker && !!item && !item.lineTyping;
   const checkShown = !!session && !finished && !answered && !typePicker && !!pickCheck;
@@ -1430,7 +1432,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 </View>
             </View>
           )}
-          {buildingShown ? <QuizBuildingBar building={(growing ?? hostBuilding)!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
+          {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
           {(checkShown || nextShown) && (
             // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
             // while Look up slides in from off the left edge, instead of the row popping in

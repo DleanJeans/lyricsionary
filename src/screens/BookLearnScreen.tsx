@@ -15,6 +15,7 @@ import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup
 import { launchReviewShown } from '../navigation/launchLoading';
 import { getHostedReview, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
+import { afterPaint } from '../utils/afterPaint';
 import { bookReviewSetup } from '../utils/bookReview';
 import { reviewBadgePosition } from '../utils/quizBadge';
 import WordLookupScreen from './WordLookupScreen';
@@ -39,13 +40,21 @@ export default function BookLearnScreen() {
   useEffect(() => hostLookupWhile('BookLearn', isWide && focused), [isWide, focused]);
 
   // Opening Review shows Books' setup, in place of a review left in Songs' Learn; a setup already here is
-  // made again with the words as they are now. A review of Books' own (e.g. from Words) is left as it is
+  // made again with the words as they are now. A review of Books' own (e.g. from Words) is left as it is.
+  // Made once the screen has drawn, which says the review is being prepared meanwhile (LYR-290)
   useEffect(() => {
     if (!focused || writing) return;
-    const setup = () => bookReviewSetup(useStore.getState(), includeSongs);
-    const current = getHostedReview();
-    if (current?.host !== 'books') startReview(setup(), { open: false, host: 'books' });
-    else if (current.books) updateReview(current.key, setup);
+    let live = true;
+    void afterPaint(() => {
+      if (!live) return;
+      const setup = () => bookReviewSetup(useStore.getState(), includeSongs);
+      const current = getHostedReview();
+      if (current?.host !== 'books') startReview(setup(), { open: false, host: 'books' });
+      else if (current.books) updateReview(current.key, setup);
+    });
+    return () => {
+      live = false;
+    };
   }, [focused, writing, includeSongs, review?.key, hasWords]);
   useEffect(() => {
     if (focused) dismissBackToReview();
@@ -85,6 +94,7 @@ export default function BookLearnScreen() {
           modeSwitch={modeSwitch}
           onStatus={onStatus}
           isWide={isWide}
+          preparing={!review}
           lookupPanel={!writing && lookupParams ? <WordLookupScreen embedded /> : undefined}
           songsToggle={review?.books ? { on: includeSongs, onChange: setIncludeSongs } : undefined}
         />

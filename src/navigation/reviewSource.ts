@@ -1,22 +1,19 @@
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { AppMode } from '../types';
 import { bookReviewSetup } from '../utils/bookReview';
-import { buildReviewItems, canReview, dueWords, orderDueWords } from '../utils/reviewQuiz';
+import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import { navigationRef } from './navigationRef';
-import { buildRestInBackground, resumeHostedReview, startReview } from './reviewHost';
+import { resumeHostedReview, startReview } from './reviewHost';
 
-const FIRST = 60;
-
-/** Starts Songs' review of every due word (its language picker), as Words' review does; false with none due */
+/**
+ * Starts Songs' review of every due word (its language picker), as Words' review does; false with none due.
+ * Only each language's due count is worked out; the picker builds the quizzes of the words picked (LYR-290)
+ */
 export function startSongsReview(): boolean {
-  const { words, songs, excludedLanguages } = useStore.getState();
-  const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)), songs, words);
-  const totals: Record<string, number> = {};
-  for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
-  const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
-  if (!first.length) return false;
-  const key = startReview({ dueItems: first, dueTotals: totals }, { host: 'songs' });
-  buildRestInBackground(key, ordered.slice(FIRST), words, songs);
+  const state = useStore.getState();
+  const setup = dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l));
+  if (!dueTotal(setup)) return false;
+  startReview(setup, { host: 'songs' });
   return true;
 }
 

@@ -23,6 +23,7 @@ import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
 import SettingsPreview from '../components/SettingsPreview';
 import EmptyState from '../components/EmptyState';
+import ReviewPreparing from '../components/ReviewPreparing';
 import ScreenWrapper from '../components/ScreenWrapper';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { Text } from '../components/Text';
@@ -62,7 +63,7 @@ import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { getRomanceBaseWord } from '../languages/romance';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildReviewItems, buildSongReview, canReview, dueWords, lineWords } from '../utils/reviewQuiz';
+import { buildSongReview, canReview, dueWords, lineWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
@@ -78,6 +79,7 @@ import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
 import { endReview, getSongsReview, startReview, useSongsReview } from '../navigation/reviewHost';
+import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -1784,9 +1786,15 @@ export default function LearnScreen() {
     () => (countAllDue ? dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length : 0),
     [countAllDue, words, excludedLanguages]
   );
-  // Every due word, not just the opened song's (what the Words screen's review does)
+  // Every due word, not just the opened song's (what the Words screen's review does). Only each language's
+  // due count is worked out, after a frame that says the review is being prepared; the picker builds the
+  // quizzes of the words picked. It used to build 60 on the tap, with nothing on screen, then every other
+  // due word's behind them (1,308 for a review of 20) (LYR-290)
+  const [preparingReview, setPreparingReview] = useState(false);
   const reviewAllDue = () => {
-    startSongsReview();
+    if (preparingReview) return;
+    setPreparingReview(true);
+    void afterPaint(() => startSongsReview()).finally(() => setPreparingReview(false));
   };
   const allDueStrip = (
     <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
@@ -1795,15 +1803,25 @@ export default function LearnScreen() {
         <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>Review all {allDueCount} due words</Text>
         {' · not just this song'}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+      {preparingReview ? <ActivityIndicator size="small" color={Colors.textSecondary} /> : <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />}
     </TouchableOpacity>
   );
 
   // No song open: the Song | Quiz | Write switch still shows, Song off, with every due word for Quiz
-  const noSongDue = useMemo(
-    () => (song ? 0 : dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language)).length),
-    [!!song, words, excludedLanguages]
-  );
+  // Counted while Learn shows, after it has drawn (null until then), and kept for Quiz's tap (LYR-290)
+  const [noSongDue, setNoSongDue] = useState<number | null>(null);
+  useEffect(() => {
+    if (song || !learnFocused) return;
+    let live = true;
+    void afterPaint(() => {
+      if (!live) return;
+      const state = useStore.getState();
+      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))));
+    });
+    return () => {
+      live = false;
+    };
+  }, [!!song, learnFocused, words, excludedLanguages]);
   const [noSongIdle, setNoSongIdle] = useState(false);
   useEffect(() => {
     setNoSongIdle(false);
@@ -1852,8 +1870,8 @@ export default function LearnScreen() {
     }
     const noSongSwitch = (
       <LearnModeSwitch
-        mode={writing ? 'write' : 'song'}
-        disabledModes={noSongDue ? ['song'] : ['song', 'quiz']}
+        mode={writing ? 'write' : preparingReview ? 'quiz' : 'song'}
+        disabledModes={noSongDue === 0 ? ['song', 'quiz'] : ['song']}
         noSongOpen
         
         onModeChange={(next) => {
@@ -1869,6 +1887,16 @@ export default function LearnScreen() {
       return (
         <ScreenWrapper noPadding>
           <WriteMode modeSwitch={noSongSwitch} lookupPanel={<WordLookupScreen embedded />} />
+          {launchCover}
+        </ScreenWrapper>
+      );
+    }
+    // Quiz tapped: shows at once while the due words are counted (LYR-290)
+    if (preparingReview) {
+      return (
+        <ScreenWrapper noPadding>
+          <View style={styles.noSongHeader}>{noSongSwitch}</View>
+          <ReviewPreparing />
           {launchCover}
         </ScreenWrapper>
       );
@@ -2416,7 +2444,6 @@ export default function LearnScreen() {
             past={hostedReview.past}
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
-            hostBuilding={hostedReview.building}
             resume={hostedReview.resume}
             onClose={closeReview}
             onStatus={onReviewStatus}

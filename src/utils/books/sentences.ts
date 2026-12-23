@@ -1,10 +1,12 @@
 import { isLanguage } from '../../languages';
+import type { BookText, WordContext } from '../../types';
+import { findWordOccurrences } from '../wordOccurrences';
 
 /**
  * Splits a book's paragraph into sentences, once at import (Books mode, LYR-187). Rule-based, since the phone's
  * JS engine may not have Intl.Segmenter: a sentence ends at . ! ? … (or 。！？) followed by a space and a capital,
  * a digit, a quote or a dash; closing quotes and brackets stay with their sentence; common abbreviations and
- * initials don't end one.
+ * initials don't end one. "etc." and its likes do end one when a capital comes next (LYR-187 follow-up).
  */
 
 // Abbreviations that end with a dot but not a sentence, lower case without the dot, by language
@@ -26,6 +28,41 @@ function abbreviationsFor(language: string | undefined): Set<string> {
     }
   }
   return set;
+}
+
+// "and so on" abbreviations often close a sentence: a capital after one starts the next
+const CAN_END = ['[Ee]tc', '[Uu]sw', '[Ee]cc'];
+const ETC_BREAK = new RegExp(
+  `(?<=(?:^|[\\s("'“‘«„])(?:${CAN_END.join('|')})\\.["'”’»«)\\]}›‹]*) (?=(?:["'“‘«»(\\[¿¡„‚‹›–—-] ?)*[\\p{Lu}\\p{Lt}])`,
+  'u',
+);
+
+/** A sentence cut after each "etc." a capital follows; books imported before this kept the two as one */
+export const splitAfterEtc = (sentence: string): string[] => sentence.split(ETC_BREAK);
+
+/** A stored book's text with those run-on sentences cut apart, as today's import would have them */
+export function resplitBookText(text: BookText): BookText {
+  return {
+    ...text,
+    chapters: text.chapters.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => p.flatMap(splitAfterEtc)) })),
+  };
+}
+
+/** A saved book context that holds two run-on sentences, cut down to the one with the word (the same object if not) */
+export function trimRunOnContext(context: WordContext, word: string): WordContext {
+  if (!context.bookId || !context.context) return context;
+  const sentences = splitAfterEtc(context.context);
+  if (sentences.length < 2) return context;
+  let left = context.occurrence || 1;
+  for (let i = 0; i < sentences.length; i++) {
+    const found = findWordOccurrences(sentences[i], word).length;
+    if (found >= left) {
+      const bookAt = context.bookAt?.sentence === undefined ? context.bookAt : { ...context.bookAt, sentence: context.bookAt.sentence + i };
+      return { ...context, context: sentences[i], ...(context.occurrence ? { occurrence: left } : {}), ...(bookAt ? { bookAt } : {}) };
+    }
+    left -= found;
+  }
+  return context;
 }
 
 const END_MARKS = '.!?…';
@@ -84,5 +121,5 @@ export function splitSentences(paragraph: string, language?: string): string[] {
   }
   const rest = text.slice(start).trim();
   if (rest) sentences.push(rest);
-  return sentences;
+  return sentences.flatMap(splitAfterEtc);
 }

@@ -1,4 +1,5 @@
 import type { BookText } from '../types';
+import { resplitBookText } from '../utils/books/sentences';
 
 /**
  * A book's text on web (Books mode, LYR-187), in its own IndexedDB database. Not in the app's key-value store
@@ -36,7 +37,7 @@ export async function saveBookText(text: BookText): Promise<void> {
 
 export async function loadBookText(bookId: string): Promise<BookText | null> {
   const json = await run<string | undefined>('readonly', (store) => store.get(bookId));
-  return json ? (JSON.parse(json) as BookText) : null;
+  return json ? resplitBookText(JSON.parse(json) as BookText) : null;
 }
 
 export async function deleteBookText(bookId: string): Promise<void> {

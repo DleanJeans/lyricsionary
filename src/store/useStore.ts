@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
 import { persist } from '../services/storageWrites';
 import { replaceEmDashes } from '../utils/deeplTranslation';
+import { trimRunOnContext } from '../utils/books/sentences';
 import { languagesOrGuess } from '../utils/guessSongLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
@@ -572,6 +573,8 @@ export const useStore = create<AppState>((set, get) => ({
           if (migratedContexts.length === 0 && w.emoji) {
             migratedContexts = [{ context: '', emoji: w.emoji }];
           }
+          // A book context saved as two sentences run together ("etc. Next…") keeps the one with the word
+          migratedContexts = migratedContexts.map(c => trimRunOnContext(c, w.word));
           return {
             ...w,
             definitions: w.definitions || [],

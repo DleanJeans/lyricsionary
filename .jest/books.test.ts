@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { splitSentences } from '../src/utils/books/sentences';
+import { resplitBookText, splitSentences, trimRunOnContext } from '../src/utils/books/sentences';
 import { countBookWords, EpubError, hashBytes, parseEpub, resolvePath, xhtmlParagraphs } from '../src/utils/books/epub';
 import { counterpartTab, modeOfTab, tabInMode } from '../src/utils/appMode';
 import { wordsToPreload } from '../src/hooks/useBookPreload';
@@ -40,6 +40,22 @@ describe('splitSentences', () => {
     expect(splitSentences('Er kaufte z.B. Brot. Dann ging er.', 'German')).toEqual(['Er kaufte z.B. Brot.', 'Dann ging er.']);
     expect(splitSentences('Dr. Smith met J. R. Tolkien. They talked.', 'English')).toEqual(['Dr. Smith met J. R. Tolkien.', 'They talked.']);
     expect(splitSentences('M. Dupont est là. Il attend.', 'French')).toEqual(['M. Dupont est là.', 'Il attend.']);
+  });
+
+  it('ends a sentence at "etc." when a capital follows, and not otherwise', () => {
+    expect(splitSentences('La ligne de conduite à adopter, etc. Rappelez-vous un jour.', 'French')).toEqual(['La ligne de conduite à adopter, etc.', 'Rappelez-vous un jour.']);
+    expect(splitSentences('Des pommes (etc.) « Voilà », dit-il.', 'French')).toEqual(['Des pommes (etc.)', '« Voilà », dit-il.']);
+    expect(splitSentences('Des pommes, etc. et des poires.', 'French')).toEqual(['Des pommes, etc. et des poires.']);
+    expect(splitSentences('Brot, Käse usw. Dann ging er.', 'German')).toEqual(['Brot, Käse usw.', 'Dann ging er.']);
+  });
+
+  it('cuts apart run-on sentences in books and contexts saved before', () => {
+    const text = { bookId: 'b', chapters: [{ title: 't', paragraphs: [['A, etc. Rappelez-vous.', 'Fin.']] }] };
+    expect(resplitBookText(text).chapters[0].paragraphs[0]).toEqual(['A, etc.', 'Rappelez-vous.', 'Fin.']);
+    const context = { context: 'Un jour, etc. Rappelez-vous un jour.', bookId: 'b', occurrence: 2, translation: 'x', bookAt: { chapter: 0, paragraph: 0, sentence: 3 } };
+    expect(trimRunOnContext(context, 'jour')).toEqual({ ...context, context: 'Rappelez-vous un jour.', occurrence: 1, bookAt: { chapter: 0, paragraph: 0, sentence: 4 } });
+    const song = { context: 'a, etc. Rappelez-vous' };
+    expect(trimRunOnContext(song, 'Rappelez-vous')).toBe(song);
   });
 
   it('splits Chinese and Japanese at their own end marks, and keeps a paragraph without one whole', () => {

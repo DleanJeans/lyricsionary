@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { BookText } from '../types';
+import { resplitBookText } from '../utils/books/sentences';
 
 /**
  * A book's text on the phone (Books mode, LYR-187): one JSON file per book in the app's documents folder. Kept
@@ -28,7 +29,7 @@ export async function saveBookText(text: BookText): Promise<void> {
 export async function loadBookText(bookId: string): Promise<BookText | null> {
   const file = bookFile(bookId);
   if (!file.exists) return null;
-  return JSON.parse(await file.text()) as BookText;
+  return resplitBookText(JSON.parse(await file.text()) as BookText);
 }
 
 export async function deleteBookText(bookId: string): Promise<void> {

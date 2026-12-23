@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { anchorScroll, findAnchorBlock } from '../src/utils/cardAnchor';
+import { openWordDetails, useEmbeddedLookup } from '../src/navigation/embeddedLookup';
 
 describe('keeping a context card in place across a lookup (LYR-259)', () => {
   it('scrolls so the card sits where it was', () => {
@@ -30,5 +31,22 @@ describe('keeping a context card in place across a lookup (LYR-259)', () => {
     const screen = fs.readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     expect(screen.match(/openOnto\(/g)).toHaveLength(2);
     expect(screen).toContain('{...cardAnchor.scrollProps}');
+  });
+});
+
+describe('Word Details opens at the looked-up line\'s card (LYR-268)', () => {
+  it('passes the line and each opening to the card anchor', () => {
+    const screen = fs.readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
+    expect(screen).toContain('scrollContentRef, startLine, opens');
+    expect(screen).toContain('lyricsLine ? { context: lyricsLine, songId, bookId, occurrence: routeOccurrence } : undefined');
+  });
+
+  it('counts every opening, in the panel or as a screen', () => {
+    useEmbeddedLookup.setState({ hosted: null, opens: 0 });
+    openWordDetails({ word: 'a' });
+    useEmbeddedLookup.setState({ hosted: 'Words' });
+    openWordDetails({ word: 'a' });
+    expect(useEmbeddedLookup.getState().opens).toBe(2);
+    useEmbeddedLookup.setState({ hosted: null, params: null });
   });
 });

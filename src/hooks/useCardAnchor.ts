@@ -6,19 +6,37 @@ import type { WordSenseData } from '../components/WordSenseList';
 /** How long a new page is kept on its card while what loads above it moves it about */
 const HOLD_MS = 5000;
 
+/** Room left over the looked-up line's card, for the "Contexts" label */
+const START_OFFSET = 36;
+
 const NO_PAD = { key: '', spacer: 0, minHeight: 0 };
 
 /**
  * A word looked up from a context card's line opens with that card where it was on screen (LYR-259), and
- * going back does the same. The page is held there until it's touched, or for a few seconds.
+ * going back does the same. Any other lookup from a line opens at that line's card (LYR-268). The page is
+ * held there until it's touched, or for a few seconds.
  */
 export function useCardAnchor(
   lookupKey: string,
   senses: WordSenseData[],
   scrollRef: RefObject<ScrollView | null>,
   contentRef: RefObject<View | null>,
+  /** The line the word was looked up from, if any */
+  start?: Omit<CardAnchor, 'offset'>,
+  /** Goes up each time Word Details is opened, so the same lookup opens at its card again */
+  visit = 0,
 ) {
-  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean } | null>(null);
+  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean; isStart?: boolean } | null>(null);
+  const started = useRef('');
+  const startKey = `${lookupKey}\u0001${visit}`;
+  if (start && started.current !== startKey) {
+    started.current = startKey;
+    const held = target.current;
+    // A card a tapped word or going back aimed at keeps its own place
+    if (!held || held.isStart || (held.key !== lookupKey && Date.now() > held.until)) {
+      target.current = { key: lookupKey, anchor: { ...start, offset: START_OFFSET }, until: Date.now() + HOLD_MS, touched: false, isStart: true };
+    }
+  }
   const cards = useRef(new Map<number, View>());
   const scrollY = useRef(0);
   const viewportHeight = useRef(0);
@@ -59,7 +77,7 @@ export function useCardAnchor(
   // Once the room made for it is drawn, and once the new page's cards are
   useEffect(() => {
     hold();
-  }, [hold, block?.uid, spacer, minHeight]);
+  }, [hold, block?.uid, spacer, minHeight, startKey]);
 
   return {
     /** True while the page shown was opened onto a card: its details are then drawn at once */
@@ -97,6 +115,10 @@ export function useCardAnchor(
       },
       onContentSizeChange: hold,
       onTouchStart: () => {
+        if (target.current) target.current.touched = true;
+      },
+      // A mouse wheel on web scrolls with no touch
+      onWheel: () => {
         if (target.current) target.current.touched = true;
       },
     },

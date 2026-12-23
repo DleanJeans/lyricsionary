@@ -289,7 +289,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [wordSenses, setWordSenses] = useState<WordSenseData[]>([
     { uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...bookSense, occurrence: routeOccurrence || 1, blank: !lyricsLine }
   ]);
-  const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef);
+  const opens = useEmbeddedLookup((s) => s.opens);
+  const startLine = lyricsLine ? { context: lyricsLine, songId, bookId, occurrence: routeOccurrence } : undefined;
+  const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens);
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

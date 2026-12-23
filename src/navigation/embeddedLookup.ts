@@ -12,6 +12,8 @@ interface EmbeddedLookupState {
    * the one just opened (Words losing focus after Learn took over left Learn with none, LYR-112) */
   release: (hosted: string) => void;
   open: (params: LookupParams) => void;
+  /** Goes up each time Word Details is opened, in the panel or as a screen */
+  opens: number;
   close: () => void;
   /** Goes up each time the panel's X closes it, so the screen clears the word it shows (LYR-13) */
   dismissals: number;
@@ -34,6 +36,7 @@ export const useEmbeddedLookup = create<EmbeddedLookupState>((set) => ({
   setHosted: (hosted) => set(hosted ? { hosted } : { hosted: null, params: null }),
   release: (hosted) => set((s) => (s.hosted === hosted ? { hosted: null, params: null } : {})),
   open: (params) => set({ params }),
+  opens: 0,
   close: () => set({ params: null }),
   dismissals: 0,
   dismiss: () => set((s) => ({ params: null, dismissals: s.dismissals + 1 })),
@@ -58,7 +61,8 @@ export function openWordDetails(
   params: LookupParams,
   options: { navigation?: { navigate: (name: string, params?: any) => void }; beforeScreen?: () => void } = {},
 ): 'panel' | 'screen' {
-  const { hosted, open } = useEmbeddedLookup.getState();
+  const { hosted, open, opens } = useEmbeddedLookup.getState();
+  useEmbeddedLookup.setState({ opens: opens + 1 });
   if (hosted) {
     open(params);
     return 'panel';

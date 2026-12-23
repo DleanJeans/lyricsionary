@@ -20,8 +20,10 @@ const DRAG_START = 6;
 // The handle's row and the sheet's top border, above the content
 const HANDLE_HEIGHT = 18;
 const CHROME = HANDLE_HEIGHT + 1;
-// The display settings' sheets (LYR-258): never past half the screen, so what they change stays in sight
+// The display settings' sheets (LYR-258). Lyrics never goes past half the screen; the book's opens at half, so
+// what it changes stays in sight, and its handle pulls it up to the chapter select
 export const SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 };
+export const BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' } as const;
 
 /**
  * Learn on a phone: the word card sits in a sheet over the bottom of the lyrics instead of above them, so
@@ -47,6 +49,7 @@ export default function WordSheet({
   bottomInset = 0,
   resting = RESTING,
   expandedTo = EXPANDED,
+  topInset = 0,
 }: {
   children: ReactNode;
   /** What the sheet holds, for screen readers on its handle */
@@ -62,11 +65,15 @@ export default function WordSheet({
   bottomInset?: number;
   /** How much of the screen the sheet takes resting, and dragged up by its handle */
   resting?: number;
-  expandedTo?: number;
+  expandedTo?: number | 'full';
+  /** With expandedTo 'full', how much of the parent's top stays in sight, e.g. down to a book's chapter select */
+  topInset?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
-  const restingHeight = windowHeight * resting;
-  const biggest = windowHeight * expandedTo;
+  // The parent's height, for a sheet that pulls up over all of it but the top inset
+  const [parentHeight, setParentHeight] = useState(0);
+  const biggest = expandedTo !== 'full' ? windowHeight * expandedTo : parentHeight ? parentHeight - topInset : windowHeight * EXPANDED;
+  const restingHeight = Math.min(windowHeight * resting, biggest);
 
   // The height it settled at, as a share of the screen so it survives a rotation or the keyboard
   const [settled, setSettled] = useState(resting);
@@ -100,7 +107,7 @@ export default function WordSheet({
   useEffect(() => {
     height.value = settledRef.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [windowHeight, resting, expandedTo]);
+  }, [windowHeight, resting, biggest]);
 
   // Dragged down to close: the parent usually answers with closing. If it keeps the sheet (another card takes
   // the place), it goes back to resting.
@@ -208,7 +215,7 @@ export default function WordSheet({
   );
 
   return (
-    <View style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none">
+    <View style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none" onLayout={(e) => setParentHeight(e.nativeEvent.layout.height)}>
       <Animated.View style={[styles.sheet, { height: biggest }, sheetStyle]}>
         <GestureDetector gesture={pan}>
           <View>

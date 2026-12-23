@@ -4,11 +4,12 @@ import { join } from 'path';
 const src = (file: string) => readFileSync(join(__dirname, '..', 'src', file), 'utf8');
 
 describe('Display settings sheets (LYR-258)', () => {
-  it('both rest low and only reach half the screen', () => {
+  it('the lyrics sheet reaches half the screen, the book one opens at half and pulls up to the chapter select', () => {
     expect(src('components/WordSheet.tsx')).toContain('SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 }');
-    for (const screen of ['ReadScreen', 'LearnScreen']) {
-      expect(src(`screens/${screen}.tsx`)).toMatch(/display settings"\s+resting=\{SETTINGS_SHEET\.resting\}\s+expandedTo=\{SETTINGS_SHEET\.expandedTo\}/);
-    }
+    expect(src('screens/LearnScreen.tsx')).toMatch(/display settings"\s+resting=\{SETTINGS_SHEET\.resting\}\s+expandedTo=\{SETTINGS_SHEET\.expandedTo\}/);
+    expect(src('components/WordSheet.tsx')).toContain("BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' }");
+    expect(src('components/WordSheet.tsx')).toContain('parentHeight - topInset');
+    expect(src('screens/ReadScreen.tsx')).toContain('topInset={uiHidden ? 0 : mainTop + headerTop + controlsEnd}');
   });
 
   it('only the handle drags the sheet; swiping the content just scrolls it', () => {

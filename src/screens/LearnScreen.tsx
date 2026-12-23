@@ -95,7 +95,7 @@ import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
-import WordSheet from '../components/WordSheet';
+import WordSheet, { SETTINGS_SHEET } from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import Dictation from '../components/Dictation';
 import SayLine from '../components/SayLine';
@@ -2827,9 +2827,8 @@ export default function LearnScreen() {
         {!isWide && settingsPanel && (
           <WordSheet
             name="Lyrics display settings"
-            growOnScroll
-            resting={0.35}
-            expandedTo={0.5}
+            resting={SETTINGS_SHEET.resting}
+            expandedTo={SETTINGS_SHEET.expandedTo}
             closing={settingsClosing}
             onClose={closeSettings}
             onClosed={() => {

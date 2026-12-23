@@ -1,9 +1,8 @@
 import React, { ReactNode, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import { sheetInset } from '../utils/sheetInset';
-import { dragSheet, settlesUp, takesDrag } from '../utils/sheetDrag';
 
 // How much of the screen the sheet can take, resting and dragged up
 const RESTING = 0.45;
@@ -14,8 +13,8 @@ const DRAG = 40;
 const SLIDE_MS = 1000;
 const CLOSE_MS = 250;
 const easing = Easing.out(Easing.cubic);
-// The handle area and the top border, above the scrolling content
-const HANDLE_HEIGHT = 19;
+// The display settings' sheets (LYR-258): never past half the screen, so what they change stays in sight
+export const SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 };
 
 /**
  * Learn on a phone: the word card sits in a sheet over the bottom of the lyrics instead of above them, so
@@ -25,9 +24,6 @@ const HANDLE_HEIGHT = 19;
  * inside; dragging its handle up gives it more room, and dragging it down closes it. With closing, it
  * slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's content
  * (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
- *
- * With growOnScroll (the display settings, LYR-258) a swipe up on the content pulls the sheet up before it
- * scrolls, and a swipe down from the content's top brings it back down.
  */
 export default function WordSheet({
   children,
@@ -41,8 +37,6 @@ export default function WordSheet({
   bottomInset = 0,
   resting = RESTING,
   expandedTo = EXPANDED,
-  topInset = 0,
-  growOnScroll = false,
 }: {
   children: ReactNode;
   /** What the sheet holds, for screen readers on its handle */
@@ -56,13 +50,9 @@ export default function WordSheet({
   parentInset?: number;
   /** Room under the content when nothing sits below the sheet (e.g. the tab bar is hidden), so buttons clear the system navbar */
   bottomInset?: number;
-  /** How much of the screen the sheet takes resting */
+  /** How much of the screen the sheet takes resting, and dragged up by its handle */
   resting?: number;
-  /** How much of the screen it takes pulled up; 'full' covers everything its parent shows */
-  expandedTo?: number | 'full';
-  growOnScroll?: boolean;
-  /** With expandedTo 'full', how much of the parent's top stays in sight, e.g. down to a book's chapter select */
-  topInset?: number;
+  expandedTo?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
@@ -73,58 +63,11 @@ export default function WordSheet({
   const translateY = useSharedValue(windowHeight);
   const sheetHeight = useRef(0);
   const shown = useRef(false);
-  // The parent's height, for a sheet that covers all of it
-  const [parentHeight, setParentHeight] = useState(0);
-  const fullHeight = expandedTo === 'full' ? (parentHeight ? parentHeight - topInset - HANDLE_HEIGHT : windowHeight * EXPANDED) : windowHeight * expandedTo;
-  const restHeight = Math.min(windowHeight * resting, fullHeight);
-  const maxHeight = useSharedValue(restHeight);
-  const scrollRef = useRef<ScrollView>(null);
-  const scrollY = useRef(0);
-  const contentHeight = useRef(0);
-  const settle = (up: boolean) => {
-    maxHeight.value = withTiming(up ? fullHeight : restHeight, { duration: growOnScroll ? CLOSE_MS : SLIDE_MS, easing });
-  };
+  const maxHeight = useSharedValue(windowHeight * resting);
   useEffect(() => {
-    settle(expanded);
-    if (growOnScroll && !expanded) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    maxHeight.value = withTiming(windowHeight * (expanded ? expandedTo : resting), { duration: SLIDE_MS, easing });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, restHeight, fullHeight]);
-
-  const content = useRef({ expanded, restHeight, fullHeight, settle });
-  content.current = { expanded, restHeight, fullHeight, settle };
-  // Where a drag over the content started from, and where it has got to
-  const drag = useRef({ start: 0, height: 0 });
-  const contentPan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_e, g) => takesDrag(g, content.current.expanded, scrollY.current),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        const { expanded: up, restHeight: rest, fullHeight: full } = content.current;
-        const start = Math.min(up ? full : rest, contentHeight.current || full);
-        drag.current = { start, height: start };
-      },
-      onPanResponderMove: (_e, g) => {
-        const { restHeight: rest, fullHeight: full } = content.current;
-        const limit = Math.min(full, contentHeight.current || full);
-        const next = dragSheet(drag.current.start, g.dy, Math.min(rest, limit), limit);
-        drag.current.height = next.height;
-        maxHeight.value = next.height;
-        scrollRef.current?.scrollTo({ y: next.scroll, animated: false });
-      },
-      onPanResponderRelease: (_e, g) => {
-        const { restHeight: rest, fullHeight: full } = content.current;
-        const limit = Math.min(full, contentHeight.current || full);
-        const up = settlesUp(drag.current.height, g.vy, Math.min(rest, limit), limit);
-        setExpanded(up);
-        content.current.settle(up);
-      },
-      onPanResponderTerminate: () => content.current.settle(content.current.expanded),
-    })
-  ).current;
-  // A mouse wheel on the web pulls it up too: the content doesn't scroll until then
-  const wheel = Platform.OS === 'web' && growOnScroll
-    ? { onWheel: (e: { deltaY: number }) => { if (!content.current.expanded && e.deltaY > 0) setExpanded(true); } }
-    : null;
+  }, [expanded, windowHeight, resting, expandedTo]);
 
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
@@ -181,10 +124,6 @@ export default function WordSheet({
   ).current;
 
   return (
-    <>
-    {expandedTo === 'full' && (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => setParentHeight(e.nativeEvent.layout.height)} />
-    )}
     <Animated.View style={[styles.sheet, sheetInset(parentInset), sheetStyle]} onLayout={onLayout}>
       <View {...pan.panHandlers}>
         <TouchableOpacity
@@ -197,13 +136,7 @@ export default function WordSheet({
           <View style={styles.handle} />
         </TouchableOpacity>
       </View>
-      <View {...(growOnScroll ? contentPan.panHandlers : null)} {...(wheel as object)}>
       <Animated.ScrollView
-        ref={scrollRef as never}
-        scrollEnabled={!growOnScroll || expanded}
-        onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
-        scrollEventThrottle={16}
-        onContentSizeChange={(_w, h) => { contentHeight.current = h; }}
         style={scrollStyle}
         contentContainerStyle={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]}
         keyboardShouldPersistTaps="handled"
@@ -211,9 +144,7 @@ export default function WordSheet({
       >
         {children}
       </Animated.ScrollView>
-      </View>
     </Animated.View>
-    </>
   );
 }
 

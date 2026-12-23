@@ -19,7 +19,7 @@ import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasNavigationBar, setNavigationBarHidden } from '../utils/navigationBar';
-import WordSheet from '../components/WordSheet';
+import WordSheet, { SETTINGS_SHEET } from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
@@ -124,10 +124,6 @@ export default function ReadScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
-  // Where the chapter select ends, which the settings sheet stops under (LYR-258)
-  const [mainTop, setMainTop] = useState(0);
-  const [headerTop, setHeaderTop] = useState(0);
-  const [controlsEnd, setControlsEnd] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const uiHidden = useReadingFocus((s) => s.hidden);
   // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
@@ -1204,7 +1200,7 @@ export default function ReadScreen() {
           <WordLookupScreen embedded />
         </View>
       )}
-      <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
+      <View style={styles.main}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
           <Animated.View style={[styles.showUiButton, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
@@ -1213,7 +1209,7 @@ export default function ReadScreen() {
             </TouchableOpacity>
           </Animated.View>
         ) : (
-        <View style={styles.header} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
+        <View style={styles.header}>
           {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
           <Animated.View style={styles.titleRow} layout={LinearTransition.duration(220)} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
             <TouchableOpacity
@@ -1246,7 +1242,7 @@ export default function ReadScreen() {
             )}
             {(pillsBeside || coverMini) && pills}
           </Animated.View>
-          <View style={styles.controls} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+          <View style={styles.controls}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
@@ -1552,9 +1548,8 @@ export default function ReadScreen() {
           parentInset={SCREEN_PADDING}
           bottomInset={sheetBottomInset}
           name="Book display settings"
-          growOnScroll
-          expandedTo="full"
-          topInset={uiHidden ? 0 : mainTop + headerTop + controlsEnd}
+          resting={SETTINGS_SHEET.resting}
+          expandedTo={SETTINGS_SHEET.expandedTo}
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
           onClosed={() => {

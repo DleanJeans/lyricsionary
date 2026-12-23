@@ -1,0 +1,26 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const src = (file: string) => readFileSync(join(__dirname, '..', 'src', file), 'utf8');
+
+describe('Display settings sheets (LYR-258)', () => {
+  it('both rest low and only reach half the screen', () => {
+    expect(src('components/WordSheet.tsx')).toContain('SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 }');
+    for (const screen of ['ReadScreen', 'LearnScreen']) {
+      expect(src(`screens/${screen}.tsx`)).toMatch(/display settings"\s+resting=\{SETTINGS_SHEET\.resting\}\s+expandedTo=\{SETTINGS_SHEET\.expandedTo\}/);
+    }
+  });
+
+  it('only the handle drags the sheet; swiping the content just scrolls it', () => {
+    const sheet = src('components/WordSheet.tsx');
+    expect(sheet.match(/panHandlers/g)?.length).toBe(1);
+    expect(sheet).toContain('<View {...pan.panHandlers}>');
+    expect(sheet).not.toContain('scrollEnabled');
+  });
+
+  it('both panels share their parts', () => {
+    for (const panel of ['BookSettingsPanel', 'LearnSettingsPanel']) {
+      expect(src(`components/${panel}.tsx`)).toContain("from './SettingsControls'");
+    }
+  });
+});

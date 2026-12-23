@@ -541,16 +541,26 @@ function langCtxFor(words: WordEntry[], language: string): LangCtx {
   return ctx;
 }
 
+/** Where a line breaks into parts: a comma or other stop before a space or the end, or a CJK or Arabic one anywhere (LYR-291) */
+const PART_BREAK = /[,;.!?…]+(?=\s|$)|[，、。；！？،؛؟]+/;
+
+/** How many words on each side of the asked word count as its neighbors (LYR-291) */
+export const BOOST_REACH = 2;
+
 /**
- * The other saved words in a quiz's line (ids, each once), which a right Fill in the blank answer
- * gives a little Meaning (skills.ts afterLineBoost): the asked word itself is left out
+ * The saved words next to the asked one (ids, each once), which a right Fill in the blank answer
+ * gives a little Meaning (skills.ts afterLineBoost): those up to BOOST_REACH words before or after it,
+ * not past a comma (LYR-291), so none when it isn't found. The asked word itself is left out.
  */
 export function lineBoostIds(line: string, language: string, words: WordEntry[], askedId: string): string[] {
   const { findSavedEntry } = langCtxFor(words, language);
   const ids = new Set<string>();
-  for (const word of lineWordsAt(line, (candidate) => !!findSavedEntry(candidate))) {
-    const entry = findSavedEntry(word.text);
-    if (entry && entry.id !== askedId && isSameLanguage(entry.language, language)) ids.add(entry.id);
+  for (const part of line.split(PART_BREAK)) {
+    const entries = lineWordsAt(part, (candidate) => !!findSavedEntry(candidate)).map((word) => findSavedEntry(word.text));
+    const asked = entries.flatMap((e, i) => (e?.id === askedId ? [i] : []));
+    entries.forEach((entry, i) => {
+      if (entry && entry.id !== askedId && isSameLanguage(entry.language, language) && asked.some((at) => Math.abs(at - i) <= BOOST_REACH)) ids.add(entry.id);
+    });
   }
   return [...ids];
 }

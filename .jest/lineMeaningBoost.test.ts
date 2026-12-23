@@ -55,7 +55,19 @@ describe('line Meaning boost', () => {
 
   it('finds the other saved words in the line, each once, without the asked word or other languages', () => {
     const words = [word('inspire'), word('air'), word('iodé'), word('liberté'), word('pulse', {}, 'English')];
-    expect(lineBoostIds(LINE, 'French', words, 'iodé').sort()).toEqual(['air', 'inspire', 'liberté']);
+    expect(lineBoostIds(LINE, 'French', words, 'iodé').sort()).toEqual(['air', 'inspire']);
+  });
+
+  it('stops at the commas around the asked word (LYR-291)', () => {
+    const words = [word('inspire'), word('air'), word('iodé'), word('pulse'), word('liberté')];
+    expect(lineBoostIds(LINE, 'French', words, 'liberté')).toEqual(['pulse']);
+    expect(lineBoostIds('air 1,5 iodé; liberté', 'French', words, 'iodé')).toEqual(['air']);
+    expect(lineBoostIds(LINE, 'French', words, 'absent')).toEqual([]);
+  });
+
+  it('reaches 2 words before and after the asked word (LYR-291)', () => {
+    const words = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((w) => word(w, {}, 'English'));
+    expect(lineBoostIds('one two three four five six seven', 'English', words, 'four').sort()).toEqual(['five', 'six', 'three', 'two']);
   });
 
   it('is 10 points, as DJ asked (LYR-9)', () => {

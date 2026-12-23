@@ -1858,6 +1858,7 @@ export default function LearnScreen() {
       <LearnModeSwitch
         mode={writing ? 'write' : 'song'}
         disabledModes={noSongDue ? ['song'] : ['song', 'quiz']}
+        noSongOpen
         
         onModeChange={(next) => {
           if (next === 'write') setWriting(true);

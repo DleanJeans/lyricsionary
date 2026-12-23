@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, ui, Opacity } from '../constants/theme';
 import type { WordProgress } from '../hooks/useWordProgress';
 import { Text } from './Text';
+import { learnModeIcon } from '../utils/learnModeIcon';
 
 interface LearnActionBarProps {
   fontSize: number;
@@ -103,7 +104,7 @@ const MODE_LABELS: Record<LearnMode, string> = LEARN_MODE_LABELS;
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
-export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], hiddenModes = [], short = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; hiddenModes?: LearnMode[]; short?: boolean }) {
+export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], hiddenModes = [], short = false, noSongOpen = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; hiddenModes?: LearnMode[]; short?: boolean; /** Song is off only because no song is open (no review): no lock */ noSongOpen?: boolean }) {
   return (
     <TabSwitch
       selected={mode}
@@ -112,7 +113,7 @@ export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, 
       options={(['song', 'quiz', 'write'] as const).filter((m) => !hiddenModes.includes(m)).map((m) => ({
         key: m,
         label: MODE_LABELS[m],
-        icon: MODE_ICONS[m],
+        icon: learnModeIcon(m, MODE_ICONS[m], disabledModes.includes(m), noSongOpen),
         badge: m === 'quiz' ? quizBadge : 0,
         badgeTotal: m === 'quiz' ? quizTotal : undefined,
         disabled: disabledModes.includes(m),

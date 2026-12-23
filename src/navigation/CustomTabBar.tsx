@@ -129,6 +129,7 @@ const TAB_META: Record<
 export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const appMode = useBooks((s) => s.appMode);
   const readingHidden = useReadingFocus((s) => s.hidden);
+  const lookupOnLeft = useReadingFocus((s) => s.lookupOnLeft);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= WIDE_BREAKPOINT;
@@ -157,7 +158,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   // While the app starts (LYR-158): the loading screen stands alone, without the tab bar
   const launchPhase = useLaunchPhase();
   // Hide reading UI (LYR-214): the Read screen alone, without the tab bar or the sidebar
-  if (tabBarHiddenFor(state.routes[state.index]?.name, readingHidden)) return null;
+  if (tabBarHiddenFor(state.routes[state.index]?.name, readingHidden, isWide && lookupOnLeft)) return null;
   if (!isWide && launchHidesTabBar(launchPhase)) return null;
 
   /* ─── Wide: left sidebar ─────────────────────────────────────── */

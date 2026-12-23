@@ -13,10 +13,13 @@ interface ReadingFocusState {
   hidden: boolean;
   /** The cover and title shrunk into the mini-cover on the button row (LYR-227) */
   coverMini: boolean;
+  /** LYR-247: Word Details is open on the left of the Read screen, in the wide sidebar's place (not saved) */
+  lookupOnLeft: boolean;
   /** Reads the saved view, before the app first draws */
   load: () => Promise<void>;
   setHidden: (hidden: boolean) => void;
   setCoverMini: (coverMini: boolean) => void;
+  setLookupOnLeft: (lookupOnLeft: boolean) => void;
 }
 
 export const useReadingFocus = create<ReadingFocusState>((set, get) => {
@@ -31,6 +34,7 @@ export const useReadingFocus = create<ReadingFocusState>((set, get) => {
   return {
     hidden: false,
     coverMini: false,
+    lookupOnLeft: false,
     load: async () => {
       try {
         const saved = JSON.parse((await AsyncStorage.getItem(READ_VIEW_KEY)) ?? 'null');
@@ -41,8 +45,11 @@ export const useReadingFocus = create<ReadingFocusState>((set, get) => {
     },
     setHidden: (hidden) => change({ hidden }),
     setCoverMini: (coverMini) => change({ coverMini }),
+    setLookupOnLeft: (lookupOnLeft) => {
+      if (get().lookupOnLeft !== lookupOnLeft) set({ lookupOnLeft });
+    },
   };
 });
 
-/** Whether the tab bar hides: only on the Read tab, while its UI is hidden */
-export const tabBarHiddenFor = (routeName: string | undefined, hidden: boolean) => hidden && routeName === 'Read';
+/** Whether the tab bar hides: only on the Read tab, while its UI is hidden or Word Details takes the sidebar's place (LYR-247) */
+export const tabBarHiddenFor = (routeName: string | undefined, hidden: boolean, lookupOnLeft = false) => (hidden || lookupOnLeft) && routeName === 'Read';

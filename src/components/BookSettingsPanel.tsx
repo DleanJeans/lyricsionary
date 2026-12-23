@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
@@ -10,11 +10,18 @@ import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { useBookSettings } from '../store/useBookSettings';
 import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
-import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS } from '../utils/books/readSettings';
+import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS, WORD_DETAILS_PLACES, type WordDetailsPlace } from '../utils/books/readSettings';
 import RangeSlider from './RangeSlider';
 import { useIsWide } from '../hooks/useLayout';
 import { MARGIN_SLIDERS, MARGIN_STEP, marginMax, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS } from '../utils/books/margins';
 import type { Book } from '../types';
+
+/** LYR-247: the icon beside each place Word Details can open in */
+const PLACE_ICONS: Record<WordDetailsPlace, keyof typeof Ionicons.glyphMap> = {
+  right: 'arrow-forward-circle-outline',
+  popover: 'chatbox-ellipses-outline',
+  left: 'arrow-back-circle-outline',
+};
 
 /**
  * Book Settings (LYR-214): the Learn settings that fit reading a book, kept as the book reader's own
@@ -28,6 +35,8 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
   const portugueseVariant = useStore((st) => st.portugueseVariant);
   const setPortugueseVariant = useStore((st) => st.setPortugueseVariant);
   const [languageOpen, setLanguageOpen] = useState(false);
+  // Where Word Details opens is a choice on wide web screens only; phones keep the sheet (LYR-247)
+  const placeChoice = isWide && Platform.OS === 'web';
   const language = book.languages[0] ?? '';
   const sizeShare = (s.fontSize - BOOK_FONT_MIN) / (BOOK_FONT_MAX - BOOK_FONT_MIN);
 
@@ -110,6 +119,23 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
           <Ionicons name="refresh-outline" size={18} color={Colors.primaryLight} />
           <Text style={styles.editButtonText}>Reset margins</Text>
         </TouchableOpacity>
+
+        {placeChoice && (
+          <>
+            <Text style={styles.section}>Word Details opens</Text>
+            <View style={styles.chips}>
+              {WORD_DETAILS_PLACES.map((p) => (
+                <Chip
+                  key={p.value}
+                  label={p.label}
+                  icon={<Ionicons name={PLACE_ICONS[p.value]} size={18} color={chipIconColor(s.wordDetailsPlace === p.value)} />}
+                  on={s.wordDetailsPlace === p.value}
+                  onPress={() => s.set({ wordDetailsPlace: p.value })}
+                />
+              ))}
+            </View>
+          </>
+        )}
 
         <Text style={styles.section}>Above words</Text>
         <View style={styles.chips}>

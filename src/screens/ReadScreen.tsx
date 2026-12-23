@@ -12,6 +12,8 @@ import { draggedPhrase } from '../utils/cjkWords';
 import { bookDraggedPhrase } from '../utils/books/dragPhrase';
 import { renderLyricLine, type LyricLineLayout } from '../components/LyricLineWords';
 import WordLookupScreen from './WordLookupScreen';
+import WordDetailsPopover from '../components/WordDetailsPopover';
+import { wordDetailsPlaceIn } from '../utils/books/wordDetailsPlace';
 import TappedWordCard from '../components/TappedWordCard';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
@@ -362,6 +364,28 @@ export default function ReadScreen() {
 
   // Wide: Word Details opens in a panel on the right, as in Words (openWordDetails picks it)
   const lookupParams = useEmbeddedLookup((s) => s.params);
+  // LYR-247: on wide web screens Book Display Settings can put it in a popover by the word, or on the left in
+  // the sidebar's place, instead of the right panel
+  const place = wordDetailsPlaceIn({ place: useBookSettings((s) => s.wordDetailsPlace), isWide, isWeb: Platform.OS === 'web' });
+  const popoverOpen = place === 'popover' && !!lookupParams;
+  const leftOpen = place === 'left' && !!lookupParams;
+  const closeLookup = useCallback(() => useEmbeddedLookup.getState().dismiss(), []);
+  useEffect(() => {
+    useReadingFocus.getState().setLookupOnLeft(leftOpen);
+    return () => useReadingFocus.getState().setLookupOnLeft(false);
+  }, [leftOpen]);
+  // The popover points at the word: the element last pressed on the page (or focused, from the keyboard) is the word
+  const pageAreaRef = useRef<View>(null);
+  const lastPressed = useRef<unknown>(null);
+  const [popoverAnchor, setPopoverAnchor] = useState<any>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onDown = (e: Event) => {
+      lastPressed.current = e.target;
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, []);
   useEffect(() => {
     let release = hostLookupWhile('Read', isWide && navigation.isFocused());
     const host = (hosting: boolean) => {
@@ -531,6 +555,10 @@ export default function ReadScreen() {
         setClosingCard(false);
         return;
       }
+      if (place === 'popover' && typeof document !== 'undefined') {
+        const pressed = lastPressed.current as { isConnected?: boolean } | null;
+        setPopoverAnchor(pressed?.isConnected ? pressed : document.activeElement);
+      }
       openWordDetails(
         {
           word: cleaned,
@@ -547,7 +575,7 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen, pairedSentence],
+    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen, pairedSentence, place],
   );
 
   const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
@@ -698,7 +726,7 @@ export default function ReadScreen() {
   const pageWide = pageFillsWidth({ sideBySide, isWide, uiHidden });
   const split = layout === 'split';
   // Wide, side by side: Word Details and Book settings take the version's column in place, so the page does not shift (LYR-240)
-  const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || !!lookupParams), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
+  const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || (!!lookupParams && place === 'right')), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
   // Page width and margins from Book settings (LYR-264)
   const margins = pageMarginStyles(
     { pageWidth, marginTop, marginBottom, marginLeft, marginRight },
@@ -781,8 +809,9 @@ export default function ReadScreen() {
 
   // A tap on the page away from a word hides the menus or brings them back (LYR-214, Book settings can turn it off)
   // The row is not a keyboard stop and has no browser outline, which web showed on Esc, Cmd or Shift after a click (LYR-249)
+  // An open popover takes the tap instead: it closes, as a tap away from a popover does (LYR-247)
   const renderRow = (info: { item: ParagraphPair; index: number }) =>
-    tapToHideMenus && !markMode ? (
+    (tapToHideMenus || popoverOpen) && !markMode ? (
       <Pressable onPress={pageTap} accessible={false} tabIndex={-1} style={styles.pageTap}>
         {renderRowContent(info)}
       </Pressable>
@@ -1051,7 +1080,9 @@ export default function ReadScreen() {
     });
   };
   const pageTap = () => {
-    if (!isWide && selected) setClosingCard(true);
+    if (popoverOpen) closeLookup();
+    else if (!tapToHideMenus) return;
+    else if (!isWide && selected) setClosingCard(true);
     else if (settingsOpen && !settingsClosing) closeSettings();
     else if (uiHidden) setUiHidden(false);
     else hideUi();
@@ -1167,7 +1198,12 @@ export default function ReadScreen() {
   );
 
   return (
-    <ScreenWrapper row sidebarHidden={uiHidden}>
+    <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
+      {leftOpen && (
+        <View style={styles.leftPanel}>
+          <WordLookupScreen embedded />
+        </View>
+      )}
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
@@ -1227,7 +1263,8 @@ export default function ReadScreen() {
               {sideBySide ? (
                 <>
                   <Text style={[styles.besideLabel, styles.pairColumn]}>{`${languages.map((l) => getFlagForLanguage(l)).join(' ')} ${book.title}`}</Text>
-                  <Text style={[styles.besideLabel, styles.pairColumn]}>{`${besideFlag} ${beside.title}`}</Text>
+                  {/* Word Details or Book settings in the version's column: its title goes too (LYR-247) */}
+                  {replacesVersion ? <View style={styles.pairColumn} /> : <Text style={[styles.besideLabel, styles.pairColumn]}>{`${besideFlag} ${beside.title}`}</Text>}
                 </>
               ) : (
                 <Text style={styles.besideLabel}>
@@ -1461,7 +1498,7 @@ export default function ReadScreen() {
               </Animated.View>
             </View>
           ) : (
-          <View style={styles.pageArea}>
+          <View style={styles.pageArea} ref={pageAreaRef}>
           <FlatList
             key="page"
             ref={listRef}
@@ -1493,6 +1530,11 @@ export default function ReadScreen() {
                 <WordLookupScreen embedded />
               )}
             </View>
+          )}
+          {popoverOpen && (
+            <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup}>
+              <WordLookupScreen embedded />
+            </WordDetailsPopover>
           )}
           </View>
           )
@@ -1566,7 +1608,7 @@ export default function ReadScreen() {
             <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
           </ScrollView>
         </View>
-      ) : isWide && !replacesVersion && lookupParams ? (
+      ) : isWide && !replacesVersion && lookupParams && place === 'right' ? (
         <View style={styles.lookupPanel}>
           <WordLookupScreen embedded />
         </View>
@@ -1779,6 +1821,8 @@ const styles = StyleSheet.create({
   // Covers the version's column: the right half of the page, less the gap between the columns (the panel's own left padding)
   versionPanel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', paddingLeft: 14, backgroundColor: Colors.background },
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
+  // LYR-247: Word Details on the left, in the sidebar's place, from the window's edge
+  leftPanel: { width: 440, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
   sheet: { maxHeight: '80%', width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 16, gap: 8 },
   sheetTitle: { fontSize: 18, fontWeight: '700', color: Colors.text, marginBottom: 4 },

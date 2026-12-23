@@ -61,7 +61,8 @@ const plain = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#1
 /** The section's first IPA, between slashes unless the page gives it in brackets */
 export function parseNativeIpa(html: string, code: string): string | undefined {
   const wiki = WIKIS[code];
-  const part = wiki && section(html, wiki);
+  // A French inflection table gives the other forms' IPA first, e.g. cheval's on chevaux
+  const part = wiki && section(html, wiki)?.replace(/<table\b[^>]*flextable[\s\S]*?<\/table>/g, '');
   if (!part) return undefined;
   // French, German and Italian mark it up; Spanish and Portuguese only write it after "AFI"
   let ipa = part.match(/<span\b[^>]*\bclass="(?:[^"]*\s)?(?:API|ipa|IPA)(?:\s[^"]*)?"[^>]*>([\s\S]*?)<\/span>/)?.[1];

@@ -36,6 +36,12 @@ describe('reading a language\'s own Wiktionary', () => {
     });
   }
 
+  it('skips the French inflection table, which gives the singular\'s IPA first', () => {
+    const table = '<table class="wikitable flextable flextable-fr-mfsp"><tbody><tr><td><span class="API">\\ʃə.val\\</span></td></tr></tbody></table>';
+    const html = h(2, 'Français') + table + '<p><b>chevaux</b> <span class="API">\\ʃə.vo\\</span></p>';
+    expect(parseNativeIpa(html, 'fr')).toBe('/ʃə.vo/');
+  });
+
   it('sets no base form for a word that is also one in its own right', () => {
     expect(parseNativeBaseForm(fr + h(3, 'Nom_commun'), 'fr', 'prêtons')).toBeUndefined();
   });

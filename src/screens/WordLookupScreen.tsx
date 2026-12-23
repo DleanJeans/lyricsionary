@@ -1103,10 +1103,11 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     scraped: scrapedIpaResults,
     pageShown: (lookupSource === 'wiktionary' && !nativeUrl) || ipaSearch || numberWord,
     api: wiktionaryPronunciation,
-    isWeb: isWebApp,
+    // The language's own Wiktionary isn't read off the tab, so the IPA comes from its API there too
+    isWeb: isWebApp || !!nativeUrl,
   });
   // On web the API's IPA stands in for the page's, so it fills an empty pronunciation the same way
-  const firstWebIpa = isWebApp && !isPortuguese && !cardIpa ? pageIpa[0] : undefined;
+  const firstWebIpa = (isWebApp || !!nativeUrl) && !isPortuguese && !cardIpa ? pageIpa[0] : undefined;
   useEffect(() => {
     if (firstWebIpa) setPronunciation((current) => current || firstWebIpa);
   }, [firstWebIpa]);

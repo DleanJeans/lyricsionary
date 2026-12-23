@@ -3,6 +3,7 @@
 import { LANGUAGES, isSameLanguage } from '../constants/languages';
 import { fetchPageHtml, getLanguageSection, hasWiktionaryEntry, isMissingPage, wiktionaryPagePaths } from './wiktionary';
 import { wiktionaryFetch } from './wiktionaryFetch';
+import { canReadNativeWiktionary, parseNativeBaseForm, parseNativeIpa } from './nativeWiktionaryPage';
 
 // Languages whose code isn't their Wiktionary's subdomain, or that have no Wiktionary of their own
 const SUBDOMAINS: Record<string, string | null> = {
@@ -41,7 +42,12 @@ function hasNativeEntry(code: string, word: string): Promise<boolean | null> {
 
 /** Whether English Wiktionary is known to have nothing for the word in the language; false when unsure */
 async function missingOnEnglish(word: string, language: string): Promise<boolean> {
-  const exists = await hasWiktionaryEntry(word);
+  let exists = await hasWiktionaryEntry(word);
+  // A capitalized word's page is often the lowercase one
+  if (exists === false && word !== word.toLowerCase()) {
+    word = word.toLowerCase();
+    exists = await hasWiktionaryEntry(word);
+  }
   if (exists !== true) return exists === false;
   // Pages split by language name ("a", "i") have every language
   if (wiktionaryPagePaths(word).length > 1) return false;
@@ -85,4 +91,36 @@ export async function getNativeWiktionaryUrl(word: string, language: string): Pr
 export function wiktionaryFlag(language: string, showingNative: boolean): string | null {
   if (!nativeWiktionaryCode(language)) return null;
   return showingNative ? '🇬🇧' : LANGUAGES.find((entry) => isSameLanguage(entry.name, language))!.flag;
+}
+
+const pageRequests = new Map<string, Promise<string | null>>();
+
+function fetchNativeHtml(code: string, title: string): Promise<string | null> {
+  const key = `${code}:${title}`;
+  const cached = pageRequests.get(key);
+  if (cached) return cached;
+  const request = wiktionaryFetch(
+    `https://${code}.wiktionary.org/w/api.php?action=parse&format=json&formatversion=2&redirects=1&prop=text&origin=*&page=${encodeURIComponent(title)}`
+  )
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+    .then((json: { parse?: { text?: string } }) => json.parse?.text ?? null)
+    .catch((error) => {
+      console.warn(`${code}.wiktionary page failed for "${title}":`, error);
+      pageRequests.delete(key);
+      return null;
+    });
+  pageRequests.set(key, request);
+  return request;
+}
+
+/**
+ * The IPA and base form on the language's own Wiktionary, for a word English Wiktionary has no entry for
+ * in the language. Empty otherwise.
+ */
+export async function getNativeWiktionaryDetails(word: string, language: string): Promise<{ ipa?: string; base?: string }> {
+  const code = nativeWiktionaryCode(language);
+  if (!code || !canReadNativeWiktionary(code) || !(await missingOnEnglish(word, language))) return {};
+  const title = await nativeTitle(code, word);
+  const html = title === null ? null : await fetchNativeHtml(code, title);
+  return html ? { ipa: parseNativeIpa(html, code), base: parseNativeBaseForm(html, code, word) } : {};
 }

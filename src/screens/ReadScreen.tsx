@@ -834,8 +834,10 @@ export default function ReadScreen() {
   // A tap on the page away from a word hides the menus or brings them back (LYR-214, Book settings can turn it off)
   // The row is not a keyboard stop and has no browser outline, which web showed on Esc, Cmd or Shift after a click (LYR-249)
   // An open popover takes the tap instead: it closes, as a tap away from a popover does (LYR-247)
+  // By the setting, not by whether the popover is open: wrapping a row on the click that opens it rebuilds the
+  // clicked word, and the popover, left pointing at the old one, wouldn't show until a second click (LYR-292)
   const renderRow = (info: { item: ParagraphPair; index: number }) =>
-    (tapToHideMenus || popoverOpen) && !markMode ? (
+    (tapToHideMenus || place === 'popover') && !markMode ? (
       <Pressable onPress={pageTap} accessible={false} tabIndex={-1} style={styles.pageTap}>
         {renderRowContent(info)}
       </Pressable>

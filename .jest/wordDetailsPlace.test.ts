@@ -208,4 +208,8 @@ describe('Read screen wiring', () => {
   it('gives the sidebar room back while Word Details is on the left', () => {
     expect(read).toContain('sidebarHidden={uiHidden || leftOpen}');
   });
+
+  it('wraps rows the same before and after the popover opens, so the clicked word survives (LYR-292)', () => {
+    expect(read).toContain("(tapToHideMenus || place === 'popover') && !markMode ? (");
+  });
 });

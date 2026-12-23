@@ -1106,7 +1106,57 @@ export function getFormOfLemmas(section: string): string[] {
  * other casing too like getWiktionaryDefinitions. An inflected form without IPA of its own takes the IPA
  * of the form it sounds like, e.g. rires from rire. Resolves null on failure.
  */
-export async function getWiktionaryPronunciation(word: string, language: string, followed = 0): Promise<WiktionaryPronunciation | null> {
+export async function getWiktionaryPronunciation(word: string, language: string): Promise<WiktionaryPronunciation | null> {
+  const pronunciation = await getPagePronunciation(word, language);
+  if (!pronunciation || pronunciation.audio.length > 0 || !mayBorrowAudio(word, language)) return pronunciation;
+  try {
+    return (await borrowPluralAudio(word, language, pronunciation)) ?? pronunciation;
+  } catch {
+    // The word's own IPA is still worth showing
+    return pronunciation;
+  }
+}
+
+/** Whether a word without recordings of its own may play another form's: a French plural */
+export function mayBorrowAudio(word: string, language: string): boolean {
+  return isLanguage(language, 'French') && /[sx]$/i.test(word);
+}
+
+// Endings whose feminine -e (or -le after -el) isn't heard, e.g. amie, bleue, locale, noire, conflictuelle
+const SAME_SOUND_FEMININE = /(?:[éiu]|[aiou]l|oir)$/;
+
+/** Spelled so that it sounds like the base form: conflictuel for conflictuelle, ami for amie, but not petit for petite */
+function sameSpellingSound(form: string, base: string): boolean {
+  return form === base || (base.endsWith('el') && form === base + 'le') || (SAME_SOUND_FEMININE.test(base) && form === base + 'e');
+}
+
+const bareIpa = (ipa: string) => ipa.replace(/[/\[\]().ˈˌ‿\s]/g, '');
+
+/**
+ * A French plural's page rarely has a recording, e.g. conflictuelles "feminine plural of conflictuel". The
+ * silent plural ending doesn't change the sound, so it takes the singular's (conflictuelle), else the base
+ * form's (conflictuel) when both sound the same: never cheval's for chevaux, nor petit's for petites
+ */
+async function borrowPluralAudio(word: string, language: string, pronunciation: WiktionaryPronunciation): Promise<WiktionaryPronunciation | null> {
+  const lower = word.toLowerCase();
+  const page = (await fetchPageHtml(word)) ?? (word === lower ? null : await fetchPageHtml(lower));
+  const section = page ? getLanguageSection(page, language) : undefined;
+  if (!section || !/\bplural\s+of\b/i.test(section.replace(/<[^>]+>/g, ' '))) return null;
+  const singular = lower.slice(0, -1);
+  const own = pronunciation.ipa.map(bareIpa);
+  for (const title of new Set([singular, ...getFormOfLemmas(section)])) {
+    const html = await fetchPageHtml(title);
+    if (!html) continue;
+    const audio = parseAudio(html, language).slice(0, MAX_AUDIO);
+    if (audio.length === 0) continue;
+    const ipa = parseIpa(html, language);
+    const same = title === singular || (own.length > 0 ? ipa.some((i) => own.includes(bareIpa(i))) : sameSpellingSound(singular, title));
+    if (same) return { ...pronunciation, ipa: pronunciation.ipa.length > 0 ? pronunciation.ipa : ipa, audio };
+  }
+  return null;
+}
+
+async function getPagePronunciation(word: string, language: string, followed = 0): Promise<WiktionaryPronunciation | null> {
   const lower = word.toLowerCase();
   const variants = [word, word === lower ? word.charAt(0).toUpperCase() + word.slice(1) : lower];
   let found: { html: string; pronunciation: WiktionaryPronunciation } | undefined;
@@ -1137,7 +1187,7 @@ export async function getWiktionaryPronunciation(word: string, language: string,
   if (found && followed < 2 && isChineseLanguage(language)) {
     const target = parseChineseSeeTarget(found.html);
     if (target && target !== word) {
-      const traditional = await getWiktionaryPronunciation(target, language, followed + 1);
+      const traditional = await getPagePronunciation(target, language, followed + 1);
       if (traditional) return traditional;
     }
   }
@@ -1156,7 +1206,7 @@ export async function getWiktionaryPronunciation(word: string, language: string,
       // Also when the page exists but says nothing useful, e.g. a Swiss draussen
       if (!targets.length) targets.push(...germanEszettForms(word, language));
       for (const title of targets) {
-        const sameSound = await getWiktionaryPronunciation(title, language, followed + 1);
+        const sameSound = await getPagePronunciation(title, language, followed + 1);
         if (sameSound?.ipa.length) return { ...pronunciation, ipa: sameSound.ipa, audio: pronunciation.audio.length ? pronunciation.audio : sameSound.audio };
       }
     } catch {

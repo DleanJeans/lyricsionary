@@ -353,3 +353,41 @@ describe('parseChineseSeeTarget', () => {
     expect(parseChineseSeeTarget('<div class="mw-heading mw-heading2"><h2 id="German">German</h2></div>see <a title="x">x</a>')).toBeUndefined();
   });
 });
+
+describe('French plural audio', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+  const serve = (texts: Record<string, string>) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const title = decodeURIComponent(url.split('page=').pop() ?? '');
+      const text = texts[title];
+      return { ok: true, status: 200, json: async () => (text ? { parse: { title, text } } : { error: { code: 'missingtitle' } }) };
+    }) as unknown as typeof fetch;
+  };
+  const french = (body: string) => `<div class="mw-heading mw-heading2"><h2 id="French">French</h2></div>${body}`;
+  const formOf = (type: string, lemma: string) =>
+    french(`<ol><li><span class="form-of-definition use-with-mention">${type} of <span class="form-of-definition-link"><i class="Latn mention" lang="fr"><a href="/wiki/${lemma}#French" title="${lemma}">${lemma}</a></i></span></span></li></ol>`);
+  const recording = (word: string) =>
+    `<table class="audiotable"><tr><td>Audio:</td><td class="audiofile"><audio data-mwtitle="Fr-${word}.ogg"><source src="//upload.wikimedia.org/${word}.mp3" type="audio/mpeg"></audio></td></tr></table>`;
+  const spoken = (word: string, ipa: string) => french(`<span class="IPA">${ipa}</span>${recording(word)}`);
+  const titles = async (word: string) => (await getWiktionaryPronunciation(word, 'French'))?.audio.map((a) => a.title);
+
+  it('takes the base form’s recordings for conflictuelles', async () => {
+    serve({ conflictuelles: formOf('feminine plural', 'conflictuel'), conflictuel: spoken('conflictuel', '/kɔ̃.flik.tɥɛl/') });
+    expect(await titles('conflictuelles')).toEqual(['Fr-conflictuel.ogg']);
+  });
+
+  it('prefers the singular’s own recordings', async () => {
+    serve({ petites: formOf('feminine plural', 'petit'), petite: spoken('petite', '/pə.tit/'), petit: spoken('petit', '/pə.ti/') });
+    expect(await titles('petites')).toEqual(['Fr-petite.ogg']);
+  });
+
+  it('never takes a base form that sounds different', async () => {
+    serve({ grandes: formOf('feminine plural', 'grand'), grand: spoken('grand', '/ɡʁɑ̃/') });
+    expect(await titles('grandes')).toEqual([]);
+    serve({ travaux: formOf('plural', 'travail'), travail: spoken('travail', '/tʁa.vaj/') });
+    expect(await titles('travaux')).toEqual([]);
+  });
+});

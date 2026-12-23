@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getWiktionaryPronunciation, type WiktionaryAudio, type WiktionaryPronunciation } from '../utils/wiktionary';
+import { getWiktionaryPronunciation, mayBorrowAudio, type WiktionaryAudio, type WiktionaryPronunciation } from '../utils/wiktionary';
 
 interface Options {
   enabled?: boolean;
@@ -21,8 +21,10 @@ const EMPTY: WiktionaryPronunciation = { ipa: [], audio: [] };
 export function useWiktionaryPronunciation(
   word: string | undefined,
   language: string | undefined,
-  { enabled = true, savedAudio, needsIpa = true }: Options = {}
+  { enabled = true, savedAudio: saved, needsIpa = true }: Options = {}
 ): Result {
+  // A French plural saved with none looks again: it may now take its base form's
+  const savedAudio = saved?.length === 0 && word && language && mayBorrowAudio(word, language) ? undefined : saved;
   const [pronunciation, setPronunciation] = useState<WiktionaryPronunciation | null>(null);
   const [settled, setSettled] = useState(false);
   const skip = !!savedAudio && !needsIpa;

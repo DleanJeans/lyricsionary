@@ -82,7 +82,7 @@ import SpotifyMenu from '../components/SpotifyMenu';
 import { showsSpotifyBar, showsSpotifyMenu } from '../utils/spotifyMenu';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
-import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, onLookupDismissed, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
@@ -345,15 +345,11 @@ export default function LearnScreen() {
   });
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
   // Word Details' X in the right panel lets go of the word, so its highlight in the lyrics and translation clears
-  const lookupDismissals = useEmbeddedLookup((s) => s.dismissals);
-  const seenDismissals = useRef(lookupDismissals);
-  useEffect(() => {
-    if (lookupDismissals === seenDismissals.current) return;
-    seenDismissals.current = lookupDismissals;
+  useEffect(() => onLookupDismissed(() => {
     setSelectedWord(null);
     setSelectedLine(null);
     setSelectedLineIndex(null);
-  }, [lookupDismissals]);
+  }), []);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null);
   // The words of the selected line are looked up, saved and ignored in the line's language, or in the tapped

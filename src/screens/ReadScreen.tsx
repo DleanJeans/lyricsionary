@@ -47,7 +47,7 @@ const FOCUS_HINT_KEY = '@lyricsionary_read_focus_hint';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { loadBookText } from '../services/bookText';
 import { downloadBook, useDriveBooks } from '../services/driveBooks';
-import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { ctxForWords } from '../utils/lineLanguage';
 import { makeKnownListChecker } from '../utils/knownList';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
@@ -374,6 +374,8 @@ export default function ReadScreen() {
   const placeSwitch = isWide && Platform.OS === 'web';
   const leftOpen = place === 'left' && !!lookupParams;
   const closeLookup = useCallback(() => useEmbeddedLookup.getState().dismiss(), []);
+  // Closing Word Details (panel or popover) unselects the word on the page
+  useEffect(() => onLookupDismissed(() => setSelected(null)), []);
   useEffect(() => {
     useReadingFocus.getState().setLookupOnLeft(leftOpen);
     return () => useReadingFocus.getState().setLookupOnLeft(false);

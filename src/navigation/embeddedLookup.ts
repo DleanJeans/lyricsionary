@@ -42,6 +42,14 @@ export const useEmbeddedLookup = create<EmbeddedLookupState>((set) => ({
   dismiss: () => set((s) => ({ params: null, dismissals: s.dismissals + 1 })),
 }));
 
+/** Runs `letGo` each time the user closes Word Details, so a screen unselects the word it showed there.
+ * Every screen that highlights the tapped word subscribes; returns the unsubscribe */
+export function onLookupDismissed(letGo: () => void): () => void {
+  return useEmbeddedLookup.subscribe((state, prev) => {
+    if (state.dismissals !== prev.dismissals) letGo();
+  });
+}
+
 // Shows Look Up as a full screen; navigationRef.ts sets it when it loads (importing that here would pull
 // React Navigation into every test of this store)
 let showScreen: (params: LookupParams) => void = () => {};

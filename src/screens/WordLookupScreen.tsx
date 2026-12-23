@@ -135,9 +135,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       navigate: (name: string, params?: any) => {
         if (name === 'WordLookup' && params) useEmbeddedLookup.getState().open(params);
         else if (name === 'Web' && HAS_WEB_TAB) realNavigation.navigate('Web');
-        else useEmbeddedLookup.getState().close();
+        else useEmbeddedLookup.getState().dismiss();
       },
-      goBack: () => useEmbeddedLookup.getState().close(),
+      // Leaving Word Details by itself (e.g. after Delete) lets go of the word, as its X does
+      goBack: () => useEmbeddedLookup.getState().dismiss(),
       setParams: (p: any) => {
         const cur = useEmbeddedLookup.getState().params;
         if (cur) useEmbeddedLookup.getState().open({ ...cur, ...p });

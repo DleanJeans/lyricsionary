@@ -259,6 +259,8 @@ function LineQuestion({
 }) {
   // A listening quiz that can't be heard is asked from the line instead
   const [noAudio, setNoAudio] = useState(false);
+  // The word whose recording has played through, from when its answer is timed (LYR-279)
+  const [heardEntry, setHeardEntry] = useState<string>();
   const { entry, kind, wordAt, ipa, meaning, practice } = item;
   const mode: LineQuizItem['mode'] = noAudio && item.mode === 'listen' ? (kind === 'meaning' ? 'meaning' : 'gap') : item.mode;
 
@@ -346,7 +348,7 @@ function LineQuestion({
           {after}
         </Text>
       )}
-      {mode === 'listen' && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay={!answered} />}
+      {mode === 'listen' && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay={!answered} onAutoPlayDone={() => setHeardEntry(entry.id)} />}
       {ipa && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hint ? (
         <Text style={styles.hint}>
@@ -388,6 +390,7 @@ function LineQuestion({
         typed={mode === 'spell'}
         audio={mode !== 'listen'}
         listenQuiz={mode === 'listen'}
+        awaitsAudio={mode === 'listen' && heardEntry !== entry.id}
         showDue={!practice}
         isWide={isWide}
       />

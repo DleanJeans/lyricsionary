@@ -190,7 +190,7 @@ export function rebuildReviews(words: WordEntry[], before: number = Infinity): R
   const answers: ReviewLogItem[] = [];
   for (const w of words) {
     for (const e of w.history ?? []) {
-      if (!e.kind || e.at >= before) continue;
+      if (!e.kind || e.retry || e.at >= before) continue;
       answers.push({ wordId: w.id, word: w.word, language: w.language, meaning: wordMeaning(w), type: e.type, correct: !!e.correct, hinted: e.hinted, at: e.at });
     }
   }
@@ -274,7 +274,7 @@ export function scoreTone(right: number, total: number): 'good' | 'ok' | 'bad' {
 /** How many times a word was quizzed in the 7 days before `now`, from its answers */
 export function timesAskedThisWeek(word: Pick<WordEntry, 'history'> | undefined, now = Date.now()): number {
   const since = now - 7 * 86400000;
-  return (word?.history ?? []).filter((e) => e.kind && e.at > since && e.at <= now).length;
+  return (word?.history ?? []).filter((e) => e.kind && !e.retry && e.at > since && e.at <= now).length;
 }
 
 /** A word asked this often in a week gets the "asked n times this week" tag */

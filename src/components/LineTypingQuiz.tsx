@@ -6,6 +6,7 @@ import BusyTouchable from './BusyTouchable';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
+import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import type { WordEntry } from '../types';
 import { checkLineTyping, LINE_TYPE_IDS, type LineTypingMode, type LineTypingResult, type LineTypingSetup } from '../utils/lineTyping';
 import { SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/skills';
@@ -70,6 +71,19 @@ export default function LineTypingQuiz({
   const words = useStore((s) => s.words);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
 
+  // A line heard is ready once it has played to the end; where that isn't known, the answer isn't timed
+  const [heard, setHeard] = useState(false);
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (wasPlaying.current && !playing) setHeard(true);
+    wasPlaying.current = playing;
+  }, [playing]);
+  const timer = useAnswerTimer({ waiting: mode === 'listen' && !heard, resumed: !!saved });
+  const changeTyped = (text: string) => {
+    if (text.trim()) timer.act();
+    setTyped(text);
+  };
+
   // The line plays once by itself when it can
   const played = useRef(!!saved);
   useEffect(() => {
@@ -93,7 +107,10 @@ export default function LineTypingQuiz({
     setBefore(Object.fromEntries(setup.graded.map((g) => [g.entry.id, current.find((w) => w.id === g.entry.id) ?? g.entry])));
     setResult(checked);
     onAnswered(checked.verdicts);
-    if (!practice) void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts, line);
+    if (!practice) {
+      const seconds = timer.seconds();
+      void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts, line, seconds === undefined ? {} : { seconds });
+    }
   };
 
   const skills = skillType(LINE_TYPE_IDS[mode])?.skills ?? [];
@@ -208,7 +225,7 @@ export default function LineTypingQuiz({
         ref={inputRef}
         style={styles.input}
         value={typed}
-        onChangeText={setTyped}
+        onChangeText={changeTyped}
         multiline
         autoCapitalize="none"
         autoCorrect={false}
@@ -220,7 +237,7 @@ export default function LineTypingQuiz({
         placeholderTextColor={Colors.textMuted}
         accessibilityLabel="The line"
       />
-      <AccentKeys language={language} value={typed} onChange={setTyped} inputRef={inputRef} />
+      <AccentKeys language={language} value={typed} onChange={changeTyped} inputRef={inputRef} />
       <View style={styles.buttons}>
         {mode === 'listen' ? (
           <BusyTouchable spinnerColor={Colors.primaryLight} style={[styles.button, styles.outline]} onPress={onPlay} disabled={!canPlay || !!checking} accessibilityRole="button" accessibilityLabel="Play the line again">

@@ -8,7 +8,7 @@ import { replaceEmDashes } from '../utils/deeplTranslation';
 import { fixLookalikes, fixWordLookalikes, hasCyrillic } from '../utils/lookalikes';
 import { trimRunOnContext } from '../utils/books/sentences';
 import { languagesOrGuess } from '../utils/guessSongLanguage';
-import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
+import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, AnswerDetails, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
@@ -17,14 +17,14 @@ import { phraseTogether } from '../utils/splitGap';
 import { mergeCaseTwins } from '../utils/caseTwins';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
-import { addWordEvent, levelChangeEvent } from '../utils/wordHistory';
+import { addWordEvent, answerEvent, levelChangeEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, afterRetryMiss, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -263,15 +263,15 @@ interface AppState {
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
-  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number) => Promise<WordEntry | undefined>;
+  recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number, details?: AnswerDetails) => Promise<WordEntry | undefined>;
   /** The word said into the mic after a right review answer (LYR-205): counts as Say the word, 5 points less for each hint */
   recordSayIt: (id: string, hints: number) => Promise<void>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
-  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string) => Promise<void>;
+  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string, details?: AnswerDetails) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
   boostLineMeaning: (ids: string[], by?: string, line?: string) => Promise<WordEntry[]>;
   /** A word missed again in a review's Once more round: takes away its last tick for the missed quiz type's skills (skills.ts afterRetryMiss) */
-  recordRetryMiss: (id: string, typeId: string, definition?: string) => Promise<void>;
+  recordRetryMiss: (id: string, typeId: string, kind: QuizKind, definition?: string, details?: AnswerDetails) => Promise<void>;
   /** What was done each day, for the sidebar's progress card */
   activity: ActivityLog;
   loadActivity: () => Promise<void>;
@@ -776,13 +776,13 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition, hintPoints = 0) => {
+  recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition, hintPoints = 0, details) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints);
-    const history = addWordEvent(before.history, { at: now, kind, correct, ...(quizType ? { type: quizType } : {}), ...(hinted ? { hinted } : {}) });
+    const history = addWordEvent(before.history, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
     await get().updateWordEntry(id, { ...after, history });
     const saved = get().words.find((w) => w.id === id);
     void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
@@ -794,18 +794,19 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return;
     const now = Date.now();
-    const history = addWordEvent(before.history, { at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, ...(hints > 0 ? { hinted: true } : {}) });
+    const history = addWordEvent(before.history, answerEvent({ at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, SAY_IT_TYPE) }));
     await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), history });
   },
 
-  recordLineAnswer: async (lineTypeId, results, line) => {
+  recordLineAnswer: async (lineTypeId, results, line, details) => {
     const now = Date.now();
     const byId = new Map(results.map((r) => [r.id, r.correct]));
     const words = get().words.map((w) => {
       const correct = byId.get(w.id);
       if (correct === undefined) return w;
-      const history = addWordEvent(w.history, { at: now, kind: 'lyric', correct, type: lineTypeId });
-      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, line ? definitionInLine(w.contexts, line) : undefined), history });
+      const definition = line ? definitionInLine(w.contexts, line) : undefined;
+      const history = addWordEvent(w.history, answerEvent({ at: now, kind: 'lyric', correct, type: lineTypeId, ...details, meaningKey: askedMeaningKey(w, lineTypeId, definition) }));
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition), history });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
     set({ words });
@@ -818,12 +819,13 @@ export const useStore = create<AppState>((set, get) => ({
     await get().recordActivity({ answers: results.length });
   },
 
-  recordRetryMiss: async (id, typeId, definition) => {
+  recordRetryMiss: async (id, typeId, kind, definition, details) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return;
     const now = Date.now();
     const skills = afterRetryMiss(before, typeId, now, definition);
-    await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })) });
+    const history = addWordEvent(before.history, answerEvent({ at: now, kind, correct: false, type: typeId, ...details, meaningKey: askedMeaningKey(before, typeId, definition), retry: true }));
+    await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })), history });
   },
 
   boostLineMeaning: async (ids, by, line) => {

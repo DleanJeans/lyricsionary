@@ -30,6 +30,8 @@ export interface SpeakWord {
   stop: () => void;
   /** What was said (heard or dictated): right calls onRight, wrong can be tried again */
   heard: (alternatives: string[], wrongNote: string) => void;
+  /** Dictation started typing into its box */
+  start: () => void;
 }
 
 export function useSpeakWord({
@@ -39,6 +41,7 @@ export function useSpeakWord({
   done,
   onRight,
   onMode,
+  onStart,
   line = false,
   onHeard,
 }: {
@@ -50,6 +53,8 @@ export function useSpeakWord({
   done: boolean;
   onRight: () => void;
   onMode?: (mode: SpeechMode) => void;
+  /** The mic was tapped, or Dictation started typing: the answer started (LYR-279) */
+  onStart?: () => void;
   /** `word` is a whole lyric line, said in one go (LYR-211) */
   line?: boolean;
   /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
@@ -91,6 +96,7 @@ export function useSpeakWord({
 
   const listen = () => {
     if (done || listening || off) return;
+    onStart?.();
     setNote(null);
     setHeardTry(null);
     setLive(null);
@@ -114,7 +120,7 @@ export function useSpeakWord({
     );
   };
 
-  return { mode, off, listening, hearing, note, heardTry, live, listen, stop: () => stopListening.current?.(), heard };
+  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, listen, stop: () => stopListening.current?.(), heard };
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */
@@ -152,7 +158,7 @@ export function HeardTry({ speech }: { speech: SpeakWord }) {
 /** Dictation's box, for a browser without speech recognition */
 export function SpeakDictation({ speech }: { speech: SpeakWord }) {
   if (speech.mode !== 'dictation') return null;
-  return <DictationBox onHeard={(text) => speech.heard([text], 'Not quite.')} heard={speech.heardTry} note={speech.note} />;
+  return <DictationBox onStart={speech.start} onHeard={(text) => speech.heard([text], 'Not quite.')} heard={speech.heardTry} note={speech.note} />;
 }
 
 /** A speaking quiz's big mic with its status line and what was heard, centered (LYR-201) */

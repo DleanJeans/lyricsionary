@@ -10,7 +10,7 @@ import { Text } from './Text';
  * letters, paste and drops are refused, so only a dictated word gets in; it's checked once Dictation
  * pauses, then the box clears for another try (the last try stays shown faintly).
  */
-export default function DictationBox({ onHeard, heard, note }: { onHeard: (text: string) => void; heard: string | null; note: string | null }) {
+export default function DictationBox({ onHeard, onStart, heard, note }: { onStart?: () => void; onHeard: (text: string) => void; heard: string | null; note: string | null }) {
   const [text, setText] = useState('');
   const inputRef = useRef<any>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,6 +47,7 @@ export default function DictationBox({ onHeard, heard, note }: { onHeard: (text:
     setText(value);
     if (timer.current) clearTimeout(timer.current);
     if (!value.trim()) return;
+    onStart?.();
     timer.current = setTimeout(() => {
       timer.current = null;
       setText('');

@@ -53,7 +53,8 @@ import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/per
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
-import { MASTERY_LEVELS, type Song, type WordEntry } from '../types';
+import { MASTERY_LEVELS, type AnswerDetails, type Song, type WordEntry } from '../types';
+import { QuizResumedContext } from '../hooks/useAnswerTimer';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
@@ -1157,12 +1158,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
   // else every question after it would start already answered
   const answeredItem = useRef<ReviewItem | undefined>(resumed?.item);
-  const onAnswered = (correct: boolean, partial?: 'close' | 'hinted') => {
+  const onAnswered = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
     if (answeredItem.current === item) return;
     answeredItem.current = item;
     if (partial) setPartials((prev) => ({ ...prev, [answers.length]: partial }));
     setAnswers((prev) => [...prev, correct]);
-    if (!correct && isRetry && !preview && item?.typeId) void useStore.getState().recordRetryMiss(item.entry.id, item.typeId, item.target?.answer);
+    if (!correct && isRetry && !preview && item?.typeId) void useStore.getState().recordRetryMiss(item.entry.id, item.typeId, item.kind, item.target?.answer, details);
     if (!correct && !isRetry && !preview && item) setRetries((prev) => [...prev, { ...item, quiz: reshuffle(item.quiz) }]);
   };
   // A whole line: right when every saved word in it was; each missed word comes back on its own at the end
@@ -1337,7 +1338,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
                 </TouchableOpacity>
               </View>
-            ) : item.lineTyping ? (
+            ) : (
+              // The question a review was picked up at was seen before, so it isn't timed
+              <QuizResumedContext.Provider value={!!resume && index === 0}>
+              {item.lineTyping ? (
               <ReviewLineQuestion
                 key={`line-${item.entry.id}-${isRetry}`}
                 item={item}
@@ -1372,6 +1376,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   lookUp({ word: entry.word, wordId: entry.id, songId, songName, lyricsLine: line ?? undefined, source: 'Words', quizLine: !!line })
                 }
               />
+              )}
+              </QuizResumedContext.Provider>
             )}
           </ScrollView>
           {session && finished && (
@@ -1546,7 +1552,7 @@ function ReviewQuestion({
   onCloseReview: (reason?: ReviewAside) => void;
   item: ReviewItem;
   answered: boolean;
-  onAnswered: (correct: boolean, partial?: 'close' | 'hinted') => void;
+  onAnswered: (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => void;
   isWide?: boolean;
   practice?: boolean;
 }) {
@@ -1675,10 +1681,12 @@ function ReviewQuestion({
   const offersSay = !practice && !speak && !listen && !ipa && offersSayIt(entry) && canAskSpeaking();
   // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
   const sayItOpen = !!sayIt && !sayIt.said;
-  const answeredRight = (correct: boolean, partial?: 'close' | 'hinted') => {
+  const answeredRight = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
     if (correct && offersSay) setSayIt({ hints: [], said: false });
-    onAnswered(correct, partial);
+    onAnswered(correct, partial, details);
   };
+  // A listening quiz's recording played through once: from here the answer is timed (LYR-279)
+  const [heard, setHeard] = useState(false);
   const saidIt = () => {
     const hints = sayIt?.hints.length ?? 0;
     setSayIt((was) => (was ? { ...was, said: true } : was));
@@ -1864,7 +1872,7 @@ function ReviewQuestion({
           />
         </View>
       ) : null}
-      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={startSong} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
+      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
@@ -1952,6 +1960,7 @@ function ReviewQuestion({
         </View>
         ) : null}
         onShownEntry={onShownEntry}
+        awaitsAudio={listen && !heard}
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}

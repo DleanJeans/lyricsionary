@@ -11,7 +11,8 @@ import { type SpeechMode } from '../services/speechRecognition';
 import { SpeakWordBox, useSpeakWord } from './SpeakWord';
 import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
+import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
+import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
@@ -56,7 +57,9 @@ interface WordQuizProps {
   hidden?: boolean;
   /** Answered before since the song opened, so it isn't asked when it next shows */
   alreadyAnswered?: boolean;
-  onAnswered?: (correct: boolean, partial?: 'close' | 'hinted') => void;
+  onAnswered?: (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => void;
+  /** A listening quiz's recording hasn't finished playing yet, so the answer's time doesn't start */
+  awaitsAudio?: boolean;
   isWide?: boolean;
   /** Asked again for practice, e.g. a review's missed word: always shown, and the answer isn't saved */
   practice?: boolean;
@@ -207,7 +210,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -227,6 +230,14 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const [unanswered] = useState(saved ? saved.unanswered : entry);
   // Came back to an answered quiz (Back from Look up): its pieces are shown at once, not popped in again
   const [restored] = useState(!!saved);
+  // How long the answer took to start (LYR-279); a quiz brought back isn't timed
+  const timer = useAnswerTimer({ waiting: awaitsAudio || hidden, resumed: restored });
+  // The answer's hints and time, kept so an answer saved after a reload has them too
+  const details = useRef<AnswerDetails | undefined>(saved?.details);
+  const answerDetails = (): AnswerDetails => {
+    const seconds = timer.seconds();
+    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}) });
+  };
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
   // The option selected, answered with only on Check
   const [selected, setSelected] = useState<number | null>(null);
@@ -247,17 +258,19 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   // still hold the shorter text and mark a right answer wrong (LYR-1)
   const typedBox = useRef(typedAnswerBox(saved ? saved.typedText : '', !!saved?.typedResult));
   const changeTyped = (text: string) => {
-    if (typedBox.current.change(text)) setTypedText(text);
+    if (!typedBox.current.change(text)) return;
+    if (text.trim()) timer.act();
+    setTypedText(text);
   };
   // The answer box, for the special letter keys to type at its cursor
   const typedInputRef = useRef<any>(null);
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
   // Saying the word: the mic, Dictation in a browser without a recognizer, or none (SpeakWord.tsx, shared with Review's say-it row)
-  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode });
+  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act });
   const speechOff = speech.off;
   // When it was answered, to tell after a reload whether the answer reached the word (LYR-165)
   const [answeredAt, setAnsweredAt] = useState<number | null>(saved?.answeredAt ?? null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt } };
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt, details: details.current } };
   // Tells the host the answer's state changed (answered, saved, undone), e.g. so a review remembers it across a reload
   useEffect(() => {
     onRestoreChange?.();
@@ -356,7 +369,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           boosted.current = was;
         });
       }
-      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType, askedMeaning, right && hints > 0 && !slipped ? hintPoints : 0).then((was) => {
+      return recordQuizAnswer(entry.id, kind, right, answerPoints, hints > 0 || slipped, switchedHint && right ? undefined : quizType, askedMeaning, right && hints > 0 && !slipped ? hintPoints : 0, details.current).then((was) => {
         setBefore(was ?? null);
         // Saved after the quiz was left for Look up: Back finds it with Don't count
         if (restoreRef?.current && restoreRef.current.key === restoreKey) restoreRef.current.state = { ...restoreRef.current.state, before: was ?? null };
@@ -407,12 +420,14 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     flushPendingQuizSaves();
     const index = quiz?.options.indexOf(option) ?? -1;
     if (index >= 0) setLookedUp((l) => ({ ...l, [index]: saved?.id ?? null }));
+    timer.away();
     // Wide: Look Up opens in the right panel and the review stays put; else the review steps aside for its screen
     openWordDetails({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' }, { beforeScreen: () => onLookUpWord?.('lookup') });
   };
 
   const select = (index: number) => {
     if (answered || tapped !== null) return;
+    if (index !== selected) timer.pick();
     setSelected(index);
   };
   confirmPick.current = () => {
@@ -428,7 +443,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     await afterPaint();
     setAnsweredAt(Date.now());
     setChosen(index);
-    onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined);
+    onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined, answerDetails());
     if (practice) return;
     predict(index === quiz.answerIndex);
     saveLater(index === quiz.answerIndex, hintedPoints(1));
@@ -457,7 +472,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     setAnsweredAt(Date.now());
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
-    onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined);
+    onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined, answerDetails());
     if (practice) return;
     const slipped = result === 'accents';
     predict(right, slipped);

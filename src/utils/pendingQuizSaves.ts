@@ -16,5 +16,5 @@ export function flushPendingQuizSaves(): Promise<void> {
 export function answerReachedWord(word: Pick<WordEntry, 'history'>, answeredAt: number | null | undefined): boolean {
   // Not known (kept before answers had a time): taken as saved, so it's never saved twice
   if (typeof answeredAt !== 'number') return true;
-  return !!word.history?.some((e) => typeof e.correct === 'boolean' && e.at >= answeredAt);
+  return !!word.history?.some((e) => typeof e.correct === 'boolean' && !e.retry && e.at >= answeredAt);
 }

@@ -68,6 +68,7 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import HostedReviewPane from '../components/HostedReviewPane';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
@@ -2410,6 +2411,7 @@ export default function LearnScreen() {
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
         <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
+        <QuizAwayContext.Provider value={!inQuiz}>
           {allDueStripShown({ reviewScope: hostedReview.scope, reviewRunning: true, lineQuiz: false, allDueCount }) && allDueStrip}
           <ReviewSession
             key={hostedReview.key}
@@ -2426,6 +2428,7 @@ export default function LearnScreen() {
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
             isWide={isWide}
           />
+        </QuizAwayContext.Provider>
         </View>
       )}
       {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (

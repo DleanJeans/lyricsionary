@@ -6,7 +6,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import type { WordEvent } from '../types';
 import { QUIZ_TYPES } from '../utils/reviewQuiz';
 import { skillType } from '../utils/skills';
-import { describeWordEvent, formatEventDay } from '../utils/wordHistory';
+import { describeWordEvent, formatEventDay, isAnswer } from '../utils/wordHistory';
 
 const SHOWN_AT_FIRST = 5;
 
@@ -26,7 +26,7 @@ export default function AnswerHistory({ history }: { history: WordEvent[] }) {
   const now = Date.now();
   const newestFirst = [...history].reverse();
   const shown = showAll ? newestFirst : newestFirst.slice(0, SHOWN_AT_FIRST);
-  const answers = history.filter((e) => e.kind);
+  const answers = history.filter(isAnswer);
   const right = answers.filter((e) => e.correct).length;
 
   return (
@@ -42,7 +42,7 @@ export default function AnswerHistory({ history }: { history: WordEvent[] }) {
         <View key={`${event.at}-${i}`} style={styles.row}>
           <EventIcon event={event} />
           {quizType && <Ionicons name={quizType.icon as any} size={15} color={Colors.textMuted} />}
-          <Text style={[styles.text, event.level && { color: getMasteryLevelColor(event.level) }]} numberOfLines={1}>
+          <Text style={[styles.text, event.level && { color: getMasteryLevelColor(event.level) }]}>
             {describeWordEvent(event, quizType?.label ?? skillType(event.type)?.name)}
           </Text>
           <Text style={styles.day}>{formatEventDay(event.at, now)}</Text>

@@ -178,12 +178,26 @@ export interface WordEvent {
   type?: string;
   /** The answer was given with a hint, which halves its points */
   hinted?: boolean;
+  /** How many hints were taken */
+  hints?: number;
+  /** The meaning asked about (skills.ts meaningKey), for a word with several */
+  meaningKey?: string;
+  /** Seconds from the quiz being ready to the pick, the first letter or the mic tap (answerTimer.ts) */
+  seconds?: number;
+  /** A second miss in a review's Once more round: it lost points, but isn't a first try, so isn't counted */
+  retry?: boolean;
   /** The level the word went to, when this changed it */
   level?: MasteryLevel;
   /** The word was saved, at `level` */
   saved?: boolean;
   /** Meaning points from a right Fill in the blank on another word (`by`) in its line; not a quiz answer */
   boost?: { skill: 'meaning'; from: number; to: number; by?: string };
+}
+
+/** What a quiz tells about how an answer was given, kept on its history event */
+export interface AnswerDetails {
+  hints?: number;
+  seconds?: number;
 }
 
 export interface WordEntry {

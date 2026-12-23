@@ -344,6 +344,17 @@ export function meaningFor(word: SkillWord, definition?: string): string | undef
   return key && meaningKeys(word).includes(key) ? key : targetMeaning(word);
 }
 
+/**
+ * The meaning an answer asked about, kept in the word's history (LYR-279): `definition` when it's one of
+ * several, else for a type counting toward Meaning the one it counted for. None for a word with one.
+ */
+export function askedMeaningKey(word: SkillWord, typeId: string | undefined, definition?: string): string | undefined {
+  if (!hasSenses(word)) return undefined;
+  const key = meaningKey(definition);
+  if (key && meaningKeys(word).includes(key)) return key;
+  return typeId && countsMeaning(typeId) ? targetMeaning(word) : undefined;
+}
+
 /** The definition the word was saved with in a lyric line, so what the line gives goes to that meaning */
 export const definitionInLine = (contexts: { context?: string; definition?: string }[] | undefined, line: string) => {
   const wanted = line.trim();
@@ -838,14 +849,14 @@ export function skillsForAll(word: SkillWord, value: SkillSetting, now: number):
  * answers since quiz types were saved (2026-11-27) replayed, and a word at 100% given a refresh,
  * spread over the next month (`spread`, 0 to 1) so they don't all come back on the same day
  */
-export function migrateToSkills<W extends SkillWord & { masteryLevel?: MasteryLevel; quiz?: { streak?: number; lastAnsweredAt?: number }; history?: { at: number; type?: string; correct?: boolean; hinted?: boolean }[] }>(
+export function migrateToSkills<W extends SkillWord & { masteryLevel?: MasteryLevel; quiz?: { streak?: number; lastAnsweredAt?: number }; history?: { at: number; type?: string; correct?: boolean; hinted?: boolean; retry?: boolean }[] }>(
   word: W,
   now: number,
   spread: number
 ): W {
   let w: W = { ...word, skillCarry: carryFromLevel(word.masteryLevel, word.quiz?.streak ?? 0) };
   for (const event of word.history ?? []) {
-    if (!event.type || event.correct === undefined) continue;
+    if (!event.type || event.correct === undefined || event.retry) continue;
     w = { ...w, ...afterTypeAnswer(w, event.type, event.correct, !!event.hinted, event.at) };
   }
   if (wordScore(w) >= 100) {

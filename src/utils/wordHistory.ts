@@ -4,13 +4,36 @@ import { LEVEL_SCORE } from './skills';
 /** A word keeps its most recent events, enough for its page without growing the saved words without end */
 export const MAX_HISTORY = 100;
 
+/** Down to MAX_HISTORY: the oldest line boosts go first, so answers stay; then the oldest of the rest */
+const capHistory = (events: WordEvent[]): WordEvent[] => {
+  let over = events.length - MAX_HISTORY;
+  if (over <= 0) return events;
+  return events.filter((e) => !(e.boost && over-- > 0)).slice(-MAX_HISTORY);
+};
+
 export const addWordEvent = (history: WordEvent[] | undefined, event: WordEvent): WordEvent[] =>
-  [...(history ?? []), event].slice(-MAX_HISTORY);
+  capHistory([...(history ?? []), event]);
+
+/** A quiz answer's event, leaving out what it doesn't have */
+export const answerEvent = ({ at, kind, correct, type, hinted, hints, meaningKey, seconds, retry }: WordEvent): WordEvent => ({
+  at,
+  kind,
+  correct,
+  ...(type ? { type } : {}),
+  ...(hinted ? { hinted } : {}),
+  ...(hints ? { hints } : {}),
+  ...(meaningKey ? { meaningKey } : {}),
+  ...(seconds !== undefined ? { seconds } : {}),
+  ...(retry ? { retry } : {}),
+});
+
+/** A first try at a quiz: what right and wrong counts are made of */
+export const isAnswer = (e: WordEvent) => !!e.kind && !e.retry;
 
 /** Two words' events as one, e.g. when merging forms, in time order */
 export const mergeHistories = (a: WordEvent[] | undefined, b: WordEvent[] | undefined): WordEvent[] | undefined => {
   if (!a?.length && !b?.length) return undefined;
-  return [...(a ?? []), ...(b ?? [])].sort((x, y) => x.at - y.at).slice(-MAX_HISTORY);
+  return capHistory([...(a ?? []), ...(b ?? [])].sort((x, y) => x.at - y.at));
 };
 
 /** The event for a level picked by hand, or none when it didn't change */
@@ -26,10 +49,11 @@ export function describeWordEvent(event: WordEvent, quizLabel?: string): string 
   if (event.kind) {
     const result = event.correct ? 'right' : 'wrong';
     const hint = event.hinted ? ', with a hint' : '';
+    const retry = event.retry ? ', asked again' : '';
     // Answers recorded before quiz types were kept only know their kind
     const answer = quizLabel
-      ? `${quizLabel}: ${result}${hint}`
-      : `${event.kind === 'meaning' ? 'Meaning quiz' : 'Lyric quiz'}: ${result}${hint}`;
+      ? `${quizLabel}: ${result}${hint}${retry}`
+      : `${event.kind === 'meaning' ? 'Meaning quiz' : 'Lyric quiz'}: ${result}${hint}${retry}`;
     return event.level ? `${answer}, now ${LEVEL_SCORE[event.level]}` : answer;
   }
   return `Set to ${event.level ? LEVEL_SCORE[event.level] : '0%'}`;

@@ -20,7 +20,7 @@ import { endReview, getHostedReview, startReview } from '../navigation/reviewHos
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
-import { hintCost, hintCostLabel, hintSegmentLabel, PICK_SEGMENT_LABEL } from '../utils/hintSection';
+import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
 import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
@@ -1735,11 +1735,22 @@ function ReviewQuestion({
     audioHidden ? 'audio' : !hintable || answered || practice || sayGap ? null : translationHidden && hints === 0 ? 'reveal' : !highlighted && hintRanges ? 'highlight' : null;
   // A hinted answer doesn't tick its quiz type off, and on a refresh it takes the tick away (skills.ts)
   const [refreshing] = useState(() => !practice && isRefreshDue(entry, Date.now()));
-  const hintCostsLevel = nextHint !== null && hints === 0 && !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
-  const hintCostsPick = !practice && (refreshing || !entry.quizTypes?.[baseItem.typeId ?? '']?.correct);
+  // A writing quiz shows the hidden translation for free and prices each hint on its own segment (LYR-291)
+  const writing = isWritingQuiz(baseItem);
+  const paid = paidHints(hints, { writing, translationHidden, pickSwitched: pickSwitched && !!pickVersion });
+  // Showing the translation also turns a Hard writing quiz into the Easy one (LYR-291)
+  const typeId = easedTypeId(item.typeId, hints > 0 && !pickSwitched);
+  const eased = typeId !== item.typeId;
+  // An Easy answer can't pass a refresh, and adds nothing to a type already ticked off, so it changes no type
+  const easedKeeps = eased && (refreshing || !!entry.quizTypes?.[typeId ?? '']?.correct);
+  const hintCostsLevel = nextHint !== null && paid === 0 && !practice && (refreshing || !entry.quizTypes?.[typeId ?? '']?.correct);
+  const hintCostsPick = !practice && (refreshing || !entry.quizTypes?.[(eased ? typeId : baseItem.typeId) ?? '']?.correct);
   const showPickHint = !!pickVersion && !pickSwitched && !answered && !practice;
   // One label for every hint in the section: what this answer loses if a hint is used now
-  const hintSectionCost = hintCost({ costs: hintCostsLevel || (showPickHint && hints === 0 && hintCostsPick), refreshing });
+  const hintSectionCost = writing ? null : hintCost({ costs: hintCostsLevel, refreshing });
+  // Pick from 4 leaves no writing to score, so it costs all the points even after another hint
+  const nextCost = writing && nextHint ? writingHintCost(nextHint, { costs: hintCostsLevel, refreshing }) : 0;
+  const pickCost = writingHintCost('pick', { costs: hintCostsPick, refreshing });
   const hintedTranslation = (text: string) => {
     if (!highlighted || !hintRanges) return text;
     // Text sets its own font size on nested Text, so the parts are given this one
@@ -1766,8 +1777,8 @@ function ReviewQuestion({
   const sayHintCosts = !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
   const sayPoints = hintedTypePoints(sayHints.length);
   // Hints taken, for what a right answer is worth: "I can't say it" counts as one that keeps nothing
-  const quizHints = (sayGap ? sayHints.length : hints) + (cantSay ? 1 : 0);
-  const quizHintPoints = cantSay ? 0 : sayGap ? sayPoints : quizHintedPoints(hints);
+  const quizHints = (sayGap ? sayHints.length : paid) + (cantSay ? 1 : 0);
+  const quizHintPoints = cantSay ? 0 : sayGap ? sayPoints : quizHintedPoints(paid);
   // A speaking quiz's word in its line, which time it comes up, for the line drawn like Learn's (LYR-201)
   const sayOccurrence = speak && line && lineWord && wordAt ? occurrenceAt(line, lineWord, wordAt.start) : 1;
   const switchSpeaking = () => {
@@ -1783,8 +1794,8 @@ function ReviewQuestion({
     setNoAudio(true);
   };
   // The quiz type's name and whether it's the Easy or Hard version; a refresh is always Hard
-  const quizTypeInfo = skillType(item.typeId);
-  const quizTypeName = (QUIZ_TYPES.find((t) => t.id === item.typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
+  const quizTypeInfo = skillType(typeId);
+  const quizTypeName = (QUIZ_TYPES.find((t) => t.id === typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
   useEffect(() => {
     onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing } : null);
     return () => onTypeTag(null);
@@ -1937,10 +1948,11 @@ function ReviewQuestion({
                 hitSlop={4}
                 style={styles.hintSegment}
                 accessibilityRole="button"
-                accessibilityLabel={`Hint: ${nextHint === 'audio' ? 'hear the word' : nextHint === 'reveal' ? 'show the translation' : 'highlight the meaning in the translation'}`}
+                accessibilityLabel={`Hint: ${nextHint === 'audio' ? 'hear the word' : nextHint === 'reveal' ? 'show the translation' : 'highlight the meaning in the translation'}${nextCost ? `, costs ${nextCost} points` : ''}`}
               >
                 <Ionicons name={nextHint === 'audio' ? 'volume-high-outline' : nextHint === 'reveal' ? 'bulb-outline' : 'color-wand-outline'} size={16} color={Colors.primaryLight} />
-                <Text style={styles.hintButtonText} numberOfLines={1}>{hintSegmentLabel(nextHint)}</Text>
+                <Text style={styles.hintButtonText}>{hintSegmentLabel(nextHint)}</Text>
+                {nextCost ? <Text style={styles.hintSegmentCost}>−{nextCost}</Text> : null}
               </BusyTouchable>
             ) : null}
             {showPickHint ? (
@@ -1952,10 +1964,11 @@ function ReviewQuestion({
                 hitSlop={4}
                 style={[styles.hintSegment, nextHint ? styles.hintSegmentDivided : null]}
                 accessibilityRole="button"
-                accessibilityLabel="Hint: switch to picking from 4"
+                accessibilityLabel={`Hint: switch to picking from 4${pickCost ? `, costs ${pickCost} points` : ''}`}
               >
                 <Ionicons name="list-outline" size={16} color={Colors.primaryLight} />
-                <Text style={styles.hintButtonText} numberOfLines={1}>{PICK_SEGMENT_LABEL}</Text>
+                <Text style={styles.hintButtonText}>{PICK_SEGMENT_LABEL}</Text>
+                {pickCost ? <Text style={styles.hintSegmentCost}>−{pickCost}</Text> : null}
               </BusyTouchable>
             ) : null}
           </View>
@@ -2015,8 +2028,8 @@ function ReviewQuestion({
         spoken={speak}
         onSpeechMode={setSpeechMode}
         force={item.forced || !!item.typeId}
-        noHint={item.noTranslation}
-        switchedHint={pickSwitched && !!pickVersion}
+        noHint={item.noTranslation && !eased}
+        switchedHint={(pickSwitched && !!pickVersion) || easedKeeps}
         hints={quizHints}
         hintPoints={quizHintPoints}
         // A speaking quiz's actions sit together in one box (LYR-201)
@@ -2447,7 +2460,8 @@ const styles = StyleSheet.create({
   // Each segment grows from its own text width, so a longer label gets the wider half and stays on one line
   hintSegment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 8 },
   hintSegmentDivided: { borderLeftWidth: 1, borderLeftColor: Colors.primary },
-  hintButtonText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight },
+  hintButtonText: { fontSize: 13, fontWeight: '600', color: Colors.primaryLight, flexShrink: 1 },
+  hintSegmentCost: { fontSize: 13, fontWeight: '500', color: Colors.textMuted },
   // The speaking quizzes (LYR-201): the line drawn like Learn's, the hints, and the actions' box
   sayLine: { alignSelf: 'stretch', alignItems: 'center' },
   sayAudio: { alignItems: 'center' },

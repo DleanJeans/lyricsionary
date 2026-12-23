@@ -68,7 +68,7 @@ import { besideChoices, besideMatches, besideText as besideSentenceText, markedP
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
-import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -1291,7 +1291,7 @@ export default function ReadScreen() {
             key="results"
             data={bookMatches?.matches ?? []}
             keyExtractor={(m) => `${m.chapter}:${m.paragraph}:${m.sentence}`}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, pageCentred(sideBySide) && styles.listContentCentred]}
             ListEmptyComponent={<Text style={styles.emptyText}>Not found in this book.</Text>}
             ListFooterComponent={
               bookMatches && bookMatches.total > bookMatches.matches.length ? (
@@ -1357,7 +1357,7 @@ export default function ReadScreen() {
                 }}
                 onScroll={onPageScroll}
                 scrollEventThrottle={100}
-                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide]}
+                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide, pageCentred(sideBySide) && styles.listContentCentred]}
                 ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
               />
               </Animated.View>
@@ -1465,7 +1465,7 @@ export default function ReadScreen() {
             }}
             onScroll={onPageScroll}
                 scrollEventThrottle={100}
-                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide]}
+                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide, pageCentred(sideBySide) && styles.listContentCentred]}
             ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
           />
           {replacesVersion && (
@@ -1754,6 +1754,8 @@ const styles = StyleSheet.create({
   versionSwapText: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
   listContent: { paddingBottom: 80, maxWidth: 820 },
   listContentWide: { maxWidth: 1600 },
+  // Width 100% so the column still fills a narrow page once it no longer stretches to it
+  listContentCentred: { width: '100%', alignSelf: 'center' },
   endText: { textAlign: 'center', color: Colors.textMuted, marginTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   emptyText: { color: Colors.textSecondary, fontSize: 15, textAlign: 'center' },

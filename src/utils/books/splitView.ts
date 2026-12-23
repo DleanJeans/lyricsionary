@@ -23,6 +23,14 @@ export function pageFillsWidth(s: { sideBySide: boolean; isWide: boolean; uiHidd
   return s.sideBySide || (s.isWide && s.uiHidden);
 }
 
+/**
+ * The book read alone (side by side off, or no version to pair) sits in the middle of the page. The two columns
+ * keep the left edge, where they line up with the panel that can take the version's side.
+ */
+export function pageCentred(sideBySide: boolean): boolean {
+  return !sideBySide;
+}
+
 /** The top pane's share of the split, as dragged; the lower pane keeps at least a few lines */
 export const SPLIT_RATIO_DEFAULT = 0.58;
 export const SPLIT_RATIO_MIN = 0.3;

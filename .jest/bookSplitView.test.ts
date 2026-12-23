@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { panelReplacesVersion, bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, quickToggle, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
+import { pageCentred, panelReplacesVersion, bookChapterFor, clampSplitRatio, draggedSplitRatio, pairedBeside, quickSwitchVersion, quickToggle, readerLayout, rowOfBeside, splitBarParts, SPLIT_RATIO_DEFAULT, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, versionPickChanges } from '../src/utils/books/splitView';
 import { NO_VERSION } from '../src/utils/books/versions';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import type { Book } from '../src/types';
@@ -162,5 +162,16 @@ describe('pageFillsWidth (menus hidden fill)', () => {
     expect(pageFillsWidth({ sideBySide: false, isWide: true, uiHidden: false })).toBe(false);
     expect(pageFillsWidth({ sideBySide: false, isWide: false, uiHidden: true })).toBe(false);
     expect(pageFillsWidth({ sideBySide: true, isWide: true, uiHidden: false })).toBe(true);
+  });
+});
+
+describe('centred page', () => {
+  it('centres the book read alone and leaves the two columns at the left edge', () => {
+    expect(pageCentred(false)).toBe(true);
+    expect(pageCentred(true)).toBe(false);
+  });
+  it('is applied to both page lists and the search results', () => {
+    const screen = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
+    expect(screen.match(/pageCentred\(sideBySide\) && styles\.listContentCentred/g)).toHaveLength(3);
   });
 });

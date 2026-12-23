@@ -40,11 +40,11 @@ export interface BookSettings extends PageMarginSettings {
 
 export type WordDetailsPlace = 'right' | 'popover' | 'left';
 
-/** LYR-247: the choices in Book Display Settings, in order; Right side is how it opened before */
+/** LYR-247: the choices in Book Display Settings, left to right as the panels sit (LYR-288); Right side is the default */
 export const WORD_DETAILS_PLACES: { value: WordDetailsPlace; label: string }[] = [
-  { value: 'right', label: 'Right side' },
-  { value: 'popover', label: 'Popover' },
   { value: 'left', label: 'Left' },
+  { value: 'popover', label: 'Popover' },
+  { value: 'right', label: 'Right side' },
 ];
 
 export const LINE_SPACINGS: { value: LineSpacing; label: string }[] = [

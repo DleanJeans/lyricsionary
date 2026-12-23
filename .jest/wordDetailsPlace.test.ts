@@ -31,11 +31,11 @@ const learn = {
 
 // LYR-247: where Word Details opens in Book on web: right side, popover or left
 describe('Word Details place setting', () => {
-  it('offers Right side, Popover and Left, Right side first', () => {
+  it('offers Left, Popover and Right side, in that order', () => {
     expect(WORD_DETAILS_PLACES.map((p) => p.label)).toEqual([
-      'Right side',
-      'Popover',
       'Left',
+      'Popover',
+      'Right side',
     ]);
   });
 

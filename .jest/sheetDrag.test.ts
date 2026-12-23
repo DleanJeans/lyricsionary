@@ -28,9 +28,11 @@ describe('Display settings sheet pulled up by scrolling (LYR-258)', () => {
     expect(takesDrag({ dx: 0, dy: 20 }, true, 50)).toBe(false);
   });
 
-  it('the book settings cover the reading view, the lyrics settings half the screen', () => {
+  it('the book settings reach the chapter select, the lyrics settings half the screen', () => {
     expect(src('screens/ReadScreen.tsx')).toMatch(/name="Book display settings"\s+growOnScroll\s+expandedTo="full"/);
     expect(src('screens/LearnScreen.tsx')).toMatch(/name="Lyrics display settings"\s+growOnScroll\s+resting=\{0\.35\}\s+expandedTo=\{0\.5\}/);
+    expect(src('screens/ReadScreen.tsx')).toContain('topInset={uiHidden ? 0 : mainTop + headerTop + controlsEnd}');
+    expect(src('components/WordSheet.tsx')).toContain('parentHeight - topInset - HANDLE_HEIGHT');
     for (const panel of ['BookSettingsPanel', 'LearnSettingsPanel']) {
       expect(src(`components/${panel}.tsx`)).toContain("from './SettingsControls'");
     }

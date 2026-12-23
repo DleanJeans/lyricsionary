@@ -41,6 +41,7 @@ export default function WordSheet({
   bottomInset = 0,
   resting = RESTING,
   expandedTo = EXPANDED,
+  topInset = 0,
   growOnScroll = false,
 }: {
   children: ReactNode;
@@ -60,6 +61,8 @@ export default function WordSheet({
   /** How much of the screen it takes pulled up; 'full' covers everything its parent shows */
   expandedTo?: number | 'full';
   growOnScroll?: boolean;
+  /** With expandedTo 'full', how much of the parent's top stays in sight, e.g. down to a book's chapter select */
+  topInset?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
@@ -72,8 +75,8 @@ export default function WordSheet({
   const shown = useRef(false);
   // The parent's height, for a sheet that covers all of it
   const [parentHeight, setParentHeight] = useState(0);
-  const restHeight = windowHeight * resting;
-  const fullHeight = expandedTo === 'full' ? (parentHeight ? parentHeight - HANDLE_HEIGHT : windowHeight * EXPANDED) : windowHeight * expandedTo;
+  const fullHeight = expandedTo === 'full' ? (parentHeight ? parentHeight - topInset - HANDLE_HEIGHT : windowHeight * EXPANDED) : windowHeight * expandedTo;
+  const restHeight = Math.min(windowHeight * resting, fullHeight);
   const maxHeight = useSharedValue(restHeight);
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);

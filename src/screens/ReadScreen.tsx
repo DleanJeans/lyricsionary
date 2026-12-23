@@ -121,6 +121,10 @@ export default function ReadScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
+  // Where the chapter select ends, which the settings sheet stops under (LYR-258)
+  const [mainTop, setMainTop] = useState(0);
+  const [headerTop, setHeaderTop] = useState(0);
+  const [controlsEnd, setControlsEnd] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const uiHidden = useReadingFocus((s) => s.hidden);
   // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
@@ -1153,7 +1157,7 @@ export default function ReadScreen() {
 
   return (
     <ScreenWrapper row sidebarHidden={uiHidden}>
-      <View style={styles.main}>
+      <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
           <Animated.View style={[styles.showUiButton, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
@@ -1162,7 +1166,7 @@ export default function ReadScreen() {
             </TouchableOpacity>
           </Animated.View>
         ) : (
-        <View style={styles.header}>
+        <View style={styles.header} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
           {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
           <Animated.View style={styles.titleRow} layout={LinearTransition.duration(220)} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
             <TouchableOpacity
@@ -1195,7 +1199,7 @@ export default function ReadScreen() {
             )}
             {(pillsBeside || coverMini) && pills}
           </Animated.View>
-          <View style={styles.controls}>
+          <View style={styles.controls} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
@@ -1493,6 +1497,7 @@ export default function ReadScreen() {
           name="Book display settings"
           growOnScroll
           expandedTo="full"
+          topInset={uiHidden ? 0 : mainTop + headerTop + controlsEnd}
           closing={settingsClosing}
           onClose={() => setSettingsClosing(true)}
           onClosed={() => {

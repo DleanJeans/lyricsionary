@@ -5,6 +5,7 @@ import { Colors } from '../constants/theme';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { timeAgo } from './AccountCard';
 import { Text } from './Text';
+import type { SettingsTab } from '../utils/panelTabs';
 import { accountStatus, shownAccount, type StatusTone } from '../utils/accountStatus';
 
 const TONE_COLORS: Record<StatusTone, string> = {
@@ -16,9 +17,9 @@ const TONE_COLORS: Record<StatusTone, string> = {
 
 /**
  * The sidebar's account line: avatar, name and how syncing went, with the Settings cog beside it.
- * The whole line opens Settings too, where the full account card is.
+ * The name opens Settings on General, where the full account card is; the cog opens the tab used last (LYR-306).
  */
-export default function SidebarAccountRow({ onOpenSettings, compact = false }: { onOpenSettings: () => void; compact?: boolean }) {
+export default function SidebarAccountRow({ onOpenSettings, compact = false }: { onOpenSettings: (tab?: SettingsTab) => void; compact?: boolean }) {
   const { user, cachedUser, authReady, syncing, lastSyncAt, error } = useSyncStatus();
   const [now, setNow] = useState(Date.now());
   // Keeps "Synced 2 min ago" current
@@ -35,7 +36,7 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false }: {
     <View style={[styles.row, compact && styles.column]}>
       <Pressable
         style={({ pressed }) => [styles.account, compact && styles.accountCompact, pressed && styles.pressed]}
-        onPress={onOpenSettings}
+        onPress={() => onOpenSettings('general')}
         accessibilityRole="button"
         accessibilityLabel={`${user_?.displayName ?? (user_ ? 'Signed in' : 'Not signed in')}, ${status}. Open Settings`}
       >
@@ -61,7 +62,7 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false }: {
         </View>
         )}
       </Pressable>
-      <TouchableOpacity style={styles.cog} onPress={onOpenSettings} accessibilityRole="button" accessibilityLabel="Settings">
+      <TouchableOpacity style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={20} color={Colors.primaryLight} />
       </TouchableOpacity>
     </View>

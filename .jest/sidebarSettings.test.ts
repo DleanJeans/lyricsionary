@@ -17,7 +17,7 @@ describe('sidebar', () => {
     ['wide', wide],
   ])('%s shows the shared progress, the account with the cog, and Updates and Restart', (_, src) => {
     expect(src).toMatch(/<ProgressPanel\s/);
-    expect(src).toMatch(/<SidebarAccountRow\s+onOpenSettings=\{(openSettings|\(\) => \{\s+openSettings\(\);)/);
+    expect(src).toMatch(/<SidebarAccountRow\s+onOpenSettings=\{(openSettings|\(tab\) => \{\s+openSettings\(tab\);)/);
     expect(src).toMatch(/<VersionInfo[^>]*\/>/);
   });
 
@@ -40,7 +40,7 @@ describe('sidebar', () => {
   });
 
   it('the phone drawer closes once the cog has opened Settings', () => {
-    expect(drawer).toMatch(/openSettings\(\);\s+props\.navigation\.closeDrawer\(\);/);
+    expect(drawer).toMatch(/openSettings\(tab\);\s+props\.navigation\.closeDrawer\(\);/);
   });
 
   it('the bottom bar hides on Settings, which has its own back', () => {
@@ -52,7 +52,7 @@ describe('Settings screen', () => {
   const settings = read('src/screens/SettingsScreen.tsx');
 
   it('has every setting the sidebar used to', () => {
-    for (const part of ['AccountCard', 'LevelButtonSkills', 'NotificationSettings', 'SpotifyConnect', 'BrowserExtension', 'DataTransfer', 'VersionInfo', 'PerfLogPanel']) {
+    for (const part of ['AccountCard', 'LevelButtonSkills', 'NotificationSettings', 'SpotifyConnect', 'BrowserExtension', 'DataTransfer', 'VersionInfo', 'PerfLogPanel', 'NativeLanguages', 'DriveBooksSettings', 'AnkiExport', 'AutoUpdateRow', 'PushTokenRow']) {
       expect(settings).toContain(`<${part}`);
     }
   });

@@ -1,10 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
 import React from 'react';
 import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { getPushToken } from '../services/pushToken';
 import { allowReviewReminders } from '../services/reviewReminder';
 import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES, sendTestWordQuiz } from '../services/wordQuizNotification';
 import { REMINDER_HOUR, STREAK_SAVER_HOUR } from '../utils/reviewReminder';
@@ -30,14 +28,6 @@ export default function NotificationSettings() {
     if (!(await allowWordQuizzes())) return setTestStatus('Allow notifications first');
     const sent = await sendTestWordQuiz(useStore.getState().words, quizNotification);
     setTestStatus(sent ? 'Sent, check your notifications' : 'No due word fits a notification');
-  };
-  const [pushStatus, setPushStatus] = React.useState<string | null>(null);
-  const copyPushToken = async () => {
-    setPushStatus('Getting token…');
-    const { token, error } = await getPushToken();
-    if (!token) return setPushStatus(error ?? 'No token');
-    await Clipboard.setStringAsync(token);
-    setPushStatus('Copied, set it as EXPO_PUSH_TOKEN for pnpm ota');
   };
   const clock = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
   const reminderTime = clock(REMINDER_HOUR);
@@ -85,13 +75,6 @@ export default function NotificationSettings() {
           ))}
         </View>
       )}
-      <View style={styles.reminderRow}>
-        <Ionicons name="key-outline" size={18} color={Colors.textSecondary} />
-        <Text style={styles.reminderText}>{pushStatus ?? 'Push token for build notifications (pnpm ota)'}</Text>
-        <TouchableOpacity onPress={() => void copyPushToken()} accessibilityLabel="Copy push token">
-          <Ionicons name="copy-outline" size={20} color={Colors.primary} />
-        </TouchableOpacity>
-      </View>
       {(
         <View style={styles.reminderRow}>
           <Ionicons name="paper-plane-outline" size={18} color={Colors.textSecondary} />

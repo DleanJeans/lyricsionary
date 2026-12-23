@@ -42,7 +42,7 @@ export default function DriveBooksSettings() {
     void loadDriveSettings();
   }, []);
 
-  if (!signedIn) return <Text style={styles.hint}>Sign in under Account to keep your books in Google Drive, so your other devices can download them.</Text>;
+  if (!signedIn) return <Text style={styles.hint}>Sign in under General to keep your books in Google Drive, so your other devices can download them.</Text>;
   if (!canUseDrive()) return <Text style={styles.hint}>This app version can't use Google Drive yet. It comes with the next app update.</Text>;
 
   const saved = books.filter((b) => b.driveAt);

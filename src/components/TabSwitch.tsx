@@ -17,7 +17,7 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false, compact = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false, compact = false, stacked = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
@@ -29,6 +29,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   underline?: boolean;
   /** Tighter padding and text, so two switches fit side by side on a phone (Review picker's Prioritize most | Recently saved) */
   compact?: boolean;
+  /** With underline: each icon above its name, so Settings' six tabs fit a phone (LYR-306) */
+  stacked?: boolean;
 }) {
   if (underline) {
     return (
@@ -38,15 +40,16 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           return (
             <TouchableOpacity
               key={o.key}
-              style={[styles.lineTab, on && styles.lineTabOn, o.disabled && styles.optionOff]}
+              style={[styles.lineTab, stacked && styles.lineTabStacked, on && styles.lineTabOn, o.disabled && styles.optionOff]}
               onPress={() => onSelect(o.key)}
               disabled={o.disabled}
               accessibilityRole="tab"
               accessibilityState={{ selected: on, disabled: !!o.disabled }}
               accessibilityLabel={o.accessibilityLabel ?? o.label}
             >
-              {o.icon ? <Ionicons name={o.icon} size={15} color={on ? Colors.white : Colors.textSecondary} /> : null}
-              <Text style={[styles.lineText, on && styles.textOn]}>{o.label}</Text>
+              {o.icon ? <Ionicons name={o.icon} size={stacked ? 20 : 15} color={on ? (stacked ? Colors.primaryLight : Colors.white) : Colors.textSecondary} /> : null}
+              {/* Large system text shrinks to fit rather than being cut */}
+              <Text style={[styles.lineText, stacked && styles.lineTextStacked, on && styles.textOn]} {...(stacked && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 })}>{o.label}</Text>
               {o.badge && o.badge > 0 ? (
                 <View style={styles.lineBadge}>
                   <Text style={styles.lineBadgeText}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
@@ -119,6 +122,8 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   lineRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: Colors.border },
   lineTab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  lineTabStacked: { flexDirection: 'column', gap: 3, paddingTop: 4, paddingBottom: 8, minHeight: 48 },
+  lineTextStacked: { fontSize: 11 },
   lineTabOn: { borderBottomColor: Colors.primary },
   lineText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
   lineBadge: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },

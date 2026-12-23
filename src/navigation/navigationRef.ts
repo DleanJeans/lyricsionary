@@ -1,5 +1,7 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import type { RootTabParamList } from '../types';
+import { useSettingsTabAsk } from '../store/useSettingsTabAsk';
+import type { SettingsTab } from '../utils/panelTabs';
 import { setWordLookupScreen } from './embeddedLookup';
 
 /** The app's navigation, for opening screens from outside one, e.g. the review shown when the app opens */
@@ -23,12 +25,14 @@ export function openSongAtLine(songId: string, focus: { word?: string; line: str
   else nav.navigate('Learn', { songId, focus });
 }
 
-/** Opens Settings (from the sidebar's cog or avatar), remembering the tab to go back to; the phone's drawer closes itself after */
-export function openSettings() {
+/** Opens Settings (from the sidebar's cog or avatar), remembering the screen to go back to; the phone's drawer closes
+ * itself after. On `tab` when given, else on the tab used last */
+export function openSettings(tab?: SettingsTab) {
   if (!navigationRef.isReady()) return;
   const nav = navigationRef as any;
   const from = navigationRef.getCurrentRoute()?.name;
   const params = { from: from === 'Settings' ? undefined : from };
+  if (tab) useSettingsTabAsk.setState({ ask: tab });
   if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: 'Settings', params });
   else nav.navigate('Settings', params);
 }

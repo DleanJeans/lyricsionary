@@ -76,7 +76,7 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
   );
 }
 
-/** The sidebar's progress: the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
+/** The sidebar's Progress tab: the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
 export default function ProgressStats() {
   const activity = useStore((s) => s.activity);
   const now = Date.now();
@@ -96,7 +96,6 @@ export default function ProgressStats() {
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Your progress</Text>
       {week.answers > 0 && <WeekChart days={weekDays(activity, now)} />}
       {/* The week in one line, in place of the old stat tiles; each language's streak is in Streaks above */}
       {(week.answers > 0 || week.saved > 0) && <Text style={styles.caption}>{weekCaption(week)}</Text>}
@@ -125,13 +124,6 @@ const styles = StyleSheet.create({
   skillChipText: { fontSize: 12, color: Colors.text },
   container: {
     gap: 10,
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   goalText: {
     flex: 1,

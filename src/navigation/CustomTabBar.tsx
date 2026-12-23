@@ -5,7 +5,7 @@ import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
@@ -258,17 +258,14 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           );
         })}
 
-        {/* Progress under the nav, scrolling when the window is short; settings live on their own screen.
+        {/* Progress under the nav: its tabs stay, what's under them scrolls (LYR-306); settings live on their own screen.
             Collapsed (LYR-248): no progress, only the space */}
         {collapsed ? (
           <View style={styles.sideScroll} />
         ) : (
-          <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
-            <View style={styles.versionInfoContainer}>
-              <View style={styles.divider} />
-              <ProgressPanel onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
-            </View>
-          </ScrollView>
+          <View style={styles.progress}>
+            <ProgressPanel inset={4} onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
+          </View>
         )}
         {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
         <View style={styles.sideFooter}>
@@ -447,14 +444,13 @@ const styles = StyleSheet.create({
   sideScroll: {
     flex: 1,
   },
-  sideScrollContent: {
-    flexGrow: 1,
-  },
-  versionInfoContainer: {
-    paddingTop: 12,
-    paddingBottom: 12,
-    paddingHorizontal: 4,
-    gap: 16,
+  progress: {
+    flex: 1,
+    minHeight: 0,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
   sideFooter: {
     gap: 12,

@@ -1,6 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { DrawerContentComponentProps, useDrawerStatus } from '@react-navigation/drawer';
 import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import { openSettings } from './navigationRef';
 
-/** The phone's sidebar: progress only, with the account and Settings cog on top and Updates and Restart docked at the bottom */
+/** The phone's sidebar: progress only (Today | Progress), with the account and Settings cog on top and Updates and Restart docked at the bottom */
 export default function DrawerContent(props: DrawerContentComponentProps) {
   usePerfRender('Sidebar');
   const insets = useSafeAreaInsets();
@@ -19,21 +19,21 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
   return (
     <StoreHiddenContext.Provider value={closed}>
     <View style={styles.container}>
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 20), paddingBottom: 20 }]}>
+      <View style={[styles.account, { paddingTop: Math.max(insets.top, 20) }]}>
         <SidebarAccountRow
-          onOpenSettings={() => {
-            openSettings();
+          onOpenSettings={(tab) => {
+            openSettings(tab);
             props.navigation.closeDrawer();
           }}
         />
-
-        <ProgressPanel
-          onOpenWord={(songId, focus) => {
-            props.navigation.closeDrawer();
-            props.navigation.navigate('Tabs', { screen: 'Learn', params: { songId, focus } });
-          }}
-        />
-      </ScrollView>
+      </View>
+      <ProgressPanel
+        inset={20}
+        onOpenWord={(songId, focus) => {
+          props.navigation.closeDrawer();
+          props.navigation.navigate('Tabs', { screen: 'Learn', params: { songId, focus } });
+        }}
+      />
       {/* Outside the scroll, clear of the system navigation bar */}
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
         <VersionInfo />
@@ -48,12 +48,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.surface,
   },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 20,
-    gap: 20,
+  account: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
   },
   footer: {
     paddingTop: 12,

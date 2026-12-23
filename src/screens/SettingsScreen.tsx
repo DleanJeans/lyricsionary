@@ -3,7 +3,7 @@ import { DrawerStatusContext } from '@react-navigation/drawer';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import React from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import AccountCard from '../components/AccountCard';
 import AutoUpdateRow from '../components/AutoUpdateRow';
 import BrowserExtension from '../components/BrowserExtension';
@@ -14,14 +14,21 @@ import LevelButtonSkills from '../components/LevelButtonSkills';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
-import ScreenWrapper from '../components/ScreenWrapper';
+import PushTokenRow from '../components/PushTokenRow';
+import ScreenWrapper, { SCREEN_PADDING } from '../components/ScreenWrapper';
 import SpotifyConnect from '../components/SpotifyConnect';
+import TabPane from '../components/TabPane';
+import { TabSwitch } from '../components/TabSwitch';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import { Colors } from '../constants/theme';
+import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { usePersistedState } from '../hooks/usePersistedState';
 import type { RootTabParamList } from '../types';
+import { isSettingsTab, SETTINGS_TAB_KEY, SETTINGS_TABS, settingsTabsAsPills, type SettingsTab } from '../utils/panelTabs';
 import { settingsBackTarget } from '../utils/settingsNav';
 import { useBooks } from '../store/useBooks';
+import { useSettingsTabAsk } from '../store/useSettingsTabAsk';
 
 /** One group of settings in a card, with its title when the part inside doesn't have one */
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -42,9 +49,36 @@ function ShownStatus({ children }: { children: React.ReactNode }) {
   return <DrawerStatusContext.Provider value={focused ? 'open' : 'closed'}>{children}</DrawerStatusContext.Provider>;
 }
 
+/** The six tabs: pills with their icons beside the names where there's room, else each icon above its name */
+function SettingsTabs({ selected, onSelect }: { selected: SettingsTab; onSelect: (tab: SettingsTab) => void }) {
+  const { width } = useWindowDimensions();
+  const sidebar = useSidebarWidth(sidebarWidthOf);
+  const pills = settingsTabsAsPills(width - (useIsWide() ? sidebar : 0) - SCREEN_PADDING * 2);
+  return (
+    <View style={[styles.tabs, pills && styles.tabsPills]}>
+      <TabSwitch options={[...SETTINGS_TABS]} selected={selected} onSelect={onSelect} underline={!pills} stacked={!pills} />
+    </View>
+  );
+}
+
+/** One tab's cards, scrolling under the tabs. Storage in Data reads itself again each time its tab opens */
+function Pane({ shown, children }: { shown: boolean; children: React.ReactNode }) {
+  const screen = React.useContext(DrawerStatusContext);
+  return (
+    <DrawerStatusContext.Provider value={shown ? screen : 'closed'}>
+      <TabPane shown={shown}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {children}
+        </ScrollView>
+      </TabPane>
+    </DrawerStatusContext.Provider>
+  );
+}
+
 /**
- * Settings, opened from the sidebar's cog or avatar: account, quiz, notifications, Spotify, the
- * browser extension, your data and the app. The sidebar keeps only progress (plus Updates and Restart).
+ * Settings, opened from the sidebar's cog or avatar, in tabs that stay under the title (LYR-306): General (account
+ * and app), Learning (languages, quiz, notifications), Songs (Spotify and the browser extension), Books, Anki and
+ * Data. The sidebar keeps only progress (plus Updates and Restart).
  */
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
@@ -64,9 +98,19 @@ export default function SettingsScreen() {
     }, [route.params?.from]),
   );
 
+  const [tab, setTab] = usePersistedState<SettingsTab>(SETTINGS_TAB_KEY, 'general', isSettingsTab);
+  // The sidebar's name asks for General
+  const ask = useSettingsTabAsk((s) => s.ask);
+  React.useLayoutEffect(() => {
+    if (!ask) return;
+    setTab(ask);
+    useSettingsTabAsk.setState({ ask: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
+
   const version = Constants.expoConfig?.version;
   return (
-    // Storage in Your data reads itself only while its sidebar is open; here, while Settings is shown
+    // Storage in Your data reads itself only while its sidebar is open; here, while Settings and its tab are shown
     <ShownStatus>
       <ScreenWrapper>
         <View style={styles.header}>
@@ -77,13 +121,20 @@ export default function SettingsScreen() {
             Settings
           </Text>
         </View>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <SettingsTabs selected={tab} onSelect={setTab} />
+        <Pane shown={tab === 'general'}>
           <Section title="Account">
             <AccountCard />
           </Section>
-          <Section title="Books">
-            <DriveBooksSettings />
+          <Section title="App">
+            {version && <Text style={styles.rowHint}>{`${Constants.expoConfig?.name ?? 'Lyricsionary'} ${version}`}</Text>}
+            <AutoUpdateRow />
+            <VersionInfo />
+            <PerfLogPanel />
+            {Platform.OS !== 'web' && <PushTokenRow />}
           </Section>
+        </Pane>
+        <Pane shown={tab === 'learning'}>
           <Section title="Languages">
             <NativeLanguages />
           </Section>
@@ -95,6 +146,8 @@ export default function SettingsScreen() {
               <NotificationSettings />
             </Section>
           )}
+        </Pane>
+        <Pane shown={tab === 'songs'}>
           <Section>
             <SpotifyConnect />
           </Section>
@@ -103,29 +156,34 @@ export default function SettingsScreen() {
               <BrowserExtension />
             </Section>
           )}
+        </Pane>
+        <Pane shown={tab === 'books'}>
+          <Section title="Books">
+            <DriveBooksSettings />
+          </Section>
+        </Pane>
+        <Pane shown={tab === 'anki'}>
           <Section>
             <AnkiExport />
           </Section>
+        </Pane>
+        <Pane shown={tab === 'data'}>
           <Section>
             <DataTransfer />
           </Section>
-          <Section title="App">
-            {version && <Text style={styles.rowHint}>{`${Constants.expoConfig?.name ?? 'Lyricsionary'} ${version}`}</Text>}
-            <AutoUpdateRow />
-            <VersionInfo />
-            <PerfLogPanel />
-          </Section>
-        </ScrollView>
+        </Pane>
       </ScreenWrapper>
     </ShownStatus>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
+  tabs: { maxWidth: 640 },
+  tabsPills: { alignItems: 'flex-start' },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
   heading: { fontSize: 22, fontWeight: '700', color: Colors.text },
-  content: { gap: 16, paddingBottom: 40, maxWidth: 640, width: '100%' },
+  content: { gap: 16, paddingTop: 16, paddingBottom: 40, maxWidth: 640, width: '100%' },
   card: {
     gap: 12,
     padding: 16,

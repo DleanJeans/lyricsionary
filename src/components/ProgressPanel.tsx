@@ -1,27 +1,64 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { isSidebarTab, SIDEBAR_TAB_ICONS_WIDTH, SIDEBAR_TAB_KEY, SIDEBAR_TABS, type SidebarTab } from '../utils/panelTabs';
 import ProgressStats from './ProgressStats';
 import SidebarStreaks from './SidebarStreaks';
+import TabPane from './TabPane';
+import { TabSwitch } from './TabSwitch';
 import UsageTime from './UsageTime';
 import WordOfTheDay from './WordOfTheDay';
 
 type OpenWord = React.ComponentProps<typeof WordOfTheDay>['onOpen'];
 
-/**
- * The sidebar's progress, the same on the phone's drawer and the wide sidebar: each language's streak,
- * the stats and daily goal, time in the app and the word of the day. Settings live on their own screen.
- */
-export default function ProgressPanel({ onOpenWord }: { onOpenWord: OpenWord }) {
+/** Today | Progress; its own part, so dragging the web sidebar's edge redraws only the tabs */
+function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
+  const isWide = useIsWide();
+  const width = useSidebarWidth(sidebarWidthOf);
+  const names = isWide && width < SIDEBAR_TAB_ICONS_WIDTH;
   return (
-    <View style={styles.container}>
-      <SidebarStreaks />
-      <ProgressStats />
-      <UsageTime />
-      <WordOfTheDay onOpen={onOpenWord} />
+    <TabSwitch
+      fill
+      compact={isWide}
+      options={names ? SIDEBAR_TABS.map(({ key, label }) => ({ key, label })) : SIDEBAR_TABS}
+      selected={selected}
+      onSelect={onSelect}
+    />
+  );
+}
+
+/**
+ * The sidebar's progress, the same on the phone's drawer and the wide sidebar, in two tabs (LYR-306): Today has each
+ * language's streak and the word of the day; Progress has the week, words by score, vocabulary level and time in the
+ * app. The tabs stay in place and only what's under them scrolls. Settings live on their own screen.
+ */
+export default function ProgressPanel({ onOpenWord, inset }: { onOpenWord: OpenWord; /** Room left and right */ inset: number }) {
+  const [tab, setTab] = usePersistedState<SidebarTab>(SIDEBAR_TAB_KEY, 'today', isSidebarTab);
+  const content = [styles.content, { paddingHorizontal: inset }];
+  return (
+    <View style={styles.panel}>
+      <View style={{ paddingHorizontal: inset }}>
+        <SidebarTabs selected={tab} onSelect={setTab} />
+      </View>
+      <TabPane shown={tab === 'today'}>
+        <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
+          <SidebarStreaks />
+          <WordOfTheDay onOpen={onOpenWord} />
+        </ScrollView>
+      </TabPane>
+      <TabPane shown={tab === 'progress'}>
+        <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
+          <ProgressStats />
+          <UsageTime />
+        </ScrollView>
+      </TabPane>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 20 },
+  panel: { flex: 1 },
+  scroll: { flex: 1 },
+  content: { gap: 12, paddingTop: 16, paddingBottom: 16 },
 });

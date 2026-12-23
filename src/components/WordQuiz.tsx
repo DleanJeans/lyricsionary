@@ -16,7 +16,7 @@ import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
-import { answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges } from '../utils/wordQuiz';
+import { answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges, answerQuickNote } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
 import { wordMeanings } from '../utils/wordMeanings';
 import { pickResultOptions, type PickResultOption } from '../utils/pickResult';
@@ -37,7 +37,7 @@ import RollingText from './RollingText';
 
 interface WordQuizProps {
   /** Tells the host the word as shown now: what the answer will save before it's saved, then the saved word, and the old one on Undo */
-  onShownEntry?: (entry: WordEntry) => void;
+  onShownEntry?: (entry: WordEntry, quick?: string) => void;
   /** Leaves out the points that moved under the answer, when the screen shows them elsewhere (the Review's skills strip) */
   hideLevelTrack?: boolean;
   /** Leaves out the songs and Top #n pills under the answer, when renderAnswered shows them (Review's word card, LYR-163) */
@@ -247,6 +247,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   // The word as the answer will leave it, shown right away since saving can take a few seconds
   const [predicted, setPredicted] = useState<WordEntry | null>(saved ? saved.predicted : null);
   const [undone, setUndone] = useState(saved ? saved.undone : false);
+  // Said when being quick skipped a skill ahead (LYR-285)
+  const [quick, setQuick] = useState<string | undefined>(saved?.quick);
   // The line's other saved words a right Fill in the blank gives Meaning points to, shown under the result
   const [gains, setGains] = useState<LineBoostGain[]>(saved?.gains ?? []);
   // Options held and looked up (index -> the saved word's id), so an edit there (e.g. lowercase) shows in the choices at once
@@ -270,7 +272,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const speechOff = speech.off;
   // When it was answered, to tell after a reload whether the answer reached the word (LYR-165)
   const [answeredAt, setAnsweredAt] = useState<number | null>(saved?.answeredAt ?? null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt, details: details.current } };
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt, quick, details: details.current } };
   // Tells the host the answer's state changed (answered, saved, undone), e.g. so a review remembers it across a reload
   useEffect(() => {
     onRestoreChange?.();
@@ -380,9 +382,9 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   };
 
   useEffect(() => {
-    onShownEntry?.(current);
+    onShownEntry?.(current, undone ? undefined : quick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current]);
+  }, [current, quick, undone]);
   if (!quiz || (hidden && chosen === null && typedResult === null)) return null;
 
   const answered = chosen !== null || typedResult !== null;
@@ -400,7 +402,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, switchedHint && right ? undefined : quizType, askedMeaning, right && hinted && !slipped ? hintPoints : 0) });
+    const type = switchedHint && right ? undefined : quizType;
+    const seconds = details.current?.seconds;
+    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds) });
+    setQuick(answerQuickNote(stored, type, right, hinted || slipped, now, seconds, askedMeaning));
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
@@ -443,7 +448,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     await afterPaint();
     setAnsweredAt(Date.now());
     setChosen(index);
-    onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined, answerDetails());
+    const taken = answerDetails();
+    onAnswered?.(index === quiz.answerIndex, index === quiz.answerIndex && hinted ? 'hinted' : undefined, taken);
     if (practice) return;
     predict(index === quiz.answerIndex);
     saveLater(index === quiz.answerIndex, hintedPoints(1));
@@ -472,7 +478,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     setAnsweredAt(Date.now());
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
-    onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined, answerDetails());
+    const taken = answerDetails();
+    onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined, taken);
     if (practice) return;
     const slipped = result === 'accents';
     predict(right, slipped);
@@ -683,7 +690,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           )}
           {!practice && !hideLevelTrack && (
             <Reveal delay={REVEAL.skills}>
-              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />
+              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} />
             </Reveal>
           )}
           {!practice && !undone && gains.length > 0 && (
@@ -736,7 +743,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             </BusyTouchable>
           )}
           {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
-          {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} />}
+          {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} />}
           {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
         </>
       )}
@@ -837,8 +844,18 @@ function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: str
 
 export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
+/** "⚡ Quick answer: ..." at the top of the skills panel, with a line under it (LYR-285) */
+export function QuickNote({ note }: { note: string }) {
+  return (
+    <View style={styles.quickNote}>
+      <Ionicons name="flash" size={14} color={Colors.warning} style={styles.quickIcon} />
+      <Text style={styles.quickText}>{note}</Text>
+    </View>
+  );
+}
+
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
-export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: WordEntry; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
+export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; entry: WordEntry; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
   const before = skillScores(from);
   const after = skillScores(entry);
   const setWordSkill = useStore((s) => s.setWordSkill);
@@ -861,7 +878,8 @@ export function LevelTrack({ from, entry, tested }: { from: WordEntry; entry: Wo
     scoreBefore !== scoreAfter ? `${scoreBefore}% → ${scoreAfter}%` : `${scoreAfter}% (no change)`,
   ].join(' · ');
   return (
-    <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${changes}`}>
+    <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${quick ? `${quick} · ` : ''}${changes}`}>
+      {quick ? <QuickNote note={quick} /> : null}
       {moved.map(({ skill, was, now }) => {
         const same = now === was;
         const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
@@ -935,6 +953,9 @@ const SCORE_GRADIENT_STYLE = gradientStyle(Platform.OS, SCORE_GRADIENT);
 const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
+  quickNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  quickIcon: { marginTop: 1 },
+  quickText: { flex: 1, fontSize: 13, lineHeight: 17, color: Colors.warning },
   segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },
   segSetItem: { minWidth: 64, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   segSetItemDivider: { borderLeftWidth: 1, borderLeftColor: Colors.primary },

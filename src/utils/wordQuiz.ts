@@ -4,7 +4,7 @@ import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { afterLineAnswer, afterTypeAnswer, askableSkillMask, askableTypes, nextAskableAt, scoreLevel, skillMask, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
+import { afterLineAnswer, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, quickNote, nextAskableAt, scoreLevel, skillMask, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -226,10 +226,13 @@ export function answerChanges(
   /** The meaning asked about, for a word with several (LYR-80) */
   definition?: string,
   /** What a hinted right answer keeps on its quiz type (LYR-201), else it keeps nothing */
-  hintPoints = 0
+  hintPoints = 0,
+  /** How long the answer took to start (LYR-279): a quick right one skips ahead (LYR-285) */
+  seconds?: number
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
-  const skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition, hintPoints);
+  let skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition, hintPoints);
+  if (isEasyAnswer(quizType, correct, hinted, seconds)) skills = easyChanges(word, { ...word, ...skills }, quizType!, now, definition).changes;
   return { quiz: withSkillAt(quiz, quizType, now), ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
@@ -240,11 +243,14 @@ export function lineAnswerChanges(
   correct: boolean,
   now: number,
   /** The meaning the line uses, for a word with several (LYR-80) */
-  definition?: string
+  definition?: string,
+  /** How long the line's answer took to start: a quick right one skips ahead (LYR-285) */
+  seconds?: number
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz: answered } = recordAnswer(word.masteryLevel, word.quiz, 'lyric', correct, now);
   const quiz = withSkillAt(answered, lineTypeId, now);
-  const skills = afterLineAnswer(word, lineTypeId, correct, now, definition);
+  let skills = afterLineAnswer(word, lineTypeId, correct, now, definition);
+  if (isEasyAnswer(lineTypeId, correct, false, seconds)) skills = easyChanges(word, { ...word, ...skills }, lineTypeId, now, definition).changes;
   return { quiz, ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
@@ -691,3 +697,17 @@ export const isTypedQuiz = (level: MasteryLevel | undefined, kind: QuizKind) => 
 
 /** Points a right answer is worth: picked 1, typed from the meaning or line (no IPA given) 2, said out loud (no IPA given) 3 */
 export const answerPoints = (how: 'picked' | 'typed' | 'spoken') => (how === 'spoken' ? 3 : how === 'typed' ? 2 : 1);
+
+/** What the result says about an answer being quick (LYR-285), for the word as it was before it */
+export function answerQuickNote(word: WordEntry, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, seconds: number | undefined, definition?: string): string | undefined {
+  if (!isEasyAnswer(typeId, correct, hinted, seconds)) return undefined;
+  const after = { ...word, ...afterTypeAnswer(word, typeId, correct, hinted, now, definition) };
+  return quickNote(easyChanges(word, after, typeId!, now, definition).skips);
+}
+
+/** answerQuickNote for one saved word in a whole-line answer */
+export function lineQuickNote(word: WordEntry, lineTypeId: string, correct: boolean, now: number, seconds: number | undefined, definition?: string): string | undefined {
+  if (!isEasyAnswer(lineTypeId, correct, false, seconds)) return undefined;
+  const after = { ...word, ...afterLineAnswer(word, lineTypeId, correct, now, definition) };
+  return quickNote(easyChanges(word, after, lineTypeId, now, definition).skips);
+}

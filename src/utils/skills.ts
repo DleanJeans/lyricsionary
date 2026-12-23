@@ -888,3 +888,78 @@ export const sayItPoints = (hints: number) => hintedTypePoints(hints);
 export function afterSayIt(word: SkillWord, hints: number, now: number): SkillChanges {
   return afterTypeAnswer(word, SAY_IT_TYPE, true, hints > 0, now, undefined, hints > 0 ? sayItPoints(hints) : 0);
 }
+
+// ---- Quick right answers skip ahead (LYR-285) ----
+
+/** A right answer with no hint is Easy when it started within this many seconds (WordEvent.seconds, LYR-279) */
+export const EASY_PICK_SECONDS = 5;
+export const EASY_SAID_SECONDS = 10;
+
+/** The quiz types answered by typing or saying; every other one is picked from options */
+const SAID_TYPES = new Set(['lyric-listen-typed', 'lyric-typed', 'lyric-typed-blind', 'lyric-ipa', 'say-word', 'say-word-blind', 'say-gap', 'say-gap-blind', 'dictate', 'line-listen', 'line-translate', 'line-say', 'write-sentence']);
+
+/** Whether an answer counts as Easy. One with no time saved never does */
+export function isEasyAnswer(typeId: string | undefined, correct: boolean, hinted: boolean, seconds: number | undefined): boolean {
+  if (!typeId || !skillType(typeId) || !correct || hinted || seconds === undefined) return false;
+  return seconds <= (SAID_TYPES.has(typeId) ? EASY_SAID_SECONDS : EASY_PICK_SECONDS);
+}
+
+/** A skill a quick answer took further than the answer alone would have */
+export interface Skip {
+  skill: Skill;
+  to: 50 | 100;
+}
+
+/** One skill raised to `to` without taking away any tick: full gets full credit, half just enough easy credit */
+function raised(word: SkillWord, skill: Skill, to: 50 | 100): SkillWord {
+  const carry = word.skillCarry?.[skill] ?? {};
+  const withCarry = (easy: number, hard: number): SkillWord => ({ ...word, skillCarry: { ...word.skillCarry, [skill]: { easy, hard } } });
+  if (to === 100) return withCarry(2, 2);
+  // The least easy credit that shows as 50: points are scaled by the types the word can take
+  let low = carry.easy ?? 0;
+  let high = 2;
+  for (let i = 0; i < 20; i++) {
+    const mid = (low + high) / 2;
+    if ((singlePoints(withCarry(mid, carry.hard ?? 0), skill) ?? 0) >= to) high = mid;
+    else low = mid;
+  }
+  return withCarry(high, carry.hard ?? 0);
+}
+
+/**
+ * What an Easy answer adds on top of the answer itself (`after`, the word with it counted): on a hard
+ * typed or spoken type every skill of the type goes to 100%, on any other type the main skill goes up
+ * to 50% if it's under that. `before` says which meaning was asked, on a word with several.
+ */
+export function easyChanges(before: SkillWord, after: SkillWord, typeId: string, now: number, definition?: string): { changes: SkillChanges; skips: Skip[] } {
+  const type = skillType(typeId);
+  const unchanged = { quizTypes: after.quizTypes, skillCarry: after.skillCarry, refresh: after.refresh, senses: after.senses };
+  if (!type) return { changes: unchanged, skips: [] };
+  const all = type.version === 'hard' && SAID_TYPES.has(typeId);
+  const to = all ? 100 : 50;
+  const key = countsMeaning(typeId) ? meaningFor(before, definition) : undefined;
+  let word = after;
+  const skips: Skip[] = [];
+  for (const skill of all ? type.skills : type.skills.slice(0, 1)) {
+    if (!countsSkill(word, skill)) continue;
+    // A word with several meanings: only the meaning asked about moves
+    if (skill === 'meaning' && key) {
+      if (sensePoints(word, key) >= to) continue;
+      word = { ...word, senses: withSense(word, key, (s) => raised(s, 'meaning', to)) };
+    } else {
+      if ((singlePoints(word, skill) ?? 0) >= to) continue;
+      word = raised(word, skill, to);
+    }
+    skips.push({ skill, to });
+  }
+  if (!skips.length) return { changes: unchanged, skips };
+  return { changes: { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: nextRefresh(after, word, false, false, now), senses: word.senses }, skips };
+}
+
+/** "Quick answer: Writing and Meaning skip to 100%", or undefined when being quick added nothing */
+export function quickNote(skips: Skip[]): string | undefined {
+  if (!skips.length) return undefined;
+  const names = skips.map((s) => SKILL_NAMES[s.skill]);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `Quick answer: ${list} ${names.length > 1 ? 'skip' : 'skips'} to ${skips[0].to}%`;
+}

@@ -9,7 +9,8 @@ import { useStore } from '../store/useStore';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import type { WordEntry } from '../types';
 import { checkLineTyping, LINE_TYPE_IDS, type LineTypingMode, type LineTypingResult, type LineTypingSetup } from '../utils/lineTyping';
-import { SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/skills';
+import { definitionInLine, SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/skills';
+import { lineQuickNote } from '../utils/wordQuiz';
 import SwitchQuizButton from './SwitchQuizButton';
 import { Text } from './Text';
 import { LevelTrack } from './WordQuiz';
@@ -67,7 +68,9 @@ export default function LineTypingQuiz({
   const [result, setResult] = useState<LineTypingResult | null>(saved?.result ?? null);
   // Each scored word as it was before the answer, where its rows start
   const [before, setBefore] = useState<Record<string, WordEntry> | null>(saved?.before ?? null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { typed, result, before } };
+  // Each word's note that being quick skipped it ahead (LYR-285)
+  const [quick, setQuick] = useState<Record<string, string | undefined>>(saved?.quick ?? {});
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { typed, result, before, quick } };
   const words = useStore((s) => s.words);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
 
@@ -109,6 +112,15 @@ export default function LineTypingQuiz({
     onAnswered(checked.verdicts);
     if (!practice) {
       const seconds = timer.seconds();
+      const now = Date.now();
+      setQuick(
+        Object.fromEntries(
+          checked.verdicts.map((v) => {
+            const word = current.find((w) => w.id === v.id);
+            return [v.id, word ? lineQuickNote(word, LINE_TYPE_IDS[mode], v.correct, now, seconds, definitionInLine(word.contexts, line)) : undefined];
+          })
+        )
+      );
       void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts, line, seconds === undefined ? {} : { seconds });
     }
   };
@@ -162,7 +174,7 @@ export default function LineTypingQuiz({
                 <Text style={[styles.wordName, { color }]} numberOfLines={1}>{entry.word}</Text>
                 {!correct && missedNote && !practice ? <Text style={styles.wordNote}>{missedNote}</Text> : null}
               </View>
-              {practice ? null : <LevelTrack from={before[entry.id] ?? entry} entry={now} />}
+              {practice ? null : <LevelTrack from={before[entry.id] ?? entry} entry={now} quick={quick[entry.id]} />}
             </View>
           );
         })}

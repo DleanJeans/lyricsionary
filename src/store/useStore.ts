@@ -781,7 +781,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
-    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints);
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds);
     const history = addWordEvent(before.history, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
     await get().updateWordEntry(id, { ...after, history });
     const saved = get().words.find((w) => w.id === id);
@@ -806,7 +806,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (correct === undefined) return w;
       const definition = line ? definitionInLine(w.contexts, line) : undefined;
       const history = addWordEvent(w.history, answerEvent({ at: now, kind: 'lyric', correct, type: lineTypeId, ...details, meaningKey: askedMeaningKey(w, lineTypeId, definition) }));
-      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition), history });
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), history });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
     set({ words });

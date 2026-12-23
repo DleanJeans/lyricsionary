@@ -8,7 +8,7 @@ import { reviewSkillRows } from '../utils/reviewSkillRows';
 import { SKILL_ICONS, SKILL_NAMES, wordScore } from '../utils/skills';
 import CountUpText from './CountUpText';
 import { Text } from './Text';
-import { ScoreBar, signed, StepBar } from './WordQuiz';
+import { QuickNote, ScoreBar, signed, StepBar } from './WordQuiz';
 
 const SCORE_NAME_WIDTH = 36;
 
@@ -57,7 +57,7 @@ function UnlockLine({ at, below = false }: { at: number; below?: boolean }) {
  * The reviewed word's four skills at the bottom of a quiz: icon, name, a bar in two halves and the
  * points. The skill names are hidden until the strip is pressed (again to hide them); the skill this quiz trains is bold when they show. The entry is the word as the quiz shows it, so the points and the bars move as soon as it's answered.
  */
-export default function ReviewSkillsStrip({ entry, typeId, practice = false }: { entry: WordEntry; typeId?: string; practice?: boolean }) {
+export default function ReviewSkillsStrip({ entry, typeId, practice = false, quick }: { entry: WordEntry; typeId?: string; practice?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string }) {
   const rows = reviewSkillRows(entry, typeId);
   // Names are tucked away until the strip is pressed, and slide in and out
   const [named, setNamed] = useState(false);
@@ -72,6 +72,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false }: {
   const score = wordScore(entry);
   return (
     <Pressable style={styles.container} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
+      {quick ? <View style={styles.quickRow}><QuickNote note={quick} /></View> : null}
       {rows.map((r) => (
         <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
           {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width. A locked skill says what unlocks it in place of the bar and points */}
@@ -108,6 +109,7 @@ const styles = StyleSheet.create({
   cellTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameBox: { flex: 1 },
   faded: { opacity: 0.55 },
+  quickRow: { flexBasis: '100%' },
   name: { fontSize: 12, color: Colors.textSecondary },
   nameOn: { color: Colors.text, fontWeight: '700' },
   bar: { flex: 1, flexDirection: 'row', minWidth: 0 },

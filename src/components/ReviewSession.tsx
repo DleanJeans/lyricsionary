@@ -1,7 +1,7 @@
 import { setStudyLanguage } from '../services/usageTime';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
 import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
@@ -1181,7 +1181,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const langProgress = languageProgress(earlier, firstTries, answers.length);
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
   // The reviewed word as the quiz shows it, with this answer's points before they're saved
-  const [shownEntry, setShownEntry] = useState<WordEntry | null>(null);
+  const [shown, setShown] = useState<{ entry: WordEntry; quick?: string } | null>(null);
+  const shownEntry = shown?.entry ?? null;
+  const onShownEntry = useCallback((entry: WordEntry, quick?: string) => setShown({ entry, quick }), []);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
   const buildingShown = session && !finished && !typePicker && !preview && (growing ?? hostBuilding);
@@ -1369,7 +1371,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 onQuizStateChange={onQuizStateChange}
                 onCloseReview={stepAside}
                 onTypeTag={setTypeTag}
-                onShownEntry={setShownEntry}
+                onShownEntry={onShownEntry}
                 onWrongLanguage={skipQuiz}
                 inline={inline}
                 onLookUp={(entry, line, songId, songName) =>
@@ -1474,7 +1476,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {skillsDocked && (
             // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
             <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
-              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} />
+              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
             </View>
           )}
     </Shell>
@@ -1533,7 +1535,7 @@ function ReviewQuestion({
   inline,
   onPickCheck,
 }: {
-  onShownEntry?: (entry: WordEntry) => void;
+  onShownEntry?: (entry: WordEntry, quick?: string) => void;
   onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
   /** The quiz is dropped (its line was set to another language, or only speaking types are left and the mic is skipped): another takes its place */

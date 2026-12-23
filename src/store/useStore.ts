@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
 import { persist } from '../services/storageWrites';
 import { replaceEmDashes } from '../utils/deeplTranslation';
+import { fixLookalikes, fixWordLookalikes, hasCyrillic } from '../utils/lookalikes';
 import { trimRunOnContext } from '../utils/books/sentences';
 import { languagesOrGuess } from '../utils/guessSongLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, WordEntry } from '../types';
@@ -382,7 +383,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (json) {
         const songs = JSON.parse(json);
         // Migration: Initialize lastOpenedAt and openCount for existing songs
-        const migratedSongs = songs.map((song: Song) => ({
+        const migratedSongs = songs.map((song: Song) => fixLookalikes({
           ...song,
           lastOpenedAt: song.lastOpenedAt ?? song.updatedAt ?? song.createdAt,
           openCount: song.openCount ?? 0,
@@ -404,7 +405,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   saveSong: async (songName, artistName, originalLyrics, originalLanguages, translations, sourceUrl, sourceUrlTitle) => {
-    const song: Song = {
+    const song: Song = fixLookalikes<Song>({
       id: uuidv4(),
       songName,
       artistName,
@@ -417,7 +418,7 @@ export const useStore = create<AppState>((set, get) => ({
       updatedAt: Date.now(),
       lastOpenedAt: Date.now(),
       openCount: 0,
-    };
+    });
     const songs = [...get().songs, song];
     set({ songs, currentSongId: song.id });
     await persist(SONGS_KEY, () => JSON.stringify(songs));
@@ -427,7 +428,7 @@ export const useStore = create<AppState>((set, get) => ({
   updateSong: async (id, updates) => {
     const songs = get().songs.map((s) => {
       if (s.id !== id) return s;
-      const song = { ...s, ...updates, updatedAt: Date.now() };
+      const song = fixLookalikes({ ...s, ...updates, updatedAt: Date.now() });
       if (song.originalLanguages?.length || !('originalLanguages' in updates || 'originalLyrics' in updates)) return song;
       return { ...song, originalLanguages: languagesOrGuess(song.originalLanguages, song.originalLyrics) };
     });
@@ -608,6 +609,8 @@ export const useStore = create<AppState>((set, get) => ({
           }
           await AsyncStorage.setItem(CASE_TWINS_MERGED_KEY, '1');
         }
+        // Words saved with a lyrics site's Cyrillic look-alike letters, e.g. tragе (LYR-273)
+        if (hasCyrillic(json)) migratedWords = fixWordLookalikes(migratedWords) as typeof migratedWords;
         set({ words: migratedWords });
         if (JSON.stringify(migratedWords) !== JSON.stringify(loadedWords)) {
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));

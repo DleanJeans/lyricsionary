@@ -67,7 +67,7 @@ import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
-import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, spreadRanges } from '../utils/books/besideSentence';
+import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, revealedSentences, spreadRanges } from '../utils/books/besideSentence';
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
@@ -296,6 +296,7 @@ export default function ReadScreen() {
   useEffect(() => void loadBookSettings(), [loadBookSettings]);
   const fontSize = useBookSettings((s) => s.fontSize);
   const justifyText = useBookSettings((s) => s.justifyText);
+  const blurTranslation = useBookSettings((s) => s.blurTranslation);
   const lineSpacing = useBookSettings((s) => s.lineSpacing);
   const pageWidth = useBookSettings((s) => s.pageWidth);
   const marginTop = useBookSettings((s) => s.marginTop);
@@ -471,11 +472,18 @@ export default function ReadScreen() {
   const [hoveredLine, setHoveredLine] = useState<number | null>(null);
   const hoveredBeside = useMemo(() => new Set(hoveredLine === null || !paired ? [] : besideRefsOf(hoveredLine).map(refKey)), [hoveredLine, paired, besideRefsOf]);
   useEffect(() => setHoveredLine(null), [chapter, besideId]);
+  // Blurred translation (LYR-287): only what says the selected word's sentence can be read
+  const revealed = useMemo(
+    () => revealedSentences(selected?.line ?? null, selected ? besideRefsOf(selected.line) : [], matchRows, besideParagraphs),
+    [selected?.line, besideRefsOf, matchRows, besideParagraphs], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // A sentence of the version as the reader draws it: the hovered match lit, the selected word's meaning marked
   const versionSentence = (p: number, s: number, lead = '') => {
     const sentence = besideParagraphs[p]?.[s];
     if (!sentence) return null;
     const key = `${p}.${s}`;
+    // Blurred in place, so nothing moves when it is revealed
+    if (blurTranslation && !revealed.has(key)) return <React.Fragment key={key}>{lead}<Text style={styles.blurred}>{sentence}</Text></React.Fragment>;
     const pieces = markedPieces(sentence, besideMeaning?.get(key));
     const hovered = hoveredBeside.has(key);
     if (!hovered && pieces.length === 1) return lead + sentence;
@@ -491,7 +499,9 @@ export default function ReadScreen() {
   const versionParagraph = (p: number) => (besideParagraphs[p] ?? []).map((_, s) => versionSentence(p, s, s > 0 ? ' ' : ''));
   const versionLine = (line: number) => {
     const refs = besideRefsOf(line);
-    return refs.length ? refs.map((r, k) => versionSentence(r.p, r.s, k > 0 ? ' ' : '')) : pairedSentence.get(line) ?? '';
+    if (refs.length) return refs.map((r, k) => versionSentence(r.p, r.s, k > 0 ? ' ' : ''));
+    const text = pairedSentence.get(line) ?? '';
+    return blurTranslation && selected?.line !== line ? <Text style={styles.blurred}>{text}</Text> : text;
   };
 
   // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
@@ -1405,7 +1415,7 @@ export default function ReadScreen() {
                 data={rows}
                 keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
                 renderItem={renderRow}
-                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+                extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
                 onViewableItemsChanged={onViewableItemsChanged}
                 viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
                 initialNumToRender={8}
@@ -1477,7 +1487,7 @@ export default function ReadScreen() {
                   ref={besideListRef}
                   data={besideParagraphs}
                   keyExtractor={(_, i) => String(i)}
-                  extraData={[hitBeside, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside]}
+                  extraData={[hitBeside, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside, blurTranslation, revealed]}
                   initialNumToRender={10}
                   windowSize={7}
                   onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -1515,7 +1525,7 @@ export default function ReadScreen() {
             data={rows}
             keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
             renderItem={renderRow}
-            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
+            extraData={[lookups, selected, loadingWords, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, foundParagraph, sideBySide, split, besideMeaning, hoveredBeside, dragRange, marked]}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
             initialNumToRender={8}
@@ -1792,6 +1802,9 @@ const styles = StyleSheet.create({
   pairColumn: { flex: 1, minWidth: 0 },
   linePair: { marginBottom: 8 },
   translation: { color: Colors.textSecondary },
+  // Unreadable but the same size: the letters are clear and only their soft shadow shows. A shadow color under
+  // full opacity keeps the shadow on Android when the letters are transparent
+  blurred: { color: 'transparent', textShadowColor: 'rgba(160, 160, 184, 0.9)', textShadowRadius: 9, textShadowOffset: { width: 0, height: 0 } },
   translationBlock: { borderLeftWidth: 2, borderLeftColor: Colors.border, paddingLeft: 10 },
   justified: { justifyContent: 'space-between' },
   justifiedText: { textAlign: 'justify' },

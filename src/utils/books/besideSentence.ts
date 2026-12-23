@@ -32,6 +32,17 @@ export function besideMatches(rows: ParagraphPair[], paragraphs: string[][], bes
   return map;
 }
 
+/**
+ * With the translation blurred, the version's sentences to show ("paragraph.sentence"): the ones that say the
+ * selected sentence, or, where no match is sure, the whole of the paragraphs paired with its paragraph
+ */
+export function revealedSentences(line: number | null, refs: BesideRef[], rows: ParagraphPair[], besideParagraphs: string[][]): Set<string> {
+  if (line === null) return new Set();
+  if (refs.length) return new Set(refs.map(({ p, s }) => `${p}.${s}`));
+  const row = rows.find((r) => r.a.includes(Math.floor(line / 1000)));
+  return new Set((row?.b ?? []).flatMap((p) => (besideParagraphs[p] ?? []).map((_, s) => `${p}.${s}`)));
+}
+
 /** The text of the version's sentences, joined */
 export const besideText = (refs: BesideRef[], besideParagraphs: string[][]): string =>
   refs.map(({ p, s }) => besideParagraphs[p]?.[s] ?? '').filter(Boolean).join(' ');

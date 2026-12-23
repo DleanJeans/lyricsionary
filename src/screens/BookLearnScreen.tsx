@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import HostedReviewPane from '../components/HostedReviewPane';
 import { LearnModeSwitch } from '../components/LearnActionBar';
+import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import type { ReviewStatus } from '../components/ReviewSession';
 import ScreenWrapper from '../components/ScreenWrapper';
 import WriteMode from '../components/WriteMode';
@@ -24,6 +26,7 @@ import WordLookupScreen from './WordLookupScreen';
 export default function BookLearnScreen() {
   const isWide = useIsWide();
   const focused = useIsFocused();
+  const allScreens = useAllScreensSidebar();
   const hosted = useHostedReview();
   const review = hosted?.host === 'books' ? hosted : null;
   const [writing, setWriting] = useState(false);
@@ -60,13 +63,18 @@ export default function BookLearnScreen() {
   }, []);
   const position = reviewBadgePosition(status);
   const modeSwitch = (
-    <LearnModeSwitch
-      mode={writing ? 'write' : 'quiz'}
-      hiddenModes={['song']}
-      quizBadge={position}
-      quizTotal={position > 0 ? status?.total : undefined}
-      onModeChange={(next) => setWriting(next === 'write')}
-    />
+    <View style={styles.switches}>
+      <LearnModeSwitch
+        mode={writing ? 'write' : 'quiz'}
+        // With one Learn in the sidebar (LYR-295) the switch looks the same as Songs': Song off, books have none
+        hiddenModes={allScreens ? [] : ['song']}
+        disabledModes={allScreens ? ['song'] : []}
+        quizBadge={position}
+        quizTotal={position > 0 ? status?.total : undefined}
+        onModeChange={(next) => setWriting(next === 'write')}
+      />
+      {!writing && <ReviewSourceSwitch current="books" />}
+    </View>
   );
 
   return (
@@ -93,4 +101,5 @@ export default function BookLearnScreen() {
 const styles = StyleSheet.create({
   pane: { flex: 1 },
   hidden: { display: 'none' },
+  switches: { gap: 8, alignItems: 'flex-start' },
 });

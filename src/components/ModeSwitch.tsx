@@ -4,15 +4,19 @@ import { useNavigation } from '@react-navigation/native';
 import { TabSwitch } from './TabSwitch';
 import { useIsWide } from '../hooks/useLayout';
 import { modeSwitchFills } from '../utils/appMode';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import type { AppMode } from '../types';
 
 /**
  * Songs | Books at the top of Songs and Books (LYR-187). It only opens the other screen: the app's mode
- * follows the tab shown (AppNavigator), so Learn, Editor and the reader show or hide with it.
+ * follows the tab shown (AppNavigator), so Learn, Editor and the reader show or hide with it. Not on wide web
+ * (LYR-295), where the sidebar lists every screen.
  */
 export default function ModeSwitch({ current }: { current: AppMode }) {
   const navigation = useNavigation<any>();
   const fill = modeSwitchFills(Platform.OS, useIsWide());
+  // The sidebar lists Songs and Books both, so there's nothing to switch (LYR-295)
+  if (useAllScreensSidebar()) return null;
   return (
     <View style={[styles.row, !fill && styles.small]}>
       <TabSwitch

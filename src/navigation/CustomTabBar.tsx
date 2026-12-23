@@ -1,6 +1,7 @@
 import { useBooks } from '../store/useBooks';
 import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
-import { tabInMode } from '../utils/appMode';
+import { SIDEBAR_CHILDREN, tabInMode, tabInSidebar } from '../utils/appMode';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -128,6 +129,7 @@ const TAB_META: Record<
 
 export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const appMode = useBooks((s) => s.appMode);
+  const allScreens = useAllScreensSidebar();
   const readingHidden = useReadingFocus((s) => s.hidden);
   const lookupOnLeft = useReadingFocus((s) => s.lookupOnLeft);
   const { width } = useWindowDimensions();
@@ -204,20 +206,27 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         <View style={styles.divider} />
 
         {/* Nav items */}
-        {sidebarRoutes(state.routes).map((route) => {
+        {sidebarRoutes(state.routes, allScreens).map((route) => {
           const meta = TAB_META[route.name];
-          if (!meta || !tabInMode(route.name, appMode)) return null;
-          const focused = state.routes[state.index].key === route.key;
+          if (!meta || !tabInSidebar(route.name, appMode, allScreens)) return null;
+          const current = state.routes[state.index];
+          // The one Learn (LYR-295) stands for Books' Learn too, and opens the one of the mode you're in
+          const bothLearns = allScreens && route.name === 'Learn';
+          const focused = current.key === route.key || (bothLearns && current.name === 'BookLearn');
+          const target = (bothLearns && appMode === 'books' && state.routes.find((r) => r.name === 'BookLearn')) || route;
+          const child = allScreens && SIDEBAR_CHILDREN.includes(route.name);
           return (
             <Pressable
               key={route.key}
               style={({ pressed }) => [
                 styles.sideItem,
+                child && styles.sideItemChild,
                 collapsed && styles.sideItemCollapsed,
+                child && collapsed && styles.sideItemChildCollapsed,
                 focused && styles.sideItemActive,
                 pressed && styles.itemPressed,
               ]}
-              onPress={() => handlePress(route.name, route.key, focused)}
+              onPress={() => handlePress(target.name, target.key, focused)}
               accessibilityRole="tab"
               accessibilityLabel={meta.label}
               accessibilityHint={`Switch to ${meta.label}`}
@@ -230,7 +239,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
               ) : (
                 <Ionicons
                   name={focused ? meta.iconFocused : meta.icon}
-                  size={20}
+                  size={child ? 17 : 20}
                   color={focused ? Colors.primary : Colors.textMuted}
                 />
               )}
@@ -238,6 +247,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
                 <Text
                   style={[
                     styles.sideLabel,
+                    child && styles.sideLabelChild,
                     focused && styles.sideLabelActive,
                   ]}
                 >
@@ -405,6 +415,17 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     gap: 12,
     marginBottom: 4,
+  },
+  sideItemChild: {
+    marginLeft: 28,
+    minHeight: 40,
+    paddingVertical: 4,
+  },
+  sideItemChildCollapsed: {
+    marginLeft: 12,
+  },
+  sideLabelChild: {
+    fontSize: 14,
   },
   sideItemCollapsed: {
     justifyContent: 'center',

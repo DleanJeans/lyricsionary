@@ -62,7 +62,7 @@ import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { getRomanceBaseWord } from '../languages/romance';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, lineWords } from '../utils/reviewQuiz';
+import { buildReviewItems, buildSongReview, canReview, dueWords, lineWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
@@ -71,10 +71,13 @@ import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../component
 import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
+import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
+import { startSongsReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { buildRestInBackground, endReview, getSongsReview, startReview, useSongsReview } from '../navigation/reviewHost';
+import { endReview, getSongsReview, startReview, useSongsReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -668,6 +671,7 @@ export default function LearnScreen() {
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
   const hostedReview = useSongsReview();
+  const allScreens = useAllScreensSidebar();
   // The song of the question being asked can't be read until it's answered: its Song button stays off
   const quizLockedSong = useQuizLockedSong();
   const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
@@ -1782,15 +1786,7 @@ export default function LearnScreen() {
   );
   // Every due word, not just the opened song's (what the Words screen's review does)
   const reviewAllDue = () => {
-    const excluded = useStore.getState().excludedLanguages;
-    const ordered = orderDueWords(dueWords(words, Date.now(), words).filter((w) => canReview(w) && !isLanguageExcluded(excluded, w.language)), songs, words);
-    const FIRST = 60;
-    const totals: Record<string, number> = {};
-    for (const w of ordered) totals[w.language] = (totals[w.language] ?? 0) + 1;
-    const first = buildReviewItems(ordered.slice(0, FIRST), words, undefined, undefined, songs);
-    if (!first.length) return;
-    const key = startReview({ dueItems: first, dueTotals: totals });
-    buildRestInBackground(key, ordered.slice(FIRST), words, songs);
+    startSongsReview();
   };
   const allDueStrip = (
     <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
@@ -1828,13 +1824,16 @@ export default function LearnScreen() {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
       const reviewSwitch = (
-        <LearnModeSwitch
-          mode={writing ? 'write' : 'quiz'}
-          disabledModes={['song']}
-          quizBadge={reviewBadgePosition(reviewStatus)}
-          quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
-          onModeChange={(next) => setWriting(next === 'write')}
-        />
+        <View style={styles.switches}>
+          <LearnModeSwitch
+            mode={writing ? 'write' : 'quiz'}
+            disabledModes={['song']}
+            quizBadge={reviewBadgePosition(reviewStatus)}
+            quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
+            onModeChange={(next) => setWriting(next === 'write')}
+          />
+          {!writing && <ReviewSourceSwitch current="songs" />}
+        </View>
       );
       if (writing) {
         return (
@@ -2626,7 +2625,10 @@ export default function LearnScreen() {
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
         <View style={styles.noSongHeader}>
-          <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
+          <View style={styles.switches}>
+            <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
+            <ReviewSourceSwitch current="songs" />
+          </View>
         </View>
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
@@ -2640,6 +2642,11 @@ export default function LearnScreen() {
               {besideSwitch && searchOpen && searchBar}
               {/* Wide layouts: the buttons sit right next to the switch */}
               {besideSwitch && headerButtons}
+            </Animated.View>
+          )}
+          {showSwitch && inQuiz && allScreens && (
+            <Animated.View style={styles.headerSource} layout={headerMove}>
+              <ReviewSourceSwitch current="songs" />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
@@ -3014,6 +3021,9 @@ const styles = StyleSheet.create({
   quizPane: { flex: 1 },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
+  switches: { gap: 8, alignItems: 'flex-start' },
+  // Review's Songs | Books, pulled up under the mode switch's row
+  headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
   noSongHeader: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 12, flexDirection: 'row' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },

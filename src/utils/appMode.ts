@@ -44,3 +44,19 @@ export function startsInBooksMode(mode: AppMode): boolean {
 export function modeSwitchFills(os: string, wide: boolean): boolean {
   return !(os === 'web' && wide);
 }
+
+/**
+ * Wide web lists every screen in the sidebar (LYR-295): no Songs | Books switch on Songs and Books; one Learn,
+ * whose Review picks Songs' or Books' words
+ */
+export function sidebarShowsAllScreens(os: string, wide: boolean): boolean {
+  return os === 'web' && wide;
+}
+
+/** Whether the sidebar lists a tab: with every screen listed, Books' Learn is reached through Learn */
+export function tabInSidebar(name: string, mode: AppMode, allScreens: boolean): boolean {
+  return allScreens ? name !== 'BookLearn' : tabInMode(name, mode);
+}
+
+/** Screens drawn indented under the one they belong to when every screen is listed */
+export const SIDEBAR_CHILDREN = ['Editor', 'Read'];

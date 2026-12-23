@@ -105,6 +105,8 @@ export type SkillCarry = Partial<Record<Skill, { easy?: number; hard?: number }>
 export interface Refresh {
   next: number;
   step: number;
+  /** The last check was missed (LYR-280): it's asked again at once, and passing it starts the waits over */
+  missed?: boolean;
 }
 
 /**
@@ -125,6 +127,8 @@ export interface SkillWord {
   quizTypes?: Record<string, TypeResult>;
   skillCarry?: SkillCarry;
   refresh?: Refresh;
+  /** When each skill last had a quiz of its own, so a refresh rechecks the one left longest (LYR-280) */
+  quiz?: { skillAt?: Partial<Record<Skill, number>> };
   /**
    * A word with two or more meanings: each meaning's Meaning progress, by its meaningKey. Listening,
    * Writing and Speaking stay the word's own (quizTypes), since sound and spelling are the same for every meaning.
@@ -417,20 +421,39 @@ function hardSkillsToday(word: SkillWord, now: number): Set<Skill> {
 /** Whether the word is at 100% and its refresh has come */
 export const isRefreshDue = (word: SkillWord, now: number) => !!word.refresh && now >= word.refresh.next && wordScore(word) >= 100;
 
+/** A missed refresh: due again at once, and back to the first wait once it's passed (LYR-280) */
+const missedRefresh = (now: number): Refresh => ({ step: 0, next: now, missed: true });
+
+/** When the skill was last tested: by a quiz of its own, or by any quiz type that counts toward it */
+const lastTestedAt = (word: SkillWord, skill: Skill) =>
+  Object.entries(word.quizTypes ?? {}).reduce((last, [id, r]) => (skillType(id)?.skills.includes(skill) ? Math.max(last, r.at) : last), word.quiz?.skillAt?.[skill] ?? 0);
+
+/** The types a refresh picks from: the hard ones, or all of them for a word that can take no hard one */
+const refreshTypes = (all: SkillType[]) => {
+  const hard = all.filter((t) => t.version === 'hard');
+  return hard.length ? hard : all;
+};
+
+/**
+ * A refresh's order (LYR-280): first the types testing the skill left longest, of those the ones
+ * testing two skills, then the type answered longest ago
+ */
+function byLongestUntested(word: SkillWord, types: SkillType[]): SkillType[] {
+  const oldest = (t: SkillType) => Math.min(...t.skills.map((s) => lastTestedAt(word, s)));
+  const answeredAt = (t: SkillType) => word.quizTypes?.[t.id]?.at ?? 0;
+  return [...types].sort((a, b) => oldest(a) - oldest(b) || b.skills.length - a.skills.length || answeredAt(a) - answeredAt(b));
+}
+
 /**
  * The quiz types Review can ask the word now, best first: the earliest skill in the order that
  * isn't full, easy types first while it's under 50, ones answered wrong before ones not asked yet.
- * A refresh asks one of the word's hard types instead. Empty when nothing can count now.
+ * A refresh asks one of the word's hard types instead, rotating through the skills. Empty when nothing can count now.
  */
 export function askableTypes(word: SkillWord, now: number, only?: readonly Skill[]): SkillType[] {
   const all = availableTypes(word);
   // The review picker's skill filter: only the types that belong to a ticked skill
   const types = only ? all.filter((t) => only.includes(t.skills[0])) : all;
-  if (isRefreshDue(word, now)) {
-    const hard = types.filter((t) => t.version === 'hard');
-    const ticked = hard.filter((t) => word.quizTypes?.[t.id]?.correct);
-    return ticked.length ? ticked : hard;
-  }
+  if (isRefreshDue(word, now)) return byLongestUntested(word, refreshTypes(all).filter((t) => types.includes(t)));
   return openTypes(word, now, types)
     .sort((a, b) => a.rank - b.rank)
     .map((o) => o.type);
@@ -485,7 +508,7 @@ export const skillMask = (skills: readonly Skill[]): number => skills.reduce((m,
  */
 export function askableSkillMask(word: SkillWord, now: number): number {
   const all = availableTypes(word);
-  const types = isRefreshDue(word, now) ? all.filter((t) => t.version === 'hard') : openTypes(word, now, all).map((o) => o.type);
+  const types = isRefreshDue(word, now) ? refreshTypes(all) : openTypes(word, now, all).map((o) => o.type);
   return skillMask(types.map((t) => t.skills[0]));
 }
 
@@ -528,11 +551,13 @@ function typeTick(word: SkillWord, type: SkillType, typeId: string, correct: boo
   return { quizTypes, skillCarry };
 }
 
-/** The refresh after a change: a passed refresh doubles the wait, and a word that just got to 100% gets its first */
+/** The refresh after a change: a passed refresh doubles the wait (back to the first one if it was missed before), and a word that just got to 100% gets its first */
 function nextRefresh(before: SkillWord, after: SkillWord, refreshing: boolean, right: boolean, now: number): Refresh | undefined {
   let refresh = before.refresh;
-  if (refreshing && right) refresh = { step: (refresh?.step ?? 0) + 1, next: now + REFRESH_DAYS * DAY_MS * 2 ** ((refresh?.step ?? 0) + 1) };
-  else if (wordScore(after) >= 100 && (!refresh || wordScore(before) < 100)) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  if (refreshing && right) {
+    const step = refresh?.missed ? 0 : (refresh?.step ?? 0) + 1;
+    refresh = { step, next: now + REFRESH_DAYS * DAY_MS * 2 ** step };
+  } else if (wordScore(after) >= 100 && (!refresh || wordScore(before) < 100)) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
   return refresh;
 }
 
@@ -546,7 +571,8 @@ function typeAnswer(word: SkillWord, typeId: string | undefined, correct: boolea
   if (!ticks) return unchanged;
   // The word's own results keep every type, since Listening, Writing and Speaking and a hard answer a day go by them
   const senses = key ? withSense(word, key, (s) => typeTick(s, type, typeId, correct, hinted, now, refreshing, hintPoints) ?? s) : word.senses;
-  return { ...ticks, senses, refresh: nextRefresh(word, { ...word, ...ticks, senses }, refreshing, correct && !hinted, now) };
+  const refresh = refreshing && !correct ? missedRefresh(now) : nextRefresh(word, { ...word, ...ticks, senses }, refreshing, correct && !hinted, now);
+  return { ...ticks, senses, refresh };
 }
 
 /**
@@ -633,7 +659,9 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
     const after = { ...w, senses };
     w = { ...after, refresh: nextRefresh(word, after, false, false, now) };
   }
-  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses };
+  // A missed refresh counts even when the miss only took carried points
+  const refresh = !correct && isRefreshDue(word, now) ? missedRefresh(now) : w.refresh;
+  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh, senses: w.senses };
 }
 
 /**
@@ -657,7 +685,8 @@ export function afterRetryMiss(word: SkillWord, typeId: string, now: number, def
   const carry = word.skillCarry?.[main];
   const step = carry?.hard ? { hard: carry.hard - 1 } : carry?.easy ? { easy: carry.easy - 1 } : undefined;
   const w = carry && step ? { ...word, skillCarry: { ...word.skillCarry, [main]: { ...carry, ...step } } } : word;
-  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh: w.refresh, senses: w.senses };
+  const refresh = isRefreshDue(word, now) ? missedRefresh(now) : w.refresh;
+  return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh, senses: w.senses };
 }
 
 /** The Fill in the blank quiz types whose right answer also gives the line's other saved words a little Meaning */

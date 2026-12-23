@@ -6,7 +6,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clampSidebarWidth, useSidebarWidth, SIDE_NAV_WIDTH, SIDEBAR_WIDTH_KEY } from '../src/hooks/useLayout';
+import { clampSidebarWidth, sidebarWidthOf, useSidebarWidth, SIDE_NAV_COLLAPSED_WIDTH, SIDE_NAV_WIDTH, SIDEBAR_ANIMATION_MS, SIDEBAR_COLLAPSED_KEY, SIDEBAR_WIDTH_KEY } from '../src/hooks/useLayout';
 
 describe('resizable web sidebar', () => {
   it('keeps the dragged width between 180 and 480', () => {
@@ -20,5 +20,18 @@ describe('resizable web sidebar', () => {
     expect(useSidebarWidth.getState().width).toBe(320);
     useSidebarWidth.getState().save();
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(SIDEBAR_WIDTH_KEY, '320');
+  });
+  it('collapses to the narrow column, keeps the dragged width, saves it and animates briefly (LYR-248)', () => {
+    vi.useFakeTimers();
+    useSidebarWidth.getState().setWidth(300);
+    useSidebarWidth.getState().setCollapsed(true);
+    expect(sidebarWidthOf(useSidebarWidth.getState())).toBe(SIDE_NAV_COLLAPSED_WIDTH);
+    expect(useSidebarWidth.getState().animating).toBe(true);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(SIDEBAR_COLLAPSED_KEY, 'true');
+    vi.advanceTimersByTime(SIDEBAR_ANIMATION_MS);
+    expect(useSidebarWidth.getState().animating).toBe(false);
+    useSidebarWidth.getState().setCollapsed(false);
+    expect(sidebarWidthOf(useSidebarWidth.getState())).toBe(300);
+    vi.useRealTimers();
   });
 });

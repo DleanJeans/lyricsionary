@@ -18,7 +18,7 @@ describe('sidebar', () => {
   ])('%s shows the shared progress, the account with the cog, and Updates and Restart', (_, src) => {
     expect(src).toMatch(/<ProgressPanel\s/);
     expect(src).toMatch(/<SidebarAccountRow\s+onOpenSettings=\{(openSettings|\(\) => \{\s+openSettings\(\);)/);
-    expect(src).toMatch(/<VersionInfo \/>/);
+    expect(src).toMatch(/<VersionInfo[^>]*\/>/);
   });
 
   it.each([

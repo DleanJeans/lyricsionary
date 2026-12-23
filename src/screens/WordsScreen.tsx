@@ -22,7 +22,7 @@ import { Colors, getMasteryLevelColor, ui } from '../constants/theme';
 import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
-import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { searchSavedWords } from '../utils/savedWordSearch';
 import WordLookupScreen from './WordLookupScreen';
@@ -405,7 +405,7 @@ export default function WordsScreen() {
   // With room for them, Top shows Common, Seen and Missed side by side as columns, and Unsaved shows its
   // words as a grid of cards, instead of one long list with most of the width empty
   const { width: windowWidth } = useWindowDimensions();
-  const sidebarWidth = useSidebarWidth((s) => s.width);
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
   const listWidth = wordsListWidth(windowWidth, { wide: isWide, sidebarWidth, panelOpen: !!lookupParams });
   // Top's columns: Common, Seen and Missed, with Unsaved as a fourth when the width fits it
   const columnCount = topColumnCount(listWidth);

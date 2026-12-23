@@ -22,7 +22,7 @@ import { Colors, Radius, Opacity } from '../constants/theme';
 export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart';
 
 /** Updates and Restart (Reload on web), side by side and the same size (stacked when too narrow), docked at the bottom of the sidebar and in Settings' App */
-export default function VersionInfo() {
+export default function VersionInfo({ compact = false }: { compact?: boolean }) {
   const [isChecking, setIsChecking] = useState(false);
   const updateReady = useStore((s) => s.updateReady);
   const notify = (title: string, message: string) => {
@@ -107,19 +107,19 @@ export default function VersionInfo() {
   if (updateReady) {
     const label = 'Update available. Reload to update.';
     return (
-      <View style={styles.container}>
-        <TouchableOpacity style={[styles.button, styles.primaryButton]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
+      <View style={[styles.container, compact && styles.column]}>
+        <TouchableOpacity style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
           <Ionicons name="reload-outline" size={ICON_SIZE} color={Colors.text} />
-          <Text style={styles.buttonText}>{label}</Text>
+          {!compact && <Text style={styles.buttonText}>{label}</Text>}
         </TouchableOpacity>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, compact && styles.column]}>
       <TouchableOpacity
-        style={[styles.button, styles.primaryButton, isChecking && styles.buttonDisabled]}
+        style={[styles.button, styles.primaryButton, compact && styles.square, isChecking && styles.buttonDisabled]}
         onPress={handleUpdateCheck}
         disabled={isChecking}
         accessibilityRole="button"
@@ -130,13 +130,13 @@ export default function VersionInfo() {
         ) : (
           <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
         )}
-        <Text style={styles.buttonText}>Check updates</Text>
+        {!compact && <Text style={styles.buttonText}>Check updates</Text>}
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity style={[styles.button, styles.restartButton]} onPress={handleRestart} accessibilityRole="button">
+      <TouchableOpacity style={[styles.button, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
         <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={ICON_SIZE} color={Colors.text} />
-        <Text style={styles.buttonText}>{RESTART_LABEL}</Text>
+        {!compact && <Text style={styles.buttonText}>{RESTART_LABEL}</Text>}
       </TouchableOpacity>
     </View>
   );
@@ -161,6 +161,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: Radius.button,
     gap: 5,
+  },
+  // The collapsed sidebar (LYR-248): icon buttons, one under the other
+  column: {
+    flexDirection: 'column',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+  },
+  square: {
+    width: 40,
+    height: 40,
+    flexGrow: 0,
+    flexBasis: 'auto',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
   },
   primaryButton: {
     backgroundColor: Colors.primary,

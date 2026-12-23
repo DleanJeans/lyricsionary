@@ -18,7 +18,7 @@ const TONE_COLORS: Record<StatusTone, string> = {
  * The sidebar's account line: avatar, name and how syncing went, with the Settings cog beside it.
  * The whole line opens Settings too, where the full account card is.
  */
-export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: () => void }) {
+export default function SidebarAccountRow({ onOpenSettings, compact = false }: { onOpenSettings: () => void; compact?: boolean }) {
   const { user, cachedUser, authReady, syncing, lastSyncAt, error } = useSyncStatus();
   const [now, setNow] = useState(Date.now());
   // Keeps "Synced 2 min ago" current
@@ -32,9 +32,9 @@ export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: 
   const dot = TONE_COLORS[tone];
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, compact && styles.column]}>
       <Pressable
-        style={({ pressed }) => [styles.account, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.account, compact && styles.accountCompact, pressed && styles.pressed]}
         onPress={onOpenSettings}
         accessibilityRole="button"
         accessibilityLabel={`${user_?.displayName ?? (user_ ? 'Signed in' : 'Not signed in')}, ${status}. Open Settings`}
@@ -44,6 +44,10 @@ export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: 
         ) : (
           <Ionicons name="person-circle-outline" size={34} color={Colors.textSecondary} />
         )}
+        {/* Collapsed (LYR-248): the sync status is the dot on the avatar */}
+        {compact ? (
+          <View style={[styles.badge, { backgroundColor: dot }]} />
+        ) : (
         <View style={styles.flex}>
           <Text style={styles.name} numberOfLines={1}>
             {user_ ? (user_.displayName ?? 'Signed in') : authReady ? 'Not signed in' : 'Loading account…'}
@@ -55,6 +59,7 @@ export default function SidebarAccountRow({ onOpenSettings }: { onOpenSettings: 
             </Text>
           </View>
         </View>
+        )}
       </Pressable>
       <TouchableOpacity style={styles.cog} onPress={onOpenSettings} accessibilityRole="button" accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={20} color={Colors.primaryLight} />
@@ -67,6 +72,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   account: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   pressed: { opacity: 0.7 },
+  column: { flexDirection: 'column' },
+  // Just the avatar, with the status dot on its lower right corner
+  accountCompact: { flex: 0, width: 34, minHeight: 34, gap: 0 },
+  badge: { position: 'absolute', right: -2, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: Colors.surface },
   flex: { flex: 1 },
   avatar: { width: 34, height: 34, borderRadius: 17 },
   name: { fontSize: 15, fontWeight: '600', color: Colors.text },

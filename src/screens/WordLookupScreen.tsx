@@ -71,7 +71,7 @@ import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
-import { useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { sidebarWidthOf, useIsWide, useSidebarTransition, useSidebarWidth } from '../hooks/useLayout';
 import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
@@ -1174,7 +1174,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   // A quiz type tapped in the Skills table, asked once with this word as practice
   const isWide = useIsWide();
-  const sidebarWidth = useSidebarWidth((s) => s.width);
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
+  const sidebarTransition = useSidebarTransition('padding-left');
   const [preview, setPreview] = useState<ReviewItem[] | null>(null);
   const [previewNote, setPreviewNote] = useState<string | null>(null);
   const previewType = (typeId: string) => {
@@ -1347,7 +1348,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }]}
+      style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }, !embedded && sidebarTransition]}
       // Android pans the window for the keyboard already, and 'height' left a gap above the system nav once the tab bar was hidden
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}

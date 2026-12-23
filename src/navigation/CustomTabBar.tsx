@@ -13,7 +13,7 @@ import SidebarAccountRow from '../components/SidebarAccountRow';
 import { openSettings } from './navigationRef';
 import { sidebarRoutes } from './sidebarOrder';
 import { Colors } from '../constants/theme';
-import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
@@ -133,7 +133,12 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWide = width >= WIDE_BREAKPOINT;
-  const sidebarWidth = useSidebarWidth((s) => s.width);
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
+  const collapsed = useSidebarWidth((s) => s.collapsed);
+  const animating = useSidebarWidth((s) => s.animating);
+  const setCollapsed = useSidebarWidth((s) => s.setCollapsed);
+  const widthTransition = useSidebarTransition('width');
+  const appName = Constants.expoConfig?.name ?? 'Lyricsionary';
   const dragStart = useRef(0);
   // Dragging the sidebar's right edge resizes it (mouse on web)
   const resizer = useResizeDrag({
@@ -172,16 +177,28 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
             paddingTop: Math.max(insets.top, 20),
             paddingBottom: Math.max(insets.bottom, 12),
           },
+          collapsed && styles.sidebarCollapsed,
+          animating && styles.clip,
+          widthTransition,
         ]}
       >
         {/* Logo */}
-        <View style={styles.logoRow}>
+        <View style={[styles.logoRow, collapsed && styles.logoColumn]}>
           <Ionicons
             name="musical-notes"
             size={26}
             color={Colors.primary}
           />
-          <Text style={styles.appName}>{Constants.expoConfig?.name ?? 'Lyricsionary'}</Text>
+          {/* A narrow sidebar gets a smaller name, so it stays whole beside the button */}
+          {!collapsed && <Text style={[styles.appName, sidebarWidth < 215 && styles.appNameSmall]}>{appName}</Text>}
+          <Pressable
+            style={({ pressed }) => [styles.collapseButton, pressed && styles.itemPressed]}
+            onPress={() => setCollapsed(!collapsed)}
+            accessibilityRole="button"
+            accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={18} color={Colors.primaryLight} />
+          </Pressable>
         </View>
 
         <View style={styles.divider} />
@@ -196,6 +213,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
               key={route.key}
               style={({ pressed }) => [
                 styles.sideItem,
+                collapsed && styles.sideItemCollapsed,
                 focused && styles.sideItemActive,
                 pressed && styles.itemPressed,
               ]}
@@ -216,32 +234,39 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
                   color={focused ? Colors.primary : Colors.textMuted}
                 />
               )}
-              <Text
-                style={[
-                  styles.sideLabel,
-                  focused && styles.sideLabelActive,
-                ]}
-              >
-                {meta.label}
-              </Text>
+              {!collapsed && (
+                <Text
+                  style={[
+                    styles.sideLabel,
+                    focused && styles.sideLabelActive,
+                  ]}
+                >
+                  {meta.label}
+                </Text>
+              )}
             </Pressable>
           );
         })}
 
-        {/* Progress under the nav, scrolling when the window is short; settings live on their own screen */}
-        <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.versionInfoContainer}>
-            <View style={styles.divider} />
-            <ProgressPanel onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
-          </View>
-        </ScrollView>
+        {/* Progress under the nav, scrolling when the window is short; settings live on their own screen.
+            Collapsed (LYR-248): no progress, only the space */}
+        {collapsed ? (
+          <View style={styles.sideScroll} />
+        ) : (
+          <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.versionInfoContainer}>
+              <View style={styles.divider} />
+              <ProgressPanel onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
+            </View>
+          </ScrollView>
+        )}
         {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
         <View style={styles.sideFooter}>
-          <VersionInfo />
+          <VersionInfo compact={collapsed} />
           <View style={styles.divider} />
-          <SidebarAccountRow onOpenSettings={openSettings} />
+          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} />
         </View>
-        <View {...resizer} style={styles.resizeHandle} />
+        {!collapsed && <View {...resizer} style={styles.resizeHandle} />}
       </View>
     );
   }
@@ -317,6 +342,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     zIndex: 100,
   },
+  sidebarCollapsed: {
+    paddingHorizontal: 8,
+  },
+  clip: {
+    overflow: 'hidden',
+  },
   resizeHandle: {
     position: 'absolute',
     top: 0,
@@ -329,14 +360,33 @@ const styles = StyleSheet.create({
   logoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 8,
+    gap: 6,
+    paddingLeft: 4,
     paddingBottom: 16,
   },
+  logoColumn: {
+    flexDirection: 'column',
+    gap: 10,
+    paddingLeft: 0,
+  },
   appName: {
+    flex: 1,
     fontSize: 17,
     fontWeight: '700',
     color: Colors.text,
+  },
+  appNameSmall: {
+    fontSize: 13,
+  },
+  collapseButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   divider: {
     height: 1,
@@ -355,6 +405,10 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     gap: 12,
     marginBottom: 4,
+  },
+  sideItemCollapsed: {
+    justifyContent: 'center',
+    paddingHorizontal: 0,
   },
   sideItemActive: {
     backgroundColor: `${Colors.primary}22`,

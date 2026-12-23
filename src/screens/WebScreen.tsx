@@ -19,7 +19,7 @@ import Toast from '../components/Toast';
 import { WebView } from '../components/WebView';
 import { Colors } from '../constants/theme';
 import { isMostlyLatin, isRomanized } from '../constants/languages';
-import { useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useStore } from '../store/useStore';
 import { cleanGeniusLyrics } from '../utils/cleanLyrics';
 import { joinChunks, remapTranslation, replaceEmDashes } from '../utils/deeplTranslation';
@@ -60,7 +60,8 @@ export default function WebScreen() {
   const resetDeeplTranslation = useStore((s) => s.resetDeeplTranslation);
   const { width } = useWindowDimensions();
   const isWide = width >= WIDE_BREAKPOINT;
-  const sidebarWidth = useSidebarWidth((s) => s.width);
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
+  const sidebarTransition = useSidebarTransition('padding-left');
   const insets = useSafeAreaInsets();
   const setWebSite = useStore((s) => s.setWebSite);
   const webViewRef = useRef<WebView>(null);
@@ -436,6 +437,7 @@ export default function WebScreen() {
         isWide && {
           paddingLeft: sidebarWidth,
         },
+        sidebarTransition,
       ]}
     >
       <View

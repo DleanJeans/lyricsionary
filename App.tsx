@@ -17,6 +17,7 @@ import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMess
 import { loadUnfinishedStart, markStartupDone, markStartupLeft, markStartupStep } from './src/services/startupProgress';
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
+import { useReadingFocus } from './src/store/useReadingFocus';
 import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
@@ -310,6 +311,7 @@ function AppContent() {
         track('Learn settings', loadLearnSettings),
         track('activity', loadActivity),
         track('books', () => useBooks.getState().loadBooks()),
+        track('Read view', () => useReadingFocus.getState().load()),
       ]);
       if (!mounted) return;
       if (!safeStart) {

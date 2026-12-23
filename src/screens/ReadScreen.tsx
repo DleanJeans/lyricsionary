@@ -169,8 +169,9 @@ export default function ReadScreen() {
   const besideListRef = useRef<FlatList<string[]>>(null);
   const [headerWidth, setHeaderWidth] = useState(360);
   // Tap the cover or title to shrink them into a mini-cover on the button row (LYR-227); tap the mini-cover to bring them back
-  const [coverMini, setCoverMini] = useState(false);
-  const miniProgress = useSharedValue(0);
+  const coverMini = useReadingFocus((s) => s.coverMini);
+  const setCoverMini = useReadingFocus((s) => s.setCoverMini);
+  const miniProgress = useSharedValue(coverMini ? 1 : 0);
   useEffect(() => {
     miniProgress.value = withTiming(coverMini ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) });
   }, [coverMini, miniProgress]);
@@ -1165,7 +1166,7 @@ export default function ReadScreen() {
           <Animated.View style={styles.titleRow} layout={LinearTransition.duration(220)} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => setCoverMini((m) => !m)}
+              onPress={() => setCoverMini(!coverMini)}
               accessibilityRole="button"
               accessibilityLabel={coverMini ? 'Show the title and cover' : 'Shrink the cover and title'}
             >

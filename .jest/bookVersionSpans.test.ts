@@ -13,4 +13,8 @@ describe("spans inside a book version's text", () => {
     }
     expect(source).not.toMatch(/<Text style=\{styles\.resultMatch\}>/);
   });
+
+  it('lights the hovered sentence by its text colour only, with no background', () => {
+    expect(source).toMatch(/besideHovered: \{ color: Colors\.text \}/);
+  });
 });

@@ -1830,7 +1830,7 @@ const styles = StyleSheet.create({
   besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },
   besideParagraphHit: { borderLeftColor: Colors.primaryLight, color: Colors.text },
   // LYR-237: the version's sentences that say the hovered one, and the selected word's meaning in them
-  besideHovered: { color: Colors.text, backgroundColor: 'rgba(162, 155, 254, 0.16)', borderRadius: 3 },
+  besideHovered: { color: Colors.text },
   besideMeaning: { color: Colors.text, backgroundColor: 'rgba(108, 92, 231, 0.45)' },
   sentenceHover: { display: 'contents' } as any,
   quickPill: { gap: 4, paddingHorizontal: 10, borderColor: Colors.primaryLight },

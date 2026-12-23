@@ -1,6 +1,6 @@
-// The Explain in Google question: what a word or phrase means in a lyric line
+// The Explain in Google question: what a word or phrase means in a sentence
 export const explainInGoogleQuery = (word: string, language: string, line: string) =>
-  `What does ${word} mean in this ${language} lyric line ${line}?`;
+  `What does ${word} mean in this ${language} sentence "${line}"?`;
 
 // Web opens it in a new tab (Google's AI answer no longer shows inside an iframe), so no igu=1
 export const explainInGoogleTabUrl = (word: string, language: string, line: string) =>

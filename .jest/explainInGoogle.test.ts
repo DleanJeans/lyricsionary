@@ -20,8 +20,8 @@ describe('Explain in Google first press', () => {
 });
 
 describe('Explain in Google query and tab', () => {
-  it('asks what the word means in the lyric line', () => {
-    expect(explainInGoogleQuery('Herz', 'German', 'Mein Herz brennt')).toBe('What does Herz mean in this German lyric line Mein Herz brennt?');
+  it('asks what the word means in the quoted sentence', () => {
+    expect(explainInGoogleQuery('Herz', 'German', 'Mein Herz brennt')).toBe('What does Herz mean in this German sentence "Mein Herz brennt"?');
   });
 
   it('uses a normal search URL without the iframe flag', () => {

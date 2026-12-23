@@ -1,18 +1,25 @@
-import React, { ReactNode, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
+import { draggedHeight, releasedHeight, visibleHeight } from '../utils/sheetDrag';
 import { sheetInset } from '../utils/sheetInset';
 
 // How much of the screen the sheet can take, resting and dragged up
 const RESTING = 0.45;
 const EXPANDED = 0.8;
-// How far the handle is dragged before it counts
-const DRAG = 40;
-// Sliding up into place, and growing or shrinking, takes a second; closing is quicker
+// Sliding up into place takes a second; closing, and settling after a drag or a tap on the handle, is quicker
 const SLIDE_MS = 1000;
 const CLOSE_MS = 250;
+const SETTLE_MS = 250;
 const easing = Easing.out(Easing.cubic);
+// How far the finger moves on the handle before it's a drag and not a tap
+const DRAG_START = 6;
+// The handle's row and the sheet's top border, above the content
+const HANDLE_HEIGHT = 18;
+const CHROME = HANDLE_HEIGHT + 1;
 // The display settings' sheets (LYR-258): never past half the screen, so what they change stays in sight
 export const SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 };
 
@@ -21,9 +28,12 @@ export const SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 };
  * nothing above the lyrics moves and they keep most of the screen. It slides up into place over the
  * lyrics (moving, not resizing them, so it stays smooth) and tells onHeight how much it covers once it
  * settles, for the lyrics to scroll clear of it. It takes at most about half the screen and scrolls
- * inside; dragging its handle up gives it more room, and dragging it down closes it. With closing, it
- * slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's content
- * (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
+ * inside; dragging its handle resizes it under the finger, and dragging it down past resting closes it. With
+ * closing, it slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's
+ * content (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
+ *
+ * The sheet is always laid out at its biggest and hangs below the bottom edge, cut off there; resizing only
+ * moves it up and down on the UI thread, so a drag lays out and renders nothing (LYR-272).
  */
 export default function WordSheet({
   children,
@@ -55,105 +65,199 @@ export default function WordSheet({
   expandedTo?: number;
 }) {
   const { height: windowHeight } = useWindowDimensions();
-  const [expanded, setExpanded] = useState(false);
+  const restingHeight = windowHeight * resting;
+  const biggest = windowHeight * expandedTo;
+
+  // The height it settled at, as a share of the screen so it survives a rotation or the keyboard
+  const [settled, setSettled] = useState(resting);
+  const settledHeight = Math.min(biggest, windowHeight * settled);
+  const expanded = settled > resting + 0.005;
+
+  // The height it's dragged to, what its content needs, and how far it has slid in (0 is out of sight)
+  const height = useSharedValue(restingHeight);
+  const natural = useSharedValue(0);
+  const slidIn = useSharedValue(0);
+  const visible = useDerivedValue(() => visibleHeight(height.value, natural.value));
+
+  const settleAt = useCallback((to: number) => setSettled(to / windowHeight), [windowHeight]);
+  const settleTo = useCallback((to: number) => {
+    'worklet';
+    height.value = withTiming(to, { duration: SETTLE_MS, easing }, (finished) => {
+      if (finished) scheduleOnRN(settleAt, to);
+    });
+  }, [height, settleAt]);
+
   // A new word opens resting
-  useEffect(() => setExpanded(false), [resetKey]);
-
-  // Off screen until its height is known, then slides up from just below
-  const translateY = useSharedValue(windowHeight);
-  const sheetHeight = useRef(0);
-  const shown = useRef(false);
-  const maxHeight = useSharedValue(windowHeight * resting);
+  const settledRef = useRef(settledHeight);
+  settledRef.current = settledHeight;
+  const firstWord = useRef(true);
   useEffect(() => {
-    maxHeight.value = withTiming(windowHeight * (expanded ? expandedTo : resting), { duration: SLIDE_MS, easing });
+    if (!firstWord.current) settleTo(restingHeight);
+    firstWord.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, windowHeight, resting, expandedTo]);
+  }, [resetKey]);
+  // The screen turned or changed size
+  useEffect(() => {
+    height.value = settledRef.current;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [windowHeight, resting, expandedTo]);
 
-  const onClosedRef = useRef(onClosed);
-  onClosedRef.current = onClosed;
+  // Dragged down to close: the parent usually answers with closing. If it keeps the sheet (another card takes
+  // the place), it goes back to resting.
+  const [closeAsked, setCloseAsked] = useState(0);
+  const latest = useRef({ onClose, onClosed, onHeight });
+  latest.current = { onClose, onClosed, onHeight };
+  const askClose = useCallback(() => {
+    latest.current.onClose?.();
+    setCloseAsked((n) => n + 1);
+  }, []);
+
+  const shown = useRef(false);
   useEffect(() => {
     if (!closing) {
-      if (shown.current) translateY.value = withTiming(0, { duration: CLOSE_MS, easing });
+      if (shown.current) {
+        slidIn.value = withTiming(1, { duration: CLOSE_MS, easing });
+        settleTo(restingHeight);
+      }
       return;
     }
-    translateY.value = withTiming(sheetHeight.current, { duration: CLOSE_MS, easing });
-    const timer = setTimeout(() => onClosedRef.current?.(), CLOSE_MS);
+    slidIn.value = withTiming(0, { duration: CLOSE_MS, easing });
+    const timer = setTimeout(() => latest.current.onClosed?.(), CLOSE_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [closing]);
+  }, [closing, closeAsked]);
 
   // The height it covers goes out once it stops changing, not on every frame of growing
   const heightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const naturalRef = useRef(0);
+  const reportHeight = () => {
+    if (heightTimer.current) clearTimeout(heightTimer.current);
+    heightTimer.current = setTimeout(() => latest.current.onHeight?.(visibleHeight(settledRef.current, naturalRef.current)), 150);
+  };
+  useEffect(() => {
+    if (shown.current) reportHeight();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledHeight]);
   useEffect(() => () => {
     if (heightTimer.current) clearTimeout(heightTimer.current);
-    onHeightRef.current?.(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    latest.current.onHeight?.(0);
   }, []);
-  const onHeightRef = useRef(onHeight);
-  onHeightRef.current = onHeight;
-  const onLayout = (e: LayoutChangeEvent) => {
-    const h = e.nativeEvent.layout.height;
-    sheetHeight.current = h;
+  const onContentLayout = (e: LayoutChangeEvent) => {
+    naturalRef.current = e.nativeEvent.layout.height + CHROME;
+    natural.value = naturalRef.current;
     if (!shown.current && !closing) {
       shown.current = true;
-      translateY.value = h;
-      translateY.value = withTiming(0, { duration: SLIDE_MS, easing });
+      slidIn.value = withTiming(1, { duration: SLIDE_MS, easing });
     }
-    if (heightTimer.current) clearTimeout(heightTimer.current);
-    heightTimer.current = setTimeout(() => onHeightRef.current?.(sheetHeight.current), 150);
+    reportHeight();
   };
 
-  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
-  const scrollStyle = useAnimatedStyle(() => ({ maxHeight: maxHeight.value }));
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -visible.value * slidIn.value }] }));
 
-  const latest = useRef({ expanded, onClose });
-  latest.current = { expanded, onClose };
-  const pan = useRef(
-    PanResponder.create({
-      // A tap goes to the handle's button; a drag is taken from it
-      onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dy) > 6,
-      onPanResponderRelease: (_e, g) => {
-        const { expanded: up, onClose: close } = latest.current;
-        if (g.dy < -DRAG) setExpanded(true);
-        else if (g.dy > DRAG) {
-          if (up) setExpanded(false);
-          else close?.();
-        }
-      },
-    })
-  ).current;
+  // Scrolled to its end, the content stays on the bottom edge while the sheet grows, instead of leaving a gap
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  useAnimatedReaction(
+    () => natural.value - visible.value,
+    (end) => {
+      if (scrollY.value > end) scrollTo(scrollRef, 0, end, false);
+    },
+  );
+
+  // On the web a drag also ends in a press of the handle, which must not count as a tap
+  const dragged = useRef(false);
+  const setDragged = useCallback((on: boolean) => {
+    if (on) dragged.current = true;
+    else setTimeout(() => (dragged.current = false), 100);
+  }, []);
+  const from = useSharedValue(0);
+  const grabbedY = useSharedValue(0);
+  const canClose = !!onClose;
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        // A tap goes to the handle's button; a drag is taken from it
+        .activeOffsetY([-DRAG_START, DRAG_START])
+        .onBegin((e) => {
+          grabbedY.value = e.absoluteY;
+        })
+        .onStart((e) => {
+          scheduleOnRN(setDragged, true);
+          // From where it is now, also when caught while it settles. Measured from where the finger went down, less
+          // the few px that started the drag: translationY starts over here and would lose a quick swipe's first stretch.
+          from.value = visibleHeight(height.value, natural.value);
+          grabbedY.value += Math.max(-DRAG_START, Math.min(DRAG_START, e.absoluteY - grabbedY.value));
+          height.value = draggedHeight(from.value, e.absoluteY - grabbedY.value, biggest);
+        })
+        .onUpdate((e) => {
+          height.value = draggedHeight(from.value, e.absoluteY - grabbedY.value, biggest);
+        })
+        .onEnd((e) => {
+          // Not visible.value: it's only worked out again on the next frame, so it can miss the last move
+          const to = releasedHeight({ start: from.value, height: visibleHeight(height.value, natural.value), velocityY: e.velocityY, resting: restingHeight, biggest, natural: natural.value, canClose });
+          if (to === null) scheduleOnRN(askClose);
+          else settleTo(to);
+        })
+        .onFinalize(() => {
+          scheduleOnRN(setDragged, false);
+        }),
+    [askClose, biggest, canClose, from, grabbedY, height, natural, restingHeight, setDragged, settleTo],
+  );
 
   return (
-    <Animated.View style={[styles.sheet, sheetInset(parentInset), sheetStyle]} onLayout={onLayout}>
-      <View {...pan.panHandlers}>
-        <TouchableOpacity
-          onPress={() => setExpanded((v) => !v)}
-          style={styles.handleArea}
-          activeOpacity={0.6}
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? `Make the ${name} smaller` : `Make the ${name} bigger`}
+    <View style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none">
+      <Animated.View style={[styles.sheet, { height: biggest }, sheetStyle]}>
+        <GestureDetector gesture={pan}>
+          <View>
+            <TouchableOpacity
+              onPress={() => {
+                if (!dragged.current) settleTo(expanded ? restingHeight : biggest);
+              }}
+              style={styles.handleArea}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={expanded ? `Make the ${name} smaller` : `Make the ${name} bigger`}
+            >
+              <View style={styles.handle} />
+            </TouchableOpacity>
+          </View>
+        </GestureDetector>
+        <Animated.ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
         >
-          <View style={styles.handle} />
-        </TouchableOpacity>
-      </View>
-      <Animated.ScrollView
-        style={scrollStyle}
-        contentContainerStyle={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]}
-        keyboardShouldPersistTaps="handled"
-        bounces={false}
-      >
-        {children}
-      </Animated.ScrollView>
-    </Animated.View>
+          <View style={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]} onLayout={onContentLayout}>
+            {children}
+          </View>
+          {/* As tall as the part of the sheet below the edge, so the content's end can scroll into sight */}
+          <View style={{ height: Math.max(0, biggest - settledHeight) }} />
+        </Animated.ScrollView>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // The room the sheet slides in: cuts off what hangs below the bottom edge, so it never covers the tab bar
+  clip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    elevation: 12,
+  },
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
+    top: '100%',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
@@ -167,6 +271,7 @@ const styles = StyleSheet.create({
   },
   handleArea: {
     alignItems: 'center',
+    height: HANDLE_HEIGHT,
     paddingTop: 8,
     paddingBottom: 6,
   },
@@ -175,6 +280,9 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: Colors.surfaceLight,
+  },
+  scroll: {
+    flex: 1,
   },
   content: {
     paddingBottom: 8,

@@ -13,8 +13,9 @@ describe('Display settings sheets (LYR-258)', () => {
 
   it('only the handle drags the sheet; swiping the content just scrolls it', () => {
     const sheet = src('components/WordSheet.tsx');
-    expect(sheet.match(/panHandlers/g)?.length).toBe(1);
-    expect(sheet).toContain('<View {...pan.panHandlers}>');
+    expect(sheet.match(/<GestureDetector/g)?.length).toBe(1);
+    // The detector holds the handle's button and nothing of the content
+    expect(sheet).toMatch(/<GestureDetector gesture=\{pan\}>\s*<View>\s*<TouchableOpacity[\s\S]*?<\/TouchableOpacity>\s*<\/View>\s*<\/GestureDetector>\s*<Animated\.ScrollView/);
     expect(sheet).not.toContain('scrollEnabled');
   });
 

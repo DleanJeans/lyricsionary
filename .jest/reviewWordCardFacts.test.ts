@@ -34,3 +34,11 @@ describe('Review word card facts pill contrast', () => {
     expect(src).toMatch(/SEGMENT_LINE = 'rgba\(255, 255, 255, 0\.22\)'/);
   });
 });
+
+describe('Facts pills while the words are still counted', () => {
+  it('say Loading instead of being empty, in the split pill and the separate ones', () => {
+    const src = readFileSync('src/components/WordStanding.tsx', 'utf8');
+    expect(src.match(/>Loading<\/Text>/g)).toHaveLength(3);
+    expect(src).not.toMatch(/<Text style=\{[^}]*\}[^>]*> <\/Text>/);
+  });
+});

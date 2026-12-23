@@ -101,7 +101,7 @@ function useFactsReady(): boolean {
  * Also how often and when it was answered wrong ("Wrong 3 times · yesterday"), the things that decide
  * when Review asks it
  */
-export default function WordStanding({ entry, before, placeholder = false, segmented = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Empty pills in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean; /** One pill split by lines (songs | Top #n | wrong), e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
+export default function WordStanding({ entry, before, placeholder = false, segmented = false }: { entry: Pick<WordEntry, 'word' | 'language' | 'forms' | 'quiz'>; /** Shown first in the row, e.g. the songs-and-sentences pill */ before?: React.ReactNode; /** Pills saying Loading in place of the songs-and-sentences and Top #n ones, while they're counted */ placeholder?: boolean; /** One pill split by lines (songs | Top #n | wrong), e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
   usePerfRender('Top #n pills');
   const songs = useStore((s) => s.songs);
   const ignoredWords = useStore((s) => s.ignoredWords);
@@ -121,7 +121,7 @@ export default function WordStanding({ entry, before, placeholder = false, segme
   if (segmented) {
     // Each part a segment of one pill, with a thin line between them
     const parts: React.ReactNode[] = [];
-    if (placeholder) parts.push(<View key="empty" style={[styles.item, styles.segment, { width: 180 }]}><Text style={styles.text}> </Text></View>);
+    if (placeholder) parts.push(<View key="loading" style={[styles.item, styles.segment, styles.loading, { minWidth: 180 }]}><Text style={styles.text}>Loading</Text></View>);
     if (before) parts.push(<React.Fragment key="before">{before}</React.Fragment>);
     if (rank !== null)
       parts.push(
@@ -142,14 +142,14 @@ export default function WordStanding({ entry, before, placeholder = false, segme
       <View style={styles.pills}>
       {placeholder && (
         <>
-          {/* Sized like the filled ones: the same icon and text size, drawn clear */}
-          <View style={[styles.item, styles.pill, styles.emptyPill, { width: 150 }]}>
+          {/* Sized like the filled ones: the same icon (drawn clear) and text size */}
+          <View style={[styles.item, styles.pill, styles.emptyPill, styles.loading, { minWidth: 150 }]}>
             <Ionicons name="stats-chart-outline" size={14} color="transparent" />
-            <Text style={[styles.text, { fontSize: 13 }]}> </Text>
+            <Text style={[styles.text, { fontSize: 13 }]}>Loading</Text>
           </View>
-          <View style={[styles.item, styles.pill, styles.emptyPill, { width: 130 }]}>
+          <View style={[styles.item, styles.pill, styles.emptyPill, styles.loading, { minWidth: 130 }]}>
             <Ionicons name="stats-chart-outline" size={13} color="transparent" />
-            <Text style={styles.text}> </Text>
+            <Text style={styles.text}>Loading</Text>
           </View>
         </>
       )}
@@ -253,6 +253,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pill: { borderWidth: 1, borderColor: Colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   emptyPill: { flexShrink: 1, opacity: 0.5 },
+  loading: { justifyContent: 'center' },
   text: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
   // The shared pill: its segments bring their own padding, the pill only its border
   // Its outline and lines lighter than Colors.border, which hardly shows on the word card's surface

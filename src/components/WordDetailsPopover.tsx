@@ -1,7 +1,11 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { type PopoverPlace, popoverPlace } from '../utils/books/wordDetailsPlace';
+import { useResizeDrag } from '../hooks/useResizeDrag';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { isPopoverSize, type PopoverEdge, popoverEdges, type PopoverPlace, popoverPlace, type PopoverSize, resizePopover } from '../utils/books/wordDetailsPlace';
+
+const SIZE_KEY = '@lyricsionary_word_popover_size';
 
 /** A DOM element on web; RN-web hands one back as a View's ref */
 type DomBox = {
@@ -18,6 +22,7 @@ type DomBox = {
  * LYR-247: Word Details as a popover by the tapped word, in the book reader on wide web screens. It is the same
  * Word Details as the right panel, in a card that points at the word: under it, or above it when there's more room
  * there. It follows the word as the page scrolls, and closes when the word scrolls out of view, on Esc or on its X.
+ * Its edges and corners can be dragged to resize it (LYR-289), and it opens at that size next time.
  * `area` is the reader's page area it sits in (positioned), `anchor` the tapped word's element; the screen hosting
  * the Look Up panel passes Word Details in as `children`.
  */
@@ -33,6 +38,13 @@ export default function WordDetailsPopover({
   children: React.ReactNode;
 }) {
   const [place, setPlace] = useState<PopoverPlace | null>(null);
+  const [savedSize, saveSize] = usePersistedState<PopoverSize>(SIZE_KEY, {}, isPopoverSize);
+  // While an edge is being dragged; saved once on release
+  const [draft, setDraft] = useState<PopoverSize | null>(null);
+  const size = draft ?? savedSize;
+  // Set by a drag, so the edge opposite the dragged one stays where it was
+  const keptLeft = useRef<number | undefined>(undefined);
+  const areaBox = () => (area.current as unknown as DomBox | null)?.getBoundingClientRect();
 
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,6 +66,8 @@ export default function WordDetailsPopover({
           width: a.width,
           height: a.height,
         },
+        size,
+        keptLeft.current,
       );
       if (!next) onClose();
       else setPlace(next);
@@ -74,6 +88,7 @@ export default function WordDetailsPopover({
     anchor,
     area,
     onClose,
+    size,
   ]);
 
   useEffect(() => {
@@ -111,11 +126,73 @@ export default function WordDetailsPopover({
         ]}
       />
       <View style={styles.inner}>{children}</View>
+      {popoverEdges(place.below).map((edge) => (
+        <ResizeHandle
+          key={`${edge.x}-${edge.y}`}
+          edge={edge}
+          place={place}
+          onResize={(start, dx, dy, done) => {
+            const a = areaBox();
+            if (!a) return;
+            const next = resizePopover(start, edge, dx, dy, a);
+            keptLeft.current = next.left;
+            const merged = { ...savedSize, ...next.size };
+            setDraft(done ? null : merged);
+            if (done) saveSize(merged);
+          }}
+        />
+      ))}
     </View>
   );
 }
 
+/** An invisible strip over one edge (or a square over a corner) that resizes the popover when dragged */
+function ResizeHandle({
+  edge,
+  place,
+  onResize,
+}: {
+  edge: PopoverEdge;
+  place: PopoverPlace;
+  onResize: (start: PopoverPlace, dx: number, dy: number, done: boolean) => void;
+}) {
+  const start = useRef(place);
+  const cursor = !edge.y ? 'ew-resize' : !edge.x ? 'ns-resize' : (edge.x === 'left') === (edge.y === 'top') ? 'nwse-resize' : 'nesw-resize';
+  const drag = useResizeDrag({
+    cursor,
+    onStart: () => {
+      start.current = place;
+    },
+    onMove: (dx, dy) => onResize(start.current, dx, dy, false),
+    // A click that didn't move isn't a resize
+    onEnd: (dx, dy) => {
+      if (dx || dy) onResize(start.current, dx, dy, true);
+    },
+  });
+  return (
+    <View
+      {...drag}
+      style={[
+        styles.handle,
+        edge.x ? { [edge.x]: -HANDLE / 2, width: HANDLE } : { left: HANDLE, right: HANDLE },
+        edge.y ? { [edge.y]: -HANDLE / 2, height: HANDLE } : { top: HANDLE, bottom: HANDLE },
+        edge.x && edge.y ? styles.corner : null,
+        { cursor, touchAction: 'none', userSelect: 'none' } as object,
+      ]}
+    />
+  );
+}
+
+const HANDLE = 10;
+
 const styles = StyleSheet.create({
+  handle: {
+    position: 'absolute',
+    zIndex: 2,
+  },
+  corner: {
+    zIndex: 3,
+  },
   popover: {
     position: 'absolute',
     zIndex: 20,

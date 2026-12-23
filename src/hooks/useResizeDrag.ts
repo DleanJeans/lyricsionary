@@ -3,7 +3,7 @@ import { PanResponder, Platform } from 'react-native';
 import { PointerDragHandlers, startPointerDrag } from '../utils/pointerDrag';
 
 /**
- * Props for a View that resizes something when dragged sideways. Web uses pointer events (works in
+ * Props for a View that resizes something when dragged (sideways, or any way for a box's edges). Web uses pointer events (works in
  * Firefox/Zen too, where PanResponder lost the mouse drag); phones keep PanResponder.
  */
 export function useResizeDrag(handlers: PointerDragHandlers): object {
@@ -18,13 +18,14 @@ export function useResizeDrag(handlers: PointerDragHandlers): object {
           stopRef.current?.();
           const ev = (e.nativeEvent ?? e) as Parameters<typeof startPointerDrag>[0];
           stopRef.current = startPointerDrag(
-            { clientX: ev.clientX, pointerId: ev.pointerId, button: ev.button, currentTarget: e.currentTarget, preventDefault: () => (e.preventDefault as () => void)?.(), stopPropagation: () => (e.stopPropagation as () => void)?.() },
+            { clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId, button: ev.button, currentTarget: e.currentTarget, preventDefault: () => (e.preventDefault as () => void)?.(), stopPropagation: () => (e.stopPropagation as () => void)?.() },
             {
+              cursor: ref.current.cursor,
               onStart: () => ref.current.onStart?.(),
-              onMove: (dx) => ref.current.onMove(dx),
-              onEnd: (dx) => {
+              onMove: (dx, dy) => ref.current.onMove(dx, dy),
+              onEnd: (dx, dy) => {
                 stopRef.current = null;
-                ref.current.onEnd(dx);
+                ref.current.onEnd(dx, dy);
               },
             },
             window as never,
@@ -36,9 +37,9 @@ export function useResizeDrag(handlers: PointerDragHandlers): object {
       onStartShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => ref.current.onStart?.(),
-      onPanResponderMove: (_e, g) => ref.current.onMove(g.dx),
-      onPanResponderRelease: (_e, g) => ref.current.onEnd(g.dx),
-      onPanResponderTerminate: (_e, g) => ref.current.onEnd(g.dx),
+      onPanResponderMove: (_e, g) => ref.current.onMove(g.dx, g.dy),
+      onPanResponderRelease: (_e, g) => ref.current.onEnd(g.dx, g.dy),
+      onPanResponderTerminate: (_e, g) => ref.current.onEnd(g.dx, g.dy),
     }).panHandlers;
   }, []);
 }

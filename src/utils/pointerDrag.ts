@@ -5,12 +5,15 @@
 
 export interface PointerDragHandlers {
   onStart?: () => void;
-  onMove: (dx: number) => void;
-  onEnd: (dx: number) => void;
+  onMove: (dx: number, dy: number) => void;
+  onEnd: (dx: number, dy: number) => void;
+  /** The mouse cursor while dragging; the column resizers' by default */
+  cursor?: string;
 }
 
 interface PointerLike {
   clientX: number;
+  clientY?: number;
   pointerId?: number;
   button?: number;
   preventDefault?: () => void;
@@ -30,6 +33,7 @@ export function startPointerDrag(down: PointerLike, handlers: PointerDragHandler
   down.preventDefault?.();
   down.stopPropagation?.();
   const startX = down.clientX;
+  const startY = down.clientY ?? 0;
   const target = down.currentTarget as { setPointerCapture?: (id: number) => void } | undefined;
   try {
     if (down.pointerId != null) target?.setPointerCapture?.(down.pointerId);
@@ -41,14 +45,19 @@ export function startPointerDrag(down: PointerLike, handlers: PointerDragHandler
   const oldCursor = body?.cursor;
   if (body) {
     body.userSelect = 'none';
-    body.cursor = 'col-resize';
+    body.cursor = handlers.cursor ?? 'col-resize';
   }
   handlers.onStart?.();
   let lastDx = 0;
+  let lastDy = 0;
+  const follow = (e: PointerLike) => {
+    lastDx = e.clientX - startX;
+    lastDy = (e.clientY ?? startY) - startY;
+  };
   const move = (e: PointerLike) => {
     e.preventDefault?.();
-    lastDx = e.clientX - startX;
-    handlers.onMove(lastDx);
+    follow(e);
+    handlers.onMove(lastDx, lastDy);
   };
   let done = false;
   const stop = () => {
@@ -63,14 +72,14 @@ export function startPointerDrag(down: PointerLike, handlers: PointerDragHandler
     }
   };
   const up = (e: PointerLike) => {
-    lastDx = e.clientX - startX;
+    follow(e);
     stop();
-    handlers.onEnd(lastDx);
+    handlers.onEnd(lastDx, lastDy);
   };
   // A cancelled pointer has no position, so the drag ends where it last was
   const cancel = () => {
     stop();
-    handlers.onEnd(lastDx);
+    handlers.onEnd(lastDx, lastDy);
   };
   win.addEventListener('pointermove', move as (e: never) => void);
   win.addEventListener('pointerup', up as (e: never) => void);

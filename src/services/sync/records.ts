@@ -1,5 +1,7 @@
 import type { Book, Song, WordEntry, WordEvent } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
+import { APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS } from '../../utils/books/versions';
+import { isWeb } from '../../utils/platformKeys';
 
 /**
  * Cloud sync works on records: each song, each saved word, and each synced storage key (settings,
@@ -42,6 +44,8 @@ export const SYNCED_KEYS = [
   'excluded_languages',
   'compound_splits',
   'learn_settings',
+  // Display settings are the web's own (LYR-300): platformKey
+  'learn_settings_web',
   'activity',
   // Time in the app by day, and by language by day
   'usage_time',
@@ -72,6 +76,7 @@ export const SYNCED_KEYS = [
   'case_twins_merged',
   // The reader's own text size, spacing and audio settings (LYR-214)
   'book_settings',
+  'book_settings_web',
   // Books on Google Drive (LYR-219): whether books are kept in Drive and the import folder, and the folder's EPUBs already seen
   'drive_books',
   'drive_inbox_seen',
@@ -99,6 +104,11 @@ export function mergeBooks(local: Book, remote: Book): Book {
   const other = newer === remote ? local : remote;
   const merged: Book = { ...newer, openCount: Math.max(local.openCount ?? 0, remote.openCount ?? 0) || undefined };
   if (!merged.openCount) delete merged.openCount;
+  // Side by side is kept per platform (LYR-300): this device's own choice stays, the other platform's comes from the cloud
+  const own = isWeb() ? WEB_BESIDE_FIELDS : APP_BESIDE_FIELDS;
+  const others = isWeb() ? APP_BESIDE_FIELDS : WEB_BESIDE_FIELDS;
+  for (const field of [own.beside, own.last]) if (local[field] ?? remote[field]) merged[field] = local[field] ?? remote[field];
+  for (const field of [others.beside, others.last]) if (remote[field] ?? local[field]) merged[field] = remote[field] ?? local[field];
   // Drive's copy is the same for both: keep the newest word of it
   if ((other.driveAt ?? 0) > (merged.driveAt ?? 0)) {
     merged.driveAt = other.driveAt;

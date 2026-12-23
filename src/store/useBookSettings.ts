@@ -1,6 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { readPlatformSetting } from '../services/platformSettings';
 import { persist } from '../services/storageWrites';
+import { platformKey } from '../utils/platformKeys';
 import { useStore } from './useStore';
 import { bookSettingsFromLearn, clampBookFontSize, nextAnnotationGap, pickBookSettings, readBookSettings, type BookSettings } from '../utils/books/readSettings';
 
@@ -42,7 +43,7 @@ export const useBookSettings = create<BookSettingsState>((set, get) => ({
 
   load: () => {
     if (get().loaded) return Promise.resolve();
-    loading ??= AsyncStorage.getItem(BOOK_SETTINGS_KEY)
+    loading ??= readPlatformSetting(BOOK_SETTINGS_KEY)
       .catch(() => null)
       .then((json) => set({ ...readBookSettings(json, learnValues()), loaded: true }))
       .finally(() => {
@@ -53,7 +54,7 @@ export const useBookSettings = create<BookSettingsState>((set, get) => ({
 
   set: (changes) => {
     set(changes);
-    persist(BOOK_SETTINGS_KEY, () => JSON.stringify(pickBookSettings(get()))).catch((e) => console.warn('Saving book settings failed', e));
+    persist(platformKey(BOOK_SETTINGS_KEY), () => JSON.stringify(pickBookSettings(get()))).catch((e) => console.warn('Saving book settings failed', e));
   },
   toggle: (key) => get().set({ [key]: !get()[key] }),
   changeFontSize: (by) => get().set({ fontSize: clampBookFontSize(get().fontSize + by) }),

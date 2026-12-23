@@ -1,6 +1,6 @@
 import type { Book } from '../../types';
 import type { ParagraphPair } from './align';
-import { NO_VERSION, versionsOf } from './versions';
+import { besideChanges, besideIdOf, lastBesideIdOf, NO_VERSION, versionsOf } from './versions';
 
 /**
  * Book side by side as a top/bottom split (LYR-229). Where the version beside used to sit between the book's
@@ -53,9 +53,9 @@ export function draggedSplitRatio(from: number, dy: number, height: number): num
  */
 export function quickSwitchVersion(books: Book[], id: string): Book | undefined {
   const book = books.find((b) => b.id === id);
-  if (!book || book.besideVersionId !== NO_VERSION) return undefined;
+  if (!book || besideIdOf(book) !== NO_VERSION) return undefined;
   const others = versionsOf(books, id);
-  return others.find((b) => b.id === book.lastBesideVersionId) ?? others[0];
+  return others.find((b) => b.id === lastBesideIdOf(book)) ?? others[0];
 }
 
 /**
@@ -69,9 +69,9 @@ export function quickToggle(books: Book[], id: string, beside: Book | undefined)
 }
 
 /** What a pick in the Versions sheet changes: going back to the book alone remembers the version that was shown, for the quick switch */
-export function versionPickChanges(current: string | undefined, picked: string): Pick<Book, 'besideVersionId'> & Partial<Pick<Book, 'lastBesideVersionId'>> {
-  if (picked === NO_VERSION && current && current !== NO_VERSION) return { besideVersionId: NO_VERSION, lastBesideVersionId: current };
-  return { besideVersionId: picked };
+export function versionPickChanges(current: string | undefined, picked: string): Partial<Book> {
+  if (picked === NO_VERSION && current && current !== NO_VERSION) return besideChanges(NO_VERSION, current);
+  return besideChanges(picked);
 }
 
 /** The version's paragraphs that pair with the row the book's paragraph is in (the lower pane marks them and scrolls to the first) */

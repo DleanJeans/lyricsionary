@@ -25,6 +25,8 @@ import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWor
 import { SKILLS } from '../utils/skills';
 import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
 import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { readPlatformSetting } from '../services/platformSettings';
+import { platformKey } from '../utils/platformKeys';
 
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
@@ -328,7 +330,7 @@ function pickLearnSettings(state: LearnSettings): LearnSettings {
 
 function setLearnSettings(settings: Partial<LearnSettings>) {
   useStore.setState(settings);
-  persist(LEARN_SETTINGS_KEY, () => JSON.stringify(pickLearnSettings(useStore.getState()))).catch((e) =>
+  persist(platformKey(LEARN_SETTINGS_KEY), () => JSON.stringify(pickLearnSettings(useStore.getState()))).catch((e) =>
     console.error('Failed to save Learn settings', e)
   );
 }
@@ -522,7 +524,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadLearnSettings: async () => {
     try {
-      const json = await AsyncStorage.getItem(LEARN_SETTINGS_KEY);
+      const json = await readPlatformSetting(LEARN_SETTINGS_KEY);
       if (!json) return;
       const saved = JSON.parse(json) as Partial<LearnSettings>;
       const defaults = pickLearnSettings(get());

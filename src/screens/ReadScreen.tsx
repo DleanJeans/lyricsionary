@@ -65,7 +65,7 @@ import ChapterEndLink from '../components/ChapterEndLink';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
-import { besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
+import { besideChanges, besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
 import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, revealedSentences, spreadRanges } from '../utils/books/besideSentence';
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -1184,7 +1184,7 @@ export default function ReadScreen() {
         <TouchableOpacity
           style={[styles.pill, styles.quickPill, styles.headerQuickPill, quick.on && styles.pillOn]}
           hitSlop={6}
-          onPress={() => updateBook(book.id, quick.on ? versionPickChanges(quick.version.id, NO_VERSION) : { besideVersionId: quick.version.id })}
+          onPress={() => updateBook(book.id, quick.on ? versionPickChanges(quick.version.id, NO_VERSION) : besideChanges(quick.version.id))}
           accessibilityRole="button"
           accessibilityLabel={quick.on ? `Show the book alone, without ${quick.version.title} beside it` : `Show ${quick.version.title} side by side`}
         >
@@ -1676,7 +1676,7 @@ export default function ReadScreen() {
                         style={styles.versionSwap}
                         onPress={() => {
                           // Reads that version instead, with this book beside it
-                          updateBook(v.id, { besideVersionId: book.id });
+                          updateBook(v.id, besideChanges(book.id));
                           setVersionsOpen(false);
                           openBook(v.id);
                           navigation.navigate('Read', { bookId: v.id, openKey: Date.now() });

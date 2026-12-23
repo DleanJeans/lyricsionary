@@ -1,4 +1,21 @@
 import type { Book } from '../../types';
+import { isWeb } from '../platformKeys';
+
+/** Which version is beside a book is kept apart for the web and the phone app (LYR-300) */
+export const APP_BESIDE_FIELDS = { beside: 'besideVersionId', last: 'lastBesideVersionId' } as const;
+export const WEB_BESIDE_FIELDS = { beside: 'webBesideVersionId', last: 'webLastBesideVersionId' } as const;
+const besideFields = () => (isWeb() ? WEB_BESIDE_FIELDS : APP_BESIDE_FIELDS);
+
+/** The version picked to show beside a book on this platform */
+export const besideIdOf = (book: Book): string | undefined => book[besideFields().beside];
+/** The version shown last on this platform before the book was set to be read alone */
+export const lastBesideIdOf = (book: Book): string | undefined => book[besideFields().last];
+
+/** What to save on a book to show a version beside it here, and to remember the one shown last */
+export function besideChanges(beside: string | undefined, last?: string): Partial<Book> {
+  const fields = besideFields();
+  return { [fields.beside]: beside, ...(last ? { [fields.last]: last } : {}) };
+}
 
 /**
  * Book versions (LYR-217): two or more books that are the same work, e.g. an original and its translations.
@@ -39,10 +56,12 @@ export function unlinkBook(books: Book[], id: string): Book[] {
   const group = book.versionGroup;
   const left = books.filter((b) => b.id !== id && b.versionGroup === group);
   return books.map((b) => {
-    if (b.id === id) return { ...b, versionGroup: undefined, besideVersionId: undefined };
+    if (b.id === id) return { ...b, versionGroup: undefined, besideVersionId: undefined, webBesideVersionId: undefined };
     if (b.versionGroup !== group) return b;
     const next = { ...b, versionGroup: left.length < 2 ? undefined : group };
-    if (next.besideVersionId === id || !next.versionGroup) next.besideVersionId = undefined;
+    for (const { beside } of [APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS]) {
+      if (next[beside] === id || !next.versionGroup) next[beside] = undefined;
+    }
     return next;
   });
 }
@@ -50,9 +69,9 @@ export function unlinkBook(books: Book[], id: string): Book[] {
 /** The version the reader shows beside a book: the one picked last, else the version opened most recently */
 export function besideVersion(books: Book[], id: string): Book | undefined {
   const book = books.find((b) => b.id === id);
-  if (!book || book.besideVersionId === NO_VERSION) return undefined;
+  if (!book || besideIdOf(book) === NO_VERSION) return undefined;
   const others = versionsOf(books, id);
-  return others.find((b) => b.id === book.besideVersionId) ?? others[0];
+  return others.find((b) => b.id === besideIdOf(book)) ?? others[0];
 }
 
 /**
@@ -62,7 +81,8 @@ export function besideVersion(books: Book[], id: string): Book | undefined {
 export function matchVersion(books: Book[], id: string): Book | undefined {
   const shown = besideVersion(books, id);
   if (shown) return shown;
-  const last = books.find((b) => b.id === id)?.lastBesideVersionId;
+  const book = books.find((b) => b.id === id);
+  const last = book && lastBesideIdOf(book);
   const others = versionsOf(books, id);
   return others.find((b) => b.id === last) ?? others[0];
 }

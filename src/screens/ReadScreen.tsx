@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, type ViewToken } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, type ViewToken } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -490,9 +490,10 @@ export default function ReadScreen() {
     return (
       <React.Fragment key={key}>
         {lead}
-        <Text style={hovered ? styles.besideHovered : undefined}>
-          {pieces.map((piece, i) => (piece.marked ? <Text key={i} style={styles.besideMeaning}>{piece.text}</Text> : piece.text))}
-        </Text>
+        {/* Plain spans: the app's Text sets its own size on a nested one, which would shrink the sentence on hover */}
+        <SpanText style={hovered ? styles.besideHovered : undefined}>
+          {pieces.map((piece, i) => (piece.marked ? <SpanText key={i} style={styles.besideMeaning}>{piece.text}</SpanText> : piece.text))}
+        </SpanText>
       </React.Fragment>
     );
   };
@@ -1507,7 +1508,7 @@ export default function ReadScreen() {
                         return (
                           <React.Fragment key={s}>
                             {lead + parts.before}
-                            <Text style={styles.resultMatch}>{parts.match}</Text>
+                            <SpanText style={styles.resultMatch}>{parts.match}</SpanText>
                             {parts.after}
                           </React.Fragment>
                         );

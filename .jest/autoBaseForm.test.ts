@@ -31,6 +31,12 @@ describe('parseBaseForm', () => {
     expect(parseBaseForm(page(`<span class="form-of-definition use-with-mention">plural of ${link('Bein')}</span>`), 'German')).toBe('Bein');
     expect(parseBaseForm(page(`<span class="form-of-definition use-with-mention">past participle of ${link('warten')}</span>`), 'German')).toBe('warten');
   });
+  // As the API gives prêtons: the listed forms come again as definitions of their own
+  it('takes the word when the listed forms are repeated as definitions', () => {
+    const form = (name: string) => `<span class="form-of-definition use-with-mention">${name}</span>`;
+    const first = `<span class="form-of-definition use-with-mention">inflection of ${link('prêter')}:</span>\n<ol><li>${form('first-person plural present indicative')}</li>\n<li>${form('first-person plural imperative')}</li></ol>`;
+    expect(parseBaseForm(page(first, form('first-person plural present indicative'), form('first-person plural imperative')), 'German')).toBe('prêter');
+  });
   it('takes none when the page has a meaning of its own, two base forms or only another spelling', () => {
     expect(parseBaseForm(page('<a href="/wiki/white">white</a>', inflection('wissen')), 'German')).toBeUndefined();
     expect(parseBaseForm(page(inflection('wissen'), inflection('weißen')), 'German')).toBeUndefined();

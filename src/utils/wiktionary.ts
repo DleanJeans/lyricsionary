@@ -693,16 +693,20 @@ export function parseBaseForm(response: unknown, language: string): string | und
   if (!response || typeof response !== 'object') return undefined;
   const target = getWiktionaryLanguage(language).toLowerCase();
   const lemmas = new Set<string>();
+  // The forms listed under "inflection of prêter:", which the API repeats as definitions of their own
+  const subForms = new Set<string>();
   for (const sections of Object.values(response as Record<string, DefinitionSection[]>)) {
     if (!Array.isArray(sections)) continue;
     for (const section of sections) {
       if (section.language?.toLowerCase() !== target) continue;
       for (const { definition: rawDefinition } of section.definitions ?? []) {
         const definition = rawDefinition && removeQuotations(rawDefinition);
-        if (!definition || !stripDefinitionHtml(definition)) continue;
+        const text = definition ? stripDefinitionHtml(definition) : '';
+        if (!definition || !text || subForms.has(text)) continue;
         const lemma = getInflectionLemma(definition);
         if (!lemma) return undefined;
         lemmas.add(lemma);
+        for (const [, item] of definition.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) subForms.add(stripDefinitionHtml(item));
       }
     }
   }

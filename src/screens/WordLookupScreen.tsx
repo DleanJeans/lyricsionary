@@ -78,7 +78,8 @@ import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
 import { findNativeWiktionaryPage } from '../utils/nativeWiktionary';
 import { afterPaint } from '../utils/afterPaint';
-import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
+import { senseUidPicker } from '../utils/senseCardUids';
+import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import { lookupKeyOf } from '../utils/lookupOpen';
 import { useCardAnchor } from '../hooks/useCardAnchor';
 import type { CardAnchor } from '../utils/cardAnchor';
@@ -290,6 +291,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   const [wordSenses, setWordSenses] = useState<WordSenseData[]>([
     { uid: mkUid(), context: lyricsLine || '', emoji: '', ipa: '', definition: '', songId, songName, ...bookSense, occurrence: routeOccurrence || 1, blank: !lyricsLine }
   ]);
+  // The cards on screen, for keeping their uids when the form is filled in again (senseCardUids.ts)
+  const wordSensesRef = useRef(wordSenses);
+  wordSensesRef.current = wordSenses;
   const opens = useEmbeddedLookup((s) => s.opens);
   const startLine = lyricsLine ? { context: lyricsLine, songId, bookId, occurrence: routeOccurrence } : undefined;
   const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens);
@@ -389,6 +393,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         setNote(existingWord.note ?? '');
 
         const allContexts = withGroupContexts(existingWord);
+        const uidFor = senseUidPicker(isNewLookup ? [] : wordSensesRef.current, mkUid);
         if (allContexts.length > 0) {
           const exactMatchIndex = allContexts.findIndex(({ c }) =>
             c.songId === songId && c.bookId === bookId && c.context === lyricsLine && (c.occurrence || 1) === (routeOccurrence || 1)
@@ -396,7 +401,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
           const hasNewContextFromLearn = (source === 'Learn' || quizLine) && lyricsLine && exactMatchIndex < 0;
 
           const mapContext = ({ c, ownerId }: { c: WordContext; ownerId?: string }): WordSenseData => ({
-            uid: mkUid(),
+            uid: uidFor(c, ownerId),
             ownerId,
             context: c.context,
             emoji: c.emoji || '',
@@ -422,7 +427,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             setWordSenses([first, ...rest]);
           } else if (hasNewContextFromLearn) {
             const newBlock: WordSenseData = {
-              uid: mkUid(),
+              uid: uidFor({ context: lyricsLine, songId, bookId, occurrence: routeOccurrence || 1 }),
               context: lyricsLine,
               emoji: '',
               ipa: '',
@@ -838,40 +843,51 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     const filled = (b: WordSenseData) => !!(b.context || b.emoji || b.ipa || b.definition);
     const contexts = wordSenses.filter((b) => filled(b) && !b.ownerId).map(toContext);
 
+    // The spinner is drawn before the save's work starts: the saved word redraws every screen that shows words
     setIsSaving(true);
+    perfMark('save word tapped');
     const savedKey = formKey;
     formResetRef.current = false;
+    await afterPaint(() => {});
+    // Every change is made in memory in this one go, so the screens are drawn once; the writes to storage
+    // (each waits a moment and turns every saved word into text) are left to finish on their own and come
+    // to one write, not one after another for the word, its forms, its note and its base form (LYR-270)
+    const writes: Promise<unknown>[] = [];
     try {
-      const moved = relanguageRef.current;
-      relanguageRef.current = null;
-      if (moved && isSameLanguage(moved.language, language)) await updateWordEntry(moved.id, { language });
-      await addOrUpdateWord(
-        // The level follows the skills, set on the Skills card, so a saved word keeps the one it has
-        displayWord, language, pronunciation, contexts,
-        findExistingWord()?.masteryLevel ?? (makeKnownListChecker(useStore.getState().knownLists)(displayWord, language) ? 'Known' : masteryLevel),
-        wiktionaryPronunciation.loaded ? pronunciationAudio : undefined,
-        isPortuguese ? pronunciationPT : undefined
-      );
-      // Cards that belong to the base or another form are saved back on that word
-      const owners = new Set(wordSenses.map((b) => b.ownerId).filter((id): id is string => !!id));
-      const savedNow = findExistingWord();
-      const mates = savedNow ? groupMates(useStore.getState().words, savedNow) : [];
-      for (const mate of mates) {
-        // A base set just now isn't in the form, so its contexts are left alone
-        if (!owners.has(mate.id) && (!loadedMatesRef.current.has(mate.id) || !mate.contexts.length)) continue;
-        const kept = wordSenses.filter((b) => filled(b) && b.ownerId === mate.id).map(toContext);
-        if (JSON.stringify(kept) !== JSON.stringify(mate.contexts)) await updateWordEntry(mate.id, { contexts: kept });
-      }
-      // The note is kept apart from what addOrUpdateWord merges
-      const saved = findSavedWord(useStore.getState().words, displayWord, language);
-      if (saved && (saved.note ?? '') !== note.trim()) await updateWordEntry(saved.id, { note: note.trim() || undefined });
-      // Its base form turned down before saving stays off
-      if (saved && !saved.baseId && isBaseFormSkipped(saved.word, saved.language)) await updateWordEntry(saved.id, { noAutoBase: true });
-      else if (saved) void autoSetBaseForm(saved.id);
-      if (!formResetRef.current) setSavedSnapshot(savedKey);
+      perfTime('save word', () => {
+        const moved = relanguageRef.current;
+        relanguageRef.current = null;
+        if (moved && isSameLanguage(moved.language, language)) writes.push(updateWordEntry(moved.id, { language }));
+        writes.push(addOrUpdateWord(
+          // The level follows the skills, set on the Skills card, so a saved word keeps the one it has
+          displayWord, language, pronunciation, contexts,
+          findExistingWord()?.masteryLevel ?? (makeKnownListChecker(useStore.getState().knownLists)(displayWord, language) ? 'Known' : masteryLevel),
+          wiktionaryPronunciation.loaded ? pronunciationAudio : undefined,
+          isPortuguese ? pronunciationPT : undefined
+        ));
+        // Cards that belong to the base or another form are saved back on that word
+        const owners = new Set(wordSenses.map((b) => b.ownerId).filter((id): id is string => !!id));
+        const savedNow = findExistingWord();
+        const mates = savedNow ? groupMates(useStore.getState().words, savedNow) : [];
+        for (const mate of mates) {
+          // A base set just now isn't in the form, so its contexts are left alone
+          if (!owners.has(mate.id) && (!loadedMatesRef.current.has(mate.id) || !mate.contexts.length)) continue;
+          const kept = wordSenses.filter((b) => filled(b) && b.ownerId === mate.id).map(toContext);
+          if (JSON.stringify(kept) !== JSON.stringify(mate.contexts)) writes.push(updateWordEntry(mate.id, { contexts: kept }));
+        }
+        // The note is kept apart from what addOrUpdateWord merges
+        const saved = findSavedWord(useStore.getState().words, displayWord, language);
+        if (saved && (saved.note ?? '') !== note.trim()) writes.push(updateWordEntry(saved.id, { note: note.trim() || undefined }));
+        // Its base form turned down before saving stays off
+        if (saved && !saved.baseId && isBaseFormSkipped(saved.word, saved.language)) writes.push(updateWordEntry(saved.id, { noAutoBase: true }));
+        else if (saved) void afterPaint(() => autoSetBaseForm(saved.id));
+        if (!formResetRef.current) setSavedSnapshot(savedKey);
+      });
     } finally {
       setIsSaving(false);
+      perfMarkPainted('save word shown');
     }
+    void Promise.all(writes).catch((e) => console.error('Failed to save word', e));
   };
 
   // Where each page's card was when one of its words was tapped, for going back to it

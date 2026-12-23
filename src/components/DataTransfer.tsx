@@ -3,7 +3,7 @@ import { reloadAppAsync } from 'expo';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, ui } from '../constants/theme';
 import { Backup, backupFileName, createBackup, markBackedUp, parseBackup, restoreBackup, summarizeBackup } from '../services/backup';
 import { pickBackupFile, saveBackupFile, saveSafetyCopy } from '../services/backupFile';
@@ -26,9 +26,9 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function describeBackup(backup: Backup) {
-  const { songs, words } = summarizeBackup(backup);
+  const { songs, words, books } = summarizeBackup(backup);
   const date = backup.exportedAt ? ` on ${new Date(backup.exportedAt).toLocaleString()}` : '';
-  return `${plural(songs, 'song')} and ${plural(words, 'word')} from ${backup.appName}${date}.`;
+  return `${plural(songs, 'song')}, ${plural(words, 'word')} and ${plural(books, 'book')} from ${backup.appName}${date}.`;
 }
 
 /** Saves a backup file of everything, resolving its name, or null when the save was cancelled */
@@ -40,7 +40,10 @@ export async function exportBackupToFile(): Promise<string | null> {
   return fileName;
 }
 
-/** Export and import every song, word and setting, e.g. to move them between the prod and dev builds */
+// Android's clipboard can't hold books' worth of text, so a copy there leaves them out
+const COPY_BOOKS = Platform.OS === 'web';
+
+/** Export and import every song, word, book and setting, e.g. to move them between the prod and dev builds */
 export default function DataTransfer() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
@@ -73,10 +76,11 @@ export default function DataTransfer() {
 
   const copyToClipboard = () =>
     run(async () => {
-      await Clipboard.setStringAsync(JSON.stringify(await createBackup(appName)));
+      const backup = await createBackup(appName, { books: COPY_BOOKS });
+      await Clipboard.setStringAsync(JSON.stringify(backup));
       await markBackedUp();
       setStatus({
-        text: 'Copied. Paste it in the other app.',
+        text: COPY_BOOKS ? 'Copied. Paste it in the other app.' : 'Copied without books (Export to a file includes them). Paste it in the other app.',
       });
     });
 
@@ -112,7 +116,7 @@ export default function DataTransfer() {
       <StorageUsage />
       {SHOW_TRANSFER && (
         <>
-        <Text style={styles.description}>Export every song, word and setting to a file, or import one. Handy for moving data between builds or testing on your real data.</Text>
+        <Text style={styles.description}>Export every song, word, book and setting to a file, or import one. Handy for moving data between builds or testing on your real data.</Text>
 
         <View style={styles.row}>
           <TouchableOpacity
@@ -192,7 +196,7 @@ export default function DataTransfer() {
         title={`Replace data in ${appName}?`}
         message={
           pending
-            ? `${describeBackup(pending)}\n\nThis replaces all songs, words and settings in this app, then restarts it.`
+            ? `${describeBackup(pending)}\n\nThis replaces all songs, words and settings in this app, then restarts it. Its books are added; books only in this app stay.`
             : ''
         }
         confirmText="Replace"

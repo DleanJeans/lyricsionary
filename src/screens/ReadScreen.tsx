@@ -23,6 +23,7 @@ import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
+import { pageMarginStyles } from '../utils/books/margins';
 import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, versionTextStyle } from '../utils/books/readSettings';
@@ -293,6 +294,11 @@ export default function ReadScreen() {
   useEffect(() => void loadBookSettings(), [loadBookSettings]);
   const fontSize = useBookSettings((s) => s.fontSize);
   const lineSpacing = useBookSettings((s) => s.lineSpacing);
+  const pageWidth = useBookSettings((s) => s.pageWidth);
+  const marginTop = useBookSettings((s) => s.marginTop);
+  const marginBottom = useBookSettings((s) => s.marginBottom);
+  const marginLeft = useBookSettings((s) => s.marginLeft);
+  const marginRight = useBookSettings((s) => s.marginRight);
   const showIpa = useBookSettings((s) => s.showIpa);
   const showIpaBrackets = useBookSettings((s) => s.showIpaBrackets);
   const showEmoji = useBookSettings((s) => s.showEmoji);
@@ -693,6 +699,11 @@ export default function ReadScreen() {
   const split = layout === 'split';
   // Wide, side by side: Word Details and Book settings take the version's column in place, so the page does not shift (LYR-240)
   const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || !!lookupParams), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
+  // Page width and margins from Book settings (LYR-264)
+  const margins = pageMarginStyles(
+    { pageWidth, marginTop, marginBottom, marginLeft, marginRight },
+    { isWide, columnWidth: pageWide ? 1600 : 820, panelOnRight: replacesVersion, bottomInset: sheetBottomInset },
+  );
   const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!shownPaired) {
@@ -1212,7 +1223,7 @@ export default function ReadScreen() {
             </TouchableOpacity>
           </View>
           {!!beside && !besideLoading && !split && (
-            <View style={[styles.besideRow, sideBySide && styles.besideRowWide]}>
+            <View style={[styles.besideRow, sideBySide && { maxWidth: margins.content.maxWidth }, sideBySide && margins.sides]}>
               {sideBySide ? (
                 <>
                   <Text style={[styles.besideLabel, styles.pairColumn]}>{`${languages.map((l) => getFlagForLanguage(l)).join(' ')} ${book.title}`}</Text>
@@ -1291,7 +1302,8 @@ export default function ReadScreen() {
             key="results"
             data={bookMatches?.matches ?? []}
             keyExtractor={(m) => `${m.chapter}:${m.paragraph}:${m.sentence}`}
-            contentContainerStyle={[styles.listContent, pageCentred(sideBySide) && styles.listContentCentred]}
+            style={margins.sides}
+            contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
             ListEmptyComponent={<Text style={styles.emptyText}>Not found in this book.</Text>}
             ListFooterComponent={
               bookMatches && bookMatches.total > bookMatches.matches.length ? (
@@ -1357,7 +1369,8 @@ export default function ReadScreen() {
                 }}
                 onScroll={onPageScroll}
                 scrollEventThrottle={100}
-                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide, pageCentred(sideBySide) && styles.listContentCentred]}
+                style={margins.sides}
+                contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
                 ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
               />
               </Animated.View>
@@ -1426,7 +1439,8 @@ export default function ReadScreen() {
                   }}
                   onScroll={onPageScroll}
                   scrollEventThrottle={100}
-                  contentContainerStyle={styles.besideListContent}
+                  style={margins.sides}
+                  contentContainerStyle={[styles.besideListContent, { maxWidth: pageWidth === 'full' ? '100%' : 820, paddingBottom: margins.content.paddingBottom }]}
                   renderItem={({ item: sentences, index: p }) => (
                     <Text style={[styles.translation, translationStyle, styles.besideParagraph, { marginBottom: paragraphGap * 0.7 }, hitBeside.includes(p) && styles.besideParagraphHit]}>
                       {sentences.map((sentence, s) => {
@@ -1465,7 +1479,8 @@ export default function ReadScreen() {
             }}
             onScroll={onPageScroll}
                 scrollEventThrottle={100}
-                contentContainerStyle={[styles.listContent, pageWide && styles.listContentWide, pageCentred(sideBySide) && styles.listContentCentred]}
+                style={margins.sides}
+                contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
             ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
           />
           {replacesVersion && (
@@ -1735,7 +1750,7 @@ const styles = StyleSheet.create({
   // Menus hidden: only the line and the grip, a little room to grab them
   splitBarBare: { paddingTop: 10, paddingBottom: 2 },
   vSearchBar: { marginBottom: 6 },
-  besideListContent: { paddingTop: 4, paddingBottom: 40, maxWidth: 820 },
+  besideListContent: { paddingTop: 4 },
   besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },
   besideParagraphHit: { borderLeftColor: Colors.primaryLight, color: Colors.text },
   // LYR-237: the version's sentences that say the hovered one, and the selected word's meaning in them
@@ -1744,7 +1759,6 @@ const styles = StyleSheet.create({
   sentenceHover: { display: 'contents' } as any,
   quickPill: { gap: 4, paddingHorizontal: 10, borderColor: Colors.primaryLight },
   quickFlag: { fontSize: 14 },
-  besideRowWide: { maxWidth: 1600 },
   besideLabel: { fontSize: 13, color: Colors.textMuted },
   sheetHint: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
   versionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingRight: 6 },
@@ -1752,8 +1766,6 @@ const styles = StyleSheet.create({
   versionText: { flex: 1, minWidth: 0 },
   versionSwap: { minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: Colors.border },
   versionSwapText: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
-  listContent: { paddingBottom: 80, maxWidth: 820 },
-  listContentWide: { maxWidth: 1600 },
   // Width 100% so the column still fills a narrow page once it no longer stretches to it
   listContentCentred: { width: '100%', alignSelf: 'center' },
   endText: { textAlign: 'center', color: Colors.textMuted, marginTop: 12 },

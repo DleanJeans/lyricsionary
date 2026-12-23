@@ -12,6 +12,8 @@ import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
 import { BOOK_FONT_MAX, BOOK_FONT_MIN, HIDE_BUTTON_DELAY_MAX, HIDE_BUTTON_DELAY_MIN, HIDE_BUTTON_DELAY_STEP, LINE_SPACINGS } from '../utils/books/readSettings';
 import RangeSlider from './RangeSlider';
+import { useIsWide } from '../hooks/useLayout';
+import { MARGIN_SLIDERS, MARGIN_STEP, marginMax, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS } from '../utils/books/margins';
 import type { Book } from '../types';
 
 /**
@@ -21,6 +23,7 @@ import type { Book } from '../types';
  */
 export default function BookSettingsPanel({ book, onClose, onEditBook }: { book: Book; onClose: () => void; onEditBook: () => void }) {
   const s = useBookSettings();
+  const isWide = useIsWide();
   const updateBook = useBooks((b) => b.updateBook);
   const portugueseVariant = useStore((st) => st.portugueseVariant);
   const setPortugueseVariant = useStore((st) => st.setPortugueseVariant);
@@ -70,6 +73,43 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
             />
           ))}
         </View>
+
+        <Text style={styles.section}>Page width</Text>
+        <View style={styles.chips}>
+          {PAGE_WIDTHS.map((width) => (
+            <Chip
+              key={width.value}
+              label={width.label}
+              icon={<Ionicons name={width.value === 'full' ? 'resize-outline' : 'reader-outline'} size={18} color={chipIconColor(s.pageWidth === width.value)} />}
+              on={s.pageWidth === width.value}
+              onPress={() => s.set({ pageWidth: width.value })}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.section}>Margins</Text>
+        {MARGIN_SLIDERS.map(({ key, label }) => {
+          const max = marginMax(key, isWide);
+          const value = Math.min(s[key], max);
+          return (
+            <View key={key} style={styles.sizeRow}>
+              <Text style={styles.marginLabel}>{label}</Text>
+              <RangeSlider label={`${label} margin`} value={value} min={0} max={max} step={MARGIN_STEP} onChange={(n) => s[key] !== n && s.set({ [key]: n })} />
+              <Text style={styles.sizeValue} numberOfLines={1}>{value}</Text>
+            </View>
+          );
+        })}
+        <TouchableOpacity
+          style={styles.editButton}
+          onPress={() => {
+            const { pageWidth, ...margins } = PAGE_MARGIN_DEFAULTS;
+            s.set(margins);
+          }}
+          accessibilityRole="button"
+        >
+          <Ionicons name="refresh-outline" size={18} color={Colors.primaryLight} />
+          <Text style={styles.editButtonText}>Reset margins</Text>
+        </TouchableOpacity>
 
         <Text style={styles.section}>Above words</Text>
         <View style={styles.chips}>
@@ -166,4 +206,5 @@ const styles = StyleSheet.create({
   sizeFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
   sizeValue: { minWidth: 32, flexShrink: 0, textAlign: 'center', color: Colors.text, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 },
+  marginLabel: { minWidth: 56, color: Colors.text, fontSize: 15 },
 });

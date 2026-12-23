@@ -1,0 +1,38 @@
+import { marginMax, PAGE_MARGIN_DEFAULTS, pageMarginStyles } from '../src/utils/books/margins';
+import { readBookSettings } from '../src/utils/books/readSettings';
+
+// Page width and margins in Book Display Settings (LYR-264)
+
+const page = { isWide: true, columnWidth: 820, panelOnRight: false, bottomInset: 0 };
+const learn = { fontSize: 16, showEmoji: true, showMeaning: true, showIpa: true, showIpaBrackets: true, wideWordSpacing: false, annotationGap: 0, highlightNewWords: true, quietKnownWords: false, showMasteryLevelColors: true, autoPlayAudio: false };
+
+describe('page margins', () => {
+  it('leaves the page as it was with the defaults', () => {
+    expect(pageMarginStyles(PAGE_MARGIN_DEFAULTS, page)).toEqual({
+      sides: { marginLeft: 0, marginRight: 0 },
+      content: { maxWidth: 820, paddingTop: 0, paddingBottom: 80 },
+    });
+  });
+
+  it('takes the text to both edges with Full width and no side margins', () => {
+    const out = pageMarginStyles({ ...PAGE_MARGIN_DEFAULTS, pageWidth: 'full', marginLeft: 0, marginRight: 0 }, page);
+    expect(out.sides).toEqual({ marginLeft: -16, marginRight: -16 });
+    expect(out.content.maxWidth).toBe('100%');
+  });
+
+  it('keeps side margins small on a phone and clears the navigation bar at the bottom', () => {
+    const out = pageMarginStyles({ ...PAGE_MARGIN_DEFAULTS, marginBottom: 0, marginLeft: 200 }, { ...page, isWide: false, bottomInset: 48 });
+    expect(out.sides.marginLeft).toBe(marginMax('marginLeft', false) - 16);
+    expect(out.content.paddingBottom).toBe(48);
+  });
+
+  it('evens the sides while a panel covers the right half', () => {
+    const out = pageMarginStyles({ ...PAGE_MARGIN_DEFAULTS, marginLeft: 100, marginRight: 0 }, { ...page, panelOnRight: true });
+    expect(out.sides).toEqual({ marginLeft: 84, marginRight: 84 });
+  });
+
+  it('reads saved margins back within their limits', () => {
+    const out = readBookSettings(JSON.stringify({ pageWidth: 'huge', marginTop: -5, marginBottom: 999, marginLeft: 40 }), learn);
+    expect(out).toMatchObject({ pageWidth: 'column', marginTop: 0, marginBottom: 240, marginLeft: 40, marginRight: 16 });
+  });
+});

@@ -1177,6 +1177,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     );
   };
 
+  // The header's score pill scrolls down to the word's Skills (LYR)
+  const skillsRef = useRef<View>(null);
+  const scrollToSkills = () => {
+    if (!skillsRef.current || !scrollContentRef.current) return;
+    setSheetUp(false);
+    skillsRef.current.measureLayout(scrollContentRef.current, (_x, y) =>
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, y + cardAnchor.spacer), animated: true })
+    );
+  };
+
   // A quiz type tapped in the Skills table, asked once with this word as practice
   const isWide = useIsWide();
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
@@ -1375,7 +1385,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         {embedded && !!displayWord ? (
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
-            <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
+            {/* A saved word's pill goes to its Skills below */}
+            <TouchableOpacity
+              onPress={scrollToSkills}
+              disabled={!existingWord}
+              hitSlop={10}
+              accessibilityRole={existingWord ? 'button' : undefined}
+              accessibilityLabel={existingWord ? `Score ${wordScore(existingWord)}%. Go to Skills` : undefined}
+            >
+              <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
+            </TouchableOpacity>
             {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
             <RollingText fadeColor={Colors.surface}>
               <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
@@ -1539,7 +1558,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           </View>
 
           {existingWord && (
-            <View style={styles.field}>
+            <View ref={skillsRef} collapsable={false} style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
               <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(existingWord.id, value)} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}

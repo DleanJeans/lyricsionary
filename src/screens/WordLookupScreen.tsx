@@ -746,6 +746,9 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     };
   }, [displayWord, wiktionaryWord, lookupSource]);
 
+  // What Back does on the page shown now (set below)
+  const cancelRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (Platform.OS !== 'android' || embedded) {
       return;
@@ -763,23 +766,15 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
         return true;
       }
 
-      if (backToPage()) return true;
-      if (source === 'Words') {
-        navigation.navigate('Words');
-      } else if (source === 'Learn' && bookId) {
-        navigation.navigate('Read', { bookId });
-      } else if (source === 'Learn' && songId) {
-        navigation.navigate('Learn', { songId });
-      } else {
-        navigation.goBack();
-      }
+      // The latest one: this listener stays from an earlier word, whose page to go back to is not this one's
+      cancelRef.current();
       return true;
     });
 
     return () => {
       backHandler.remove();
     };
-  }, [menuOpen, sheetUp, embedded, navigation, source, songId, bookId]);
+  }, [menuOpen, sheetUp, embedded]);
 
   // `at` is where a definition was picked in the line's translation
   const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {
@@ -968,6 +963,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       navigation.goBack();
     }
   };
+  cancelRef.current = handleCancel;
 
   // The dialog closes and the page goes back on the tap; the word is taken out of the lists right after
   // that frame, and its writes don't hold anything up (they waited up to three saves in a row, LYR-159)

@@ -7,8 +7,8 @@ describe('Book mode word tap (LYR-213)', () => {
   it('Word Details goes back to the reader, not Learn, for a word tapped in a book', () => {
     const lookup = src('screens/WordLookupScreen.tsx');
     const backs = lookup.match(/source === 'Learn' && bookId\) \{\s*navigation\.navigate\('Read', \{ bookId \}\)/g) ?? [];
-    // hardware back and the Cancel button
-    expect(backs).toHaveLength(2);
+    // the header's Back, which hardware back runs too (.jest/wordDetailsAndroidBack.test.ts)
+    expect(backs).toHaveLength(1);
   });
 
   it('the narrow reader shows the word sheet and only opens Word Details from its Look up button', () => {

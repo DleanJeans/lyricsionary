@@ -17,4 +17,8 @@ describe("spans inside a book version's text", () => {
   it('lights the hovered sentence by its text colour only, with no background', () => {
     expect(source).toMatch(/besideHovered: \{ color: Colors\.text \}/);
   });
+
+  it('marks the selected word meaning in purple text, with no background', () => {
+    expect(source).toMatch(/besideMeaning: \{ color: Colors\.primaryLight \}/);
+  });
 });

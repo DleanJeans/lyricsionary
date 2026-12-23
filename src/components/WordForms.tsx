@@ -27,6 +27,22 @@ interface WordFormsProps {
   onOpenSpelling: (form: string) => void;
 }
 
+/** On a word not saved yet: the base form it gets when saved, as Wiktionary says it's a form of it */
+export function PendingBaseForm({ base, onRemove }: { base: string; onRemove: () => void }) {
+  return (
+    <View style={styles.chips}>
+      <View style={styles.baseChip}>
+        <Ionicons name="arrow-up-outline" size={14} color={Colors.primaryLight} />
+        <Text style={styles.formText}>Form of</Text>
+        <Text style={[styles.formText, styles.link]}>{base}</Text>
+        <TouchableOpacity onPress={onRemove} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${base} as base form`}>
+          <Ionicons name="close" size={14} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 const MAX_SHOWN = 8;
 
 type Mode = 'base' | 'forms' | null;

@@ -262,10 +262,12 @@ export function linkForms(words: WordEntry[], ids: string[], baseId: string | un
   return words.map((w) => {
     if (moving.has(w.id)) {
       if (!target) {
+        if (!w.baseId) return w;
         const { baseId: _gone, ...rest } = w;
-        return rest;
+        return { ...rest, noAutoBase: true };
       }
-      return { ...w, baseId: target };
+      const { noAutoBase: _again, ...rest } = w;
+      return { ...rest, baseId: target };
     }
     // Forms of a word that became a form follow it to the new base
     if (target && w.baseId && moving.has(w.baseId)) return { ...w, baseId: target };

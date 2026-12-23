@@ -905,7 +905,7 @@ export const useStore = create<AppState>((set, get) => ({
     const deleted = get().words.find((w) => w.id === id);
     const words = get()
       .words.filter((w) => w.id !== id)
-      .map((w) => (w.baseId === id ? { ...w, baseId: undefined } : w));
+      .map((w) => (w.baseId === id ? { ...w, baseId: undefined, noAutoBase: true } : w));
     // Put back on the known list in the same change, so Learn never sees it unsaved and off the list
     const knownLists = get().relistedLists(words, deleted ? [deleted] : []);
     set({ words, knownLists });
@@ -924,7 +924,7 @@ export const useStore = create<AppState>((set, get) => ({
     const deleted = get().words.filter((w) => remove.has(w.id));
     const words = get()
       .words.filter((w) => !remove.has(w.id))
-      .map((w) => (w.baseId && remove.has(w.baseId) ? { ...w, baseId: undefined } : w));
+      .map((w) => (w.baseId && remove.has(w.baseId) ? { ...w, baseId: undefined, noAutoBase: true } : w));
     const before = get().knownLists;
     const knownLists = get().relistedLists(words, deleted);
     set({ words, knownLists });

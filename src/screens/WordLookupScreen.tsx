@@ -29,7 +29,7 @@ import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
 import { getChineseSeeTarget } from '../languages/chinese';
-import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
+import { getWiktionaryBaseForm, getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -64,7 +64,8 @@ import { lookupIpaViaExtension } from '../utils/extensionIpa';
 import { explainInGoogleFrameUrl, explainInGoogleTabUrl } from '../utils/explainInGoogleUrl';
 import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
-import WordForms from '../components/WordForms';
+import WordForms, { PendingBaseForm } from '../components/WordForms';
+import { autoSetBaseForm, isBaseFormSkipped, skipBaseForm } from '../utils/autoBaseForm';
 import UnsavedContextCards, { useUnsavedContexts } from '../components/UnsavedContextCards';
 import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
@@ -339,6 +340,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     setShowDeleteConfirm(false);
   }, [word]);
 
+  // The base and other forms whose cards the form was filled in with, the only ones Save writes back
+  const loadedMatesRef = useRef(new Set<string>());
   // The word (and where it was looked up from) that the form was last filled in for
   const filledLookupRef = useRef<string | undefined>(undefined);
   // The full screen stays mounted once it's left: leaving it with nothing unsaved fills the form in afresh, so
@@ -368,6 +371,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       // The form is filled in again from the saved word, which then is what counts as saved
       formResetRef.current = true;
       setSavedSnapshot(null);
+      loadedMatesRef.current = new Set(existingWord ? groupMates(useStore.getState().words, existingWord).map((m) => m.id) : []);
       if (existingWord) {
         setLanguage(existingWord.language);
         setPronunciation(existingWord.pronunciation || cardIpa?.[0] || '');
@@ -555,6 +559,32 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, [definitionSuggestions]);
 
   const savedWord = findExistingWord();
+  // Looking up a saved word sets its base form when Wiktionary is sure of it; with nothing unsaved, the form is
+  // filled in again so the base's cards show
+  useEffect(() => {
+    if (!savedWord) return;
+    const clean = nothingUnsavedRef.current;
+    void autoSetBaseForm(savedWord.id).then((set) => {
+      if (!set || !clean || !nothingUnsavedRef.current) return;
+      filledLookupRef.current = undefined;
+      setLeftCount((count) => count + 1);
+    });
+  }, [savedWord?.id, savedWord?.language]);
+
+  // A word not saved yet shows the base form it gets once it's saved
+  const [pendingBase, setPendingBase] = useState<{ word: string; language: string; base: string }>();
+  useEffect(() => {
+    if (!displayWord || !language || savedWord || isBaseFormSkipped(displayWord, language)) return;
+    let cancelled = false;
+    void getWiktionaryBaseForm(displayWord, language).then((base) => {
+      if (!cancelled && base) setPendingBase({ word: displayWord, language, base });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [displayWord, language, savedWord?.id]);
+  const shownBase = !savedWord && pendingBase?.word === displayWord && pendingBase?.language === language ? pendingBase.base : undefined;
+
   const wiktionaryPronunciation = useWiktionaryPronunciation(wiktionaryWord, language, {
     // The saved recordings are for the saved word's language
     savedAudio: savedWord && isSameLanguage(savedWord.language, language) ? savedWord.audio : undefined,
@@ -789,13 +819,17 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const savedNow = findExistingWord();
       const mates = savedNow ? groupMates(useStore.getState().words, savedNow) : [];
       for (const mate of mates) {
-        if (!owners.has(mate.id) && !mate.contexts.length) continue;
+        // A base set just now isn't in the form, so its contexts are left alone
+        if (!owners.has(mate.id) && (!loadedMatesRef.current.has(mate.id) || !mate.contexts.length)) continue;
         const kept = wordSenses.filter((b) => filled(b) && b.ownerId === mate.id).map(toContext);
         if (JSON.stringify(kept) !== JSON.stringify(mate.contexts)) await updateWordEntry(mate.id, { contexts: kept });
       }
       // The note is kept apart from what addOrUpdateWord merges
       const saved = findSavedWord(useStore.getState().words, displayWord, language);
       if (saved && (saved.note ?? '') !== note.trim()) await updateWordEntry(saved.id, { note: note.trim() || undefined });
+      // Its base form turned down before saving stays off
+      if (saved && !saved.baseId && isBaseFormSkipped(saved.word, saved.language)) await updateWordEntry(saved.id, { noAutoBase: true });
+      else if (saved) void autoSetBaseForm(saved.id);
       if (!formResetRef.current) setSavedSnapshot(savedKey);
     } finally {
       setIsSaving(false);
@@ -1475,6 +1509,19 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
               <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
               <Text style={styles.lowercaseText}>Lowercase “{displayWord}”</Text>
             </TouchableOpacity>
+          )}
+
+          {!existingWord && shownBase && (
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Forms</Text>
+              <PendingBaseForm
+                base={shownBase}
+                onRemove={() => {
+                  skipBaseForm(displayWord!, language);
+                  setPendingBase(undefined);
+                }}
+              />
+            </View>
           )}
 
           {existingWord && (

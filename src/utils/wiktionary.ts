@@ -670,6 +670,67 @@ function mergeSuggestions(lists: WiktionaryDefinition[][]): WiktionaryDefinition
   return merged.slice(0, MAX_DEFINITIONS);
 }
 
+// A grammatical form of a word ("inflection of", "plural of", "past participle of"), not another spelling,
+// a diminutive or an abbreviation of it
+const INFLECTION_OF =
+  /\b(?:inflection|plural|singular|participle|tense|past|present|preterite|imperative|subjunctive|indicative|conditional|future|gerund|supine|infinitive|nominative|accusative|dative|genitive|vocative|locative|instrumental|ablative|comparative|superlative|feminine|masculine|neuter|person)\b[^:]*?\bof\b/i;
+const NOT_INFLECTION = /\b(?:spelling|orthography|romanization|equivalent|diminutive|augmentative|abbreviation|contraction|compound)\b/i;
+
+/** The word a definition says this one is a grammatical form of, or undefined for any other definition */
+function getInflectionLemma(definition: string): string | undefined {
+  const person = getPersonForm(definition);
+  if (person) return person.lemma;
+  const text = stripDefinitionHtml(definition);
+  if (NOT_INFLECTION.test(text) || !INFLECTION_OF.test(text)) return undefined;
+  return isFormOf(definition) ? getFormOfLemma(definition) : getPlainFormOfLemma(definition);
+}
+
+/**
+ * The one word a page's senses in a language are all forms of. A page with a meaning of its own (weiß "white",
+ * beside its form of wissen), or with forms of two different words, has none, as the line decides which it is.
+ */
+export function parseBaseForm(response: unknown, language: string): string | undefined {
+  if (!response || typeof response !== 'object') return undefined;
+  const target = getWiktionaryLanguage(language).toLowerCase();
+  const lemmas = new Set<string>();
+  for (const sections of Object.values(response as Record<string, DefinitionSection[]>)) {
+    if (!Array.isArray(sections)) continue;
+    for (const section of sections) {
+      if (section.language?.toLowerCase() !== target) continue;
+      for (const { definition: rawDefinition } of section.definitions ?? []) {
+        const definition = rawDefinition && removeQuotations(rawDefinition);
+        if (!definition || !stripDefinitionHtml(definition)) continue;
+        const lemma = getInflectionLemma(definition);
+        if (!lemma) return undefined;
+        lemmas.add(lemma);
+      }
+    }
+  }
+  return lemmas.size === 1 ? [...lemmas][0] : undefined;
+}
+
+/**
+ * The base form to set for a word, following chains of forms to their end. Resolves undefined when the word
+ * has none, or its page can't be read.
+ */
+export async function getWiktionaryBaseForm(word: string, language: string): Promise<string | undefined> {
+  const baseOfTitle = async (title: string) => parseBaseForm(await fetchDefinitionResponse(title), language);
+  try {
+    let base = await baseOfTitle(word);
+    // A capitalized word, e.g. first in a line, whose own page is missing
+    if (!base && word !== word.toLowerCase() && !(await fetchDefinitionResponse(word))) base = await baseOfTitle(word.toLowerCase());
+    for (let depth = 1; base && depth < MAX_LEMMA_DEPTH; depth++) {
+      const next = await baseOfTitle(base);
+      if (!next || next === base || next === word) break;
+      base = next;
+    }
+    return base && base.toLowerCase() !== word.toLowerCase() ? base : undefined;
+  } catch {
+    // No base form is better than a wrong one
+    return undefined;
+  }
+}
+
 /**
  * The words this one is a form of, following chains like vidée -> vidé -> vider, e.g. vouloir for veux.
  * Resolves [] when it isn't a form of anything or the page can't be read.

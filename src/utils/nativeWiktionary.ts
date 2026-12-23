@@ -113,14 +113,24 @@ function fetchNativeHtml(code: string, title: string): Promise<string | null> {
   return request;
 }
 
-/**
- * The IPA and base form on the language's own Wiktionary, for a word English Wiktionary has no entry for
- * in the language. Empty otherwise.
- */
-export async function getNativeWiktionaryDetails(word: string, language: string): Promise<{ ipa?: string; base?: string }> {
+async function readNativePage(word: string, language: string): Promise<{ code: string; html: string } | null> {
   const code = nativeWiktionaryCode(language);
-  if (!code || !canReadNativeWiktionary(code) || !(await missingOnEnglish(word, language))) return {};
+  if (!code || !canReadNativeWiktionary(code)) return null;
   const title = await nativeTitle(code, word);
   const html = title === null ? null : await fetchNativeHtml(code, title);
-  return html ? { ipa: parseNativeIpa(html, code), base: parseNativeBaseForm(html, code, word) } : {};
+  return html ? { code, html } : null;
+}
+
+/** The IPA on the language's own Wiktionary, for a word English Wiktionary gives none */
+export async function getNativeWiktionaryIpa(word: string, language: string): Promise<string | undefined> {
+  const page = await readNativePage(word, language);
+  return page ? parseNativeIpa(page.html, page.code) : undefined;
+}
+
+/** The base form on the language's own Wiktionary, for a word English Wiktionary has no entry for in the language */
+export async function getNativeWiktionaryBaseForm(word: string, language: string): Promise<string | undefined> {
+  const code = nativeWiktionaryCode(language);
+  if (!code || !canReadNativeWiktionary(code) || !(await missingOnEnglish(word, language))) return undefined;
+  const page = await readNativePage(word, language);
+  return page ? parseNativeBaseForm(page.html, page.code, word) : undefined;
 }

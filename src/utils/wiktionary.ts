@@ -5,7 +5,7 @@ import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../lang
 import { germanEszettForms } from '../languages/german/spelling';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 import { wiktionaryFetch } from './wiktionaryFetch';
-import { getNativeWiktionaryDetails } from './nativeWiktionary';
+import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
 
 // One request per word for the whole session; failed requests are retried next time
@@ -730,7 +730,7 @@ export async function getWiktionaryBaseForm(word: string, language: string): Pro
       base = next;
     }
     // With no English entry, the language's own Wiktionary may say
-    base ??= (await getNativeWiktionaryDetails(word, language)).base;
+    base ??= await getNativeWiktionaryBaseForm(word, language);
     return base && base.toLowerCase() !== word.toLowerCase() ? base : undefined;
   } catch {
     // No base form is better than a wrong one
@@ -918,6 +918,8 @@ export function parseIpa(html: string, language: string, { affix = false } = {})
 }
 
 export interface WiktionaryPronunciation {
+  /** The IPA came from the language's own Wiktionary, not the English page */
+  native?: boolean;
   ipa: string[];
   /** Portuguese: the IPA Wiktionary tags Brazil and Portugal, `ipa` having both, Brazilian first */
   regional?: RegionalIpa;
@@ -1110,12 +1112,7 @@ export function getFormOfLemmas(section: string): string[] {
  * of the form it sounds like, e.g. rires from rire. Resolves null on failure.
  */
 export async function getWiktionaryPronunciation(word: string, language: string): Promise<WiktionaryPronunciation | null> {
-  let pronunciation = await getPagePronunciation(word, language);
-  // With no English entry, the language's own Wiktionary's IPA, which also beats a guess
-  if (pronunciation && (pronunciation.ipa.length === 0 || pronunciation.derivedFrom)) {
-    const { ipa } = await getNativeWiktionaryDetails(word, language);
-    if (ipa) pronunciation = { ipa: [ipa], audio: pronunciation.audio };
-  }
+  const pronunciation = await getPagePronunciation(word, language);
   if (!pronunciation || pronunciation.audio.length > 0 || !mayBorrowAudio(word, language)) return pronunciation;
   try {
     return (await borrowPluralAudio(word, language, pronunciation)) ?? pronunciation;
@@ -1191,6 +1188,13 @@ async function getPagePronunciation(word: string, language: string, followed = 0
   const pronunciation = found?.pronunciation ?? { ipa: [], audio: [] };
   const section = found && getLanguageSection(found.html, language);
   if (pronunciation.ipa.length > 0) return pronunciation;
+  // With none on English Wiktionary, the language's own Wiktionary's comes before any guess
+  const native = followed === 0 ? await getNativeWiktionaryIpa(word, language) : undefined;
+  if (native) {
+    // Portuguese fills its Brazilian box, the accent that Wiktionary lists first
+    const regional = isPortugueseLanguage(language) ? { br: [native], pt: [] } : undefined;
+    return { ...pronunciation, ipa: [native], native: true, ...(regional && { regional }) };
+  }
   // A simplified Chinese word's page sends readers to the traditional one for its pronunciation, e.g. 财 -> 財
   if (found && followed < 2 && isChineseLanguage(language)) {
     const target = parseChineseSeeTarget(found.html);

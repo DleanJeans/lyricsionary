@@ -625,7 +625,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     // The Wiktionary tab reads the IPA itself, except Portuguese, whose Brazilian and European IPA come from the page,
     // and on web, where the iframe can't be read
     // and the language's own Wiktionary, which isn't read
-    needsIpa: isPortuguese || isWebApp || !!nativeUrl,
+    // A saved word without IPA may get it from the language's own Wiktionary
+    needsIpa: isPortuguese || isWebApp || !!nativeUrl || (!!savedWord && !savedWord.pronunciation?.trim()),
   });
   const pronunciationAudio = wiktionaryPronunciation.audio;
 
@@ -1110,7 +1111,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     isWeb: isWebApp || !!nativeUrl,
   });
   // On web the API's IPA stands in for the page's, so it fills an empty pronunciation the same way
-  const firstWebIpa = (isWebApp || !!nativeUrl) && !isPortuguese && !cardIpa ? pageIpa[0] : undefined;
+  const firstWebIpa = (isWebApp || !!nativeUrl || wiktionaryPronunciation.native) && !isPortuguese && !cardIpa ? pageIpa[0] : undefined;
   useEffect(() => {
     if (firstWebIpa) setPronunciation((current) => current || firstWebIpa);
   }, [firstWebIpa]);

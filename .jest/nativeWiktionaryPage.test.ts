@@ -1,4 +1,6 @@
-import { getNativeWiktionaryDetails } from '../src/utils/nativeWiktionary';
+import { getWiktionaryPronunciation } from '../src/utils/wiktionary';
+import { lookupPageIpa } from '../src/utils/lookupPageIpa';
+import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from '../src/utils/nativeWiktionary';
 import { parseNativeBaseForm, parseNativeIpa } from '../src/utils/nativeWiktionaryPage';
 import { resetWiktionaryFetchForTests } from '../src/utils/wiktionaryFetch';
 
@@ -46,18 +48,26 @@ describe('reading a language\'s own Wiktionary', () => {
     expect(parseNativeBaseForm(fr + h(3, 'Nom_commun'), 'fr', 'prêtons')).toBeUndefined();
   });
 
-  it('reads it only when English Wiktionary has no entry', async () => {
+  it('takes IPA whenever the English entry has none, and the base form only with no English entry', async () => {
     resetWiktionaryFetchForTests();
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const params = new URL(url).searchParams;
-      if (params.get('action') === 'parse') return json({ parse: { text: fr } });
+      const native = url.startsWith('https://fr.');
+      // English Wiktionary has a French entry with no IPA for "prêtons", and none at all for "chelou"
+      if (params.get('action') === 'parse') return json({ parse: { text: native ? fr : h(2, 'French') + '<p>x</p>' } });
       const title = params.get('titles')!;
-      const exists = url.startsWith('https://fr.') || title === 'chat';
-      return json({ query: { pages: [{ title, missing: !exists }] } });
+      return json({ query: { pages: [{ title, missing: !native && title === 'chelou' }] } });
     }));
-    expect(await getNativeWiktionaryDetails('prêtons', 'French')).toEqual({ ipa: '/pʁɛ.tɔ̃/', base: 'prêter' });
-    expect(await getNativeWiktionaryDetails('Zzz', 'Dutch')).toEqual({});
+    expect((await getWiktionaryPronunciation('prêtons', 'French'))).toMatchObject({ ipa: ['/pʁɛ.tɔ̃/'], native: true });
+    expect(await getNativeWiktionaryBaseForm('prêtons', 'French')).toBeUndefined();
+    expect(await getNativeWiktionaryBaseForm('chelou', 'French')).toBe('prêter');
+    expect(await getNativeWiktionaryIpa('Zzz', 'Dutch')).toBeUndefined();
     vi.unstubAllGlobals();
+  });
+
+  it('offers it on the phone, where the English tab has none to read', () => {
+    const api = { ipa: ['/a/'], audio: [], native: true };
+    expect(lookupPageIpa({ scraped: [], pageShown: true, api, isWeb: false })).toEqual(['/a/']);
   });
 });

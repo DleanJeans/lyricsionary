@@ -4,7 +4,7 @@ import { loadReviewState, restoreReviewItems, type ReviewPast } from '../utils/r
 import type { ReviewItem } from '../utils/reviewQuiz';
 import type { Skill } from '../utils/skills';
 import { navigationRef } from './navigationRef';
-import { endReview, getHostedReview, startReview, type HostedReview } from './reviewHost';
+import { endReview, getHostedReview, startReview, type ReviewSetup } from './reviewHost';
 
 /** A review carried on from where it was left: its words still to ask, and how the asked ones went */
 export interface ResumedReview {
@@ -15,7 +15,7 @@ export interface ResumedReview {
 
 export interface HandoffOptions {
   /** The launch review's setup, for Back to setup (and for when the review here was finished elsewhere) */
-  setup: () => Omit<HostedReview, 'key' | 'shown'> | null;
+  setup: () => ReviewSetup | null;
   /** Before the screens are up, the review is handed to the launch, which opens it once they are */
   beforeReady: (review: ResumedReview) => void;
   isReady?: () => boolean;

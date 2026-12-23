@@ -32,7 +32,7 @@ import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
 import { startsInBooksMode } from './src/utils/appMode';
 import CrashGuard from './src/components/CrashGuard';
-import { startReview, type HostedReview } from './src/navigation/reviewHost';
+import { startReview, type ReviewSetup } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
 import { buildLaunchReview, buildSongReview, launchReviewWords, canReview, dueWords, REVIEW_SIZES, type ReviewItem } from './src/utils/reviewQuiz';
 // The launch review asks how many, so it builds enough for the biggest size
@@ -164,7 +164,7 @@ function AppContent() {
     return { review, totals };
   };
   // Back to setup from a review carried on after a reload opens the launch review's setup
-  const launchSetup = (): Omit<HostedReview, 'key' | 'shown'> | null => {
+  const launchSetup = (): ReviewSetup | null => {
     const launch = launchReviewNow();
     return launch ? { dueItems: launch.review, dueTotals: launch.totals, wordsForLanguage: launchWordsFor } : null;
   };

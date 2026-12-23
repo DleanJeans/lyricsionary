@@ -577,7 +577,7 @@ export default function SongsScreen() {
               <TouchableOpacity
                 style={styles.actionChip}
                 onPress={() => {
-                  if (resumeReview() || resumeHostedReview()) return;
+                  if (resumeReview() || resumeHostedReview('songs')) return;
                   const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
                   if (items.length) startReview({ dueItems: items });
                 }}

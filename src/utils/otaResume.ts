@@ -10,7 +10,7 @@ import { flushPendingQuizSaves } from './pendingQuizSaves';
 import { DARK_RELOAD } from './darkReload';
 
 const KEY = '@lyricsionary_ota_resume';
-const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'Read'];
+const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'BookLearn', 'Read'];
 
 /**
  * Reloads into a downloaded update, remembering the open song and screen so the app comes back to them.

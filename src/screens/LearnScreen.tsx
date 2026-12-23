@@ -66,13 +66,14 @@ import { buildReviewItems, buildSongReview, canReview, dueWords, orderDueWords, 
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
+import HostedReviewPane from '../components/HostedReviewPane';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { buildRestInBackground, endReview, getHostedReview, startReview, useHostedReview } from '../navigation/reviewHost';
+import { buildRestInBackground, endReview, getSongsReview, startReview, useSongsReview } from '../navigation/reviewHost';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -669,13 +670,13 @@ export default function LearnScreen() {
   // Quiz mode: one quiz on each line in turn, or on the line Spotify plays, in place of the lyrics
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
-  const hostedReview = useHostedReview();
+  const hostedReview = useSongsReview();
   // The song of the question being asked can't be read until it's answered: its Song button stays off
   const quizLockedSong = useQuizLockedSong();
   const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
-  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() ? 'quiz' : 'song'));
+  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() ? 'quiz' : 'song'));
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
@@ -690,7 +691,7 @@ export default function LearnScreen() {
     // A review going from song to song keeps Quiz mode; a song opened from elsewhere shows in Song mode
     const opened = songOpenedMidReview(songSeen.current, song?.id, reviewDrivenSong.current);
     songSeen.current = song?.id;
-    if (getHostedReview()) {
+    if (getSongsReview()) {
       if (opened) setMode('song');
       return;
     }
@@ -724,7 +725,7 @@ export default function LearnScreen() {
       if (useStore.getState().spotifyConnected) {
         void getSpotifyPlayback()
           .then((playing) => {
-            if (!playing?.isPlaying || getHostedReview()?.key !== hostedReview.key) return;
+            if (!playing?.isPlaying || getSongsReview()?.key !== hostedReview.key) return;
             const match = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', playing.trackName, playing.artists));
             if (!match) return;
             setPlaceholderSong(null);
@@ -779,7 +780,7 @@ export default function LearnScreen() {
   useEffect(() => {
     if (!openKey) return;
     // A review left running from earlier would take Quiz mode back to its own song: the Quiz switch asks this song's words instead
-    if (getHostedReview()) endReview();
+    if (getSongsReview()) endReview();
     setQuizMode(null);
     setMode('song');
     // The same song opened again has nothing new to compute, so Songs' loading state ends here
@@ -1848,30 +1849,7 @@ export default function LearnScreen() {
       }
       return (
         <ScreenWrapper noPadding>
-          <View style={styles.noSongRow}>
-          <View style={styles.noSongMain}>
-          <View style={[styles.noSongHeader, { paddingBottom: 4 }]}>{reviewSwitch}</View>
-          <ReviewSession
-            key={hostedReview.key}
-            inline
-            dueItems={hostedReview.dueItems}
-            startSize={hostedReview.startSize}
-            past={hostedReview.past}
-            dueTotals={hostedReview.dueTotals}
-            wordsForLanguage={hostedReview.wordsForLanguage}
-            hostBuilding={hostedReview.building}
-            resume={hostedReview.resume}
-            onClose={endReview}
-            onStatus={onReviewStatus}
-            isWide={isWide}
-          />
-          </View>
-          {isWide && lookupParams && (
-            <View style={styles.noSongLookupPanel}>
-              <WordLookupScreen embedded />
-            </View>
-          )}
-          </View>
+          <HostedReviewPane review={hostedReview} modeSwitch={reviewSwitch} onStatus={onReviewStatus} isWide={isWide} lookupPanel={lookupParams ? <WordLookupScreen embedded /> : undefined} />
           {launchCover}
         </ScreenWrapper>
       );
@@ -2989,9 +2967,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 8,
   },
-  noSongRow: { flex: 1, flexDirection: 'row' },
-  noSongMain: { flex: 1, minWidth: 0 },
-  noSongLookupPanel: { width: 440, borderLeftWidth: 1, borderLeftColor: Colors.border },
   wideMain: {
     flex: 1,
     flexDirection: 'row',

@@ -103,13 +103,13 @@ const MODE_LABELS: Record<LearnMode, string> = LEARN_MODE_LABELS;
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
 /** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
-export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], short = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; short?: boolean }) {
+export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], hiddenModes = [], short = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; hiddenModes?: LearnMode[]; short?: boolean }) {
   return (
     <TabSwitch
       selected={mode}
       onSelect={onModeChange}
       short={short}
-      options={(['song', 'quiz', 'write'] as const).map((m) => ({
+      options={(['song', 'quiz', 'write'] as const).filter((m) => !hiddenModes.includes(m)).map((m) => ({
         key: m,
         label: MODE_LABELS[m],
         icon: MODE_ICONS[m],

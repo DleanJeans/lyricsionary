@@ -99,6 +99,10 @@ interface ReviewSessionProps {
   onChoose?: () => void;
   /** A review carried on after a reload: goes straight to its words, whatever their languages */
   resume?: boolean;
+  /** Only these words are asked: counts, "more words" and swaps leave the rest out (Books' Learn, LYR-267) */
+  wordFilter?: (word: WordEntry) => boolean;
+  /** Books' Learn: the picker's "Include words from Songs" box. The picker then shows even for one language */
+  songsToggle?: { on: boolean; onChange: (on: boolean) => void };
 }
 
 export interface ReviewStatus {
@@ -402,7 +406,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const allWords = useStore((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
   // Languages ticked for this review; none to start with
-  const [pickedSel, setPicked] = useState<string[]>([]);
+  const [ticked, setPicked] = useState<string[] | null>(null);
+  // Books' picker (LYR-267) starts with its one language ticked
+  const pickedSel = ticked ?? (props.songsToggle && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
@@ -423,7 +429,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   // Only while the choice shows: during the quizzes it counted every saved word again on each answer
-  const choosing = languages.length > 1 && !started;
+  const askSetup = languages.length > 1 || !!props.songsToggle;
+  const choosing = askSetup && !started;
+  // The words the counts are of
+  const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
   const levels = useMemo(
     () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])) : {}),
     [choosing, languages, allWords, knownLists]
@@ -436,19 +445,21 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // The tally over every saved word took over a second on a phone with 1,880 words, and held the picker up
   // when the app opens on it (LYR-177): the picker draws first with the counts it was opened with, and the
   // tally comes a frame later (kept, so the picker drawn again as Learn changes layout doesn't redo it)
-  const [savedTally, setSavedTally] = useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(allWords, excludedLanguages) : null));
+  const [savedTally, setSavedTally] = useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(poolWords, excludedLanguages) : null));
   useEffect(() => {
     if (!choosing || !props.dueTotals) return;
-    const kept = keptDueTally(allWords, excludedLanguages);
+    const kept = keptDueTally(poolWords, excludedLanguages);
     if (kept) return setSavedTally(kept);
+    // Another set of words (the Songs box): the last set's counts don't stand for it
+    if (props.wordFilter) setSavedTally(null);
     let live = true;
     void afterPaint(() => {
-      if (live) setSavedTally(dueTallyKept(allWords, excludedLanguages));
+      if (live) setSavedTally(dueTallyKept(poolWords, excludedLanguages));
     });
     return () => {
       live = false;
     };
-  }, [choosing, props.dueTotals, allWords, excludedLanguages]);
+  }, [choosing, props.dueTotals, poolWords, excludedLanguages]);
   const itemsTally = useMemo(
     () => (choosing && !props.dueTotals ? tallyBySkills(props.dueItems.map((i) => i.entry), Date.now()) : null),
     [choosing, props.dueTotals, props.dueItems]
@@ -461,12 +472,12 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
     // Not for a review carried on after a reload: it shows its quiz at once, and this would hide its song's names
-    if (!started && languages.length > 1 && !props.resume) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
+    if (!started && askSetup && !props.resume) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
   // A review carried on after a reload goes back to the usual setup (the one the app opens with), not to a count of its own words
   if (props.resume) return <LanguageReview {...props} skills={getHostedReview()?.skills} onChoose={setupAfterResume} />;
-  if (languages.length <= 1) return <LanguageReview {...props} />;
+  if (!askSetup) return <LanguageReview {...props} />;
   if (started) {
     return (
       <LanguageReview
@@ -511,7 +522,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   }
   const toggle = (lang: string) => {
     if (!counts[lang]) return;
-    setPicked((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
+    setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
   const confirm = async () => {
     if (!canStart || !size || building) return;
@@ -599,6 +610,23 @@ export default function ReviewSession(props: ReviewSessionProps) {
             )}
           </View>
           <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingTop: 0 }}>
+            {props.songsToggle && (
+              <TouchableOpacity
+                style={styles.songsToggle}
+                onPress={() => props.songsToggle!.onChange(!props.songsToggle!.on)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: props.songsToggle.on }}
+                accessibilityLabel="Include words from Songs"
+              >
+                <Ionicons name={props.songsToggle.on ? 'checkbox' : 'square-outline'} size={24} color={props.songsToggle.on ? Colors.primary : Colors.textMuted} />
+                <Text style={styles.songsToggleText}>Include words from Songs</Text>
+              </TouchableOpacity>
+            )}
+            {props.songsToggle && !languages.length && (
+              <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>
+                {props.songsToggle.on ? 'No words are due.' : 'No words from your books are due.'}
+              </Text>
+            )}
             <View style={styles.languageList}>
               {languages.map((lang, i) => {
                 const none = !counts[lang];
@@ -715,7 +743,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills, resume }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, hostBuilding, skills, resume, wordFilter }: ReviewSessionProps) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
@@ -799,7 +827,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     const extras = function* () {
       const st = useStore.getState();
       const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id), ...remaining.map((d) => d.entry.id)]);
-      const pool = extraPool(st.words, asked, new Set([language]), (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
+      const pool = extraPool(wordFilter ? st.words.filter(wordFilter) : st.words, asked, new Set([language]), (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
       yield* reviewItems(orderExtraWords(pool, st.songs, st.words), st.words, Math.random, new Map(), st.songs, undefined, { keepOrder: true, skills, lines: false });
     };
     const swap = pickSwapItem(language, remaining, extras);
@@ -830,7 +858,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     const st = useStore.getState();
     const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id)]);
     const langs = new Set((session ?? []).map((s) => s.entry.language));
-    const pool = extraPool(st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
+    const pool = extraPool(wordFilter ? st.words.filter(wordFilter) : st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
     return orderExtraWords(pool, st.songs, st.words);
   };
   const roundSize = moreRoundSize(session?.length ?? 0, startSize ?? 0, pickedSize);
@@ -2502,6 +2530,8 @@ const styles = StyleSheet.create({
   // Many languages scroll inside the dialog instead of running off the screen
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
+  songsToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12 },
+  songsToggleText: { flex: 1, color: Colors.text, fontSize: 15 },
   languageList: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 12 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },

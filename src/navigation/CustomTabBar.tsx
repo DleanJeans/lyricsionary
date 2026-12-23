@@ -107,15 +107,21 @@ const TAB_META: Record<
     iconFocused: 'book',
     label: 'Words',
   },
-  // Books mode (LYR-187): Books in Songs' place, and the reader in Learn's
+  // Books mode (LYR-187): Books in Songs' place
   Books: {
     icon: 'library-outline',
     iconFocused: 'library',
     label: 'Books',
   },
-  Read: {
+  // Learn's Review and Write in Books mode (LYR-267), in the middle of the bar as in Songs mode
+  BookLearn: {
     icon: 'school-outline',
     iconFocused: 'school',
+    label: 'Learn',
+  },
+  Read: {
+    icon: 'reader-outline',
+    iconFocused: 'reader',
     label: 'Read',
   },
 };

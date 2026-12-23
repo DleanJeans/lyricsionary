@@ -243,6 +243,8 @@ export type RootTabParamList = {
   /** Books mode's list of books (LYR-187) */
   Books: undefined;
   /** Books mode's reader, Learn's place in Books mode; at: a place to open, e.g. from a word's context */
+  /** Learn in Books mode: Review and Write (LYR-267) */
+  BookLearn: undefined;
   Read: { bookId?: string; at?: BookPlace; word?: string; openKey?: number } | undefined;
   Words: undefined;
   WordLookup: {

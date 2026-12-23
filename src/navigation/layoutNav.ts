@@ -31,6 +31,7 @@ export const linkingConfig = {
         Learn: { path: 'learn/:songId?/:slug?', parse: { fillIn: (value: string) => value === 'true' } },
         Songs: 'songs',
         Books: 'books',
+        BookLearn: 'book-learn',
         Read: 'read/:bookId?',
         Words: 'words',
         WordLookup: 'word/:word',

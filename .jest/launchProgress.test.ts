@@ -266,7 +266,7 @@ describe('review picker draws first, counts its tally after', () => {
   });
 
   it('keeps the tally, so the picker drawn again (Learn changing layout) reuses it', () => {
-    expect(part).toContain('useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(allWords, excludedLanguages) : null))');
+    expect(part).toContain('useState<SkillTally | null>(() => (props.dueTotals ? keptDueTally(poolWords, excludedLanguages) : null))');
     expect(src).toMatch(/export function keptDueTally[\s\S]*?tallyKept\.words === words && tallyKept\.excluded === excluded/);
   });
 

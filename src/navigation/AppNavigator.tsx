@@ -8,6 +8,7 @@ import LearnScreen from '../screens/LearnScreen';
 import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
 import BooksScreen from '../screens/BooksScreen';
+import BookLearnScreen from '../screens/BookLearnScreen';
 import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -21,7 +22,9 @@ import { HAS_WEB_TAB } from '../utils/webTab';
 import { useBooks } from '../store/useBooks';
 import { counterpartTab, modeOfTab, webAddressKeepsTab } from '../utils/appMode';
 import { navigationRef } from './navigationRef';
-import { getHostedReview, useIsReviewHosted } from './reviewHost';
+import { getHostedReview, setReviewModeSource, useIsReviewHosted } from './reviewHost';
+
+setReviewModeSource(() => useBooks.getState().appMode);
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
@@ -44,6 +47,7 @@ function TabNavigator() {
       <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
       {/* Books mode (LYR-187): shown in the tab bar instead of Songs and Learn while it's on */}
       <Tab.Screen name="Books" component={BooksScreen} />
+      <Tab.Screen name="BookLearn" component={BookLearnScreen} />
       <Tab.Screen name="Read" component={ReadScreen} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen
@@ -78,8 +82,12 @@ function useModeFollowsTab() {
       if (!name) return;
       const { appMode, setAppMode } = useBooks.getState();
       const tabMode = modeOfTab(name);
+      // A review hosted as the app opens holds Learn in place; on any other tab the mode follows it
+      if (!opened.current && getHostedReview()) {
+        if (name === 'Learn') return;
+        opened.current = true;
+      }
       if (!opened.current) {
-        if (getHostedReview()) return;
         opened.current = true;
         // A web reload at /read or /books stays there, and the mode follows the page (LYR-222)
         const target = webAddressKeepsTab(typeof window !== 'undefined' ? window.location?.pathname : undefined) ? undefined : counterpartTab(name, appMode);

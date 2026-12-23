@@ -46,7 +46,7 @@ describe('a review carried on after a reload keeps the quiz that was on screen (
   it('a review carried on keeps its order, and does not hide its names by reporting the setup', () => {
     const src = fs.readFileSync(require('node:path').join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
     expect(src).toMatch(/resume && startSize\s*\? dueItems/);
-    expect(src).toMatch(/!started && languages\.length > 1 && !props\.resume/);
+    expect(src).toMatch(/!started && askSetup && !props\.resume/);
     expect(src).toMatch(/listed\.restored\) return listed/);
   });
 });

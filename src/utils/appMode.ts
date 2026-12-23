@@ -6,10 +6,10 @@ import type { AppMode } from '../types';
  */
 
 const SONGS_ONLY = ['Editor', 'Learn', 'Songs'];
-const BOOKS_ONLY = ['Books', 'Read'];
+const BOOKS_ONLY = ['Books', 'BookLearn', 'Read'];
 /** Screens of Books mode, which an update reload brings back without a song: the book opens as the one read last */
 export const BOOK_SCREENS = BOOKS_ONLY;
-const COUNTERPARTS: Record<string, string> = { Songs: 'Books', Books: 'Songs', Learn: 'Read', Read: 'Learn', Editor: 'Books' };
+const COUNTERPARTS: Record<string, string> = { Songs: 'Books', Books: 'Songs', Learn: 'Read', Read: 'Learn', BookLearn: 'Learn', Editor: 'Books' };
 
 /** Whether a tab shows in the tab bar and sidebar in a mode */
 export function tabInMode(name: string, mode: AppMode): boolean {
@@ -32,7 +32,7 @@ export function modeOfTab(name: string): AppMode | undefined {
 /** Whether a reload at this web path stays on its screen whatever mode was saved: the address is the user's choice */
 export function webAddressKeepsTab(pathname: string | undefined): boolean {
   if (pathname === undefined) return false;
-  return /^\/(read|books|songs|editor|learn\/[^/]+)(\/|$)/.test(pathname.replace(/\/+$/, '') + '/');
+  return /^\/(read|books|book-learn|songs|editor|learn\/[^/]+)(\/|$)/.test(pathname.replace(/\/+$/, '') + '/');
 }
 
 /** The app left in Books mode opens in the reader, so the launch review (which opens Learn) doesn't start (LYR-223) */

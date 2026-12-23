@@ -76,6 +76,7 @@ import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../naviga
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
+import { findNativeWiktionaryPage } from '../utils/nativeWiktionary';
 import { afterPaint } from '../utils/afterPaint';
 import { perfMarkPainted, usePerfRender } from '../utils/perfLog';
 import { lookupKeyOf } from '../utils/lookupOpen';
@@ -306,6 +307,12 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   // Page the Wiktionary tab shows instead of displayWord when it has no entry (e.g. "hab'n" -> "haben")
   const [wiktionaryRedirect, setWiktionaryRedirect] = useState<{ from: string; to: string } | null>(null);
   const wiktionaryWord = wiktionaryRedirect && wiktionaryRedirect.from === displayWord ? wiktionaryRedirect.to : displayWord;
+
+  // The word's page on the language's own Wiktionary, when English Wiktionary has no entry for it
+  const [nativePage, setNativePage] = useState<{ key: string; url: string } | null>(null);
+  const nativeUrl = nativePage && nativePage.key === `${wiktionaryWord}|${language}` ? nativePage.url : undefined;
+  const nativeUrlRef = useRef(nativeUrl);
+  nativeUrlRef.current = nativeUrl;
 
   // A number is looked up on Google, which reads its written-out form into the note and its IPA
   const numberWord = !!displayWord && isNumberWord(displayWord);
@@ -592,7 +599,8 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     savedAudio: savedWord && isSameLanguage(savedWord.language, language) ? savedWord.audio : undefined,
     // The Wiktionary tab reads the IPA itself, except Portuguese, whose Brazilian and European IPA come from the page,
     // and on web, where the iframe can't be read
-    needsIpa: isPortuguese || isWebApp,
+    // and the language's own Wiktionary, which isn't read
+    needsIpa: isPortuguese || isWebApp || !!nativeUrl,
   });
   const pronunciationAudio = wiktionaryPronunciation.audio;
 
@@ -610,6 +618,28 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
     setCurrentUrl((url) => (wordPages.includes(url.split('#')[0]) ? `${pageUrl}#${wiktionarySectionId(language)}` : url));
   }, [language]);
 
+  // A word whose page lacks the language (a missing page is handled when the word is first opened)
+  useEffect(() => {
+    if (!wiktionaryWord || !language || isNumberWord(wiktionaryWord)) return;
+    let cancelled = false;
+    void findNativeWiktionaryPage(wiktionaryWord, language).then((url) => {
+      if (!cancelled && url) setNativePage({ key: `${wiktionaryWord}|${language}`, url });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [wiktionaryWord, language]);
+
+  // Moves an open Wiktionary tab to the language's own Wiktionary, and back for a language that has an entry
+  const shownNativeRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = shownNativeRef.current;
+    shownNativeRef.current = nativeUrl;
+    if (lookupSource !== 'wiktionary' || !wiktionaryWord) return;
+    if (nativeUrl) setCurrentUrl(nativeUrl);
+    else if (previous) setCurrentUrl(`${wiktionaryPageUrl(wiktionaryWord, language)}#${wiktionarySectionId(language)}`);
+  }, [nativeUrl]);
+
   useEffect(() => {
     if (!displayWord) return;
     let cancelled = false;
@@ -618,7 +648,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
       const url = source === 'google'
         ? (explainUrlRef.current ? explainUrlRef.current : isNumberWord(displayWord) ? googleNumberUrl(displayWord, languageRef.current)
           : ipaSearchRef.current ? googleIpaUrl(displayWord, languageRef.current) : googleDefineUrl(displayWord, languageRef.current))
-        : `${wiktionaryPageUrl(wiktionaryWord!, languageRef.current)}#${wiktionarySectionId(languageRef.current)}`;
+        : nativeUrlRef.current ?? `${wiktionaryPageUrl(wiktionaryWord!, languageRef.current)}#${wiktionarySectionId(languageRef.current)}`;
       setCurrentUrl(url);
       setScrapedIpaResults([]);
     };
@@ -671,8 +701,14 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
             return;
           }
         }
+        // With no English page at all, the language's own Wiktionary comes before Google
+        const native = exists === false ? await findNativeWiktionaryPage(displayWord, languageRef.current) : null;
         if (cancelled) return;
-        const source = exists === false ? 'google' : 'wiktionary';
+        if (native) {
+          nativeUrlRef.current = native;
+          setNativePage({ key: `${displayWord}|${languageRef.current}`, url: native });
+        }
+        const source = exists === false && !native ? 'google' : 'wiktionary';
         if (source === lookupSource) {
           open(source);
         } else {
@@ -1036,7 +1072,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
   }, [searchingGoogleIpa]);
   const pageIpa = lookupPageIpa({
     scraped: scrapedIpaResults,
-    pageShown: lookupSource === 'wiktionary' || ipaSearch || numberWord,
+    pageShown: (lookupSource === 'wiktionary' && !nativeUrl) || ipaSearch || numberWord,
     api: wiktionaryPronunciation,
     isWeb: isWebApp,
   });
@@ -1185,7 +1221,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
 
-              if (lookupSource === 'wiktionary' && navState.url && webViewRef.current) {
+              if (lookupSource === 'wiktionary' && !nativeUrl && navState.url && webViewRef.current) {
                 const url = navState.url;
                 const isWiktionary = url.includes('wiktionary.org/wiki/');
                 const hasLanguageAnchor = url.includes('#');
@@ -1206,7 +1242,7 @@ export default function WordLookupScreen({ embedded = false }: { embedded?: bool
                 // Night theme, the word's language only, and "+ Use" on each meaning
                 webViewRef.current.injectJavaScript(focusWiktionaryJS(wiktionarySectionId(language)));
               }
-              if (lookupSource === 'wiktionary' && !cardIpa && webViewRef.current) {
+              if (lookupSource === 'wiktionary' && !nativeUrl && !cardIpa && webViewRef.current) {
                 webViewRef.current.injectJavaScript(getScrapeIpaJS(language));
               } else if (lookupSource === 'google' && numberWord && webViewRef.current) {
                 webViewRef.current.injectJavaScript(getScrapeGoogleNumberJS());

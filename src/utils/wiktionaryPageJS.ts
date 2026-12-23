@@ -9,7 +9,9 @@ export const wiktionaryNightJS = `
     if (!/(^|\\.)wiktionary\\.org$/.test(location.hostname)) return;
     var pref = 'skin-theme-clientpref-night';
     var age = '; path=/; max-age=31536000; SameSite=Lax';
+    // Each language's Wiktionary names its cookie after itself
     document.cookie = 'enwiktionarymwclientpreferences=' + pref + age;
+    document.cookie = location.hostname.split('.')[0] + 'wiktionarymwclientpreferences=' + pref + age;
     document.cookie = 'mwclientpreferences=' + pref + age;
     try { localStorage.setItem('mwclientpreferences', pref); } catch (e) {}
     var night = function() {

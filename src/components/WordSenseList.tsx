@@ -1,6 +1,6 @@
 import type { Book } from '../types';
 import { useBooks } from '../store/useBooks';
-import { isHiddenBlank } from '../utils/hiddenBlankSense';
+import { isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
@@ -182,12 +182,14 @@ export default function WordSenseList({
   };
 
   const [openUid, setOpenUid] = useState<number | null>(null);
+  const isHidden = (block: WordSenseData) => isHiddenBlank(block) || isHiddenBare(block, wordSenses);
+  const shownSenses = wordSenses.filter((b) => !isHidden(b));
   const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
     ? openUid
     : anchorUid !== undefined
       ? anchorUid
       : openByDefault
-      ? (wordSenses.find((b) => b.isNew) ?? wordSenses[0])?.uid
+      ? (shownSenses.find((b) => b.isNew) ?? shownSenses[0])?.uid
       : undefined;
   // Open a context as soon as it's added
   const previousCount = useRef(wordSenses.length);
@@ -271,7 +273,7 @@ export default function WordSenseList({
         }
 
         const { block, senseIndex: currentSenseIndex } = item;
-        if (isHiddenBlank(block)) return null;
+        if (isHidden(block)) return null;
         // A DeepL translation of the sentence, shared by every word saved from it, when the line has no translation of its own
         const deeplTranslation = block.translation ? undefined : getSentenceTranslation(sentenceTranslations, block.context);
         const highlighted = !!highlightedMeaning && meaningKey(block.definition) === highlightedMeaning;
@@ -333,8 +335,8 @@ export default function WordSenseList({
               besideMissing={beside && !shownTranslation ? `No sure match in ${besideTitle} for this sentence.` : undefined}
               onPickSentence={beside ? () => setPickingUid(block.uid) : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
-              expanded={(openByDefault && wordSenses.length === 1) || block.uid === shownOpenUid}
-              onExpand={!openByDefault || wordSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}
+              expanded={(openByDefault && shownSenses.length === 1) || block.uid === shownOpenUid}
+              onExpand={!openByDefault || shownSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}
             />
           </View>
         );

@@ -60,6 +60,12 @@ describe('autoSetBaseForm', () => {
     expect(words().find((w) => w.id === form.id)!.baseId).toBe(base.id);
   });
 
+  it('gives the base the meaning the form was saved with', async () => {
+    await useStore.getState().addOrUpdateWord('fragt', 'German', '', [{ context: 'Er fragt.', definition: 'enquire' }]);
+    await autoSetBaseForm(words().find((w) => w.word === 'fragt')!.id);
+    expect(words().find((w) => w.word === 'fragen')!.contexts.map((c) => c.definition)).toEqual(['enquire']);
+  });
+
   it("doesn't set a base form again after it was removed", async () => {
     const form = await save('fragt');
     await autoSetBaseForm(form.id);

@@ -55,7 +55,9 @@ async function setBase(wordId: string): Promise<boolean> {
     const { addOrUpdateWord, knownLists } = useStore.getState();
     base = findSavedWord(useStore.getState().words, lemma, language);
     if (!base) {
-      const first = definitions?.[0];
+      // The meaning the form was seen with, so the base isn't given another one
+      const seen = useStore.getState().words.find((w) => w.id === wordId)?.contexts.find((c) => c.definition);
+      const first = seen?.definition ? { text: seen.definition, partOfSpeech: seen.partOfSpeech } : definitions?.[0];
       await addOrUpdateWord(
         lemma,
         language,

@@ -432,3 +432,42 @@ export function writePickerLanguages(entries: { from: string; to: string }[], fr
   const all = [from, to, songLanguage, 'English', ...entries.flatMap((e) => [e.to, e.from])];
   return [...new Set(all.filter((l): l is string => !!l).map((l) => getLanguageNameFromCode(l) ?? l))];
 }
+
+/** DeepL's translation and the text it's of. `savedPair` (e.g. "English/German"): kept with a saved sentence */
+export interface DeepLTranslation<D extends string> {
+  source: string;
+  text: string;
+  dir: D;
+  savedPair?: string;
+}
+
+/** A saved sentence's own DeepL translation, shown again when it is opened or tried again */
+export function savedTranslation<D extends 'write' | 'translate'>(
+  entry: { source: string; translation: string; from: string; to: string },
+  dir: D
+): DeepLTranslation<D> {
+  return dir === 'translate'
+    ? { source: splitSentences(entry.source), text: entry.translation, dir, savedPair: `${entry.to}/${entry.from}` }
+    : { source: entry.source, text: entry.translation, dir, savedPair: `${entry.from}/${entry.to}` };
+}
+
+/**
+ * The translation on hand for what's in the box, and the text to send DeepL: nothing for a saved sentence,
+ * as its translation is kept with it and asking again only opens DeepL (LYR-345)
+ */
+export function knownTranslation<D extends string>(
+  deepl: DeepLTranslation<D> | null,
+  sourceText: string,
+  dir: D,
+  from: string,
+  to: string
+): { translation: string | null; send: string } {
+  const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
+  const matches =
+    !!deepl &&
+    deepl.dir === dir &&
+    !!sourceText.trim() &&
+    same(deepl.source, sourceText) &&
+    (!deepl.savedPair || deepl.savedPair === `${from}/${to}`);
+  return { translation: matches ? deepl.text : null, send: matches && deepl.savedPair ? '' : sourceText };
+}

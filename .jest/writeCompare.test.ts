@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retriedEntry, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retriedEntry, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines, knownTranslation, savedTranslation } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -218,5 +218,26 @@ describe('retriedEntry: a saved sentence tried again', () => {
   it('keeps the saved one when the attempt is worse or of another sentence', () => {
     expect(retriedEntry(entry, attempt('Ich'), score(entry.guess), score('Ich'))).toBeNull();
     expect(retriedEntry(entry, { ...attempt('Ich'), source: 'Something else' }, score('x'), score('Ich'))).toBeNull();
+  });
+});
+
+describe('a saved sentence opened again (LYR-345)', () => {
+  const entry = { source: 'I am tired', translation: 'Ich bin müde', from: 'English', to: 'German' };
+
+  it('shows its own translation and sends DeepL nothing', () => {
+    expect(knownTranslation(savedTranslation(entry, 'write'), 'I am tired', 'write', 'English', 'German')).toEqual({ translation: 'Ich bin müde', send: '' });
+    const pasted = { source: 'Es regnet.', translation: 'It is raining.', from: 'English', to: 'German' };
+    expect(knownTranslation(savedTranslation(pasted, 'translate'), 'Es regnet.', 'translate', 'German', 'English')).toEqual({ translation: 'It is raining.', send: '' });
+  });
+
+  it('sends the text again once it is edited or the language changes', () => {
+    const saved = savedTranslation(entry, 'write');
+    expect(knownTranslation(saved, 'I am very tired', 'write', 'English', 'German')).toEqual({ translation: null, send: 'I am very tired' });
+    expect(knownTranslation(saved, 'I am tired', 'write', 'English', 'French')).toEqual({ translation: null, send: 'I am tired' });
+  });
+
+  it('keeps sending what is being typed after DeepL answers', () => {
+    const live = { source: 'I am tired', text: 'Ich bin müde', dir: 'write' as const };
+    expect(knownTranslation(live, 'I am tired', 'write', 'English', 'German')).toEqual({ translation: 'Ich bin müde', send: 'I am tired' });
   });
 });

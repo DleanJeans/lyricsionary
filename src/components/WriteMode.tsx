@@ -28,6 +28,9 @@ import {
   shouldAccept,
   writeLines,
   compareTranslating,
+  knownTranslation,
+  savedTranslation,
+  type DeepLTranslation,
   splitSentences,
   linkLabel,
   linkUrl,
@@ -271,7 +274,8 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const [hints, setHints] = useState<string[]>([]);
   const [prompt, setPrompt] = useState<string | null>(null);
   // DeepL's latest translation and the text it's of
-  const [deepl, setDeepl] = useState<{ source: string; text: string; dir: Direction } | null>(null);
+  // `savedPair` marks one kept with a saved sentence, which DeepL isn't asked for again
+  const [deepl, setDeepl] = useState<DeepLTranslation<Direction> | null>(null);
   // Yours put back into the language you wrote in, to take another way of saying it
   const [back, setBack] = useState<{ source: string; text: string; dir: Direction } | null>(null);
   const [backWaitOver, setBackWaitOver] = useState(false);
@@ -295,7 +299,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
   // Pasted text is tried a sentence at a time
   const sourceText = translating ? splitSentences(source) : source;
-  const fullTranslation = deepl && deepl.dir === direction && sourceText.trim() && sameText(deepl.source, sourceText) ? deepl.text : null;
+  const { translation: fullTranslation, send: textForDeepL } = knownTranslation(deepl, sourceText, direction, sourceLang, guessLang);
   // Several lines are tried one at a time, each against its own line of the translation
   const lines = writeLines(sourceText, fullTranslation);
   const line = lines[Math.min(lineIndex, Math.max(lines.length - 1, 0))];
@@ -542,7 +546,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setSource(entry.source);
     setGuess(entry.guess);
     setHints(entry.hints ?? []);
-    setDeepl({ source: dir === 'translate' ? splitSentences(entry.source) : entry.source, text: entry.translation, dir });
+    setDeepl(savedTranslation(entry, dir));
     setGains([]);
     setResult({ result: entryResult(entry, sameWord), translation: entry.translation, source: entry.source, back: entry.back });
     setLineIndex(0);
@@ -562,7 +566,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setLinkOpen(false);
     setEditingSource(false);
     setSource(entry.source);
-    setDeepl({ source: dir === 'translate' ? splitSentences(entry.source) : entry.source, text: entry.translation, dir });
+    setDeepl(savedTranslation(entry, dir));
     setGuess('');
     setHints([]);
     setResult(null);
@@ -1211,7 +1215,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       {panel && <View style={styles.panel}>{showLookup ? lookupPanel : savedPanel}</View>}
       </View>
       {!panel && showLookup && <View style={styles.lookupOver}>{lookupPanel}</View>}
-      <DeepLWorker from={sourceLang} to={guessLang} text={sourceText} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text, dir: direction })} />
+      <DeepLWorker from={sourceLang} to={guessLang} text={textForDeepL} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text, dir: direction })} />
       {/* Yours back into the pasted text's language: another way of saying it (Write), the words understood (Translate) */}
       <DeepLWorker from={guessLang} to={sourceLang} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text, dir: direction })} />
       {picking && (

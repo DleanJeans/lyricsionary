@@ -247,7 +247,7 @@ describe('Words shows at once, then draws a view or Top list the first time it o
   });
   it("Common and Missed are worked out once drawn, not again on each switch", () => {
     expect(src).toContain("}, [commonDrawn, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown]);");
-    expect(src).toContain('}, [missedDrawn, words, selectedLanguages, listQuery]);');
+    expect(src).toContain('}, [missedDrawn, sourceWords, selectedLanguages, listQuery]);');
   });
 });
 

@@ -45,6 +45,9 @@ import { wordSheetActions } from '../utils/wordSheetActions';
 import { frequencyCounts } from '../utils/bookFrequency';
 import { useBookFrequencies } from '../hooks/useBookFrequencies';
 import { useBooks } from '../store/useBooks';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
+import { SOURCE_OPTIONS } from '../components/ReviewSourceSwitch';
+import { isWordOfSource } from '../utils/wordsSource';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
 import { matchesSearch, plainQuery, sortBySearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -89,6 +92,7 @@ const isTopLevels = (value: unknown): value is (MasteryLevel | 'Unsaved')[] =>
   Array.isArray(value) && value.every((v) => TOP_LEVELS.includes(v));
 
 const NO_FREQUENCIES: WordFrequency[] = [];
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -336,7 +340,13 @@ export default function WordsScreen() {
   const [cefrRowH, setCefrRowH] = useState(0);
   const words = useStoreWhileShown((s) => s.words);
   // The Saved list leaves out words set to 100% by hand: they're marked known (LYR-310)
-  const shownWords = React.useMemo(() => words.filter((w) => !isMarkedKnown(w)), [words]);
+  // Wide web's Songs | Books switch beside the language menu: the lists and the menu's languages follow it.
+  // Elsewhere there's no switch, so Saved keeps every word
+  const hasSourceSwitch = useAllScreensSidebar();
+  const appMode = useBooks((s) => s.appMode);
+  const source = hasSourceSwitch ? appMode : null;
+  const sourceWords = React.useMemo(() => (source ? words.filter((w) => isWordOfSource(w, source)) : words), [words, source]);
+  const shownWords = React.useMemo(() => sourceWords.filter((w) => !isMarkedKnown(w)), [sourceWords]);
   const deleteWord = useStore((s) => s.deleteWord);
   const deleteWords = useStore((s) => s.deleteWords);
   const setWordsLevel = useStore((s) => s.setWordsLevel);
@@ -458,11 +468,11 @@ export default function WordsScreen() {
   // The lists follow the search a moment behind the typing, so each key shows at once in the box and
   // React can drop a search the next key makes out of date (each one goes over every list's words)
   const listQuery = React.useDeferredValue(searchQuery);
-  const [selectedLanguages, setSelectedLanguages] = usePersistedState<string[]>(
-    '@lyricsionary_words_languages',
-    [],
-    (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
-  );
+  // Songs and Books each keep their own pick, as their languages differ
+  const [songLanguages, setSongLanguages] = usePersistedState<string[]>('@lyricsionary_words_languages', [], isStringArray);
+  const [bookLanguages, setBookLanguages] = usePersistedState<string[]>('@lyricsionary_words_languages_books', [], isStringArray);
+  const selectedLanguages = source === 'books' ? bookLanguages : songLanguages;
+  const setSelectedLanguages = source === 'books' ? setBookLanguages : setSongLanguages;
   const [selectedLevel, setSelectedLevel] = useState<MasteryLevel | null>(null);
   // Only the words saved from this song
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
@@ -532,9 +542,12 @@ export default function WordsScreen() {
   );
   // In Book mode Seen counts the books' words instead: chapters and sentences (LYR-313)
   const booksMode = useBooks((s) => s.appMode === 'books');
-  const bookFrequencies = useBookFrequencies(booksMode && openedViews.has('top'));
+  // Unsaved too under the switch's Books
+  const unsavedFromBooks = source === 'books';
+  const bookFrequencies = useBookFrequencies(booksMode && (openedViews.has('top') || (unsavedFromBooks && openedViews.has('unsaved'))));
   const seenFrequencies = booksMode ? bookFrequencies ?? NO_FREQUENCIES : wordFrequencies;
   const countingBooks = booksMode && !bookFrequencies;
+  const unsavedSource = unsavedFromBooks ? seenFrequencies : wordFrequencies;
   // While Saved shows, the songs' words are counted a few songs at a time, so opening Top or Unsaved
   // needn't read every song's lyrics at once (that took seconds with many songs)
   React.useEffect(() => {
@@ -559,14 +572,14 @@ export default function WordsScreen() {
   // Get all unique languages from words and count occurrences
   const { availableLanguages, languageCounts } = React.useMemo(() => {
     const counts: Record<string, number> = {};
-    (listsFrequencies ? (view === 'top' ? seenFrequencies : wordFrequencies) : shownWords).forEach((word) => {
+    (listsFrequencies ? (view === 'top' ? seenFrequencies : unsavedSource) : shownWords).forEach((word) => {
       counts[word.language] = (counts[word.language] ?? 0) + 1;
     });
     return {
       availableLanguages: Object.keys(counts).sort(),
       languageCounts: counts,
     };
-  }, [shownWords, wordFrequencies, seenFrequencies, view, listsFrequencies]);
+  }, [shownWords, unsavedSource, seenFrequencies, view, listsFrequencies]);
 
   // Saved words by language and lowercase word, for coloring the Top list (the first one wins, like find);
   // keyed by languageKey so a word saved under "French" colors a song's "fr" word. A form merged into
@@ -612,12 +625,12 @@ export default function WordsScreen() {
       topLevelCounts: counts,
       // Ties keep the order of appearances (the list is already sorted by them)
       topFrequencies: sortBySearch(by ? [...top].sort((a, b) => by(a, b) || b.count - a.count) : top, listQuery, (w) => [w.word]),
-      // Unsaved stays the songs' words in either mode
-      unsavedFrequencies: searchedIn(inLanguages(wordFrequencies)).filter((w) => topLevelOf(w) === 'Unsaved' && !!getPreloadedWord(w.language, w.word)),
+      // Unsaved is the songs' words, unless the switch says Books
+      unsavedFrequencies: searchedIn(inLanguages(unsavedSource)).filter((w) => topLevelOf(w) === 'Unsaved' && !!getPreloadedWord(w.language, w.word)),
     };
     // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordFrequencies, seenFrequencies, selectedLanguages, savedWordIndex, isListedKnown, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
+  }, [unsavedSource, seenFrequencies, selectedLanguages, savedWordIndex, isListedKnown, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
   const commonLang = React.useMemo(() => commonLanguage(selectedLanguages), [selectedLanguages]);
@@ -649,10 +662,10 @@ export default function WordsScreen() {
   const missedDrawn = drawnViews.has('top:missed') || drawnViews.has('top:columns');
   const missedItems = React.useMemo(() => {
     if (!missedDrawn) return [];
-    const inLanguages = selectedLanguages.length ? words.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : words;
+    const inLanguages = selectedLanguages.length ? sourceWords.filter((w) => selectedLanguages.some((l) => languageKey(l) === languageKey(w.language))) : sourceWords;
     return sortBySearch(missedWords(inLanguages).filter((w) => !listQuery.trim() || matchesSearch(w.word, listQuery)), listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missedDrawn, words, selectedLanguages, listQuery]);
+  }, [missedDrawn, sourceWords, selectedLanguages, listQuery]);
 
   // The view (or Top list) on screen: drawn a frame after its spinner, the first time. Top and Unsaved
   // count the songs' words first, a few songs at a time so the screen keeps answering taps
@@ -846,11 +859,11 @@ export default function WordsScreen() {
       .map((song) => ({ song, count: counts.get(song.id)! }))
       .sort((a, b) => b.count - a.count);
     // onlyLanguageWords comes from these
-  }, [songs, words, selectedLanguages, pendingDeletions]);
+  }, [songs, words, selectedLanguages, pendingDeletions, source]);
 
   // The song filter applies before the counts and Review, to review one song's words. A song with
   // no words in the chosen languages doesn't filter.
-  const songFilterId = songsWithWords.some((s) => s.song.id === selectedSongId) ? selectedSongId : null;
+  const songFilterId = source !== 'books' && songsWithWords.some((s) => s.song.id === selectedSongId) ? selectedSongId : null;
   const languageFilteredWords = React.useMemo(() => songFilterId
     ? onlyLanguageWords.filter((w) => (w.contexts ?? []).some((c) => c.songId === songFilterId))
     : onlyLanguageWords, [onlyLanguageWords, songFilterId]);
@@ -959,6 +972,7 @@ export default function WordsScreen() {
   const selectedLanguage = selectedLanguages.length === 1 ? selectedLanguages[0] : null;
   // Each language's CEFR level from its mastered words; the language picked shows on the flag and a card
   const cefrSelected = selectedLanguage ? cefrFor(cefrLevels, selectedLanguage) : undefined;
+  const levelChips = source ? cefrLevels.filter((p) => availableLanguages.some((l) => languageKey(l) === languageKey(p.language))) : cefrLevels;
   const allLanguagesCount = Object.values(languageCounts).reduce((sum, n) => sum + n, 0);
   const languageMenu = (
     <Dropdown
@@ -1137,17 +1151,19 @@ export default function WordsScreen() {
   // Each view's list, drawn again only when what it shows changes, so switching views is quick
   // inColumn: Unsaved as Top's fourth column, stacked like Seen's rows
   const frequencyList = (data: WordFrequency[], unsaved: boolean, inColumn = false) =>
-    !unsaved && countingBooks ? (
+    (unsaved ? unsavedFromBooks : booksMode) && countingBooks ? (
       <ActivityIndicator size="large" color={Colors.primary} accessibilityLabel="Counting book words" style={{ marginTop: 40 }} />
-    ) : !unsaved && booksMode && seenFrequencies.length === 0 ? (
+    ) : (unsaved ? unsavedFromBooks : booksMode) && seenFrequencies.length === 0 ? (
       <EmptyState icon="stats-chart-outline" title="No books yet" message="Add a book to see its most frequent words." />
     ) : data.length === 0 ? (
       <EmptyState
         icon={unsaved ? 'bookmark-outline' : 'stats-chart-outline'}
-        title={unsaved && ipaCacheLoaded && wordFrequencies.length > 0 ? 'No unsaved words yet' : wordFrequencies.length === 0 ? 'No lyrics yet' : 'No words found'}
-        message={unsaved && wordFrequencies.length > 0
+        title={unsaved && ipaCacheLoaded && unsavedSource.length > 0 ? 'No unsaved words yet' : unsavedSource.length === 0 && !(booksMode && !unsaved) ? 'No lyrics yet' : 'No words found'}
+        message={unsaved && unsavedFromBooks
+          ? 'Words from your books that you haven\'t saved show here once their IPA has been fetched.'
+          : unsaved && wordFrequencies.length > 0
           ? 'Open a song in Learn: words you haven\'t saved show their IPA as they scroll into view and are kept here.'
-          : wordFrequencies.length === 0 ? 'Save a song with lyrics to see its most frequent words.' : 'Try a different search or clear the active filters.'}
+          : unsavedSource.length === 0 && !(booksMode && !unsaved) ? 'Save a song with lyrics to see its most frequent words.' : 'Try a different search or clear the active filters.'}
       />
     ) : (
       <FlatList
@@ -1158,14 +1174,14 @@ export default function WordsScreen() {
         keyExtractor={(item) => `${item.language}-${item.word}`}
         // Unsaved: hover buttons on web; one-line table rows on its own wide tab, stacked rows in Top's column
         renderItem={unsaved
-          ? (info) => renderFrequencyItem(info, !inColumn && unsavedTable, true, inColumn)
+          ? (info) => renderFrequencyItem(info, !inColumn && unsavedTable, true, inColumn, unsavedFromBooks)
           : (info) => renderFrequencyItem(info, false, false, topColumns, booksMode)}
         contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table, { paddingBottom: 40 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={unsaved && !inColumn && unsavedTable ? 24 : 14}
       />
     );
-  const frequencyDeps = [booksMode, countingBooks, seenFrequencies.length === 0, heldKey, pendingKnown, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
+  const frequencyDeps = [booksMode, unsavedFromBooks, unsavedSource.length === 0, countingBooks, seenFrequencies.length === 0, heldKey, pendingKnown, isListedKnown, savedWordIndex, wordFrequencies.length === 0, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
   // Scrolls a Top list to the word the pill asked for, once the list has it
   // The highlight whose word was scrolled to and is done with: once you scroll the list yourself, the
   // jumps still on their way don't pull it back to the word (LYR-152)
@@ -1274,7 +1290,15 @@ export default function WordsScreen() {
     return map;
   }, [rowUndoOn, pendingDeletions, undoPausedId, foldingIds, handleUndo, handleUndoHover]);
   const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
-    words.length === 0 ? (
+    source === 'books' && sourceWords.length === 0 ? (
+      <EmptyState
+        icon="book-outline"
+        title="No words from books yet"
+        message="Words you save while reading a book show here."
+        actionLabel="Open Books"
+        onAction={() => navigation.navigate('Books')}
+      />
+    ) : words.length === 0 ? (
       <EmptyState
         icon="book-outline"
         title="Build your word bank"
@@ -1354,19 +1378,32 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   return (
     <ScreenWrapper>
       <View style={styles.splitRow}>
       <View style={styles.splitMain}>
       <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
-      <View style={styles.titleRow}>
+      <View style={[styles.titleRow, source && styles.titleRowWrap]}>
         {/* Same-width slots on both sides, so the view switch sits at the screen's center, over the Top sub-tabs */}
-        <View style={styles.titleSide}>{languageMenu}</View>
-        {showSearch ? searchInput : <View style={styles.titleCenter}>{viewSwitch}</View>}
+        <View style={[styles.titleSide, source && styles.titleSideWithSource]}>
+          {languageMenu}
+          {source && (
+            <TabSwitch
+              options={SOURCE_OPTIONS}
+              selected={source}
+              onSelect={(mode) => {
+                setSelecting(false);
+                setSelectedIds(new Set());
+                useBooks.getState().setAppMode(mode);
+              }}
+            />
+          )}
+        </View>
+        {showSearch ? searchInput : <View style={[styles.titleCenter, source && styles.titleCenterFit]}>{viewSwitch}</View>}
         {isWide && backToReviewShown && !showSearch && <BackToReviewStrip inline />}
-        <View style={[styles.titleSide, { alignItems: 'flex-end' }]}>{openSearchButton}</View>
+        <View style={[styles.titleSide, source && styles.titleSideEnd, { alignItems: 'flex-end' }]}>{openSearchButton}</View>
       </View>
 
       {lookUpWord && (
@@ -1422,17 +1459,17 @@ export default function WordsScreen() {
         </View>}
         </>
       ) : (
-        words.length > 0 && (
+        sourceWords.length > 0 && (
           <>
             <LevelBar levelCounts={levelCounts} selectedLevel={selectedLevel} onLevelChange={setSelectedLevel} />
             {cefrSelected ? (
               <CefrCard progress={cefrSelected} onOpen={() => setCefrSheet(cefrSelected)} />
             ) : (
-              !selectedLanguage && cefrLevels.length > 0 && (
+              !selectedLanguage && levelChips.length > 0 && (
                 <View
                   style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 38 }]}
                 >
-                  {cefrLevels.map((p, i) => (
+                  {levelChips.map((p, i) => (
                     <TouchableOpacity
                       key={p.language}
                       style={styles.cefrChip}
@@ -1473,7 +1510,7 @@ export default function WordsScreen() {
               )
             )}
             <View style={styles.filterRow}>
-              <SongFilter songs={songsWithWords} selectedSongId={songFilterId} onChange={setSelectedSongId} />
+              {source !== 'books' && <SongFilter songs={songsWithWords} selectedSongId={songFilterId} onChange={setSelectedSongId} />}
               {filtersMenu}
               <IconButton
                 icon="checkbox-outline"
@@ -1690,6 +1727,12 @@ const styles = StyleSheet.create({
   },
   // Narrow enough that the switch fits between them on a 360-wide phone; the flag ring may spill into the gap
   titleSide: { width: 40, alignItems: 'flex-start', overflow: 'visible' },
+  // With the Songs | Books switch: both sides grow alike so the view switch stays centered while there's
+  // room, and the row wraps rather than overlap when there isn't
+  titleRowWrap: { flexWrap: 'wrap' },
+  titleSideWithSource: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 200, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  titleSideEnd: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 40 },
+  titleCenterFit: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen

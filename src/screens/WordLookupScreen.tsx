@@ -40,6 +40,10 @@ import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { withTooltip } from '../components/SpotifyConnect';
 import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
+import TabPane from '../components/TabPane';
+import WordDetailsLine from '../components/WordDetailsLine';
+import { useWordTab } from '../store/useWordTab';
+import { WORD_TABS } from '../utils/panelTabs';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { meaningScores, wordScore } from '../utils/skills';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
@@ -54,7 +58,7 @@ import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
-import { saveButtonLabel, saveSnapshotKey } from '../utils/saveSnapshot';
+import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { pickDefinition } from '../utils/definitionHighlight';
@@ -313,7 +317,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   wordSensesRef.current = wordSenses;
   const opens = useEmbeddedLookup((s) => s.opens);
   const startLine = lyricsLine ? { context: lyricsLine, songId, bookId, occurrence: routeOccurrence } : undefined;
-  const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens);
+  // Word | Meanings | Skills, open on the one used last (LYR-332)
+  const tab = useWordTab((s) => s.tab);
+  const setTab = useWordTab((s) => s.set);
+  const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens, tab === 'meanings');
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -499,16 +506,13 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const isNewWord = displayWord && !findExistingWord();
 
   const formKey = saveSnapshotKey({ language, pronunciation, pronunciationPT: isPortuguese ? pronunciationPT : '', note, senses: wordSenses });
-  const hasChanges = useMemo(() => {
-    if (!displayWord) return false;
-    if (isNewWord) return true;
-    if (savedSnapshot !== null) return formKey !== savedSnapshot;
+  // Which tabs of a saved word have edits that wait for Save
+  const unsaved = useMemo(() => {
+    const none = { word: false, meanings: false };
+    if (!displayWord || isNewWord) return none;
+    if (savedSnapshot !== null) return snapshotChanges(formKey, savedSnapshot);
     const existing = findExistingWord();
-    if (!existing) return true;
-    if (language !== existing.language) return true;
-    if (pronunciation !== existing.pronunciation) return true;
-    if (isPortuguese && pronunciationPT !== (existing.pronunciationPT ?? '')) return true;
-    if (note.trim() !== (existing.note ?? '')) return true;
+    if (!existing) return none;
     const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.bookId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}|${s.hideAbove ? 1 : ''}`;
     const currentNormalized = wordSenses
       .filter(b => b.context || b.emoji || b.ipa || b.definition)
@@ -519,8 +523,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       .map(({ c }) => normalizeSense(c))
       .sort()
       .join('||');
-    return currentNormalized !== storedNormalized;
+    return {
+      word:
+        language !== existing.language ||
+        pronunciation !== existing.pronunciation ||
+        (isPortuguese && pronunciationPT !== (existing.pronunciationPT ?? '')) ||
+        note.trim() !== (existing.note ?? ''),
+      meanings: currentNormalized !== storedNormalized,
+    };
   }, [displayWord, isNewWord, language, pronunciation, pronunciationPT, isPortuguese, masteryLevel, note, wordSenses, words, savedSnapshot, formKey]);
+  const hasChanges = !!displayWord && (!!isNewWord || unsaved.word || unsaved.meanings);
   nothingUnsavedRef.current = !hasChanges;
 
   // The word a language was picked by hand for, which stops the switch to the song's next language
@@ -821,6 +833,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   // A meaning picked with "+ Use" on the Wiktionary page goes in the first context without one, else a new context
   const takeWiktionaryDefinition = (definition: string) => {
     setUndoData(null);
+    // Seen there once the browser is down again
+    setTab('meanings');
     setNote((current) => withAbbreviationNote(current, definition));
     setWordSenses(prev => {
       const index = prev.findIndex(b => !b.definition.trim());
@@ -1186,14 +1200,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     );
   };
 
-  // The header's score pill scrolls down to the word's Skills (LYR)
-  const skillsRef = useRef<View>(null);
-  const scrollToSkills = () => {
-    if (!skillsRef.current || !scrollContentRef.current) return;
+  // The score pill opens the word's Skills (LYR-298)
+  const showSkills = () => {
     setSheetUp(false);
-    skillsRef.current.measureLayout(scrollContentRef.current, (_x, y) =>
-      scrollViewRef.current?.scrollTo({ y: Math.max(0, y + cardAnchor.spacer), animated: true })
-    );
+    setTab('skills');
   };
 
   // A quiz type tapped in the Skills table, asked once with this word as practice
@@ -1400,6 +1410,22 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   const nothingToSave = !hasChanges && !isNewWord;
 
+  const scorePill = (
+    <TouchableOpacity
+      onPress={showSkills}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={`${existingWord ? `Score ${wordScore(existingWord)}%` : listedKnown ? 'Score 100%' : 'New word'}. Go to Skills`}
+    >
+      <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
+    </TouchableOpacity>
+  );
+  const detailsLoading = (
+    <View style={styles.detailsLoading} accessibilityLabel="Loading the word's details">
+      <ActivityIndicator size="large" color={Colors.primary} />
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }, !embedded && sidebarTransition]}
@@ -1424,16 +1450,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         {embedded && !!displayWord ? (
           // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
-            {/* A saved word's pill goes to its Skills below */}
-            <TouchableOpacity
-              onPress={scrollToSkills}
-              disabled={!existingWord}
-              hitSlop={10}
-              accessibilityRole={existingWord ? 'button' : undefined}
-              accessibilityLabel={existingWord ? `Score ${wordScore(existingWord)}%. Go to Skills` : undefined}
-            >
-              <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
-            </TouchableOpacity>
+            {scorePill}
             {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
             <RollingText fadeColor={Colors.surface}>
               <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
@@ -1465,10 +1482,25 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           </TouchableOpacity>
         )}
       </View>
+      {!!displayWord && (
+        <WordDetailsLine
+          badge={embedded ? undefined : scorePill}
+          language={language}
+          pronunciation={pronunciation}
+          loading={wiktionaryPronunciation.pending || searchingGoogleIpa || extensionSearching}
+          onOpenWord={() => {
+            setSheetUp(false);
+            setTab('word');
+          }}
+          audio={pronunciationAudio}
+          wordId={savedWord?.id}
+          speechText={wiktionaryPronunciation.pending ? undefined : displayWord}
+        />
+      )}
       {embedded && showSplit && !split.editing && split.parts && (
         <Text style={styles.compoundParts}>{split.parts.map((part) => part.text).join(' · ')}</Text>
       )}
-      {embedded && split.editing && displayWord ? <CompoundSplitEditor word={displayWord} split={split} /> : null}
+      {embedded && split.editing && displayWord ? <View style={styles.splitEditor}><CompoundSplitEditor word={displayWord} split={split} /></View> : null}
 
       <PullUpSheet
         expanded={sheetUp}
@@ -1477,41 +1509,19 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         top={sourceTabs}
         sheet={browser}
       >
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.content}
-        contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16, minHeight: cardAnchor.minHeight }}
-        keyboardShouldPersistTaps="handled"
-        {...cardAnchor.scrollProps}
-      >
-        {cardAnchor.spacer > 0 && <View style={{ height: cardAnchor.spacer }} />}
-        {/* Measured against to scroll to a card */}
-        {!detailsDrawn ? (
-          <View style={styles.detailsLoading} accessibilityLabel="Loading the word's details">
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
-        ) : (
-        <View ref={scrollContentRef} collapsable={false} onLayout={cardAnchor.hold}>
-        {word && (
-          <View style={styles.wordTransformButtons}>
-            <WordTransformButtons
-              word={word}
-              language={language}
-              songId={songId}
-              songName={songName}
-              artistName={artistName}
-              lyricsLine={lyricsLine}
-              translationLine={translationLine}
-              originalLanguages={originalLanguages}
-              source={source}
-              occurrence={routeOccurrence}
-              hideOriginalWord
-              compact={embedded}
-              extraWords={embedded && showSplit ? split.parts?.map((part) => part.lookup) : undefined}
-            />
-          </View>
-        )}
-
+      <View style={styles.content}>
+      <View style={styles.tabs}>
+        <TabSwitch
+          underline
+          selected={tab ?? 'meanings'}
+          onSelect={setTab}
+          options={WORD_TABS.map((t) => ({ ...t, dot: t.key !== 'skills' && unsaved[t.key] }))}
+        />
+      </View>
+      {/* Word and Skills start at their top for each word; only the open tab is built, the others once opened */}
+      <TabPane key={`word\u0001${lookupKey}`} shown={tab === 'word'}>
+        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
+        {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Language</Text>
@@ -1601,21 +1611,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               />
             </View>
           </View>
-
-          {skillsEntry && (
-            <View ref={skillsRef} collapsable={false} style={styles.field}>
-              <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={skillsEntry} onPreview={existingWord ? previewType : undefined} onSetSkill={(skill, value, meaning) => void saveAndSet((id) => setWordSkill(id, skill, value, meaning))} onSetAll={(value) => void saveAndSet((id) => setAllWordSkills(id, value))} />
-              {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
-            </View>
-          )}
-
-          {existingWord?.history && existingWord.history.length > 0 && (
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>History</Text>
-              <AnswerHistory history={existingWord.history} />
-            </View>
-          )}
 
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>Note</Text>
@@ -1714,13 +1709,43 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               />
             </View>
           )}
+        </View>
+        )}
+        </ScrollView>
+      </TabPane>
+      <TabPane shown={tab === 'meanings'}>
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.content}
+        contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16, minHeight: cardAnchor.minHeight }}
+        keyboardShouldPersistTaps="handled"
+        {...cardAnchor.scrollProps}
+      >
+        {cardAnchor.spacer > 0 && <View style={{ height: cardAnchor.spacer }} />}
+        {/* Measured against to scroll to a card */}
+        {!detailsDrawn ? detailsLoading : (
+        <View ref={scrollContentRef} collapsable={false} onLayout={cardAnchor.hold}>
+        {word && (
+          <View style={styles.wordTransformButtons}>
+            <WordTransformButtons
+              word={word}
+              language={language}
+              songId={songId}
+              songName={songName}
+              artistName={artistName}
+              lyricsLine={lyricsLine}
+              translationLine={translationLine}
+              originalLanguages={originalLanguages}
+              source={source}
+              occurrence={routeOccurrence}
+              hideOriginalWord
+              compact={embedded}
+              extraWords={embedded && showSplit ? split.parts?.map((part) => part.lookup) : undefined}
+            />
+          </View>
+        )}
 
-          {existingWord && (
-            <View style={styles.field}>
-              <WordFacts entry={existingWord} />
-            </View>
-          )}
-
+        <View style={styles.fieldSection}>
           <WordMeanings
             saved={meaningPills.saved}
             suggested={meaningPills.suggested}
@@ -1801,8 +1826,37 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         </View>
         </View>
         )}
-
       </ScrollView>
+      </TabPane>
+      <TabPane key={`skills\u0001${lookupKey}`} shown={tab === 'skills'}>
+        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
+        {!detailsDrawn ? detailsLoading : (
+        <View style={styles.fieldSection}>
+          {skillsEntry && (
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Skills</Text>
+              <WordSkills entry={skillsEntry} onPreview={existingWord ? previewType : undefined} onSetSkill={(skill, value, meaning) => void saveAndSet((id) => setWordSkill(id, skill, value, meaning))} onSetAll={(value) => void saveAndSet((id) => setAllWordSkills(id, value))} />
+              {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
+            </View>
+          )}
+
+          {existingWord && (
+            <View style={styles.field}>
+              <WordFacts entry={existingWord} />
+            </View>
+          )}
+
+          {existingWord?.history && existingWord.history.length > 0 && (
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>History</Text>
+              <AnswerHistory history={existingWord.history} />
+            </View>
+          )}
+        </View>
+        )}
+        </ScrollView>
+      </TabPane>
+      </View>
       </PullUpSheet>
 
       {/* Save stays under the details and goes away while the browser is up */}
@@ -1967,10 +2021,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 6,
     backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
     // Over the page below, for the menu that drops from the header (LYR-288)
     zIndex: 10,
   },
@@ -1999,7 +2052,8 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 14,
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingBottom: 6,
+    backgroundColor: Colors.surface,
   },
   headerTitle: {
     fontSize: 20,
@@ -2020,6 +2074,10 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
+  splitEditor: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.surface },
+  // One surface with the header and the word's line above them
+  tabs: { backgroundColor: Colors.surface },
+  tabContent: { paddingBottom: SHEET_PEEK_HEIGHT + 16 },
   contextSection: {
     padding: 16,
     backgroundColor: Colors.surface,

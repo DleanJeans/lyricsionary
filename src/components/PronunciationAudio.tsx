@@ -32,6 +32,8 @@ interface Props {
   wordId?: string;
   /** Wide web listening quizzes: a big play button for the first recording, the recordings as small chips under it */
   big?: boolean;
+  /** Just an icon that plays the first (starred) recording, e.g. under Word Details' word (LYR-332) */
+  iconOnly?: boolean;
   /** Shows the star and flag buttons for a saved word; off in Learn's word cards, which still play the starred one first */
   tools?: boolean;
   /**
@@ -49,7 +51,8 @@ const showVoiceTip = () => {
   if (Platform.OS === 'android') ToastAndroid.show(VOICE_TIP, ToastAndroid.SHORT);
 };
 
-export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, tools = true, speechText, speechLanguage }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, iconOnly = false, tools: toolsProp = true, speechText, speechLanguage }: Props) {
+  const tools = toolsProp && !iconOnly;
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
   const setWordAudio = useStore((s) => s.setWordAudio);
@@ -185,10 +188,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
     start(url);
   };
 
-  const compact = compactProp || (big && audio.length > 0);
+  const compact = compactProp || iconOnly || (big && audio.length > 0);
   const row = (
     <View style={[styles.row, compact && styles.rowCompact, big && styles.rowBig]}>
-      {(fixing || starring ? recordings : collapsed && !expanded ? audio.slice(0, 1) : audio).map((item, index) => {
+      {(fixing || starring ? recordings : iconOnly || (collapsed && !expanded) ? audio.slice(0, 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         const isMain = item.url === mainUrl;
         const voice = isSpeechUrl(item.url);
@@ -198,7 +201,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           <BusyTouchable spinnerColor={Colors.primaryLight}
             key={item.url}
             onLongPress={voice && !fixing && !starring ? showVoiceTip : undefined}
-            style={[styles.button, compact && styles.buttonCompact, isMain && styles.buttonMain, starring && styles.buttonStarring, playing && styles.buttonPlaying]}
+            style={[styles.button, compact && styles.buttonCompact, isMain && styles.buttonMain, starring && styles.buttonStarring, playing && styles.buttonPlaying, iconOnly && styles.buttonIconOnly]}
             onPress={fixing && word ? () => void remove(item, index) : starring && word ? () => star(item.url) : () => play(item.url)}
             accessibilityRole="button"
             accessibilityLabel={
@@ -209,10 +212,10 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
                   : `Play pronunciation${cleanAudioLabel(item.label, headword) ? ` (${cleanAudioLabel(item.label, headword)})` : ''}${isMain ? ', plays first' : ''}`
             }
           >
-            <Ionicons name={icon} size={compact ? 14 : 16} color={iconColor} />
+            <Ionicons name={icon} size={iconOnly ? 18 : compact ? 14 : 16} color={iconColor} />
             {/* A computer voice, not a recording of a person */}
             {voice && <MaterialCommunityIcons name="robot-happy-outline" size={compact ? 13 : 15} color={playing ? Colors.white : Colors.textSecondary} />}
-            {voice && short ? null : short ? (
+            {iconOnly || (voice && short) ? null : short ? (
               shortLabels[index] ? (
                 <Text style={[styles.buttonText, compact && styles.buttonTextCompact, playing && styles.buttonTextPlaying]}>
                   {shortLabels[index]}
@@ -290,7 +293,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
           )}
         </Dropdown>
       )}
-      {collapsed && !fixing && !starring && audio.length > 1 && (
+      {collapsed && !iconOnly && !fixing && !starring && audio.length > 1 && (
         <BusyTouchable spinnerColor={Colors.primaryLight}
           style={[styles.button, compact && styles.buttonCompact, styles.moreButton]}
           onPress={() => setExpanded((open) => !open)}
@@ -377,6 +380,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderWidth: 0,
   },
+  buttonIconOnly: { paddingLeft: 9, paddingRight: 9, paddingVertical: 4, borderWidth: 0 },
   moreButton: {
     paddingLeft: 6,
     paddingRight: 6,

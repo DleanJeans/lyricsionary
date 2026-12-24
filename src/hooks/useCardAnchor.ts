@@ -8,6 +8,8 @@ const HOLD_MS = 5000;
 
 /** Room left over the looked-up line's card, for the "Contexts" label */
 const START_OFFSET = 36;
+/** A card this far down the screen at most (part of its height) is in view already, so the page isn't scrolled to it */
+const NEAR_TOP = 0.3;
 
 const NO_PAD = { key: '', spacer: 0, minHeight: 0 };
 
@@ -25,8 +27,10 @@ export function useCardAnchor(
   start?: Omit<CardAnchor, 'offset'>,
   /** Goes up each time Word Details is opened, so the same lookup opens at its card again */
   visit = 0,
+  /** Whether the cards show now: they are in one of Word Details' tabs (LYR-332). Hidden, they can't be measured */
+  shown = true,
 ) {
-  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean; isStart?: boolean } | null>(null);
+  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean; isStart?: boolean; placed?: boolean } | null>(null);
   const started = useRef('');
   const startKey = `${lookupKey}\u0001${visit}`;
   if (start && started.current !== startKey) {
@@ -47,8 +51,8 @@ export function useCardAnchor(
   const spacer = pad.key === lookupKey ? pad.spacer : 0;
   const minHeight = pad.key === lookupKey ? pad.minHeight : 0;
 
-  const latest = useRef({ lookupKey, senses, spacer });
-  latest.current = { lookupKey, senses, spacer };
+  const latest = useRef({ lookupKey, senses, spacer, shown });
+  latest.current = { lookupKey, senses, spacer, shown };
 
   useEffect(() => {
     if (target.current && target.current.key !== lookupKey) target.current = null;
@@ -56,13 +60,18 @@ export function useCardAnchor(
 
   const hold = useCallback(() => {
     const held = target.current;
-    const { lookupKey: key, senses: blocks } = latest.current;
-    if (!held || held.key !== key || held.touched || Date.now() > held.until) return;
+    const { lookupKey: key, senses: blocks, shown: visible } = latest.current;
+    if (!visible || !held || held.key !== key || held.touched || Date.now() > held.until) return;
     const found = findAnchorBlock(blocks, held.anchor);
     const card = found && cards.current.get(found.uid);
     if (!card || !contentRef.current) return;
     card.measureLayout(contentRef.current, (_x, y) => {
-      if (target.current !== held) return;
+      if (target.current !== held || !latest.current.shown) return;
+      // Near the top already: it stays there, under the meanings, rather than scrolling them away
+      if (held.isStart && !held.placed && viewportHeight.current > 0) {
+        held.placed = true;
+        if (y > START_OFFSET && y <= viewportHeight.current * NEAR_TOP) held.anchor = { ...held.anchor, offset: y };
+      }
       const next = anchorScroll(y, held.anchor.offset, viewportHeight.current);
       setPad((p) =>
         p.key === key && p.spacer === next.spacer && p.minHeight === next.minHeight
@@ -74,10 +83,16 @@ export function useCardAnchor(
     });
   }, [contentRef, scrollRef]);
 
+  // Opened on another tab, the page is placed when its cards first show, however long that takes
+  useEffect(() => {
+    const held = target.current;
+    if (shown && held && held.key === lookupKey && !held.touched) held.until = Date.now() + HOLD_MS;
+  }, [shown, lookupKey]);
+
   // Once the room made for it is drawn, and once the new page's cards are
   useEffect(() => {
     hold();
-  }, [hold, block?.uid, spacer, minHeight, startKey]);
+  }, [hold, block?.uid, spacer, minHeight, startKey, shown]);
 
   return {
     /** True while the page shown was opened onto a card: its details are then drawn at once */

@@ -13,6 +13,8 @@ export interface TabSwitchOption<K extends string> {
   /** With badge: shown as badge/badgeTotal */
   badgeTotal?: number;
   disabled?: boolean;
+  /** With underline: a yellow dot, for a tab with unsaved edits (LYR-332) */
+  dot?: boolean;
   accessibilityLabel?: string;
 }
 
@@ -45,11 +47,12 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
               disabled={o.disabled}
               accessibilityRole="tab"
               accessibilityState={{ selected: on, disabled: !!o.disabled }}
-              accessibilityLabel={o.accessibilityLabel ?? o.label}
+              accessibilityLabel={`${o.accessibilityLabel ?? o.label}${o.dot ? ', unsaved edits' : ''}`}
             >
               {o.icon ? <Ionicons name={o.icon} size={stacked ? 20 : 15} color={on ? (stacked ? Colors.primaryLight : Colors.white) : Colors.textSecondary} /> : null}
               {/* Large system text shrinks to fit rather than being cut */}
               <Text style={[styles.lineText, stacked && styles.lineTextStacked, on && styles.textOn]} {...(stacked && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 })}>{o.label}</Text>
+              {o.dot ? <View style={styles.dot} /> : null}
               {o.badge && o.badge > 0 ? (
                 <View style={styles.lineBadge}>
                   <Text style={styles.lineBadgeText}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
@@ -126,6 +129,7 @@ const styles = StyleSheet.create({
   lineTextStacked: { fontSize: 11 },
   lineTabOn: { borderBottomColor: Colors.primary },
   lineText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.warning },
   lineBadge: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
   lineBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.white },
 });

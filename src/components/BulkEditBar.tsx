@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { MASTERY_LEVELS, type MasteryLevel } from '../types';
+import { Colors } from '../constants/theme';
 import ConfirmDialog from './ConfirmDialog';
 import { Text } from './Text';
 
@@ -10,13 +9,12 @@ interface BulkEditBarProps {
   count: number;
   allSelected: boolean;
   onToggleAll: () => void;
-  onSetLevel: (level: MasteryLevel) => void;
   onDelete: () => void;
   onDone: () => void;
 }
 
-/** Words' select mode: set the level of, or unsave, the selected words */
-export default function BulkEditBar({ count, allSelected, onToggleAll, onSetLevel, onDelete, onDone }: BulkEditBarProps) {
+/** Words' select mode: unsave the selected words */
+export default function BulkEditBar({ count, allSelected, onToggleAll, onDelete, onDone }: BulkEditBarProps) {
   const [confirming, setConfirming] = useState(false);
   return (
     <View style={styles.bar}>
@@ -38,21 +36,6 @@ export default function BulkEditBar({ count, allSelected, onToggleAll, onSetLeve
         <TouchableOpacity style={styles.done} onPress={onDone} accessibilityRole="button" accessibilityLabel="Done selecting">
           <Text style={styles.doneText}>Done</Text>
         </TouchableOpacity>
-      </View>
-      <View style={styles.row}>
-        <Text style={styles.label}>Set to</Text>
-        {MASTERY_LEVELS.map((level) => (
-          <TouchableOpacity
-            key={level}
-            style={[styles.level, { borderColor: getMasteryLevelColor(level) }, !count && styles.disabled]}
-            onPress={() => onSetLevel(level)}
-            disabled={!count}
-            accessibilityRole="button"
-            accessibilityLabel={`Set selected words to ${level}`}
-          >
-            <Text style={[styles.levelText, { color: getMasteryLevelColor(level) }]}>{level}</Text>
-          </TouchableOpacity>
-        ))}
       </View>
       <ConfirmDialog
         visible={confirming}
@@ -87,8 +70,4 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   done: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
   doneText: { fontSize: 13, fontWeight: '700', color: Colors.white },
-  label: { fontSize: 12, color: Colors.textSecondary },
-  level: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  levelText: { fontSize: 12, fontWeight: '700' },
-  disabled: { opacity: 0.4 },
 });

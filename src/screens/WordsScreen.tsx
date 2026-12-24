@@ -329,7 +329,7 @@ export default function WordsScreen() {
   const deleteWord = useStore((s) => s.deleteWord);
   const deleteWords = useStore((s) => s.deleteWords);
   const setWordsLevel = useStore((s) => s.setWordsLevel);
-  // Select mode, for setting the level of or deleting many words at once
+  // Select mode, for unsaving many words at once
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const songs = useStoreWhileShown((s) => s.songs);
@@ -1474,7 +1474,6 @@ export default function WordsScreen() {
           onToggleAll={() =>
             setSelectedIds(searchedWords.every((w) => selectedIds.has(w.id)) ? new Set() : new Set(searchedWords.map((w) => w.id)))
           }
-          onSetLevel={(level) => void setWordsLevel([...selectedIds], level)}
           onDelete={() => {
             void deleteWords([...selectedIds]);
             setSelectedIds(new Set());

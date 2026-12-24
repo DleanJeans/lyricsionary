@@ -6,25 +6,23 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
-  Image,
   Platform,
-  Modal,
-  TextInput,
 } from 'react-native';
 import { Text, TextInput as DialogInput } from '../components/Text';
-import { originalVersionName, translationNames } from '../utils/translationNames';
+import { translationNames } from '../utils/translationNames';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store/useStore';
 import { Colors, Radius, ui } from '../constants/theme';
-import { LANGUAGES, findTranslationLanguageName, getLanguageNameFromCode, isRomanized, translationLanguagesFor } from '../constants/languages';
+import { findTranslationLanguageName, getLanguageNameFromCode, isRomanized, translationLanguagesFor } from '../constants/languages';
 import { matchesSearch } from '../utils/search';
 import { HAS_WEB_TAB, openWebPage } from '../utils/webTab';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
 import { GOOGLE_SEARCH_URL, DEEPL_URL } from '../constants/urls';
-import { getFaviconUrl } from '../utils/getFaviconUrl';
+import OriginalVersions from '../components/OriginalVersions';
+import SiteIcon from '../components/SiteIcon';
 import {
   hasNotificationPermission,
   requestNotificationPermission,
@@ -940,6 +938,54 @@ export default function EditorScreen() {
   };
 
   /* ─── Shared Controls ─────────────────────────────────────── */
+  /** The page a column's lyrics are from: the original's, then each translation's */
+  const columnUrl = (c: number) => (c === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[c] ?? translations[c - 1]?.sourceUrl ?? '');
+  const versionChips = (
+    <OriginalVersions
+      extras={extraOriginals}
+      urlOf={(v) => (v === 0 ? columnUrl(0) : pendingSourceUrls[-v] ?? extraOriginals[v - 1]?.sourceUrl ?? '')}
+      selected={version}
+      onSelect={(v) => {
+        // Tapping the one shown hides or shows its link, as the tabs do
+        setShowSourceUrl(activeTab !== 0 || version !== v || !showSourceUrl);
+        setVersion(v);
+        setActiveTab(0);
+      }}
+      onRemove={(v) => {
+        setExtraOriginals((prev) => prev.filter((_, i) => i !== v - 1));
+        setPendingSourceUrls((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) >= 0)));
+        setVersion(0);
+      }}
+      onAdd={() => {
+        setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
+        setVersion(extraOriginals.length + 1);
+        setActiveTab(0);
+      }}
+    />
+  );
+  const selectLinesButton = (compact: boolean) => (
+    <TouchableOpacity
+      style={[compact ? styles.colChip : styles.toggle, selectMode && styles.toggleActive]}
+      onPress={() => {
+        setSelectMode(!selectMode);
+        setSelectedLines(new Set());
+        // On a phone the original isn't beside the translation, so it's shown to pick its lines
+        if (!selectMode && !isWide) setIsShowingOriginal(true);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Select lines to translate"
+      accessibilityState={{ selected: selectMode }}
+    >
+      <Ionicons name="checkmark-done" size={compact ? 14 : 18} color={selectMode ? Colors.white : Colors.primaryLight} />
+      <Text style={[compact ? styles.colChipText : styles.toggleText, selectMode && styles.toggleTextActive]}>Select lines</Text>
+    </TouchableOpacity>
+  );
+  const sourceLink = (
+    <TouchableOpacity style={styles.sourceLink} onPress={() => openWebPage(navigation, currentSourceUrl, setWebUrl)} accessibilityRole="link">
+      <SiteIcon url={currentSourceUrl} size={20} fallback="link-outline" />
+      <Text style={styles.sourceLinkText}>{pageTitle || currentSourceUrl}</Text>
+    </TouchableOpacity>
+  );
   const buttonDisplayPositions = isEditMode ? 'flex-end' : (currentSongId ? 'space-between' : 'flex-end');
   const infoPanel = (
     <View style={styles.infoPanel}>
@@ -1036,9 +1082,7 @@ export default function EditorScreen() {
             }
           }}
         >
-          {getFaviconUrl(pendingSourceUrls[0] ?? songSourceUrl) && (
-            <Image source={{ uri: getFaviconUrl(pendingSourceUrls[0] ?? songSourceUrl)! }} style={styles.tabFavicon} />
-          )}
+          <SiteIcon url={columnUrl(0)} size={14} />
           <Text style={[styles.tabText, activeTab === 0 && styles.tabTextActive]}>Original</Text>
         </TouchableOpacity>
         {translations.map((t, i) => (
@@ -1054,9 +1098,7 @@ export default function EditorScreen() {
               }
             }}
           >
-            {getFaviconUrl(pendingSourceUrls[i + 1] ?? t.sourceUrl ?? '') && (
-              <Image source={{ uri: getFaviconUrl(pendingSourceUrls[i + 1] ?? t.sourceUrl ?? '')! }} style={styles.tabFavicon} />
-            )}
+            <SiteIcon url={columnUrl(i + 1)} size={14} />
             <Text style={[
               styles.tabText,
               activeTab === i + 1 && styles.tabTextActive
@@ -1091,52 +1133,7 @@ export default function EditorScreen() {
       </ScrollView>
       {activeTab === 0 && (extraOriginals.length > 0 || !!originalLyrics.trim()) && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.versionRow} contentContainerStyle={styles.versionRowContent}>
-          {[null, ...extraOriginals].map((extra, k) => {
-            const url = k === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[-k] ?? extra?.sourceUrl ?? '';
-            const name = k === 0 ? 'Main' : originalVersionName({ label: extra?.label, sourceUrl: url }, k - 1);
-            return (
-              <TouchableOpacity
-                key={k === 0 ? 'main' : extra!.id}
-                style={[styles.versionChip, version === k && styles.versionChipActive]}
-                onPress={() => { setVersion(k); setShowSourceUrl(true); }}
-                accessibilityRole="button"
-                accessibilityLabel={`Show original version ${name}`}
-              >
-                {getFaviconUrl(url) ? (
-                  <Image source={{ uri: getFaviconUrl(url)! }} style={styles.tabFavicon} />
-                ) : (
-                  <Ionicons name="musical-notes-outline" size={14} color={version === k ? Colors.white : Colors.textSecondary} />
-                )}
-                <Text style={[styles.versionChipText, version === k && styles.tabTextActive]}>{name}</Text>
-                {version === k && k > 0 && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setExtraOriginals((prev) => prev.filter((_, i) => i !== k - 1));
-                      setPendingSourceUrls((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) >= 0)));
-                      setVersion(0);
-                    }}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove original version ${name}`}
-                  >
-                    <Ionicons name="close" size={14} color={Colors.white} />
-                  </TouchableOpacity>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            style={styles.addVersion}
-            onPress={() => {
-              setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
-              setVersion(extraOriginals.length + 1);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add another version"
-          >
-            <Ionicons name="add" size={14} color={Colors.primaryLight} />
-            <Text style={styles.addTabText}>Add version</Text>
-          </TouchableOpacity>
+          {versionChips}
         </ScrollView>
       )}
       {(translations.length > 0 && activeTab > 0 || currentLyrics.length > 0) && (
@@ -1152,41 +1149,18 @@ export default function EditorScreen() {
               </Text>
             </TouchableOpacity>
           )}
-          {activeTab > 0 && !!originalLyrics.trim() && !isRomanized(translations[activeTab - 1]?.language ?? '') && (
-            <TouchableOpacity
-              style={[styles.toggle, selectMode && styles.toggleActive]}
-              onPress={() => {
-                setSelectMode(!selectMode);
-                setSelectedLines(new Set());
-                if (!selectMode) setIsShowingOriginal(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Select lines to translate"
-            >
-              <Ionicons name="checkmark-done" size={18} color={selectMode ? Colors.white : Colors.primaryLight} />
-              <Text style={[styles.toggleText, selectMode && styles.toggleTextActive]}>Select lines</Text>
-            </TouchableOpacity>
-          )}
+          {activeTab > 0 && !!originalLyrics.trim() && !isRomanized(translations[activeTab - 1]?.language ?? '') && selectLinesButton(false)}
         </View>
       )}
       {showSourceUrl && !!currentSourceUrl && (
-        <TouchableOpacity style={styles.sourceUrlRow} onPress={() => openWebPage(navigation, currentSourceUrl, setWebUrl)}>
-          {getFaviconUrl(currentSourceUrl) ? (
-            <Image source={{ uri: getFaviconUrl(currentSourceUrl)! }} style={styles.sourceUrlIcon} />
-          ) : (
-            <Ionicons name="link-outline" size={20} color={Colors.textSecondary} />
-          )}
-          <Text style={styles.sourceUrlText} numberOfLines={1}>{pageTitle || currentSourceUrl}</Text>
-        </TouchableOpacity>
+        <View style={styles.sourceRow}>{sourceLink}</View>
       )}
     </View>
   );
 
   /* ─── Wide layout: controls in a header bar, one column per original/translation ─── */
   const columnNames = ['Original', ...translations.map((t, i) => tabNames[i]?.name ?? t.language)];
-  const columnUrl = (c: number) => (c === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[c] ?? translations[c - 1]?.sourceUrl ?? '');
   const columnHeaders = columnNames.map((name, c) => {
-    const favicon = getFaviconUrl(columnUrl(c));
     return (
       <View key={c} style={styles.colHeader}>
         {c > 0 && <View style={styles.colHeaderTop}>
@@ -1199,7 +1173,7 @@ export default function EditorScreen() {
             accessibilityRole="button"
             accessibilityLabel={`Select the ${name} column`}
           >
-            {favicon ? <Image source={{ uri: favicon }} style={styles.tabFavicon} /> : null}
+            <SiteIcon url={columnUrl(c)} size={14} />
             <Text style={[styles.colNameText, activeTab === c && styles.colNameActive]} numberOfLines={1}>{name}</Text>
           </TouchableOpacity>
           {c > 0 && (
@@ -1213,17 +1187,7 @@ export default function EditorScreen() {
             </TouchableOpacity>
           )}
           <View style={{ flex: 1 }} />
-          {c > 0 && activeTab === c && !!originalLyrics.trim() && !isRomanized(translations[c - 1]?.language ?? '') && (
-            <TouchableOpacity
-              style={[styles.colChip, selectMode && styles.toggleActive]}
-              onPress={() => { setSelectMode(!selectMode); setSelectedLines(new Set()); }}
-              accessibilityRole="button"
-              accessibilityLabel="Select lines to translate"
-            >
-              <Ionicons name="checkmark-done" size={14} color={selectMode ? Colors.white : Colors.primaryLight} />
-              <Text style={[styles.colChipText, selectMode && styles.toggleTextActive]}>Select lines</Text>
-            </TouchableOpacity>
-          )}
+          {c > 0 && activeTab === c && !!originalLyrics.trim() && !isRomanized(translations[c - 1]?.language ?? '') && selectLinesButton(true)}
           {c > 0 && (
             <TouchableOpacity
               hitSlop={6}
@@ -1237,52 +1201,7 @@ export default function EditorScreen() {
         </View>}
         {c === 0 && (
           <View style={styles.colVersions}>
-            {[null, ...extraOriginals].map((extra, k) => {
-              const url = k === 0 ? pendingSourceUrls[0] ?? songSourceUrl : pendingSourceUrls[-k] ?? extra?.sourceUrl ?? '';
-              const vname = k === 0 ? 'Original' : originalVersionName({ label: extra?.label, sourceUrl: url }, k - 1);
-              return (
-                <TouchableOpacity
-                  key={k === 0 ? 'main' : extra!.id}
-                  style={[styles.versionChip, version === k && styles.versionChipActive]}
-                  onPress={() => {
-                    if (activeTab === 0 && version === k) setShowSourceUrl(!showSourceUrl);
-                    else { setVersion(k); setActiveTab(0); setShowSourceUrl(true); }
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Show original version ${vname}`}
-                >
-                  {getFaviconUrl(url) ? <Image source={{ uri: getFaviconUrl(url)! }} style={styles.tabFavicon} /> : null}
-                  <Text style={[styles.versionChipText, version === k && styles.tabTextActive]}>{vname}</Text>
-                  {version === k && k > 0 && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        setExtraOriginals((prev) => prev.filter((_, i) => i !== k - 1));
-                        setPendingSourceUrls((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) >= 0)));
-                        setVersion(0);
-                      }}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove original version ${vname}`}
-                    >
-                      <Ionicons name="close" size={14} color={Colors.white} />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity
-              style={styles.addVersion}
-              onPress={() => {
-                setExtraOriginals((prev) => [...prev, { id: Date.now().toString(36), lyrics: '' }]);
-                setVersion(extraOriginals.length + 1);
-                setActiveTab(0);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Add another version"
-            >
-              <Ionicons name="add" size={14} color={Colors.primaryLight} />
-              <Text style={styles.addTabText}>Add version</Text>
-            </TouchableOpacity>
+            {versionChips}
           </View>
         )}
       </View>
@@ -1355,16 +1274,7 @@ export default function EditorScreen() {
             <Text style={styles.wideChipText}>Get Translation</Text>
           </TouchableOpacity>
         )}
-        {showSourceUrl && !!currentSourceUrl && (
-          <TouchableOpacity style={styles.wideSourceUrl} onPress={() => openWebPage(navigation, currentSourceUrl, setWebUrl)}>
-            {getFaviconUrl(currentSourceUrl) ? (
-              <Image source={{ uri: getFaviconUrl(currentSourceUrl)! }} style={styles.sourceUrlIcon} />
-            ) : (
-              <Ionicons name="link-outline" size={18} color={Colors.textSecondary} />
-            )}
-            <Text style={[styles.sourceUrlText, styles.wideSourceUrlText]}>{pageTitle || currentSourceUrl}</Text>
-          </TouchableOpacity>
-        )}
+        {showSourceUrl && !!currentSourceUrl && sourceLink}
         </View>
       )}
     </View>
@@ -1524,8 +1434,8 @@ const styles = StyleSheet.create({
   wideLinks: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wideTitle: { minWidth: 220, maxWidth: 420 },
   wideTitleEditing: { flexShrink: 0, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wideSourceUrl: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
-  wideSourceUrlText: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  sourceLinkText: { flexShrink: 1, color: Colors.primary, fontSize: 14 },
   wideActions: { width: 260, marginBottom: -16 },
   wideDivider: { width: 1, height: 28, backgroundColor: Colors.border },
   wideNew: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: Colors.surfaceLight },
@@ -1630,31 +1540,8 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 2,
   },
-  versionChip: ui.chip,
-  versionChipActive: ui.chipOn,
-  versionChipText: ui.chipText,
-  addVersion: ui.addChip,
-  tabFavicon: {
-    width: 14,
-    height: 14,
-    borderRadius: 2,
-  },
-  sourceUrlRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 0,
+  sourceRow: {
     marginBottom: 10,
-    gap: 10,
-  },
-  sourceUrlIcon: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-  },
-  sourceUrlText: {
-    flex: 1,
-    color: Colors.primary,
-    fontSize: 14,
   },
   tabActive: ui.chipOn,
   tabText: ui.chipText,

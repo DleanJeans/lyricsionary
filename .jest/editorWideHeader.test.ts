@@ -18,7 +18,7 @@ describe('wide Editor header (LYR-76)', () => {
   it('puts the Google Search link in a row under the boxes', () => {
     const top = editor.indexOf('styles.wideHeaderTop');
     const links = editor.indexOf('styles.wideLinks');
-    const source = editor.indexOf('styles.wideSourceUrl', links);
+    const source = editor.indexOf('&& sourceLink}', links);
     expect(top).toBeGreaterThan(-1);
     expect(links).toBeGreaterThan(top);
     expect(source).toBeGreaterThan(links);
@@ -63,17 +63,18 @@ describe('wide header fits its text', () => {
   it('the buttons are pushed to the right and the link is not cut with an ellipsis', () => {
     expect(editor).toMatch(/<View style=\{\{ flex: 1 \}\} \/>\s*<TouchableOpacity style=\{styles\.addTab\}/);
     const links = editor.slice(editor.indexOf('styles.wideLinks}'), editor.indexOf('styles.wideLinks}') + 2500);
-    expect(links).toContain('styles.wideSourceUrlText');
-    expect(links).not.toMatch(/styles\.wideSourceUrlText\][^>]*numberOfLines/);
+    expect(links).toContain('sourceLink');
+    expect(editor).toContain('<Text style={styles.sourceLinkText}>');
   });
 });
 
-describe('wide Original column header', () => {
-  it('shows one Original tab that is also the main version, and "Add version"', () => {
-    const wide = editor.slice(editor.indexOf('styles.colVersions}'));
-    expect(wide).toMatch(/k === 0 \? 'Original'/);
-    expect(wide).not.toMatch(/k === 0 \? 'Main'/);
-    expect(wide).toContain('Add version');
+describe('versions of the original', () => {
+  it('phone and wide show the same chips, the first called "Original" (LYR-347)', () => {
+    const chips = readFileSync('src/components/OriginalVersions.tsx', 'utf8');
+    expect(editor.match(/\{versionChips\}/g)).toHaveLength(2);
+    expect(editor).not.toContain("'Main'");
+    expect(chips).toMatch(/k === 0 \? 'Original'/);
+    expect(chips).toContain('Add version');
     expect(editor).not.toContain('Add original</Text>');
   });
 });

@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 import { Colors, Radius, ui } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -38,7 +37,6 @@ import {
   retriedEntry,
   writePickerLanguages,
   type WriteResult,
-  type WriteToken,
 } from '../utils/writeCompare';
 import { useExtensionDeepL } from '../hooks/useExtensionDeepL';
 import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from '../utils/extensionDeepL';
@@ -46,6 +44,8 @@ import BrowserExtension from './BrowserExtension';
 import DeepLWorker from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
 import { TabSwitch } from './TabSwitch';
+import WriteScoreCard from './WriteScoreCard';
+import WriteWords from './WriteWords';
 import { Text } from './Text';
 import Toast from './Toast';
 import { signed, StepBar } from './WordQuiz';
@@ -658,29 +658,6 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     </View>
   );
 
-  const tokens = <S extends string>(list: WriteToken<S>[], tappable = true) => (
-    <View style={styles.tokens}>
-      {list.map((t, i) =>
-        t.word ? (
-          <TouchableOpacity
-            key={i}
-            disabled={!tappable}
-            onPress={() => lookUp(t.text)}
-            style={[styles.token, tokenStyle[t.status as string]]}
-            accessibilityRole="button"
-            accessibilityLabel={`${t.text}, ${t.status}${t.match && t.match !== t.text ? `, ${t.match}` : ''}`}
-          >
-            <Text style={[styles.tokenText, tokenTextStyle[t.status as string]]}>{t.text}</Text>
-          </TouchableOpacity>
-        ) : t.text.trim() ? (
-          <Text key={i} style={styles.punct}>
-            {t.text.trim()}
-          </Text>
-        ) : null
-      )}
-    </View>
-  );
-
   const titleBlock = (
     <View style={sideBySide && styles.titleWide}>
       <Text style={styles.title} numberOfLines={1}>
@@ -1042,24 +1019,10 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const translateResult = result && result.result.foreign !== undefined && (
     <>
-      <View style={styles.scoreCard}>
-        <View style={styles.scoreRow}>
-          <Text style={styles.scoreBig}>+{formatPoints(result.result.points)}</Text>
-          <View style={styles.flex}>
-            <ScoreBar result={result.result} />
-            <View style={styles.legend}>
-              <Legend color={Colors.success} text={result.result.foreign ? `${result.result.right} understood` : `${result.result.right} right`} />
-              {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
-              {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
-              {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
-              {result.result.built && <Legend color={Colors.textMuted} text="built from words, half points" />}
-            </View>
-          </View>
-        </View>
-      </View>
+      <WriteScoreCard result={result.result} rightText={`${result.result.right} ${result.result.foreign ? 'understood' : 'right'}`} />
       <View style={styles.box}>
         {label(to, 'FOUND IN THE WILD', linkChip || undefined)}
-        {result.result.foreign ? tokens(result.result.translation) : foreignWords(result.source)}
+        {result.result.foreign ? <WriteWords words={result.result.translation} onPressWord={lookUp} /> : foreignWords(result.source)}
         {toSave.length > 0 && (
           <TouchableOpacity style={styles.promptAsk} onPress={saveNewWords} accessibilityRole="button" accessibilityLabel={`Save ${toSave.join(', ')}`}>
             <Ionicons name="add" size={15} color={Colors.primaryLight} />
@@ -1072,11 +1035,11 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       <View style={sideBySide ? styles.sideRow : styles.stack}>
         <View style={[styles.box, sideBySide && styles.flex]}>
           {label(from, 'DEEPL')}
-          {result.result.foreign ? <Text style={styles.plainLine}>{result.translation}</Text> : tokens(result.result.translation, false)}
+          {result.result.foreign ? <Text style={styles.plainLine}>{result.translation}</Text> : <WriteWords words={result.result.translation} />}
         </View>
         <View style={[styles.box, sideBySide && styles.flex]}>
           {label(from, 'MY TRANSLATION')}
-          {result.result.foreign ? <Text style={styles.plainLine}>{guess}</Text> : tokens(result.result.guess, false)}
+          {result.result.foreign ? <Text style={styles.plainLine}>{guess}</Text> : <WriteWords words={result.result.guess} />}
         </View>
       </View>
       {gains.length > 0 && <WritePoints gains={gains} understood />}
@@ -1090,24 +1053,11 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   const resultStep = result && (translating ? translateResult : (
     <>
-      <View style={styles.scoreCard}>
-        <View style={styles.scoreRow}>
-          <Text style={styles.scoreBig}>+{formatPoints(result.result.points)}</Text>
-          <View style={styles.flex}>
-            <ScoreBar result={result.result} />
-            <View style={styles.legend}>
-              <Legend color={Colors.success} text={result.result.accepted ? `all ${result.result.right} right` : `${result.result.right} right`} />
-              {result.result.close > 0 && <Legend color={Colors.warning} text={`${result.result.close} close`} />}
-              {result.result.hinted > 0 && <Legend color={Colors.primaryLight} text={`${result.result.hinted} hinted`} />}
-              {result.result.missed > 0 && <Legend color={Colors.danger} text={`${result.result.missed} missed`} />}
-              {result.result.built && <Legend color={Colors.textMuted} text="built from words, half points" />}
-            </View>
-          </View>
-        </View>
+      <WriteScoreCard result={result.result} rightText={result.result.accepted ? `all ${result.result.right} right` : `${result.result.right} right`}>
         <Text style={styles.sourceHint}>
           {getFlagForLanguage(from)} {result.source}
         </Text>
-      </View>
+      </WriteScoreCard>
       {result.result.accepted && (
         <View style={styles.sameBanner}>
           <Ionicons name="checkmark-circle-outline" size={18} color={Colors.success} />
@@ -1119,7 +1069,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       <View style={sideBySide ? styles.sideRow : styles.stack}>
       <View style={[styles.box, sideBySide && styles.flex]}>
         {label(to, result.result.accepted ? 'DEEPL · ANOTHER WAY TO SAY IT' : 'DEEPL')}
-        {tokens(result.result.accepted ? result.result.translation.map((t) => ({ ...t, status: undefined })) : result.result.translation)}
+        <WriteWords words={result.result.accepted ? result.result.translation.map((t) => ({ ...t, status: undefined })) : result.result.translation} onPressWord={lookUp} />
         {result.result.orderDiffers && (
           <View style={styles.orderChip}>
             <Ionicons name="swap-horizontal" size={13} color={Colors.textSecondary} />
@@ -1129,7 +1079,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       </View>
       <View style={[styles.box, sideBySide && styles.flex]}>
         {label(to, 'MY TRANSLATION')}
-        {tokens(result.result.guess)}
+        <WriteWords words={result.result.guess} onPressWord={lookUp} />
       </View>
       </View>
       {gains.length > 0 && <WritePoints gains={gains} />}
@@ -1251,40 +1201,6 @@ function entryResult(entry: WriteEntry, sameWord: (a: string, b: string) => bool
   return entry.built ? builtFromWords(read) : read;
 }
 
-function Legend({ color, text }: { color: string; text: string }) {
-  return (
-    <View style={styles.legendItem}>
-      <View style={[styles.legendDot, { backgroundColor: color }]} />
-      <Text style={styles.legendText}>{text}</Text>
-    </View>
-  );
-}
-
-/** Right, close, hinted and missed words as one bar, growing in when shown */
-function ScoreBar({ result }: { result: WriteResult }) {
-  const total = Math.max(result.total, 1);
-  const parts = [
-    { value: result.right, color: Colors.success },
-    { value: result.close, color: Colors.warning },
-    { value: result.hinted, color: Colors.primaryLight },
-    { value: result.missed, color: Colors.danger },
-  ];
-  return (
-    <View style={styles.bar}>
-      {parts.map((p, i) => (p.value ? <BarPart key={i} share={p.value / total} color={p.color} /> : null))}
-    </View>
-  );
-}
-
-function BarPart({ share, color }: { share: number; color: string }) {
-  const width = useSharedValue(0);
-  useEffect(() => {
-    width.value = withTiming(share * 100, { duration: 500 });
-  }, [share]);
-  const style = useAnimatedStyle(() => ({ width: `${width.value}%` }));
-  return <Animated.View style={[styles.barPart, { backgroundColor: color }, style]} />;
-}
-
 // When each saved sentence was revealed. In memory only, so a new app start shows Try again again
 const revealedAt = new Map<string, number>();
 
@@ -1342,19 +1258,7 @@ function SavedEntry({
         </View>
       )}
       {entry.mode === 'translate' && revealed && result.foreign ? (
-        <View style={styles.tokens}>
-          {result.translation.map((t, i) =>
-            t.word ? (
-              <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
-                <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
-              </View>
-            ) : t.text.trim() ? (
-              <Text key={i} style={styles.punctSmall}>
-                {t.text.trim()}
-              </Text>
-            ) : null
-          )}
-        </View>
+        <WriteWords words={result.translation} small />
       ) : (
         <Text style={[styles.entrySource, entry.mode === 'translate' && styles.plainLine]}>{entry.source}</Text>
       )}
@@ -1371,18 +1275,8 @@ function SavedEntry({
           </TouchableOpacity>
         )
       ) : revealed ? (
-        <TouchableOpacity onPress={onOpen} style={styles.tokens} accessibilityRole="button" accessibilityLabel="Open the result">
-          {(result.accepted ? result.guess : result.translation).map((t, i) =>
-            t.word ? (
-              <View key={i} style={[styles.token, styles.tokenSmall, tokenStyle[t.status as string]]}>
-                <Text style={[styles.tokenTextSmall, tokenTextStyle[t.status as string]]}>{t.text}</Text>
-              </View>
-            ) : t.text.trim() ? (
-              <Text key={i} style={styles.punctSmall}>
-                {t.text.trim()}
-              </Text>
-            ) : null
-          )}
+        <TouchableOpacity onPress={onOpen} accessibilityRole="button" accessibilityLabel="Open the result">
+          <WriteWords words={result.accepted ? result.guess : result.translation} small />
         </TouchableOpacity>
       ) : (
         <TouchableOpacity onPress={reveal} accessibilityRole="button" accessibilityLabel="Reveal the translation">
@@ -1422,22 +1316,6 @@ function SavedEntry({
   );
 }
 
-const tokenStyle: Record<string, object> = StyleSheet.create({
-  right: { backgroundColor: 'rgba(0,184,148,0.14)' },
-  close: { backgroundColor: 'rgba(253,203,110,0.15)' },
-  hinted: { backgroundColor: 'rgba(162,155,254,0.15)' },
-  wrong: { backgroundColor: 'rgba(255,107,107,0.15)', borderBottomWidth: 1.5, borderColor: Colors.danger },
-  missed: { backgroundColor: 'rgba(255,107,107,0.15)', borderBottomWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.danger },
-});
-const tokenTextStyle: Record<string, object> = StyleSheet.create({
-  // DeepL's line shown as another way to say it has no marks
-  undefined: { color: Colors.text },
-  right: { color: Colors.success },
-  close: { color: Colors.warning },
-  hinted: { color: Colors.primaryLight },
-  wrong: { color: Colors.danger },
-  missed: { color: Colors.danger },
-});
 
 const styles = StyleSheet.create({
   pointsBox: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
@@ -1547,23 +1425,10 @@ const styles = StyleSheet.create({
   outlineText: { fontSize: 15, color: Colors.primaryLight },
   disabled: { opacity: 0.45 },
   dock: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.background },
-  scoreCard: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.card, padding: 12, gap: 8 },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  scoreBig: { fontSize: 28, fontWeight: '700', color: Colors.success },
-  bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.surfaceLight, gap: 2 },
-  barPart: { height: '100%' },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendDot: { width: 8, height: 8, borderRadius: 2 },
-  legendText: { fontSize: 12, color: Colors.textSecondary },
   sourceHint: { fontSize: 12.5, fontStyle: 'italic', color: Colors.textMuted },
   tokens: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, rowGap: 7 },
-  token: { borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1 },
   tokenText: { fontSize: 17, lineHeight: 24 },
   punct: { fontSize: 17, lineHeight: 24, color: Colors.textSecondary, marginLeft: -4 },
-  tokenSmall: { paddingHorizontal: 3, paddingVertical: 0 },
-  tokenTextSmall: { fontSize: 15, lineHeight: 21 },
-  punctSmall: { fontSize: 15, lineHeight: 21, color: Colors.textSecondary, marginLeft: -4 },
   sameBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 9, backgroundColor: 'rgba(0,184,148,0.1)', borderWidth: 1, borderColor: 'rgba(0,184,148,0.35)' },
   sameText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: Colors.text },
   sameQuote: { fontSize: 13.5, fontStyle: 'italic', color: Colors.textSecondary },

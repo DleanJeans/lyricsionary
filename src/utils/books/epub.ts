@@ -1,8 +1,10 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { Parser } from 'htmlparser2';
 import { getLanguageNameFromCode } from '../../constants/languages';
-import type { BookChapter, BookNote } from '../../types';
+import type { BookChapter, BookNote, BookParagraphStyle } from '../../types';
+import { lookFinder, type ElementLook, type LookReader } from './epubStyles';
 import { markLabel, noteFinder, type NoteLink, type NoteResolver } from './footnotes';
+import { paragraphStyles, runsOf, TITLE_SIZE, type ParagraphLook } from './paragraphStyles';
 import { splitSentences } from './sentences';
 
 /**
@@ -99,6 +101,7 @@ export interface ParagraphNote {
 // Stands for a footnote's mark while a paragraph is gathered: a private-use character per note
 const MARK_BASE = 0xe000;
 const MARK_CHARS = /[\uE000-\uF8FF]/g;
+const MARK_CHAR = /[\uE000-\uF8FF]/;
 
 /**
  * A chapter's XHTML as its heading and paragraphs of plain text, and for each element id the paragraph it starts
@@ -107,7 +110,8 @@ const MARK_CHARS = /[\uE000-\uF8FF]/g;
 export function xhtmlParagraphs(
   xhtml: string,
   resolveNote?: NoteResolver,
-): { heading?: string; paragraphs: string[]; anchors: Map<string, number>; notes: (ParagraphNote[] | undefined)[] } {
+  lookAt?: LookReader,
+): { heading?: string; paragraphs: string[]; anchors: Map<string, number>; notes: (ParagraphNote[] | undefined)[]; looks: ParagraphLook[] } {
   const paragraphs: string[] = [];
   const notes: (ParagraphNote[] | undefined)[] = [];
   const marks: { label: string; text: string }[] = [];
@@ -117,30 +121,58 @@ export function xhtmlParagraphs(
   const anchors = new Map<string, number>();
   let heading: string | undefined;
   let current = '';
+  // The look of each character of `current`, as an index into `seen`
+  let currentLooks: number[] = [];
+  const looks: ParagraphLook[] = [];
+  const seen: ElementLook[] = [];
+  const open: ElementLook[] = [];
+  let elementCount = 0;
   let inHeading = false;
   let headingText = '';
   let skipDepth = 0;
   const flush = () => {
     // The mark sits right after the word, without the brackets or space some books put around it
-    const marked = current.replace(/\s+/g, ' ').replace(/\[([\uE000-\uF8FF])\]/g, '$1').replace(/ +(?=[\uE000-\uF8FF])/g, '').trim();
-    let text = '';
-    const found: ParagraphNote[] = [];
-    for (const ch of marked) {
-      const mark = marks[ch.charCodeAt(0) - MARK_BASE];
-      if (mark) found.push({ at: text.length, ...mark });
-      else text += ch;
+    const dropped = new Set<number>();
+    for (const m of current.matchAll(/[[(]\s*[\uE000-\uF8FF]\s*[\])]/g)) {
+      const mark = m.index + m[0].search(MARK_CHAR);
+      for (let i = m.index; i < m.index + m[0].length; i++) if (i !== mark) dropped.add(i);
     }
+    let text = '';
+    const textLooks: number[] = [];
+    const found: ParagraphNote[] = [];
+    const dropSpace = () => {
+      if (!text.endsWith(' ')) return;
+      text = text.slice(0, -1);
+      textLooks.pop();
+    };
+    for (let i = 0; i < current.length; i++) {
+      if (dropped.has(i)) continue;
+      const mark = marks[current.charCodeAt(i) - MARK_BASE];
+      if (mark) {
+        dropSpace();
+        found.push({ at: text.length, ...mark });
+        continue;
+      }
+      const space = /\s/.test(current[i]);
+      if (space && (!text || text.endsWith(' '))) continue;
+      text += space ? ' ' : current[i];
+      textLooks.push(currentLooks[i]);
+    }
+    dropSpace();
     if (text) {
       paragraphs.push(text);
       notes.push(found.length ? found : undefined);
+      looks.push(runsOf(textLooks.map((look) => seen[look])));
     }
     current = '';
+    currentLooks = [];
     link = null;
   };
   const parser = new Parser(
     {
       onopentag(rawName, attrs) {
         const name = localName(rawName.toLowerCase());
+        if (lookAt) open.push(lookAt(elementCount++));
         if (skipDepth > 0 || SKIPPED_TAGS.has(name)) {
           skipDepth++;
           return;
@@ -156,7 +188,13 @@ export function xhtmlParagraphs(
           return;
         }
         if (link && name !== 'a') link.depth++;
-        if (BLOCK_TAGS.has(name)) flush();
+        if (BLOCK_TAGS.has(name)) {
+          const before = paragraphs.length;
+          flush();
+          if (name === 'br' && paragraphs.length > before) looks[before].tight = true;
+          // Two lines of a heading are two words in the chapter list
+          if (name === 'br' && inHeading) headingText += ' ';
+        }
         const id = attrs.id ?? (name === 'a' ? attrs.name : undefined);
         // Text already gathered for the paragraph this element sits in belongs before it
         if (id && !anchors.has(id)) anchors.set(id, paragraphs.length + (current.trim() ? 1 : 0));
@@ -169,10 +207,14 @@ export function xhtmlParagraphs(
         if (skipDepth > 0) return;
         const clean = text.replace(MARK_CHARS, '');
         current += clean;
+        const look = open[open.length - 1];
+        if (look && seen[seen.length - 1] !== look) seen.push(look);
+        for (let i = 0; i < clean.length; i++) currentLooks.push(seen.length - 1);
         if (inHeading) headingText += clean;
       },
       onclosetag(rawName) {
         const name = localName(rawName.toLowerCase());
+        open.pop();
         if (skipDepth > 0) {
           skipDepth--;
           return;
@@ -186,10 +228,12 @@ export function xhtmlParagraphs(
           const text = label && follows ? resolveNote?.(link, label) : undefined;
           if (text || link.noteref) {
             current = current.slice(0, link.from);
+            currentLooks.length = current.length;
             headingText = headingText.slice(0, link.headingFrom);
           }
           if (text && label) {
             current += String.fromCharCode(MARK_BASE + marks.length);
+            currentLooks.push(seen.length - 1);
             marks.push({ label, text });
           }
           link = null;
@@ -207,7 +251,7 @@ export function xhtmlParagraphs(
   parser.write(xhtml);
   parser.end();
   flush();
-  return { heading, paragraphs, anchors, notes };
+  return { heading, paragraphs, anchors, notes, looks };
 }
 
 /** One entry of a book's table of contents: the file and the anchor in it where it starts, and how deep it's nested */
@@ -351,16 +395,23 @@ export interface SpineText {
   anchors: Map<string, number>;
   /** Each paragraph's footnote marks, placed in its sentences */
   notes?: (Omit<BookNote, 'paragraph'>[] | undefined)[];
+  /** How each paragraph that isn't plain text looks */
+  styles?: (Omit<BookParagraphStyle, 'paragraph'> | undefined)[];
 }
 
-/** A paragraph's footnote marks moved into its sentences: which one, and how far into it */
-function placeNotes(paragraph: string, sentences: string[], notes: ParagraphNote[]): Omit<BookNote, 'paragraph'>[] {
+/** Where each sentence starts in its paragraph */
+function sentenceStarts(paragraph: string, sentences: string[]): number[] {
   let cursor = 0;
-  const starts = sentences.map((sentence) => {
+  return sentences.map((sentence) => {
     const start = Math.max(cursor, paragraph.indexOf(sentence, cursor));
     cursor = start + sentence.length;
     return start;
   });
+}
+
+/** A paragraph's footnote marks moved into its sentences: which one, and how far into it */
+function placeNotes(paragraph: string, sentences: string[], notes: ParagraphNote[]): Omit<BookNote, 'paragraph'>[] {
+  const starts = sentenceStarts(paragraph, sentences);
   return notes.map(({ at, label, text }) => {
     let sentence = 0;
     while (sentence + 1 < sentences.length && starts[sentence + 1] < at) sentence++;
@@ -375,10 +426,12 @@ function placeNotes(paragraph: string, sentences: string[], notes: ParagraphNote
  * book without a usable table of contents gets a chapter per file.
  */
 export function buildChapters(spine: SpineText[], toc: TocEntry[]): BookChapter[] {
-  // A chapter's notes, as the paragraphs it takes from a file are added
+  // A chapter's notes and styles, as the paragraphs it takes from a file are added
   const addNotes = (chapter: BookChapter, file: SpineText, from: number, to: number, start: number) => {
     for (let i = from; i < to; i++) {
       for (const note of file.notes?.[i] ?? []) (chapter.notes ??= []).push({ paragraph: start + i - from, ...note });
+      const style = file.styles?.[i];
+      if (style) (chapter.styles ??= []).push({ paragraph: start + i - from, ...style });
     }
   };
   const inSpine = new Set(spine.map((s) => s.path));
@@ -430,6 +483,7 @@ export function buildChapters(spine: SpineText[], toc: TocEntry[]): BookChapter[
       const next = chapters[i + 1];
       if (!next || next.level <= c.level) return;
       c.paragraphs = [[c.title]];
+      c.styles = [{ paragraph: 0, size: TITLE_SIZE, align: 'center' }];
     }
     const { level, ...chapter } = c;
     out.push(level > 0 ? { ...chapter, level } : chapter);
@@ -544,6 +598,8 @@ export function parseEpub(data: Uint8Array): ParsedBook {
   const language = languageCode ? getLanguageNameFromCode(languageCode.split('-')[0].toLowerCase()) ?? undefined : undefined;
   const toc = tocEntries(files, opfPath, manifest, spineEl?.attrs.toc);
 
+  const looksIn = lookFinder((path) => readText(files, path), resolvePath);
+  const looksOf: { text: SpineText; looks: ParagraphLook[]; starts: number[][] }[] = [];
   const notesIn = noteFinder((path) => readText(files, path), resolvePath);
 
   const texts: SpineText[] = [];
@@ -553,21 +609,30 @@ export function parseEpub(data: Uint8Array): ParsedBook {
     const path = resolvePath(opfPath, item.href);
     const xhtml = readText(files, path);
     if (!xhtml) continue;
-    const { heading, paragraphs, anchors, notes } = xhtmlParagraphs(xhtml, notesIn(path));
+    const { heading, paragraphs, anchors, notes, looks } = xhtmlParagraphs(xhtml, notesIn(path), looksIn(path, xhtml));
     // Each paragraph's sentences; an anchor keeps its place among the paragraphs left
     const kept: string[][] = [];
     const keptAt: number[] = [];
     const keptNotes: NonNullable<SpineText['notes']> = [];
+    const keptLooks: ParagraphLook[] = [];
+    const starts: number[][] = [];
     paragraphs.forEach((p, i) => {
       keptAt.push(kept.length);
       const sentences = splitSentences(p, language);
       if (sentences.length === 0) return;
       kept.push(sentences);
       keptNotes.push(notes[i] && placeNotes(p, sentences, notes[i]!));
+      keptLooks.push(looks[i]);
+      starts.push(sentenceStarts(p, sentences));
     });
     keptAt.push(kept.length);
-    texts.push({ path, heading, paragraphs: kept, notes: keptNotes, anchors: new Map([...anchors].map(([id, at]) => [id, keptAt[Math.min(at, keptAt.length - 1)]])) });
+    const text: SpineText = { path, heading, paragraphs: kept, notes: keptNotes, anchors: new Map([...anchors].map(([id, at]) => [id, keptAt[Math.min(at, keptAt.length - 1)]])) };
+    texts.push(text);
+    looksOf.push({ text, looks: keptLooks, starts });
   }
+  // What counts as plain text is only known once the whole book is read
+  const styles = paragraphStyles(looksOf.map(({ text, looks, starts }) => looks.map((look, i) => ({ look, sentences: text.paragraphs[i], starts: starts[i] }))));
+  looksOf.forEach(({ text }, i) => (text.styles = styles[i]));
   const chapters = buildChapters(texts, toc);
   if (chapters.length === 0) throw new EpubError('No text was found in this EPUB', 'empty');
 

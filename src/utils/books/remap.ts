@@ -1,7 +1,7 @@
 import type { BookChapter, BookPlace } from '../../types';
 
-/** A paragraph as it's matched between two imports: footnote numbers left in the text by an older one don't count */
-const paragraphKey = (sentences: string[]) => sentences.join(' ').replace(/[\d*†‡]+/g, '');
+/** A paragraph as it's matched between two imports: footnote numbers left in the text by an older one, and their brackets (LYR-358), don't count */
+const paragraphKey = (sentences: string[]) => sentences.join(' ').replace(/[\d*†‡]+/g, '').replace(/\s*(\[\s*\]|\(\s*\))/g, '');
 
 /**
  * A book's text rebuilt from the same file (LYR-227: chapters now follow the table of contents) keeps its

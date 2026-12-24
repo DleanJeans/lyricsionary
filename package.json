@@ -28,6 +28,8 @@
     "@react-navigation/drawer": "^7.9.9",
     "@react-navigation/native": "^7.2.2",
     "@react-navigation/native-stack": "^7.14.10",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
     "expo": "~55.0.19",
     "expo-clipboard": "^55.0.13",
     "expo-constants": "^55.0.15",

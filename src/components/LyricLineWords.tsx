@@ -1,9 +1,10 @@
 import React, { type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
 import { Text } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import type { WordEntry } from '../types';
+import type { BookTextSpan, WordEntry } from '../types';
+import { spanFont, spanOver } from '../utils/books/paragraphLook';
 import type { LangCtx } from '../utils/langCtx';
 import type { WordLookups } from '../utils/lineLookups';
 import type { WordPicks } from '../utils/wordPicks';
@@ -107,6 +108,9 @@ export interface LyricLineInput {
   gapToken?: string;
   /** Raised footnote marks in the line (LYR-314): `at` is how many of its characters come before each */
   notes?: { at: number; label: string; onPress: () => void }[];
+  /** What the book prints in italics, bold or small capitals in the line (LYR-358), and whether all of it is bold */
+  spans?: BookTextSpan[];
+  bold?: boolean;
   /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
   centered?: boolean;
   /** A row's height as a multiple of the font size, 1.6 unless set, e.g. tighter in Review's speaking quiz */
@@ -179,6 +183,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
       occurrenceMap[i] = wordCountMap[cleaned.toLowerCase()];
     }
   });
+  // A word's font in a book that prints it in italics, bold or small capitals
+  const fontOf = (i: number) => (input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - textWords[i].length, tokenEnds[i]), input.bold) : undefined);
   // Each footnote mark follows the word it was written after
   const marksAfter = new Map<number, NonNullable<LyricLineInput['notes']>>();
   for (const note of input.notes ?? []) {
@@ -261,12 +267,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     );
   }
   function renderWord(word: string, i: number): ReactElement<{ style?: unknown }> {
+        const font = fontOf(i);
         // A quiz's blanked-out word: the gap in the quiz's color, with room above like the words around it
         if (input.gapToken && word.includes(input.gapToken)) {
           return (
             <View key={i} style={{ alignItems: 'center' }}>
               <View style={[styles.annotationSpace, roomStyle]} />
-              <Text accessibilityLabel="Gap to fill in" style={[styles.gap, { fontSize, lineHeight: lineH }]}>
+              <Text accessibilityLabel="Gap to fill in" style={[styles.gap, { ...font, fontSize, lineHeight: lineH }]}>
                 {word}
               </Text>
             </View>
@@ -275,7 +282,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         if (!word.trim()) {
           // Wide spacing: more room between words, so a tap lands on the one meant
           return (
-            <Text key={i} style={{ fontSize, lineHeight: lineH, marginHorizontal: wideWordSpacing ? fontSize * 0.3 : 0 }}>
+            <Text key={i} style={{ ...font, fontSize, lineHeight: lineH, marginHorizontal: wideWordSpacing ? fontSize * 0.3 : 0 }}>
               {word}
             </Text>
           );
@@ -402,7 +409,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   </View>
                 )}
               </View>
-              <Text style={{ fontSize, lineHeight: lineH, color: Colors.text }}>
+              <Text style={{ ...font, fontSize, lineHeight: lineH, color: Colors.text }}>
                 {elisionParts.map((part, pi) => {
                   const startOccurrence = startOccurrences[pi];
                   const displayPart = displayParts[pi] || part;
@@ -413,19 +420,20 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         const partColor = lit ? Colors.primary : partColors[pi];
                         return (
                           <>
-                            {pi === 0 && renderEdge(leading, partColor, fontSize, lineH)}
+                            {pi === 0 && renderEdge(leading, partColor, fontSize, lineH, font)}
                             <Text
                               onPress={onWordPress && (() => onWordPress(part, startOccurrence))}
                               onLongPress={onLongPress}
                               style={{
                                 color: partColor,
+                                ...font,
                                 fontSize,
                                 lineHeight: lineH,
                               }}
                             >
                               {displayPart}
                             </Text>
-                            {pi === elisionParts.length - 1 && renderEdge(trailing, partColor, fontSize, lineH)}
+                            {pi === elisionParts.length - 1 && renderEdge(trailing, partColor, fontSize, lineH, font)}
                           </>
                         );
                       })}
@@ -524,7 +532,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 onPress={onGapPress && (() => onGapPress(gap, word, occurrenceMap[i] || 1))}
                 accessibilityRole="button"
                 accessibilityLabel="Gap to fill in"
-                style={[styles.gap, isGapSelected && styles.gapSelected, { fontSize, lineHeight: lineH }]}
+                style={[styles.gap, isGapSelected && styles.gapSelected, { ...font, fontSize, lineHeight: lineH }]}
               >
                 {GAP}
               </Text>
@@ -575,6 +583,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             const phraseStyle = (wordColor: string) => [
               {
                 color: wordColor,
+                ...font,
                 fontSize,
                 lineHeight: lineH,
               },
@@ -594,16 +603,16 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     <Text
                       onPress={onWordPress && (() => onWordPress(word, occurrenceMap[i] || 1, single))}
                       onLongPress={onLongPress}
-                      style={{ fontSize, lineHeight: lineH, color: Colors.text }}
+                      style={{ ...font, fontSize, lineHeight: lineH, color: Colors.text }}
                     >
                       {inked(ink, (lit) => {
                         const wordColor = lit ? Colors.primary : baseColor;
                         return (
                           <>
-                            {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
+                            {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH, font)}
                             <Text style={phraseStyle(wordColor)}>{pw}</Text>
                             {pi < phraseWordList.length - 1 && <Text style={phraseStyle(wordColor)}>{' '}</Text>}
-                            {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
+                            {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH, font)}
                           </>
                         );
                       })}
@@ -673,6 +682,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               onPress={onWordPress && (() => onWordPress(split ? split.phrase : word, occurrenceMap[i] || 1, single))}
               onLongPress={onLongPress}
               style={{
+                ...font,
                 fontSize,
                 lineHeight: lineH,
                 color: Colors.text,
@@ -695,6 +705,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         <Text
                           style={{
                             color: partColor,
+                            ...font,
                             fontSize,
                             lineHeight: lineH,
                           }}
@@ -709,11 +720,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               ) : (
                 // The punctuation around the word takes its color, e.g. the brackets in (Amore) and the question mark in mich?
                 <>
-                  {renderEdge(edgePunctuation.leading, lit ? Colors.primary : baseColor, fontSize, lineH)}
+                  {renderEdge(edgePunctuation.leading, lit ? Colors.primary : baseColor, fontSize, lineH, font)}
                   <Text
                     style={[
                       {
                         color: lit ? Colors.primary : baseColor,
+                        ...font,
                         fontSize,
                         lineHeight: lineH,
                       },
@@ -727,7 +739,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   >
                     {stressedWord}
                   </Text>
-                  {renderEdge(edgePunctuation.trailing, lit ? Colors.primary : baseColor, fontSize, lineH)}
+                  {renderEdge(edgePunctuation.trailing, lit ? Colors.primary : baseColor, fontSize, lineH, font)}
                 </>
               ))}
             </Text>
@@ -745,9 +757,9 @@ const GAP = '_____';
 export const isSpacedClosingPunctuation = (token: string) => /^[?!:;»”’)\]}….,]+$/.test(token);
 
 // Punctuation next to a word (brackets, quotes, commas, ?) is colored like the word
-function renderEdge(text: string, color: string, fontSize: number, lineHeight = fontSize * 1.6): React.ReactNode {
+function renderEdge(text: string, color: string, fontSize: number, lineHeight = fontSize * 1.6, font?: TextStyle): React.ReactNode {
   if (!text) return text;
-  return <Text style={{ color, fontSize, lineHeight }}>{text}</Text>;
+  return <Text style={{ ...font, color, fontSize, lineHeight }}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({

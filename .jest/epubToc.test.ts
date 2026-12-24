@@ -108,7 +108,7 @@ describe('EPUB chapters from the table of contents (LYR-227)', () => {
   it('keeps a part with no text of its own as its title, and drops an empty entry with nothing under it', () => {
     const files = { ...FILES, 'text/p1.xhtml': page('<div><img src="p.png"/></div>') };
     const parsed = parseEpub(book(files));
-    expect(parsed.chapters[1]).toEqual({ title: 'PREMIÈRE PARTIE - Le début', paragraphs: [['PREMIÈRE PARTIE - Le début']] });
+    expect(parsed.chapters[1]).toMatchObject({ title: 'PREMIÈRE PARTIE - Le début', paragraphs: [['PREMIÈRE PARTIE - Le début']] });
     expect(parsed.chapters.map((c) => c.title)).not.toContain('Page de titre');
   });
 

@@ -96,12 +96,41 @@ export interface BookNote {
   text: string;
 }
 
+/** A run of a sentence the book prints in italics, bold or small capitals (LYR-358) */
+export interface BookTextSpan {
+  /** Its characters in the sentence, from the first up to the one after the last */
+  from: number;
+  to: number;
+  italic?: boolean;
+  bold?: boolean;
+  caps?: boolean;
+}
+
+/** How the book prints a paragraph, where that differs from plain text (LYR-358) */
+export interface BookParagraphStyle {
+  paragraph: number;
+  /** Times the text size, e.g. 1.5 for a title */
+  size?: number;
+  /** The whole paragraph is bold */
+  bold?: boolean;
+  align?: 'center' | 'right';
+  /** In a box with a border: its first paragraph, or one that goes on in the same box */
+  box?: 'start' | 'more';
+  /** Set in from the left, as a quote without a box */
+  inset?: boolean;
+  /** The next paragraph is only its next line (a <br>), so it sits close */
+  tight?: boolean;
+  spans?: (BookTextSpan & { sentence: number })[];
+}
+
 /** A chapter of a book's text: its title and its paragraphs, each a list of sentences */
 export interface BookChapter {
   title: string;
   paragraphs: string[][];
   /** Its footnotes; their marks aren't part of the sentences (LYR-314) */
   notes?: BookNote[];
+  /** Its paragraphs that aren't plain text; a book imported before LYR-358 has none */
+  styles?: BookParagraphStyle[];
   /** How deep the table of contents nests it: unset for the top level, 1 for a chapter inside a part (LYR-227) */
   level?: number;
 }

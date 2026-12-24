@@ -31,6 +31,7 @@ import {
   linkLabel,
   linkUrl,
   newWordsToSave,
+  writePickerLanguages,
   type WriteResult,
   type WriteToken,
 } from '../utils/writeCompare';
@@ -1206,7 +1207,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           value={picking === 'from' ? from : to}
           open
           onClose={() => setPicking(null)}
-          priorityLanguages={[...new Set([from, to, ...(songLanguage ? [getLanguageNameFromCode(songLanguage) ?? songLanguage] : []), 'English'])]}
+          priorityLanguages={writePickerLanguages(entries, from, to, songLanguage)}
           onValueChange={(language) => {
             setSettings(picking === 'from' ? { ...settings, from: language } : { ...settings, to: language });
             setPicking(null);

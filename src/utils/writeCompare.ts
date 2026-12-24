@@ -1,3 +1,5 @@
+import { getLanguageNameFromCode } from '../constants/languages';
+
 /**
  * Write mode (Learn's third tab): what you wrote in the language you're learning, compared word by
  * word with DeepL's translation of what you meant. Words match in any order and any case. A word in
@@ -388,4 +390,13 @@ export function newWordsToSave(result: WriteResult, isSaved: (word: string) => b
     out.push(t.text);
   }
   return out;
+}
+
+/**
+ * The languages Write's picker lists first (LYR-157), by name: the two in use, the song's, English and every
+ * language with a saved sentence, so switching to one's Saved list never takes a search
+ */
+export function writePickerLanguages(entries: { from: string; to: string }[], from: string, to: string, songLanguage?: string): string[] {
+  const all = [from, to, songLanguage, 'English', ...entries.flatMap((e) => [e.to, e.from])];
+  return [...new Set(all.filter((l): l is string => !!l).map((l) => getLanguageNameFromCode(l) ?? l))];
 }

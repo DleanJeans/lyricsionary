@@ -21,8 +21,13 @@ describe('Read screen footer', () => {
   const screen = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
   const link = readFileSync('src/components/ChapterEndLink.tsx', 'utf8');
   it('uses the text link under both the single page and the split (LYR-229)', () => {
-    expect(screen.match(/ListFooterComponent=\{<ChapterEndLink /g)?.length).toBe(2);
+    expect(screen.match(/<ReaderList\n/g)?.length).toBe(2);
+    expect(screen.match(/empty=\{endLink\}/g)?.length).toBe(2);
     expect(screen).not.toMatch(/styles\.nextChapter/);
+  });
+  it('is drawn with the last paragraph, never under the paragraphs drawn so far (LYR-338)', () => {
+    expect(screen).not.toMatch(/ListFooterComponent=\{<ChapterEndLink/);
+    expect(screen).toMatch(/info\.index === rowsRef\.current\.length - 1 && endLinkRef\.current/);
   });
   it('is a light purple link, not a filled purple button, and never cuts the title', () => {
     expect(link).toMatch(/color: Colors\.primaryLight/);

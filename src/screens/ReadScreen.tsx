@@ -1,5 +1,5 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, type ViewToken } from 'react-native';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -69,6 +69,8 @@ import { insertMarks, raisedMark } from '../utils/books/footnotes';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
 import ChapterEndLink from '../components/ChapterEndLink';
+import ReaderList, { type ReaderListHandle } from '../components/ReaderList';
+import { pageChars, rowLengths } from '../utils/books/pageOpen';
 import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
@@ -210,7 +212,8 @@ export default function ReadScreen() {
     return { width: b.width, height: b.height };
   });
   const coverScaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverBox(miniProgress.value).scale }] }));
-  const listRef = useRef<FlatList<ParagraphPair>>(null);
+  const listRef = useRef<ReaderListHandle>(null);
+  // The paragraph the page is about to open at; null once it's there
   const scrollTarget = useRef<number | null>(null);
 
   // The book named in the address or by Books becomes the current one
@@ -225,7 +228,8 @@ export default function ReadScreen() {
   useEffect(() => {
     if (!bookId) return;
     let cancelled = false;
-    openedFor.current = null;
+    setOpenedFor(null);
+    setVisible(null);
     setText(null);
     setLoadError(null);
     loadBookText(bookId)
@@ -254,14 +258,18 @@ export default function ReadScreen() {
   // The page waits only for a version it draws
   const besideLoading = !!besideId && besideText?.id !== besideId;
   const versionText = sourceId && besideText?.id === sourceId ? besideText.text : null;
-  const openedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!book || !text || openedFor.current === `${book.id}:${route.params?.openKey ?? ''}`) return;
-    openedFor.current = `${book.id}:${route.params?.openKey ?? ''}`;
+  // Which opening (book and place asked for) the page shows. The page waits for it, so it's drawn once, at the right
+  // place, and not from the chapter's start first (LYR-338)
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const openingFor = book ? `${book.id}:${route.params?.openKey ?? ''}` : null;
+  useLayoutEffect(() => {
+    if (!book || !text || openedFor === openingFor) return;
     const at = route.params?.at ?? book.position;
     setChapter(Math.min(at.chapter, text.chapters.length - 1));
+    setVisible(null);
     scrollTarget.current = at.paragraph;
-  }, [book, text, route.params?.at, route.params?.openKey]);
+    setOpenedFor(openingFor);
+  }, [book, text, route.params?.at, openingFor, openedFor]);
 
   const paragraphs = text?.chapters[chapter]?.paragraphs ?? NO_PARAGRAPHS;
   const languages = book?.languages ?? [];
@@ -918,14 +926,12 @@ export default function ReadScreen() {
     );
 
   // The list's items are rows (a paragraph, or a paragraph pair with a version beside); the place is kept in paragraphs
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const indexes = viewableItems.map((v) => v.index).filter((i): i is number => i !== null);
-    const shown = indexes.map((i) => rowsRef.current[i]).filter(Boolean);
+  const onRowsShown = useCallback((shown: ParagraphPair[]) => {
     const ours = shown.flatMap((row) => row.a);
     if (!ours.length) return;
     const theirs = shown.flatMap((row) => row.b);
     setVisible({ from: Math.min(...ours), to: Math.max(...ours), besideFrom: theirs.length ? Math.min(...theirs) : undefined });
-  }).current;
+  }, []);
 
   // The place is saved as the reader scrolls: the first paragraph on screen, and the version's too, so it opens
   // at the same place when read on its own
@@ -953,38 +959,27 @@ export default function ReadScreen() {
     };
   }, [navigation, placeSaver]);
 
-  // Goes to the paragraph the book was left at, once the chapter's rows are drawn
-  useEffect(() => {
-    const target = scrollTarget.current;
-    if (target === null || !paragraphs.length || besideLoading) return;
-    const timer = setTimeout(() => {
-      scrollTarget.current = null;
-      const row = rowOf[target] ?? target;
-      if (target > 0 && target < paragraphs.length) listRef.current?.scrollToIndex({ index: row, animated: false });
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [rows, chapter, besideLoading]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Another version picked to show beside (or none): the rows change, so the paragraph at the top is found again
-  const lastRows = useRef(rows);
-  useEffect(() => {
-    const before = lastRows.current;
-    lastRows.current = rows;
-    if (before === rows || before.length === 0 || scrollTarget.current !== null || !visible) return;
-    const row = rowOf[visible.from];
-    if (row === undefined) return;
-    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: row, animated: false }), 50);
-    return () => clearTimeout(timer);
-  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The page is drawn from the paragraph the book was left at (ReaderList). A new chapter, place or version beside
+  // opens it again: with another version (or none) the rows change, so it opens at the paragraph that was at the top
+  const pageKey = `${openedFor}:${chapter}:${shownPaired ? besideId : ''}`;
+  const openParagraph = scrollTarget.current ?? visible?.from ?? 0;
+  const onPageOpened = useCallback(() => {
+    scrollTarget.current = null;
+  }, []);
+  const windowSize = useWindowDimensions();
+  const rowSizes = useMemo(() => rowLengths(rows, paragraphs), [rows, paragraphs]);
+  const pageSize = pageChars(sideBySide ? 410 : Math.min(windowSize.width, 820), split ? windowSize.height / 2 : windowSize.height, fontSize);
 
   const goToChapter = (next: number, paragraph = 0) => {
     if (!text || next < 0 || next >= text.chapters.length) return;
     setChapter(next);
     setSelected(null);
-    setVisible(null);
     picks.clear();
-    if (paragraph > 0) scrollTarget.current = paragraph;
-    else listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    if (next === chapter) listRef.current?.scrollToRow(rowOf[paragraph] ?? 0);
+    else {
+      setVisible(null);
+      scrollTarget.current = paragraph;
+    }
     if (book) {
       placeSaver.forget(book.id);
       setPosition(book.id, { chapter: next, paragraph });
@@ -1005,7 +1000,7 @@ export default function ReadScreen() {
   // The found sentence's paragraph comes into view
   useEffect(() => {
     if (!found) return;
-    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: rowOf[found.paragraph] ?? found.paragraph, animated: true, viewPosition: 0.3 }), 60);
+    const timer = setTimeout(() => listRef.current?.scrollToRow(rowOf[found.paragraph] ?? found.paragraph, { animated: true, viewPosition: 0.3 }), 60);
     return () => clearTimeout(timer);
   }, [found?.paragraph, found?.sentence]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepSearch = (by: number) => {
@@ -1051,7 +1046,7 @@ export default function ReadScreen() {
     if (!vFound) return;
     const timer = setTimeout(() => {
       besideListRef.current?.scrollToIndex({ index: vFound.paragraph, animated: true, viewPosition: 0.2 });
-      listRef.current?.scrollToIndex({ index: rowOfBeside(rows, vFound.paragraph), animated: true, viewPosition: 0 });
+      listRef.current?.scrollToRow(rowOfBeside(rows, vFound.paragraph), { animated: true, viewPosition: 0 });
     }, 60);
     return () => clearTimeout(timer);
   }, [vFound?.paragraph, vFound?.sentence]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1258,9 +1253,18 @@ export default function ReadScreen() {
   drawKeyRef.current = drawKey;
   const rowSigRef = useRef(rowSig);
   rowSigRef.current = rowSig;
+  // The end of the chapter is drawn with its last paragraph, never as the list's footer: that sits under the rows drawn
+  // so far, so a chapter still being drawn showed "Next chapter" in its middle (LYR-338)
+  const chapterCount = text?.chapters.length ?? book?.chapters.length ?? 0;
+  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />;
+  const endLinkRef = useRef(endLink);
+  endLinkRef.current = endLink;
   const renderRowItem = useCallback(
     (info: { item: ParagraphPair; index: number }) => (
-      <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} words={rowLookupsVersion(rowLookups.current, info.item, lookupsRef.current)} />
+      <>
+        <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} words={rowLookupsVersion(rowLookups.current, info.item, lookupsRef.current)} />
+        {info.index === rowsRef.current.length - 1 && endLinkRef.current}
+      </>
     ),
     [],
   );
@@ -1280,7 +1284,6 @@ export default function ReadScreen() {
   }
 
   const chapterTitle = text?.chapters[chapter]?.title ?? book.chapters[chapter]?.title ?? `Chapter ${chapter + 1}`;
-  const chapterCount = text?.chapters.length ?? book.chapters.length;
 
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
@@ -1522,7 +1525,7 @@ export default function ReadScreen() {
               </TouchableOpacity>
             )}
           </View>
-        ) : !text || besideLoading ? (
+        ) : !text || besideLoading || !openedFor ? (
           <View style={styles.center}>
             <ActivityIndicator color={Colors.primary} />
           </View>
@@ -1536,26 +1539,21 @@ export default function ReadScreen() {
               }}
             >
               <Animated.View style={topPaneStyle}>
-              <FlatList
-                key="page"
+              <ReaderList
+                key={pageKey}
                 ref={listRef}
-                data={rows}
-                keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
+                rows={rows}
+                lengths={rowSizes}
+                page={pageSize}
+                openAt={rowOf[openParagraph] ?? 0}
+                onOpened={onPageOpened}
                 renderItem={renderRowItem}
                 extraData={cellsKey}
-                onViewableItemsChanged={onViewableItemsChanged}
-                viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
-                initialNumToRender={8}
-                windowSize={7}
-                onScrollToIndexFailed={({ index, averageItemLength }) => {
-                  listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-                  setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
-                }}
+                onRowsShown={onRowsShown}
                 onScroll={onPageScroll}
-                scrollEventThrottle={100}
                 style={margins.sides}
                 contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
-                ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
+                empty={endLink}
               />
               </Animated.View>
               <GestureDetector gesture={splitDrag}>
@@ -1646,26 +1644,21 @@ export default function ReadScreen() {
             </View>
           ) : (
           <View style={styles.pageArea} ref={pageAreaRef}>
-          <FlatList
-            key="page"
+          <ReaderList
+            key={pageKey}
             ref={listRef}
-            data={rows}
-            keyExtractor={(row, i) => `${chapter}:${besideId ?? ''}:${row.a[0] ?? `b${row.b[0]}`}:${i}`}
+            rows={rows}
+            lengths={rowSizes}
+            page={pageSize}
+            openAt={rowOf[openParagraph] ?? 0}
+            onOpened={onPageOpened}
             renderItem={renderRowItem}
             extraData={cellsKey}
-            onViewableItemsChanged={onViewableItemsChanged}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 10, minimumViewTime: 250 }}
-            initialNumToRender={8}
-            windowSize={7}
-            onScrollToIndexFailed={({ index, averageItemLength }) => {
-              listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-              setTimeout(() => listRef.current?.scrollToIndex({ index, animated: false }), 100);
-            }}
+            onRowsShown={onRowsShown}
             onScroll={onPageScroll}
-                scrollEventThrottle={100}
                 style={margins.sides}
                 contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
-            ListFooterComponent={<ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />}
+            empty={endLink}
           />
           {replacesVersion && (
             <View style={styles.versionPanel}>

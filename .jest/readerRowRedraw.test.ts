@@ -42,7 +42,7 @@ describe('the reader draws again only the rows a change touches (LYR-305)', () =
     expect(source.match(/extraData=\{cellsKey\}/g)?.length).toBe(2);
     expect(source).toMatch(/const ReadRow = React\.memo\(/);
     expect(source).toMatch(/const renderRowItem = useCallback\([\s\S]*?\[\],\n  \);/);
-    const rows = source.slice(source.indexOf('const paragraphDrag = '), source.indexOf('const onViewableItemsChanged = '));
+    const rows = source.slice(source.indexOf('const paragraphDrag = '), source.indexOf('const onRowsShown = '));
     expect(rows).not.toMatch(/[^.]pressWord\(/);
     expect(rows).not.toMatch(/onPress=\{pageTap\}/);
     // Hooks come before the screen's early return

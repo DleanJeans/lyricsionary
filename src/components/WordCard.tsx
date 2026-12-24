@@ -32,7 +32,7 @@ import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
-import { meaningScores, scoreLevel, wordScore } from '../utils/skills';
+import { hasSenses, meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
 import type { BookRef } from '../types';
@@ -336,7 +336,8 @@ function WordCard({
                 <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} speechText={voiceText} speechLanguage={item.language} />
               </View>
             )}
-            {choosingLevel && (
+            {/* A word with several meanings names them there, which would give a guess away (LYR-335) */}
+            {choosingLevel && !(quizPending && hasSenses(item)) && (
               <View style={styles.levelPicker}>
                 <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(item.id, value)} />
               </View>

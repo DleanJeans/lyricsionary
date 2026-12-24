@@ -30,6 +30,9 @@ import { Text } from '../components/Text';
 import LaunchLoading from '../components/LaunchLoading';
 import { launchReviewShown, launchSongShown, useLaunchCoverShown, useLaunchPhase } from '../navigation/launchLoading';
 import TappedWordCard from '../components/TappedWordCard';
+import MeaningGuess from '../components/MeaningGuess';
+import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { guessSense } from '../utils/meaningGuess';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
@@ -1239,6 +1242,95 @@ export default function LearnScreen() {
       return made;
     };
   }, [ctxFor, isIgnoredWord, isListedWord, gapEntry, compoundSplits, knownGermanWords]);
+  // Line shown in the settings preview: the selected line, otherwise the
+  // shortest-enough line with the most saved words that have an emoji or IPA
+  const previewLineIndex = useMemo(() => {
+    if (selectedLineIndex !== null && lines[selectedLineIndex]?.original.trim()) {
+      return selectedLineIndex;
+    }
+    let best: { index: number; score: number; fits: boolean } | null = null;
+    lines.forEach((line, index) => {
+      const lineWords = line.original.split(/\s+/).filter((w) => removeSpecialChars(w));
+      if (lineWords.length === 0) return;
+      const score = lineWords.filter((w) => {
+        const entry = findWordEntry(removeSpecialChars(w));
+        return !!entry && !!(
+          entry.emoji || entry.pronunciation || entry.contexts?.some((c) => c.emoji || c.ipa)
+        );
+      }).length;
+      const fits = lineWords.length <= PREVIEW_MAX_WORDS;
+      if (score === 0) return;
+      if (!best || (fits && !best.fits) || (fits === best.fits && score > best.score)) {
+        best = { index, score, fits };
+      }
+    });
+    return (best as { index: number } | null)?.index ?? null;
+  }, [lines, selectedLineIndex, findWordEntry]);
+
+  // Get translation line for the selected line, from the languages shown
+  const translationLineOf = (languages?: string[]) =>
+    selectedLineIndex !== null && lines[selectedLineIndex]
+      ? lines[selectedLineIndex].translations
+          .filter((tl) => tl.show && !isRomanized(tl.language) && (!languages || languages.includes(tl.key)))
+          .map((tl) => tl.text)
+          .join(' / ')
+      : undefined;
+  const shownTranslationLine = translationLineOf(localSelectedLanguages);
+  // A looked-up word's context keeps the line's translation even with translations turned off
+  const selectedTranslationLine = localSelectedLanguages.length ? shownTranslationLine : translationLineOf();
+
+  // A tapped new word is saved as Seen, as Look up and Save would: with Wiktionary's first IPA, its
+  // recordings, and the meaning found in the line's translation (or else the first) for this line.
+  // The saved word's card then quizzes that meaning. A word tapped away from before Wiktionary
+  // answers keeps loading and is saved once it does; a phrase Wiktionary doesn't have isn't saved.
+  const activeLanguages = activeCtx.languages;
+  const songLanguage = activeLanguages?.[0];
+  // Words are ignored per song language, like on the new word card
+  const ignoreLanguage = songLanguage || 'unknown';
+  // A German noun tapped inside a line is its own word, even when a lowercase word spelled like it is saved,
+  // e.g. Leben apart from leben; at the start of a line it may only be capitalized by the line
+  const selectedOpensLine = !!selectedWord && !!selectedLine && selectedOccurrence === 1 &&
+    selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord);
+  const findSelectedEntry = (word: string) => {
+    const entry = findSavedEntry(word);
+    return entry && isGermanSong && isCapitalizedWord(word) && !selectedOpensLine && !hasExactSpelling(entry, word) ? undefined : entry;
+  };
+  const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
+  const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
+  // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave)
+  const tapSource = useMemo(() => (song ? { songId: song.id, songName: song.songName } : null), [song?.id, song?.songName]);
+  const { fetchingWord, justSavedWord } = useTapAutoSave({
+    word: selectedWord,
+    line: selectedLine,
+    lineIndex: selectedLineIndex,
+    occurrence: selectedOccurrence,
+    translationLine: selectedTranslationLine,
+    languages: activeLanguages,
+    saved: selectedWordSaved,
+    ignored: selectedWordIgnored,
+    source: tapSource,
+    isKorean: isKoreanSong,
+    elidedStartsOf,
+    selectedWordRef,
+    autoSavedWordRef,
+    wordFetchRef,
+    onLowercased: setSelectedWord,
+    onLoading: (key, loading) => setLoadingWords((keys) => {
+      if (keys.has(key) === loading) return keys;
+      const next = new Set(keys);
+      if (loading) next.add(key);
+      else next.delete(key);
+      return next;
+    }),
+  });
+
+  // A new word's card asks for its meaning before showing it (LYR-335)
+  const guessEntry = selectedWord && selectedWordSaved ? findSelectedEntry(selectedWord) : undefined;
+  const guessMeaningOf = guessEntry ? guessSense(guessEntry, selectedLine, selectedOccurrence, song?.id) : null;
+  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide });
+  // Its meaning and emoji stay off the lines until then, and while it's first looked up
+  const guessHidden = !isWide && selectedWord && (!selectedWordSaved || guess.pending) ? selectedWord : null;
+
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
   changePickedRef.current = changePicked;
   // Anything else the lines show from: a change to it redraws every line. The tapped word and the words being
@@ -1249,7 +1341,8 @@ export default function LearnScreen() {
     lineIndex: selectedLineIndex,
     occurrence: selectedOccurrence,
     loading: loadingWords,
-  }), [selectedWord, selectedLineIndex, selectedOccurrence, loadingWords]);
+    hidden: guessHidden,
+  }), [selectedWord, selectedLineIndex, selectedOccurrence, loadingWords, guessHidden]);
   const renderPressableText = useCallback((text: string, lineIndex: number) => {
     // Each lookup about the line's words is noted down, so a change to the saved or ignored words
     // redraws only the lines whose answers change (lineVersions)
@@ -1284,6 +1377,7 @@ export default function LearnScreen() {
       selectedWord,
       selectedLineIndex,
       selectedOccurrence,
+      hideMeaningOf: guessHidden,
       ignoredLine: ignoredLineSet.has(lineIgnoreKey(text)),
       picks,
       onWordPress: (word, occurrence, single) => handleWordPress(word, text, lineIndex, occurrence, single),
@@ -1387,87 +1481,6 @@ export default function LearnScreen() {
     return versions;
   }, [drawnLookupsFor, lineLanguagesOf, drawAllLines, lineSelection, lines]);
 
-  // Line shown in the settings preview: the selected line, otherwise the
-  // shortest-enough line with the most saved words that have an emoji or IPA
-  const previewLineIndex = useMemo(() => {
-    if (selectedLineIndex !== null && lines[selectedLineIndex]?.original.trim()) {
-      return selectedLineIndex;
-    }
-    let best: { index: number; score: number; fits: boolean } | null = null;
-    lines.forEach((line, index) => {
-      const lineWords = line.original.split(/\s+/).filter((w) => removeSpecialChars(w));
-      if (lineWords.length === 0) return;
-      const score = lineWords.filter((w) => {
-        const entry = findWordEntry(removeSpecialChars(w));
-        return !!entry && !!(
-          entry.emoji || entry.pronunciation || entry.contexts?.some((c) => c.emoji || c.ipa)
-        );
-      }).length;
-      const fits = lineWords.length <= PREVIEW_MAX_WORDS;
-      if (score === 0) return;
-      if (!best || (fits && !best.fits) || (fits === best.fits && score > best.score)) {
-        best = { index, score, fits };
-      }
-    });
-    return (best as { index: number } | null)?.index ?? null;
-  }, [lines, selectedLineIndex, findWordEntry]);
-
-  // Get translation line for the selected line, from the languages shown
-  const translationLineOf = (languages?: string[]) =>
-    selectedLineIndex !== null && lines[selectedLineIndex]
-      ? lines[selectedLineIndex].translations
-          .filter((tl) => tl.show && !isRomanized(tl.language) && (!languages || languages.includes(tl.key)))
-          .map((tl) => tl.text)
-          .join(' / ')
-      : undefined;
-  const shownTranslationLine = translationLineOf(localSelectedLanguages);
-  // A looked-up word's context keeps the line's translation even with translations turned off
-  const selectedTranslationLine = localSelectedLanguages.length ? shownTranslationLine : translationLineOf();
-
-  // A tapped new word is saved as Seen, as Look up and Save would: with Wiktionary's first IPA, its
-  // recordings, and the meaning found in the line's translation (or else the first) for this line.
-  // The saved word's card then quizzes that meaning. A word tapped away from before Wiktionary
-  // answers keeps loading and is saved once it does; a phrase Wiktionary doesn't have isn't saved.
-  const activeLanguages = activeCtx.languages;
-  const songLanguage = activeLanguages?.[0];
-  // Words are ignored per song language, like on the new word card
-  const ignoreLanguage = songLanguage || 'unknown';
-  // A German noun tapped inside a line is its own word, even when a lowercase word spelled like it is saved,
-  // e.g. Leben apart from leben; at the start of a line it may only be capitalized by the line
-  const selectedOpensLine = !!selectedWord && !!selectedLine && selectedOccurrence === 1 &&
-    selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord);
-  const findSelectedEntry = (word: string) => {
-    const entry = findSavedEntry(word);
-    return entry && isGermanSong && isCapitalizedWord(word) && !selectedOpensLine && !hasExactSpelling(entry, word) ? undefined : entry;
-  };
-  const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
-  const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
-  // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave)
-  const tapSource = useMemo(() => (song ? { songId: song.id, songName: song.songName } : null), [song?.id, song?.songName]);
-  const { fetchingWord, justSavedWord } = useTapAutoSave({
-    word: selectedWord,
-    line: selectedLine,
-    lineIndex: selectedLineIndex,
-    occurrence: selectedOccurrence,
-    translationLine: selectedTranslationLine,
-    languages: activeLanguages,
-    saved: selectedWordSaved,
-    ignored: selectedWordIgnored,
-    source: tapSource,
-    isKorean: isKoreanSong,
-    elidedStartsOf,
-    selectedWordRef,
-    autoSavedWordRef,
-    wordFetchRef,
-    onLowercased: setSelectedWord,
-    onLoading: (key, loading) => setLoadingWords((keys) => {
-      if (keys.has(key) === loading) return keys;
-      const next = new Set(keys);
-      if (loading) next.add(key);
-      else next.delete(key);
-      return next;
-    }),
-  });
 
   // Unsaved words in the lines on screen (and a screen's worth around them) have their IPA preloaded, so it shows
   // above them like a saved word's. Only the lookup is kept for the session: nothing is saved. Words are asked
@@ -1939,7 +1952,7 @@ export default function LearnScreen() {
         .filter((entry): entry is WordEntry => !!entry)
     : undefined;
 
-  const selectedDefinitions = selectedLine === null
+  const selectedDefinitions = selectedLine === null || guess.pending
     ? []
     : selectedWordEntry
       ? [definitionsOf(selectedWordEntry, selectedLine, selectedOccurrence)]
@@ -1947,7 +1960,7 @@ export default function LearnScreen() {
 
   // Where the selected word's meaning was picked in the translation (not saved before: highlights the first match)
   const pickedContext = selectedLine !== null && selectedWordEntry ? findWordContext(selectedWordEntry, selectedLine, selectedOccurrence) : null;
-  const selectedPick = pickedContext?.definition && pickedContext.definitionAt !== undefined
+  const selectedPick = !guess.pending && pickedContext?.definition && pickedContext.definitionAt !== undefined
     ? { definition: pickedContext.definition, at: pickedContext.definitionAt }
     : undefined;
 
@@ -2125,9 +2138,23 @@ export default function LearnScreen() {
         stepper={!isWide && wordSpots.length > 1 ? (
           <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
         ) : undefined}
-        quiz={selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined}
-        quizPending={meaningQuizPending}
-        quizAnswered={meaningQuizAnswered}
+        quiz={guess.active && guessMeaningOf && selectedWordEntry ? (
+          <MeaningGuess
+            key={`${selectedWordEntry.id}-${selectedTap}`}
+            entry={selectedWordEntry}
+            sense={guessMeaningOf}
+            songId={song.id}
+            excludeWords={isGermanSong ? getCompoundParts(selectedWordEntry.word, compoundSplits, knownGermanWords)?.map((p) => p.lemma) : undefined}
+            result={guess.result}
+            onAnswer={(points, given) => {
+              // Not asked again by the meaning quiz on this word's next tap
+              setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
+              guess.answer(points, given);
+            }}
+          />
+        ) : selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined}
+        quizPending={guess.active ? guess.pending : meaningQuizPending}
+        quizAnswered={guess.active ? !guess.pending : meaningQuizAnswered}
         justSaved={!!selectedWordEntry && justSavedWord?.toLowerCase() === selectedWordEntry.word.toLowerCase()}
         loading={fetchingWord === selectedWord}
       />

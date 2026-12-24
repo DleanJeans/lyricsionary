@@ -23,7 +23,7 @@ import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
-import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -262,6 +262,8 @@ interface AppState {
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
+  /** A new word's meaning guessed on its card (LYR-335): 75 or 100 fills Meaning, 0 only notes the miss */
+  guessMeaning: (id: string, points: 0 | 75 | 100, meaning: string | undefined, replaces?: number) => Promise<number | undefined>;
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number, details?: AnswerDetails) => Promise<WordEntry | undefined>;
   /** The word said into the mic after a right review answer (LYR-205): counts as Say the word, 5 points less for each hint */
   recordSayIt: (id: string, hints: number) => Promise<void>;
@@ -767,6 +769,20 @@ export const useStore = create<AppState>((set, get) => ({
     void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
     await get().recordActivity({ answers: 1 });
     return before;
+  },
+
+  guessMeaning: async (id, points, meaning, replaces) => {
+    const before = get().words.find((w) => w.id === id);
+    if (!before) return undefined;
+    const now = Date.now();
+    // "My answer was right" takes the miss's place in the history, not a second answer after it
+    const kept = replaces === undefined ? before.history : before.history?.filter((e) => e.at !== replaces);
+    const history = addWordEvent(kept, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 75 ? 'meaning' : undefined, meaningKey: meaning }));
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), history }) : w));
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
+    if (replaces === undefined) await get().recordActivity({ answers: 1 });
+    return now;
   },
 
   recordSayIt: async (id, hints) => {

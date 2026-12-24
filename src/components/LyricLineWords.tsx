@@ -81,6 +81,8 @@ export interface LyricLineInput {
   selectedWord: string | null;
   selectedLineIndex: number | null;
   selectedOccurrence: number;
+  /** A word whose meaning and emoji are kept off the line while its card asks to guess it (LYR-335) */
+  hideMeaningOf?: string | null;
   /** An ignored line is plain muted text */
   ignoredLine?: boolean;
   /** The words picked in pick mode and dragged over, which light up without the line being drawn again (LYR-330) */
@@ -138,6 +140,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   // The colored part of a token: drawn by `draw`, and again on its own when the word it goes with is picked or dragged over
   const inked = (ink: Ink, draw: (lit: boolean) => ReactNode): ReactNode =>
     picks ? <PickInk picks={picks} word={ink.word} line={lineIndex} token={ink.token} draw={draw} /> : draw(false);
+  const hidden = input.hideMeaningOf?.toLowerCase();
+  const guessing = (word: string) => !!hidden && word.toLowerCase() === hidden;
   // An ignored line, e.g. English lines in a Portuguese song, is plain muted text: hold it to unignore
   if (input.ignoredLine) {
     return (
@@ -330,11 +334,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           const contextEmoji = ctx?.emoji;
           const globalEmoji = mainEntry?.emoji;
           const effectiveEmoji = contextEmoji || globalEmoji;
-          const shouldShowEmoji = showEmoji && mainEntry && !quiet && effectiveEmoji &&
+          const asked = guessing(cleanedWord) || elisionParts.some((part) => guessing(part));
+          const shouldShowEmoji = !asked && showEmoji && mainEntry && !quiet && effectiveEmoji &&
             effectiveEmoji !== getFlagForLanguage(mainEntry.language);
 
           // Every saved part adds its own meaning, e.g. j' (I) and te (you) read "I you"
-          const meaningText = showMeaning && mainEntry && !quiet
+          const meaningText = !asked && showMeaning && mainEntry && !quiet
             ? (() => {
                 const partMeanings = partEntries.map((entry, pi) => {
                   if (!entry) return '';
@@ -627,9 +632,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation)
             : ''
         );
-        const meaningText = split
+        const meaningText = guessing(cleanedWord)
+          ? ''
+          : split
           ? splitPhraseMeaning(fullMeaning, split.part, splitPartCounts.get(split.phrase) ?? 1)
           : quiet ? '' : fullMeaning;
+        if (guessing(cleanedWord)) shouldShowEmoji = false;
         const hasAnnotation = !!shouldShowEmoji || !!displayContent || !!meaningText || isLoadingWord;
         const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
 

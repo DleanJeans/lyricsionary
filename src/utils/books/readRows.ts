@@ -33,10 +33,13 @@ export function readRowSig(
     selected,
     foundParagraph,
     loadingWords,
+    hidden,
   }: {
     selected: Selected;
     foundParagraph: number | null;
     loadingWords: ReadonlySet<string>;
+    /** The word whose meaning is kept off the page while its card asks to guess it */
+    hidden?: string | null;
   },
 ): string {
   const parts: string[] = [];
@@ -44,6 +47,7 @@ export function readRowSig(
     if (row.a.includes(Math.floor(selected.line / 1000))) parts.push(`s${selected.line}:${selected.occurrence}`);
     if (rowMayHave(row, paragraphs, selected.word)) parts.push(`w${selected.word}`);
   }
+  if (hidden && rowMayHave(row, paragraphs, hidden)) parts.push(`h${hidden}`);
   if (foundParagraph !== null && row.a.includes(foundParagraph)) parts.push('f');
   // A word being looked up shows a spinner on its line; the key starts with the line (useTapAutoSave tapKey)
   for (const key of loadingWords) {

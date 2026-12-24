@@ -15,6 +15,9 @@ import WordLookupScreen from './WordLookupScreen';
 import WordDetailsPopover from '../components/WordDetailsPopover';
 import { wordDetailsPlaceIn } from '../utils/books/wordDetailsPlace';
 import TappedWordCard from '../components/TappedWordCard';
+import MeaningGuess from '../components/MeaningGuess';
+import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { guessSense } from '../utils/meaningGuess';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -452,6 +455,13 @@ export default function ReadScreen() {
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
+  // A new word's card asks for its meaning before showing it (LYR-335)
+  const selectedTap = selected ? tapKey(selected.word, selected.line, selected.occurrence) : null;
+  const guessMeaningOf = selectedEntry ? guessSense(selectedEntry, selectedSentence, selected?.occurrence) : null;
+  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode });
+  // Its meaning and emoji stay off the page until then, and while it's first looked up
+  const guessHidden = !isWide && !markMode && selected && (!selectedEntry || guess.pending) ? selected.word : null;
+
   // Word Details reads what the linked version says for the tapped sentence, and what to pick another from (LYR-237)
   const setBesideLookup = useBesideSentences((s) => s.setLookup);
   useEffect(() => {
@@ -487,7 +497,7 @@ export default function ReadScreen() {
   // The selected word's meaning, marked where the version says the selected sentence, as Learn marks it in a
   // line's translation (LYR-237)
   const besideMeaning = useMemo(() => {
-    if (!selected || !selectedEntry || !selectedSentence || !paired) return null;
+    if (!selected || !selectedEntry || !selectedSentence || !paired || guess.pending) return null;
     const refs = besideRefsOf(selected.line);
     const text = besideSentenceText(refs, besideParagraphs);
     if (!text) return null;
@@ -502,7 +512,7 @@ export default function ReadScreen() {
     const pick = wordCtx?.definition && wordCtx.definitionAt !== undefined ? { definition: wordCtx.definition, at: wordCtx.definitionAt } : undefined;
     const ranges = findPickedHighlight(text, pick) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);
     return ranges?.length ? spreadRanges(refs, besideParagraphs, ranges) : null;
-  }, [selected, selectedEntry, selectedSentence, paired, besideRefsOf, besideParagraphs]);
+  }, [selected, selectedEntry, selectedSentence, paired, besideRefsOf, besideParagraphs, guess.pending]);
   // Web: the mouse over a sentence of the book marks the version's sentences that say it (LYR-237)
   const [hoveredLine, setHoveredLine] = useState<number | null>(null);
   const hoveredBeside = useMemo(() => new Set(hoveredLine === null || !paired ? [] : besideRefsOf(hoveredLine).map(refKey)), [hoveredLine, paired, besideRefsOf]);
@@ -756,6 +766,7 @@ export default function ReadScreen() {
       selectedWord: selected?.word ?? null,
       selectedLineIndex: selected?.line ?? null,
       selectedOccurrence: selected?.occurrence ?? 1,
+      hideMeaningOf: guessHidden,
       isPreloadPending: preload.isPending,
       picks,
       onWordPress: (word, occurrence) => pressWordRef.current(paragraph, s, word, occurrence),
@@ -1232,8 +1243,8 @@ export default function ReadScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [paragraphs, notesByLine, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
   );
-  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords });
-  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords]);
+  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden });
+  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden]);
   const lookupsRef = useRef(drawnLookups);
   lookupsRef.current = drawnLookups;
   const drawRowRef = useRef(renderRow);
@@ -1717,6 +1728,17 @@ export default function ReadScreen() {
             onLowercased={(kept) => setSelected((prev) => (prev ? { ...prev, word: kept.word } : prev))}
             justSaved={!!selectedEntry && justSavedWord?.toLowerCase() === selectedEntry.word.toLowerCase()}
             loading={fetchingWord === selected.word}
+            quiz={guess.active && guessMeaningOf && selectedEntry ? (
+              <MeaningGuess
+                key={`${selectedEntry.id}-${selectedTap}`}
+                entry={selectedEntry}
+                sense={guessMeaningOf}
+                result={guess.result}
+                onAnswer={guess.answer}
+              />
+            ) : undefined}
+            quizPending={guess.pending}
+            quizAnswered={guess.active && !guess.pending}
           />
         </WordSheet>
       )}

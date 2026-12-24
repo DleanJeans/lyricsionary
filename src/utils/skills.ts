@@ -804,13 +804,15 @@ function eachSense(word: SkillWord, keys: string[], change: (sense: SkillWord) =
 export type SkillSetting = 0 | 50 | 100;
 export const SKILL_SETTINGS: SkillSetting[] = [0, 50, 100];
 
-/** A skill's carried credit and results set by hand (skillsForSetting) */
-function setSkill(word: SkillWord, skill: Skill, value: SkillSetting): Pick<SkillWord, 'quizTypes' | 'skillCarry'> {
-  const skillCarry: SkillCarry = { ...word.skillCarry, [skill]: value === 100 ? { easy: 2, hard: 2 } : value === 50 ? { easy: 2, hard: 0 } : { easy: 0, hard: 0 } };
+/** A skill's carried credit and results set by hand (skillsForSetting), or by a guess (skillsForGuess) */
+function setSkill(word: SkillWord, skill: Skill, value: SkillSetting | 75): Pick<SkillWord, 'quizTypes' | 'skillCarry'> {
+  const carry = value === 100 ? { easy: 2, hard: 2 } : value === 75 ? { easy: 2, hard: 1 } : value === 50 ? { easy: 2, hard: 0 } : { easy: 0, hard: 0 };
+  const skillCarry: SkillCarry = { ...word.skillCarry, [skill]: carry };
   const quizTypes = Object.fromEntries(
     Object.entries(word.quizTypes ?? {}).filter(([id]) => {
       const type = skillType(id);
-      if (value === 100 || !type?.skills.includes(skill)) return true;
+      // A guess is made at 0%, so there are no ticks above what it gives
+      if (value === 100 || value === 75 || !type?.skills.includes(skill)) return true;
       return value === 50 && type.version === 'easy';
     })
   );
@@ -827,6 +829,25 @@ export function skillsForSetting(word: SkillWord, skill: Skill, value: SkillSett
   const one = several && meaning && meaningKeys(word).includes(meaning) ? meaning : undefined;
   // One meaning set leaves the word's own results as they are, since other skills share some of them
   const own = one ? { quizTypes: word.quizTypes, skillCarry: word.skillCarry } : setSkill(word, skill, value);
+  const senses = several ? eachSense(word, one ? [one] : meaningKeys(word), (s) => setSkill(s, 'meaning', value)) : word.senses;
+  const full = wordScore({ ...word, ...own, senses }) >= 100;
+  return { ...own, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
+}
+
+/** Meaning's points for the meaning a guess asks about (`meaning`, a meaningKey, on a word with several) */
+export function guessedPoints(word: SkillWord, meaning?: string): number {
+  if (meaning && hasSenses(word) && meaningKeys(word).includes(meaning)) return sensePoints(word, meaning);
+  return skillPoints(word, 'meaning') ?? 0;
+}
+
+/**
+ * A new word's meaning guessed right on its card (LYR-335): typed fills Meaning, picked from 4 fills
+ * 75%. On a word with several meanings only the one asked about is filled.
+ */
+export function skillsForGuess(word: SkillWord, value: 75 | 100, now: number, meaning?: string): SkillChanges {
+  const several = hasSenses(word);
+  const one = several && meaning && meaningKeys(word).includes(meaning) ? meaning : undefined;
+  const own = one ? { quizTypes: word.quizTypes, skillCarry: word.skillCarry } : setSkill(word, 'meaning', value);
   const senses = several ? eachSense(word, one ? [one] : meaningKeys(word), (s) => setSkill(s, 'meaning', value)) : word.senses;
   const full = wordScore({ ...word, ...own, senses }) >= 100;
   return { ...own, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };

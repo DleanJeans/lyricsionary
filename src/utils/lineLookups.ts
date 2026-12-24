@@ -86,6 +86,8 @@ export interface LineSelection {
   occurrence: number;
   /** `lineIndex:occurrence:word` of each word being looked up */
   loading: ReadonlySet<string>;
+  /** The word whose meaning is kept off the lines while its card asks to guess it */
+  hidden?: string | null;
 }
 
 // Letters and digits only, so a word is found in a line however it's written there (J’ai, b-b-baby)
@@ -107,8 +109,8 @@ export function selectionChangedLines(prev: LineSelection, next: LineSelection, 
     add(prev.lineIndex);
     add(next.lineIndex);
   }
-  if (prev.word !== next.word) {
-    const words = [prev.word, next.word].map((w) => (w ? lettersOf(w) : '')).filter(Boolean);
+  if (prev.word !== next.word || (prev.hidden ?? null) !== (next.hidden ?? null)) {
+    const words = [prev.word, next.word, prev.hidden, next.hidden].map((w) => (w ? lettersOf(w) : '')).filter(Boolean);
     if (words.length) {
       for (let i = 0; i < lineCount; i++) {
         if (changed.has(i)) continue;

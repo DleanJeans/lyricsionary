@@ -8,7 +8,8 @@ const source = readFileSync(join(__dirname, '../src/components/SelectableTransla
 
 describe('SelectableTranslation highlight height', () => {
   it('draws a part-of-word highlight as a padded box, like a whole word, not an inline text background', () => {
-    expect(source).toMatch(/partBox: \{[^}]*paddingVertical: 1[^}]*backgroundColor/);
+    expect(source).toMatch(/partBox: \{[^}]*paddingVertical: 1/);
+    expect(source).toContain('partWordRect(');
     expect(source).not.toContain('partSelected');
   });
 

@@ -6,7 +6,7 @@ import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import { findDefinitionHighlight, findDefinitionHighlightAt, findDefinitionOccurrences, withWordForms } from '../utils/definitionHighlight';
 import { splitDashedWords } from '../utils/cleanLyrics';
-import { solidRunBoxes } from '../utils/solidRunBoxes';
+import { partWordRect, solidRunBoxes } from '../utils/solidRunBoxes';
 
 interface SelectableTranslationProps {
   translation: string;
@@ -25,6 +25,9 @@ export interface WordRect {
   width: number;
   height: number;
 }
+
+// The space inside each side of a word's box
+const WORD_PADDING = 2;
 
 const EDGE_PUNCTUATION = /^[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+|[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+$/g;
 
@@ -51,6 +54,8 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   // Words split at spaces and dashes, so "desk chair" can be picked from "desk chair—even"
   const tokens = useMemo(() => splitDashedWords(translation), [translation]);
   const rects = useRef<(WordRect | undefined)[]>([]);
+  // Where the highlighted piece of a partly highlighted word is drawn inside it
+  const pieces = useRef<({ x: number; width: number } | undefined)[]>([]);
   const dragStart = useRef(-1);
   const [selection, setSelection] = useState<[number, number] | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -126,14 +131,20 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     onSelect(value, next);
   };
 
-  // One solid box behind each run of highlighted whole words on a line, so two or more selected words
-  // read as a single rectangle and not separate boxes with a seam between them.
+  // One solid box behind each run of highlighted words on a line, so two or more selected words read as
+  // a single rectangle and not separate boxes with a seam between them, even when the last one is only
+  // highlighted up to its punctuation, like "fact" of "fact—".
   const runBoxes = solidRunBoxes(
     tokens.map((token, index) => {
       const end = token.start + token.text.length;
       const range = highlights?.find(([start, stop]) => start < end && stop > token.start);
-      const whole = !!range && Math.max(range[0], token.start) === token.start && Math.min(range[1], end) === end;
-      return whole ? rects.current[index] : undefined;
+      const rect = rects.current[index];
+      if (!range || !rect) return undefined;
+      const from = Math.max(range[0], token.start) - token.start;
+      const to = Math.min(range[1], end) - token.start;
+      if (from === 0 && to === token.text.length) return rect;
+      const piece = pieces.current[index];
+      return piece ? partWordRect(rect, piece, from, to, token.text.length, WORD_PADDING) : undefined;
     }),
   );
 
@@ -170,7 +181,15 @@ export default function SelectableTranslation({ translation, onSelect, value, va
                 // word's, so its highlight is as tall as the others and not just the text line.
                 <View style={styles.partRow}>
                   {from > 0 ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(0, from)}</Text> : null}
-                  <View style={styles.partBox}>
+                  <View
+                    style={styles.partBox}
+                    onLayout={(event) => {
+                      const { x, width } = event.nativeEvent.layout;
+                      const old = pieces.current[index];
+                      pieces.current[index] = { x, width };
+                      if (!old || old.x !== x || old.width !== width) setLayoutTick((tick) => tick + 1);
+                    }}
+                  >
                     <Text style={[flatStyle, styles.textSelected]}>{token.text.slice(from, to)}</Text>
                   </View>
                   {to < token.text.length ? <Text style={[flatStyle, styles.partEdge]}>{token.text.slice(to)}</Text> : null}
@@ -205,7 +224,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   word: {
-    paddingHorizontal: 2,
+    paddingHorizontal: WORD_PADDING,
     paddingVertical: 1,
   },
   wordPart: {
@@ -248,7 +267,5 @@ const styles = StyleSheet.create({
   },
   partBox: {
     paddingVertical: 1,
-    backgroundColor: 'rgba(108, 92, 231, 0.35)',
-    borderRadius: 4,
   },
 });

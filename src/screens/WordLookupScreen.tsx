@@ -1454,47 +1454,52 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         style={[styles.header, { paddingTop: insets.top + 12 }]}
         onLayout={embedded ? (e) => setHeaderWidth(e.nativeEvent.layout.width) : undefined}
       >
-        {embedded ? (
-          <TouchableOpacity onPress={closeEmbedded} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Close">
-            <Ionicons name="close" size={24} color={Colors.text} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
-            <Ionicons name="arrow-back" size={24} color={Colors.text} />
-          </TouchableOpacity>
-        )}
-        {embedded && !!displayWord ? (
-          <View style={styles.headerTitleRow}>
-            {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
+        {/* Both sides grow alike, so the word is centred over the line under it (LYR-336); a long word takes their spare room */}
+        <View style={styles.headerSide}>
+          {embedded ? (
+            <TouchableOpacity onPress={closeEmbedded} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="close" size={24} color={Colors.text} />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+              <Ionicons name="arrow-back" size={24} color={Colors.text} />
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={styles.headerTitleBox}>
+          {embedded && !!displayWord ? (
+            // A long word rolls to its end and back instead of "…" (LYR-178)
             <RollingText fadeColor={Colors.surface}>
               <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
             </RollingText>
-          </View>
-        ) : (
-          <Text style={styles.headerTitle}>{displayWord}</Text>
-        )}
-        {placeSwitch && <WordDetailsPlaceSwitch />}
-        {actionsAsIcons && (
-          <>
-            {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
-            {!!currentUrl && <HeaderIcon icon="open-outline" label={isWebApp ? 'Open in new tab' : 'Open in Web tab'} onPress={openInWebTab} />}
-            <HeaderIcon icon="copy-outline" label="Copy word" onPress={copyWord} />
-            {!!displayWord && (
-              <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
-            )}
-            {existingWord && <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
-          </>
-        )}
-        {hasOverflow && (
-          <TouchableOpacity
-            onPress={() => setMenuOpen((open) => !open)}
-            style={styles.backButton}
-            accessibilityRole="button"
-            accessibilityLabel="More actions"
-          >
-            <Ionicons name="ellipsis-vertical" size={22} color={Colors.text} />
-          </TouchableOpacity>
-        )}
+          ) : (
+            <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
+          )}
+        </View>
+        <View style={[styles.headerSide, styles.headerActions]}>
+          {placeSwitch && <WordDetailsPlaceSwitch />}
+          {actionsAsIcons && (
+            <>
+              {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
+              {!!currentUrl && <HeaderIcon icon="open-outline" label={isWebApp ? 'Open in new tab' : 'Open in Web tab'} onPress={openInWebTab} />}
+              <HeaderIcon icon="copy-outline" label="Copy word" onPress={copyWord} />
+              {!!displayWord && (
+                <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
+              )}
+              {existingWord && <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
+            </>
+          )}
+          {hasOverflow && (
+            <TouchableOpacity
+              onPress={() => setMenuOpen((open) => !open)}
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel="More actions"
+            >
+              <Ionicons name="ellipsis-vertical" size={22} color={Colors.text} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
       {!!displayWord && (
         <WordDetailsLine
@@ -2044,12 +2049,22 @@ const styles = StyleSheet.create({
   backButton: {
     padding: 4,
   },
-  headerTitleRow: {
-    flex: 1,
+  headerSide: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexGrow: 1,
+    flexBasis: 0,
+    // Never narrower than its buttons (react-native-web starts every view at 0)
+    minWidth: 'auto',
+  },
+  headerActions: {
+    justifyContent: 'flex-end',
+  },
+  headerTitleBox: {
+    flexDirection: 'row',
     justifyContent: 'center',
-    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
     marginHorizontal: 8,
   },
   headerTitleInRow: {
@@ -2073,9 +2088,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: Colors.text,
-    flex: 1,
     textAlign: 'center',
-    marginHorizontal: 16,
   },
   saveButton: ui.button,
   saveButtonText: ui.buttonText,

@@ -16,3 +16,11 @@ describe('embedded Look Up header title sizing', () => {
     expect(block).toMatch(/flexBasis: 'auto'/);
   });
 });
+
+describe('Word Details header centring (LYR-336)', () => {
+  it('gives the close button and the actions equal sides around the word', () => {
+    const screen = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'screens', 'WordLookupScreen.tsx'), 'utf8');
+    expect(screen).toMatch(/headerSide: \{[^}]*flexGrow: 1,\s*flexBasis: 0,/);
+    expect(screen).toContain('<View style={[styles.headerSide, styles.headerActions]}>');
+  });
+});

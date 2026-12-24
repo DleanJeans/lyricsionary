@@ -36,7 +36,7 @@ fi
 # Web deploy, with the browser extension zips the site links to (as in .github/workflows/web.yml)
 if [[ "${SKIP_WEB:-}" != 1 ]]; then
   pnpm exec expo export --platform web && pnpm build:extension && mkdir -p dist/extension &&
-    cp extension/dist/lyricsionary-{chrome,firefox}.zip dist/extension/ && eas deploy --prod --non-interactive || { echo "Web deploy failed" >&2; status=failed; }
+    cp extension/dist/lyricsionary-*.zip dist/extension/ && eas deploy --prod --non-interactive || { echo "Web deploy failed" >&2; status=failed; }
 fi
 
 [[ $status == ok ]]

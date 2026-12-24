@@ -218,17 +218,17 @@ describe('build-extension', () => {
     });
   });
 
-  it('serves the zips the sidebar links to', () => {
+  it('serves the zips the sidebar links to, named with the version', () => {
     const fs = require('fs');
+    const { version } = require('../extension/version.json');
+    expect(EXTENSION_DOWNLOADS).toEqual({
+      chrome: `/extension/lyricsionary-chrome-${version}.zip`,
+      firefox: `/extension/lyricsionary-firefox-${version}.zip`,
+    });
     const workflow = fs.readFileSync('.github/workflows/web.yml', 'utf8');
-    for (const link of Object.values(EXTENSION_DOWNLOADS)) {
-      const file = link.split('/').pop();
-      expect(workflow).toContain(`extension/dist/${file}`);
-      expect(link.startsWith('/extension/')).toBe(true);
-    }
-    expect(workflow).toContain(
-      'cp extension/dist/lyricsionary-chrome.zip extension/dist/lyricsionary-firefox.zip dist/extension/',
-    );
+    expect(workflow).toContain('cp extension/dist/lyricsionary-*.zip dist/extension/');
+    const build = fs.readFileSync('scripts/build-extension.js', 'utf8');
+    expect(build).toContain('`lyricsionary-${browser}-${version}.zip`');
   });
 });
 

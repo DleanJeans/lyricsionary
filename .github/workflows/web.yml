@@ -36,7 +36,7 @@ jobs:
         run: |
           pnpm build:extension
           mkdir -p dist/extension
-          cp extension/dist/lyricsionary-chrome.zip extension/dist/lyricsionary-firefox.zip dist/extension/
+          cp extension/dist/lyricsionary-*.zip dist/extension/
           echo "version=$(node -p "require('./extension/version.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Deploy

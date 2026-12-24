@@ -73,8 +73,9 @@ function serveDist() {
   }
 
   // Expo's static server falls back to index.html for unknown paths, so check the zip magic bytes
+  const { version } = require('../extension/version.json');
   for (const name of ['chrome', 'firefox']) {
-    const url = `${base}/extension/lyricsionary-${name}.zip`;
+    const url = `${base}/extension/lyricsionary-${name}-${version}.zip`;
     try {
       const r = await page.request.get(url);
       const body = await r.body();

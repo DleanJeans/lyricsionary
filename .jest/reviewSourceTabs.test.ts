@@ -37,7 +37,9 @@ describe("Review's All | Songs | Books (LYR-327)", () => {
 describe('the review beside an open song (LYR-327)', () => {
   it('keeps to the words of the tab picked, as the no-song pane does', () => {
     const learn = readFileSync('src/screens/LearnScreen.tsx', 'utf8');
-    expect(learn).toContain('wordFilter={hostedReview.wordFilter}');
-    expect(learn).toContain('emptyText={EMPTY_TEXT[reviewSourceOf(hostedReview)]}');
+    expect(learn).toContain('review={hostedReview}');
+    const pane = readFileSync('src/components/HostedReviewPane.tsx', 'utf8');
+    expect(pane).toContain('wordFilter={review.wordFilter}');
+    expect(pane).toContain('emptyText={EMPTY_TEXT[reviewSourceOf(review)]}');
   });
 });

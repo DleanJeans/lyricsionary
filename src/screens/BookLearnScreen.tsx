@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import HostedReviewPane from '../components/HostedReviewPane';
 import { LearnModeSwitch } from '../components/LearnActionBar';
-import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
+import { ReviewSwitches } from '../components/ReviewHeader';
 import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import type { ReviewStatus } from '../components/ReviewSession';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -70,7 +70,7 @@ export default function BookLearnScreen() {
   }, []);
   const position = reviewBadgePosition(status);
   const modeSwitch = (
-    <View style={styles.switches}>
+    <ReviewSwitches source={writing ? undefined : review ? reviewSourceOf(review) : 'books'}>
       <LearnModeSwitch
         mode={writing ? 'write' : 'quiz'}
         // With one Learn in the sidebar (LYR-295) the switch looks the same as Songs': Song off, books have none
@@ -80,8 +80,7 @@ export default function BookLearnScreen() {
         quizTotal={position > 0 ? status?.total : undefined}
         onModeChange={(next) => setWriting(next === 'write')}
       />
-      {!writing && <ReviewSourceSwitch current={review ? reviewSourceOf(review) : 'books'} />}
-    </View>
+    </ReviewSwitches>
   );
 
   return (
@@ -108,5 +107,4 @@ export default function BookLearnScreen() {
 const styles = StyleSheet.create({
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  switches: { gap: 8, alignItems: 'flex-start' },
 });

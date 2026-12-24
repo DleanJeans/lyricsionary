@@ -74,10 +74,11 @@ import { buildSongReview, canReview, dueWords, lineWords } from '../utils/review
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
-import HostedReviewPane, { EMPTY_TEXT } from '../components/HostedReviewPane';
+import HostedReviewPane, { HostedReviewSession } from '../components/HostedReviewPane';
 import { LearnWordPlaceholder, learnSplitStyles } from '../components/learnSplitStyles';
 import { useLearnSplit } from '../hooks/useLearnSplit';
-import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
+import ReviewHeader, { ReviewSwitches } from '../components/ReviewHeader';
 import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
@@ -1844,7 +1845,7 @@ export default function LearnScreen() {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
       const reviewSwitch = (
-        <View style={styles.switches}>
+        <ReviewSwitches source={writing ? undefined : reviewSourceOf(hostedReview)}>
           <LearnModeSwitch
             mode={writing ? 'write' : 'quiz'}
             disabledModes={['song']}
@@ -1852,8 +1853,7 @@ export default function LearnScreen() {
             quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
             onModeChange={(next) => setWriting(next === 'write')}
           />
-          {!writing && <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />}
-        </View>
+        </ReviewSwitches>
       );
       if (writing) {
         return (
@@ -1897,7 +1897,7 @@ export default function LearnScreen() {
     if (preparingReview) {
       return (
         <ScreenWrapper noPadding>
-          <View style={styles.noSongHeader}>{noSongSwitch}</View>
+          <ReviewHeader>{noSongSwitch}</ReviewHeader>
           <ReviewPreparing />
           {launchCover}
         </ScreenWrapper>
@@ -1905,7 +1905,7 @@ export default function LearnScreen() {
     }
     return (
       <ScreenWrapper noPadding>
-        <View style={styles.noSongHeader}>{noSongSwitch}</View>
+        <ReviewHeader>{noSongSwitch}</ReviewHeader>
         {/* With songs saved, a song or a review may be about to open: the message waits a moment rather than flash */}
         {!noSongIdle ? null : songs.length ? (
           <EmptyState
@@ -2452,17 +2452,9 @@ export default function LearnScreen() {
         <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
         <QuizAwayContext.Provider value={!inQuiz}>
           {allDueStripShown({ reviewScope: hostedReview.scope, reviewRunning: true, lineQuiz: false, allDueCount }) && allDueStrip}
-          <ReviewSession
+          <HostedReviewSession
             key={hostedReview.key}
-            inline
-            dueItems={hostedReview.dueItems}
-            startSize={hostedReview.startSize}
-            past={hostedReview.past}
-            dueTotals={hostedReview.dueTotals}
-            wordsForLanguage={hostedReview.wordsForLanguage}
-            resume={hostedReview.resume}
-            wordFilter={hostedReview.wordFilter}
-            emptyText={EMPTY_TEXT[reviewSourceOf(hostedReview)]}
+            review={hostedReview}
             onClose={closeReview}
             onStatus={onReviewStatus}
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
@@ -2669,12 +2661,11 @@ export default function LearnScreen() {
     <>
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
-        <View style={styles.noSongHeader}>
-          <View style={styles.switches}>
+        <ReviewHeader>
+          <ReviewSwitches source={hostedReview ? reviewSourceOf(hostedReview) : 'songs'}>
             <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
-            <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
-          </View>
-        </View>
+          </ReviewSwitches>
+        </ReviewHeader>
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
@@ -3039,10 +3030,8 @@ const styles = StyleSheet.create({
   quizPane: { flex: 1 },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
-  switches: { gap: 8, alignItems: 'flex-start' },
   // Review's Songs | Books, pulled up under the mode switch's row
   headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
-  noSongHeader: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 12, flexDirection: 'row' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },

@@ -177,7 +177,7 @@ export default function LineQuizMode({
             <Text style={styles.title}>{`Quiz · Line ${position} of ${contentLines.length}`}</Text>
             {syncedLine !== null && (
               <View style={styles.following}>
-                <Ionicons name="musical-note" size={12} color={SPOTIFY_GREEN} />
+                <Ionicons name="musical-note" size={12} color={Colors.spotify} />
                 <Text style={styles.followingText}>Following Spotify</Text>
               </View>
             )}
@@ -229,7 +229,6 @@ export default function LineQuizMode({
   );
 }
 
-const SPOTIFY_GREEN = '#1DB954';
 
 function LineQuestion({
   item,
@@ -436,7 +435,7 @@ const styles = StyleSheet.create({
   },
   followingText: {
     fontSize: 12,
-    color: SPOTIFY_GREEN,
+    color: Colors.spotify,
   },
   stepButton: {
     width: 32,

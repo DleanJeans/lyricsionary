@@ -626,10 +626,12 @@ export default function SongsScreen() {
   );
 
   const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
-  useFindShortcut(() => navigation.isFocused(), () => {
-    if (showSearch) searchInputRef.current?.focus();
-    else setShowSearch(true);
-  }, showSearch, toggleSearch);
+  useFindShortcut({
+    isFocused: () => navigation.isFocused(),
+    onFind: () => (showSearch ? searchInputRef.current?.focus() : setShowSearch(true)),
+    searchOpen: showSearch,
+    onClose: toggleSearch,
+  });
 
   const searchInput = (
     <TextInput
@@ -703,7 +705,7 @@ export default function SongsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Your Spotify playlists"
           >
-            <Ionicons name="list" size={14} color="#1DB954" />
+            <Ionicons name="list" size={14} color={Colors.spotify} />
             <Text style={styles.sortChipLabel}>Playlists</Text>
           </TouchableOpacity>
         )}

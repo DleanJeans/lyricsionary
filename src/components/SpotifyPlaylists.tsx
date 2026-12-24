@@ -17,7 +17,6 @@ import Dialog from './Dialog';
 import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
-const SPOTIFY_GREEN = '#1DB954';
 
 interface SpotifyPlaylistsProps {
   onClose: () => void;
@@ -55,7 +54,7 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
     body = <Text style={styles.message}>{error}</Text>;
   } else if (!playlist) {
     body = !playlists ? (
-      <ActivityIndicator color={SPOTIFY_GREEN} style={styles.loading} />
+      <ActivityIndicator color={Colors.spotify} style={styles.loading} />
     ) : (
       <FlatList
         data={playlists}
@@ -68,7 +67,7 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
         }
         renderItem={({ item }) => (
           <TouchableOpacity style={styles.row} onPress={() => setPlaylist(item)} accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}>
-            <Ionicons name="list" size={18} color={SPOTIFY_GREEN} />
+            <Ionicons name="list" size={18} color={Colors.spotify} />
             <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
             <Text style={styles.meta}>{item.trackCount}</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
@@ -78,7 +77,7 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
     );
   } else {
     body = !tracks ? (
-      <ActivityIndicator color={SPOTIFY_GREEN} style={styles.loading} />
+      <ActivityIndicator color={Colors.spotify} style={styles.loading} />
     ) : (
       <FlatList
         data={tracks}

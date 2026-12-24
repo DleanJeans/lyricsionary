@@ -35,7 +35,8 @@ import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextStyle, canJustify, justifiedWordGap } from '../utils/books/readSettings';
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
-import { findShortcutAction } from '../utils/findShortcut';
+import { useFindShortcut } from '../hooks/useFindShortcut';
+import FindBar from '../components/FindBar';
 import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -1088,23 +1089,13 @@ export default function ReadScreen() {
     [dragFrom, topShare, splitHeight, saveSplitRatio],
   );
   const barParts = splitBarParts({ uiHidden, searchOpen: vSearchOpen });
-  // Web: Ctrl+F / Cmd+F opens the book search (and Esc closes it) instead of the browser's find, as in Learn
-  const findState = { web: Platform.OS === 'web', focused, inQuiz: false, hasLyrics: !!text, searchOpen };
-  const findStateRef = useRef(findState);
-  findStateRef.current = findState;
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const onKey = (e: KeyboardEvent) => {
-      const action = findShortcutAction(e, findStateRef.current);
-      if (!action) return;
-      e.preventDefault();
-      if (action === 'close') closeSearch();
-      else if (action === 'open') setSearchOpen(true);
-      else searchInputRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  useFindShortcut({
+    isFocused: () => focused,
+    onFind: () => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true)),
+    searchOpen,
+    onClose: closeSearch,
+    canFind: !!text,
+  });
 
   // Pick words (LYR-214), as Learn's check-all pill: tapped words are picked, then set to a level or ignored
   useEffect(() => {
@@ -1433,42 +1424,17 @@ export default function ReadScreen() {
           )}
           {searchOpen && (
             <View>
-              <View style={styles.searchBar}>
-                <TextInput
-                  ref={searchInputRef}
-                  style={styles.searchInput}
-                  value={searchText}
-                  onChangeText={setSearchText}
-                  placeholder="Search the book"
-                  placeholderTextColor={Colors.textMuted}
-                  autoFocus
-                  returnKeyType="search"
-                  onSubmitEditing={() => stepSearch(1)}
-                  accessibilityLabel="Search the book"
-                />
-                <Text style={styles.searchCount} numberOfLines={1}>
-                  {!searchText.trim()
-                    ? ''
-                    : searchScope === 'book'
-                    ? `${bookMatches?.total ?? 0} in ${bookMatches?.chapters ?? 0} ${bookMatches?.chapters === 1 ? 'chapter' : 'chapters'}`
-                    : chapterMatches.length
-                    ? `${searchPos + 1}/${chapterMatches.length}`
-                    : '0'}
-                </Text>
-                {searchScope === 'chapter' && (
-                  <>
-                    <TouchableOpacity onPress={() => stepSearch(-1)} disabled={chapterMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
-                      <Ionicons name="chevron-up" size={22} color={chapterMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => stepSearch(1)} disabled={chapterMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
-                      <Ionicons name="chevron-down" size={22} color={chapterMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-                    </TouchableOpacity>
-                  </>
-                )}
-                <TouchableOpacity onPress={closeSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
-                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
+              <FindBar
+                inputRef={searchInputRef}
+                value={searchText}
+                onChangeText={setSearchText}
+                placeholder="Search the book"
+                position={searchPos}
+                total={chapterMatches.length}
+                countText={searchScope === 'book' ? `${bookMatches?.total ?? 0} in ${bookMatches?.chapters ?? 0} ${bookMatches?.chapters === 1 ? 'chapter' : 'chapters'}` : undefined}
+                onStep={searchScope === 'chapter' ? stepSearch : undefined}
+                onClose={closeSearch}
+              />
               <View style={styles.scopeRow}>
                 {(['chapter', 'book'] as const).map((scope) => (
                   <TouchableOpacity
@@ -1586,29 +1552,16 @@ export default function ReadScreen() {
                 </View>
               </GestureDetector>
               {barParts.search && (
-                <View style={[styles.searchBar, styles.vSearchBar]}>
-                  <TextInput
-                    style={styles.searchInput}
-                    value={vSearchText}
-                    onChangeText={setVSearchText}
-                    placeholder={`Search ${beside.title}`}
-                    placeholderTextColor={Colors.textMuted}
-                    autoFocus
-                    returnKeyType="search"
-                    onSubmitEditing={() => stepVSearch(1)}
-                    accessibilityLabel={`Search ${beside.title}`}
-                  />
-                  <Text style={styles.searchCount}>{!vSearchText.trim() ? '' : vMatches.length ? `${vSearchPos + 1}/${vMatches.length}` : '0'}</Text>
-                  <TouchableOpacity onPress={() => stepVSearch(-1)} disabled={vMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Previous match">
-                    <Ionicons name="chevron-up" size={22} color={vMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => stepVSearch(1)} disabled={vMatches.length < 2} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Next match">
-                    <Ionicons name="chevron-down" size={22} color={vMatches.length < 2 ? Colors.textMuted : Colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={closeVSearch} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Close search">
-                    <Ionicons name="close" size={22} color={Colors.textSecondary} />
-                  </TouchableOpacity>
-                </View>
+                <FindBar
+                  style={styles.vSearchBar}
+                  value={vSearchText}
+                  onChangeText={setVSearchText}
+                  placeholder={`Search ${beside.title}`}
+                  position={vSearchPos}
+                  total={vMatches.length}
+                  onStep={stepVSearch}
+                  onClose={closeVSearch}
+                />
               )}
               <Animated.View style={bottomPaneStyle}>
                 <FlatList
@@ -1900,10 +1853,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   pillOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderRadius: 10, backgroundColor: Colors.surface, minWidth: 0 },
-  searchInput: { minWidth: 0, flex: 1, paddingVertical: 10, color: Colors.text, fontSize: 16 },
-  searchCount: { color: Colors.textMuted, fontSize: 13, minWidth: 28, flexShrink: 0, textAlign: 'right' },
-  searchBtn: { padding: 8 },
   scopeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   scopeChip: { height: 32, paddingHorizontal: 12, borderRadius: Radius.chip, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, justifyContent: 'center' },
   scopeText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },

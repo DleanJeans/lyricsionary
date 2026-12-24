@@ -7,7 +7,6 @@ import { Colors } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { Text } from './Text';
 
-const SPOTIFY_GREEN = '#1DB954';
 const PROGRESS_TICK_MS = 250;
 
 type BarMode = 'full' | 'icons';
@@ -177,7 +176,7 @@ function SpotifyBarBody({
               accessibilityRole="button"
               accessibilityLabel={mode === 'full' ? 'Fold the Spotify controls to icons' : 'Show the Spotify controls'}
             >
-              <Ionicons name="musical-note" size={14} color={SPOTIFY_GREEN} />
+              <Ionicons name="musical-note" size={14} color={Colors.spotify} />
               <Text style={[styles.headText, { flex: 1 }]} numberOfLines={1}>
                 {sync.currentLine !== null ? `Line ${sync.currentLine + 1} of ${sync.times.length}` : 'Between lines'}
               </Text>
@@ -299,22 +298,22 @@ const styles = StyleSheet.create({
   controlsMeasured: { position: 'absolute', left: 0, right: 0, top: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headTouch: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  miniPlay: { width: 26, height: 26, borderRadius: 13, backgroundColor: SPOTIFY_GREEN, alignItems: 'center', justifyContent: 'center' },
+  miniPlay: { width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.spotify, alignItems: 'center', justifyContent: 'center' },
   headText: { fontSize: 12, fontWeight: '700', color: Colors.text },
   headState: { fontSize: 12, color: Colors.textSecondary },
   track: { marginTop: 10, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  trackFill: { height: 4, backgroundColor: SPOTIFY_GREEN },
+  trackFill: { height: 4, backgroundColor: Colors.spotify },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22 },
   labeled: { alignItems: 'center', gap: 2, minWidth: 56 },
   caption: { fontSize: 10, color: Colors.textSecondary },
-  big: { width: 44, height: 44, borderRadius: 22, backgroundColor: SPOTIFY_GREEN, alignItems: 'center', justifyContent: 'center' },
+  big: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.spotify, alignItems: 'center', justifyContent: 'center' },
   toggles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: Colors.border },
   pillCompact: { paddingHorizontal: 9, paddingVertical: 7, minWidth: 36, justifyContent: 'center' },
-  pillOn: { backgroundColor: SPOTIFY_GREEN, borderColor: SPOTIFY_GREEN },
+  pillOn: { backgroundColor: Colors.spotify, borderColor: Colors.spotify },
   pillAccent: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   pillText: { fontSize: 12, fontWeight: '700', color: Colors.text },
-  repeatOn: { backgroundColor: SPOTIFY_GREEN, borderRadius: 999 },
+  repeatOn: { backgroundColor: Colors.spotify, borderRadius: 999 },
   controlDisabled: {
     opacity: 0.4,
   },
@@ -340,7 +339,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: SPOTIFY_GREEN,
+    backgroundColor: Colors.spotify,
   },
   loop: {
     flexDirection: 'row',
@@ -351,7 +350,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   loopOn: {
-    backgroundColor: SPOTIFY_GREEN,
+    backgroundColor: Colors.spotify,
   },
   loopCount: {
     fontSize: 11,

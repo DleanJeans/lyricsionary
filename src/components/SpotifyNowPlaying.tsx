@@ -10,7 +10,6 @@ import { isSameTrack, samePlayback } from '../utils/syncedLyrics';
 import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
-const SPOTIFY_GREEN = '#1DB954';
 const POLL_MS = 10_000;
 
 /** Above the songs: what Spotify is playing, opened in Learn when saved, or its lyrics fetched when not */
@@ -53,7 +52,7 @@ export default function SpotifyNowPlaying({
       accessibilityRole="button"
       accessibilityLabel={saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`}
     >
-      <Ionicons name="musical-note" size={18} color={SPOTIFY_GREEN} />
+      <Ionicons name="musical-note" size={18} color={Colors.spotify} />
       <View style={styles.text}>
         <Text style={styles.label}>Playing on Spotify</Text>
         <MarqueeRow style={styles.marquee}>
@@ -83,7 +82,7 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, minWidth: 0 },
   marquee: { flex: 0 },
-  label: { fontSize: 11, color: SPOTIFY_GREEN, fontWeight: '600' },
+  label: { fontSize: 11, color: Colors.spotify, fontWeight: '600' },
   track: { fontSize: 14, color: Colors.text },
   action: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
 });

@@ -1,24 +1,31 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { isFindShortcut } from '../utils/findShortcut';
+import { findShortcutAction } from '../utils/findShortcut';
 
-// Web: Ctrl+F / Cmd+F calls onFind (instead of the browser's find) and Esc calls onClose while the search
-// is open, both only while the screen is focused
-export function useFindShortcut(isFocused: () => boolean, onFind: () => void, searchOpen: boolean, onClose: () => void) {
-  const latest = useRef({ isFocused, onFind, searchOpen, onClose });
-  latest.current = { isFocused, onFind, searchOpen, onClose };
+interface FindShortcut {
+  /** Whether the screen is the one in use; the keys are left alone elsewhere */
+  isFocused: () => boolean;
+  /** Opens the search, or puts the cursor back in it when it's open */
+  onFind: () => void;
+  searchOpen: boolean;
+  onClose: () => void;
+  /** Off when there is nothing to search yet: Ctrl+F is then the browser's */
+  canFind?: boolean;
+}
+
+/** Web: Ctrl+F / Cmd+F opens the screen's search instead of the browser's find, and Esc closes it */
+export function useFindShortcut(options: FindShortcut) {
+  const latest = useRef(options);
+  latest.current = options;
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
-      const cur = latest.current;
-      if (!cur.isFocused()) return;
-      if (e.key === 'Escape' && cur.searchOpen) {
-        e.preventDefault();
-        cur.onClose();
-      } else if (isFindShortcut(e)) {
-        e.preventDefault();
-        cur.onFind();
-      }
+      const { isFocused, onFind, searchOpen, onClose, canFind = true } = latest.current;
+      const action = findShortcutAction(e, { focused: isFocused(), canFind, searchOpen });
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'close') onClose();
+      else onFind();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

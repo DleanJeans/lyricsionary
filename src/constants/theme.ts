@@ -27,6 +27,7 @@ export const Colors = {
   masteryRecognized: '#FDCB6E',    // Yellow
   masteryRecalled: '#A3E635',      // Lime
   masteryKnown: '#00B894',         // Green
+  spotify: '#1DB954',
 };
 
 export const getMasteryLevelColor = (level?: 'Seen' | 'Recognized' | 'Recalled' | 'Known'): string => {

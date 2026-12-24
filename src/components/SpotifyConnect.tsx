@@ -78,9 +78,9 @@ export default function SpotifyConnect() {
         accessibilityState={{ checked: autoplay }}
         accessibilityLabel="Autoplay songs on Spotify"
       >
-        <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? '#1DB954' : Colors.textMuted} />
+        <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? Colors.spotify : Colors.textMuted} />
         <Text style={styles.text}>{texts.autoplay}</Text>
-        <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? '#1DB954' : Colors.textMuted} />
+        <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? Colors.spotify : Colors.textMuted} />
       </TouchableOpacity>)}
       {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
         style={styles.row}
@@ -89,9 +89,9 @@ export default function SpotifyConnect() {
         accessibilityState={{ checked: songMode }}
         accessibilityLabel="Song mode for quizzes"
       >
-        <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? '#1DB954' : Colors.textMuted} />
+        <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? Colors.spotify : Colors.textMuted} />
         <Text style={styles.text}>{texts.songMode}</Text>
-        <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? '#1DB954' : Colors.textMuted} />
+        <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? Colors.spotify : Colors.textMuted} />
       </TouchableOpacity>)}
       {needsService && <Text style={styles.needs}>{SPOTIFY_NEEDS_TEXT}</Text>}
       <Text style={[styles.title, styles.spotifyTitle]}>Spotify</Text>
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: Radius.button,
-    backgroundColor: '#1DB954',
+    backgroundColor: Colors.spotify,
   },
   buttonDisabled: {
     opacity: Opacity.disabled,

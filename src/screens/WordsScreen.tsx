@@ -951,10 +951,12 @@ export default function WordsScreen() {
   }, [pendingDeletions, handleUndo, navigation]);
 
   const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
-  useFindShortcut(() => navigation.isFocused(), () => {
-    if (showSearch) searchInputRef.current?.focus();
-    else setShowSearch(true);
-  }, showSearch, toggleSearch);
+  useFindShortcut({
+    isFocused: () => navigation.isFocused(),
+    onFind: () => (showSearch ? searchInputRef.current?.focus() : setShowSearch(true)),
+    searchOpen: showSearch,
+    onClose: toggleSearch,
+  });
 
   const searchInput = (
     <TextInput

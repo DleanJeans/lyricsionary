@@ -1,16 +1,16 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SPOTIFY_SONG_MODE_KEY, getSpotifyPlayback, pauseSpotify, resumeSpotify, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
 import { pillForState, pillTapAction, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
+import Popover, { usePopover } from './Popover';
+import SpotifyButton from './SpotifyButton';
 import { Text } from './Text';
 
-const SPOTIFY_GREEN = '#1DB954';
 const DISCONNECTED_ORANGE = '#ff9f43';
-const POPOVER_WIDTH = 260;
 
 /**
  * Song mode, at the right end of Learn's song header in Quiz mode: "Starting song…" while the quiz's song is being started, then a red "Can't play" pill if it
@@ -19,9 +19,7 @@ const POPOVER_WIDTH = 260;
  */
 export default function QuizSongPill({ songName, artistName }: { songName: string; artistName?: string }) {
   const status = useQuizSongStatus();
-  const pillRef = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const { width: screenWidth } = useWindowDimensions();
+  const popover = usePopover();
   const [paused, setPaused] = useState(false);
   const isPlayingState = status?.state === 'playing';
   useEffect(() => {
@@ -53,16 +51,16 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
       return;
     }
     if (state === 'starting' || state === 'opening') return;
-    pillRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+    popover.open();
   };
-  const close = () => setAnchor(null);
+  const { close } = popover;
 
   const look = pillForState(state, paused);
   const pill =
     look.tone === 'busy'
       ? { style: styles.pillOpening, color: Colors.warning, label: look.label }
       : look.tone === 'ok'
-        ? { style: styles.pillPlaying, color: SPOTIFY_GREEN, label: look.label }
+        ? { style: styles.pillPlaying, color: Colors.spotify, label: look.label }
         : look.tone === 'disconnected' && state === 'playing'
           ? { style: styles.pillDisconnected, color: Colors.textSecondary, label: look.label }
         : look.tone === 'disconnected'
@@ -76,12 +74,29 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
       : state === 'premium'
         ? 'Spotify only lets apps start songs with Spotify Premium.'
         : 'Spotify isn\'t open on any device. Open it and Lyricsionary starts the song when you come back.';
-  const popLeft = anchor ? Math.max(12, Math.min(anchor.x + anchor.width - POPOVER_WIDTH, screenWidth - POPOVER_WIDTH - 12)) : 0;
+
+  // What the green button does about it; without Premium there is nothing to do
+  const fix =
+    state === 'signed-out'
+      ? {
+          icon: 'link' as const,
+          label: 'Connect Spotify',
+          run: () => {
+            // The pill promises autoplay, so connecting turns song mode on
+            void AsyncStorage.setItem(SPOTIFY_SONG_MODE_KEY, 'true').catch(() => {});
+            void startSpotifySignIn().catch(() => {});
+          },
+        }
+      : state === 'no-device'
+        ? { icon: 'play' as const, label: 'Open Spotify & play', run: () => void openSpotifyAndPlayQuizSong() }
+        : state === 'not-found'
+          ? { icon: 'search' as const, label: 'Search on Spotify', run: () => void searchSpotifyForSong(status.songName, status.artistName).catch(() => {}) }
+          : null;
 
   return (
     <>
       <TouchableOpacity
-        ref={pillRef}
+        ref={popover.ref}
         style={[styles.pill, pill.style]}
         onPress={open}
         hitSlop={6}
@@ -95,69 +110,34 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         )}
         <Text style={[styles.pillText, { color: pill.color, fontSize: 12 }]}>{pill.label}</Text>
       </TouchableOpacity>
-      <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} />
-        {anchor && (
-          <View style={[styles.pop, { top: anchor.y + anchor.height + 8, left: popLeft }]}>
-            <View style={[styles.arrow, { left: anchor.x + anchor.width / 2 - popLeft - 6 }]} />
-            <Text style={[styles.popTitle, { fontSize: 14 }]} numberOfLines={2}>
-              {state === 'signed-out' ? 'Spotify isn\'t connected' : state === 'not-found' ? `${status.songName} isn't on Spotify` : `${status.songName} can't play`}
-            </Text>
-            <Text style={[styles.popText, { fontSize: 13 }]}>{why}</Text>
-            {state === 'signed-out' && (
-              <TouchableOpacity
-                style={styles.green}
-                onPress={() => {
-                  close();
-                  // The pill promises autoplay, so connecting turns song mode on
-                  void AsyncStorage.setItem(SPOTIFY_SONG_MODE_KEY, 'true').catch(() => {});
-                  void startSpotifySignIn().catch(() => {});
-                }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="link" size={16} color="#06140b" />
-                <Text style={[styles.greenText, { fontSize: 14 }]}>Connect Spotify</Text>
-              </TouchableOpacity>
-            )}
-            {state === 'no-device' && (
-              <TouchableOpacity
-                style={styles.green}
-                onPress={() => {
-                  close();
-                  void openSpotifyAndPlayQuizSong();
-                }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="play" size={16} color="#06140b" />
-                <Text style={[styles.greenText, { fontSize: 14 }]}>Open Spotify & play</Text>
-              </TouchableOpacity>
-            )}
-            {state === 'not-found' && (
-              <TouchableOpacity
-                style={styles.green}
-                onPress={() => {
-                  close();
-                  void searchSpotifyForSong(status.songName, status.artistName).catch(() => {});
-                }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="search" size={16} color="#06140b" />
-                <Text style={[styles.greenText, { fontSize: 14 }]}>Search on Spotify</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.ghost}
+      <Popover anchor={popover.anchor} onClose={close}>
+        <Text style={styles.popTitle}>
+          {state === 'signed-out' ? 'Spotify isn\'t connected' : state === 'not-found' ? `${status.songName} isn't on Spotify` : `${status.songName} can't play`}
+        </Text>
+        <Text style={styles.popText}>{why}</Text>
+        {fix && (
+          <View style={styles.row}>
+            <SpotifyButton
+              icon={fix.icon}
+              label={fix.label}
               onPress={() => {
                 close();
-                skipQuizSong();
+                fix.run();
               }}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.ghostText, { fontSize: 13 }]}>Quiz without the song</Text>
-            </TouchableOpacity>
+            />
           </View>
         )}
-      </Modal>
+        <TouchableOpacity
+          style={styles.skip}
+          onPress={() => {
+            close();
+            skipQuizSong();
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={styles.skipText}>Quiz without the song</Text>
+        </TouchableOpacity>
+      </Popover>
     </>
   );
 }
@@ -177,42 +157,9 @@ const styles = StyleSheet.create({
   pillDisconnected: { backgroundColor: 'rgba(255,159,67,0.14)', borderColor: 'rgba(255,159,67,0.4)' },
   pillPlaying: { backgroundColor: 'rgba(29,185,84,0.14)', borderColor: 'rgba(29,185,84,0.4)' },
   pillText: { fontWeight: '800' },
-  pop: {
-    position: 'absolute',
-    width: POPOVER_WIDTH,
-    backgroundColor: Colors.surfaceLight,
-    borderColor: '#3a3a58',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    elevation: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.6,
-    shadowRadius: 15,
-  },
-  arrow: {
-    position: 'absolute',
-    top: -7,
-    width: 12,
-    height: 12,
-    backgroundColor: Colors.surfaceLight,
-    borderLeftWidth: 1,
-    borderTopWidth: 1,
-    borderColor: '#3a3a58',
-    transform: [{ rotate: '45deg' }],
-  },
-  popTitle: { color: Colors.text, fontWeight: '700' },
-  popText: { color: Colors.textSecondary, lineHeight: 19, marginTop: 6, marginBottom: 10 },
-  green: {
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: SPOTIFY_GREEN,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  greenText: { color: '#06140b', fontWeight: '800' },
-  ghost: { height: 36, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  ghostText: { color: Colors.textSecondary, fontWeight: '700' },
+  popTitle: { color: Colors.text, fontSize: 14, fontWeight: '700' },
+  popText: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, marginTop: -4 },
+  row: { flexDirection: 'row' },
+  skip: { height: 36, marginTop: -6, alignItems: 'center', justifyContent: 'center' },
+  skipText: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700' },
 });

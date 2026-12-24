@@ -4,7 +4,7 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
 (https://lyricsionary.expo.app), for sites that won't open in the web app's Web screen.
 
 - The popup runs the app's own scrapers (`src/utils/scrapeLyricsJS.ts`, `detectLyricsJS.ts`) on the page, only when
-  you click the button (`activeTab`). Fix a scraper there and rebuild: the extension picks it up.
+  you press **Read this page** in the popup (`activeTab`). The popup shows the installed version. Fix a scraper there and rebuild: the extension picks it up.
 - **Send to Lyricsionary** focuses the app's tab or opens one, and the song opens as a new song in the Editor,
   with the page's translations (Genius versions, LyricsTranslate, Musixmatch, Letras).
 - **Find IPA on Google** in the app: `app-bridge.js` passes the request to `background.js`, which opens the Google search in a background tab, `google-ipa.js` reads the IPA out of it, and the tab closes. Without the extension the app falls back to copying the IPA by hand.

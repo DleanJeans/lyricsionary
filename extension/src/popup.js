@@ -1,4 +1,4 @@
-// The toolbar popup: reads the lyrics on the page with the app's scrapers (scrapers.js) and sends them to the app
+// The toolbar popup: on a button press, reads the lyrics on the page with the app's scrapers (scrapers.js) and sends them to the app
 const main = document.getElementById('main');
 
 const ICONS = {
@@ -189,6 +189,31 @@ function showMessage(text) {
   main.innerHTML = `<div class="muted">${escapeHtml(text)}</div>`;
 }
 
+async function read(tab) {
+  main.innerHTML = '<div class="loading"><div class="spinner"></div>Reading the page…</div>';
+  try {
+    const { selection, hasLyrics, scraped } = await readPage(tab);
+    if (scraped?.type === 'lyrics' && (scraped.text.trim() || scraped.translation) && hasLyrics && !scraped.fallback) {
+      showLyrics(tab, scraped, selection);
+    } else {
+      showNoLyrics(tab, scraped, selection);
+    }
+  } catch (e) {
+    // e.g. the store's own pages, which no extension may read
+    showMessage(`This page can't be read: ${e?.message || e}`);
+  }
+}
+
+// Nothing is read until the button is pressed
+function showStart(tab) {
+  main.innerHTML = `
+    <div class="title">${escapeHtml(tab.title || '')}</div>
+    <div class="muted">${escapeHtml(siteName(tab.url))}</div>`;
+  button('Read this page', ICONS.text, true, () => read(tab));
+}
+
+document.getElementById('version').textContent = `v${chrome.runtime.getManifest().version}`;
+
 (async () => {
   // ?tab=<id> reads another tab, for testing the popup opened as a page
   const tabParam = Number(new URLSearchParams(window.location.search).get('tab'));
@@ -208,15 +233,5 @@ function showMessage(text) {
     showMessage('This is Lyricsionary itself. Open a lyrics page, then click the button.');
     return;
   }
-  try {
-    const { selection, hasLyrics, scraped } = await readPage(tab);
-    if (scraped?.type === 'lyrics' && (scraped.text.trim() || scraped.translation) && hasLyrics && !scraped.fallback) {
-      showLyrics(tab, scraped, selection);
-    } else {
-      showNoLyrics(tab, scraped, selection);
-    }
-  } catch (e) {
-    // e.g. the store's own pages, which no extension may read
-    showMessage(`This page can't be read: ${e?.message || e}`);
-  }
+  showStart(tab);
 })();

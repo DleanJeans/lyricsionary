@@ -36,6 +36,11 @@ svg {
   fill: currentColor;
   flex: none;
 }
+.version {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
 .logo {
   width: 18px;
   height: 18px;

@@ -250,7 +250,7 @@ describe('nextDueAt and dueLabel', () => {
     expect(dueLabel(at!, now)).toBe('Next quiz in 3 hours');
   });
   it('waits for the refresh of a word at 100%', () => {
-    const at = nextDueAt(fresh({ skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + 12 * day } }), now);
+    const at = nextDueAt(fresh({ quiz: { streak: 0, correct: 1, wrong: 0 }, skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + 12 * day } }), now);
     expect(dueLabel(at!, now)).toBe('Next quiz in 12 days');
     expect(dueLabel(now + day, now)).toBe('Next quiz tomorrow');
     expect(dueLabel(now, now)).toBe('Due for a quiz now');

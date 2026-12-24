@@ -10,6 +10,7 @@ const known = (extra: Partial<SkillWord> = {}): SkillWord => ({
   audio: [{}],
   skillCarry: carryFromLevel('Known'),
   refresh: { step: 0, next: start },
+  history: [{ kind: 'meaning' }],
   ...extra,
 });
 const answer = (w: SkillWord, id: string, correct: boolean, at: number) => ({ ...w, ...afterTypeAnswer(w, id, correct, false, at) });

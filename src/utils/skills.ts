@@ -131,7 +131,9 @@ export interface SkillWord {
   skillCarry?: SkillCarry;
   refresh?: Refresh;
   /** When each skill last had a quiz of its own, so a refresh rechecks the one left longest (LYR-280) */
-  quiz?: { skillAt?: Partial<Record<Skill, number>> };
+  quiz?: { skillAt?: Partial<Record<Skill, number>>; correct?: number; wrong?: number; lastAnsweredAt?: number };
+  /** Quiz answers have a `kind`; level changes by hand don't */
+  history?: { kind?: string }[];
   /**
    * A word with two or more meanings: each meaning's Meaning progress, by its meaningKey. Listening,
    * Writing and Speaking stay the word's own (quizTypes), since sound and spelling are the same for every meaning.
@@ -434,8 +436,20 @@ function hardSkillsToday(word: SkillWord, now: number): Set<Skill> {
   return skills;
 }
 
+const hasQuizHistory = (word: SkillWord) =>
+  !!(word.quiz?.lastAnsweredAt || word.quiz?.correct || word.quiz?.wrong) ||
+  Object.keys(word.quizTypes ?? {}).length > 0 ||
+  !!word.history?.some((e) => e.kind);
+
+/**
+ * A word at 100% that was never quizzed: it was set there by hand (LYR-310). It counts as marked known:
+ * left off the Words screen, listed in the CEFR sheet's "Marked known", and never asked in Review.
+ * The saved word itself is kept, with its meaning and lines.
+ */
+export const isMarkedKnown = (word: SkillWord) => !hasQuizHistory(word) && wordScore(word) >= 100;
+
 /** Whether the word is at 100% and its refresh has come */
-export const isRefreshDue = (word: SkillWord, now: number) => !!word.refresh && now >= word.refresh.next && wordScore(word) >= 100;
+export const isRefreshDue = (word: SkillWord, now: number) => !!word.refresh && now >= word.refresh.next && wordScore(word) >= 100 && hasQuizHistory(word);
 
 /** A missed refresh: due again at once, and back to the first wait once it's passed (LYR-280) */
 const missedRefresh = (now: number): Refresh => ({ step: 0, next: now, missed: true });
@@ -531,7 +545,7 @@ export function askableSkillMask(word: SkillWord, now: number): number {
 /** When a skill could next count: tomorrow when only hard types are left and they counted today */
 export function nextAskableAt(word: SkillWord, now: number): number | null {
   if (askableTypes(word, now).length) return now;
-  if (wordScore(word) >= 100) return word.refresh?.next ?? null;
+  if (wordScore(word) >= 100) return hasQuizHistory(word) ? word.refresh?.next ?? null : null;
   const tomorrow = new Date(now);
   tomorrow.setHours(24, 0, 0, 0);
   return askableTypes(word, tomorrow.getTime()).length ? tomorrow.getTime() : null;

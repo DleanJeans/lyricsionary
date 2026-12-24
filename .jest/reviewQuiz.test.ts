@@ -26,7 +26,7 @@ describe('isDue', () => {
   const entry = (extra: Partial<WordEntry> = {}) => word('amour', 'love', extra, 'Mon amour');
   it('is due for a new word, and not for one at 100% before its refresh', () => {
     expect(isDue(entry(), now)).toBe(true);
-    const known = entry({ skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + DAY } });
+    const known = entry({ quiz: { streak: 0, correct: 1, wrong: 0 }, skillCarry: carryFromLevel('Known'), refresh: { step: 0, next: now + DAY } });
     expect(isDue(known, now)).toBe(false);
     expect(isDue(known, now + 2 * DAY)).toBe(true);
   });

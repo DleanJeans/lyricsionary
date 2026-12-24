@@ -76,7 +76,7 @@ describe('skills', () => {
     const known = base({ skillCarry: carryFromLevel('Known') });
     expect(wordScore(known)).toBe(100);
     expect(wordScore(base({ skillCarry: carryFromLevel('Recalled') }))).toBe(50);
-    const refreshed = { ...known, refresh: { next: start, step: 0 } };
+    const refreshed = { ...known, refresh: { next: start, step: 0 }, history: [{ kind: 'meaning' }] };
     expect(askableTypes(refreshed, start).every((t) => t.version === 'hard')).toBe(true);
     const missed = answer(refreshed, 'lyric-typed-blind', false);
     expect(wordScore(missed)).toBeLessThan(100);

@@ -8,7 +8,7 @@ import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import { CEFR_LEVELS, cefrColor, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
-import { isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
+import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
 import ProgressRing from './ProgressRing';
@@ -310,7 +310,10 @@ function KnownWordList({ language }: { language: string }) {
   const [confirming, setConfirming] = React.useState<string | null>(null);
   const key = languageKey(language);
   const batches = allBatches.filter((b) => b.language === key);
-  const count = knownListCount(knownLists, language);
+  const words = useStore((s) => s.words);
+  const byHand = React.useMemo(() => words.filter((w) => languageKey(w.language) === key && isMarkedKnown(w)).map((w) => w.word), [words, key]);
+  const [showByHand, setShowByHand] = React.useState(false);
+  const count = knownListCount(knownLists, language) + byHand.length;
   const canTest = hasVocabTest(language);
   if (!canTest && !count) return null;
   return (
@@ -334,13 +337,22 @@ function KnownWordList({ language }: { language: string }) {
           )}
         </View>
       ))}
+      {byHand.length > 0 && (
+        <>
+          <TouchableOpacity style={styles.batchRow} onPress={() => setShowByHand((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showByHand }}>
+            <Text style={styles.batchText}>{`Set to 100% by hand \u00b7 ${n(byHand.length)}`}</Text>
+            <Ionicons name={showByHand ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {showByHand && <Text style={styles.byHandWords}>{byHand.join(', ')}</Text>}
+        </>
+      )}
       {canTest && (
         <TouchableOpacity style={styles.testButton} onPress={() => setTesting(true)} accessibilityRole="button">
           <Ionicons name="checkbox-outline" size={16} color={Colors.white} />
-          <Text style={styles.testButtonText}>{count ? 'Test my vocabulary again' : 'Test my vocabulary'}</Text>
+          <Text style={styles.testButtonText}>{knownListCount(knownLists, language) ? 'Test my vocabulary again' : 'Test my vocabulary'}</Text>
         </TouchableOpacity>
       )}
-      <Text style={styles.speakHint}>Words you already know, kept as a plain list: they show as known in Learn and stay out of Review. Saving one from its card in Learn makes it a word at 100%, and unsaving it puts it back.</Text>
+      <Text style={styles.speakHint}>Words you already know. Those from a test are kept as a plain list: they show as known in Learn and stay out of Review. Saving one from its card in Learn makes it a word at 100%, and unsaving it puts it back. Words you set to 100% by hand keep their meaning and lines, and stay off the Words screen and out of Review.</Text>
       {testing && <VocabTest language={language} onClose={() => setTesting(false)} />}
     </View>
   );
@@ -353,6 +365,7 @@ const styles = StyleSheet.create({
   knownCount: { fontSize: 13, color: Colors.textSecondary },
   batchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   batchText: { flex: 1, fontSize: 12.5, color: Colors.textSecondary },
+  byHandWords: { fontSize: 12.5, lineHeight: 19, color: Colors.textSecondary },
   batchAction: { fontSize: 12.5, fontWeight: '700' },
   testButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 10 },
   testButtonText: { fontSize: 14, fontWeight: '700', color: Colors.white },

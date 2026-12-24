@@ -48,6 +48,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import BulkEditBar from '../components/BulkEditBar';
 import SongFilter from '../components/SongFilter';
 import { compareMostMissed, isTricky, nextDueAt } from '../utils/wordQuiz';
+import { isMarkedKnown } from '../utils/skills';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { getPreloadedIpa, getPreloadedWord, loadPreloadedIpa, preloadedIpaVersion } from '../utils/preloadedIpa';
 import { useStableArray } from '../hooks/useStableArray';
@@ -326,6 +327,8 @@ export default function WordsScreen() {
   const [cefrWraps, setCefrWraps] = useState(false);
   const [cefrRowH, setCefrRowH] = useState(0);
   const words = useStoreWhileShown((s) => s.words);
+  // The Saved list leaves out words set to 100% by hand: they're marked known (LYR-310)
+  const shownWords = React.useMemo(() => words.filter((w) => !isMarkedKnown(w)), [words]);
   const deleteWord = useStore((s) => s.deleteWord);
   const deleteWords = useStore((s) => s.deleteWords);
   const setWordsLevel = useStore((s) => s.setWordsLevel);
@@ -435,13 +438,13 @@ export default function WordsScreen() {
     const now = Date.now();
     // Not due again (Known) last
     const dueAt = (w: WordEntry) => nextDueAt(w, now) ?? Infinity;
-    const due = sort === 'due' ? new Map(words.map((w) => [w.id, dueAt(w)])) : null;
-    return [...words].sort((a, b) =>
+    const due = sort === 'due' ? new Map(shownWords.map((w) => [w.id, dueAt(w)])) : null;
+    return [...shownWords].sort((a, b) =>
       (sort === 'missed' ? compareMostMissed(a.quiz, b.quiz) : 0) ||
       (due ? due.get(a.id)! - due.get(b.id)! || 0 : 0) ||
       b.lastLookedUp - a.lastLookedUp
     );
-  }, [words, sort]);
+  }, [shownWords, sort]);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   // The lists follow the search a moment behind the typing, so each key shows at once in the box and
@@ -543,14 +546,14 @@ export default function WordsScreen() {
   // Get all unique languages from words and count occurrences
   const { availableLanguages, languageCounts } = React.useMemo(() => {
     const counts: Record<string, number> = {};
-    (listsFrequencies ? wordFrequencies : words).forEach((word) => {
+    (listsFrequencies ? wordFrequencies : shownWords).forEach((word) => {
       counts[word.language] = (counts[word.language] ?? 0) + 1;
     });
     return {
       availableLanguages: Object.keys(counts).sort(),
       languageCounts: counts,
     };
-  }, [words, wordFrequencies, listsFrequencies]);
+  }, [shownWords, wordFrequencies, listsFrequencies]);
 
   // Saved words by language and lowercase word, for coloring the Top list (the first one wins, like find);
   // keyed by languageKey so a word saved under "French" colors a song's "fr" word. A form merged into
@@ -868,7 +871,7 @@ export default function WordsScreen() {
   // the language filtered on, else the one most words are saved in (Look Up can change it)
   const typedWord = plainQuery(searchQuery);
   const lookUpWord = !listsFrequencies && showSearch && typedWord && !/\s{2,}/.test(typedWord) &&
-    !words.some((w) => w.word.toLowerCase() === typedWord.toLowerCase() ||
+    !shownWords.some((w) => w.word.toLowerCase() === typedWord.toLowerCase() ||
       (w.forms ?? []).some((form) => form.toLowerCase() === typedWord.toLowerCase()))
     ? typedWord
     : undefined;

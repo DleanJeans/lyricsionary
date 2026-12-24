@@ -39,3 +39,6 @@ export const releasedHeight = ({ start, height, velocityY, resting, biggest, nat
   if (velocityY > FLING) return canClose && start <= rests + 1 ? null : resting;
   return Math.max(resting, height);
 };
+
+/** How much of a sheet's room the keyboard covers, from the room's bottom edge and the keyboard's top one */
+export const keyboardCover = (roomBottom: number, keyboardTop: number): number => Math.max(0, roomBottom - keyboardTop);

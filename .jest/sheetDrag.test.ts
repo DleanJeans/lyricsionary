@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { draggedHeight, releasedHeight, visibleHeight } from '../src/utils/sheetDrag';
+import { draggedHeight, releasedHeight, visibleHeight , keyboardCover } from '../src/utils/sheetDrag';
 
 const sheet = readFileSync(join(__dirname, '..', 'src/components/WordSheet.tsx'), 'utf8');
 
@@ -49,5 +49,12 @@ describe('Dragging a sheet by its handle (LYR-272)', () => {
     expect(sheet).toContain('transform: [{ translateY: -visible.value * slidIn.value }]');
     const onUpdate = sheet.match(/\.onUpdate\(\(e\) => \{([\s\S]*?)\}\)/)![1];
     expect(onUpdate).not.toContain('scheduleOnRN');
+  });
+});
+
+describe('the sheet over the keyboard (LYR-335)', () => {
+  it("is lifted by what the keyboard covers of its room, and not at all when it covers none", () => {
+    expect(keyboardCover(700, 450)).toBe(250);
+    expect(keyboardCover(400, 450)).toBe(0);
   });
 });

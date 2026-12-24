@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -52,6 +52,8 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     }
     setChecking(false);
     busy.current = false;
+    // The answer shows with the whole card in sight
+    Keyboard.dismiss();
     onAnswer(right ? 100 : 0, typed.trim());
   };
 

@@ -1,10 +1,10 @@
 import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Keyboard, LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
-import { draggedHeight, releasedHeight, visibleHeight } from '../utils/sheetDrag';
+import { draggedHeight, keyboardCover, releasedHeight, visibleHeight } from '../utils/sheetDrag';
 import { sheetInset } from '../utils/sheetInset';
 
 // How much of the screen the sheet can take, resting and dragged up
@@ -33,6 +33,9 @@ export const BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' } as const
  * inside; dragging its handle resizes it under the finger, and dragging it down past resting closes it. With
  * closing, it slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's
  * content (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
+ *
+ * While the keyboard is up (typing a meaning on the card, LYR-335) the sheet sits on top of it, as tall as its
+ * content needs, and goes back down when the keyboard hides.
  *
  * The sheet is always laid out at its biggest and hangs below the bottom edge, cut off there; resizing only
  * moves it up and down on the UI thread, so a drag lays out and renders nothing (LYR-272).
@@ -108,6 +111,34 @@ export default function WordSheet({
     height.value = settledRef.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [windowHeight, resting, biggest]);
+
+  // The keyboard covers the bottom of the screen without resizing it, so the sheet's room ends at its top edge
+  const roomRef = useRef<View>(null);
+  const [covered, setCovered] = useState(0);
+  const coveredRef = useRef(0);
+  coveredRef.current = covered;
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      // The room as measured already ends above a keyboard that was up, so what it was lifted by is added back
+      roomRef.current?.measureInWindow((_x, y, _width, h) => setCovered(keyboardCover(y + h + coveredRef.current, e.endCoordinates.screenY)));
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setCovered(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const lifted = useRef(false);
+  useEffect(() => {
+    if (covered > 0 && parentHeight) {
+      lifted.current = true;
+      height.value = withTiming(Math.min(biggest, parentHeight - topInset), { duration: SETTLE_MS, easing });
+    } else if (covered === 0 && lifted.current) {
+      lifted.current = false;
+      height.value = withTiming(settledRef.current, { duration: SETTLE_MS, easing });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered, parentHeight]);
 
   // Dragged down to close: the parent usually answers with closing. If it keeps the sheet (another card takes
   // the place), it goes back to resting.
@@ -215,7 +246,7 @@ export default function WordSheet({
   );
 
   return (
-    <View style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none" onLayout={(e) => setParentHeight(e.nativeEvent.layout.height)}>
+    <View ref={roomRef} style={[styles.clip, sheetInset(parentInset), covered > 0 && { bottom: covered }]} pointerEvents="box-none" onLayout={(e) => setParentHeight(e.nativeEvent.layout.height)}>
       <Animated.View style={[styles.sheet, { height: biggest }, sheetStyle]}>
         <GestureDetector gesture={pan}>
           <View>

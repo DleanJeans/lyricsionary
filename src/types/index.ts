@@ -85,10 +85,23 @@ export interface BookPlace {
   sentence?: number;
 }
 
+/** A footnote in a chapter (LYR-314): where its mark goes, and what it says */
+export interface BookNote {
+  paragraph: number;
+  sentence: number;
+  /** How many of the sentence's characters come before the mark */
+  at: number;
+  /** The mark as the book writes it, e.g. 1 or * */
+  label: string;
+  text: string;
+}
+
 /** A chapter of a book's text: its title and its paragraphs, each a list of sentences */
 export interface BookChapter {
   title: string;
   paragraphs: string[][];
+  /** Its footnotes; their marks aren't part of the sentences (LYR-314) */
+  notes?: BookNote[];
   /** How deep the table of contents nests it: unset for the top level, 1 for a chapter inside a part (LYR-227) */
   level?: number;
 }

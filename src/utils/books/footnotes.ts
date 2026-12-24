@@ -1,0 +1,121 @@
+import { parseDocument } from 'htmlparser2';
+
+/**
+ * A book's footnotes (LYR-314). The mark in the text, e.g. the 1 of "Van Ness¹", is taken out of the sentence, so
+ * it's never part of a word, a saved context or a translation, and kept beside it with the note's text.
+ */
+
+/** What the XHTML says about a link that may be a footnote's mark */
+export interface NoteLink {
+  href: string;
+  id?: string;
+  className?: string;
+  /** Marked as a footnote reference by the book (epub:type="noteref") */
+  noteref: boolean;
+  /** Raised, i.e. inside or around a <sup> */
+  sup: boolean;
+}
+
+/** The note a link points to, or undefined when the link isn't a footnote's */
+export type NoteResolver = (link: NoteLink, label: string) => string | undefined;
+
+const MAX_NOTE_LENGTH = 4000;
+/** 1, [12], (a), *, † ... */
+const MARK = /^\s*[[(]?\s*(\d{1,4}|[*†‡§¶]{1,3}|[a-z]|[ivxl]{1,5})\s*[\])]?\s*$/i;
+/** An arrow back to the text */
+const BACK_ARROW = /^\s*[[(]?\s*[↩↑⤴^←]\uFE0E?\s*[\])]?\s*$/;
+const NOTE_NAMES = /note|(^|[^a-z])(fn|ftn|edn)[-_]?\d|[-_](ftn|edn)|_ftn|_edn/i;
+const NOTE_BLOCKS = new Set(['p', 'li', 'aside', 'div', 'dd', 'dt', 'td', 'blockquote', 'section', 'tr']);
+const LINE_TAGS = new Set(['p', 'li', 'div', 'br', 'tr', 'dd', 'dt', 'blockquote']);
+
+/** The mark's label without its brackets, or undefined when the text isn't a mark */
+export const markLabel = (text: string): string | undefined => MARK.exec(text)?.[1];
+
+interface Node {
+  type: string;
+  name?: string;
+  data?: string;
+  attribs?: Record<string, string>;
+  children?: Node[];
+  parent?: Node | null;
+  next?: Node | null;
+}
+
+const tagName = (node: Node) => (node.name ?? '').toLowerCase().split(':').pop()!;
+
+function indexIds(node: Node, ids: Map<string, Node>) {
+  const id = node.attribs?.id ?? (node.name === 'a' ? node.attribs?.name : undefined);
+  if (id && !ids.has(id)) ids.set(id, node);
+  node.children?.forEach((child) => indexIds(child, ids));
+}
+
+const rawText = (node: Node): string => (node.type === 'text' ? node.data ?? '' : (node.children ?? []).map(rawText).join(''));
+
+/** A note's text: a line per paragraph, without the links that only lead back */
+function noteText(node: Node): string {
+  if (node.type === 'text') return (node.data ?? '').replace(/\s+/g, ' ');
+  if (node.type !== 'tag') return '';
+  const name = tagName(node);
+  if (name === 'a' && node.attribs?.href) {
+    const text = rawText(node);
+    if (BACK_ARROW.test(text) || MARK.test(text)) return '';
+  }
+  const inner = (node.children ?? []).map(noteText).join('');
+  return LINE_TAGS.has(name) ? `\n${inner}\n` : inner;
+}
+
+function cleanNote(text: string, label: string): string {
+  const lines = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let out = lines.join('\n');
+  // The note's own number or symbol, typed rather than linked, e.g. "1. See ..."
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  out = out.replace(new RegExp(`^[[(]?${escaped}(?:[\\])][.:]?|[.:]|(?=\\s))\\s*`), '').replace(/^[.:)\]]+\s*/, '').trim();
+  return out.length > MAX_NOTE_LENGTH ? `${out.slice(0, out.lastIndexOf(' ', MAX_NOTE_LENGTH))} …` : out;
+}
+
+/** Whether something in `block` links back to the element `id` */
+const linksBack = (block: Node, id: string): boolean =>
+  (block.name === 'a' && block.attribs?.href?.split('#')[1] === id) || (block.children ?? []).some((c) => linksBack(c, id));
+
+/**
+ * Finds notes in a book's files. `read` gives a file's XHTML by its path in the zip, and `resolve` turns a link in
+ * `basePath` into such a path.
+ */
+export function noteFinder(read: (path: string) => string | undefined, resolve: (base: string, href: string) => string) {
+  const files = new Map<string, Map<string, Node>>();
+  const idsOf = (path: string) => {
+    let ids = files.get(path);
+    if (!ids) {
+      ids = new Map();
+      const xhtml = read(path);
+      if (xhtml) indexIds(parseDocument(xhtml) as unknown as Node, ids);
+      files.set(path, ids);
+    }
+    return ids;
+  };
+  return (basePath: string): NoteResolver =>
+    (link, label) => {
+      const hash = link.href.indexOf('#');
+      if (hash < 0 || /^[a-z]+:/i.test(link.href)) return undefined;
+      const anchor = decodeURIComponent(link.href.slice(hash + 1));
+      const path = hash === 0 ? basePath : resolve(basePath, link.href);
+      const target = idsOf(path).get(anchor);
+      if (!target) return undefined;
+
+      // The note is the paragraph (or list item...) at or around what's linked to
+      let block: Node | null | undefined = target;
+      while (block && !NOTE_BLOCKS.has(tagName(block))) block = block.parent;
+      // An anchor on its own before the note, or a number in its own cell or term: the next element holds the text
+      if (!block || !cleanNote(noteText(block), label)) {
+        let next = (block ?? target).next;
+        while (next && next.type !== 'tag') next = next.next;
+        block = next;
+      }
+      if (!block) return undefined;
+
+      const named = NOTE_NAMES.test(`${anchor} ${link.className ?? ''}`) || /note/i.test(block.attribs?.['epub:type'] ?? block.attribs?.role ?? '');
+      // A plain link with a number (a contents page, a page reference) isn't a footnote unless the note links back
+      if (!link.noteref && !link.sup && !named && !(link.id && linksBack(block, link.id))) return undefined;
+      return cleanNote(noteText(block), label) || undefined;
+    };
+}

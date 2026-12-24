@@ -1,5 +1,5 @@
 import React, { type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, I18nManager, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
@@ -98,6 +98,8 @@ export interface LyricLineInput {
   justifyGap?: number;
   /** A token that stands for a quiz's blanked-out word, drawn as the gap, e.g. "_____" in Review's speaking quiz (LYR-201) */
   gapToken?: string;
+  /** Raised footnote marks in the line (LYR-314): `at` is how many of its characters come before each */
+  notes?: { at: number; label: string; onPress: () => void }[];
   /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
   centered?: boolean;
   /** A row's height as a multiple of the font size, 1.6 unless set, e.g. tighter in Review's speaking quiz */
@@ -167,6 +169,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
       occurrenceMap[i] = wordCountMap[cleaned.toLowerCase()];
     }
   });
+  // Each footnote mark follows the word it was written after
+  const marksAfter = new Map<number, NonNullable<LyricLineInput['notes']>>();
+  for (const note of input.notes ?? []) {
+    let token = textWords.findIndex((w, i) => !!w.trim() && tokenEnds[i] >= note.at);
+    if (token < 0) token = textWords.length - 1;
+    marksAfter.set(token, [...(marksAfter.get(token) ?? []), note]);
+  }
   // Words of a phrase that sit apart, e.g. hört and auf of hört … auf, show and select as the phrase
   const wordOccurrences = { ...occurrenceMap };
   const splitParts = new Map<number, { phrase: string; part: number }>();
@@ -207,16 +216,16 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
         if (input.justifyGap !== undefined) {
           if (!word.trim()) return null;
-          const drawn = renderWord(word, i);
+          const drawn = withMarks(renderWord(word, i), i);
           // Words with no space between them, e.g. "Ich—" "du", take back the parent's gap
           if (textWords[i + 1]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
           return drawn;
         }
-        if (!runStart && !runEnd) return <React.Fragment key={i}>{renderWord(word, i)}</React.Fragment>;
+        if (!runStart && !runEnd) return <React.Fragment key={i}>{withMarks(renderWord(word, i), i)}</React.Fragment>;
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             {!!runStart && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runStart)}</Text>}
-            {renderWord(word, i)}
+            {withMarks(renderWord(word, i), i)}
             {!!runEnd && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runEnd)}</Text>}
           </View>
         );
@@ -224,6 +233,22 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     </View>
   );
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
+  // The word with its footnote marks, kept together so a line never starts with a mark. The pair takes over the
+  // word's layout report, which a drag across words reads
+  function withMarks(drawn: ReactElement<{ style?: unknown }>, i: number): ReactElement<{ style?: unknown }> {
+    const marks = marksAfter.get(i);
+    if (!marks) return drawn;
+    return (
+      <View key={i} onLayout={onWordLayout?.(i)} style={{ flexDirection: isRtlSong !== !!I18nManager.isRTL ? 'row-reverse' : 'row', alignItems: 'flex-end' }}>
+        {React.cloneElement(drawn as ReactElement<{ onLayout?: unknown }>, { onLayout: undefined })}
+        {marks.map((mark, k) => (
+          <Pressable key={k} onPress={mark.onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Footnote ${mark.label}`} style={{ height: lineH, paddingHorizontal: 2 }}>
+            <Text style={{ fontSize: fontSize * 0.65, lineHeight: fontSize, color: Colors.primary }}>{mark.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    );
+  }
   function renderWord(word: string, i: number): ReactElement<{ style?: unknown }> {
         // A quiz's blanked-out word: the gap in the quiz's color, with room above like the words around it
         if (input.gapToken && word.includes(input.gapToken)) {

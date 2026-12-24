@@ -58,7 +58,8 @@ import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
 import { findSavedWord } from '../utils/wordForms';
 import { loadPreloadedIpa } from '../utils/preloadedIpa';
 import type { WordLookups } from '../utils/lineLookups';
-import type { BookText, RootTabParamList, WordEntry } from '../types';
+import type { BookNote, BookText, RootTabParamList, WordEntry } from '../types';
+import FootnoteDialog from '../components/FootnoteDialog';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
 import ChapterEndLink from '../components/ChapterEndLink';
@@ -254,6 +255,17 @@ export default function ReadScreen() {
 
   const paragraphs = text?.chapters[chapter]?.paragraphs ?? NO_PARAGRAPHS;
   const languages = book?.languages ?? [];
+  // The chapter's footnotes by sentence (LYR-314), and the one whose mark was tapped
+  const [footnote, setFootnote] = useState<BookNote | null>(null);
+  const chapterNotes = text?.chapters[chapter]?.notes;
+  const notesByLine = useMemo(() => {
+    const byLine = new Map<number, { at: number; label: string; onPress: () => void }[]>();
+    for (const note of chapterNotes ?? []) {
+      const line = bookLineIndex(note.paragraph, note.sentence);
+      byLine.set(line, [...(byLine.get(line) ?? []), { at: note.at, label: note.label, onPress: () => setFootnote(note) }]);
+    }
+    return byLine;
+  }, [chapterNotes]);
 
   // Pairing with the linked version (LYR-217): chapters in order, then paragraphs by length, then sentences where sure
   const chapterPairs = useMemo(() => (text && versionText ? pairChapters(text.chapters, versionText.chapters) : null), [text, versionText]);
@@ -711,6 +723,7 @@ export default function ReadScreen() {
     return renderLyricLine({
       text: sentence,
       lineIndex: bookLineIndex(paragraph, s),
+      notes: notesByLine.get(bookLineIndex(paragraph, s)),
       isLoadingWord: (word, occurrence) => loadingWords.has(tapKey(word, bookLineIndex(paragraph, s), occurrence)),
       lineLanguages: languages,
       wordLanguagesOf: () => languages,
@@ -1188,7 +1201,7 @@ export default function ReadScreen() {
   const drawKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paragraphs, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, ctx, lookups, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, marked, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
+    [paragraphs, notesByLine, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, ctx, lookups, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, marked, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
   );
   const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, dragRange, foundParagraph, loadingWords });
   const cellsKey = useMemo(() => ({}), [drawKey, selected, dragRange, foundParagraph, loadingWords]);
@@ -1700,6 +1713,7 @@ export default function ReadScreen() {
       ) : null}
 
       <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
+      <FootnoteDialog note={footnote} onClose={() => setFootnote(null)} />
 
       <Modal visible={versionsOpen} transparent animationType="fade" onRequestClose={() => setVersionsOpen(false)}>
         <Pressable style={styles.overlay} onPress={() => setVersionsOpen(false)}>

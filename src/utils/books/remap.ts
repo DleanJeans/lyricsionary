@@ -1,5 +1,8 @@
 import type { BookChapter, BookPlace } from '../../types';
 
+/** A paragraph as it's matched between two imports: footnote numbers left in the text by an older one don't count */
+const paragraphKey = (sentences: string[]) => sentences.join(' ').replace(/[\d*†‡]+/g, '');
+
 /**
  * A book's text rebuilt from the same file (LYR-227: chapters now follow the table of contents) keeps its
  * paragraphs but groups them into other chapters. This maps a place in the old chapters to the same paragraph in
@@ -11,13 +14,13 @@ export function placeRemapper(
   newChapters: BookChapter[],
 ): (place: BookPlace) => BookPlace {
   const newPlaces: { chapter: number; paragraph: number; key: string }[] = [];
-  newChapters.forEach((c, chapter) => c.paragraphs.forEach((p, paragraph) => newPlaces.push({ chapter, paragraph, key: p.join(' ') })));
+  newChapters.forEach((c, chapter) => c.paragraphs.forEach((p, paragraph) => newPlaces.push({ chapter, paragraph, key: paragraphKey(p) })));
   const oldStarts: number[] = [];
   const oldKeys: (string | null)[] = [];
   for (const c of oldChapters) {
     oldStarts.push(oldKeys.length);
     if (typeof c.paragraphs === 'number') for (let i = 0; i < c.paragraphs; i++) oldKeys.push(null);
-    else for (const p of c.paragraphs) oldKeys.push(p.join(' '));
+    else for (const p of c.paragraphs) oldKeys.push(paragraphKey(p));
   }
   const last = Math.max(0, newPlaces.length - 1);
   // Old paragraph index -> new paragraph index, walking both in order
@@ -55,7 +58,7 @@ export const chapterList = (chapters: BookChapter[]): { title: string; paragraph
 
 /** How much of a book's old text (its paragraphs) is still in the new text, 0 to 1, to tell the same book from another */
 export function sharedText(oldChapters: BookChapter[], newChapters: BookChapter[]): number {
-  const keys = new Set(newChapters.flatMap((c) => c.paragraphs.map((p) => p.join(' '))));
-  const old = oldChapters.flatMap((c) => c.paragraphs.map((p) => p.join(' ')));
+  const keys = new Set(newChapters.flatMap((c) => c.paragraphs.map(paragraphKey)));
+  const old = oldChapters.flatMap((c) => c.paragraphs.map(paragraphKey));
   return old.length ? old.filter((k) => keys.has(k)).length / old.length : 1;
 }

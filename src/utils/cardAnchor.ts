@@ -1,0 +1,37 @@
+/** Keeping a context card where it was on screen across a lookup of one of its words (LYR-259) */
+
+export interface CardAnchor {
+  context: string;
+  songId?: string;
+  bookId?: string;
+  occurrence?: number;
+  /** The card's top, measured down from the top of the visible details */
+  offset: number;
+}
+
+interface AnchorableBlock {
+  uid: number;
+  context: string;
+  songId?: string;
+  bookId?: string;
+  occurrence?: number;
+}
+
+/** The card of the anchor's line: the one about the same word of it when the line has several cards */
+export function findAnchorBlock<T extends AnchorableBlock>(blocks: T[], anchor: CardAnchor): T | undefined {
+  const sameLine = blocks.filter(
+    (b) => b.context.trim() === anchor.context.trim() && b.songId === anchor.songId && b.bookId === anchor.bookId
+  );
+  return sameLine.find((b) => (b.occurrence || 1) === (anchor.occurrence || 1)) ?? sameLine[0];
+}
+
+/**
+ * Where to scroll so a card at `cardY` in the details sits `offset` below the top of the screen again.
+ * A page with less above the card than that gets blank room on top (`spacer`), and a short one is made
+ * tall enough to scroll that far (`minHeight`).
+ */
+export function anchorScroll(cardY: number, offset: number, viewportHeight: number) {
+  const spacer = Math.max(0, Math.round(offset - cardY));
+  const scrollY = Math.max(0, Math.round(cardY + spacer - offset));
+  return { spacer, scrollY, minHeight: scrollY + viewportHeight };
+}

@@ -1,0 +1,111 @@
+/**
+ * Cleans lyrics scraped from Genius by removing unwanted formatting elements
+ *
+ * Removes:
+ * 1. First block containing "Translations", song title, and language-specific headers (e.g., [Paroles de "..."])
+ * 2. Section tags like [Intro], [Refrain], [Couplet 1], [Outro], etc.
+ * 3. Multiple consecutive empty lines (consolidates to single empty line)
+ */
+export function cleanGeniusLyrics(lyrics: string): string {
+  if (!lyrics) return lyrics;
+
+  let cleaned = lyrics;
+
+  // Remove first block containing translations header and song title
+  // This typically looks like:
+  // Translations
+  // Menteuse Lyrics
+  // [Paroles de "Menteuse"]
+  // or similar patterns in different languages
+
+  // Pattern matches:
+  // - Optional "Translations" line
+  // - Optional song title with "Lyrics"
+  // - Optional language-specific header like [Paroles de "..."], [Letra de "..."], etc.
+  // We'll remove everything up to and including the first bracketed header that contains language indicators
+  const firstBlockPattern = /^[\s\S]*?\[(?:Paroles|Letra|Testo|歌詞|가사)[^\]]*\]\s*/i;
+  cleaned = cleaned.replace(firstBlockPattern, '');
+
+  // If the first block pattern didn't match, try removing just "Translations" and title lines
+  // Look for pattern: optional "Translations", followed by something with "Lyrics"
+  // Only the first line, and only Genius's capitalized "Lyrics", so a first lyric line ending in
+  // "lyrics" stays
+  if (cleaned === lyrics) {
+    const simplifiedPattern = /^(?:Translations\s+)?[^\n]*?[ \t]*Lyrics[ \t]*\n/;
+    cleaned = cleaned.replace(simplifiedPattern, '');
+  }
+
+  // Remove section tags like [Intro], [Refrain], [Couplet 1], [Verse 2], [Chorus], [Outro], etc.
+  // This pattern matches:
+  // - Opening bracket [
+  // - Any text (tag name and optional number/descriptor)
+  // - Closing bracket ]
+  // - Optional trailing whitespace
+  // Common tags include: Intro, Verse, Chorus, Bridge, Outro, Refrain, Couplet, Pre-Chorus, Hook, Point, etc.
+  cleaned = cleaned.replace(/^\s*\[([^\]]+)\]\s*$/gm, '');
+
+  // Consolidate multiple consecutive empty lines to a single empty line
+  // This pattern matches 2 or more consecutive newlines and replaces with exactly 2 (which is one empty line)
+  cleaned = cleaned.replace(/\n\s*\n\s*\n+/g, '\n\n');
+
+  // Trim leading/trailing whitespace
+  cleaned = cleaned.trim();
+
+  return cleaned;
+}
+
+/**
+ * The word sung with a stutter, without it: D-D-Dann -> Dann, L-l-liebe -> liebe, ich-ich-ich -> ich.
+ * Every part before the last is a start of it, so a real hyphenated word (T-Shirt, well-known) stays.
+ * Two whole words, like bye-bye, are left alone; only a shorter start (D-Dann) or three or more parts count.
+ */
+export const removeStutter = (word: string) => {
+  if (!word.includes('-')) return word;
+  const parts = word.split('-');
+  if (parts.length < 2 || parts.some((part) => !part)) return word;
+  const last = parts[parts.length - 1];
+  const lower = last.toLowerCase();
+  const starts = parts.slice(0, -1);
+  if (!starts.every((part) => part.length <= last.length && lower.startsWith(part.toLowerCase()))) return word;
+  if (parts.length === 2 && starts[0].length === last.length) return word;
+  return last;
+};
+
+// Thai vowel and tone marks are part of the word, e.g. the ั and ้ in รักน้ำ
+// A curly or other apostrophe between letters counts as the plain one, e.g. J’ai -> J'ai
+export const removeSpecialChars = (word: string) => {
+  return removeStutter(word.replace(/(?<=\p{L})[\u2019\u2018\u02BC\u2032`´](?=\p{L})/gu, "'").replace(/[^\p{L}\p{N}\u0E31\u0E34-\u0E3A\u0E47-\u0E4E'-]/gu, ''));
+}
+/**
+ * A lyric line's words, spaces and punctuation, as Learn lays them out to tap: a dash between words
+ * ends the word before it, e.g. "Ich—du" -> "Ich—", "du". Chinese, Japanese
+ * and Thai don't separate words with spaces, so each of their characters is its own token, with a
+ * Japanese long vowel mark kept on the kana before it, e.g. "「ラーメン」" -> "「", "ラー", "メ", "ン", "」",
+ * and a Thai consonant kept with its vowels and tone marks, e.g. "ไม่เป็นไร" -> "ไม่", "เป็", "น", "ไร"
+ */
+export const splitLyricTokens = (text: string): string[] =>
+  text.match(
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]ー*|[เแโใไ]?[\u0E01-\u0E2E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*[ะาำๅ]?|\p{Script=Thai}|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}‒–—―⸺⸻]+[‒–—―⸺⸻]*|[‒–—―⸺⸻]+|\s+/gu
+  ) ?? [];
+
+/**
+ * Text split into words at spaces and at dashes, which often join words with no space around them,
+ * e.g. "chair—even" -> "chair—", "even". The dash stays on the word before it; a hyphen doesn't
+ * split, so "well-known" stays one word. Each word comes with where it starts in the text.
+ */
+export const splitDashedWords = (text: string): { text: string; start: number }[] =>
+  Array.from(text.matchAll(/[^\s‒–—―⸺⸻]+[‒–—―⸺⸻]*|[‒–—―⸺⸻]+/g), (match) => ({ text: match[0], start: match.index ?? 0 }));
+
+// A lyric token's punctuation before and after the word, e.g. "(mich?)" -> "(", "mich", "?)"
+export const splitEdgePunctuation = (token: string) => {
+  const leading = token.match(/^[^\p{L}\p{N}'-]*/u)?.[0] ?? '';
+  const trailing = token.slice(leading.length).match(/[^\p{L}\p{N}'-]*$/u)?.[0] ?? '';
+  return { leading, core: token.slice(leading.length, token.length - trailing.length), trailing };
+};
+// A lyric token without punctuation; a word of several, like Vietnamese "yêu thương,", keeps one space between them
+export const cleanLyricWord = (token: string) => token.split(/\s+/).map(removeSpecialChars).filter(Boolean).join(' ');
+// Whether a cleaned lyric token is a word to learn: it has a letter and isn't a repeat marker like "x2" in "(x2)"
+export const isLyricWord = (cleaned: string) => /\p{L}/u.test(cleaned) && !/^(x\d+|\d+x)$/i.test(cleaned);
+
+// Whether a cleaned lyric token can be tapped in Learn: a word, or a number like 42 or 2024 to note down how it's written out
+export const isTappableLyric = (cleaned: string) => isLyricWord(cleaned) || (/\p{N}/u.test(cleaned) && !/^(x\d+|\d+x)$/i.test(cleaned));

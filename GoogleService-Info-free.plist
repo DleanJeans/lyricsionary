@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>1004871199710-r9g6r3c4mmbcnh446h49hgec6s8ttv5a.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.1004871199710-r9g6r3c4mmbcnh446h49hgec6s8ttv5a</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>1004871199710-sgumj0sbuuve3jomftc40f57jlod4jc5.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyCSQ_iXprdVxw86ww7wRjzqzS4znkdPAmE</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1004871199710</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.dleanjeans.lyricsionary.free</string>
+	<key>PROJECT_ID</key>
+	<string>lyricsionary</string>
+	<key>STORAGE_BUCKET</key>
+	<string>lyricsionary.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1004871199710:ios:2cf1a0a5772ca6b0ca4b4f</string>
+</dict>
+</plist>

@@ -1,0 +1,113 @@
+name: EAS
+
+# OTA on every push to main; the preview APK when the head commit message has build-apk. Unit tests run in the cloud threads, not here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  eas:
+    uses: DleanJeans/expo-workflows/.github/workflows/eas.yml@main
+    with:
+      app-name: lyricsionary-dev
+      runner: ${{ vars.RUNNER || 'ubuntu-latest' }}
+      ntfy-title: Lyricsionary
+      expo-project-slug: lyricsionary
+      skip-check-labels: true
+      ota-click-url: lyricsionary://
+      disabled-profiles: development
+    secrets:
+      expo-token: ${{ secrets.EXPO_TOKEN }}
+      ntfy-topic: ${{ secrets.NTFY_TOPIC }}
+
+  preview-build:
+    name: Build Preview APK
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'build-apk'))
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    steps:
+      # The native build fills the runner's disk ("No space left on device"); drop preinstalled tools it doesn't use
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules/@angular /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /usr/local/share/powershell /usr/local/share/chromium /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby /usr/local/julia* /opt/az /opt/microsoft || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Setup environment
+        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      # The runner's default Java is too new for the native (CMake) builds; EAS builds use 17
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Gradle installs CMake itself while other tasks run, which failed the worklets native build
+      - name: Install CMake
+        run: yes | sdkmanager --install "cmake;3.22.1"
+
+      - name: Set build variables
+        id: build-vars
+        env:
+          TZ: Asia/Ho_Chi_Minh
+        run: |
+          ts=$(date +'%Y%m%d-%H%M%S')
+          echo "apk-filename=lyricsionary-dev-preview-$ts.apk" >> "$GITHUB_OUTPUT"
+          echo "zip-filename=lyricsionary-dev-preview-$ts.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Build preview APK on this runner
+        # Maven Central sometimes answers 429 to GitHub runners, so a failed build is tried once more
+        env:
+          # Only the 64-bit ARM phones' native code: a quarter of the compiling and disk of all four ABIs
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+        run: |
+          build() { eas build --platform android --profile preview --local --non-interactive --output ./${{ steps.build-vars.outputs.apk-filename }}; }
+          # A failed try leaves its build folder behind, which the second try needs the room of
+          build || { echo "::warning::Preview build failed, trying once more"; rm -rf /tmp/runner/eas-build-local-nodejs; df -h /; sleep 60; build; }
+
+      - name: Zip APK
+        run: zip ./${{ steps.build-vars.outputs.zip-filename }} ./${{ steps.build-vars.outputs.apk-filename }}
+
+      - name: Create release
+        id: release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.build-vars.outputs.zip-filename }}
+          name: ${{ steps.build-vars.outputs.zip-filename }}
+          body: "`preview` build of ${{ github.sha }}."
+          files: ./${{ steps.build-vars.outputs.zip-filename }}
+
+      - name: Notify
+        if: ${{ always() }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OK: ${{ job.status == 'success' }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          [[ -z "$NTFY_TOPIC" ]] && exit 0
+          commit="$(echo "$COMMIT_MSG" | head -n1)"
+          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$OK" == "true" ]]; then
+            curl -fsS -H "Title: Lyricsionary: preview build ready" -H "Tags: package" -H "Click: $RELEASE_URL" \
+              -d "$commit"$'\n'"${{ steps.build-vars.outputs.zip-filename }}" "https://ntfy.sh/$NTFY_TOPIC" || true
+          else
+            curl -fsS -H "Title: Lyricsionary: preview build failed" -H "Tags: x" -H "Priority: high" -H "Click: $run_url" \
+              -d "$commit — Preview build did not finish." "https://ntfy.sh/$NTFY_TOPIC" || true
+          fi

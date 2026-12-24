@@ -1,0 +1,13 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "types": ["vitest/globals"]
+  },
+  "exclude": [
+    "node_modules",
+    "Lyricsionary",
+    "Lyricsionary-Attempt1",
+    "NotiReader"
+  ]
+}

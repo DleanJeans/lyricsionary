@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1004871199710",
+    "project_id": "lyricsionary",
+    "storage_bucket": "lyricsionary.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1004871199710:android:4ee8bd49b0f7c634ca4b4f",
+        "android_client_info": {
+          "package_name": "com.dleanjeans.lyricsionary"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1004871199710-sgumj0sbuuve3jomftc40f57jlod4jc5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dleanjeans.lyricsionary",
+            "certificate_hash": "e2a20c8ccd85b78cd056adfa39b578f7baa42e36"
+          }
+        },
+        {
+          "client_id": "1004871199710-no8evesac68737tmc2gp264i78ph91ld.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDU_j_4yWP3spMMIcfIHv_3JQ_3GO0KpBg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1004871199710-no8evesac68737tmc2gp264i78ph91ld.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

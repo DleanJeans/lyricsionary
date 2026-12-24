@@ -1,0 +1,41 @@
+# Lyricsionary workflow and project rules
+
+Read this before starting any task. Short rules live in `AGENTS.md`; the details are here.
+The Plane workflow (issues, status, push comments, commit format) is in [plane-workflow.md](plane-workflow.md), with `<TEAM>` = `LYR` and `<workspace>` = `lyricsionary`. Project page: https://app.plane.so/lyricsionary/projects/
+
+## Building and shipping
+- Commit straight to main, no branches or PRs.
+- Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`; vitest.config.ts runs files that mock modules or change globals in isolation and the rest in shared workers, so a test that changes shared state in another way needs `vi.stubGlobal` or `vi.mock` to be isolated too); run `pnpm test:unit` before pushing. Tests run only in the cloud thread; the workflows have no test step, so a failing test does not stop the OTA.
+- pnpm only: never commit `package-lock.json`; update `pnpm-lock.yaml` when `package.json` changes.
+- Add `build-apk` to the commit message when the APK needs an update (new native deps or permissions). The APK job only reads the pushed head commit's message; if that run fails, start `eas.yml` with workflow_dispatch on main.
+- Threads never publish OTA or web themselves; the pushed workflows do. `pnpm ota` is a manual fallback for DJ only.
+- CI: `web.yml` deploys the web app on main; `eas.yml` does OTA/APK. Find your run with `gh api repos/DleanJeans/lyricsionary/actions/runs?head_sha=<sha>`.
+- CI check timing: OTA first at 2 min after the push, then every 2 min until done (usually under 2–3 min, max about 5). APK takes about 28 min (max 30), so check at about 32 min.
+- Push comment run labels: `Mobile OTA` / `Web` / `Mobile APK`, each linked to its run.
+- iPhone builds: [ios-build.md](ios-build.md).
+
+## UI conventions
+- Settings go in `src/screens/SettingsScreen.tsx` (opened by the cog in the sidebar account row), not in the sidebar, in the tab they fit: General (account, app), Learning, Songs, Books, Anki or Data (LYR-306; tabs in `src/utils/panelTabs.ts`). The sidebar shows progress only, in the tabs Today and Progress, plus Updates and Restart/Reload.
+- Web: on any screen with an empty right side, Word Details (Look Up) opens in the right-side panel (like the Words screen), never full screen. Open it ONLY with `openWordDetails(params, { navigation?, beforeScreen? })` (src/navigation/embeddedLookup.ts): it uses the panel whenever a screen hosts one, else the full screen. Never `navigate('WordLookup')` or check `hosted === '<Screen>'` by hand (this regressed in LYR-112 and LYR-123); `.jest/wordDetailsPanel.test.ts` fails on it. A screen with a panel calls `hostLookupWhile('<Screen>', isWide && focused)` and renders `<WordLookupScreen embedded />` on the right (see Words, Review history).
+- Word Details (`WordLookupScreen`) has three tabs (LYR-332, `WORD_TABS` in `src/utils/panelTabs.ts`): Word (language, IPA, recordings, forms, note), Meanings (meanings, contexts) and Skills (skills, facts, history). It opens on the one used last (`src/store/useWordTab.ts`). New parts go in the tab they fit, never above the tabs; the word, score, IPA and play button stay above, and the browser sheet and Save below.
+- No text in the UI may be clipped or truncated with "..." (no `numberOfLines`/`ellipsizeMode` truncation, no `text-overflow: ellipsis`, no fixed widths that cut text). Layouts must fit the full text: use `minWidth`, `flexShrink`, wrapping or a smaller font. `.jest/noClippedText.test.ts` guards the time tracker (`UsageTime`).
+- Device text-to-speech fallback: `src/utils/speechFallback.ts` and `src/services/textToSpeech(.web).ts`; voice items use `speech:` URLs.
+- Mixed-language songs use per-word language, with the line language as fallback (`src/utils/lineLanguage.ts`, `wordLanguagesOf`).
+- Build UI from the shared pieces in src/components instead of drawing a new one: Dialog (popups), ActionSheet (menus from the bottom), Popover (small menus by a button), LanguagePicker / LanguageSelect, FindBar (search in a text), SwitchRow (settings switches), Chip, BackHeader, SliderTrack / RangeSlider, NoteEditor, LinePanel (Learn's line panels). `.jest/sharedUi.test.ts` fails on a second copy; helpers are guarded by `.jest/sharedHelpers.test.ts`.
+
+## Language rules
+- Rules unique to one language go in `src/languages`: `german/`, `french.ts`, `spanish.ts`, `portuguese.ts`, `korean.ts`, `russian.ts`, `chinese.ts`, and `romance.ts` for rules shared by Romance languages.
+- Check languages only with `isLanguage` / `hasLanguage` from `src/languages/index.ts`, never with hand-written lists like `['french','fr']`. `.jest/languageRules.test.ts` guards this.
+- Tables covering many languages (accent keys, CEFR, lineLanguage words) stay in one place.
+
+## Model choice
+- Pick the AI model per thread by complexity, and say why in the thread.
+- Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).
+- Use the faster, cheaper model (Claude: Sonnet) for contained bugs and features.
+- If a different company's models are used, apply the same split with their strongest and their faster/cheaper tiers.
+
+## Project phase
+- The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
+
+## Design mockups
+- Send HTML designs and mockups as an artifact, not just as a raw HTML file, so the requester can annotate them.

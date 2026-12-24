@@ -1,0 +1,87 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import type { WordEntry } from '../src/types';
+import { useStore } from '../src/store/useStore';
+import { guessMatches, guessSense } from '../src/utils/meaningGuess';
+import { guessedPoints, wordScore } from '../src/utils/skills';
+import { meaningKey } from '../src/utils/wordMeanings';
+import { selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
+import { readRowSig } from '../src/utils/books/readRows';
+
+const word = (contexts: WordEntry['contexts']): WordEntry =>
+  ({ id: 'w1', word: 'pécheur', language: 'French', contexts, createdAt: 1, updatedAt: 1 }) as unknown as WordEntry;
+const context = (definition: string, line = 'esprit pécheur') => ({ context: line, definition });
+
+vi.mock('@react-native-async-storage/async-storage', async () => ({
+  default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
+}));
+vi.mock('uuid', () => ({ v4: () => 'id' }));
+
+describe('guessing a new word meaning (LYR-335)', () => {
+  it('takes any meaning, ignoring case, accents, "to" and articles', () => {
+    const meanings = ['sinner; wrongdoer', 'to sin (against God)'];
+    for (const typed of ['Sinner', 'a sinner', 'wrongdoer', 'sin', 'sinners']) expect(guessMatches(typed, meanings)).toBe(true);
+    for (const typed of ['fisher', 'sinn', '', 'God']) expect(guessMatches(typed, meanings)).toBe(false);
+  });
+
+  it('takes another form of the meaning (LYR-354)', () => {
+    const takes = (typed: string, meaning: string) => guessMatches(typed, [meaning]);
+    expect(takes('permeate', 'permeates')).toBe(true);
+    for (const [typed, meaning] of [['carry', 'carried'], ['run', 'running'], ['make', 'making'], ['give', 'gave'], ['gave', 'gives'], ['give up', 'gives up'], ['worry', 'worries'], ['go', 'goes'], ['permeated', 'permeates']]) {
+      expect([typed, meaning, takes(typed, meaning)]).toEqual([typed, meaning, true]);
+    }
+    for (const [typed, meaning] of [['permit', 'permeates'], ['sing', 'singe'], ['hi', 'his'], ['fee', 'feed'], ['rat', 'rated'], ['give in', 'gives up'], ['the', 'these']]) {
+      expect([typed, meaning, takes(typed, meaning)]).toEqual([typed, meaning, false]);
+    }
+  });
+
+  it("asks the tapped line's meaning", () => {
+    const entry = word([context('fisher', 'un pêcheur'), context('sinner')]);
+    expect(guessSense(entry, 'esprit pécheur')?.answer).toBe('sinner');
+    expect(guessSense(word([context('')]), 'esprit pécheur')).toBeNull();
+  });
+
+  const guess = async (points: 0 | 75 | 100, contexts = [context('sinner')]) => {
+    useStore.setState({ words: [word(contexts)] });
+    await useStore.getState().guessMeaning('w1', points, meaningKey('sinner'));
+    return useStore.getState().words[0];
+  };
+
+  it('fills Meaning to 100% typed, 75% picked and leaves a miss at 0%', async () => {
+    expect(guessedPoints(await guess(100), meaningKey('sinner'))).toBe(100);
+    expect(guessedPoints(await guess(75), meaningKey('sinner'))).toBe(75);
+    const missed = await guess(0);
+    expect(wordScore(missed)).toBe(0);
+    expect(missed.history).toHaveLength(1);
+  });
+
+  it('fills only the meaning asked about on a word with several', async () => {
+    const after = await guess(100, [context('sinner'), context('fisher', 'un pêcheur')]);
+    expect(guessedPoints(after, meaningKey('sinner'))).toBe(100);
+    expect(guessedPoints(after, meaningKey('fisher'))).toBe(0);
+  });
+
+  it('"My answer was right" takes the miss\'s place', async () => {
+    useStore.setState({ words: [word([context('sinner')])] });
+    const at = await useStore.getState().guessMeaning('w1', 0, meaningKey('sinner'));
+    await useStore.getState().guessMeaning('w1', 100, meaningKey('sinner'), at);
+    const history = useStore.getState().words[0].history ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0].correct).toBe(true);
+  });
+
+  it("redraws the word's lines when its meaning is hidden or shown", () => {
+    const at: LineSelection = { word: 'pécheur', lineIndex: 0, occurrence: 1, drag: null, loading: new Set() };
+    const lines = ['esprit pécheur', 'rien', 'le pécheur'];
+    expect([...selectionChangedLines({ ...at, hidden: 'pécheur' }, { ...at, hidden: null }, 3, (i) => [lines[i]])].sort()).toEqual([0, 2]);
+    const row = { a: [0], b: [] };
+    const base = { selected: null, dragRange: null, foundParagraph: null, loadingWords: new Set<string>() };
+    expect(readRowSig(row, [['esprit pécheur']], { ...base, hidden: 'pécheur' })).not.toBe(readRowSig(row, [['esprit pécheur']], base));
+  });
+});
+
+it('lays the four picks out two to a row (LYR-335)', () => {
+  const card = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
+  expect(card).toContain("options: { flexDirection: 'row', flexWrap: 'wrap'");
+  expect(card).toMatch(/option: \{ flexBasis: '45%', flexGrow: 1/);
+});

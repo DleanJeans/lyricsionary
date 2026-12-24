@@ -1,0 +1,494 @@
+import { useBooks } from '../store/useBooks';
+import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
+import { SIDEBAR_CHILDREN, tabInMode, tabInSidebar } from '../utils/appMode';
+import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
+import { Ionicons } from '@expo/vector-icons';
+import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '../components/Text';
+import VersionInfo from '../components/VersionInfo';
+import ProgressPanel from '../components/ProgressPanel';
+import SidebarAccountRow from '../components/SidebarAccountRow';
+import { openSettings } from './navigationRef';
+import { sidebarRoutes } from './sidebarOrder';
+import { Colors, Radius, Tint } from '../constants/theme';
+import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { useResizeDrag } from '../hooks/useResizeDrag';
+import Constants from 'expo-constants';
+import { useStore } from '../store/useStore';
+import { launchHidesTabBar, useLaunchPhase } from './launchLoading';
+
+// The Web tab's icon: the current site's favicon (the globe when it has none), with a spinning ring
+// around it while DeepL translates
+function WebTabIcon({ focused, size }: { focused: boolean; size: number }) {
+  const site = useStore((s) => s.webSite);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [site.favicon]);
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!site.translating) return;
+    spin.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [site.translating, spin]);
+
+  if (!site.favicon || failed) {
+    return (
+      <Ionicons
+        name={focused ? 'globe' : 'globe-outline'}
+        size={size}
+        color={focused ? Colors.primary : Colors.textMuted}
+      />
+    );
+  }
+  const ring = size + 8;
+  return (
+    <View style={{ width: ring, height: ring, alignItems: 'center', justifyContent: 'center' }}>
+      <Image
+        source={{ uri: site.favicon }}
+        onError={() => setFailed(true)}
+        style={{ width: size - 4, height: size - 4, borderRadius: 4, opacity: focused ? 1 : 0.6 }}
+      />
+      {site.translating && (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: ring,
+            height: ring,
+            borderRadius: ring / 2,
+            borderWidth: 2,
+            borderColor: `${Colors.primary}33`,
+            borderTopColor: Colors.primary,
+            transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
+
+const TAB_META: Record<
+  string,
+  {
+    icon: IoniconName;
+    iconFocused: IoniconName;
+    label: string;
+  }
+> = {
+  Editor: {
+    icon: 'create-outline',
+    iconFocused: 'create',
+    label: 'Editor',
+  },
+  Web: {
+    icon: 'globe-outline',
+    iconFocused: 'globe',
+    label: 'Web',
+  },
+  Learn: {
+    icon: 'school-outline',
+    iconFocused: 'school',
+    label: 'Learn',
+  },
+  Songs: {
+    icon: 'musical-notes-outline',
+    iconFocused: 'musical-notes',
+    label: 'Songs',
+  },
+  Words: {
+    icon: 'book-outline',
+    iconFocused: 'book',
+    label: 'Words',
+  },
+  // Books mode (LYR-187): Books in Songs' place
+  Books: {
+    icon: 'library-outline',
+    iconFocused: 'library',
+    label: 'Books',
+  },
+  // Learn's Review and Write in Books mode (LYR-267), in the middle of the bar as in Songs mode
+  BookLearn: {
+    icon: 'school-outline',
+    iconFocused: 'school',
+    label: 'Learn',
+  },
+  Read: {
+    icon: 'reader-outline',
+    iconFocused: 'reader',
+    label: 'Read',
+  },
+};
+
+export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
+  const appMode = useBooks((s) => s.appMode);
+  const allScreens = useAllScreensSidebar();
+  const readingHidden = useReadingFocus((s) => s.hidden);
+  const lookupOnLeft = useReadingFocus((s) => s.lookupOnLeft);
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isWide = width >= WIDE_BREAKPOINT;
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
+  const collapsed = useSidebarWidth((s) => s.collapsed);
+  const animating = useSidebarWidth((s) => s.animating);
+  const setCollapsed = useSidebarWidth((s) => s.setCollapsed);
+  const widthTransition = useSidebarTransition('width');
+  const appName = Constants.expoConfig?.name ?? 'Lyricsionary';
+  const dragStart = useRef(0);
+  // Dragging the sidebar's right edge resizes it (mouse on web)
+  const resizer = useResizeDrag({
+    onStart: () => {
+      dragStart.current = useSidebarWidth.getState().width;
+    },
+    onMove: (dx) => useSidebarWidth.getState().setWidth(dragStart.current + dx),
+    onEnd: () => useSidebarWidth.getState().save(),
+  });
+
+  const handlePress = (routeName: string, routeKey: string, focused: boolean) => {
+    const event = navigation.emit({
+      type: 'tabPress',
+      target: routeKey,
+      canPreventDefault: true,
+    });
+    if (!focused && !event.defaultPrevented) {
+      navigation.navigate(routeName);
+    }
+  };
+
+  // While the app starts (LYR-158): the loading screen stands alone, without the tab bar
+  const launchPhase = useLaunchPhase();
+  // Hide reading UI (LYR-214): the Read screen alone, without the tab bar or the sidebar
+  if (tabBarHiddenFor(state.routes[state.index]?.name, readingHidden, isWide && lookupOnLeft)) return null;
+  if (!isWide && launchHidesTabBar(launchPhase)) return null;
+
+  /* ─── Wide: left sidebar ─────────────────────────────────────── */
+  if (isWide) {
+    return (
+      <View
+        style={[
+          styles.sidebar,
+          {
+            width: sidebarWidth,
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 12),
+          },
+          collapsed && styles.sidebarCollapsed,
+          animating && styles.clip,
+          widthTransition,
+        ]}
+      >
+        {/* Logo */}
+        <View style={[styles.logoRow, collapsed && styles.logoColumn]}>
+          <Ionicons
+            name="musical-notes"
+            size={26}
+            color={Colors.primary}
+          />
+          {/* A narrow sidebar gets a smaller name, so it stays whole beside the button */}
+          {!collapsed && <Text style={[styles.appName, sidebarWidth < 215 && styles.appNameSmall]}>{appName}</Text>}
+          <Pressable
+            style={({ pressed }) => [styles.collapseButton, pressed && styles.itemPressed]}
+            onPress={() => setCollapsed(!collapsed)}
+            accessibilityRole="button"
+            accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={18} color={Colors.primaryLight} />
+          </Pressable>
+        </View>
+
+        <View style={styles.divider} />
+
+        {/* Nav items */}
+        {sidebarRoutes(state.routes, allScreens).map((route) => {
+          const meta = TAB_META[route.name];
+          if (!meta || !tabInSidebar(route.name, appMode, allScreens)) return null;
+          const current = state.routes[state.index];
+          // The one Learn (LYR-295) stands for Books' Learn too, and opens the one of the mode you're in
+          const bothLearns = allScreens && route.name === 'Learn';
+          const focused = current.key === route.key || (bothLearns && current.name === 'BookLearn');
+          const target = (bothLearns && appMode === 'books' && state.routes.find((r) => r.name === 'BookLearn')) || route;
+          const child = allScreens && SIDEBAR_CHILDREN.includes(route.name);
+          return (
+            <Pressable
+              key={route.key}
+              style={({ pressed }) => [
+                styles.sideItem,
+                child && styles.sideItemChild,
+                collapsed && styles.sideItemCollapsed,
+                child && collapsed && styles.sideItemChildCollapsed,
+                focused && styles.sideItemActive,
+                pressed && styles.itemPressed,
+              ]}
+              onPress={() => handlePress(target.name, target.key, focused)}
+              accessibilityRole="tab"
+              accessibilityLabel={meta.label}
+              accessibilityHint={`Switch to ${meta.label}`}
+              accessibilityState={{
+                selected: focused,
+              }}
+            >
+              {route.name === 'Web' ? (
+                <WebTabIcon focused={focused} size={20} />
+              ) : (
+                <Ionicons
+                  name={focused ? meta.iconFocused : meta.icon}
+                  size={child ? 17 : 20}
+                  color={focused ? Colors.primary : Colors.textMuted}
+                />
+              )}
+              {!collapsed && (
+                <Text
+                  style={[
+                    styles.sideLabel,
+                    child && styles.sideLabelChild,
+                    focused && styles.sideLabelActive,
+                  ]}
+                >
+                  {meta.label}
+                </Text>
+              )}
+            </Pressable>
+          );
+        })}
+
+        {/* Progress under the nav: its tabs stay, what's under them scrolls (LYR-306); settings live on their own screen.
+            Collapsed (LYR-248): no progress, only the space */}
+        {collapsed ? (
+          <View style={styles.sideScroll} />
+        ) : (
+          <View style={styles.progress}>
+            <ProgressPanel inset={4} onOpenWord={(songId, focus) => navigation.navigate('Learn', { songId, focus })} />
+          </View>
+        )}
+        {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
+        <View style={styles.sideFooter}>
+          <VersionInfo compact={collapsed} />
+          <View style={styles.divider} />
+          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} />
+        </View>
+        {!collapsed && <View {...resizer} style={styles.resizeHandle} />}
+      </View>
+    );
+  }
+
+  /* ─── Narrow: bottom bar ─────────────────────────────────────── */
+  // Word detail has its own back and Save, and the bar would cover its bottom sections; Settings has its own back
+  if (['WordLookup', 'Settings', 'ReviewHistory'].includes(state.routes[state.index].name)) return null;
+
+  return (
+    <View
+      style={[
+        styles.bottomBar,
+        {
+          // Extra space under the tabs as padding, since a margin shows the window behind the bar
+          paddingBottom: Math.max(insets.bottom, 8) + 8,
+        },
+      ]}
+    >
+      {state.routes.map((route, index) => {
+        const meta = TAB_META[route.name];
+        if (!meta || !tabInMode(route.name, appMode)) return null;
+        const focused = index === state.index;
+        return (
+          <Pressable
+            key={route.key}
+            style={({ pressed }) => [
+              styles.bottomItem,
+              focused && styles.bottomItemActive,
+              pressed && styles.itemPressed,
+            ]}
+            onPress={() => handlePress(route.name, route.key, focused)}
+            accessibilityRole="tab"
+            accessibilityLabel={meta.label}
+            accessibilityHint={`Switch to ${meta.label}`}
+            accessibilityState={{
+              selected: focused,
+            }}
+          >
+            {route.name === 'Web' ? (
+              <WebTabIcon focused={focused} size={22} />
+            ) : (
+              <Ionicons
+                name={focused ? meta.iconFocused : meta.icon}
+                size={22}
+                color={focused ? Colors.primary : Colors.textMuted}
+              />
+            )}
+            <Text
+              style={[
+                styles.bottomLabel,
+                focused && styles.bottomLabelActive,
+              ]}
+            >
+              {meta.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  /* Sidebar */
+  sidebar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: Colors.surface,
+    borderRightWidth: 1,
+    borderRightColor: Colors.border,
+    paddingHorizontal: 12,
+    zIndex: 100,
+  },
+  sidebarCollapsed: {
+    paddingHorizontal: 8,
+  },
+  clip: {
+    overflow: 'hidden',
+  },
+  resizeHandle: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: -4,
+    width: 8,
+    zIndex: 101,
+    ...({ cursor: 'col-resize', touchAction: 'none', userSelect: 'none' } as object),
+  },
+  logoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 4,
+    paddingBottom: 16,
+  },
+  logoColumn: {
+    flexDirection: 'column',
+    gap: 10,
+    paddingLeft: 0,
+  },
+  appName: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  appNameSmall: {
+    fontSize: 13,
+  },
+  collapseButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginBottom: 12,
+    marginHorizontal: 4,
+  },
+  sideItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: Radius.tile,
+    gap: 12,
+    marginBottom: 4,
+  },
+  sideItemChild: {
+    marginLeft: 28,
+    minHeight: 40,
+    paddingVertical: 4,
+  },
+  sideItemChildCollapsed: {
+    marginLeft: 12,
+  },
+  sideLabelChild: {
+    fontSize: 14,
+  },
+  sideItemCollapsed: {
+    justifyContent: 'center',
+    paddingHorizontal: 0,
+  },
+  // An even fill: a bar on one side tapers around the rounded corners (LYR-328)
+  sideItemActive: {
+    backgroundColor: Tint.selected,
+  },
+  sideLabel: {
+    fontSize: 15,
+    color: Colors.textMuted,
+    fontWeight: '500',
+  },
+  sideLabelActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  sideScroll: {
+    flex: 1,
+  },
+  progress: {
+    flex: 1,
+    minHeight: 0,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  sideFooter: {
+    gap: 12,
+    paddingTop: 12,
+    paddingHorizontal: 4,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+
+  /* Bottom bar */
+  bottomBar: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    gap: 4,
+  },
+  bottomItem: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    gap: 3,
+  },
+  bottomItemActive: {
+    backgroundColor: `${Colors.primary}22`,
+  },
+  itemPressed: {
+    opacity: 0.72,
+  },
+  bottomLabel: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    fontWeight: '500',
+  },
+  bottomLabelActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+});

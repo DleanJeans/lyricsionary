@@ -1,0 +1,50 @@
+/**
+ * Whether a book's title fits beside the Read screen's pills (LYR-214): in at most two lines, with no word
+ * wider than the room, so a long word is never broken in the middle ("ess entiellement"). Estimated from the
+ * text's length, since web can't report how text wraps; a title that doesn't fit takes the whole row and the
+ * pills move under it, beside the author.
+ */
+export function titleFitsBeside(title: string, room: number, fontSize: number, fontScale = 1): boolean {
+  if (room <= 0) return false;
+  const size = fontSize * fontScale;
+  const words = title.trim().split(/\s+/);
+  const longest = Math.max(0, ...words.map((w) => w.length));
+  // A long word's bold letters are about 0.58 of the size each; a line of mixed letters about 0.55 each
+  if (longest * size * 0.58 > room) return false;
+  return Math.ceil((title.trim().length * size * 0.55) / room) <= 2;
+}
+
+/** Room left for the title beside the cover and the pills, from the whole header row's width */
+export const TITLE_COVER_WIDTH = 34;
+export const TITLE_GAP = 10;
+export const PILLS_WIDTH = 3 * 44 + 2 * 6;
+/** pills: how many pills the header shows (search, pick, settings, hide menus, and versions for a book that has them, LYR-217) */
+export const titleRoomBeside = (rowWidth: number, pills = 4) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
+
+/** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
+export function readerBackStep(s: { timerOpen?: boolean; settingsOpen: boolean; settingsClosing: boolean; selected: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'timer' | 'settings' | 'word' | 'menus' | 'pick' | 'search' | 'books' {
+  if (s.timerOpen) return 'timer';
+  if (s.settingsOpen && !s.settingsClosing) return 'settings';
+  if (s.selected) return 'word';
+  // Hidden menus come back before anything else is left (LYR-214)
+  if (s.uiHidden) return 'menus';
+  if (s.markMode) return 'pick';
+  if (s.searchOpen) return 'search';
+  return 'books';
+}
+
+/** The Read header's cover when shown in full (beside the title) and as the mini-cover (LYR-227): the mini one is as tall as a pill (32) and keeps the cover's 52:74 shape */
+export const COVER_FULL_WIDTH = TITLE_COVER_WIDTH;
+export const PILL_HEIGHT = 32;
+export function coverBox(mini: number): { width: number; height: number; scale: number } {
+  // Runs inside useAnimatedStyle on the UI thread: without this, Android throws on the Read screen's first
+  // frame (a non-worklet function called on the UI thread) and the crash screen takes the app's place (LYR-232)
+  'worklet';
+  const fullH = Math.round((COVER_FULL_WIDTH * 74) / 52);
+  const miniScale = PILL_HEIGHT / fullH;
+  const scale = 1 + (miniScale - 1) * mini;
+  return { width: COVER_FULL_WIDTH * scale, height: fullH * scale, scale };
+}
+
+/** An icon pill of the Read header: 44 wide, narrower (down to 34) when the row has no room for all of them (LYR-252) */
+export const HEADER_PILL = { width: 44, minWidth: 34, flexShrink: 1, paddingHorizontal: 0 } as const;

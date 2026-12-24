@@ -1,0 +1,232 @@
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Platform, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { moreRows, openingRows, rowsOnPage, rowsToKeep, type DrawnRows } from '../utils/books/pageOpen';
+import type { ParagraphPair } from '../utils/books/align';
+
+/** Pages of text kept drawn past the screen, below and above */
+const PAGES_BELOW = 4;
+const PAGES_ABOVE = 3;
+/** Between one page's rows and the next, so taps and scrolling get their turn */
+const NEXT_STEP_MS = 30;
+/** The opened page is on the screen by then, so the phone has a row to hold in place as others come in above it */
+const FIRST_STEP_MS = 100;
+/** A row counts as read once it has shown this long */
+const SHOWN_MS = 250;
+const HOLD_PLACE = { minIndexForVisible: 0 };
+const isWeb = Platform.OS === 'web';
+
+export interface ReaderListHandle {
+  scrollToRow: (row: number, options?: { animated?: boolean; viewPosition?: number }) => void;
+}
+
+interface Props {
+  ref?: React.Ref<ReaderListHandle>;
+  rows: ParagraphPair[];
+  /** Each row's length in characters (rowLengths) */
+  lengths: number[];
+  /** Characters that fill the page (pageChars) */
+  page: number;
+  /** The row to open at; read once, so a new place needs a new `key` */
+  openAt: number;
+  /** The page shows the row it opened at: from here on, what's on screen is the reading place */
+  onOpened: () => void;
+  /** The rows on the page, once they've stayed there a moment */
+  onRowsShown: (rows: ParagraphPair[]) => void;
+  renderItem: (info: { item: ParagraphPair; index: number }) => React.ReactNode;
+  /** Changes when rows may have to be drawn again */
+  extraData: unknown;
+  /** While the page scrolls, about ten times a second */
+  onScroll?: () => void;
+  style?: StyleProp<ViewStyle>;
+  contentContainerStyle?: StyleProp<ViewStyle>;
+  /** Shown for a chapter without text */
+  empty?: React.ReactNode;
+}
+
+/**
+ * The reader's page (LYR-338): a chapter's rows, drawn from the one it opens at. FlatList can only jump to a row once
+ * it has drawn every row above it, so a reload in the middle of a chapter drew half of it first, and stopped at the
+ * end of what was drawn meanwhile. Here the first page drawn is the right one; the rows below and above join it a page
+ * at a time, with the text on screen held in place, and a row far from the screen is swapped for its exact height.
+ */
+export default function ReaderList(props: Props) {
+  // A jump to a row not drawn yet opens the list again there
+  const [opening, setOpening] = useState({ id: 0, row: props.openAt });
+  const reopen = useCallback((row: number) => setOpening((o) => ({ id: o.id + 1, row })), []);
+  return <OpenedList key={opening.id} {...props} openAt={opening.row} reopen={reopen} />;
+}
+
+function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, style, contentContainerStyle, empty, reopen }: Props & { reopen: (row: number) => void }) {
+  const [drawn, setDrawn] = useState<DrawnRows>(() => openingRows(lengths, openAt, page));
+  // The rows drawn in full; the others drawn once are blanks of the same height
+  const [kept, setKept] = useState<DrawnRows>({ first: 0, last: Infinity });
+  const scrollRef = useRef<ScrollView>(null);
+  const heights = useRef<(number | undefined)[]>([]);
+  const top = useRef(0);
+  const offset = useRef(0);
+  const pageHeight = useRef(0);
+  const opened = useRef(false);
+  const target = useRef<{ row: number; animated: boolean; viewPosition: number } | null>({ row: openAt, animated: false, viewPosition: 0 });
+  const shownKey = useRef('');
+  const toldScroll = useRef(0);
+  const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ rows, lengths, page, drawn, onOpened, onRowsShown });
+  latest.current = { rows, lengths, page, drawn, onOpened, onRowsShown };
+
+  /** Web: how tall the page was right before rows join above it */
+  const contentBefore = useRef<number | null>(null);
+  const scrollNode = () => (isWeb ? (scrollRef.current?.getScrollableNode() as { scrollHeight: number; scrollTop: number } | null) : null);
+
+  const heightOf = (from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i <= to; i++) sum += heights.current[i] ?? 0;
+    return sum;
+  };
+  const allMeasured = () => {
+    const { first, last } = latest.current.drawn;
+    for (let i = first; i <= last; i++) if (heights.current[i] === undefined) return false;
+    return pageHeight.current > 0;
+  };
+
+  const go = () => {
+    const to = target.current;
+    if (!to || !allMeasured()) return;
+    target.current = null;
+    const { first } = latest.current.drawn;
+    const y = top.current + heightOf(first, to.row - 1) - to.viewPosition * Math.max(0, pageHeight.current - (heights.current[to.row] ?? 0));
+    if (opened.current || to.row > first) scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: to.animated });
+    if (opened.current) return;
+    opened.current = true;
+    latest.current.onOpened();
+    noteShown();
+  };
+
+  // Another page of rows where the screen is close to the end of the ones drawn; below first, where reading goes
+  const step = () => {
+    stepTimer.current = null;
+    if (!opened.current || !allMeasured()) return;
+    const now = latest.current;
+    const { first, last } = now.drawn;
+    const above = offset.current - top.current;
+    const below = top.current + heightOf(first, last) - offset.current - pageHeight.current;
+    const wantBelow = last < now.rows.length - 1 && below < PAGES_BELOW * pageHeight.current;
+    const wantAbove = first > 0 && above < PAGES_ABOVE * pageHeight.current;
+    if (wantBelow && (!wantAbove || below <= Math.max(above, pageHeight.current))) setDrawn(moreRows(now.drawn, now.lengths, now.page, 'below'));
+    else if (wantAbove) {
+      contentBefore.current = scrollNode()?.scrollHeight ?? null;
+      setDrawn(moreRows(now.drawn, now.lengths, now.page, 'above'));
+    }
+    setKept((k) => rowsToKeep(k, heights.current, now.drawn, top.current, offset.current, pageHeight.current));
+  };
+  const stepSoon = (ms = NEXT_STEP_MS) => {
+    if (stepTimer.current === null) stepTimer.current = setTimeout(step, ms);
+  };
+
+  const noteShown = () => {
+    if (shownTimer.current !== null) return;
+    shownTimer.current = setTimeout(() => {
+      shownTimer.current = null;
+      if (!opened.current) return;
+      const now = latest.current;
+      const shown = rowsOnPage(heights.current, now.drawn, top.current, offset.current, pageHeight.current);
+      const key = shown.join(',');
+      if (key === shownKey.current) return;
+      shownKey.current = key;
+      now.onRowsShown(shown.map((i) => now.rows[i]).filter(Boolean));
+    }, SHOWN_MS);
+  };
+  useEffect(
+    () => () => {
+      if (stepTimer.current !== null) clearTimeout(stepTimer.current);
+      if (shownTimer.current !== null) clearTimeout(shownTimer.current);
+    },
+    [],
+  );
+
+  const onRowLayout = useCallback((row: number, e: LayoutChangeEvent) => {
+    const { y, height } = e.nativeEvent.layout;
+    if (row === latest.current.drawn.first) top.current = y;
+    heights.current[row] = height;
+    layoutChanged.current();
+  }, []);
+  const layoutChanged = useRef(() => {});
+  layoutChanged.current = () => {
+    const wasOpen = opened.current;
+    go();
+    stepSoon(wasOpen ? NEXT_STEP_MS : FIRST_STEP_MS);
+    if (opened.current) noteShown();
+  };
+
+  // The web can't hold the page in place by itself, so what the rows added above take is scrolled past before it's painted
+  useLayoutEffect(() => {
+    const node = scrollNode();
+    if (node && contentBefore.current !== null) node.scrollTop += node.scrollHeight - contentBefore.current;
+    contentBefore.current = null;
+  }, [drawn.first]);
+
+  useImperativeHandle(ref, () => ({
+    scrollToRow: (row, { animated = false, viewPosition = 0 } = {}) => {
+      if (row < 0 || row >= latest.current.rows.length) return;
+      const { first, last } = latest.current.drawn;
+      if (row < first || row > last) return reopen(row);
+      target.current = { row, animated, viewPosition };
+      go();
+    },
+  }));
+
+  const children = useMemo(() => {
+    const out: React.ReactNode[] = [];
+    for (let i = drawn.first; i <= Math.min(drawn.last, rows.length - 1); i++) {
+      const height = heights.current[i];
+      const blank = height !== undefined && (i < kept.first || i > kept.last);
+      out.push(
+        <DrawnRow key={i} row={i} onRowLayout={onRowLayout} height={blank ? height : undefined}>
+          {blank ? null : renderItem({ item: rows[i], index: i })}
+        </DrawnRow>,
+      );
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, drawn, kept, renderItem, extraData, onRowLayout]);
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={[style, isWeb && NO_ANCHOR]}
+      contentContainerStyle={contentContainerStyle}
+      maintainVisibleContentPosition={isWeb ? undefined : HOLD_PLACE}
+      // Every scroll event: Android drops the ones closer together than this, and the page's own move when rows join above
+      // could be one of them
+      scrollEventThrottle={16}
+      onLayout={(e) => {
+        pageHeight.current = e.nativeEvent.layout.height;
+        layoutChanged.current();
+      }}
+      onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        offset.current = e.nativeEvent.contentOffset.y;
+        const now = Date.now();
+        if (now - toldScroll.current >= 100) {
+          toldScroll.current = now;
+          onScroll?.();
+        }
+        stepSoon();
+        noteShown();
+      }}
+    >
+      {rows.length ? children : empty}
+    </ScrollView>
+  );
+}
+
+/** The browser's own way of holding a page in place, which would move it a second time */
+const NO_ANCHOR = { overflowAnchor: 'none' } as unknown as ViewStyle;
+
+function DrawnRow({ row, height, onRowLayout, children }: { row: number; height?: number; onRowLayout: (row: number, e: LayoutChangeEvent) => void; children: React.ReactNode }) {
+  const onLayout = useCallback((e: LayoutChangeEvent) => onRowLayout(row, e), [row, onRowLayout]);
+  return (
+    <View onLayout={onLayout} style={height === undefined ? undefined : { height }}>
+      {children}
+    </View>
+  );
+}

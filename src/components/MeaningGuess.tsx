@@ -1,0 +1,195 @@
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput } from './Text';
+import { Colors, Radius } from '../constants/theme';
+import { useStore } from '../store/useStore';
+import type { WordEntry } from '../types';
+import type { GuessResult } from '../hooks/useMeaningGuess';
+import { guessMatches, shownGuess, type GuessSense } from '../utils/meaningGuess';
+import { buildMeaningQuiz } from '../utils/wordQuiz';
+import { getWiktionaryDefinitions } from '../utils/wiktionary';
+import { LevelTrack } from './WordQuiz';
+
+interface Props {
+  entry: WordEntry;
+  sense: GuessSense;
+  songId?: string;
+  /** Words whose meanings aren't offered as wrong ones, e.g. a German compound's parts */
+  excludeWords?: string[];
+  result: GuessResult | null;
+  onAnswer: (points: 0 | 75 | 100, given: string) => void;
+}
+
+/**
+ * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
+ * 75%, and the meaning shows only once answered
+ */
+export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer }: Props) {
+  const [typed, setTyped] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const busy = useRef(false);
+  // Built once, so the options don't reshuffle
+  const [quiz] = useState(() => buildMeaningQuiz({ entry, ...sense, songId: songId ?? '', excludeWords }, useStore.getState().words));
+  const shown = shownGuess(sense);
+  const current = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
+
+  const checkTyped = async () => {
+    if (busy.current || !typed.trim()) return;
+    busy.current = true;
+    setChecking(true);
+    const saved = [
+      sense.answer,
+      ...(entry.contexts ?? []).map((c) => c.definition),
+      ...(entry.definitions ?? []).map((d) => d.text),
+    ].filter((d): d is string => !!d?.trim());
+    let right = guessMatches(typed, saved);
+    // What Wiktionary lists for the word is right too
+    if (!right) {
+      const listed = await getWiktionaryDefinitions(entry.word, entry.language ?? '').catch(() => null);
+      right = guessMatches(typed, (listed ?? []).map((d) => d.text));
+    }
+    setChecking(false);
+    busy.current = false;
+    // The answer shows with the whole card in sight
+    Keyboard.dismiss();
+    onAnswer(right ? 100 : 0, typed.trim());
+  };
+
+  if (result) {
+    const right = result.points > 0;
+    return (
+      <View style={styles.container}>
+        <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
+          <Text style={styles.verdictText}>
+            {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
+            <Text style={[styles.verdictText, styles.bold]}>{shown}</Text>
+            {sense.partOfSpeech ? <Text style={styles.type}>{`  ${sense.partOfSpeech}`}</Text> : null}
+          </Text>
+        </View>
+        {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}
+        <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} />
+        {!right && !!result.given && (
+          <TouchableOpacity style={styles.link} onPress={() => onAnswer(100, result.given)} hitSlop={8} accessibilityRole="button" accessibilityLabel="My answer was right">
+            <Text style={styles.overrideText}>My answer was right</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+
+  const canPick = !!quiz && quiz.options.length > 1;
+  return (
+    <View style={styles.container}>
+      <Text style={styles.prompt}>
+        What does <Text style={[styles.prompt, styles.word]}>{entry.word}</Text> mean here?
+      </Text>
+      {picking && quiz ? (
+        <>
+          <View style={styles.options}>
+            {quiz.options.map((option, i) => (
+              <TouchableOpacity
+                key={option}
+                style={[styles.option, picked === i && styles.optionOn]}
+                onPress={() => setPicked(i)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: picked === i }}
+              >
+                <Text style={styles.optionText}>{option}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity
+            style={[styles.check, styles.checkFull, picked === null && styles.disabled]}
+            disabled={picked === null}
+            onPress={() => picked !== null && onAnswer(picked === quiz.answerIndex ? 75 : 0, quiz.options[picked])}
+            accessibilityRole="button"
+            accessibilityLabel="Check answer"
+          >
+            <Text style={styles.checkText}>Check</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <>
+          <View style={styles.row}>
+            <TextInput
+              style={styles.input}
+              value={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={() => void checkTyped()}
+              editable={!checking}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              placeholder="Type the meaning"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Your answer"
+            />
+            <TouchableOpacity
+              style={[styles.check, (!typed.trim() || checking) && styles.disabled]}
+              disabled={!typed.trim() || checking}
+              onPress={() => void checkTyped()}
+              accessibilityRole="button"
+              accessibilityLabel="Check answer"
+            >
+              {checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.checkText}>Check</Text>}
+            </TouchableOpacity>
+          </View>
+          {canPick && (
+            <>
+              <Text style={styles.hintLabel}>Hint: a right pick gives 75% instead of 100%</Text>
+              <TouchableOpacity style={styles.pick} onPress={() => setPicking(true)} accessibilityRole="button">
+                <Text style={styles.pickText}>Pick from 4</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </>
+      )}
+      <TouchableOpacity style={styles.link} onPress={() => onAnswer(0, '')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the meaning">
+        <Text style={styles.linkText}>I don't remember</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { marginTop: 12, gap: 8 },
+  prompt: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' },
+  word: { color: Colors.text, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: 8 },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: Radius.tile,
+    backgroundColor: Colors.background,
+    color: Colors.text,
+    fontSize: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  check: { backgroundColor: Colors.primary, borderRadius: Radius.tile, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  checkFull: { paddingVertical: 11 },
+  checkText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
+  disabled: { opacity: 0.5 },
+  hintLabel: { marginTop: 4, fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
+  pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, alignItems: 'center' },
+  pickText: { color: Colors.primaryLight, fontWeight: '700', fontSize: 14 },
+  // Two to a row (2x2); a long meaning wraps inside its cell, whose row grows with it
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: { flexBasis: '45%', flexGrow: 1, justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 10, paddingHorizontal: 12 },
+  optionOn: { borderColor: Colors.primary },
+  optionText: { color: Colors.text, fontSize: 15, textAlign: 'center' },
+  link: { alignSelf: 'center', paddingVertical: 4 },
+  linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },
+  overrideText: { color: Colors.primaryLight, fontSize: 13, textDecorationLine: 'underline' },
+  verdict: { borderWidth: 1, borderRadius: Radius.tile, padding: 11 },
+  right: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.12)' },
+  wrong: { borderColor: Colors.danger, backgroundColor: 'rgba(255, 107, 107, 0.12)' },
+  verdictText: { fontSize: 15, color: Colors.text, textAlign: 'center' },
+  bold: { fontWeight: '700' },
+  type: { fontSize: 12, color: Colors.textSecondary },
+  struck: { textAlign: 'center', color: Colors.textMuted, textDecorationLine: 'line-through', fontSize: 14 },
+});

@@ -1,0 +1,187 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Colors } from '../constants/theme';
+import { listenForWord, speechDeviceWord, speechFallbackMode, speechMode, type SpeechMode } from '../services/speechRecognition';
+import { checkSpokenAnswer, closestHeard } from '../utils/wordQuiz';
+import DictationBox from './DictationBox';
+import { Text } from './Text';
+
+/**
+ * Saying a word into the mic, shared by the Say the word quizzes (LYR-201) and the review's
+ * "say it for Speaking" row after an answer (LYR-205), so both look and behave the same: the
+ * recognizer, or Dictation in a browser without one, and what it heard on a wrong try.
+ */
+export interface SpeakWord {
+  /** The recognizer, Dictation (a browser without one), or none (the device can't recognize speech) */
+  mode: SpeechMode;
+  /** The device can't recognize speech at all */
+  off: boolean;
+  listening: boolean;
+  /** The recognizer is really hearing: a word said before then is cut off, so the mic turns red only now */
+  hearing: boolean;
+  /** Why the last try didn't count, e.g. "Not quite" or the mic isn't allowed */
+  note: string | null;
+  /** The closest thing heard on a wrong try, as plain text: coloring it against the word would give it away */
+  heardTry: string | null;
+  /** A whole line (LYR-211): what's been heard so far while listening */
+  live: string | null;
+  listen: () => void;
+  stop: () => void;
+  /** What was said (heard or dictated): right calls onRight, wrong can be tried again */
+  heard: (alternatives: string[], wrongNote: string) => void;
+  /** Dictation started typing into its box */
+  start: () => void;
+}
+
+export function useSpeakWord({
+  word,
+  language,
+  active,
+  done,
+  onRight,
+  onMode,
+  onStart,
+  line = false,
+  onHeard,
+}: {
+  word: string;
+  language: string;
+  /** Speech is used at all here; off, the mode stays none and nothing listens */
+  active: boolean;
+  /** Answered: no more tries */
+  done: boolean;
+  onRight: () => void;
+  onMode?: (mode: SpeechMode) => void;
+  /** The mic was tapped, or Dictation started typing: the answer started (LYR-279) */
+  onStart?: () => void;
+  /** `word` is a whole lyric line, said in one go (LYR-211) */
+  line?: boolean;
+  /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
+  onHeard?: (alternatives: string[]) => boolean;
+}): SpeakWord {
+  const [listening, setListening] = useState(false);
+  const [hearing, setHearing] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  // Found to be missing before the mic is tapped, or on a try (a browser then falls back to Dictation, a phone can't say it at all)
+  const [mode, setMode] = useState<SpeechMode>(() => (active ? speechMode() : 'none'));
+  const off = active && mode === 'none';
+  useEffect(() => {
+    if (active) onMode?.(mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+  const [heardTry, setHeardTry] = useState<string | null>(null);
+  const [live, setLive] = useState<string | null>(null);
+  const stopListening = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopListening.current?.(), []);
+  const latest = useRef({ word, done, onRight, onHeard });
+  latest.current = { word, done, onRight, onHeard };
+
+  const heard = (alternatives: string[], wrongNote: string) => {
+    const now = latest.current;
+    if (now.done) return;
+    if (now.onHeard) {
+      // A line: what was heard shows whole, right or not, since its words are already on screen
+      setHeardTry(alternatives[0] ?? null);
+      if (now.onHeard(alternatives)) now.onRight();
+      else setNote(wrongNote);
+      return;
+    }
+    if (checkSpokenAnswer(alternatives, now.word)) now.onRight();
+    else {
+      setNote(wrongNote);
+      setHeardTry(closestHeard(alternatives, now.word));
+    }
+  };
+
+  const listen = () => {
+    if (done || listening || off) return;
+    onStart?.();
+    setNote(null);
+    setHeardTry(null);
+    setLive(null);
+    setListening(true);
+    setHearing(false);
+    stopListening.current = listenForWord(
+      language,
+      word,
+      (outcome) => {
+        stopListening.current = null;
+        setListening(false);
+        setHearing(false);
+        setLive(null);
+        if (outcome.type === 'denied') return setNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
+        if (outcome.type === 'unavailable') return setMode(speechFallbackMode());
+        if (outcome.type === 'nothing') return setNote("Didn't catch that. Tap the mic and try again.");
+        heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
+      },
+      () => setHearing(true),
+      line ? { line: true, onPartial: setLive } : undefined
+    );
+  };
+
+  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, listen, stop: () => stopListening.current?.(), heard };
+}
+
+/** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */
+export function MicButton({ speech, small = false, what = 'word' }: { speech: SpeakWord; small?: boolean; what?: 'word' | 'line' }) {
+  const { off, listening, hearing } = speech;
+  return (
+    <TouchableOpacity
+      style={[styles.mic, small && styles.micSmall, hearing && styles.micOn, off && styles.micOff]}
+      onPress={listening ? speech.stop : speech.listen}
+      disabled={off}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: off }}
+      accessibilityLabel={off ? `This ${speechDeviceWord()} can't recognize speech` : listening ? 'Stop listening' : `Say the ${what}`}
+    >
+      <Ionicons name={off ? 'mic-off' : listening ? 'stop' : 'mic'} size={small ? 20 : 28} color={off ? Colors.textMuted : Colors.white} />
+    </TouchableOpacity>
+  );
+}
+
+/** What the mic is doing: getting ready, listening, why the last try didn't count, or how to start */
+export const speakStatus = (speech: SpeakWord, idle = 'Tap the mic and say it') =>
+  speech.listening ? (speech.hearing ? 'Listening… say it now' : 'Getting ready…') : speech.note ?? idle;
+
+/** The closest thing the recognizer heard on the last wrong try */
+export function HeardTry({ speech }: { speech: SpeakWord }) {
+  if (speech.listening || !speech.heardTry || speech.mode !== 'recognizer') return null;
+  return (
+    <View style={styles.heardBox}>
+      <Text style={styles.heardLabel}>Heard</Text>
+      <Text style={styles.heardText}>{speech.heardTry}</Text>
+    </View>
+  );
+}
+
+/** Dictation's box, for a browser without speech recognition */
+export function SpeakDictation({ speech }: { speech: SpeakWord }) {
+  if (speech.mode !== 'dictation') return null;
+  return <DictationBox onStart={speech.start} onHeard={(text) => speech.heard([text], 'Not quite.')} heard={speech.heardTry} note={speech.note} />;
+}
+
+/** A speaking quiz's big mic with its status line and what was heard, centered (LYR-201) */
+export function SpeakWordBox({ speech, children }: { speech: SpeakWord; children?: React.ReactNode }) {
+  return (
+    <View style={styles.box}>
+      <SpeakDictation speech={speech} />
+      {speech.mode !== 'dictation' && <MicButton speech={speech} />}
+      {speech.mode === 'recognizer' && <Text style={styles.status}>{speakStatus(speech)}</Text>}
+      <HeardTry speech={speech} />
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { alignItems: 'center', gap: 8, paddingVertical: 4 },
+  mic: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
+  micSmall: { width: 40, height: 40, borderRadius: 20 },
+  micOn: { backgroundColor: Colors.danger },
+  micOff: { backgroundColor: Colors.surfaceLight },
+  status: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
+  heardBox: { alignItems: 'center', gap: 2, marginTop: 4 },
+  heardLabel: { fontSize: 11, color: Colors.textMuted, textTransform: 'uppercase' },
+  heardText: { fontSize: 22, fontWeight: '600', textAlign: 'center', color: Colors.text },
+});

@@ -1,0 +1,24 @@
+import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+
+type SyncState = Pick<SpotifyLyricsSync, 'timings' | 'isThisSong' | 'isPlaying' | 'queued' | 'error'>;
+
+/** The full controls bar shows only while Spotify plays this song with synced lyrics; every other state lives in the header's Spotify menu */
+export function showsSpotifyBar(sync: Pick<SpotifyLyricsSync, 'timings' | 'isThisSong'>): boolean {
+  return sync.timings === 'ready' && sync.isThisSong;
+}
+
+export function showsSpotifyMenu(sync: Pick<SpotifyLyricsSync, 'timings' | 'isThisSong'>): boolean {
+  return !showsSpotifyBar(sync);
+}
+
+/** The line at the top of the Spotify menu, or null when there is nothing to say */
+export function spotifyMenuStatus(sync: SyncState): string | null {
+  if (sync.error) return sync.error;
+  if (sync.timings === 'loading') return 'Looking for synced lyrics...';
+  if (sync.timings === 'none') {
+    if (!sync.isThisSong) return sync.queued ? 'No synced lyrics found for this song. In your queue' : 'No synced lyrics found for this song';
+    return sync.isPlaying ? 'Playing on Spotify, no synced lyrics' : 'Paused on Spotify, no synced lyrics';
+  }
+  if (!sync.isThisSong) return sync.queued ? 'In your queue' : 'Not playing on Spotify';
+  return null;
+}

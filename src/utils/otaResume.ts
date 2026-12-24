@@ -1,0 +1,66 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Updates from 'expo-updates';
+import * as SystemUI from 'expo-system-ui';
+import { BOOK_SCREENS } from './appMode';
+import { navigationRef } from '../navigation/navigationRef';
+import { useStore } from '../store/useStore';
+import { getHostedReview } from '../navigation/reviewHost';
+import { flushWrites } from '../services/storageWrites';
+import { flushPendingQuizSaves } from './pendingQuizSaves';
+import { DARK_RELOAD } from './darkReload';
+
+const KEY = '@lyricsionary_ota_resume';
+const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'BookLearn', 'Read'];
+
+/**
+ * Reloads into a downloaded update, remembering the open song and screen so the app comes back to them.
+ * resume false (the update found while the app starts): nothing is open yet, so the app starts as usual
+ */
+export async function reloadForUpdate({ resume = true }: { resume?: boolean } = {}) {
+  try {
+    const songId = useStore.getState().currentSongId;
+    const name = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
+    // A quiz running in Learn comes back as a fresh quiz (the launch review), not as the song that only held its screen
+    if (!resume || getHostedReview()) await AsyncStorage.removeItem(KEY);
+    else if (name && BOOK_SCREENS.includes(name)) await AsyncStorage.setItem(KEY, JSON.stringify({ songId: '', screen: name }));
+    else if (songId) {
+      const screen = name && SCREENS.includes(name) ? name : 'Learn';
+      await AsyncStorage.setItem(KEY, JSON.stringify({ songId, screen }));
+    }
+    // An answer still waiting to be saved goes into its word first, so the quiz result that comes back after the reload is saved (LYR-165)
+    await flushPendingQuizSaves();
+    await flushWrites();
+  } catch {}
+  // The window behind the app shows while it restarts; keep it dark instead of a white flash
+  try { await SystemUI.setBackgroundColorAsync('#0F0F1A'); } catch {}
+  await Updates.reloadAsync(DARK_RELOAD);
+}
+
+/** After an update reload, takes the remembered song (once); null on a normal start */
+export async function takeOtaResume(): Promise<{ songId: string; screen: string } | null> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (!raw) return null;
+    await AsyncStorage.removeItem(KEY);
+    const { songId, screen } = JSON.parse(raw);
+    return typeof songId === 'string' ? { songId, screen: SCREENS.includes(screen) ? screen : 'Learn' } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Opens the remembered song on its screen */
+export function applyOtaResume(resume: { songId: string; screen: string }) {
+  const { songs, setCurrentSongId } = useStore.getState();
+  if (BOOK_SCREENS.includes(resume.screen)) {
+    const nav = navigationRef as any;
+    if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: resume.screen });
+    else nav.navigate(resume.screen);
+    return;
+  }
+  if (!songs.some((s) => s.id === resume.songId)) return;
+  setCurrentSongId(resume.songId);
+  const nav = navigationRef as any;
+  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: resume.screen });
+  else nav.navigate(resume.screen);
+}

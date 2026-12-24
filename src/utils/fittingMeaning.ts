@@ -1,0 +1,30 @@
+import type { WordEntry } from '../types';
+import { findDefinitionHighlight, pickDefinition, withWordForms } from './definitionHighlight';
+import type { WiktionaryDefinition } from './wiktionary';
+
+/**
+ * The meaning above a saved word that fits its line's translation, when the saved one isn't in it, e.g. auch
+ * saved as "even" in "I think you are, too" shows "too", like Look Up fills it in. Picks among the saved
+ * meanings and Wiktionary's (`wiktionary`, once read); null keeps the saved one. Learn's lyrics and Look Up's
+ * context cards both use it.
+ */
+export function fittingMeaning(
+  entry: WordEntry,
+  ctx: { definition?: string } | null | undefined,
+  translation: string | undefined,
+  wiktionary: WiktionaryDefinition[] = []
+): string | null {
+  if (!translation) return null;
+  const saved = ctx?.definition || entry.contexts.find((c) => c.definition)?.definition;
+  if (saved && findDefinitionHighlight(translation, withWordForms([saved]))) return null;
+  const candidates = [
+    ...entry.contexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
+    ...(entry.definitions ?? []).map((d) => ({ text: d.text, partOfSpeech: '' })),
+    ...wiktionary,
+  ] as Parameters<typeof pickDefinition>[0];
+  const unique = new Set(candidates.map((d) => d.text));
+  if (unique.size < 2) return null;
+  const picked = pickDefinition(candidates, translation);
+  return picked && picked !== saved ? picked : null;
+}
+

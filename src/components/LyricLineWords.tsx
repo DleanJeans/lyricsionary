@@ -8,8 +8,6 @@ import type { LangCtx } from '../utils/langCtx';
 import type { WordLookups } from '../utils/lineLookups';
 import type { WordPicks } from '../utils/wordPicks';
 import PickInk from './PickInk';
-import PhraseBridge from './PhraseBridge';
-import { reportWordRect } from '../utils/phraseBridge';
 import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -163,12 +161,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const cjkGrouped = groupCjkTokens(splitLyricTokens(text), isWord);
   const spaced = groupSpacedWords(cjkGrouped, isWord);
   // A phrase can start after an elided start, e.g. aurai l'air of j'aurai l'air
-  const grouped = hasFrenchLanguage || hasItalianLanguage ? splitElidedPhraseStarts(spaced, isWord) : spaced;
-  // In a justified paragraph a phrase's spaces stretch like the others (LYR-351): each of its words is a token
-  // of its own that shows and selects as the phrase
-  const { tokens: textWords, joined } = input.justifyGap === undefined
-    ? { tokens: grouped, joined: new Map<number, JoinedPart>() }
-    : spreadPhrases(grouped);
+  const textWords = hasFrenchLanguage || hasItalianLanguage ? splitElidedPhraseStarts(spaced, isWord) : spaced;
   const occurrenceMap: Record<number, number> = {};
   const wordCountMap: Record<string, number> = {};
   // How many times each elided start, e.g. j', has come up so far in the line
@@ -197,11 +190,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const wordOccurrences = { ...occurrenceMap };
   const splitParts = new Map<number, { phrase: string; part: number }>();
   const splitPartCounts = new Map<string, number>();
-  for (const [index, { phrase, part, count, occurrence }] of joined) {
-    splitParts.set(index, { phrase, part });
-    splitPartCounts.set(phrase, count);
-    occurrenceMap[index] = occurrence;
-  }
   const splitCandidates = isSelectedLine && selectedWord && isSplitPhrase(selectedWord) ? [selectedWord, ...savedSplitPhrases] : savedSplitPhrases;
   for (const hit of splitCandidates.length ? findSplitPhrases(textWords, splitCandidates) : []) {
     hit.indices.forEach((index, part) => {
@@ -294,7 +282,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         }
 
         const split = splitParts.get(i);
-        const joinedWord = joined.get(i);
         const cleanedWord = split?.phrase ?? cleanLyricWord(word);
         // Tapping a part of a selected phrase whose words sit apart selects the word on its own
         const single = split ? { word, occurrence: wordOccurrences[i] || 1 } : undefined;
@@ -473,12 +460,6 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             const ownIpa = formIpa(ownEntry, ownWord) || ownCtx?.ipa || ownEntry.pronunciation;
             if (ownIpa) displayContent = formatIpa(ownIpa, showIpaBrackets);
           }
-          // A spread phrase none of whose words is saved on its own keeps its IPA, over its first word
-          if (joined.has(i) && split.part === 0 && wordEntry && !knownQuiet &&
-              !split.phrase.split(/\s+/).some((w) => findSavedEntry(cleanLyricWord(w)))) {
-            const phraseIpa = formIpa(wordEntry, cleanedWord) || wordCtx?.ipa || wordEntry.pronunciation;
-            if (phraseIpa) displayContent = formatIpa(phraseIpa, showIpaBrackets);
-          }
         } else if (showIpa && wordEntry && !quiet) {
           const ipaValue = formIpa(wordEntry, cleanedWord) || wordCtx?.ipa || wordEntry.pronunciation;
           if (ipaValue) {
@@ -554,7 +535,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         const edgePunctuation = splitEdgePunctuation(word);
         // A saved Russian or Ukrainian word shows its stress from its IPA, e.g. любо́вь
         const stressIpa = firstIpa((wordEntry && formIpa(wordEntry, cleanedWord)) || wordCtx?.ipa || wordEntry?.pronunciation);
-        const stressedWord = isStressSong && showIpa && stressIpa && wordEntry && !joined.has(i) &&
+        const stressedWord = isStressSong && showIpa && stressIpa && wordEntry &&
           removeStressMarks(cleanedWord.toLowerCase()) === removeStressMarks(wordEntry.word.toLowerCase())
           ? addStressMark(edgePunctuation.core, stressIpa)
           : edgePunctuation.core;
@@ -636,7 +617,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
 
         // Japanese characters keep no empty space above them, so a line with nothing to show
         // above it stays as tight as the lyrics themselves
-        const isLoadingWord = !displayContent && !!cleanedWord && !split?.part && (
+        const isLoadingWord = !displayContent && !!cleanedWord && (
           !!isWordLoading?.(cleanedWord, occurrenceMap[i] || 1) ||
           (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
             !!isPreloadPending?.((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)));
@@ -661,17 +642,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
 
         return (
-          <View
-            key={i}
-            // Every justified word says where it is: a phrase saved or selected later doesn't move it, so wouldn't ask again
-            onLayout={onWordLayout && input.justifyGap !== undefined
-              ? (event) => {
-                  reportWordRect(lineIndex, i, event.nativeEvent.layout);
-                  onWordLayout(i)(event);
-                }
-              : onWordLayout?.(i)}
-            style={{ alignItems: 'center' }}
-          >
+          <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
             {keepAnnotationSpace && (
               <View style={[styles.annotationSpace, roomStyle]}>
                 {shouldShowEmoji && (
@@ -760,36 +731,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 </>
               ))}
             </Text>
-            {!!wordEntry && !!joinedWord && joinedWord.part < joinedWord.count - 1 && inked(ink, (lit) => (
-              <PhraseBridge line={lineIndex} from={i} to={i + 2} color={lit ? Colors.primary : baseColor} fontSize={fontSize} lineHeight={lineH} />
-            ))}
           </View>
         );
   }
-}
-
-type JoinedPart = { phrase: string; part: number; count: number; occurrence: number };
-
-// Splits each phrase token back into its words and spaces, noting which phrase each word is of and which
-// time the phrase comes up in the line
-function spreadPhrases(grouped: string[]): { tokens: string[]; joined: Map<number, JoinedPart> } {
-  const tokens: string[] = [];
-  const joined = new Map<number, JoinedPart>();
-  const seen = new Map<string, number>();
-  for (const token of grouped) {
-    const phrase = cleanLyricWord(token);
-    const key = phrase.toLowerCase();
-    const occurrence = (seen.get(key) ?? 0) + 1;
-    if (phrase) seen.set(key, occurrence);
-    const pieces = token.trim() ? token.split(/(\s+)/).filter(Boolean) : [token];
-    const count = pieces.filter((piece) => piece.trim()).length;
-    let part = 0;
-    for (const piece of pieces) {
-      if (count > 1 && piece.trim()) joined.set(tokens.length, { phrase, part: part++, count, occurrence });
-      tokens.push(piece);
-    }
-  }
-  return { tokens, joined };
 }
 
 // The selected word is told apart by color only, never bold: bold is wider and re-wraps the paragraph around it

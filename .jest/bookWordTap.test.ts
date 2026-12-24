@@ -6,7 +6,7 @@ const src = (file: string) => readFileSync(join(__dirname, '..', 'src', file), '
 describe('Book mode word tap (LYR-213)', () => {
   it('Word Details goes back to the reader, not Learn, for a word tapped in a book', () => {
     const lookup = src('screens/WordLookupScreen.tsx');
-    const backs = lookup.match(/source === 'Learn' && bookId\) \{\s*navigation\.navigate\('Read', \{ bookId \}\)/g) ?? [];
+    const backs = lookup.match(/opened\.source === 'Learn' && opened\.bookId\) \{\s*navigation\.navigate\('Read', \{ bookId: opened\.bookId \}\)/g) ?? [];
     // the header's Back, which hardware back runs too (.jest/wordDetailsAndroidBack.test.ts)
     expect(backs).toHaveLength(1);
   });

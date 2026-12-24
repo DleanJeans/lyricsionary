@@ -7,7 +7,7 @@ describe('Word Details after deleting a context', () => {
   const screen: string = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
 
   it('keeps the removed context card after saving, until Word Details is left', () => {
-    const save = screen.slice(screen.indexOf('const handleSave = async'), screen.indexOf('const backToPage ='));
+    const save = screen.slice(screen.indexOf('const handleSave = async'), screen.indexOf('const openOnto ='));
     expect(save).not.toContain('setUndoData');
     // Saving changes the words, which must not fill the form in again under the removed card
     expect(screen).toContain('if (!isNewLookup && (wordId || !existingWord || undoData)) return;');

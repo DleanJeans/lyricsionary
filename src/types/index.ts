@@ -298,8 +298,9 @@ export type RootTabParamList = {
     bookId?: string;
     bookTitle?: string;
     bookAt?: BookPlace;
-    // The page this one was opened from by tapping a word in a context's line, which back goes to
-    from?: NonNullable<RootTabParamList['WordLookup']>;
+    // Set once a word in a context's line replaced the page's word: where Word Details was first opened from,
+    // which is where closing it goes
+    openedFrom?: { source?: 'Learn' | 'Words'; songId?: string; bookId?: string };
   } | undefined;
   /** from: the tab Settings was opened from, to go back to */
   Settings: { from?: string } | undefined;

@@ -27,9 +27,9 @@ describe('keeping a context card in place across a lookup (LYR-259)', () => {
     expect(findAnchorBlock(blocks, { ...anchor, songId: 'x' })).toBeUndefined();
   });
 
-  it('is aimed both by a tapped line word and by going back', () => {
+  it('is aimed by a tapped line word', () => {
     const screen = fs.readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
-    expect(screen.match(/openOnto\(/g)).toHaveLength(2);
+    expect(screen.match(/openOnto\(/g)).toHaveLength(1);
     expect(screen).toContain('{...cardAnchor.scrollProps}');
   });
 });

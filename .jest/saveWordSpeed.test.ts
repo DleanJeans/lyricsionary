@@ -34,7 +34,7 @@ describe('Save word in Word Details (LYR-270)', () => {
 
   it('draws the spinner first and does not wait for the writes', () => {
     const screen = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
-    const handleSave = screen.slice(screen.indexOf('const handleSave = '), screen.indexOf("// Where each page's card was"));
+    const handleSave = screen.slice(screen.indexOf('const handleSave = '), screen.indexOf("// The page about to open shows"));
     expect(handleSave.indexOf('setIsSaving(true)')).toBeLessThan(handleSave.indexOf('await afterPaint('));
     expect(handleSave.indexOf('await afterPaint(')).toBeLessThan(handleSave.indexOf('addOrUpdateWord('));
     expect(handleSave).not.toMatch(/await (addOrUpdateWord|updateWordEntry)\(/);

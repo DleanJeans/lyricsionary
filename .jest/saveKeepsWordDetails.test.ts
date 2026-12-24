@@ -6,7 +6,7 @@ describe('Save word', () => {
   it('does not navigate away from Word Details', () => {
     const screen: string = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     const start = screen.indexOf('const handleSave = async');
-    const end = screen.indexOf('const backToPage =');
+    const end = screen.indexOf('const openOnto =');
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const save = screen.slice(start, end);

@@ -9,8 +9,24 @@ describe('Word Details: Android Back', () => {
   // an earlier word's page instead of the screen Word Details was opened from, e.g. Read
   it('goes where the page shown now says, not where an earlier one did', () => {
     expect(listener).toContain('cancelRef.current()');
-    expect(listener).not.toContain('backToPage');
     expect(listener).not.toContain('navigation.');
     expect(screen).toContain('cancelRef.current = handleCancel;');
+  });
+});
+
+describe('Word Details: a word picked in a context card', () => {
+  const openLineWord = screen.slice(screen.indexOf('const openLineWord ='), screen.indexOf('const handleCancel ='));
+  const handleCancel = screen.slice(screen.indexOf('const handleCancel ='), screen.indexOf('cancelRef.current = handleCancel;'));
+
+  // LYR-319: each picked word stacked a level, so back walked through every word before closing
+  it('takes the place of the current one, keeping only where Word Details was first opened from', () => {
+    expect(openLineWord).toContain('openedFrom: route.params?.openedFrom ?? { source, songId, bookId },');
+    expect(openLineWord).not.toContain('from: route.params,');
+    expect(screen).not.toContain('backToPage');
+  });
+
+  it('closes to that place, not to the picked word\'s song', () => {
+    expect(handleCancel).toContain('const opened = route.params?.openedFrom ?? { source, songId, bookId };');
+    expect(handleCancel).not.toContain("navigate('WordLookup'");
   });
 });

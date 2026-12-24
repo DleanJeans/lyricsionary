@@ -771,7 +771,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         return true;
       }
 
-      // The latest one: this listener stays from an earlier word, whose page to go back to is not this one's
+      // The latest one: this listener stays from an earlier word, whose way back is not this one's
       cancelRef.current();
       return true;
     });
@@ -907,9 +907,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     void Promise.all(writes).catch((e) => console.error('Failed to save word', e));
   };
 
-  // Where each page's card was when one of its words was tapped, for going back to it
-  const leftAnchors = useRef(new Map<string, CardAnchor>());
-
   // The page about to open shows the card at this place on screen
   const openOnto = (params: LookupParams, anchor: CardAnchor) => {
     const key = lookupKeyOf(params);
@@ -917,17 +914,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     cardAnchor.aim(key, anchor);
   };
 
-  // A page opened by tapping a word in a context's line goes back to the page it came from first
-  const backToPage = () => {
-    const from = route.params?.from;
-    if (!from) return false;
-    const anchor = leftAnchors.current.get(lookupKeyOf(from));
-    if (anchor) openOnto(from, anchor);
-    navigation.navigate('WordLookup', from);
-    return true;
-  };
-
-  // A word of a context's line looks up on its own page, in that line's song, with back going to this page
+  // A word of a context's line looks up in this page's place, in that line's song. No level is added:
+  // back and the back arrow still close Word Details, to where it was first opened from
   const openLineWord = (tapped: string, tappedOccurrence: number, block: WordSenseData) => {
     const blockSong = block.songId ? useStore.getState().songs.find((song) => song.id === block.songId) : undefined;
     const saved = findSavedWord(useStore.getState().words, tapped, language);
@@ -943,27 +931,25 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       source: block.songId || songId || block.bookId ? 'Learn' : source,
       ...(block.bookId ? { bookId: block.bookId, bookTitle: block.bookTitle, bookAt: block.bookAt } : {}),
       occurrence: tappedOccurrence,
-      from: route.params,
+      openedFrom: route.params?.openedFrom ?? { source, songId, bookId },
     };
     // The line's card stays where it is on screen (LYR-259)
     cardAnchor.measure(block.uid, (offset) => {
       if (offset !== undefined) {
-        const card = { context: block.context, songId: block.songId, bookId: block.bookId, offset };
-        leftAnchors.current.set(lookupKey, { ...card, occurrence: block.occurrence });
-        openOnto(params, { ...card, songId: block.songId ?? songId, occurrence: tappedOccurrence });
+        openOnto(params, { context: block.context, songId: block.songId ?? songId, bookId: block.bookId, offset, occurrence: tappedOccurrence });
       }
       openWordDetails(params, { navigation });
     });
   };
 
   const handleCancel = () => {
-    if (backToPage()) return;
-    if (source === 'Words') {
+    const opened = route.params?.openedFrom ?? { source, songId, bookId };
+    if (opened.source === 'Words') {
       navigation.navigate('Words');
-    } else if (source === 'Learn' && bookId) {
-      navigation.navigate('Read', { bookId });
-    } else if (source === 'Learn' && songId) {
-      navigation.navigate('Learn', { songId });
+    } else if (opened.source === 'Learn' && opened.bookId) {
+      navigation.navigate('Read', { bookId: opened.bookId });
+    } else if (opened.source === 'Learn' && opened.songId) {
+      navigation.navigate('Learn', { songId: opened.songId });
     } else {
       navigation.goBack();
     }

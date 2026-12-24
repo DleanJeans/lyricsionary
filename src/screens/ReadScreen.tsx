@@ -275,9 +275,12 @@ export default function ReadScreen() {
   // place, and not from the chapter's start first (LYR-338)
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const openingFor = book ? `${book.id}:${route.params?.openKey ?? ''}` : null;
+  // The place asked for is used once: a text rebuilt under the open reader reopens at the saved place (LYR-362)
+  const askedFor = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (!book || !text || openedFor === openingFor) return;
-    const at = route.params?.at ?? book.position;
+    const at = (askedFor.current === openingFor ? undefined : route.params?.at) ?? book.position;
+    askedFor.current = openingFor;
     setChapter(Math.min(at.chapter, text.chapters.length - 1));
     setVisible(null);
     scrollTarget.current = at.paragraph;

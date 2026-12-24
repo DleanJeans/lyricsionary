@@ -1,5 +1,6 @@
 import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
+import { moveChapterPlaces } from './chapterPlaces';
 import type { ParsedBook } from '../utils/books/epub';
 
 /**
@@ -9,8 +10,11 @@ import type { ParsedBook } from '../utils/books/epub';
  * Returns whether the text changed.
  */
 export async function rebuildBook(bookId: string, parsed: ParsedBook, fileHash?: string): Promise<boolean> {
+  const textAt = () => useBooks.getState().books.find((b) => b.id === bookId)?.textAt;
+  const oldTextAt = textAt();
   const remap = await useBooks.getState().rebuildBookText(bookId, parsed, fileHash);
   if (!remap) return false;
+  await moveChapterPlaces(bookId, oldTextAt, textAt(), remap);
   const { words, updateWordEntry } = useStore.getState();
   for (const word of words) {
     if (!word.contexts?.some((c) => c.bookId === bookId && c.bookAt)) continue;

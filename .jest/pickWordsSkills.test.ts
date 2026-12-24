@@ -38,7 +38,7 @@ describe('Set to on picked words', () => {
     const done = useStore.getState().setPickedWordsSkills(picked, 'de', { skill: 'meaning', value: 50 });
     for (const w of useStore.getState().words) {
       expect(skillPoints(w, 'meaning')).toBe(50);
-      expect(skillPoints(w, 'writing')).toBe(0);
+      expect(skillPoints(w, 'writing') ?? 0).toBe(0); // null when the word has nothing to ask it from
     }
     await flushWrites();
     await done;

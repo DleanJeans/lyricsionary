@@ -1612,19 +1612,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             </View>
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>Note</Text>
-            <TextInput
-              style={[styles.fieldInput, styles.noteInput]}
-              value={note}
-              onChangeText={setNote}
-              placeholder="A mnemonic, a grammar tip..."
-              placeholderTextColor={Colors.textMuted}
-              multiline
-              accessibilityLabel="Note"
-            />
-          </View>
-
           {existingWord && hasCapitals(existingWord) && (
             <TouchableOpacity
               onPress={async () => {
@@ -1709,6 +1696,19 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               />
             </View>
           )}
+
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>Note</Text>
+            <TextInput
+              style={[styles.fieldInput, styles.noteInput]}
+              value={note}
+              onChangeText={setNote}
+              placeholder="A mnemonic, a grammar tip..."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              accessibilityLabel="Note"
+            />
+          </View>
         </View>
         )}
         </ScrollView>

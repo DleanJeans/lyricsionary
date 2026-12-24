@@ -33,6 +33,11 @@ describe('Word Details tabs', () => {
     }
   });
 
+  it('Word ends with the note, below the forms', () => {
+    expect(pane('word').indexOf('<WordForms')).toBeLessThan(pane('word').indexOf('accessibilityLabel="Note"'));
+    expect(pane('word').indexOf('accessibilityLabel="Note"')).toBeGreaterThan(pane('word').indexOf('Lowercase “'));
+  });
+
   it('go under the browser sheet when it is up, and Save stays under every tab', () => {
     const sheet = screen.slice(screen.indexOf('<PullUpSheet'), screen.indexOf('</PullUpSheet>'));
     expect(sheet.indexOf('WORD_TABS.map')).toBeGreaterThan(0);

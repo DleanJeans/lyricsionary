@@ -159,7 +159,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 5;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 6;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -182,6 +182,15 @@ interface DefinitionSection {
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+// Wiktionary's requests to editors where a sense has no meaning yet, e.g. teste's 'This term needs a translation
+// to English. Please help out and add a translation, then remove the text {{rfdef}}.'
+const PLACEHOLDER = /\bplease (?:help(?: out)? (?:and|to)? ?add|add (?:it|one|a (?:translation|definition)))\b|\bthis (?:term|word|entry) needs an? (?:english )?(?:translation|definition)\b|\{\{\s*(?:rfdef|rfgloss|rftrans)\b/i;
+
+/** Whether a definition only asks for a meaning to be added */
+export function isPlaceholderDefinition(html: string): boolean {
+  return PLACEHOLDER.test(stripDefinitionHtml(html));
+}
 
 /** Plain text of a definition's HTML, without nested sub-sense lists or example blocks */
 export function stripDefinitionHtml(html: string): string {
@@ -502,7 +511,7 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
       if (section.language?.toLowerCase() !== target) continue;
       const partOfSpeech = section.partOfSpeech ?? '';
       for (const { definition: rawDefinition } of section.definitions ?? []) {
-        if (!rawDefinition) continue;
+        if (!rawDefinition || isPlaceholderDefinition(rawDefinition)) continue;
         const definition = removeQuotations(rawDefinition);
         const person = getPersonForm(definition);
         if (person) {
@@ -703,7 +712,7 @@ export function parseBaseForm(response: unknown, language: string): string | und
       for (const { definition: rawDefinition } of section.definitions ?? []) {
         const definition = rawDefinition && removeQuotations(rawDefinition);
         const text = definition ? stripDefinitionHtml(definition) : '';
-        if (!definition || !text || subForms.has(text)) continue;
+        if (!definition || !text || subForms.has(text) || isPlaceholderDefinition(definition)) continue;
         const lemma = getInflectionLemma(definition);
         if (!lemma) return undefined;
         lemmas.add(lemma);

@@ -30,6 +30,7 @@ import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
+import { keepBookCountsFresh } from './src/services/bookCounts';
 import { startsInBooksMode } from './src/utils/appMode';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview, type ReviewSetup } from './src/navigation/reviewHost';
@@ -183,6 +184,8 @@ function AppContent() {
   // A review left half way on another device carries on here once a sync brings it (LYR-204)
   const launchSetupRef = useRef(launchSetup);
   launchSetupRef.current = launchSetup;
+  // Book mode's Top Seen list is counted in the background after a book is imported, and saved (LYR-313)
+  useEffect(() => keepBookCountsFresh(), []);
   useEffect(() => onSyncedReview((change) => void takeOverSyncedReview(change, { setup: () => launchSetupRef.current(), beforeReady: setResumedReview })), []);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;

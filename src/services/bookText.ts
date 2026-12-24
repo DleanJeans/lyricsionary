@@ -37,6 +37,18 @@ export async function deleteBookText(bookId: string): Promise<void> {
   if (file.exists) file.delete();
 }
 
+// The books' ranked words (services/bookCounts), beside the texts under a name no book has
+export async function saveBookCounts(json: string): Promise<void> {
+  const file = bookFile('word-counts');
+  if (!file.exists) file.create();
+  file.write(json);
+}
+
+export async function loadBookCounts(): Promise<string | null> {
+  const file = bookFile('word-counts');
+  return file.exists ? file.text() : null;
+}
+
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
 export async function pickBookFile(): Promise<{ name: string; data: Uint8Array } | null> {
   const { File } = fileSystem();

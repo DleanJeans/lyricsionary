@@ -44,6 +44,17 @@ export async function deleteBookText(bookId: string): Promise<void> {
   await run('readwrite', (store) => store.delete(bookId));
 }
 
+// The books' ranked words (services/bookCounts), beside the texts under a key no book has
+const COUNTS_KEY = '__word-counts';
+
+export async function saveBookCounts(json: string): Promise<void> {
+  await run('readwrite', (store) => store.put(json, COUNTS_KEY));
+}
+
+export async function loadBookCounts(): Promise<string | null> {
+  return (await run<string | undefined>('readonly', (store) => store.get(COUNTS_KEY))) ?? null;
+}
+
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
 export function pickBookFile(): Promise<{ name: string; data: Uint8Array } | null> {
   return new Promise((resolve, reject) => {

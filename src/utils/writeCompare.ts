@@ -276,6 +276,28 @@ export function acceptWriting(result: WriteResult): WriteResult {
   return { ...result, guess, right, close: 0, missed: 0, hinted: words.length - right, total: words.length, points: right, orderDiffers: false, accepted: true };
 }
 
+/** What a check writes to a saved sentence */
+export interface WriteAttempt {
+  source: string;
+  guess: string;
+  translation: string;
+  hints?: string[];
+  back?: string;
+  built?: boolean;
+}
+
+/**
+ * A saved sentence after trying it again: the new attempt replaces what was saved, so its score
+ * updates, unless it scores lower or is of another sentence (then null)
+ */
+export function retriedEntry<E extends WriteAttempt>(entry: E, attempt: WriteAttempt, before: WriteResult, after: WriteResult): E | null {
+  const same = (text: string) => text.trim().replace(/\s+/g, ' ');
+  const share = (r: WriteResult) => (r.total ? r.points / r.total : 0);
+  if (same(entry.source) !== same(attempt.source) || share(after) < share(before)) return null;
+  const { guess, translation, hints, back, built } = attempt;
+  return { ...entry, guess, translation, hints, back, built };
+}
+
 /** DeepL's words in a scrambled order, for building the sentence from them (no punctuation) */
 export function scrambleWords(translation: string, random: () => number = Math.random): string[] {
   const words = tokenize(translation).filter((t) => t.word).map((t) => t.text);

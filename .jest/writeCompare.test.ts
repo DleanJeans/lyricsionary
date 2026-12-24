@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retriedEntry, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -200,5 +200,23 @@ describe('isExactMatch', () => {
   it('in Translate counts the whole pasted sentence without the way back', () => {
     const result = compareTranslating('Ich bin müde.', 'I am tired', 'I am tired.', 'Ich bin müde.');
     expect(result).toMatchObject({ right: 3, total: 3, foreign: true });
+  });
+});
+
+describe('retriedEntry: a saved sentence tried again', () => {
+  const entry = { id: 'w1', at: 5, source: 'I could not sleep', guess: 'Ich kann schlafen', translation: 'Ich konnte nicht schlafen', hints: ['nicht'] };
+  const attempt = (guess: string) => ({ source: entry.source, guess, translation: entry.translation, hints: [] });
+  const score = (guess: string) => compareWriting(guess, entry.translation);
+
+  it('takes a better attempt, keeping its id and when it was saved', () => {
+    const right = 'Ich konnte nicht schlafen';
+    const next = retriedEntry(entry, attempt(right), score(entry.guess), score(right));
+    expect(next).toMatchObject({ id: 'w1', at: 5, guess: right, hints: [] });
+    expect(compareWriting(next!.guess, next!.translation).points).toBe(4);
+  });
+
+  it('keeps the saved one when the attempt is worse or of another sentence', () => {
+    expect(retriedEntry(entry, attempt('Ich'), score(entry.guess), score('Ich'))).toBeNull();
+    expect(retriedEntry(entry, { ...attempt('Ich'), source: 'Something else' }, score('x'), score('Ich'))).toBeNull();
   });
 });

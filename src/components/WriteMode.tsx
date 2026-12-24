@@ -32,6 +32,7 @@ import {
   linkLabel,
   linkUrl,
   newWordsToSave,
+  retriedEntry,
   writePickerLanguages,
   type WriteResult,
   type WriteToken,
@@ -371,6 +372,11 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     // Saved words written right count toward Writing (not when picked from the scrambled words) and give Meaning a little, even before it is full
     const found = translating && !compared.foreign ? [] : writeGains(words, compared, to, Date.now());
     setGains(found);
+    // A saved sentence tried again: the saved score follows, unless this attempt did worse
+    const saved = entries.find((e) => e.id === savedId && e.from === from && e.to === to);
+    const attempt = { source: lineSource, guess: guess.trim(), translation: text, hints, back: backUsed ?? undefined, built: compared.built || undefined };
+    const updated = saved && retriedEntry(saved, attempt, entryResult(saved, sameWord), compared);
+    if (updated) setEntries(entries.map((e) => (e.id === updated.id ? updated : e)));
     const writing = found.filter((g) => g.skills.some((s) => s.skill === 'writing' && s.to > s.from)).map((g) => ({ id: g.entry.id, correct: true }));
     const meaning = found.filter((g) => g.skills.some((s) => s.skill === 'meaning' && s.to > s.from)).map((g) => g.entry.id);
     void (async () => {

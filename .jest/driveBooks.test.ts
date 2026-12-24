@@ -14,6 +14,7 @@ const savedTexts = new Map<string, unknown>();
 vi.mock('../src/services/bookText', () => ({
   saveBookText: async (text: { bookId: string }) => void savedTexts.set(text.bookId, text),
   loadBookText: async (id: string) => savedTexts.get(id) ?? null,
+  deleteBookFileRef: async () => {},
   deleteBookText: async (id: string) => void savedTexts.delete(id),
   pickBookFile: async () => null,
 }));

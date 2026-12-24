@@ -156,6 +156,8 @@ export interface Book {
   textBytes?: number;
   /** The Drive file it was imported from (the import folder), so it isn't imported again */
   driveFileId?: string;
+  /** Another file was picked for it since (LYR-359): Reimport doesn't go back to the Drive one */
+  driveFileReplaced?: boolean;
   /** Only on this device: the book came from another device and its text isn't here until it's downloaded. Never synced */
   notHere?: boolean;
 }

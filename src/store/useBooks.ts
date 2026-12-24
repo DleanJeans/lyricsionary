@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from '../services/storageWrites';
-import { deleteBookText, loadBookText, saveBookText } from '../services/bookText';
+import { deleteBookFileRef, deleteBookText, loadBookText, saveBookText } from '../services/bookText';
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
@@ -166,6 +166,7 @@ export const useBooks = create<BooksState>((set, get) => ({
     set({ books, currentBookId: currentBookId && byId.has(currentBookId) ? currentBookId : books[0]?.id ?? null });
     await saveBooks(books);
     for (const id of gone) {
+      await deleteBookFileRef(id).catch(() => {});
       await deleteBookText(id).catch(() => {});
       await deleteBookCover(id).catch(() => {});
       forgetBookCover(id);
@@ -188,6 +189,7 @@ export const useBooks = create<BooksState>((set, get) => ({
     const books = unlinkBook(get().books, id).filter((b) => b.id !== id);
     set({ books, currentBookId: get().currentBookId === id ? books[0]?.id ?? null : get().currentBookId });
     await saveBooks(books);
+    await deleteBookFileRef(id).catch(() => {});
     await deleteBookText(id).catch(() => {});
     await deleteBookCover(id).catch(() => {});
     forgetBookCover(id);

@@ -1,5 +1,5 @@
 /** One IndexedDB database with a single key-value store (web only), opened on first use */
-export function createWebStore(dbName: string, storeName: string) {
+export function createWebStore<T = string>(dbName: string, storeName: string) {
   let dbPromise: Promise<IDBDatabase> | null = null;
 
   function open(): Promise<IDBDatabase> {
@@ -26,8 +26,8 @@ export function createWebStore(dbName: string, storeName: string) {
 
   return {
     open,
-    get: async (key: string): Promise<string | null> => (await run<string | undefined>('readonly', (store) => store.get(key))) ?? null,
-    put: async (key: string, value: string): Promise<void> => {
+    get: async (key: string): Promise<T | null> => (await run<T | undefined>('readonly', (store) => store.get(key))) ?? null,
+    put: async (key: string, value: T): Promise<void> => {
       await run('readwrite', (store) => store.put(value, key));
     },
     remove: async (key: string): Promise<void> => {

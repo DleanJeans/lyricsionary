@@ -19,7 +19,8 @@ import { Text, TextInput } from '../components/Text';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
-import { pickBookFile } from '../services/bookText';
+import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef } from '../services/bookText';
+import { forgetBookFile, readSavedBookFile } from '../services/savedBookFile';
 import { rebuildBook } from '../services/rebuildBook';
 import { countBookWords, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
 import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
@@ -34,6 +35,8 @@ interface PendingImport {
   size: number;
   parsed: ParsedBook;
   fileHash: string;
+  /** The picked file, to read again on Reimport (LYR-359) */
+  ref?: BookFileRef;
   title: string;
   author: string;
   language: string;
@@ -66,6 +69,7 @@ export default function BooksScreen() {
   const openBook = useBooks((s) => s.openBook);
   const deleteBook = useBooks((s) => s.deleteBook);
   const setCover = useBooks((s) => s.setCover);
+  const updateBook = useBooks((s) => s.updateBook);
   const linkVersions = useBooks((s) => s.linkVersions);
   const unlinkVersion = useBooks((s) => s.unlinkVersion);
   // The book being linked as a version of another one picked from the list (LYR-217)
@@ -77,6 +81,13 @@ export default function BooksScreen() {
   const [toDelete, setToDelete] = useState<Book | null>(null);
   // The book whose long-press menu is open
   const [menuBook, setMenuBook] = useState<Book | null>(null);
+  // The id of that book when a file is remembered for it, so Reimport won't ask for one (LYR-359)
+  const [hasFileRef, setHasFileRef] = useState<string | null>(null);
+  useEffect(() => {
+    setHasFileRef(null);
+    const id = menuBook?.id;
+    if (id) void loadBookFileRef(id).then((ref) => ref && setHasFileRef(id), () => {});
+  }, [menuBook?.id]);
   const [notice, setNotice] = useState<BooksNotice | null>(null);
   // Books on Google Drive (LYR-219)
   const signedIn = useSyncStatus((s) => !!s.user);
@@ -110,6 +121,7 @@ export default function BooksScreen() {
         size: file.data.length,
         parsed,
         fileHash: hashBytes(file.data),
+        ref: file.ref,
         title: parsed.title,
         author: parsed.author ?? '',
         language: parsed.language ?? '',
@@ -143,19 +155,36 @@ export default function BooksScreen() {
     }
   };
 
-  // Reimport (LYR-227): picks the book's EPUB again and rebuilds its text with today's import, keeping the book
+  // Reimport (LYR-227): reads the book's EPUB again, picking it only when there's no saved one or another file
+  // was asked for (LYR-359), and rebuilds its text with today's import, keeping the book
   // itself (title, languages, cover, linked versions), its reading place and the word contexts saved from it
-  const reimport = async (book: Book) => {
+  const reimport = async (book: Book, anotherFile = false) => {
     setMenuBook(null);
     setError(null);
     setNotice(null);
     try {
-      const file = await pickBookFile();
+      const saved = anotherFile ? null : await readSavedBookFile(book);
+      const file = saved ? { data: saved, ref: undefined } : await pickBookFile();
       if (!file) return;
       setBusy(true);
       await new Promise((resolve) => setTimeout(resolve, 30));
-      const parsed = parseEpub(file.data);
-      const changed = await rebuildBook(book.id, parsed, hashBytes(file.data));
+      let parsed: ParsedBook;
+      let changed: boolean;
+      const fileHash = hashBytes(file.data);
+      try {
+        parsed = parseEpub(file.data);
+        changed = await rebuildBook(book.id, parsed, fileHash);
+      } catch (e) {
+        // A saved file that is no longer this book's EPUB isn't tried again
+        if (saved) await forgetBookFile(book.id);
+        throw e;
+      }
+      if (!saved) {
+        // The picked file replaces the remembered one, and the Drive file it came from when it differs
+        if (file.ref) await saveBookFileRef(book.id, file.ref).catch(() => {});
+        else await forgetBookFile(book.id);
+        if (book.driveFileId && fileHash !== book.fileHash) updateBook(book.id, { driveFileReplaced: true });
+      }
       void saveBooksToDrive();
       setNotice(reimportNotice(book.title, changed ? parsed.chapters.length : undefined));
     } catch (e) {
@@ -187,6 +216,7 @@ export default function BooksScreen() {
           languages: [pending.language],
           fileHash: pending.fileHash,
         }));
+      if (pending.ref) await saveBookFileRef(book.id, pending.ref).catch(() => {});
       setPending(null);
       void saveBooksToDrive();
       void open(book);
@@ -402,6 +432,9 @@ export default function BooksScreen() {
       <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
         <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
         <SheetAction icon="refresh-outline" label="Reimport from its EPUB" onPress={() => menuBook && reimport(menuBook)} />
+        {!!menuBook && (hasFileRef === menuBook.id || (!!menuBook.driveFileId && !menuBook.driveFileReplaced && driveAvailable())) && (
+          <SheetAction icon="document-outline" label="Reimport from another file…" onPress={() => reimport(menuBook, true)} />
+        )}
         {sorted.length > 1 && (
           <SheetAction
             icon="link-outline"

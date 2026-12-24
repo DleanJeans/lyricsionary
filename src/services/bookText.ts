@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireOptionalNativeModule } from 'expo';
 import type { BookText } from '../types';
 import { resplitBookText } from '../utils/books/sentences';
@@ -49,13 +50,46 @@ export async function loadBookCounts(): Promise<string | null> {
   return file.exists ? file.text() : null;
 }
 
+/** A picked EPUB that can be read again: on Android its content URI, which the picker keeps access to (LYR-359) */
+export type BookFileRef = string;
+
+/** Each book's file, on this device only: a map of book id to content URI */
+const FILES_KEY = '@lyricsionary_book_files';
+
+async function readRefs(): Promise<Record<string, string>> {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(FILES_KEY)) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveBookFileRef(bookId: string, ref: BookFileRef): Promise<void> {
+  await AsyncStorage.setItem(FILES_KEY, JSON.stringify({ ...(await readRefs()), [bookId]: ref }));
+}
+
+export async function loadBookFileRef(bookId: string): Promise<BookFileRef | null> {
+  return (await readRefs())[bookId] ?? null;
+}
+
+export async function deleteBookFileRef(bookId: string): Promise<void> {
+  const { [bookId]: gone, ...rest } = await readRefs();
+  if (gone !== undefined) await AsyncStorage.setItem(FILES_KEY, JSON.stringify(rest));
+}
+
+/** The bytes of a file picked before; throws when it was moved or deleted */
+export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
+  const { File } = fileSystem();
+  return new File(ref).bytes();
+}
+
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
-export async function pickBookFile(): Promise<{ name: string; data: Uint8Array } | null> {
+export async function pickBookFile(): Promise<{ name: string; data: Uint8Array; ref?: BookFileRef } | null> {
   const { File } = fileSystem();
   try {
     const picked = await File.pickFileAsync(undefined, 'application/epub+zip');
     const file = Array.isArray(picked) ? picked[0] : picked;
-    return file ? { name: file.name, data: await file.bytes() } : null;
+    return file ? { name: file.name, data: await file.bytes(), ref: file.uri } : null;
   } catch (e) {
     if (e instanceof Error && /cancel/i.test(e.message)) return null;
     throw e;

@@ -10,7 +10,7 @@ import { shrinkCover } from './coverShrink';
 import { persist } from './storageWrites';
 import { useSyncStatus } from './sync/cloudSync';
 import { canUseDrive, driveToken, forgetDriveToken, prepareDriveAuth } from './driveAuth';
-import { deleteFile, DriveError, listAppFiles, listFiles, readFileBytes, readFileText, saveAppFile, type DriveFile } from './drive';
+import { deleteFile, DriveError, fileExists, listAppFiles, listFiles, readFileBytes, readFileText, saveAppFile, type DriveFile } from './drive';
 import { hashBytes, parseEpub } from '../utils/books/epub';
 import {
   APPDATA_SCOPE, coverFileName, DRIVE_SEEN_KEY, DRIVE_SETTINGS_KEY, driveWork, foldersQuery, inboxQuery, needsSaving, newInboxFiles,
@@ -339,6 +339,14 @@ export async function fetchMissingCovers(): Promise<void> {
 /** The folders in a folder of My Drive ('root'), for choosing the import folder; asks Google to allow reading Drive */
 export async function listDriveFolders(parentId = 'root'): Promise<DriveFile[] | null> {
   return withToken([APPDATA_SCOPE, READONLY_SCOPE], true, (token) => listFiles(token, { q: foldersQuery(parentId), orderBy: 'name' }));
+}
+
+/**
+ * The bytes of the Drive file a book was imported from (LYR-359), or null when it's gone or Drive can't be used
+ * here (signed out, not allowed). Call it from a click. Throws when Drive fails otherwise, e.g. offline.
+ */
+export async function readDriveFolderFile(fileId: string): Promise<Uint8Array | null> {
+  return withToken([APPDATA_SCOPE, READONLY_SCOPE], true, async (token) => ((await fileExists(token, fileId)) ? readFileBytes(token, fileId) : null));
 }
 
 /** Sets or clears the import folder; a new folder is checked at once */

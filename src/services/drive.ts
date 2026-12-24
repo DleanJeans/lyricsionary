@@ -86,6 +86,17 @@ export async function readFileBytes(token: string, fileId: string): Promise<Uint
   return new Uint8Array(await (await call(token, `${API}/files/${encodeURIComponent(fileId)}?alt=media`)).arrayBuffer());
 }
 
+/** Whether a file of the user's Drive is still there: not deleted, and not in the trash */
+export async function fileExists(token: string, fileId: string): Promise<boolean> {
+  try {
+    const file = (await (await call(token, `${API}/files/${encodeURIComponent(fileId)}?fields=trashed`)).json()) as { trashed?: boolean };
+    return !file.trashed;
+  } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return false;
+    throw e;
+  }
+}
+
 export async function deleteFile(token: string, fileId: string): Promise<void> {
   try {
     await call(token, `${API}/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });

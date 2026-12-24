@@ -69,6 +69,8 @@ import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import HostedReviewPane from '../components/HostedReviewPane';
+import { LearnWordPlaceholder, learnSplitStyles } from '../components/learnSplitStyles';
+import { useLearnSplit } from '../hooks/useLearnSplit';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
@@ -89,8 +91,7 @@ import { showsSpotifyBar, showsSpotifyMenu } from '../utils/spotifyMenu';
 import { usePersistedState } from '../hooks/usePersistedState';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, onLookupDismissed, useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { clampSplitWidth, fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
-import { useResizeDrag } from '../hooks/useResizeDrag';
+import { fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
@@ -326,29 +327,9 @@ export default function LearnScreen() {
     useEmbeddedLookup.getState().close();
   }, [activeSongId]);
   // Dragging the line between the lyrics and the right panel resizes it (width kept)
-  const [storedRightWidth, setStoredRightWidth] = usePersistedState('@lyricsionary_learn_split_width', 0, (v): v is number => typeof v === 'number');
-  const [mainWidth, setMainWidth] = useState(0);
+  const { rightWidth, setMainWidth, splitResizer } = useLearnSplit();
   // The left half's width: the song pill in the quiz header ends at its right edge, not the screen's
   const [leftWidth, setLeftWidth] = useState(0);
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const rightWidth = clampSplitWidth(dragWidth ?? storedRightWidth, mainWidth);
-  const dragStart = useRef(0);
-  const rightWidthRef = useRef(0);
-  rightWidthRef.current = rightWidth || Math.round(mainWidth * 0.4);
-  const mainWidthRef = useRef(0);
-  mainWidthRef.current = mainWidth;
-  const splitResizer = useResizeDrag({
-    onStart: () => {
-      dragStart.current = rightWidthRef.current;
-    },
-    // The right panel grows as the line moves left
-    onMove: (dx) => setDragWidth(clampSplitWidth(dragStart.current - dx, mainWidthRef.current)),
-    onEnd: (dx) => {
-      const w = clampSplitWidth(dragStart.current - dx, mainWidthRef.current);
-      setDragWidth(null);
-      setStoredRightWidth(w);
-    },
-  });
   const closeWordCard = useCallback(() => (isWide ? setSelectedWord(null) : setClosingWordCard(true)), [isWide]);
   // Word Details' X in the right panel lets go of the word, so its highlight in the lyrics and translation clears
   useEffect(() => onLookupDismissed(() => {
@@ -2825,7 +2806,7 @@ export default function LearnScreen() {
       {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
           stay mounted when a browser window is resized across the breakpoint */}
       <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
-        <View style={isWide ? styles.wideLeft : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
+        <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
           {isWide && learnHeader}
           {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
@@ -2833,12 +2814,12 @@ export default function LearnScreen() {
         </View>
         {isWide && (
           /* ── Wide: right word/controls panel beside the lyrics ── */
-          <View {...splitResizer} style={styles.wideResizeHandle}>
-            <View style={styles.wideRightDivider} />
+          <View {...splitResizer} style={learnSplitStyles.handle}>
+            <View style={learnSplitStyles.divider} />
           </View>
         )}
         {isWide && (
-          <View style={[styles.wideRight, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && styles.wideRightLookup]}>
+          <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && learnSplitStyles.rightLookup]}>
             {/* While writing, Write mode (over this) shows Word Details in its own panel */}
             {lookupParams && !writing ? (
               <View style={styles.wideRightStack}>
@@ -2847,10 +2828,7 @@ export default function LearnScreen() {
                 <View style={styles.wideRightStackLookup}><WordLookupScreen embedded /></View>
               </View>
             ) : wordPanel ?? (
-              <View style={styles.wordPlaceholder}>
-                <Ionicons name="finger-print-outline" size={40} color={Colors.textMuted} />
-                <Text style={styles.wordPlaceholderText}>Tap a word to look it up</Text>
-              </View>
+              <LearnWordPlaceholder />
             )}
           </View>
         )}
@@ -3012,32 +2990,8 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
-  wideLeft: {
-    flex: 3,
-    minWidth: 0,
-  },
-  wideRightDivider: {
-    width: 1,
-    height: '100%',
-    backgroundColor: Colors.border,
-  },
-  // A wider strip around the 1px line to grab
-  wideResizeHandle: {
-    width: 9,
-    marginHorizontal: -4,
-    zIndex: 1,
-    alignItems: 'center',
-    ...(Platform.OS === 'web' ? ({ cursor: 'col-resize', touchAction: 'none', userSelect: 'none' } as object) : null),
-  },
   wideRightStack: { flex: 1 },
   wideRightStackLookup: { flex: 1 },
-  wideRightLookup: {
-    padding: 0,
-  },
-  wideRight: {
-    flex: 2,
-    padding: 16,
-  },
   reviewStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3084,17 +3038,6 @@ const styles = StyleSheet.create({
     maxHeight: '85%',
     backgroundColor: Colors.surface,
     borderRadius: 16,
-  },
-  wordPlaceholder: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 12,
-  },
-  wordPlaceholderText: {
-    color: Colors.textMuted,
-    fontSize: 14,
-    textAlign: 'center',
   },
   header: {
     paddingHorizontal: 16,

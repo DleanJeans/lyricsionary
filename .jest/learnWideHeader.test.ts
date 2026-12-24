@@ -8,9 +8,9 @@ const source: string = readFileSync(join(__dirname, '../src/screens/LearnScreen.
 
 describe('Learn header on wide layouts', () => {
   it('sits in the left pane, so the split line runs up to the top of the screen', () => {
-    const left = source.indexOf('styles.wideLeft : styles.narrowLeft');
+    const left = source.indexOf('learnSplitStyles.left : styles.narrowLeft');
     const inLeft = source.indexOf('{isWide && learnHeader}', left);
-    const divider = source.indexOf('styles.wideResizeHandle', left);
+    const divider = source.indexOf('learnSplitStyles.handle', left);
     expect(inLeft).toBeGreaterThan(left);
     expect(inLeft).toBeLessThan(divider);
     expect(source).toContain('{!isWide && learnHeader}');

@@ -22,7 +22,7 @@ describe('resizing across the wide breakpoint keeps the app state', () => {
   it('keeps Learn\'s lyrics (and the review in them) in one place in the tree on both layouts', () => {
     const src = read('src/screens/LearnScreen.tsx');
     expect(src).not.toContain('/* ── Narrow: stacked ── */');
-    expect(src).toContain('isWide ? styles.wideLeft : styles.narrowLeft');
+    expect(src).toContain('isWide ? learnSplitStyles.left : styles.narrowLeft');
   });
 
   it('web addresses stay /learn and /words now that the tabs always sit inside the drawer', () => {

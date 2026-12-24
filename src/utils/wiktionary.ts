@@ -159,7 +159,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 6;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 7;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -167,6 +167,9 @@ const MAX_LEMMA_SUGGESTIONS = 4;
 const MAX_LEMMAS = 2;
 // Forms of forms, e.g. the feminine vidée of the participle vidé of vider
 const MAX_LEMMA_DEPTH = 2;
+// Older stages of a language, nearest first, whose meanings stand in for a word the language gives none for,
+// e.g. teste's "head" in Middle French and Old French
+const OLDER_LANGUAGES: Record<string, string[]> = { French: ['Middle French', 'Old French'] };
 // Longer phrases read as explanations rather than translations to write next to the word
 const MAX_GLOSS_WORDS = 4;
 
@@ -654,7 +657,11 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
     ? [entry.glosses, ...lemmaLists.map((list) => list.slice(0, MAX_LEMMA_SUGGESTIONS))]
     : [entry.glosses, ...lemmaLists];
   const suggestions = mergeSuggestions(sources.filter((list) => list.length > 0));
-  return suggestions.length > 0 ? suggestions : entry.definitions.slice(0, MAX_DEFINITIONS);
+  const own = suggestions.length > 0 ? suggestions : entry.definitions.slice(0, MAX_DEFINITIONS);
+  const older = OLDER_LANGUAGES[getWiktionaryLanguage(language)];
+  if (own.length > 0 || !older) return own;
+  const lists = await Promise.all(older.map((name) => getDefinitionsForTitle(title, name, depth)));
+  return mergeSuggestions(lists.filter((list) => list.length > 0));
 }
 
 /**

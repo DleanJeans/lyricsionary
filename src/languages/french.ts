@@ -43,10 +43,26 @@ export function isClippedWord(word: string): boolean {
   return !/^[aeiouyàâäéèêëîïôöùûüœæh]/.test(match[2]);
 }
 
-/** Full forms to look a clipped French word like d'jà up as when Wiktionary has no page for it, e.g. déjà; else empty */
+/**
+ * What Wiktionary may file a phrase under, best first, e.g. maître mot and maître-mot for maîtres mots: its words
+ * without a plural s, spaced or hyphenated. A split phrase (with an ellipsis) has none.
+ */
+function frenchPhraseForms(phrase: string): string[] {
+  const words = phrase.trim().split(/\s+/);
+  if (words.length < 2 || words.includes('…')) return [];
+  const singular = words.map((w) => w.replace(/(?<=\p{L}{2})s$/u, ''));
+  const forms = [singular.join(' '), singular.join('-'), words.join('-')];
+  return [...new Set(forms)].filter((form) => form !== phrase);
+}
+
+/**
+ * Full forms to look a French word up as when Wiktionary has no page for it: a clipped word's, e.g. déjà for d'jà,
+ * or a phrase's, e.g. maître-mot for maîtres mots; else empty
+ */
 export function frenchFullForms(word: string): string[] {
   const lower = normalizeClipped(word);
   if (FRENCH_CLIPPED_WORDS[lower]) return FRENCH_CLIPPED_WORDS[lower];
+  if (/\s/.test(lower.trim())) return frenchPhraseForms(lower);
   if (!isClippedWord(word)) return [];
   // The apostrophe stands for a dropped e: lend'main -> lendemain, r'garde -> regarde, d'jà -> déjà
   return ['e', 'é', 'è'].map((vowel) => lower.replace("'", vowel));

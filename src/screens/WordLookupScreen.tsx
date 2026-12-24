@@ -274,11 +274,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   // The page came from a typed address, so it may be another word's: its IPA isn't read
   const typedAddressRef = useRef(false);
   const pageUrlRef = useRef('');
-  /** The flag for the page on screen, which links may have taken off the looked-up word's Wiktionary */
-  const flagFor = (url: string) =>
-    wiktionaryWord && !isNumberWord(wiktionaryWord)
-      ? wiktionaryFlag(language, showsNativeWiktionary(url, language) ?? !!nativeUrl) : null;
-  const flag = flagFor(pageUrl || currentUrl);
   // Loads an address, afresh if it's the source the page has since moved on from
   const loadUrl = (url: string) => {
     pageUrlRef.current = url;
@@ -381,6 +376,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const nativeKey = `${wiktionaryWord}|${language}`;
   const nativeUrl = flagChoice?.key === nativeKey ? flagChoice.url
     : nativePage?.key === nativeKey ? nativePage.url : undefined;
+  /** The flag for the page on screen, which links may have taken off the looked-up word's Wiktionary */
+  const flagFor = (url: string) =>
+    wiktionaryWord && !isNumberWord(wiktionaryWord)
+      ? wiktionaryFlag(language, showsNativeWiktionary(url, language) ?? !!nativeUrl) : null;
+  const flag = flagFor(pageUrl || currentUrl);
   const nativeUrlRef = useRef(nativeUrl);
   nativeUrlRef.current = nativeUrl;
 

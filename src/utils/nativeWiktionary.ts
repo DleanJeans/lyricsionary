@@ -87,6 +87,25 @@ export async function getNativeWiktionaryUrl(word: string, language: string): Pr
   return code ? nativePageUrl(code, (await nativeTitle(code, word)) ?? word) : null;
 }
 
+/** The Wiktionary and entry an address shows, e.g. { code: 'fr', title: 'chien' }; null for other sites */
+export function wiktionaryPageOf(url: string): { code: string; title: string } | null {
+  const match = /^https?:\/\/([a-z-]+)(?:\.m)?\.wiktionary\.org\/(?:wiki\/([^?#]+)|w\/index\.php\?(?:[^#]*&)?title=([^&#]+))/.exec(url);
+  if (!match) return null;
+  let title = match[2] ?? match[3];
+  try {
+    title = decodeURIComponent(title);
+  } catch {}
+  // Split pages ("a/languages_A_to_L") are one entry
+  title = title.replace(/\/languages_(A_to_L|M_to_Z)$/, '').replace(/_/g, ' ');
+  return { code: match[1], title };
+}
+
+/** Whether the address shows the language's own Wiktionary; undefined when it isn't a Wiktionary entry */
+export function showsNativeWiktionary(url: string, language: string): boolean | undefined {
+  const page = wiktionaryPageOf(url);
+  return page ? page.code === nativeWiktionaryCode(language) : undefined;
+}
+
 /** The flag to switch Wiktionary with: the language's own, or the British one to go back; null if there's no other */
 export function wiktionaryFlag(language: string, showingNative: boolean): string | null {
   if (!nativeWiktionaryCode(language)) return null;

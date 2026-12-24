@@ -1,5 +1,5 @@
 import { wiktionaryFlagJS } from '../src/utils/wiktionaryPageJS';
-import { findNativeWiktionaryPage, getNativeWiktionaryUrl, nativeWiktionaryCode, wiktionaryFlag } from '../src/utils/nativeWiktionary';
+import { findNativeWiktionaryPage, getNativeWiktionaryUrl, nativeWiktionaryCode, showsNativeWiktionary, wiktionaryFlag, wiktionaryPageOf } from '../src/utils/nativeWiktionary';
 import { resetWiktionaryFetchForTests } from '../src/utils/wiktionaryFetch';
 
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
@@ -76,5 +76,22 @@ describe('the flag button', () => {
     expect(button.textContent).toBe('🇫🇷');
     click({ preventDefault: () => {}, stopPropagation: () => {} });
     expect(posted).toEqual(['{"type":"toggleWiktionary"}']);
+  });
+});
+
+describe('the entry on screen, after following links', () => {
+  it('is read from the address', () => {
+    expect(wiktionaryPageOf('https://en.m.wiktionary.org/wiki/chien#French')).toEqual({ code: 'en', title: 'chien' });
+    expect(wiktionaryPageOf('https://fr.m.wiktionary.org/wiki/pomme_de_terre?minervanightmode=1'))
+      .toEqual({ code: 'fr', title: 'pomme de terre' });
+    expect(wiktionaryPageOf('https://fr.wiktionary.org/w/index.php?title=%C3%A9t%C3%A9&oldid=1')).toEqual({ code: 'fr', title: 'été' });
+    expect(wiktionaryPageOf('https://en.wiktionary.org/wiki/a/languages_A_to_L')).toEqual({ code: 'en', title: 'a' });
+    expect(wiktionaryPageOf('https://www.google.com/search?q=chien')).toBeNull();
+  });
+
+  it('decides which Wiktionary the flag switches to', () => {
+    expect(showsNativeWiktionary('https://fr.m.wiktionary.org/wiki/chien', 'French')).toBe(true);
+    expect(showsNativeWiktionary('https://en.m.wiktionary.org/wiki/chien', 'French')).toBe(false);
+    expect(showsNativeWiktionary('https://www.google.com/', 'French')).toBeUndefined();
   });
 });

@@ -82,7 +82,7 @@ import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../naviga
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryFlagJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
-import { findNativeWiktionaryPage, getNativeWiktionaryUrl, wiktionaryFlag } from '../utils/nativeWiktionary';
+import { findNativeWiktionaryPage, getNativeWiktionaryUrl, showsNativeWiktionary, wiktionaryFlag, wiktionaryPageOf } from '../utils/nativeWiktionary';
 import { afterPaint } from '../utils/afterPaint';
 import { senseUidPicker } from '../utils/senseCardUids';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
@@ -273,8 +273,46 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [reloadKey, setReloadKey] = useState(0);
   // The page came from a typed address, so it may be another word's: its IPA isn't read
   const typedAddressRef = useRef(false);
+  const pageUrlRef = useRef('');
+  /** The flag for the page on screen, which links may have taken off the looked-up word's Wiktionary */
+  const flagFor = (url: string) =>
+    wiktionaryWord && !isNumberWord(wiktionaryWord)
+      ? wiktionaryFlag(language, showsNativeWiktionary(url, language) ?? !!nativeUrl) : null;
+  const flag = flagFor(pageUrl || currentUrl);
+  // Loads an address, afresh if it's the source the page has since moved on from
+  const loadUrl = (url: string) => {
+    pageUrlRef.current = url;
+    setScrapedIpaResults([]);
+    setPageTitle('');
+    if (url === currentUrl) {
+      setPageUrl('');
+      setReloadKey((key) => key + 1);
+    } else setCurrentUrl(url);
+  };
+  // Switches the entry on screen between English Wiktionary and the language's own, not the looked-up word
+  const toggleWiktionary = () => {
+    const shown = pageUrl || currentUrl;
+    const title = wiktionaryPageOf(shown)?.title ?? wiktionaryWord;
+    if (!title) return;
+    const toNative = !(showsNativeWiktionary(shown, language) ?? !!nativeUrl);
+    const ownWord = title.toLowerCase() === wiktionaryWord?.toLowerCase();
+    // Another entry's IPA isn't read for this word
+    const load = (url: string) => {
+      typedAddressRef.current = !ownWord;
+      if (ownWord) setFlagChoice({ key: nativeKey, url: toNative ? url : undefined });
+      loadUrl(url);
+    };
+    if (!toNative) {
+      load(`${wiktionaryPageUrl(title, language)}#${wiktionarySectionId(language)}`);
+      return;
+    }
+    void getNativeWiktionaryUrl(title, language).then((url) => {
+      if (url) load(url);
+    });
+  };
   useEffect(() => {
     setPageUrl('');
+    pageUrlRef.current = currentUrl;
     setAddressText(null);
   }, [currentUrl]);
   const [loading, setLoading] = useState(false);
@@ -343,17 +381,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const nativeKey = `${wiktionaryWord}|${language}`;
   const nativeUrl = flagChoice?.key === nativeKey ? flagChoice.url
     : nativePage?.key === nativeKey ? nativePage.url : undefined;
-  const flag = wiktionaryWord && !isNumberWord(wiktionaryWord) ? wiktionaryFlag(language, !!nativeUrl) : null;
-  const toggleWiktionary = () => {
-    if (!wiktionaryWord) return;
-    if (nativeUrl) {
-      setFlagChoice({ key: nativeKey });
-      return;
-    }
-    void getNativeWiktionaryUrl(wiktionaryWord, language).then((url) => {
-      if (url) setFlagChoice({ key: nativeKey, url });
-    });
-  };
   const nativeUrlRef = useRef(nativeUrl);
   nativeUrlRef.current = nativeUrl;
 
@@ -1273,11 +1300,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     setAddressText(null);
     if (!url || shownAddress(url) === shownAddress(shownUrl)) return;
     typedAddressRef.current = true;
-    setScrapedIpaResults([]);
-    setPageTitle('');
-    // The same address as the source, but the page has moved on from it: load it afresh
-    if (url === currentUrl) setReloadKey((key) => key + 1);
-    else setCurrentUrl(url);
+    loadUrl(url);
   };
 
   const browser = (
@@ -1329,8 +1352,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
               setPageUrl(navState.url ?? '');
+              if (navState.url) pageUrlRef.current = navState.url;
 
-              if (lookupSource === 'wiktionary' && !nativeUrl && navState.url && webViewRef.current) {
+              if (lookupSource === 'wiktionary' && showsNativeWiktionary(navState.url ?? '', language) !== true && navState.url && webViewRef.current) {
                 const url = navState.url;
                 const isWiktionary = url.includes('wiktionary.org/wiki/');
                 const hasLanguageAnchor = url.includes('#');
@@ -1350,7 +1374,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               if (lookupSource === 'wiktionary' && webViewRef.current) {
                 // Night theme, the word's language only, and "+ Use" on each meaning
                 webViewRef.current.injectJavaScript(focusWiktionaryJS(wiktionarySectionId(language)));
-                if (flag) webViewRef.current.injectJavaScript(wiktionaryFlagJS(flag));
+                const shownFlag = flagFor(pageUrlRef.current || currentUrl);
+                if (shownFlag) webViewRef.current.injectJavaScript(wiktionaryFlagJS(shownFlag));
               }
               if (typedAddressRef.current) return;
               if (lookupSource === 'wiktionary' && !nativeUrl && !cardIpa && webViewRef.current) {

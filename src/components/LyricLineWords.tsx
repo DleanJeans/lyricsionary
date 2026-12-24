@@ -161,7 +161,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const cjkGrouped = groupCjkTokens(splitLyricTokens(text), isWord);
   const spaced = groupSpacedWords(cjkGrouped, isWord);
   // A phrase can start after an elided start, e.g. aurai l'air of j'aurai l'air
-  const textWords = hasFrenchLanguage || hasItalianLanguage ? splitElidedPhraseStarts(spaced, isWord) : spaced;
+  const grouped = hasFrenchLanguage || hasItalianLanguage ? splitElidedPhraseStarts(spaced, isWord) : spaced;
+  // In a justified paragraph a phrase's spaces stretch like the others (LYR-351): each of its words is a token
+  // of its own that shows and selects as the phrase
+  const { tokens: textWords, joined } = input.justifyGap === undefined
+    ? { tokens: grouped, joined: new Map<number, JoinedPart>() }
+    : spreadPhrases(grouped);
   const occurrenceMap: Record<number, number> = {};
   const wordCountMap: Record<string, number> = {};
   // How many times each elided start, e.g. j', has come up so far in the line
@@ -190,6 +195,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const wordOccurrences = { ...occurrenceMap };
   const splitParts = new Map<number, { phrase: string; part: number }>();
   const splitPartCounts = new Map<string, number>();
+  for (const [index, { phrase, part, count, occurrence }] of joined) {
+    splitParts.set(index, { phrase, part });
+    splitPartCounts.set(phrase, count);
+    occurrenceMap[index] = occurrence;
+  }
   const splitCandidates = isSelectedLine && selectedWord && isSplitPhrase(selectedWord) ? [selectedWord, ...savedSplitPhrases] : savedSplitPhrases;
   for (const hit of splitCandidates.length ? findSplitPhrases(textWords, splitCandidates) : []) {
     hit.indices.forEach((index, part) => {
@@ -460,6 +470,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             const ownIpa = formIpa(ownEntry, ownWord) || ownCtx?.ipa || ownEntry.pronunciation;
             if (ownIpa) displayContent = formatIpa(ownIpa, showIpaBrackets);
           }
+          // A spread phrase none of whose words is saved on its own keeps its IPA, over its first word
+          if (joined.has(i) && split.part === 0 && wordEntry && !knownQuiet &&
+              !split.phrase.split(/\s+/).some((w) => findSavedEntry(cleanLyricWord(w)))) {
+            const phraseIpa = formIpa(wordEntry, cleanedWord) || wordCtx?.ipa || wordEntry.pronunciation;
+            if (phraseIpa) displayContent = formatIpa(phraseIpa, showIpaBrackets);
+          }
         } else if (showIpa && wordEntry && !quiet) {
           const ipaValue = formIpa(wordEntry, cleanedWord) || wordCtx?.ipa || wordEntry.pronunciation;
           if (ipaValue) {
@@ -535,7 +551,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         const edgePunctuation = splitEdgePunctuation(word);
         // A saved Russian or Ukrainian word shows its stress from its IPA, e.g. любо́вь
         const stressIpa = firstIpa((wordEntry && formIpa(wordEntry, cleanedWord)) || wordCtx?.ipa || wordEntry?.pronunciation);
-        const stressedWord = isStressSong && showIpa && stressIpa && wordEntry &&
+        const stressedWord = isStressSong && showIpa && stressIpa && wordEntry && !joined.has(i) &&
           removeStressMarks(cleanedWord.toLowerCase()) === removeStressMarks(wordEntry.word.toLowerCase())
           ? addStressMark(edgePunctuation.core, stressIpa)
           : edgePunctuation.core;
@@ -617,7 +633,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
 
         // Japanese characters keep no empty space above them, so a line with nothing to show
         // above it stays as tight as the lyrics themselves
-        const isLoadingWord = !displayContent && !!cleanedWord && (
+        const isLoadingWord = !displayContent && !!cleanedWord && !split?.part && (
           !!isWordLoading?.(cleanedWord, occurrenceMap[i] || 1) ||
           (showIpa && !wordEntry && (!isIgnored || ipaKept) && !split && !isPhrase &&
             !!isPreloadPending?.((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)));
@@ -734,6 +750,30 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           </View>
         );
   }
+}
+
+type JoinedPart = { phrase: string; part: number; count: number; occurrence: number };
+
+// Splits each phrase token back into its words and spaces, noting which phrase each word is of and which
+// time the phrase comes up in the line
+function spreadPhrases(grouped: string[]): { tokens: string[]; joined: Map<number, JoinedPart> } {
+  const tokens: string[] = [];
+  const joined = new Map<number, JoinedPart>();
+  const seen = new Map<string, number>();
+  for (const token of grouped) {
+    const phrase = cleanLyricWord(token);
+    const key = phrase.toLowerCase();
+    const occurrence = (seen.get(key) ?? 0) + 1;
+    if (phrase) seen.set(key, occurrence);
+    const pieces = token.trim() ? token.split(/(\s+)/).filter(Boolean) : [token];
+    const count = pieces.filter((piece) => piece.trim()).length;
+    let part = 0;
+    for (const piece of pieces) {
+      if (count > 1 && piece.trim()) joined.set(tokens.length, { phrase, part: part++, count, occurrence });
+      tokens.push(piece);
+    }
+  }
+  return { tokens, joined };
 }
 
 // The selected word is told apart by color only, never bold: bold is wider and re-wraps the paragraph around it

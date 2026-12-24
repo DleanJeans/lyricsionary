@@ -191,6 +191,26 @@ describe('justified line', () => {
     expect(count(draw([], { inline: true, justifyGap: 5 }))).toBe(5);
     expect(count(draw([], { inline: true }))).toBe(9);
   });
+
+  // LYR-351: a phrase's words are spread like any others, and still show and tap as the phrase
+  it('underlines each word of a spread saved phrase and keeps its IPA over the first', () => {
+    const phrase = entry('donne de quoi', 'Seen', 'gives enough to');
+    const drawn = texts(draw([phrase], { text: 'donne de quoi répondre', inline: true, justifyGap: 5, selectedWord: null }));
+    expect(drawn.filter((t) => t.text === '/donne de quoi/')).toHaveLength(1);
+    expect(drawn.filter((t) => ['donne', 'de', 'quoi'].includes(t.text))).toHaveLength(3);
+  });
+
+  it('keeps a selected phrase justified', () => {
+    const text = 'donne de quoi répondre';
+    const pressed: [string, number][] = [];
+    const props = { text, inline: true, selectedWord: 'donne de quoi', selectedLineIndex: 0, onWordPress: (w: string, o: number) => pressed.push([w, o]) };
+    const items = React.Children.toArray((draw([], { ...props, justifyGap: 5 }) as any).props.children);
+    expect(items).toHaveLength(4);
+    const drawn = texts(draw([], { ...props, justifyGap: 5 }));
+    for (const word of ['donne', 'de', 'quoi']) expect(drawn.find((t) => t.text === word)?.color).toBe(Colors.primary);
+    drawn.filter((t) => t.onPress).forEach((t) => t.onPress!());
+    expect(pressed).toEqual([['donne de quoi', 1], ['donne de quoi', 1], ['donne de quoi', 1], ['répondre', 1]]);
+  });
 });
 
 describe('picked and dragged words (LYR-330)', () => {

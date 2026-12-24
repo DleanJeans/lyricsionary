@@ -175,3 +175,21 @@ describe('English contractions of would, had, is and has', () => {
     expect(highlighted("We'll see", 'shall')).toEqual(["'ll"]);
   });
 });
+
+describe('a meaning with room for words inside it (LYR-353)', () => {
+  const line = 'and that threat keeps the survivalist parts of us humming.';
+  const marked = (definition: string, text = line) =>
+    findDefinitionHighlight(text, withWordForms([definition]))?.map(([start, end]) => text.slice(start, end)) ?? null;
+
+  it('highlights the words around "(something)", in the form the line has them', () => {
+    expect(marked('keep (something) humming')).toEqual(['keeps', 'humming']);
+    expect(marked('to keep (something) humming')).toEqual(['keeps', 'humming']);
+    expect(marked('keep ... humming')).toEqual(['keeps', 'humming']);
+    expect(marked('keep (something) humming', 'It kept us humming')).toEqual(['kept', 'humming']);
+  });
+
+  it('does not reach into the next sentence, and ignores a note at the end', () => {
+    expect(marked('keep (something) humming', 'It keeps on. Stop humming')).toBeNull();
+    expect(marked('give up (a job)', 'I give up')).toEqual(['give up']);
+  });
+});

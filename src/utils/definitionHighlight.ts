@@ -7,9 +7,15 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"');
 }
 
+// Stands for any words between two parts of a meaning, written as "(something)" or "..." between them,
+// e.g. "keep (something) humming"
+const GAP = '…';
+const markGaps = (definition: string): string =>
+  definition.replace(/([^\s,;/(.…])\s*(?:\([^)]*\)|\.{3}|…)\s*(?=[^\s,;/().…])/g, `$1 ${GAP} `);
+
 // The whole definition first, then each part of a list like "to have; 've got".
 function candidatesOf(definition: string): string[] {
-  const whole = definition.replace(/\([^)]*\)/g, ' ').trim();
+  const whole = markGaps(definition).replace(/\([^)]*\)/g, ' ').trim();
   const parts = whole.split(/[,;/]/).map((part) => part.trim());
   return [whole, ...parts].filter(Boolean);
 }
@@ -79,10 +85,17 @@ function wholeWordAround(haystack: string, [start, end]: [number, number]): [num
 
 // Most words that can sit between the parts of a split phrase, e.g. "much" in "give much away"
 const MAX_GAP_WORDS = 3;
+// and where the meaning leaves room for them, e.g. "keeps the survivalist parts of us humming"
+const MAX_MARKED_GAP_WORDS = 8;
 
 // A multi-word needle split up by other words, e.g. "give away" in "give much away"; one range per word
 function findSplitPhrase(haystack: string, needle: string): Array<[number, number]> | null {
-  const words = needle.split(/\s+/);
+  const words: string[] = [];
+  const marked = new Set<number>(); // words the meaning leaves room before
+  for (const word of needle.split(/\s+/)) {
+    if (word === GAP) marked.add(words.length);
+    else words.push(word);
+  }
   if (words.length < 2) return null;
   // A contraction's range can start before the search position ("'ve" grows back to "you've"), so the
   // search moves on from where it was, not from the range, or it would find the same one forever
@@ -90,7 +103,8 @@ function findSplitPhrase(haystack: string, needle: string): Array<[number, numbe
   for (let first = findWhole(haystack, words[0]); first; first = findWhole(haystack, words[0], searchFrom)) {
     searchFrom = Math.max(searchFrom, first[0]) + 1;
     const ranges: Array<[number, number]> = [first];
-    for (const word of words.slice(1)) {
+    for (const [index, word] of words.slice(1).entries()) {
+      const maxGap = marked.has(index + 1) ? MAX_MARKED_GAP_WORDS : MAX_GAP_WORDS;
       const previousEnd = ranges[ranges.length - 1][1];
       let range = findWhole(haystack, word, previousEnd);
       if (!range) {
@@ -100,7 +114,7 @@ function findSplitPhrase(haystack: string, needle: string): Array<[number, numbe
         if (again && again[0] === last[0] && again[1] === last[1]) range = again;
       }
       const gap = range ? haystack.slice(previousEnd, range[0]).trim() : '';
-      if (!range || (gap && gap.split(/\s+/).length > MAX_GAP_WORDS) || /[.,;:!?]/.test(gap)) break;
+      if (!range || (gap && gap.split(/\s+/).length > maxGap) || /[.,;:!?]/.test(gap)) break;
       ranges.push(range);
     }
     if (ranges.length === words.length) {
@@ -270,7 +284,7 @@ export function toThirdPerson(verb: string): string {
 
 // Each meaning in a list like "to give up; to quit (a job)", without parentheticals or "to"
 function partsOf(definition: string): string[] {
-  return definition
+  return markGaps(definition)
     .split(/[,;/]/)
     .map((part) => withoutInfinitiveTo(part.replace(/\([^)]*\)/g, ' ').trim()))
     .filter(Boolean);
@@ -314,6 +328,9 @@ export function withWordForms(definitions: string[]): string[] {
   const forms = definitions.flatMap((definition) =>
     /^to\s/i.test(definition.trim())
       ? [...futuresOf(definition), withoutInfinitiveTo(definition), ...gerundsOf(definition), ...pastFormsOf(definition), ...thirdPersonsOf(definition)]
+      // Room for words inside it makes it a verb, so "keep (something) humming" also reads "keeps", "kept"
+      : markGaps(definition).includes(GAP)
+      ? [...thirdPersonsOf(definition), ...gerundsOf(definition), ...pastFormsOf(definition), ...futuresOf(definition)]
       : [...pluralsOf(definition), ...gerundsOf(definition)]
   );
   return [...new Set([...definitions, ...forms])];

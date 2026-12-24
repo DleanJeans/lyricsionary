@@ -23,6 +23,8 @@ const CHROME = HANDLE_HEIGHT + 1;
 // The display settings' sheets (LYR-258). Lyrics never goes past half the screen; the book's opens at half, so
 // what it changes stays in sight, and its handle pulls it up to the chapter select
 export const SETTINGS_SHEET = { resting: 0.35, expandedTo: 0.5 };
+// The reading session's panel (LYR-357): all of it in sight, if the screen has the room
+export const SESSION_SHEET = { resting: 0.75, expandedTo: 0.8 };
 export const BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' } as const;
 
 /**

@@ -27,16 +27,16 @@ export function usePopover() {
 }
 
 /** A small card under a button, with an arrow pointing at it: Learn's Spotify menu and the quiz's song pill (LYR-347) */
-export default function Popover({ anchor, onClose, children }: { anchor: Anchor | null; onClose: () => void; children: React.ReactNode }) {
+export default function Popover({ anchor, onClose, width = POPOVER_WIDTH, children }: { anchor: Anchor | null; onClose: () => void; width?: number; children: React.ReactNode }) {
   const { width: screenWidth } = useWindowDimensions();
   // On Android the translucent Modal starts above the status bar, but measureInWindow doesn't count it
   const statusBarOffset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
-  const left = anchor ? Math.max(EDGE, Math.min(anchor.x + anchor.width - POPOVER_WIDTH, screenWidth - POPOVER_WIDTH - EDGE)) : 0;
+  const left = anchor ? Math.max(EDGE, Math.min(anchor.x + anchor.width - width, screenWidth - width - EDGE)) : 0;
   return (
     <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       {anchor && (
-        <View style={[styles.card, { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset, left }]}>
+        <View style={[styles.card, { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset, left, width }]}>
           <View style={[styles.arrow, { left: anchor.x + anchor.width / 2 - left - 6 }]} />
           {children}
         </View>
@@ -50,7 +50,6 @@ const BORDER = '#3a3a58';
 const styles = StyleSheet.create({
   card: {
     position: 'absolute',
-    width: POPOVER_WIDTH,
     backgroundColor: Colors.surfaceLight,
     borderColor: BORDER,
     borderWidth: 1,

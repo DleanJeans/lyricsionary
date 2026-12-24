@@ -23,7 +23,7 @@ import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasNavigationBar, setNavigationBarHidden } from '../utils/navigationBar';
-import WordSheet, { BOOK_SETTINGS_SHEET } from '../components/WordSheet';
+import WordSheet, { BOOK_SETTINGS_SHEET, SESSION_SHEET } from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
@@ -86,7 +86,9 @@ import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { setStudyLanguage } from '../services/usageTime';
+import { markReading, setStudyLanguage } from '../services/usageTime';
+import { SessionGoalNotice, SessionPanel, SessionSummary, SessionTimerButton, SessionTimerCorner } from '../components/SessionTimer';
+import Popover, { usePopover } from '../components/Popover';
 import { createPlaceSaver } from '../utils/books/placeSaver';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
@@ -155,6 +157,9 @@ export default function ReadScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
+  // The session timer's panel (LYR-357): a sheet on phones, a popover on wide layouts
+  const [timerSheet, setTimerSheet] = useState<'open' | 'closing' | null>(null);
+  const timerPopover = usePopover();
   // Where the chapter select ends, which the settings sheet stops under (LYR-258)
   const [mainTop, setMainTop] = useState(0);
   const [headerTop, setHeaderTop] = useState(0);
@@ -382,6 +387,11 @@ export default function ReadScreen() {
   useEffect(() => {
     if (focused) setStudyLanguage(bookLanguage);
   }, [focused, bookLanguage]);
+  // Opening the reader starts the reading session, or goes on with it (LYR-357)
+  useEffect(() => {
+    if (focused) markReading();
+  }, [focused]);
+  const timerWhenHidden = useBookSettings((s) => s.timerWhenHidden);
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
   const knownLists = useStoreWhileShown((s) => s.knownLists);
   const compoundSplits = useStoreWhileShown((s) => s.compoundSplits);
@@ -638,6 +648,7 @@ export default function ReadScreen() {
         if (isWide) setSettingsOpen(false);
         else setSettingsClosing(true);
       }
+      setTimerSheet((shown) => shown && 'closing');
       autoSavedWordRef.current = null;
       clearAutoSaved();
       setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
@@ -1116,9 +1127,11 @@ export default function ReadScreen() {
     const timer = setTimeout(() => setToast(null), 3000);
     return () => clearTimeout(timer);
   }, [toast]);
+  const closeTimer = () => setTimerSheet((shown) => shown && 'closing');
   const startMarkMode = () => {
     setSelected(null);
     setSettingsOpen(false);
+    closeTimer();
     picks.start();
     setMarkMode(true);
   };
@@ -1183,15 +1196,25 @@ export default function ReadScreen() {
       return;
     }
     exitMarkMode();
+    closeTimer();
     if (!isWide && selected) setClosingCard(true);
     setSettingsClosing(false);
     setSettingsOpen(true);
+  };
+  const toggleTimer = () => {
+    if (isWide) return timerPopover.open();
+    if (timerSheet === 'open') return closeTimer();
+    exitMarkMode();
+    if (settingsOpen) closeSettings();
+    if (selected) setClosingCard(true);
+    setTimerSheet('open');
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
 
   // Hide reading UI (LYR-214): the header, pills and tab bar go; what's open over the page closes first
   const hideUi = () => {
     if (settingsOpen) closeSettings();
+    closeTimer();
     if (searchOpen) closeSearch();
     closeVSearch();
     if (markMode) exitMarkMode();
@@ -1208,6 +1231,7 @@ export default function ReadScreen() {
     else if (!tapToHideMenus) return;
     else if (!isWide && selected) setClosingCard(true);
     else if (settingsOpen && !settingsClosing) closeSettings();
+    else if (timerSheet === 'open') closeTimer();
     else if (uiHidden) setUiHidden(false);
     else hideUi();
   };
@@ -1217,21 +1241,22 @@ export default function ReadScreen() {
 
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
   // then goes back to the Books list rather than leaving Books mode
-  const backState = { settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
+  const backState = { timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;
   const closeBothSearches = () => {
     closeSearch();
     closeVSearch();
   };
-  const backActions = useRef({ closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
-  backActions.current = { closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
+  const backActions = useRef({ closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
+  backActions.current = { closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         const step = readerBackStep(backStateRef.current);
-        if (step === 'settings') backActions.current.closeSettings();
+        if (step === 'timer') backActions.current.closeTimer();
+        else if (step === 'settings') backActions.current.closeSettings();
         else if (step === 'word') backActions.current.closeCard();
         else if (step === 'menus') useReadingFocus.getState().setHidden(false);
         else if (step === 'pick') backActions.current.exitMarkMode();
@@ -1365,8 +1390,9 @@ export default function ReadScreen() {
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
-          <Animated.View style={[styles.showUiButton, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'auto'}>
-            <TouchableOpacity style={styles.showUiTouch} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
+          <Animated.View style={[styles.corner, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'box-none'}>
+            {timerWhenHidden && <SessionTimerCorner onPress={() => setUiHidden(false)} />}
+            <TouchableOpacity style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
               <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
             </TouchableOpacity>
           </Animated.View>
@@ -1412,6 +1438,7 @@ export default function ReadScreen() {
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
+            <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />
           </View>
           {!!beside && !besideLoading && !split && (
             <View style={[styles.besideRow, sideBySide && { maxWidth: margins.content.maxWidth }, sideBySide && margins.sides]}>
@@ -1655,6 +1682,26 @@ export default function ReadScreen() {
         </View>
       )}
 
+      <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : 16} />
+      <SessionSummary book={book} chapter={chapter} chapterCount={chapterCount} />
+      <Popover anchor={timerPopover.anchor} onClose={timerPopover.close} width={340}>
+        <SessionPanel language={languages[0]} onClose={timerPopover.close} />
+      </Popover>
+      {!isWide && timerSheet && (
+        <WordSheet
+          parentInset={SCREEN_PADDING}
+          bottomInset={sheetBottomInset}
+          name="reading session"
+          resting={SESSION_SHEET.resting}
+          expandedTo={SESSION_SHEET.expandedTo}
+          closing={timerSheet === 'closing'}
+          onClose={closeTimer}
+          onClosed={() => setTimerSheet(null)}
+        >
+          <SessionPanel language={languages[0]} onClose={closeTimer} inSheet />
+        </WordSheet>
+      )}
+
       {!isWide && settingsOpen && (
         <WordSheet
           parentInset={SCREEN_PADDING}
@@ -1834,10 +1881,10 @@ const styles = StyleSheet.create({
   // The author first; when the pills don't fit beside it they wrap under it, at the right
   authorRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
   authorText: { flexGrow: 1, marginTop: 0 },
+  corner: { position: 'absolute', right: 8, zIndex: 20, flexDirection: 'row', gap: 6 },
   showUiButton: {
-    position: 'absolute',
-    right: 8,
-    zIndex: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -1845,7 +1892,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  showUiTouch: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   // On a narrow phone the pills get narrower instead of running off the screen (LYR-252)
   pills: { flexDirection: 'row', gap: 6, flexShrink: 1, minWidth: 0, paddingTop: 2 },
   headerPill: HEADER_PILL,

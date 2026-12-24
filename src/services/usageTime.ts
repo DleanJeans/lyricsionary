@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useReadingSession } from '../store/useReadingSession';
 import { useStore } from '../store/useStore';
 import { navigationRef } from '../navigation/navigationRef';
-import { addLanguageUsage, addUsage, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
+import { addLanguageUsage, addUsage, idleAfter, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
 import { mergeUsage } from './sync/records';
 
 // Per install, so it's left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
@@ -12,8 +13,6 @@ export const LANGUAGE_USAGE_KEY = '@lyricsionary_usage_languages';
 export const KIND_USAGE_KEY = '@lyricsionary_usage_kinds';
 const SAVE_EVERY_MS = 60_000;
 const TICK_MS = 5_000;
-/** A language only counts while the screen was touched in the last minute */
-const IDLE_AFTER_MS = 60_000;
 
 let log: UsageLog = {};
 let loaded: Promise<void> | null = null;
@@ -42,6 +41,12 @@ export function setLyricsShown(shown: boolean) {
 /** Called on every touch: only stores the time, so nothing re-renders */
 export function markTouched() {
   lastTouch = Date.now();
+}
+
+/** The book reader is opened or come back to: that's a touch, and its session starts or goes on at once (LYR-357) */
+export function markReading() {
+  markTouched();
+  tickLanguage();
 }
 
 /** Merges the saved logs into the ones in memory, keeping the larger time for each day (and language) */
@@ -77,8 +82,11 @@ function tickLanguage() {
   const elapsed = now - lastTick;
   lastTick = now;
   studyKind = studyKindOf(navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined, lyricsShown, studyKind);
-  if (activeSince === null || !studyLanguage || now - lastTouch > IDLE_AFTER_MS) return;
+  if (activeSince === null || now - lastTouch > idleAfter(studyKind)) return;
   const counted = Math.min(elapsed, TICK_MS * 2);
+  // The reader's session counts with it, so Books time and the session agree; a paused one stops both
+  if (studyKind === 'books' && !useReadingSession.getState().count(counted, now)) return;
+  if (!studyLanguage) return;
   languageLog = addLanguageUsage(languageLog, studyLanguage, counted, now);
   if (studyKind) kindLog = { ...kindLog, [studyKind]: addLanguageUsage(kindLog[studyKind] ?? {}, studyLanguage, counted, now) };
   languageDirty = true;
@@ -91,6 +99,8 @@ async function flush(keepCounting: boolean) {
     log = addUsage(log, activeSince, now);
     activeSince = keepCounting ? now : null;
   }
+  await useReadingSession.getState().load();
+  await useReadingSession.getState().save();
   await load();
   await AsyncStorage.setItem(USAGE_KEY, JSON.stringify(log)).catch(() => {});
   if (languageDirty) {
@@ -104,9 +114,14 @@ async function flush(keepCounting: boolean) {
 export function useUsageTracker() {
   useEffect(() => {
     void load();
+    void useReadingSession.getState().load();
     const onChange = (state: AppStateStatus) => {
-      if (state === 'active') activeSince ??= Date.now();
-      else void flush(false);
+      if (state === 'active') {
+        activeSince ??= Date.now();
+        // Coming back to the app is a touch, and the time away isn't counted
+        lastTick = Date.now();
+        markReading();
+      } else void flush(false);
     };
     if (AppState.currentState === 'active') activeSince ??= Date.now();
     const subscription = AppState.addEventListener('change', onChange);
@@ -124,11 +139,15 @@ export function useUsageTracker() {
     });
     lastTick = Date.now();
     const languageTimer = setInterval(tickLanguage, TICK_MS);
+    // On web, scrolling with the wheel and keys touch nothing
+    const inputs = Platform.OS === 'web' && typeof document !== 'undefined' ? (['wheel', 'keydown'] as const) : [];
+    inputs.forEach((type) => document.addEventListener(type, markTouched, { passive: true, capture: true }));
     return () => {
       subscription.remove();
       unsubscribe();
       clearInterval(timer);
       clearInterval(languageTimer);
+      inputs.forEach((type) => document.removeEventListener(type, markTouched, { capture: true }));
     };
   }, []);
 }

@@ -7,6 +7,7 @@ import { splitLyricTokens } from '../cleanLyrics';
 import { isCjkWord } from '../cjkWords';
 import { clampMargin, MARGIN_SLIDERS, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS, type PageMarginSettings } from './margins';
 import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
+import { validGoal } from './readingSession';
 
 export type LineSpacing = 'compact' | 'normal' | 'roomy';
 
@@ -36,6 +37,10 @@ export interface BookSettings extends PageMarginSettings {
   splitRatio: number;
   /** LYR-247: where Word Details opens on a wide web screen: the right panel, a popover by the word, or the left */
   wordDetailsPlace: WordDetailsPlace;
+  /** LYR-357: the session timer's goal in minutes, 0 for none */
+  timerGoal: number;
+  /** LYR-357: the session timer stays in the corner while the menus are hidden */
+  timerWhenHidden: boolean;
 }
 
 export type WordDetailsPlace = 'right' | 'popover' | 'left';
@@ -71,13 +76,13 @@ export const BOOK_FONT_MAX = 32;
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
 /** Settings Learn doesn't have, which start at their own defaults */
-type BookOnlySetting = 'justifyText' | 'blurTranslation' | 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace';
-const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'blurTranslation', 'lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace'];
+type BookOnlySetting = 'justifyText' | 'blurTranslation' | 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace' | 'timerGoal' | 'timerWhenHidden';
+const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'blurTranslation', 'lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden'];
 
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'justifyText', 'blurTranslation', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
   'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
-  'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace',
+  'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden',
 ];
 
 /** A justified paragraph's word spaces are gaps between its words, so none is left at a line's end (LYR-274) */
@@ -92,7 +97,7 @@ export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATI
 
 /** The book settings Learn's values give, for a first open */
 export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
-  const settings = { lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right' } as BookSettings;
+  const settings = { lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true } as BookSettings;
   for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }
@@ -117,6 +122,7 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
   }
   if (!LINE_SPACINGS.some((s) => s.value === out.lineSpacing)) out.lineSpacing = 'normal';
   if (!WORD_DETAILS_PLACES.some((p) => p.value === out.wordDetailsPlace)) out.wordDetailsPlace = 'right';
+  out.timerGoal = validGoal(out.timerGoal);
   out.fontSize = clampBookFontSize(out.fontSize);
   out.hideButtonDelay = clampHideButtonDelay(out.hideButtonDelay);
   out.splitRatio = clampSplitRatio(out.splitRatio);

@@ -83,6 +83,9 @@ export function languageTotals(log: LanguageUsageLog, now: number): LanguageTota
 /** What a language's time was spent on, shown under its row (LYR-221) */
 export type StudyKind = 'books' | 'lyrics';
 
+/** How long without a touch still counts. A page of a book is read for longer than a song's lines are (LYR-357) */
+export const idleAfter = (kind: StudyKind | null) => (kind === 'books' ? 3 * 60_000 : 60_000);
+
 /** A language's time by what it was spent on. Time saved before LYR-221, or spent elsewhere, is in neither */
 export type KindUsageLog = Partial<Record<StudyKind, LanguageUsageLog>>;
 

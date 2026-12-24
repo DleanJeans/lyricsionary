@@ -21,6 +21,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - No text in the UI may be clipped or truncated with "..." (no `numberOfLines`/`ellipsizeMode` truncation, no `text-overflow: ellipsis`, no fixed widths that cut text). Layouts must fit the full text: use `minWidth`, `flexShrink`, wrapping or a smaller font. `.jest/noClippedText.test.ts` guards the time tracker (`UsageTime`).
 - Device text-to-speech fallback: `src/utils/speechFallback.ts` and `src/services/textToSpeech(.web).ts`; voice items use `speech:` URLs.
 - Mixed-language songs use per-word language, with the line language as fallback (`src/utils/lineLanguage.ts`, `wordLanguagesOf`).
+- Build UI from the shared pieces in src/components instead of drawing a new one: Dialog (popups), ActionSheet (menus from the bottom), Popover (small menus by a button), LanguagePicker / LanguageSelect, FindBar (search in a text), SwitchRow (settings switches), Chip, BackHeader, SliderTrack / RangeSlider, NoteEditor, LinePanel (Learn's line panels). `.jest/sharedUi.test.ts` fails on a second copy; helpers are guarded by `.jest/sharedHelpers.test.ts`.
 
 ## Language rules
 - Rules unique to one language go in `src/languages`: `german/`, `french.ts`, `spanish.ts`, `portuguese.ts`, `korean.ts`, `russian.ts`, `chinese.ts`, and `romance.ts` for rules shared by Romance languages.

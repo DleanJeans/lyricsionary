@@ -4,7 +4,8 @@ import type { BookChapter } from '../../types';
  * Pairs two versions of a book (LYR-217), e.g. an original and its translation, so the reader can show them
  * side by side: chapters in order (skipping a chapter only one version has, like a title page), then paragraphs
  * by length inside each chapter pair with the Gale and Church method (a paragraph may match two, or none), then
- * sentences one to one only where it is sure. Worked out when the reader opens, so nothing is stored.
+ * sentences one to one only where it is sure. Worked out when the reader opens, so nothing is stored on the device
+ * (a chapter's rows are only remembered while its text is loaded, LYR-308).
  */
 
 /** One row of the reader: paragraphs of the open book (a) and of the version beside it (b) that say the same */
@@ -67,30 +68,36 @@ function alignPath(
   const hi = (i: number) => Math.min(m, Math.round((i * m) / Math.max(1, n)) + band);
   const cost: Float64Array[] = [];
   const back: Int8Array[] = [];
-  const at = (i: number, j: number) => {
-    if (i < 0 || j < lo(i) || j > hi(i)) return Infinity;
-    return cost[i][j - lo(i)];
-  };
+  const starts: number[] = [];
   for (let i = 0; i <= n; i++) {
     const from = lo(i);
     const row = new Float64Array(hi(i) - from + 1).fill(Infinity);
     const rowBack = new Int8Array(row.length).fill(-1);
     cost.push(row);
     back.push(rowBack);
-    for (let j = from; j <= hi(i); j++) {
+    starts.push(from);
+    for (let c = 0; c < row.length; c++) {
+      const j = from + c;
       if (i === 0 && j === 0) {
         row[0] = 0;
         continue;
       }
+      let best = Infinity;
       for (let k = 0; k < moves.length; k++) {
-        const [da, db, prior] = moves[k];
-        if (i - da < 0 || j - db < 0) continue;
-        const before = at(i - da, j - db);
-        if (before === Infinity) continue;
-        const total = before + prior + stepCost(i, j, da, db);
-        if (total < row[j - from]) {
-          row[j - from] = total;
-          rowBack[j - from] = k;
+        const move = moves[k];
+        const da = move[0];
+        const db = move[1];
+        if (da > i || db > j) continue;
+        // Outside the band reads undefined
+        const at = j - db - starts[i - da];
+        const reach = (at >= 0 && at < cost[i - da].length ? cost[i - da][at] : Infinity) + move[2];
+        // A step never costs less than nothing, so a move already dearer than the best needn't be measured
+        if (reach >= best) continue;
+        const total = reach + stepCost(i, j, da, db);
+        if (total < best) {
+          best = total;
+          row[c] = total;
+          rowBack[c] = k;
         }
       }
     }
@@ -171,12 +178,11 @@ export function matchSentences(a: string[], b: string[], ratio = 1): (number[] |
 export function alignParagraphs(a: string[][], b: string[][], ratio = 1): ParagraphPair[] {
   const la = a.map(paragraphLength);
   const lb = b.map(paragraphLength);
-  const sum = (lengths: number[], end: number, count: number) => {
-    let total = 0;
-    for (let k = end - count; k < end; k++) total += lengths[k];
-    return total;
-  };
-  const steps = alignPath(a.length, b.length, PARAGRAPH_MOVES, (i, j, da, db) => lengthCost(sum(la, i, da), sum(lb, j, db), ratio));
+  // Running totals, so a run of paragraphs is measured without adding it up each time
+  const totals = (lengths: number[]) => lengths.reduce((out, l) => (out.push(out[out.length - 1] + l), out), [0]);
+  const ta = totals(la);
+  const tb = totals(lb);
+  const steps = alignPath(a.length, b.length, PARAGRAPH_MOVES, (i, j, da, db) => lengthCost(ta[i] - ta[i - da], tb[j] - tb[j - db], ratio));
   const rows: ParagraphPair[] = [];
   let i = 0;
   let j = 0;
@@ -190,6 +196,42 @@ export function alignParagraphs(a: string[][], b: string[][], ratio = 1): Paragr
     j += db;
   }
   return rows;
+}
+
+// A long chapter takes a while to pair (LYR-308), so its rows are kept as long as the two texts are loaded
+const keptRows = new WeakMap<string[][], WeakMap<string[][], { ratio: number; rows: ParagraphPair[] }>>();
+
+/** alignParagraphs, worked out once for each pair of chapters */
+export function pairedRows(a: string[][], b: string[][], ratio = 1): ParagraphPair[] {
+  let byB = keptRows.get(a);
+  if (!byB) keptRows.set(a, (byB = new WeakMap()));
+  const kept = byB.get(b);
+  if (kept?.ratio === ratio) return kept.rows;
+  const rows = alignParagraphs(a, b, ratio);
+  byB.set(b, { ratio, rows });
+  return rows;
+}
+
+// Long enough after a chapter change for the page to be drawn first
+const AHEAD_DELAY = 500;
+
+/**
+ * Pairs the next and previous chapters while the reader is on this one, so turning to them doesn't wait.
+ * One chapter at a time, leaving the page free in between. Returns what stops it.
+ */
+export function pairAhead(a: BookChapter[], b: BookChapter[], chapterPairs: (number | null)[], chapter: number, ratio: number): () => void {
+  const queue = [chapter + 1, chapter - 1];
+  let timer: ReturnType<typeof setTimeout>;
+  const next = () => {
+    const c = queue.shift()!;
+    const other = chapterPairs[c];
+    const mine = a[c]?.paragraphs;
+    const theirs = other == null ? undefined : b[other]?.paragraphs;
+    if (mine && theirs?.length) pairedRows(mine, theirs, ratio);
+    if (queue.length) timer = setTimeout(next, AHEAD_DELAY);
+  };
+  timer = setTimeout(next, AHEAD_DELAY);
+  return () => clearTimeout(timer);
 }
 
 // Chapters are long, so lengths are compared as a ratio (a translation runs 10 to 20% longer or shorter)

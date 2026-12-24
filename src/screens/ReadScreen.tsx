@@ -73,7 +73,7 @@ import { useBookPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideChanges, besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
-import { alignParagraphs, pairChapters, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
+import { pairAhead, pairChapters, pairedRows, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
 import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, revealedSentences, spreadRanges } from '../utils/books/besideSentence';
 import { findDefinitionHighlights, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { lineBlockHover } from '../utils/lineBlockHover';
@@ -285,9 +285,14 @@ export default function ReadScreen() {
   const paired = besideChapter !== null && besideParagraphs.length > 0;
   const aloneRows = useMemo<ParagraphPair[]>(() => singleRows(paragraphs.length), [paragraphs.length]);
   const matchRows = useMemo<ParagraphPair[]>(
-    () => (paired ? alignParagraphs(paragraphs, besideParagraphs, ratio) : aloneRows),
+    () => (paired ? pairedRows(paragraphs, besideParagraphs, ratio) : aloneRows),
     [paired, paragraphs, besideParagraphs, ratio, aloneRows],
   );
+  // The chapters next to this one are paired before they're asked for (LYR-308)
+  useEffect(() => {
+    if (!text || !versionText || !chapterPairs) return;
+    return pairAhead(text.chapters, versionText.chapters, chapterPairs, chapter, ratio);
+  }, [text, versionText, chapterPairs, chapter, ratio]);
   // The page is drawn in pairs only with the version beside it
   const shownPaired = paired && !!beside;
   const rows = shownPaired ? matchRows : aloneRows;

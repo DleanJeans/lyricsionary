@@ -8,7 +8,6 @@ describe('New word card while its meaning loads', () => {
   it('opens the same skill bars as the saved word card, not the old % buttons', () => {
     expect(card).toContain('<WordSkillBars entry={saved ?? unsaved} bare={inSheet}');
     expect(card).not.toMatch(/MasteryLevelSelector|setWordLevelButton/);
-    expect(src('MasteryLevelSelector.tsx')).not.toContain("label: '25%'");
   });
 
   it('keeps the bars open when the saved word card takes its place', () => {

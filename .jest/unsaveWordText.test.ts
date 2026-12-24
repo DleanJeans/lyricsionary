@@ -9,7 +9,6 @@ describe('unsave word texts', () => {
     ['screens/WordLookupScreen.tsx', ['label="Unsave word"', '>Unsave word</Text>', 'title="Unsave Word"', 'confirmText="Unsave"']],
     ['screens/WordsScreen.tsx', ['                Unsaved\n']],
     ['components/BulkEditBar.tsx', ['"Unsave selected words"', 'title={`Unsave ${count}', 'confirmText="Unsave"']],
-    ['components/MasteryLevelSelector.tsx', ['"Unsave word"', '>Unsave</Text>']],
     ['components/WordCard.tsx', ['`Unsave ${item.word}`']],
     ['components/HoldToDeleteButton.tsx', ["'Hold to\\nunsave'", '"Hold to unsave"']],
     ['components/RowUndoButton.tsx', ['`Undo unsave of ${word}']],

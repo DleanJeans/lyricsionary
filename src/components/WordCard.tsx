@@ -24,7 +24,6 @@ import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSp
 import QuickNote from './QuickNote';
 import DueLabel from './DueLabel';
 import MasteryLevelBadge from './MasteryLevelBadge';
-import { DeleteWordButton } from './MasteryLevelSelector';
 import { WordSkillBars } from './WordSkills';
 import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
@@ -60,7 +59,7 @@ interface WordCardProps {
   occurrence?: number;
   /** Shown under the word in Learn, e.g. a quiz on its meaning */
   quiz?: React.ReactNode;
-  /** Learn: unsaves the word from the level picker */
+  /** Learn: unsaves the word, from the trash icon beside Ignore and Close */
   onRemove?: (item: WordEntry) => void;
   /** Learn: unsaves the word and ignores it, as the new word card's Ignore button does */
   onIgnore?: (item: WordEntry) => void;
@@ -245,6 +244,17 @@ function WordCard({
                     <Ionicons name="text-outline" size={20} color={Colors.textSecondary} />
                   </TouchableOpacity>
                 )}
+                {onRemove && (
+                  <TouchableOpacity
+                    onPress={() => onRemove(item)}
+                    style={styles.toolButton}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unsave ${item.word}`}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+                  </TouchableOpacity>
+                )}
                 {onIgnore && (
                   <TouchableOpacity
                     onPress={() => onIgnore(item)}
@@ -329,7 +339,6 @@ function WordCard({
             {choosingLevel && (
               <View style={styles.levelPicker}>
                 <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(item.id, value)} />
-                {onRemove && <View style={styles.deleteGap}><DeleteWordButton onPress={() => onRemove(item)} /></View>}
               </View>
             )}
             {split.parts && !split.editing && (
@@ -819,10 +828,6 @@ const styles = StyleSheet.create({
   },
   levelPicker: {
     marginTop: 10,
-  },
-  // Space between the last skill row and the Unsave button (LYR-236)
-  deleteGap: {
-    marginTop: 16,
   },
   titleWordText: {
     ...webWordBreak,

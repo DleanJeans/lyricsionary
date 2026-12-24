@@ -60,6 +60,7 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 - Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.
 - Whenever a new message from the requester arrives in the project and at least 5 minutes have passed since the last sync (not since their previous message), the coordinator first runs the Plane sync for project `<TEAM>` via the thread "Run Plane sync for <TEAM>".
 - The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done.
+- The coordinator also logs the requester's "log issue" requests (ideas go to Backlog, bugs and improvements to Todo); this is not a sync thread job. Fix threads still file their own issue.
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
 - The sync also sets any In Review issue back to In Progress while its thread is still working.
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Plane issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.

@@ -3,8 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LANGUAGES, ROMANIZED } from '../constants/languages';
-import { Colors } from '../constants/theme';
-import { Chip, chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
+import { Colors, ui } from '../constants/theme';
+import Chip from './Chip';
+import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { Text } from './Text';
 import type { TranslationName } from '../utils/translationNames';
 
@@ -272,7 +273,7 @@ export default function LearnSettingsPanel({
               />
               {/* Debug: copy the detected sections to check them */}
               <TouchableOpacity
-                style={[styles.chip, styles.iconChip]}
+                style={[ui.chip, styles.iconChip]}
                 onPress={copySections}
                 accessibilityLabel={copiedSections ? 'Copied sections' : 'Copy sections'}
               >

@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import React, { useEffect, useReducer } from 'react';
-import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, ui } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { clearPerf, onPerfChange, perfCount, perfOn, perfReport, setPerfOn } from '../utils/perfLog';
+import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
 /** Sidebar row for Quiz timing: turn the recorder on, then copy what it caught to send it */
@@ -22,17 +23,13 @@ export default function PerfLogPanel() {
   };
   return (
     <View style={styles.box}>
-      <View style={styles.row}>
-        <Ionicons name="timer-outline" size={18} color={Colors.textSecondary} />
-        <Text style={styles.text}>Quiz timing: record what slows the app down, to send to Claude</Text>
-        <Switch
-          value={on}
-          onValueChange={(v) => setPerfOn(v)}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          accessibilityLabel="Quiz timing"
-        />
-      </View>
+      <SwitchRow
+        icon="timer-outline"
+        label="Quiz timing: record what slows the app down, to send to Claude"
+        value={on}
+        onValueChange={(v) => setPerfOn(v)}
+        accessibilityLabel="Quiz timing"
+      />
       {on && (
         <View style={styles.row}>
           <TouchableOpacity style={styles.button} onPress={() => void copy()} accessibilityRole="button" accessibilityLabel="Copy the timing">
@@ -60,7 +57,6 @@ export default function PerfLogPanel() {
 const styles = StyleSheet.create({
   box: { gap: 8, marginVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  text: { flex: 1, color: Colors.textSecondary, fontSize: 13 },
   button: ui.outlineButtonCompact,
   buttonText: ui.outlineCompactText,
 });

@@ -1,11 +1,7 @@
 import React from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { StyleSheet, View } from 'react-native';
 import { useStore } from '../store/useStore';
-import { Text } from './Text';
-
-const NEXT_LAUNCH_LABEL = 'Apply updates on next launch';
-const AUTO_RELOAD_LABEL = 'Auto update and reload when coming back to the app';
+import SwitchRow from './SwitchRow';
 
 /**
  * Settings' App: how a downloaded update is applied; per device, not synced. "Apply updates on next launch"
@@ -19,33 +15,15 @@ export default function AutoUpdateRow() {
   const setOn = useStore((s) => s.setAutoUpdateOnResume);
   return (
     <View style={styles.group}>
-      <View style={styles.row}>
-        <View style={styles.texts}>
-          <Text style={styles.label}>{NEXT_LAUNCH_LABEL}</Text>
-          <Text style={styles.hint}>
-            Updates download in the background and are used the next time the app opens. Tap the update button to use one right away.
-          </Text>
-        </View>
-        <Switch
-          value={nextLaunch}
-          onValueChange={(v) => void setNextLaunch(v)}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          accessibilityLabel={NEXT_LAUNCH_LABEL}
-        />
-      </View>
+      <SwitchRow
+        label="Apply updates on next launch"
+        hint="Updates download in the background and are used the next time the app opens. Tap the update button to use one right away."
+        value={nextLaunch}
+        onValueChange={(v) => void setNextLaunch(v)}
+      />
       {/* Only matters when updates aren't left for the next launch */}
       {!nextLaunch && (
-        <View style={styles.row}>
-          <Text style={[styles.label, styles.texts]}>{AUTO_RELOAD_LABEL}</Text>
-          <Switch
-            value={on}
-            onValueChange={(v) => void setOn(v)}
-            trackColor={{ true: Colors.primary, false: Colors.border }}
-            thumbColor={Colors.white}
-            accessibilityLabel={AUTO_RELOAD_LABEL}
-          />
-        </View>
+        <SwitchRow label="Auto update and reload when coming back to the app" value={on} onValueChange={(v) => void setOn(v)} />
       )}
     </View>
   );
@@ -53,8 +31,4 @@ export default function AutoUpdateRow() {
 
 const styles = StyleSheet.create({
   group: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  texts: { flex: 1, gap: 2 },
-  label: { fontSize: 15, color: Colors.text },
-  hint: { fontSize: 12, color: Colors.textSecondary },
 });

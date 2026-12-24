@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useBooks } from '../store/useBooks';
 import { useSyncStatus } from '../services/sync/cloudSync';
@@ -12,6 +12,7 @@ import type { DriveFile } from '../services/drive';
 import { needsSaving } from '../utils/books/driveBooks';
 import { formatBytes } from '../utils/storageUsage';
 import Dialog, { DialogButtons } from './Dialog';
+import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
 const KEEP_LABEL = 'Keep books in Google Drive';
@@ -59,22 +60,13 @@ export default function DriveBooksSettings() {
 
   return (
     <View style={styles.group}>
-      <View style={styles.row}>
-        <View style={styles.texts}>
-          <Text style={styles.label}>{KEEP_LABEL}</Text>
-          <Text style={styles.hint}>
-            Saves each book's text and cover in a hidden app folder in your Drive, so your other devices can download them. Google asks once to allow it.
-          </Text>
-        </View>
-        <Switch
-          value={settings.keep}
-          onValueChange={(v) => void toggleKeep(v)}
-          disabled={busy}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          accessibilityLabel={KEEP_LABEL}
-        />
-      </View>
+      <SwitchRow
+        label={KEEP_LABEL}
+        hint="Saves each book's text and cover in a hidden app folder in your Drive, so your other devices can download them. Google asks once to allow it."
+        value={settings.keep}
+        onValueChange={(v) => void toggleKeep(v)}
+        disabled={busy}
+      />
       {settings.keep && (
         <>
           {needsAllow ? (
@@ -107,21 +99,12 @@ export default function DriveBooksSettings() {
         </>
       )}
 
-      <View style={styles.row}>
-        <View style={styles.texts}>
-          <Text style={styles.label}>{FOLDER_LABEL}</Text>
-          <Text style={styles.hint}>
-            New EPUBs you put in this folder are imported when the app opens. Books already imported are skipped. Google asks to let the app see your Drive files.
-          </Text>
-        </View>
-        <Switch
-          value={!!settings.folder}
-          onValueChange={(v) => (v ? setChoosing(true) : void setImportFolder(null))}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          accessibilityLabel={FOLDER_LABEL}
-        />
-      </View>
+      <SwitchRow
+        label={FOLDER_LABEL}
+        hint="New EPUBs you put in this folder are imported when the app opens. Books already imported are skipped. Google asks to let the app see your Drive files."
+        value={!!settings.folder}
+        onValueChange={(v) => (v ? setChoosing(true) : void setImportFolder(null))}
+      />
       {settings.folder && (
         <>
           <View style={styles.folder}>
@@ -238,7 +221,6 @@ function FolderChooser({
 
 const styles = StyleSheet.create({
   group: { gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   texts: { flex: 1, gap: 2 },
   label: { fontSize: 15, color: Colors.text, flexShrink: 1 },
   hint: { fontSize: 12, color: Colors.textSecondary, lineHeight: 17 },

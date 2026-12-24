@@ -5,6 +5,7 @@ import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
 import { newlySaid, restsIn, sayLineWords, type SayLineWord } from '../utils/sayLine';
+import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
 
@@ -74,20 +75,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
         : speakStatus(speech, 'Tap the mic and say the whole line');
 
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Say the line</Text>
-        <View style={styles.tools}>
-          {onPlay && (
-            <TouchableOpacity onPress={onPlay} hitSlop={6} accessibilityRole="button" accessibilityLabel="Play the line">
-              <Ionicons name="play-circle" size={24} color={Colors.primaryLight} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close Say the line">
-            <Ionicons name="close" size={22} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      </View>
+    <LinePanel title="Say the line" onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line">
       <View style={styles.chips}>
         {words.map((word, i) => (
           <WordChip key={i} word={word} said={said.has(i)} missed={tries > 0 && !said.has(i)} practice={practice} now={opened} />
@@ -128,7 +116,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
           ))}
         </View>
       )}
-    </View>
+    </LinePanel>
   );
 }
 
@@ -163,19 +151,6 @@ function WordChip({ word, said, missed, practice, now }: { word: SayLineWord; sa
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: 12,
-  },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  title: { fontSize: 13, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { minWidth: 46, alignItems: 'center', paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, borderRadius: 10, borderWidth: 1, borderColor: Colors.border },
   chipSaid: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.1)' },

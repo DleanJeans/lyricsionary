@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
@@ -16,20 +16,6 @@ export function SettingsHeader({ title, closeLabel, onClose }: { title: string; 
         <Ionicons name="close" size={24} color={Colors.text} />
       </TouchableOpacity>
     </View>
-  );
-}
-
-export function Chip({ label, icon, on, onPress }: { label: string; icon?: ReactNode; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity
-      style={[settingsStyles.chip, on && settingsStyles.chipOn]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-    >
-      {icon}
-      <Text style={[settingsStyles.chipText, on && settingsStyles.chipTextOn]}>{label}</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -59,11 +45,6 @@ export const settingsStyles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingBottom: 20 },
   section: { ...ui.sectionLabel, marginTop: 18, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  // The app's filter chip (LYR-183)
-  chip: ui.chip,
-  chipOn: ui.chipOn,
-  chipText: ui.chipText,
-  chipTextOn: ui.chipTextOn,
   slashes: { fontSize: 15, fontWeight: '600' },
   flag: { fontSize: 16 },
   tiles: { flexDirection: 'row', gap: 10, marginTop: 20 },

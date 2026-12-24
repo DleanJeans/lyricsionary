@@ -1,10 +1,11 @@
 import { setStudyLanguage } from '../services/usageTime';
 import { shuffle } from '../utils/shuffle';
+import SliderTrack from './SliderTrack';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, songModeOn, songModeOnNow, unduckQuizSong } from '../services/spotify';
-import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -312,51 +313,22 @@ function languagesByRecency(codes: string[]): string[] {
 }
 
 
-const HANDLE = 22;
 /** The label over the Newest | Oldest switch of the review picker's Prioritize section */
 const SAVED_LABEL = 'Recently saved';
 const PER_LANGUAGE_PRESETS = [1, 3, 5, 10, 20];
 
 /** A slider from 1 to max: linear up to LINEAR_SLIDER_MAX, above that steps grow the further right it goes, so small counts are easy to hit */
 function LogSlider({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
-  const width = useRef(1);
-  const startX = useRef(0);
-  const maxRef = useRef(max);
-  maxRef.current = max;
-  const change = useRef(onChange);
-  change.current = onChange;
-  const at = (x: number) => {
-    const t = Math.max(0, Math.min(1, (x - HANDLE / 2) / Math.max(1, width.current - HANDLE)));
-    change.current(sliderValueAt(t, maxRef.current));
-  };
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      // locationX is relative to whatever the finger is over, so follow the drag from where it started
-      onPanResponderGrant: (e) => { startX.current = e.nativeEvent.locationX; at(startX.current); },
-      onPanResponderMove: (_e, g) => at(startX.current + g.dx),
-    })
-  ).current;
-  const t = sliderPositionOf(value, max);
   return (
-    <View
-      style={{ alignSelf: 'stretch', height: 28, justifyContent: 'center' }}
-      onLayout={(e) => { width.current = Math.max(1, e.nativeEvent.layout.width); }}
-      {...pan.panHandlers}
-      accessibilityRole="adjustable"
-      accessibilityLabel="Words per language"
-      accessibilityValue={{ min: 1, max, now: value }}
-      pointerEvents="box-only"
-    >
-      <View style={{ marginHorizontal: HANDLE / 2, height: HANDLE, justifyContent: 'center' }} pointerEvents="none">
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.border }}>
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: Colors.primary, width: `${t * 100}%` }} />
-        </View>
-        <View style={{ position: 'absolute', left: `${t * 100}%`, marginLeft: -HANDLE / 2, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: Colors.primary, borderWidth: 3, borderColor: Colors.white }} />
-      </View>
-    </View>
+    <SliderTrack
+      style={{ alignSelf: 'stretch' }}
+      position={sliderPositionOf(value, max)}
+      onSlide={(t) => onChange(sliderValueAt(t, max))}
+      label="Words per language"
+      min={1}
+      max={max}
+      value={value}
+    />
   );
 }
 

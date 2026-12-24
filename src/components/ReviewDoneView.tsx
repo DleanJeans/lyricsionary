@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
-import { Colors, ui } from '../constants/theme';
+import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { filterDoneCards, signedPoints, type ReviewDoneCard, type ReviewDoneFilter } from '../utils/reviewDone';
 import type { LanguageLevelRows } from '../utils/reviewLevels';
 import { REPEAT_TAG_MIN, timesAskedThisWeek } from '../utils/reviewLog';
 import { QUIZ_TYPES } from '../utils/reviewQuiz';
 import type { ReviewResultTarget } from '../utils/reviewResult';
+import Chip from './Chip';
 import ReviewLevelProgress from './ReviewLevelProgress';
 import { Text } from './Text';
 
@@ -33,14 +34,6 @@ export interface ReviewDoneViewProps {
 }
 
 const quizLabel = (type?: string) => (type ? QUIZ_TYPES.find((t) => t.id === type)?.label ?? type : undefined);
-
-function FilterChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity onPress={onPress} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
 
 /** One reviewed word: green when right the first time, red when not, with its meaning, the line it was asked from, its quiz and points */
 function DoneCardBox({ card, asked, onOpenLine, onOpenWord }: { card: ReviewDoneCard; asked: number; onOpenLine: (t: ReviewResultTarget) => void; onOpenWord: (c: ReviewDoneCard) => void }) {
@@ -137,9 +130,9 @@ export default function ReviewDoneView(props: ReviewDoneViewProps) {
       <ReviewLevelProgress gains={levels} wordsOnly={levelsWordsOnly} />
       {cards.length > 1 && wrong > 0 && wrong < cards.length && (
         <View style={styles.chips}>
-          <FilterChip label={`All ${cards.length}`} on={filter === 'all'} onPress={() => setFilter('all')} />
-          <FilterChip label={`Wrong ${wrong}`} on={filter === 'wrong'} onPress={() => setFilter('wrong')} />
-          <FilterChip label={`Right ${cards.length - wrong}`} on={filter === 'right'} onPress={() => setFilter('right')} />
+          <Chip label={`All ${cards.length}`} on={filter === 'all'} onPress={() => setFilter('all')} />
+          <Chip label={`Wrong ${wrong}`} on={filter === 'wrong'} onPress={() => setFilter('wrong')} />
+          <Chip label={`Right ${cards.length - wrong}`} on={filter === 'right'} onPress={() => setFilter('right')} />
         </View>
       )}
       <View style={styles.list}>
@@ -160,10 +153,6 @@ const styles = StyleSheet.create({
   statText: { fontSize: 14, color: Colors.textSecondary },
   pointsStat: { fontSize: 14, fontWeight: '700', color: Colors.primaryLight },
   chips: { flexDirection: 'row', alignSelf: 'stretch', alignItems: 'center', gap: 8 },
-  chip: ui.chip,
-  chipOn: ui.chipOn,
-  chipText: ui.chipText,
-  chipTextOn: ui.chipTextOn,
   list: { alignSelf: 'stretch', gap: 8 },
   box: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
   boxTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

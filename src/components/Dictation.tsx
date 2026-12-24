@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import AccentKeys from './AccentKeys';
+import LinePanel from './LinePanel';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
 import { checkDictation, type DictationMark, type DictationResult } from '../utils/dictation';
@@ -42,18 +42,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
   };
 
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Write what you hear</Text>
-        <View style={styles.tools}>
-          <TouchableOpacity onPress={onPlay} hitSlop={6} accessibilityRole="button" accessibilityLabel="Play the line again">
-            <Ionicons name="play-circle" size={24} color={Colors.primaryLight} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close dictation">
-            <Ionicons name="close" size={22} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      </View>
+    <LinePanel title="Write what you hear" onPlay={onPlay} playLabel="Play the line again" onClose={onClose} closeLabel="Close dictation">
       {result ? (
         <>
           <Text style={styles.line}>
@@ -104,24 +93,11 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
           </TouchableOpacity>
         </>
       )}
-    </View>
+    </LinePanel>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: 10,
-  },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  title: { fontSize: 13, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
   input: {
     backgroundColor: Colors.background,
     borderRadius: 10,

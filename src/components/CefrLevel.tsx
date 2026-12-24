@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
@@ -13,6 +13,7 @@ import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
 import ProgressRing from './ProgressRing';
 import VocabTest from './VocabTest';
+import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
 const n = (count: number) => count.toLocaleString('en-US');
@@ -259,17 +260,12 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               </View>
               </View>
             ))}
-            <View style={styles.speakRow}>
-              <Text style={styles.speakText}>{`Practice speaking in ${languageName(progress.language)}`}</Text>
-              <Switch
-                value={speaking}
-                onValueChange={(on) => void setSpeakingOn(progress.language, on)}
-                trackColor={{ true: Colors.primary, false: Colors.surfaceLight }}
-                thumbColor={Colors.white}
-                accessibilityLabel={`Practice speaking in ${languageName(progress.language)}`}
-              />
-            </View>
-            <Text style={styles.speakHint}>Off leaves Speaking out of word scores and levels, and skips speaking quizzes.</Text>
+            <SwitchRow
+              label={`Practice speaking in ${languageName(progress.language)}`}
+              hint="Off leaves Speaking out of word scores and levels, and skips speaking quizzes."
+              value={speaking}
+              onValueChange={(on) => void setSpeakingOn(progress.language, on)}
+            />
             {CEFR_LEVELS.map((level, i) => {
               const reached = i <= reachedIndex;
               const current = i === reachedIndex + 1;
@@ -466,8 +462,6 @@ const styles = StyleSheet.create({
   skillAverage: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 2, paddingTop: 8 },
   skillName: { flex: 1, fontSize: 13, color: Colors.text },
   skillWords: { width: 80, textAlign: 'right', fontSize: 12, color: Colors.textSecondary },
-  speakRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  speakText: { flex: 1, fontSize: 13, color: Colors.text },
   speakHint: { fontSize: 12, color: Colors.textMuted, marginBottom: 8 },
   rung: {
     flexDirection: 'row',

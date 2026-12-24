@@ -48,10 +48,7 @@ describe('screens use the shared styles', () => {
   it.each([
     'src/components/LanguageTabButtons.tsx',
     'src/screens/SongsScreen.tsx',
-    'src/screens/ReviewHistoryScreen.tsx',
-    'src/components/ReviewDoneView.tsx',
-    'src/components/NotificationSettings.tsx',
-    'src/components/SettingsControls.tsx',
+    'src/components/Chip.tsx',
     'src/components/AnkiExport.tsx',
     'src/components/LearnActionBar.tsx',
     'src/components/SidebarStreaks.tsx',
@@ -63,9 +60,10 @@ describe('screens use the shared styles', () => {
   it('Editor: translation tabs and versions are chips, adding is dashed', () => {
     const src = read('src/screens/EditorScreen.tsx');
     expect(src).toMatch(/tab: \{\n\s*\.\.\.ui\.chip,/);
-    expect(src).toContain('versionChip: ui.chip,');
     expect(src).toContain('addTab: ui.addChip,');
-    expect(src).toContain('addVersion: ui.addChip,');
     expect(src).toContain('toggle: ui.outlineButton,');
+    const versions = read('src/components/OriginalVersions.tsx');
+    expect(versions).toContain('ui.chip,');
+    expect(versions).toContain('ui.addChip');
   });
 });

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import NoteEditor from './NoteEditor';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
@@ -10,39 +11,21 @@ import { useStore } from '../store/useStore';
 export default function QuickNote({ entry }: { entry: WordEntry }) {
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-
-  const start = () => {
-    setDraft(entry.note ?? '');
-    setEditing(true);
-  };
-  const save = () => {
+  const save = (note: string) => {
     setEditing(false);
-    const note = draft.trim();
     if (note !== (entry.note ?? '')) void updateWordEntry(entry.id, { note: note || undefined });
   };
 
   if (editing) {
     return (
-      <View style={styles.row}>
-        <Ionicons name="document-text-outline" size={14} color={Colors.textSecondary} style={styles.icon} />
-        <TextInput
-          style={styles.input}
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="A mnemonic, a grammar tip..."
-          placeholderTextColor={Colors.textMuted}
-          autoFocus
-          multiline
-          blurOnSubmit
-          onSubmitEditing={save}
-          onBlur={save}
-          accessibilityLabel="Note"
-        />
-        <TouchableOpacity onPress={save} hitSlop={8} accessibilityRole="button" accessibilityLabel="Save note">
-          <Ionicons name="checkmark" size={18} color={Colors.primaryLight} />
-        </TouchableOpacity>
-      </View>
+      <NoteEditor
+        icon="document-text-outline"
+        note={entry.note ?? ''}
+        placeholder="A mnemonic, a grammar tip..."
+        label="Note"
+        onSave={save}
+        style={styles.editor}
+      />
     );
   }
 
@@ -51,7 +34,7 @@ export default function QuickNote({ entry }: { entry: WordEntry }) {
   return (
     <TouchableOpacity
       style={styles.row}
-      onPress={start}
+      onPress={() => setEditing(true)}
       accessibilityRole="button"
       accessibilityLabel="Edit note"
     >
@@ -70,5 +53,5 @@ const styles = StyleSheet.create({
   },
   icon: { marginTop: 2 },
   text: { flex: 1, fontSize: 13, color: Colors.textSecondary },
-  input: { flex: 1, fontSize: 13, color: Colors.text, padding: 0 },
+  editor: { marginTop: 10 },
 });

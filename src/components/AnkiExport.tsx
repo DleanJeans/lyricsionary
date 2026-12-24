@@ -1,18 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, getMasteryLevelColor, ui, Radius, Opacity } from '../constants/theme';
 import { saveBackupFile } from '../services/backupFile';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { ANKI_DEFAULT_LEVELS, ankiExportCounts, ankiFileName, ankiLanguages, buildAnkiExport } from '../utils/ankiExport';
+import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 import { LEVEL_RANGES } from '../utils/skills';
 
 type Status = { text: string; error?: boolean } | null;
 
 // react-native-web paints the on thumb green unless told otherwise
-const webThumb = { activeThumbColor: Colors.white } as object;
 
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
@@ -108,28 +108,8 @@ export default function AnkiExport() {
         })}
       </View>
 
-      <View style={styles.switchRow}>
-        <Text style={styles.switchText}>Also card: meaning → word</Text>
-        <Switch
-          value={reverse}
-          onValueChange={setReverse}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          {...webThumb}
-          accessibilityLabel="Also card: meaning to word"
-        />
-      </View>
-      <View style={styles.switchRow}>
-        <Text style={styles.switchText}>Lyric line on the back</Text>
-        <Switch
-          value={lyricLine}
-          onValueChange={setLyricLine}
-          trackColor={{ true: Colors.primary, false: Colors.border }}
-          thumbColor={Colors.white}
-          {...webThumb}
-          accessibilityLabel="Lyric line on the back"
-        />
-      </View>
+      <SwitchRow label="Also card: meaning → word" value={reverse} onValueChange={setReverse} accessibilityLabel="Also card: meaning to word" />
+      <SwitchRow label="Lyric line on the back" value={lyricLine} onValueChange={setLyricLine} />
 
       <TouchableOpacity
         style={[styles.button, result.words === 0 && styles.buttonOff]}
@@ -157,8 +137,6 @@ const styles = StyleSheet.create({
   chipCount: { fontSize: 12, color: Colors.textMuted },
   chipCountOn: { color: 'rgba(255, 255, 255, 0.8)' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  switchText: { flex: 1, fontSize: 14, color: Colors.text },
   button: {
     flexDirection: 'row',
     alignItems: 'center',

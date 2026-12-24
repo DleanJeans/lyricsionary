@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Platform, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
-import { Colors, ui } from '../constants/theme';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { allowReviewReminders } from '../services/reviewReminder';
 import { allowWordQuizzes, QUIZ_NOTIFICATION_FREQUENCIES, sendTestWordQuiz } from '../services/wordQuizNotification';
 import { REMINDER_HOUR, STREAK_SAVER_HOUR } from '../utils/reviewReminder';
+import Chip from './Chip';
+import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
 /** Settings' Notifications (Android only): the review reminder and the one-word quiz in a notification */
@@ -34,66 +36,45 @@ export default function NotificationSettings() {
   if (Platform.OS === 'web') return null;
   return (
     <View style={styles.container}>
-      {(
-        <View style={styles.reminderRow}>
-          <Ionicons name="notifications-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>Remind me at {reminderTime} when words are due, and at {clock(STREAK_SAVER_HOUR)} before a streak breaks</Text>
-          <Switch
-            value={reviewReminder}
-            onValueChange={(on) => void toggleReminder(on)}
-            trackColor={{ true: Colors.primary, false: Colors.border }}
-            thumbColor={Colors.white}
-            accessibilityLabel="Daily review reminder"
-          />
-        </View>
-      )}
-      {(
-        <View style={styles.reminderRow}>
-          <Ionicons name="help-circle-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>Ask me one word in a notification I can answer there, between 9 AM and 9 PM</Text>
-          <Switch
-            value={quizNotification.on}
-            onValueChange={(on) => void toggleQuizNotification(on)}
-            trackColor={{ true: Colors.primary, false: Colors.border }}
-            thumbColor={Colors.white}
-            accessibilityLabel="One-word quiz notification"
-          />
-        </View>
-      )}
+      <SwitchRow
+        icon="notifications-outline"
+        label={`Remind me at ${reminderTime} when words are due, and at ${clock(STREAK_SAVER_HOUR)} before a streak breaks`}
+        value={reviewReminder}
+        onValueChange={(on) => void toggleReminder(on)}
+        accessibilityLabel="Daily review reminder"
+      />
+      <SwitchRow
+        icon="help-circle-outline"
+        label="Ask me one word in a notification I can answer there, between 9 AM and 9 PM"
+        value={quizNotification.on}
+        onValueChange={(on) => void toggleQuizNotification(on)}
+        accessibilityLabel="One-word quiz notification"
+      />
       {quizNotification.on && (
         <View style={styles.reminderRow}>
           <Text style={styles.reminderText}>How often</Text>
           {QUIZ_NOTIFICATION_FREQUENCIES.map((hours) => (
-            <TouchableOpacity
+            <Chip
               key={hours}
+              label={`${hours}h`}
+              on={quizNotification.everyHours === hours}
               onPress={() => void setQuizNotification({ everyHours: hours })}
-              style={[styles.frequencyChip, quizNotification.everyHours === hours && styles.frequencyChipOn]}
               accessibilityLabel={`Every ${hours} hours`}
-            >
-              <Text style={[styles.frequencyText, quizNotification.everyHours === hours && styles.frequencyTextOn]}>{hours}h</Text>
-            </TouchableOpacity>
+            />
           ))}
         </View>
       )}
-      {(
-        <View style={styles.reminderRow}>
-          <Ionicons name="paper-plane-outline" size={18} color={Colors.textSecondary} />
-          <Text style={styles.reminderText}>{testStatus ?? 'Send a test quiz now. Your answer counts.'}</Text>
-          <TouchableOpacity onPress={() => void sendTest()} style={styles.frequencyChip} accessibilityLabel="Send a test quiz notification">
-            <Text style={styles.frequencyText}>Send</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      <View style={styles.reminderRow}>
+        <Ionicons name="paper-plane-outline" size={18} color={Colors.textSecondary} />
+        <Text style={styles.reminderText}>{testStatus ?? 'Send a test quiz now. Your answer counts.'}</Text>
+        <Chip label="Send" on={false} onPress={() => void sendTest()} accessibilityLabel="Send a test quiz notification" />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: 12 },
-  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reminderText: { flex: 1, fontSize: 13, color: Colors.text },
-  frequencyChip: ui.chip,
-  frequencyChipOn: ui.chipOn,
-  frequencyText: ui.chipText,
-  frequencyTextOn: ui.chipTextOn,
+  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  reminderText: { flex: 1, fontSize: 15, color: Colors.text },
 });

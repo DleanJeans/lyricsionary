@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
 import { DrawerStatusContext } from '@react-navigation/drawer';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import React from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import BackHeader from '../components/BackHeader';
 import AccountCard from '../components/AccountCard';
 import AutoUpdateRow from '../components/AutoUpdateRow';
 import BrowserExtension from '../components/BrowserExtension';
@@ -112,14 +112,7 @@ export default function SettingsScreen() {
     // Storage in Your data reads itself only while its sidebar is open; here, while Settings and its tab are shown
     <ShownStatus>
       <ScreenWrapper>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={back} style={styles.back} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
-            <Ionicons name="chevron-back" size={24} color={Colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.heading} accessibilityRole="header">
-            Settings
-          </Text>
-        </View>
+        <BackHeader title="Settings" onBack={back} />
         <SettingsTabs selected={tab} onSelect={setTab} />
         <Pane shown={tab === 'general'}>
           <Section title="Account">
@@ -174,11 +167,8 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
   tabs: { maxWidth: 640 },
   tabsPills: { alignItems: 'flex-start' },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  heading: { fontSize: 22, fontWeight: '700', color: Colors.text },
   content: { gap: 16, paddingTop: 16, paddingBottom: 40, maxWidth: 640, width: '100%' },
   card: {
     gap: 12,

@@ -3,6 +3,8 @@ import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navig
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import BackHeader from '../components/BackHeader';
+import Chip from '../components/Chip';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
@@ -152,14 +154,6 @@ function WordChips({ items }: { items: ReviewLogItem[] }) {
         {ready && items.length > picked.length && <Text style={styles.moreChip}>{moreLabel(items.length - picked.length)}</Text>}
       </View>
     </View>
-  );
-}
-
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity onPress={onPress} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -325,12 +319,7 @@ export default function ReviewHistoryScreen() {
     <ScreenWrapper>
       <View style={styles.splitRow}>
       <View style={styles.splitMain}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={back} style={styles.back} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="chevron-back" size={24} color={Colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.heading} accessibilityRole="header">{title}</Text>
-      </View>
+      <BackHeader title={title} onBack={back} />
       {!reviews ? (
         <ActivityIndicator style={styles.loading} color={Colors.primaryLight} accessibilityLabel="Loading reviews" />
       ) : open ? (
@@ -354,9 +343,6 @@ const styles = StyleSheet.create({
   splitMain: { flex: 1, minWidth: 0 },
   // Full-bleed to the right edge, past the screen's padding, like Words' right panel
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  heading: { fontSize: 22, fontWeight: '700', color: Colors.text, flexShrink: 1 },
   subtitle: { fontSize: 13, color: Colors.textSecondary, marginBottom: 12 },
   content: { gap: 12, paddingBottom: 40, maxWidth: 640, width: '100%' },
   listContent: { paddingBottom: 40, maxWidth: 640, width: '100%' },
@@ -369,10 +355,6 @@ const styles = StyleSheet.create({
   tip: { position: 'absolute', top: 22, left: -100, width: 220, padding: 8, borderRadius: 8, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, zIndex: 10, elevation: 6, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   tipText: { fontSize: 12, color: Colors.text },
   measureRow: { position: 'absolute', opacity: 0, flexDirection: 'row', left: 0, top: 0 },
-  chip: ui.chip,
-  chipOn: ui.chipOn,
-  chipText: ui.chipText,
-  chipTextOn: ui.chipTextOn,
   empty: { fontSize: 14, color: Colors.textSecondary, paddingVertical: 24, textAlign: 'center' },
   dayLabel: { ...ui.sectionLabel, marginTop: 8 },
   card: { gap: 10, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },

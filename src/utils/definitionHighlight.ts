@@ -282,6 +282,32 @@ export function toThirdPerson(verb: string): string {
   return `${verb}s`;
 }
 
+// Short verbs that take endings like longer ones; other two-letter stems are only chance ("his" isn't "hi")
+const SHORT_VERBS = ['be', 'do', 'go'];
+
+// The words an English word can be a form of, itself included: "permeates" -> "permeate", "carried" -> "carry",
+// "gave" -> "give". A guess at the stem only counts when its forms spell the word again.
+function baseForms(word: string): string[] {
+  const stems = [1, 2, 3, 4].map((cut) => word.slice(0, -cut));
+  const guesses = [...stems, ...stems.map((stem) => `${stem}e`), `${stems[2]}y`, `${stems[2]}ie`, ...Object.keys(IRREGULAR_PAST)];
+  // "feed" and "bleed" are words of their own, not the past of "fee" and "blee"
+  const past = (base: string) => (word in IRREGULAR_PAST && !(base in IRREGULAR_PAST) ? [] : toPast(base));
+  return [
+    word,
+    ...guesses.filter(
+      (base) =>
+        (base.length > 2 || SHORT_VERBS.includes(base)) &&
+        [toThirdPerson(base), toPlural(base), toGerund(base), ...past(base)].includes(word)
+    ),
+  ];
+}
+
+// Whether two English words are forms of one word, e.g. "permeate" and "permeates", "gave" and "giving"
+export function isSameEnglishWord(a: string, b: string): boolean {
+  const bases = baseForms(b);
+  return baseForms(a).some((base) => bases.includes(base));
+}
+
 // Each meaning in a list like "to give up; to quit (a job)", without parentheticals or "to"
 function partsOf(definition: string): string[] {
   return markGaps(definition)

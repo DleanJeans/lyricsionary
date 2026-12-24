@@ -24,6 +24,17 @@ describe('guessing a new word meaning (LYR-335)', () => {
     for (const typed of ['fisher', 'sinn', '', 'God']) expect(guessMatches(typed, meanings)).toBe(false);
   });
 
+  it('takes another form of the meaning (LYR-354)', () => {
+    const takes = (typed: string, meaning: string) => guessMatches(typed, [meaning]);
+    expect(takes('permeate', 'permeates')).toBe(true);
+    for (const [typed, meaning] of [['carry', 'carried'], ['run', 'running'], ['make', 'making'], ['give', 'gave'], ['gave', 'gives'], ['give up', 'gives up'], ['worry', 'worries'], ['go', 'goes'], ['permeated', 'permeates']]) {
+      expect([typed, meaning, takes(typed, meaning)]).toEqual([typed, meaning, true]);
+    }
+    for (const [typed, meaning] of [['permit', 'permeates'], ['sing', 'singe'], ['hi', 'his'], ['fee', 'feed'], ['rat', 'rated'], ['give in', 'gives up'], ['the', 'these']]) {
+      expect([typed, meaning, takes(typed, meaning)]).toEqual([typed, meaning, false]);
+    }
+  });
+
   it("asks the tapped line's meaning", () => {
     const entry = word([context('fisher', 'un pêcheur'), context('sinner')]);
     expect(guessSense(entry, 'esprit pécheur')?.answer).toBe('sinner');

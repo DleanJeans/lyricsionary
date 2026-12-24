@@ -1270,7 +1270,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled">
+          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />

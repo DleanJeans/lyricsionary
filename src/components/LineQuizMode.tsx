@@ -167,7 +167,7 @@ export default function LineQuizMode({
   const position = contentLines.indexOf(lineIndex) + 1;
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.card}>
         <View style={styles.header}>
           <BusyTouchable spinnerColor={Colors.text} onPress={() => step(-1)} hitSlop={8} style={styles.stepButton} accessibilityRole="button" accessibilityLabel="Previous line">

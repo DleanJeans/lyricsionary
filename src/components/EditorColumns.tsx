@@ -146,7 +146,7 @@ export default function EditorColumns({ columns, headers, activeColumn, onActiva
             <View style={styles.gutter} />
             {headers.map((h, c) => <View key={c} style={styles.headerCell}>{h}</View>)}
           </View>
-          <ScrollView ref={scrollRef} style={styles.vertical} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scrollRef} style={styles.vertical} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {Array.from({ length: rows }, (_, r) => renderRow(r))}
           </ScrollView>
         </View>

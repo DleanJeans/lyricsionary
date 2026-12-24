@@ -28,7 +28,7 @@ export default function BookEditDialog({ book, visible, onClose }: { book: Book;
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* At the top, so the keyboard doesn't cover it */}
       <View style={[styles.overlay, { paddingTop: 16 + insets.top }]}>
-        <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Text style={styles.title}>Edit book</Text>
           <Text style={styles.label}>Title</Text>
           <TextInput style={styles.input} value={title} onChangeText={setTitle} accessibilityLabel="Title" placeholderTextColor={Colors.textMuted} />

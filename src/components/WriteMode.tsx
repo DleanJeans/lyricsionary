@@ -1166,7 +1166,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       <View style={[styles.flex, styles.main]}>
       {header}
       {!sideBySide && tabs}
-      <ScrollView style={styles.flex} contentContainerStyle={[styles.body, sideBySide && styles.bodyWide]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.flex} contentContainerStyle={[styles.body, sideBySide && styles.bodyWide]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {tab === 'saved' ? savedList : step === 'write' ? writeStep : resultStep}
       </ScrollView>
       {tab === 'new' && step === 'result' && (

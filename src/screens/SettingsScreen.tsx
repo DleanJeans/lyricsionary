@@ -66,7 +66,7 @@ function Pane({ shown, children }: { shown: boolean; children: React.ReactNode }
   return (
     <DrawerStatusContext.Provider value={shown ? screen : 'closed'}>
       <TabPane shown={shown}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} automaticallyAdjustKeyboardInsets>
           {children}
         </ScrollView>
       </TabPane>

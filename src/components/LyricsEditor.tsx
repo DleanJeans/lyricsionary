@@ -442,7 +442,7 @@ export default function LyricsEditor({
 
   return (
     <View style={styles.column}>
-      <ScrollView ref={scrollRef} style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {Array.from({ length: totalLines }, (_, i) => renderLine(i))}
       </ScrollView>
     </View>

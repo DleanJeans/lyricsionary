@@ -12,6 +12,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - CI: `web.yml` deploys the web app on main; `eas.yml` does OTA/APK. Find your run with `gh api repos/DleanJeans/lyricsionary/actions/runs?head_sha=<sha>`.
 - CI check timing: OTA first at 2 min after the push, then every 2 min until done (usually under 2–3 min, max about 5). APK takes about 28 min (max 30), so check at about 32 min.
 - Push comment run labels: `Mobile OTA` / `Web` / `Mobile APK`, each linked to its run.
+- iPhone builds: [ios-build.md](ios-build.md).
 
 ## UI conventions
 - Settings go in `src/screens/SettingsScreen.tsx` (opened by the cog in the sidebar account row), not in the sidebar, in the tab they fit: General (account, app), Learning, Songs, Books, Anki or Data (LYR-306; tabs in `src/utils/panelTabs.ts`). The sidebar shows progress only, in the tabs Today and Progress, plus Updates and Restart/Reload.

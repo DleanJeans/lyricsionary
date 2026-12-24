@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { warnIfQuiet } from '../utils/volumeWarning';
-import { ToastAndroid, TouchableOpacity } from 'react-native';
+import { Alert, Platform, ToastAndroid, TouchableOpacity } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getSpotifyPlayback, pauseSpotify, playSongOnSpotify, resumeSpotify, seekSpotify, spotifyErrorMessage } from '../services/spotify';
 import { getSyncedLyrics } from '../services/syncedLyrics';
@@ -88,7 +88,9 @@ export function useLinePlayback(song: Song | undefined, line: string) {
         await sleep(Math.min(500, Math.max(100, end - progress - 200)));
       }
     } catch (e) {
-      ToastAndroid?.show?.(spotifyErrorMessage(e), ToastAndroid.SHORT);
+      // iPhones have no toasts
+      if (Platform.OS === 'ios') Alert.alert(spotifyErrorMessage(e));
+      else ToastAndroid?.show?.(spotifyErrorMessage(e), ToastAndroid.SHORT);
     }
     if (runRef.current === run) setPlaying(false);
   };

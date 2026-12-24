@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { TurboModuleRegistry } from 'react-native';
+import Constants from 'expo-constants';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import { getAuth, GoogleAuthProvider, initializeAuth, onAuthStateChanged, signInWithCredential, signOut, type Auth, type Persistence, type User } from 'firebase/auth';
 import { firebaseApp } from './firebase';
 import { googleWebClientId } from './firebaseConfig';
@@ -10,8 +11,11 @@ export type CloudUser = Pick<User, 'uid' | 'displayName' | 'email' | 'photoURL'>
 // without it, so it's loaded only when the module is there
 const hasNativeModule = TurboModuleRegistry.get('RNGoogleSignin') != null;
 
-/** Whether this build can sign in to Google: the APK has the native module and the client ID is set */
-export const canSignIn = hasNativeModule && googleWebClientId !== '';
+// An iPhone build also needs the iOS client in GoogleService-Info.plist; app.config.js says whether it had one
+const hasPlatformClient = Platform.OS !== 'ios' || Constants.expoConfig?.extra?.iosGoogleSignIn === true;
+
+/** Whether this build can sign in to Google: it has the native module and the client IDs are set */
+export const canSignIn = hasNativeModule && hasPlatformClient && googleWebClientId !== '';
 
 type GoogleSigninModule = typeof import('@react-native-google-signin/google-signin');
 let signinModule: GoogleSigninModule | null = null;

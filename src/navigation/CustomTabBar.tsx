@@ -13,7 +13,7 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import { openSettings } from './navigationRef';
 import { sidebarRoutes } from './sidebarOrder';
-import { Colors } from '../constants/theme';
+import { Colors, Radius, Tint } from '../constants/theme';
 import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
@@ -407,9 +407,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: 'transparent',
+    borderRadius: Radius.tile,
     gap: 12,
     marginBottom: 4,
   },
@@ -428,9 +426,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 0,
   },
+  // An even fill: a bar on one side tapers around the rounded corners (LYR-328)
   sideItemActive: {
-    backgroundColor: `${Colors.primary}22`,
-    borderLeftColor: Colors.primary,
+    backgroundColor: Tint.selected,
   },
   sideLabel: {
     fontSize: 15,

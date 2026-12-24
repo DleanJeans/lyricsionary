@@ -43,6 +43,12 @@ describe('sidebar', () => {
     expect(drawer).toMatch(/openSettings\(tab\);\s+props\.navigation\.closeDrawer\(\);/);
   });
 
+  it('the selected screen is an even rounded fill, with no bar that tapers around its corners (LYR-328)', () => {
+    const style = (name: string) => tabBar.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))![1];
+    expect(style('sideItemActive')).toContain('backgroundColor: Tint.selected');
+    for (const name of ['sideItem', 'sideItemActive']) expect(style(name)).not.toMatch(/border(Left|Right|Start|End)/);
+  });
+
   it('the bottom bar hides on Settings, which has its own back', () => {
     expect(tabBar).toMatch(/\['WordLookup', 'Settings', 'ReviewHistory'\]\.includes/);
   });

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { useBooks } from '../store/useBooks';
-import type { Book } from '../types';
+import type { Book, BookText } from '../types';
 import { loadBookText, saveBookText } from './bookText';
 import { loadBookCover, saveBookCover } from './bookCover';
 import { rememberBookCover } from '../hooks/useBookCover';
@@ -260,6 +260,31 @@ export async function downloadBook(bookId: string): Promise<boolean> {
   } finally {
     setDownloading(bookId, null);
   }
+}
+
+/**
+ * The texts of books that are only in Drive, for a backup to include (LYR-307): read without putting the books
+ * on this device. Call it from a click. A book whose text can't be read is left out, for the export to say so.
+ */
+export async function readTextsFromDrive(): Promise<Map<string, BookText>> {
+  const texts = new Map<string, BookText>();
+  await useBooks.getState().loadBooks();
+  // Not a text rebuilt elsewhere and not saved yet (LYR-227): Drive's old one wouldn't match the chapters
+  const away = useBooks.getState().books.filter((b) => b.notHere && b.driveAt && (b.textAt ?? 0) <= b.driveAt);
+  if (away.length === 0) return texts;
+  await withToken([APPDATA_SCOPE], true, async (token) => {
+    const files = await listAppFiles(token);
+    for (const { id } of away) {
+      const file = files.find((f) => f.name === textFileName(id));
+      if (!file) continue;
+      try {
+        texts.set(id, { ...JSON.parse(await readFileText(token, file.id)), bookId: id });
+      } catch (e) {
+        console.warn('Reading a book from Drive for the backup failed', e);
+      }
+    }
+  }).catch((e) => console.warn('Reading books from Drive for the backup failed', e));
+  return texts;
 }
 
 async function fetchCover(token: string, files: DriveFile[], bookId: string) {

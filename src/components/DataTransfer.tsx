@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { reloadAppAsync } from 'expo';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, ui } from '../constants/theme';
-import { Backup, backupFileName, createBackup, markBackedUp, parseBackup, restoreBackup, summarizeBackup } from '../services/backup';
+import { Backup, backupFileName, booksWithoutText, createBackup, markBackedUp, parseBackup, restoreBackup, summarizeBackup } from '../services/backup';
 import { pickBackupFile, saveBackupFile, saveSafetyCopy } from '../services/backupFile';
+import { prepareDrive, readTextsFromDrive } from '../services/driveBooks';
 import ConfirmDialog from './ConfirmDialog';
 import StorageUsage from './StorageUsage';
 import { Text } from './Text';
@@ -19,6 +20,7 @@ const SHOW_TRANSFER = true;
 type Status = {
   text: string;
   error?: boolean;
+  warning?: string;
 } | null;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -31,13 +33,22 @@ function describeBackup(backup: Backup) {
   return `${plural(songs, 'song')}, ${plural(words, 'word')} and ${plural(books, 'book')} from ${backup.appName}${date}.`;
 }
 
-/** Saves a backup file of everything, resolving its name, or null when the save was cancelled */
-export async function exportBackupToFile(): Promise<string | null> {
-  const backup = await createBackup(appName);
+/** What the export says about books that went in without their text */
+export function missingTextWarning(titles: string[]): string | undefined {
+  if (titles.length === 0) return undefined;
+  const one = titles.length === 1;
+  return `No text in this backup for ${titles.join(', ')}. ${one ? "It isn't on this device and couldn't" : "They aren't on this device and couldn't"} be read from Google Drive. Download ${one ? 'it' : 'them'} on the Books screen, then export again.`;
+}
+
+/** Saves a backup file of everything, resolving its name and any warning, or null when the save was cancelled */
+export async function exportBackupToFile(): Promise<{ fileName: string; warning?: string } | null> {
+  // Drive first, while the click can still open Google's window
+  const fetchedTexts = await readTextsFromDrive();
+  const backup = await createBackup(appName, { fetchedTexts });
   const fileName = backupFileName();
   if (!(await saveBackupFile(JSON.stringify(backup), fileName))) return null;
   await markBackedUp();
-  return fileName;
+  return { fileName, warning: missingTextWarning(booksWithoutText(backup)) };
 }
 
 // Android's clipboard can't hold books' worth of text, so a copy there leaves them out
@@ -48,6 +59,7 @@ export default function DataTransfer() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState<Backup | null>(null);
+  useEffect(prepareDrive, []);
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -66,21 +78,24 @@ export default function DataTransfer() {
 
   const exportToFile = () =>
     run(async () => {
-      const fileName = await exportBackupToFile();
-      if (fileName) {
+      const saved = await exportBackupToFile();
+      if (saved) {
         setStatus({
-          text: `Saved ${fileName}`,
+          text: `Saved ${saved.fileName}`,
+          warning: saved.warning,
         });
       }
     });
 
   const copyToClipboard = () =>
     run(async () => {
-      const backup = await createBackup(appName, { books: COPY_BOOKS });
+      const fetchedTexts = COPY_BOOKS ? await readTextsFromDrive() : undefined;
+      const backup = await createBackup(appName, { books: COPY_BOOKS, fetchedTexts });
       await Clipboard.setStringAsync(JSON.stringify(backup));
       await markBackedUp();
       setStatus({
         text: COPY_BOOKS ? 'Copied. Paste it in the other app.' : 'Copied without books (Export to a file includes them). Paste it in the other app.',
+        warning: missingTextWarning(booksWithoutText(backup)),
       });
     });
 
@@ -188,6 +203,7 @@ export default function DataTransfer() {
             {status.text}
           </Text>
         )}
+        {status?.warning && <Text style={[styles.status, styles.statusWarning]}>{status.warning}</Text>}
 
         </>
       )}
@@ -240,6 +256,9 @@ const styles = StyleSheet.create({
   status: {
     fontSize: 12,
     color: Colors.success,
+  },
+  statusWarning: {
+    color: Colors.warning,
   },
   statusError: {
     color: Colors.danger,

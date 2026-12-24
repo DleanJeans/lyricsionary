@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createBackup, parseBackup, restoreBackup, summarizeBackup } from '../src/services/backup';
+import { booksWithoutText, createBackup, parseBackup, restoreBackup, summarizeBackup } from '../src/services/backup';
 
 const files = vi.hoisted(() => ({ texts: new Map<string, any>(), covers: new Map<string, string>() }));
 vi.mock('../src/services/bookText', () => ({
@@ -56,6 +56,17 @@ describe('Backup', () => {
     expect(await AsyncStorage.getItem('@lyricsionary_words')).toBe('[]');
     expect(await AsyncStorage.getItem('@lyricsionary_ignored_words')).toBeNull();
     expect(await AsyncStorage.getItem('@lyricsionary_last_media')).toBe('{"title":"x"}');
+  });
+
+  it('names the books it has no text for, and takes a text read from Drive (LYR-307)', async () => {
+    const book = (id: string, title: string) => ({ id, title, languages: ['english'], chapters: [], position: { chapter: 0, paragraph: 0 }, notHere: true, driveAt: 1 });
+    await AsyncStorage.setItem('@lyricsionary_books', JSON.stringify([book('a', 'Away'), book('d', 'In Drive')]));
+    const fetchedTexts = new Map([['d', { bookId: 'd', chapters: [] }]]);
+
+    const backup = await createBackup('Lyricsionary', { fetchedTexts });
+
+    expect(booksWithoutText(backup)).toEqual(['Away']);
+    expect(backup.books?.[1].text).toEqual({ bookId: 'd', chapters: [] });
   });
 
   it('rejects text that is not a backup', () => {

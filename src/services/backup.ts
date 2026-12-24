@@ -42,7 +42,7 @@ export interface Backup {
 
 export interface BackupBook {
   book: Book;
-  /** Null for a book whose text isn't on the exporting device (listed from another one, not downloaded) */
+  /** Null for a book whose text the export couldn't get: not on the exporting device, and not read from Drive */
   text: BookText | null;
   /** The cover as a data: URI */
   cover: string | null;
@@ -70,11 +70,11 @@ async function readBooks(): Promise<Book[]> {
 }
 
 /** A book's list entry, text and cover, for the backup */
-async function backupBook(entry: Book): Promise<BackupBook> {
+async function backupBook(entry: Book, fetched?: Map<string, BookText>): Promise<BackupBook> {
   // Whether the text is here is about this device, and a cover kept in an old book's record goes with the others
   const { notHere, cover: recordCover, ...book } = entry;
   try {
-    const text = notHere ? null : await loadBookText(book.id);
+    const text = (notHere ? null : await loadBookText(book.id)) ?? fetched?.get(book.id) ?? null;
     const cover = recordCover ?? (book.hasCover ? await loadBookCover(book.id) : null);
     return { book: cover ? { ...book, hasCover: true } : book, text, cover };
   } catch (e) {
@@ -82,8 +82,19 @@ async function backupBook(entry: Book): Promise<BackupBook> {
   }
 }
 
-/** Reads every saved song, word, setting and book, so a new key is included without listing it here */
-export async function createBackup(appName: string, { books = true }: { books?: boolean } = {}): Promise<Backup> {
+/** The books a backup has no text for, by title */
+export function booksWithoutText(backup: Backup): string[] {
+  return (backup.books ?? []).filter((b) => !b.text).map((b) => b.book.title);
+}
+
+/**
+ * Reads every saved song, word, setting and book, so a new key is included without listing it here.
+ * `fetchedTexts` holds the texts of books that aren't on this device, by book id (LYR-307)
+ */
+export async function createBackup(
+  appName: string,
+  { books = true, fetchedTexts }: { books?: boolean; fetchedTexts?: Map<string, BookText> } = {},
+): Promise<Backup> {
   // Saves made in the last moment are written first
   await flushWrites();
   const entries = await AsyncStorage.multiGet(await getSyncedKeys());
@@ -101,7 +112,7 @@ export async function createBackup(appName: string, { books = true }: { books?: 
   if (books) {
     // One at a time, so a big library isn't all read at once
     backup.books = [];
-    for (const book of await readBooks()) backup.books.push(await backupBook(book));
+    for (const book of await readBooks()) backup.books.push(await backupBook(book, fetchedTexts));
   }
   return backup;
 }

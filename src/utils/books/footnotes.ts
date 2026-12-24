@@ -119,3 +119,27 @@ export function noteFinder(read: (path: string) => string | undefined, resolve: 
       return cleanNote(noteText(block), label) || undefined;
     };
 }
+
+const RAISED_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/** A mark for plain text, where nothing can be raised by style: 12 -> ¹²; a symbol or letter stays */
+export const raisedMark = (label: string): string => label.replace(/\d/g, (d) => RAISED_DIGITS[Number(d)]);
+
+/** A sentence's pieces with its footnote marks between them, each after the `at` characters it follows */
+export function insertMarks<P extends { text: string }, N extends { at: number }>(pieces: P[], notes: N[]): (P | { note: N })[] {
+  const out: (P | { note: N })[] = [];
+  const left = [...notes].sort((a, b) => a.at - b.at);
+  let start = 0;
+  for (const piece of pieces) {
+    let from = 0;
+    while (left.length && left[0].at <= start + piece.text.length) {
+      const to = Math.max(from, left[0].at - start);
+      if (to > from) out.push({ ...piece, text: piece.text.slice(from, to) });
+      out.push({ note: left.shift()! });
+      from = to;
+    }
+    if (from < piece.text.length) out.push({ ...piece, text: piece.text.slice(from) });
+    start += piece.text.length;
+  }
+  return [...out, ...left.map((note) => ({ note }))];
+}

@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
+import { insertMarks, raisedMark } from '../src/utils/books/footnotes';
 import { parseEpub } from '../src/utils/books/epub';
 import { placeRemapper, sharedText } from '../src/utils/books/remap';
 
@@ -57,5 +58,12 @@ describe('book footnotes', () => {
     const now = [{ title: 'c', paragraphs: [['Intro.'], ['Van Ness said so.'], ['Ness again.']] }];
     expect(placeRemapper(old, now)({ chapter: 0, paragraph: 2 })).toEqual({ chapter: 0, paragraph: 2 });
     expect(sharedText(old, now)).toBe(1);
+  });
+
+  it('puts marks into the version pane\'s plain sentences', () => {
+    const out = insertMarks([{ text: 'Van ' }, { text: 'Ness said.' }], [{ at: 8 }]);
+    expect(out).toEqual([{ text: 'Van ' }, { text: 'Ness' }, { note: { at: 8 } }, { text: ' said.' }]);
+    expect(raisedMark('12')).toBe('¹²');
+    expect(raisedMark('*')).toBe('*');
   });
 });

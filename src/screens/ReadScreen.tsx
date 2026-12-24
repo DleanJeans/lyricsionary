@@ -60,6 +60,7 @@ import type { WordLookups } from '../utils/lineLookups';
 import type { BookNote, BookText, RootTabParamList, WordEntry } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import FootnoteDialog from '../components/FootnoteDialog';
+import { insertMarks, raisedMark } from '../utils/books/footnotes';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
 import ChapterEndLink from '../components/ChapterEndLink';
@@ -505,6 +506,15 @@ export default function ReadScreen() {
     () => revealedSentences(selected?.line ?? null, selected ? besideRefsOf(selected.line) : [], matchRows, besideParagraphs),
     [selected?.line, besideRefsOf, matchRows, besideParagraphs], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // The version's footnotes by sentence (LYR-314): its sentences are plain text, so their marks are raised characters
+  const versionNotes = useMemo(() => {
+    const byKey = new Map<string, BookNote[]>();
+    for (const note of (besideChapter !== null ? versionText?.chapters[besideChapter]?.notes : undefined) ?? []) {
+      const key = `${note.paragraph}.${note.sentence}`;
+      byKey.set(key, [...(byKey.get(key) ?? []), note]);
+    }
+    return byKey;
+  }, [versionText, besideChapter]);
   // A sentence of the version as the reader draws it: the hovered match lit, the selected word's meaning marked
   const versionSentence = (p: number, s: number, lead = '') => {
     const sentence = besideParagraphs[p]?.[s];
@@ -514,13 +524,20 @@ export default function ReadScreen() {
     if (blurTranslation && !revealed.has(key)) return <React.Fragment key={key}>{lead}<Text style={styles.blurred}>{sentence}</Text></React.Fragment>;
     const pieces = markedPieces(sentence, besideMeaning?.get(key));
     const hovered = hoveredBeside.has(key);
-    if (!hovered && pieces.length === 1) return lead + sentence;
+    const notes = versionNotes.get(key);
+    if (!hovered && !notes && pieces.length === 1) return lead + sentence;
     return (
       <React.Fragment key={key}>
         {lead}
         {/* Plain spans: the app's Text sets its own size on a nested one, which would shrink the sentence on hover */}
         <SpanText style={hovered ? styles.besideHovered : undefined}>
-          {pieces.map((piece, i) => (piece.marked ? <SpanText key={i} style={styles.besideMeaning}>{piece.text}</SpanText> : piece.text))}
+          {insertMarks(pieces, notes ?? []).map((piece, i) =>
+            'note' in piece ? (
+              <SpanText key={i} style={styles.besideMark} onPress={() => setFootnote(piece.note)} accessibilityRole="button" accessibilityLabel={`Footnote ${piece.note.label}`}>
+                {raisedMark(piece.note.label)}
+              </SpanText>
+            ) : piece.marked ? <SpanText key={i} style={styles.besideMeaning}>{piece.text}</SpanText> : piece.text,
+          )}
         </SpanText>
       </React.Fragment>
     );
@@ -1817,6 +1834,7 @@ export default function ReadScreen() {
 
 const styles = StyleSheet.create({
   pageTap: { outlineStyle: 'none' } as any,
+  besideMark: { color: Colors.primary },
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },

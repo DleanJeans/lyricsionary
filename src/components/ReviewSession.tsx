@@ -2010,6 +2010,8 @@ function ReviewQuestion({
             'Spell the word pronounced like this'
           ) : listen ? (
             'Which word did you hear?'
+          ) : item.way === 'word' && item.typed ? (
+            'Type the word that means this'
           ) : lineWord ? (
             'Which word goes in the gap?'
           ) : (
@@ -2027,6 +2029,7 @@ function ReviewQuestion({
         practice={practice}
         typed={(!!ipa && kind === 'lyric') || !!item.typed}
         fixedType={!!item.typeId}
+        wordOnly={item.way === 'word'}
         spoken={speak}
         onSpeechMode={setSpeechMode}
         force={item.forced || !!item.typeId}

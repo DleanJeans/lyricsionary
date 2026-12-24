@@ -137,11 +137,11 @@ describe('quiz types by skill', () => {
     expect(buildReviewItems([wrong], [wrong, ...others])[0].typeId).toBe('meaning');
   });
 
-  it('types the blank, without the translation, for the hard Writing type', () => {
+  it('asks Type the word first among the hard Writing types', () => {
     const quizTypes = Object.fromEntries(['meaning', 'lyric', 'lyric-blind', 'lyric-typed'].map((id) => [id, { correct: true, at: now - 2 * DAY }]));
     const w = word('un', 'one', { quizTypes }, 'le un ici');
     // No IPA, so Meaning is full without Meaning from IPA, and Writing's next one is hard
-    expect(buildReviewItems([w], [w, ...others])[0]).toMatchObject({ typeId: 'lyric-typed-blind', typed: true, noTranslation: true });
+    expect(buildReviewItems([w], [w, ...others])[0]).toMatchObject({ typeId: 'meaning-typed', typed: true, way: 'word' });
   });
 });
 

@@ -70,7 +70,7 @@ function pickItem(words: WordEntry[], now: number): ReviewItem | null {
   const shuffled = [...due].sort(() => Math.random() - 0.5).slice(0, 40);
   const items = buildReviewItems(shuffled, words, Math.random, new Map(), songs);
   // A notification shows the line's translation, so quiz types asked without it aren't sent
-  return items.find((i) => !i.lineTyping && !i.listen && !i.ipa && i.way !== 'speak' && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
+  return items.find((i) => !i.lineTyping && !i.listen && !i.ipa && i.way !== 'speak' && i.way !== 'word' && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
 }
 
 /** The 3 options to show: the right one and two others, in random order */

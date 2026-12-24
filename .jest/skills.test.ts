@@ -95,8 +95,8 @@ describe('skills', () => {
     expect([0, 24, 25, 49, 50, 99, 100].map(scoreLevel)).toEqual(['Seen', 'Seen', 'Recognized', 'Recognized', 'Recalled', 'Recalled', 'Known']);
   });
 
-  it('lists 9 rows of quiz types, pairs on one row', () => {
-    expect(SKILL_TYPE_ROWS).toHaveLength(9);
+  it('lists 10 rows of quiz types, pairs on one row', () => {
+    expect(SKILL_TYPE_ROWS).toHaveLength(10);
     expect(SKILL_TYPE_ROWS.find((r) => r.name === 'Type in the blank')).toMatchObject({ easy: 'lyric-typed', hard: 'lyric-typed-blind' });
   });
 });

@@ -341,7 +341,7 @@ export const reviewIpa = (entry: WordEntry, context: WordContext | undefined): s
  * The ways a quiz can ask a word. A meaning quiz: from the word itself ('meaning'), its IPA alone
  * ('meaning-ipa') or its recording ('meaning-listen'). A lyric quiz: from the line's gap, or the
  * meaning when the line lacks the word ('lyric'), its recording ('lyric-listen') or typed from its
- * IPA alone ('lyric-ipa'). Either can also be said out loud ('speak') where the device can recognize speech.
+ * IPA alone ('lyric-ipa'). The word can also be typed from its meaning alone ('word'). Either can also be said out loud ('speak') where the device can recognize speech.
  */
 const SPEAK_PAUSE_KEY = '@lyricsionary_speak_paused_until';
 const SPEAK_PAUSE_MS = 5 * 60 * 1000;
@@ -386,7 +386,7 @@ export function pickSwapItem(language: string, remaining: readonly ReviewItem[],
   return remaining.find(fits) ?? null;
 }
 
-export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'speak' | 'line-listen' | 'line-translate';
+export type ReviewWay = 'meaning' | 'meaning-ipa' | 'meaning-listen' | 'lyric' | 'lyric-listen' | 'lyric-ipa' | 'word' | 'speak' | 'line-listen' | 'line-translate';
 
 /**
  * The ways a word can be asked: IPA ones need its IPA, listening ones a recording, and the others a
@@ -750,12 +750,23 @@ export function* reviewItems(
     // The first plan the word can be asked: its way is one it has, with the line it needs
     const plan = plans.find((p) => {
       const { ways } = prepared(p.kind);
-      return ways.includes(p.way) && (!p.needsLine || !!wordAt);
+      // Typed from the meaning alone, which every word here has
+      return (p.way === 'word' || ways.includes(p.way)) && (!p.needsLine || !!wordAt);
     });
     if (!plan) continue;
     const { kind, way } = plan;
-    const { target, built } = prepared(kind);
     counts.set(way, (counts.get(way) ?? 0) + 1);
+    if (way === 'word') {
+      // No line at all, so the meaning is one of the word's own, not another song's
+      const own = pickContext(entry, focus);
+      const meaning = answerFor(entry, own) ?? answer;
+      const target: QuizTarget = { entry, answer: meaning, partOfSpeech: own?.partOfSpeech, songId: own?.songId };
+      // Other words are only for the hint's Pick from 4
+      const options = buildLyricQuiz(target, words, random, now) ?? { options: [entry.word], answerIndex: 0 };
+      yield { way, listen: false, speak: false, entry, kind, quiz: options, typeId: plan.id, typed: true, hint: meaning, target };
+      continue;
+    }
+    const { target, built } = prepared(kind);
     const ipa = way.endsWith('ipa') ? ipaText : undefined;
     const speak = way === 'speak';
     const listen = way.endsWith('listen');
@@ -1099,6 +1110,7 @@ const ALL_QUIZ_TYPES: QuizType[] = [
   { id: 'lyric', label: 'Fill in the blank: pick', description: 'A lyric line with the word blanked out, pick it from options', icon: 'ellipsis-horizontal', way: 'lyric', kind: 'lyric', needsLine: true },
   { id: 'lyric-blind', label: 'Fill in the blank: no translation', description: 'The same, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true },
   { id: 'lyric-typed-blind', label: 'Type in the blank: no translation', description: 'Typed, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true, typed: true },
+  { id: 'meaning-typed', label: 'Type the word', description: 'See only the meaning and type the word', icon: 'create-outline', way: 'word', kind: 'lyric', typed: true },
   { id: 'lyric-typed', label: 'Type in the blank', description: 'The same, typed', icon: 'create-outline', way: 'lyric', kind: 'lyric', needsLine: true, typed: true },
   { id: 'lyric-listen', label: 'Hear the word', description: 'Hear the word, pick it from options', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric' },
   { id: 'lyric-listen-typed', label: 'Type what you hear', description: 'Hear the word and type it', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric', typed: true },
@@ -1122,6 +1134,7 @@ export const QUIZ_TYPE_ORDER: string[] = [
   'say-word', // word shown, say it: no options, but it's read aloud
   'lyric-blind', // gap line without the translation, pick the word
   'lyric-typed', // gap line with the translation, type the word
+  'meaning-typed', // only the meaning, type the word
   'say-gap', // gap line with the translation, say the word from memory
   'lyric-ipa', // IPA shown, type the spelling with no options
   'lyric-typed-blind', // gap line without the translation, type the word
@@ -1183,7 +1196,7 @@ export function resumedReviewItem(
 }
 
 /** The picked version of each typed gap quiz, which its Hint can switch to (same word and line) */
-const PICK_VERSIONS: Record<string, string> = { 'lyric-typed': 'lyric', 'lyric-typed-blind': 'lyric-blind', 'lyric-listen-typed': 'lyric-listen' };
+const PICK_VERSIONS: Record<string, string> = { 'lyric-typed': 'lyric', 'lyric-typed-blind': 'lyric-blind', 'lyric-listen-typed': 'lyric-listen', 'meaning-typed': 'meaning-typed' };
 
 /**
  * The same quiz asked as picking from 4 options, for a typed one that has options to pick from; null
@@ -1197,7 +1210,9 @@ export function pickVersionOf<T extends { typeId?: string; typed?: boolean; spea
 }
 
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
-export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean }): string {
+export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean; wordOnly?: boolean }): string {
+  // The same when its Hint switched it to picking from 4
+  if (o.wordOnly) return 'meaning-typed';
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';
   if (o.ipa) return o.kind === 'meaning' ? 'meaning-ipa' : 'lyric-ipa';
   if (o.listen) return o.kind === 'meaning' ? 'meaning-listen' : o.typed ? 'lyric-listen-typed' : 'lyric-listen';

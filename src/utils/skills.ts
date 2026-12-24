@@ -17,7 +17,7 @@ export const SKILL_ICONS: Record<Skill, string> = { meaning: 'book-outline', lis
 export type Version = 'easy' | 'hard';
 
 /** What a word must have for a quiz type to be asked: a lyric line with it, its IPA, a recording, or Speaking on */
-type Need = 'line' | 'ipa' | 'audio' | 'speak';
+type Need = 'line' | 'meaning' | 'ipa' | 'audio' | 'speak';
 
 export interface SkillType {
   /** The quiz type's id, as quizTypeId in reviewQuiz.ts gives it */
@@ -30,6 +30,8 @@ export interface SkillType {
   needs: Need[];
   /** Counts when answered but isn't asked by Review or listed as one the word can take, e.g. Dictate in Learn */
   bonus?: boolean;
+  /** Earns points like any other, but full marks never wait for it, so adding it took nothing off a word's score */
+  extra?: boolean;
 }
 
 /** Every quiz type, in pairs where both versions exist, the easy one first */
@@ -43,6 +45,7 @@ export const SKILL_TYPES: SkillType[] = [
   { id: 'meaning-ipa', name: 'Meaning from IPA', version: 'hard', skills: ['meaning'], needs: ['ipa'] },
   { id: 'say-word', name: 'Say the word', version: 'easy', skills: ['speaking'], needs: ['speak'] },
   { id: 'say-word-blind', name: 'Say the word', version: 'hard', skills: ['speaking'], needs: ['speak'] },
+  { id: 'meaning-typed', name: 'Type the word', version: 'hard', skills: ['writing', 'meaning'], needs: ['meaning'], extra: true },
   { id: 'lyric-typed', name: 'Type in the blank', version: 'easy', skills: ['writing', 'meaning'], needs: ['line'] },
   { id: 'lyric-typed-blind', name: 'Type in the blank', version: 'hard', skills: ['writing', 'meaning'], needs: ['line'] },
   { id: 'say-gap', name: 'Say the missing word', version: 'easy', skills: ['speaking', 'meaning'], needs: ['line', 'speak'] },
@@ -156,6 +159,8 @@ function hasNeed(word: SkillWord, need: Need): boolean {
   switch (need) {
     case 'line':
       return !!word.contexts?.some((c) => c.context?.trim());
+    case 'meaning':
+      return !!word.contexts?.some((c) => c.definition?.trim());
     case 'ipa':
       return !!word.pronunciation?.trim();
     case 'audio':
@@ -208,7 +213,7 @@ function singlePoints(word: SkillWord, skill: Skill): number | null {
   const carried = unitPoints(carryEasy, carryHard);
   const earned = unitPoints(carryEasy + easy, carryHard + hard);
   // Full marks come from the skill's own types; shared types it also gets count toward it as a faster route
-  const types = availableTypes(word).filter((t) => t.skills[0] === skill);
+  const types = availableTypes(word).filter((t) => t.skills[0] === skill && !t.extra);
   const possible = unitPoints(types.filter((t) => t.version === 'easy').length, types.filter((t) => t.version === 'hard').length);
   if (possible === 0) return earned > 0 ? earned : null;
   // Every type the word can take is right: full, however few there are

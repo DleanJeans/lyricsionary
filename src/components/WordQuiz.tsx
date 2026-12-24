@@ -90,6 +90,8 @@ interface WordQuizProps {
   typed?: boolean;
   /** Asked as a set quiz type (Review), so typed or picked comes from `typed`, not the word's level */
   fixedType?: boolean;
+  /** Asked from the meaning alone, with no line (Type the word) */
+  wordOnly?: boolean;
   /** Said out loud instead of picked: the speech recognizer listens and what it hears is checked like a typed answer */
   spoken?: boolean;
   /** How the word is said, once known (the switch button below the quiz words itself by it) */
@@ -210,7 +212,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -396,7 +398,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   /** Shows the answer's level change before it's saved */
   const points = ipaShown || typedProp ? 1 : spoken && kind === 'meaning' && noAudio ? 4 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
   const hinted = hints > 0;
-  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, blind: noHint || (noAudio && kind === 'meaning') });
+  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, blind: noHint || (noAudio && kind === 'meaning') });
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   // A right Fill in the blank without a hint also gives the line's other saved words a little Meaning
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);

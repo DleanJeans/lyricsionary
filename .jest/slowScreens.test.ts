@@ -32,7 +32,7 @@ describe('screens left behind draw nothing (the focus hook drew the whole screen
 
   it('Learn keeps its words while another screen shows', () => {
     const src = read('src/screens/LearnScreen.tsx');
-    expect(src).toContain('const hold = holdWords.current || !learnFocusedRef.current;');
+    expect(src).toMatch(/const storedWords = useStoreWhileShown\(\(s\) => \{\s*if \(!holdWords\.current \|\|/);
   });
 
   it.each([

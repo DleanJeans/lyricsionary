@@ -396,23 +396,39 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const loadedMatesRef = useRef(new Set<string>());
   // The word (and where it was looked up from) that the form was last filled in for
   const filledLookupRef = useRef<string | undefined>(undefined);
-  // The full screen stays mounted once it's left: leaving it with nothing unsaved fills the form in afresh, so
-  // the same word looked up again shows what is saved now, and its line as NEW if that isn't (LYR-256)
+  // The full screen stays mounted once it's left: left with nothing unsaved, it fills the form in afresh when
+  // it's opened again, so the same word looked up again shows what is saved now, and its line as NEW if that
+  // isn't (LYR-256). Not as it's left: every card drew again out of sight right when Back was pressed, holding
+  // up the screen it goes back to (LYR-333)
   const nothingUnsavedRef = useRef(false);
-  const [leftCount, setLeftCount] = useState(0);
+  const leftCleanRef = useRef(false);
+  const [refillCount, setRefillCount] = useState(0);
   useEffect(() => {
     if (embedded) return;
-    return realNavigation.addListener('blur', () => {
-      if (!nothingUnsavedRef.current) return;
-      filledLookupRef.current = undefined;
-      setLeftCount((count) => count + 1);
+    const offBlur = realNavigation.addListener('blur', () => {
+      leftCleanRef.current = nothingUnsavedRef.current;
     });
+    // Another word has filled the form in by now, from its own lookup
+    const offFocus = realNavigation.addListener('focus', () => {
+      if (!leftCleanRef.current) return;
+      filledLookupRef.current = undefined;
+      setRefillCount((count) => count + 1);
+    });
+    return () => {
+      offBlur();
+      offFocus();
+    };
   }, [embedded, realNavigation]);
 
   useEffect(() => {
     if (displayWord) {
       const lookup = [wordId, displayWord, songId, bookId, lyricsLine, routeOccurrence, source, quizLine].join('\u0000');
       const isNewLookup = filledLookupRef.current !== lookup;
+      // Out of sight, a changed word waits for the page to be opened again
+      if (!isNewLookup && leftCleanRef.current) return;
+      // Opened again for the same word: its cards keep their place on screen, only what changed is drawn
+      const reopened = leftCleanRef.current && filledLookupRef.current === undefined;
+      leftCleanRef.current = false;
       filledLookupRef.current = lookup;
       if (isNewLookup) { setUndoData(null); setSavedSnapshot(null); }
       const existingWord = findExistingWord();
@@ -432,7 +448,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         setNote(existingWord.note ?? '');
 
         const allContexts = withGroupContexts(existingWord);
-        const uidFor = senseUidPicker(isNewLookup ? [] : wordSensesRef.current, mkUid);
+        const uidFor = senseUidPicker(isNewLookup && !reopened ? [] : wordSensesRef.current, mkUid);
         if (allContexts.length > 0) {
           const exactMatchIndex = allContexts.findIndex(({ c }) =>
             c.songId === songId && c.bookId === bookId && c.context === lyricsLine && (c.occurrence || 1) === (routeOccurrence || 1)
@@ -501,7 +517,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         }
       }
     }
-  }, [displayWord, wordId, language, words, songId, bookId, lyricsLine, originalLanguages, routeOccurrence, source, quizLine, cardIpa, leftCount]);
+  }, [displayWord, wordId, language, words, songId, bookId, lyricsLine, originalLanguages, routeOccurrence, source, quizLine, cardIpa, refillCount]);
 
   const isNewWord = displayWord && !findExistingWord();
 
@@ -623,9 +639,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     if (!savedWord) return;
     const clean = nothingUnsavedRef.current;
     void autoSetBaseForm(savedWord.id).then((set) => {
-      if (!set || !clean || !nothingUnsavedRef.current) return;
+      if (!set || !clean || !nothingUnsavedRef.current || leftCleanRef.current) return;
       filledLookupRef.current = undefined;
-      setLeftCount((count) => count + 1);
+      setRefillCount((count) => count + 1);
     });
   }, [savedWord?.id, savedWord?.language]);
 

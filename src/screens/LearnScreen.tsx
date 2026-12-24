@@ -18,6 +18,7 @@ import { countKnownWords } from '../utils/wordFrequency';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
 import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
@@ -143,13 +144,13 @@ export default function LearnScreen() {
   const freshWords = useRef(false);
   const keptWords = useRef<WordEntry[] | null>(null);
   const [, refreshWords] = useReducer((n: number) => n + 1, 0);
-  // Whether Learn shows (set from focus events further down). Hidden behind another screen, Learn keeps its
-  // words too: a word saved, marked or deleted in Words or Word Details recounted the whole song behind it,
-  // slowing that screen down. Learn catches up as it's shown again.
+  // Whether Learn shows (set from focus events further down)
   const learnFocusedRef = useRef<boolean>(navigation.isFocused?.() ?? true);
-  const storedWords = useStore((s) => {
-    const hold = holdWords.current || !learnFocusedRef.current;
-    if (!hold || freshWords.current || !keptWords.current) keptWords.current = s.words;
+  // Hidden behind another screen, Learn keeps its words too: a word saved, marked or deleted in Words or Word
+  // Details recounted the whole song behind it, slowing that screen down. Going back shows Learn as it was left,
+  // and it catches up right after (LYR-333).
+  const storedWords = useStoreWhileShown((s) => {
+    if (!holdWords.current || freshWords.current || !keptWords.current) keptWords.current = s.words;
     return keptWords.current;
   });
   useEffect(() => {

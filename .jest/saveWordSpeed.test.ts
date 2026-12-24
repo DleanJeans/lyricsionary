@@ -69,6 +69,6 @@ describe('cards keep their uids when the form is filled in again (LYR-270)', () 
 
   it('gives a new lookup new cards', () => {
     const screen = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
-    expect(screen).toMatch(/senseUidPicker\(isNewLookup \? \[\] : wordSensesRef\.current, mkUid\)/);
+    expect(screen).toMatch(/senseUidPicker\(isNewLookup && !reopened \? \[\] : wordSensesRef\.current, mkUid\)/);
   });
 });

@@ -69,6 +69,11 @@ export function useBookPreload({
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSavedRef = useRef(isSaved);
   isSavedRef.current = isSaved;
+  // Lookups that came in while the reader was out of sight wait for it: each one drew the whole page again behind
+  // Word Details, holding up a press of Back (LYR-333)
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const missed = useRef(false);
   const isQuietRef = useRef(isQuiet);
   isQuietRef.current = isQuiet;
 
@@ -96,7 +101,8 @@ export function useBookPreload({
       if (flushTimer.current) return;
       flushTimer.current = setTimeout(() => {
         flushTimer.current = null;
-        if (alive.current) setVersion((v) => v + 1);
+        if (!enabledRef.current) missed.current = true;
+        else if (alive.current) setVersion((v) => v + 1);
       }, FLUSH_MS);
     };
     const pump = () => {
@@ -140,6 +146,10 @@ export function useBookPreload({
         pump();
       }, STAGGER_MS);
     };
+    if (missed.current) {
+      missed.current = false;
+      flushSoon();
+    }
     pump();
   }, [enabled, visible, paragraphs, language, nativeLanguages]);
 

@@ -1,6 +1,7 @@
 import { NavigationContext } from '@react-navigation/native';
-import { createContext, useContext, useEffect, useReducer, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
+import { onShownAgain } from '../utils/shownAgain';
 
 type StoreState = ReturnType<typeof useStore.getState>;
 
@@ -10,47 +11,52 @@ export const StoreHiddenContext = createContext(false);
 /**
  * useStore for a screen that's out of sight most of the time, like Songs or Words while Learn is open:
  * its value stays as it was while another screen is shown, so saving or ignoring a word in Learn doesn't
- * count every song's words again behind it. The screen catches up once it's shown again. Outside a
- * screen (no navigation), it's just useStore.
+ * count every song's words again behind it. Outside a screen (no navigation), it's just useStore.
+ *
+ * Going back shows the screen as it was left, at once, and it catches up right after (onShownAgain, LYR-333).
+ * What the screen draws until then, e.g. its focus state, still gets the value it was left with: `caughtUp` is
+ * state, so only the catching up itself, which React splits into small pieces, draws with the new one.
  */
 export function useStoreWhileShown<T>(selector: (state: StoreState) => T): T {
   const navigation = useContext(NavigationContext);
   const hidden = useContext(StoreHiddenContext);
-  const focused = useRef<boolean | null>(null);
-  if (focused.current === null) focused.current = navigation?.isFocused() ?? true;
-  const shown = useRef(false);
-  shown.current = !!focused.current && !hidden;
+  // Counts the times the screen was left (it starts at -1 out of sight); it shows once `caughtUp` is the same
+  const [caughtUp, setCaughtUp] = useState(0);
+  const left = useRef<number | null>(null);
+  if (left.current === null) left.current = navigation && !navigation.isFocused() ? -1 : 0;
   const kept = useRef<{ value: T } | null>(null);
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   const value = useStore((state) => {
-    if (shown.current || !kept.current) kept.current = { value: selector(state) };
-    return kept.current.value;
+    const shown = left.current === caughtUp && !hidden;
+    return shown || !kept.current ? selector(state) : kept.current.value;
+  });
+
+  // What is on screen is what stays there once it's left
+  const latest = useRef({ selector, caughtUp });
+  useLayoutEffect(() => {
+    kept.current = { value };
+    latest.current = { selector, caughtUp };
   });
 
   useEffect(() => {
     if (!navigation) return;
-    const offFocus = navigation.addListener('focus', () => {
-      focused.current = true;
-      shown.current = !hidden;
-      if (shown.current && kept.current && selectorRef.current(useStore.getState()) !== kept.current.value) refresh();
-    });
-    const offBlur = navigation.addListener('blur', () => {
-      focused.current = false;
-      shown.current = false;
-    });
-    return () => {
-      offFocus();
-      offBlur();
-    };
-  }, [navigation, hidden]);
-
-  // Shown again (the sidebar opened): catch up at once
-  useEffect(() => {
-    if (shown.current && kept.current && selectorRef.current(useStore.getState()) !== kept.current.value) refresh();
-  }, [hidden]);
+    return onShownAgain(
+      navigation,
+      () => {
+        if (left.current === latest.current.caughtUp) return;
+        // Nothing changed meanwhile: it follows the store again without being drawn
+        if (kept.current && latest.current.selector(useStore.getState()) === kept.current.value) left.current = latest.current.caughtUp;
+        else setCaughtUp(left.current!);
+      },
+      () => {
+        left.current = nextLeft();
+      },
+    );
+  }, [navigation]);
 
   return value;
 }
+
+let leaves = 0;
+/** A number no screen has caught up to yet */
+const nextLeft = () => ++leaves;

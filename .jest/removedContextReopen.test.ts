@@ -13,9 +13,10 @@ describe('Word Details after deleting a context', () => {
     expect(screen).toContain('if (!isNewLookup && (wordId || !existingWord || undoData)) return;');
   });
 
-  it('fills the form in afresh after it is left with nothing unsaved', () => {
-    expect(screen).toMatch(/addListener\('blur', \(\) => \{\s*if \(!nothingUnsavedRef\.current\) return;\s*filledLookupRef\.current = undefined;\s*setLeftCount/);
+  it('fills the form in afresh when it is opened again after being left with nothing unsaved', () => {
+    expect(screen).toMatch(/addListener\('blur', \(\) => \{\s*leftCleanRef\.current = nothingUnsavedRef\.current;\s*\}\)/);
+    expect(screen).toMatch(/addListener\('focus', \(\) => \{\s*if \(!leftCleanRef\.current\) return;\s*filledLookupRef\.current = undefined;\s*setRefillCount/);
     expect(screen).toContain('nothingUnsavedRef.current = !hasChanges;');
-    expect(screen).toMatch(/cardIpa, leftCount\]\);/);
+    expect(screen).toMatch(/cardIpa, refillCount\]\);/);
   });
 });

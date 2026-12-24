@@ -1889,7 +1889,7 @@ function ReviewQuestion({
       ) : null}
       {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
-      {hintShown ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
+      {hintShown && item.way !== 'word' ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
         hideLevelTrack
         // A speaking quiz's IPA and recordings go under the mic, so the mic stays clear of the skills panel (LYR-201)
@@ -2010,8 +2010,12 @@ function ReviewQuestion({
             'Spell the word pronounced like this'
           ) : listen ? (
             'Which word did you hear?'
-          ) : item.way === 'word' && item.typed ? (
-            'Type the word that means this'
+          ) : item.way === 'word' ? (
+            // The meaning is the question itself, so it's part of the prompt rather than a hint above it
+            <>
+              {item.typed ? 'Type the word that means' : 'Which word means'} <Text style={styles.quizWord}>{item.target?.answer}</Text>
+              {item.typed ? '' : '?'}
+            </>
           ) : lineWord ? (
             'Which word goes in the gap?'
           ) : (

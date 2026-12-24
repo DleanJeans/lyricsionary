@@ -360,7 +360,7 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
               <ResultIcon entry={resultsFor(row.hard)} typeId={row.hard} onPreview={onPreview} />
             </View>
           ))}
-          <Text style={styles.footnote}>Tap a result to preview that quiz with this word; the answer isn't saved. A dash means the type has no Easy or Hard version.</Text>
+          <Text style={styles.footnote}>{`${onPreview ? 'Tap a result to preview that quiz with this word; the answer isn\'t saved. ' : ''}A dash means the type has no Easy or Hard version.`}</Text>
         </View>
       )}
     </View>

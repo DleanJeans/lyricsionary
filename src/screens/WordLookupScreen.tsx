@@ -41,6 +41,7 @@ import { withTooltip } from '../components/SpotifyConnect';
 import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { meaningScores, wordScore } from '../utils/skills';
+import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -1149,6 +1150,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const knownLists = useStore((s) => s.knownLists);
   const listedKnown = !existingWord && !!displayWord && makeKnownListChecker(knownLists)(displayWord, language);
 
+  // A word not saved yet shows its Skills too: setting one saves it first, then sets what was picked
+  const skillsEntry = existingWord ?? (displayWord
+    ? unsavedSkillEntry(displayWord, language, wiktionaryPronunciation.loaded ? pronunciationAudio : undefined, listedKnown)
+    : undefined);
+  const saveAndSet = async (set: (id: string) => Promise<void>) => {
+    if (!existingWord) await handleSave();
+    const entry = existingWord ?? findSavedWord(useStore.getState().words, displayWord, language);
+    if (entry) await set(entry.id);
+  };
+
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
   // Looked for once the details are drawn: a common word is in many lines of many songs
   const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions);
@@ -1557,10 +1568,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             />
           </View>
 
-          {existingWord && (
+          {skillsEntry && (
             <View ref={skillsRef} collapsable={false} style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={existingWord} onPreview={previewType} onSetSkill={(skill, value, meaning) => void setWordSkill(existingWord.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(existingWord.id, value)} />
+              <WordSkills entry={skillsEntry} onPreview={existingWord ? previewType : undefined} onSetSkill={(skill, value, meaning) => void saveAndSet((id) => setWordSkill(id, skill, value, meaning))} onSetAll={(value) => void saveAndSet((id) => setAllWordSkills(id, value))} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}

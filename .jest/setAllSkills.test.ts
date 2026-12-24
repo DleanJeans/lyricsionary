@@ -35,7 +35,7 @@ describe('setting all skills from the score ring', () => {
     const src = (p: string) => readFileSync(`src/${p}`, 'utf8');
     expect(src('components/WordSkills.tsx')).toContain("setEditing((e) => (e === 'all' ? null : 'all'))");
     expect(src('components/WordSkills.tsx')).toContain("segSetEnd: { alignSelf: 'flex-end' }");
-    expect(src('screens/WordLookupScreen.tsx')).toContain('setAllWordSkills(existingWord.id, value)');
+    expect(src('screens/WordLookupScreen.tsx')).toContain('setAllWordSkills(id, value)');
     expect(src('components/WordCard.tsx')).toContain('setAllWordSkills(item.id, value)');
   });
 });

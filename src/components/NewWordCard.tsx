@@ -18,7 +18,8 @@ import { Text } from './Text';
 import WordTransformButtons from './WordTransformButtons';
 import { WordSkillBars } from './WordSkills';
 import type { BookRef, WordEntry } from '../types';
-import { skillsForAll, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
 import { findSavedWord } from '../utils/wordForms';
 
@@ -91,8 +92,7 @@ export default function NewWordCard({
   const [choosingLevel, setChoosingLevel] = useState(false);
 
   // The saved word card's skill bars, here before there's a saved word: empty, or full for a known one
-  const blank = { id: '', word, language, contexts: [], masteryLevel: 'Seen', audio: wiktionary.loaded ? wiktionary.audio : undefined } as unknown as WordEntry;
-  const unsaved = listed ? { ...blank, ...skillsForAll(blank, 100, Date.now()) } : blank;
+  const unsaved = unsavedSkillEntry(word, language, wiktionary.loaded ? wiktionary.audio : undefined, listed);
 
   // Saves an unsaved word, keeping the recordings so it doesn't fetch them again, then sets what was picked
   const saveAndSet = async (set: (id: string) => Promise<void>) => {

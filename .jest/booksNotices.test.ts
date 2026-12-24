@@ -28,6 +28,14 @@ describe('Books notices', () => {
     expect(noNewBooksNotice('Livres').text).toBe('Nothing new in Livres.');
   });
 
+  it('puts each kind of card away with its ×', () => {
+    const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
+    expect(screen).toContain('{...error} onDismiss={() => setError(null)}');
+    expect(screen).toContain('onDismiss={() => useDriveBooks.setState({ error: null })}');
+    expect(screen).toContain('{...notice} onDismiss={() => setNotice(null)}');
+    expect(readFileSync('src/components/NoticeCard.tsx', 'utf8')).toContain('icon="close" label="Dismiss"');
+  });
+
   it('never puts the picked file name in a message on the Books screen', () => {
     const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
     // Android's name for a picked file is a document ID; the import dialog is the one place that still reads it

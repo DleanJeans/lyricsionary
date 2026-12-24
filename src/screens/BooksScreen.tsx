@@ -233,13 +233,17 @@ export default function BooksScreen() {
           <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
         </TouchableOpacity>
       </View>
-      {error ? <NoticeCard failed {...error} /> : driveError ? <NoticeCard failed {...driveNotice(driveError)} /> : null}
+      {error ? (
+        <NoticeCard failed {...error} onDismiss={() => setError(null)} />
+      ) : driveError ? (
+        <NoticeCard failed {...driveNotice(driveError)} onDismiss={() => useDriveBooks.setState({ error: null })} />
+      ) : null}
       {imported && imported.length > 0 && (
         <Pressable style={styles.toast} onPress={() => useDriveBooks.setState({ imported: null })} accessibilityRole="button" accessibilityHint="Hides this line">
           <Text style={styles.toastText}>{`${imported.length} new ${imported.length === 1 ? 'book' : 'books'} from ${driveSettings.folder?.name ?? 'Drive'}: ${imported.join(', ')}`}</Text>
         </Pressable>
       )}
-      {notice && <NoticeCard {...notice} />}
+      {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
 
       <FlatList
         key={`${view}-${columns}`}

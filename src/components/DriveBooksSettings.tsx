@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useBooks } from '../store/useBooks';
 import { useSyncStatus } from '../services/sync/cloudSync';
@@ -11,6 +11,7 @@ import {
 import type { DriveFile } from '../services/drive';
 import { needsSaving } from '../utils/books/driveBooks';
 import { formatBytes } from '../utils/storageUsage';
+import Dialog, { DialogButtons } from './Dialog';
 import { Text } from './Text';
 
 const KEEP_LABEL = 'Keep books in Google Drive';
@@ -198,52 +199,40 @@ function FolderChooser({
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Choose a folder</Text>
-          <View style={styles.crumbs}>
-            {path.map((p, i) => (
-              <TouchableOpacity key={p.id} onPress={() => setPath(path.slice(0, i + 1))} disabled={i === path.length - 1} accessibilityRole="button">
-                <Text style={[styles.hint, i < path.length - 1 && styles.linkText]}>{i > 0 ? `› ${p.name}` : p.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <ScrollView style={styles.list}>
-            {!folders && !failed && <ActivityIndicator color={Colors.primaryLight} style={styles.spinner} />}
-            {failed && <Text style={styles.error}>{failed}</Text>}
-            {folders?.length === 0 && !failed && <Text style={styles.hint}>No folders here.</Text>}
-            {folders?.map((f) => {
-              const on = (picked?.id ?? current) === f.id;
-              return (
-                <View key={f.id} style={styles.folderRow}>
-                  <Pressable style={styles.folderPick} onPress={() => setPicked({ id: f.id, name: f.name })} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                    <Ionicons name={on ? 'folder' : 'folder-outline'} size={20} color={on ? Colors.primaryLight : Colors.textSecondary} />
-                    <Text style={[styles.label, on && { color: Colors.primaryLight, fontWeight: '600' }]}>{f.name}</Text>
-                  </Pressable>
-                  <TouchableOpacity onPress={() => setPath([...path, { id: f.id, name: f.name }])} style={styles.open} accessibilityRole="button" accessibilityLabel={`Open ${f.name}`}>
-                    <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-          </ScrollView>
-          <View style={styles.actions}>
-            <TouchableOpacity style={styles.link} onPress={onClose} accessibilityRole="button">
-              <Text style={styles.hintButton}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.primary, !picked && styles.disabled]}
-              disabled={!picked}
-              onPress={() => picked && onPick(picked)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryText}>Use this folder</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+    <Dialog
+      visible={visible}
+      title="Choose a folder"
+      onClose={onClose}
+      closeOnOutsideTap={false}
+      footer={<DialogButtons onCancel={onClose} confirmText="Use this folder" disabled={!picked} onConfirm={() => picked && onPick(picked)} />}
+    >
+      <View style={styles.crumbs}>
+        {path.map((p, i) => (
+          <TouchableOpacity key={p.id} onPress={() => setPath(path.slice(0, i + 1))} disabled={i === path.length - 1} accessibilityRole="button">
+            <Text style={[styles.hint, i < path.length - 1 && styles.linkText]}>{i > 0 ? `› ${p.name}` : p.name}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
-    </Modal>
+      <ScrollView style={styles.list}>
+        {!folders && !failed && <ActivityIndicator color={Colors.primaryLight} style={styles.spinner} />}
+        {failed && <Text style={styles.error}>{failed}</Text>}
+        {folders?.length === 0 && !failed && <Text style={styles.hint}>No folders here.</Text>}
+        {folders?.map((f) => {
+          const on = (picked?.id ?? current) === f.id;
+          return (
+            <View key={f.id} style={styles.folderRow}>
+              <Pressable style={styles.folderPick} onPress={() => setPicked({ id: f.id, name: f.name })} accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                <Ionicons name={on ? 'folder' : 'folder-outline'} size={20} color={on ? Colors.primaryLight : Colors.textSecondary} />
+                <Text style={[styles.label, on && { color: Colors.primaryLight, fontWeight: '600' }]}>{f.name}</Text>
+              </Pressable>
+              <TouchableOpacity onPress={() => setPath([...path, { id: f.id, name: f.name }])} style={styles.open} accessibilityRole="button" accessibilityLabel={`Open ${f.name}`}>
+                <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </Dialog>
   );
 }
 
@@ -263,18 +252,10 @@ const styles = StyleSheet.create({
   folder: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   link: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   linkText: { color: Colors.primaryLight, fontWeight: '600', fontSize: 14 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
-  sheet: { maxHeight: '85%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 16, gap: 10 },
-  sheetTitle: { fontSize: 19, fontWeight: '700', color: Colors.text },
   crumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   list: { flexGrow: 0 },
   spinner: { marginVertical: 20 },
   folderRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: Colors.border, minHeight: 48 },
   folderPick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 6 },
   open: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 },
-  hintButton: { color: Colors.textSecondary, fontSize: 15 },
-  primary: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
-  primaryText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
-  disabled: { opacity: 0.5 },
 });

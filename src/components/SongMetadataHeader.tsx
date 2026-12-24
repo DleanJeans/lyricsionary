@@ -88,6 +88,7 @@ export default function SongMetadataHeader({
           <View style={[rowStyle, { gap: 14 }, inline && styles.languageInline]}>
             <Ionicons name="language-outline" size={20} color={Colors.textSecondary} />
             <MultiLanguageSelect
+              title="Original languages"
               value={originalLanguages}
               onValueChange={onLanguagesChange}
               placeholder="Original Language(s)"

@@ -21,7 +21,7 @@ import {
 } from '../utils/languageStreaks';
 import { localDay } from '../utils/wordQuiz';
 import ProgressRing from './ProgressRing';
-import SidebarDialog from './SidebarDialog';
+import Dialog from './Dialog';
 import { Text } from './Text';
 
 const ORANGE = '#E17055';
@@ -335,11 +335,11 @@ export default function SidebarStreaks() {
         </View>
       )}
 
-      <SidebarDialog visible={!!calendar} title="Streak calendar" icon="calendar-outline" onClose={() => setCalendar(null)}>
+      <Dialog closeButton scroll visible={!!calendar} title="Streak calendar" icon="calendar-outline" onClose={() => setCalendar(null)}>
         {calendar && <StreakCalendar rows={shown.some((r) => r.language === calendar) ? shown : all} counts={counts} goals={goals} language={calendar} setLanguage={setCalendar} />}
-      </SidebarDialog>
+      </Dialog>
 
-      <SidebarDialog visible={choosing} title="Streaks" icon="flame-outline" onClose={() => setChoosing(false)}>
+      <Dialog closeButton scroll visible={choosing} title="Streaks" icon="flame-outline" onClose={() => setChoosing(false)}>
         <Text style={styles.need}>
           A day counts for a language once you answer quizzes on its goal of different words in it. Tap − or + to change a
           goal.
@@ -373,7 +373,7 @@ export default function SidebarStreaks() {
             </View>
           );
         })}
-      </SidebarDialog>
+      </Dialog>
     </View>
   );
 }

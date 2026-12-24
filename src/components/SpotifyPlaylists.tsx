@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import {
   canReadPrivatePlaylists,
@@ -13,6 +13,7 @@ import {
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { isSameTrack } from '../utils/syncedLyrics';
+import Dialog from './Dialog';
 import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
@@ -115,52 +116,30 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, isWide && styles.cardWide]}>
-          <View style={styles.header}>
-            {playlist && (
-              <TouchableOpacity
-                onPress={() => {
-                  setPlaylist(null);
-                  setTracks(null);
-                  setError(null);
-                }}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Back to playlists"
-              >
-                <Ionicons name="arrow-back" size={20} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            )}
-            <Text style={styles.title} numberOfLines={1}>{playlist ? playlist.name : 'Your Spotify playlists'}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close playlists">
-              <Ionicons name="close" size={22} color={Colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-          {body}
-        </View>
-      </View>
-    </Modal>
+    <Dialog
+      visible
+      title={playlist ? playlist.name : 'Your Spotify playlists'}
+      onClose={onClose}
+      closeButton
+      closeOnOutsideTap={false}
+      maxWidth={isWide ? 640 : 480}
+      backLabel="Back to playlists"
+      onBack={
+        playlist
+          ? () => {
+              setPlaylist(null);
+              setTracks(null);
+              setError(null);
+            }
+          : undefined
+      }
+    >
+      {body}
+    </Dialog>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  card: {
-    width: '100%',
-    maxWidth: 480,
-    maxHeight: '85%',
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 16,
-    gap: 10,
-  },
-  cardWide: { maxWidth: 640 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, fontSize: 16, fontWeight: '700', color: Colors.text },
   loading: { marginVertical: 24 },
   message: { fontSize: 14, color: Colors.textSecondary, paddingVertical: 12 },
   hint: { fontSize: 12, color: Colors.textMuted, paddingTop: 10 },

@@ -1,5 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, FlatList, Modal, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -30,6 +30,7 @@ import { SCREEN_PADDING } from '../components/ScreenWrapper';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
 import { pageMarginStyles } from '../utils/books/margins';
+import Dialog, { dialogStyles } from '../components/Dialog';
 import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
 import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextStyle, canJustify, justifiedWordGap } from '../utils/books/readSettings';
@@ -1771,99 +1772,84 @@ export default function ReadScreen() {
       <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
       <FootnoteDialog note={footnote} onClose={() => setFootnote(null)} />
 
-      <Modal visible={versionsOpen} transparent animationType="fade" onRequestClose={() => setVersionsOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setVersionsOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <Text style={styles.sheetTitle}>Versions</Text>
-            <Text style={styles.sheetHint}>Show another version beside this book, paragraph by paragraph.</Text>
-            <ScrollView>
-              {[{ id: NO_VERSION, title: 'This book alone', languages: [] as string[], author: undefined as string | undefined }, ...versions].map((v) => {
-                const on = v.id === NO_VERSION ? !beside : beside?.id === v.id;
-                return (
-                  <View key={v.id} style={[styles.versionRow, on && styles.chapterRowOn]}>
-                    <TouchableOpacity
-                      style={styles.versionPick}
-                      onPress={() => {
-                        updateBook(book.id, versionPickChanges(beside?.id, v.id));
-                        setVersionsOpen(false);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: on }}
-                    >
-                      <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.primary : Colors.textSecondary} />
-                      <View style={styles.versionText}>
-                        <Text style={[styles.chapterRowText, on && styles.chapterRowTextOn]}>
-                          {v.id === NO_VERSION ? v.title : `${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
-                        </Text>
-                        {!!v.author && <Text style={styles.author}>{v.author}</Text>}
-                      </View>
-                    </TouchableOpacity>
-                    {v.id !== NO_VERSION && (
-                      <TouchableOpacity
-                        style={styles.versionSwap}
-                        onPress={() => {
-                          // Reads that version instead, with this book beside it
-                          updateBook(v.id, besideChanges(book.id));
-                          setVersionsOpen(false);
-                          openBook(v.id);
-                          navigation.navigate('Read', { bookId: v.id, openKey: Date.now() });
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Read ${v.title} instead`}
-                      >
-                        <Text style={styles.versionSwapText}>Read this one</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                );
-              })}
-            </ScrollView>
-            <Text style={styles.sheetHint}>To link more versions, hold a book in Books and pick Link as a version of.</Text>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={versionChaptersOpen} transparent animationType="fade" onRequestClose={() => setVersionChaptersOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setVersionChaptersOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>{beside ? `Chapters of ${beside.title}` : 'Chapters'}</Text>
-            <Text style={styles.sheetHint}>The book above goes to the chapter that pairs with the one you pick.</Text>
-            <ScrollView>
-              {(versionText?.chapters ?? []).map((c, i) => (
+      <Dialog visible={versionsOpen} title="Versions" onClose={() => setVersionsOpen(false)} closeButton>
+        <Text style={dialogStyles.hint}>Show another version beside this book, paragraph by paragraph.</Text>
+        <ScrollView>
+          {[{ id: NO_VERSION, title: 'This book alone', languages: [] as string[], author: undefined as string | undefined }, ...versions].map((v) => {
+            const on = v.id === NO_VERSION ? !beside : beside?.id === v.id;
+            return (
+              <View key={v.id} style={[styles.versionRow, on && styles.chapterRowOn]}>
                 <TouchableOpacity
-                  key={i}
-                  style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === besideChapter && styles.chapterRowOn]}
-                  onPress={() => pickVersionChapter(i)}
-                >
-                  <Text style={[styles.chapterRowText, i === besideChapter && styles.chapterRowTextOn]}>{c.title}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={chapterListOpen} transparent animationType="fade" onRequestClose={() => setChapterListOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setChapterListOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Chapters</Text>
-            <ScrollView>
-              {(text?.chapters ?? []).map((c, i) => (
-                <TouchableOpacity
-                  key={i}
-                  style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === chapter && styles.chapterRowOn]}
+                  style={styles.versionPick}
                   onPress={() => {
-                    setChapterListOpen(false);
-                    goToChapter(i);
+                    updateBook(book.id, versionPickChanges(beside?.id, v.id));
+                    setVersionsOpen(false);
                   }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
                 >
-                  <Text style={[styles.chapterRowText, i === chapter && styles.chapterRowTextOn]}>{c.title}</Text>
+                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.primary : Colors.textSecondary} />
+                  <View style={styles.versionText}>
+                    <Text style={[styles.chapterRowText, on && styles.chapterRowTextOn]}>
+                      {v.id === NO_VERSION ? v.title : `${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
+                    </Text>
+                    {!!v.author && <Text style={styles.author}>{v.author}</Text>}
+                  </View>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+                {v.id !== NO_VERSION && (
+                  <TouchableOpacity
+                    style={styles.versionSwap}
+                    onPress={() => {
+                      // Reads that version instead, with this book beside it
+                      updateBook(v.id, besideChanges(book.id));
+                      setVersionsOpen(false);
+                      openBook(v.id);
+                      navigation.navigate('Read', { bookId: v.id, openKey: Date.now() });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Read ${v.title} instead`}
+                  >
+                    <Text style={styles.versionSwapText}>Read this one</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+        <Text style={dialogStyles.hint}>To link more versions, hold a book in Books and pick Link as a version of.</Text>
+      </Dialog>
+
+      <Dialog visible={versionChaptersOpen} title={beside ? `Chapters of ${beside.title}` : 'Chapters'} onClose={() => setVersionChaptersOpen(false)} closeButton>
+        <Text style={dialogStyles.hint}>The book above goes to the chapter that pairs with the one you pick.</Text>
+        <ScrollView>
+          {(versionText?.chapters ?? []).map((c, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === besideChapter && styles.chapterRowOn]}
+              onPress={() => pickVersionChapter(i)}
+            >
+              <Text style={[styles.chapterRowText, i === besideChapter && styles.chapterRowTextOn]}>{c.title}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </Dialog>
+
+      <Dialog visible={chapterListOpen} title="Chapters" onClose={() => setChapterListOpen(false)} closeButton>
+        <ScrollView>
+          {(text?.chapters ?? []).map((c, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === chapter && styles.chapterRowOn]}
+              onPress={() => {
+                setChapterListOpen(false);
+                goToChapter(i);
+              }}
+            >
+              <Text style={[styles.chapterRowText, i === chapter && styles.chapterRowTextOn]}>{c.title}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </Dialog>
     </ScreenWrapper>
   );
 }
@@ -1964,7 +1950,6 @@ const styles = StyleSheet.create({
   quickPill: { gap: 4, paddingHorizontal: 10, borderColor: Colors.primaryLight },
   quickFlag: { fontSize: 14 },
   besideLabel: { fontSize: 13, color: Colors.textMuted },
-  sheetHint: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
   versionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingRight: 6 },
   versionPick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10 },
   versionText: { flex: 1, minWidth: 0 },
@@ -1985,9 +1970,6 @@ const styles = StyleSheet.create({
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   // LYR-247: Word Details on the left, in the sidebar's place, from the window's edge
   leftPanel: { width: 440, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
-  sheet: { maxHeight: '80%', width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 16, gap: 8 },
-  sheetTitle: { fontSize: 18, fontWeight: '700', color: Colors.text, marginBottom: 4 },
   chapterRow: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 8 },
   chapterRowOn: { backgroundColor: Colors.surfaceLight },
   chapterRowText: { color: Colors.textSecondary, fontSize: 15 },

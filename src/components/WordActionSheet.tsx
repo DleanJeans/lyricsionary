@@ -1,9 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 import { Colors } from '../constants/theme';
 import { wordSheetActions } from '../utils/wordSheetActions';
+import ActionSheet, { SheetAction } from './ActionSheet';
 import Mark100Icon from './Mark100Icon';
 import { Text } from './Text';
 
@@ -23,55 +22,39 @@ interface Props {
 
 /** What to do with a word held in Words › Top or Unsaved: Mark 100% or Ignore. Looks like Learn's held-line sheet */
 export default function WordActionSheet({ word, color, meta, known, ignored, onClose, onMark100, onToggleIgnored }: Props) {
-  const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
   const pick = (action: () => void) => () => {
     onClose();
     action();
   };
   const actions = wordSheetActions({ known, ignored });
   return (
-    <Modal visible={word !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: bottomSpace }]}>
-          <View style={styles.head}>
-            <Text style={[styles.word, { fontSize: 22 }, !!color && { color }]} numberOfLines={1}>{word}</Text>
-            {!!meta && <Text style={[styles.meta, { fontSize: 13 }]}>{meta}</Text>}
-          </View>
-          {actions.map((action) =>
-            action === 'mark100' ? (
-              <Action key={action} icon={<Mark100Icon size={22} />} label="Mark 100%" onPress={pick(onMark100)} />
-            ) : (
-              <Action
-                key={action}
-                icon={action === 'ignore' ? 'eye-off-outline' : 'eye-outline'}
-                label={action === 'ignore' ? 'Ignore' : 'Unignore'}
-                onPress={pick(onToggleIgnored)}
-              />
-            ),
-          )}
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function Action({ icon, iconColor = Colors.primaryLight, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name'] | React.ReactElement; iconColor?: string; label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      {typeof icon === 'string' ? <Ionicons name={icon} size={22} color={iconColor} /> : icon}
-      <Text style={[styles.actionText, { fontSize: 16 }]}>{label}</Text>
-    </TouchableOpacity>
+    <ActionSheet
+      visible={word !== null}
+      onClose={onClose}
+      head={
+        <>
+          <Text style={[styles.word, !!color && { color }]}>{word}</Text>
+          {!!meta && <Text style={styles.meta}>{meta}</Text>}
+        </>
+      }
+    >
+      {actions.map((action) =>
+        action === 'mark100' ? (
+          <SheetAction key={action} icon={<Mark100Icon size={22} />} label="Mark 100%" onPress={pick(onMark100)} />
+        ) : (
+          <SheetAction
+            key={action}
+            icon={action === 'ignore' ? 'eye-off-outline' : 'eye-outline'}
+            label={action === 'ignore' ? 'Ignore' : 'Unignore'}
+            onPress={pick(onToggleIgnored)}
+          />
+        ),
+      )}
+    </ActionSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 16, paddingHorizontal: 16, gap: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  head: { paddingHorizontal: 4, paddingBottom: 10 },
-  word: { fontWeight: '500', color: Colors.text },
-  meta: { color: Colors.textSecondary },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, backgroundColor: Colors.surface },
-  actionText: { color: Colors.text },
+  word: { fontSize: 22, fontWeight: '500', color: Colors.text },
+  meta: { fontSize: 13, color: Colors.textSecondary },
 });

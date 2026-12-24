@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 import { Colors } from '../constants/theme';
+import ActionSheet, { SheetAction } from './ActionSheet';
 import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
 
@@ -34,64 +33,38 @@ interface Props {
 
 /** What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation) */
 export default function LineActionSheet({ visible, line, translationLanguages, onClose, onSay, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage }: Props) {
-  const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
   const pick = (action: () => void) => () => {
     onClose();
     action();
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: bottomSpace }]}>
-          <Text style={styles.line} numberOfLines={2}>{line}</Text>
-          {onSay && <Action icon="mic-outline" label="Say this line" onPress={pick(onSay)} />}
-          <Action icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
-          <Action icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
-          <Action
-            icon={ignored ? 'eye-outline' : 'eye-off-outline'}
-            label={ignored ? 'Unignore line' : 'Ignore line'}
-            onPress={pick(onToggleIgnored)}
-          />
-          <View style={styles.languageRow}>
-            <Ionicons name="globe-outline" size={22} color={Colors.primary} />
-            <Text style={styles.actionText}>Language</Text>
-            <View style={{ flex: 1 }}>
-              <LanguageSelect priorityLanguages={songLanguages} value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
-            </View>
-          </View>
-          {languageOverridden && !!songLanguage && (
-            <Action icon="arrow-undo-outline" label={`Back to ${songLanguage}`} onPress={pick(() => onPickLanguage(songLanguage))} />
-          )}
-          {translationLanguages.map((language) => (
-            <Action
-              key={language}
-              icon="language-outline"
-              label={translationLanguages.length > 1 ? `Edit ${language} translation` : 'Edit translation'}
-              onPress={pick(() => onEditTranslation(language))}
-            />
-          ))}
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function Action({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={22} color={Colors.primary} />
-      <Text style={styles.actionText}>{label}</Text>
-    </TouchableOpacity>
+    <ActionSheet visible={visible} onClose={onClose} head={<Text style={styles.line}>{line}</Text>}>
+      {onSay && <SheetAction icon="mic-outline" label="Say this line" onPress={pick(onSay)} />}
+      <SheetAction icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
+      <SheetAction icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
+      <SheetAction
+        icon={ignored ? 'eye-outline' : 'eye-off-outline'}
+        label={ignored ? 'Unignore line' : 'Ignore line'}
+        onPress={pick(onToggleIgnored)}
+      />
+      <SheetAction icon="globe-outline" label="Language">
+        <LanguageSelect priorityLanguages={songLanguages} value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
+      </SheetAction>
+      {languageOverridden && !!songLanguage && (
+        <SheetAction icon="arrow-undo-outline" label={`Back to ${songLanguage}`} onPress={pick(() => onPickLanguage(songLanguage))} />
+      )}
+      {translationLanguages.map((language) => (
+        <SheetAction
+          key={language}
+          icon="language-outline"
+          label={translationLanguages.length > 1 ? `Edit ${language} translation` : 'Edit translation'}
+          onPress={pick(() => onEditTranslation(language))}
+        />
+      ))}
+    </ActionSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 16, paddingHorizontal: 16, gap: 4 },
-  line: { fontSize: 14, fontStyle: 'italic', color: Colors.textSecondary, paddingBottom: 10, paddingHorizontal: 4 },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, backgroundColor: Colors.surface },
-  languageRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6, paddingLeft: 12, paddingRight: 6, borderRadius: 12, backgroundColor: Colors.surface },
-  actionText: { fontSize: 16, color: Colors.text },
+  line: { fontSize: 14, fontStyle: 'italic', color: Colors.textSecondary },
 });

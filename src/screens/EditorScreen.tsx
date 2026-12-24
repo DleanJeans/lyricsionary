@@ -11,7 +11,7 @@ import {
   Modal,
   TextInput,
 } from 'react-native';
-import { Text } from '../components/Text';
+import { Text, TextInput as DialogInput } from '../components/Text';
 import { originalVersionName, translationNames } from '../utils/translationNames';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -41,7 +41,8 @@ import { hasExtensionDeepL, translateViaExtension } from '../utils/extensionDeep
 import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
-import AddTranslationModal from '../components/AddTranslationModal';
+import Dialog, { DialogButtons, dialogStyles } from '../components/Dialog';
+import LanguagePicker from '../components/LanguagePicker';
 import EditorColumns from '../components/EditorColumns';
 import { hasSongTitle } from '../utils/songTitle';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
@@ -104,7 +105,6 @@ export default function EditorScreen() {
   const [version, setVersion] = useState(0);
   const [showSourceUrl, setShowSourceUrl] = useState(true);
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState(LANGUAGES[0].name);
   const [pendingSourceUrls, setPendingSourceUrls] = useState<Record<number, string>>({});
   const [pendingPageTitles, setPendingPageTitles] = useState<Record<number, string>>({});
   const [metadataOpen, setIsEditingMetadata] = useState(true);
@@ -839,9 +839,9 @@ export default function EditorScreen() {
     setRenameTab(null);
   };
 
-  const handleAddTranslation = () => {
+  const handleAddTranslation = (language: string) => {
     // A second translation in a language is fine, to compare translations from different sites
-    setTranslations([...translations, { language: selectedLanguage, lyrics: '' }]);
+    setTranslations([...translations, { language, lyrics: '' }]);
     setActiveTab(translations.length + 1);
     setShowAddDialog(false);
   };
@@ -1460,39 +1460,33 @@ export default function EditorScreen() {
         </View>
       )}
 
-      <Modal visible={renameTab !== null} transparent animationType="fade" onRequestClose={() => setRenameTab(null)}>
-        <View style={styles.renameOverlay}>
-          <View style={styles.renameBox}>
-            <Text style={styles.renameTitle}>Name this translation</Text>
-            <TextInput
-              style={styles.renameInput}
-              value={renameText}
-              onChangeText={setRenameText}
-              placeholder={renameTab !== null ? translations[renameTab - 1]?.language : ''}
-              placeholderTextColor={Colors.textSecondary}
-              autoFocus
-              maxLength={30}
-              onSubmitEditing={saveRename}
-            />
-            <View style={styles.renameButtons}>
-              <TouchableOpacity style={styles.renameButton} onPress={() => setRenameTab(null)}>
-                <Text style={styles.renameCancel}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.renameButton} onPress={saveRename}>
-                <Text style={styles.renameSave}>Save</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <Dialog
+        visible={renameTab !== null}
+        title="Name this translation"
+        onClose={() => setRenameTab(null)}
+        closeOnOutsideTap={false}
+        footer={<DialogButtons onCancel={() => setRenameTab(null)} confirmText="Save" onConfirm={saveRename} />}
+      >
+        <DialogInput
+          style={dialogStyles.input}
+          value={renameText}
+          onChangeText={setRenameText}
+          placeholder={renameTab !== null ? translations[renameTab - 1]?.language : ''}
+          placeholderTextColor={Colors.textSecondary}
+          autoFocus
+          maxLength={30}
+          onSubmitEditing={saveRename}
+        />
+      </Dialog>
 
-      <AddTranslationModal
+      <LanguagePicker
         visible={showAddDialog}
+        title="Add translation"
+        value={translationLanguagesFor(originalLanguages).slice(0, 1).map((l) => l.name)}
         languages={translationLanguagesFor(originalLanguages)}
-        selectedLanguage={selectedLanguage}
-        onSelectLanguage={setSelectedLanguage}
-        onCancel={() => setShowAddDialog(false)}
-        onAdd={handleAddTranslation}
+        confirmText="Add"
+        onConfirm={([language]) => handleAddTranslation(language)}
+        onClose={() => setShowAddDialog(false)}
       />
 
       {/* FAB for matched songs */}
@@ -1623,48 +1617,6 @@ const styles = StyleSheet.create({
   },
   tabPencil: {
     marginRight: 2,
-  },
-  renameOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  renameBox: {
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: 18,
-    gap: 12,
-  },
-  renameTitle: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  renameInput: {
-    color: Colors.white,
-    fontSize: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.textSecondary,
-    paddingVertical: 6,
-  },
-  renameButtons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-  },
-  renameButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  renameCancel: {
-    color: Colors.textSecondary,
-    fontSize: 15,
-  },
-  renameSave: {
-    color: Colors.primaryLight,
-    fontSize: 15,
-    fontWeight: '600',
   },
   deleteButton: {
     position: 'absolute',

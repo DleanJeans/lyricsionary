@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -10,10 +10,12 @@ import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
 import { otherBooksView, useBooksView } from '../utils/books/booksView';
 import { useBackToQuit } from '../hooks/useBackToQuit';
+import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Dialog, { DialogButtons, dialogStyles } from '../components/Dialog';
 import NoticeCard from '../components/NoticeCard';
 import LanguageSelect from '../components/LanguageSelect';
-import { Text } from '../components/Text';
+import { Text, TextInput } from '../components/Text';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
@@ -40,7 +42,6 @@ interface PendingImport {
 /** A book on this device whose text is in Drive: deleting it asks whether to keep it elsewhere (LYR-219) */
 const inDrive = (book: Book) => !!book.driveAt && !book.notHere;
 
-const formatKb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB`;
 
 /**
  * Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one for its menu (cover,
@@ -348,158 +349,127 @@ export default function BooksScreen() {
         }}
       />
 
-      <Modal visible={!!pending} transparent animationType="fade" onRequestClose={() => setPending(null)}>
-        <View style={styles.overlay}>
-          <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent}>
-            <Text style={styles.sheetTitle}>Import a book</Text>
-            {pending && (
-              <>
-                <Text style={styles.meta}>{pickedFileLine(pending.fileName, formatKb(pending.size))}</Text>
-                <Text style={styles.label}>Title</Text>
-                <RNTextInput
-                  style={styles.input}
-                  value={pending.title}
-                  onChangeText={(title) => setPending({ ...pending, title })}
-                  accessibilityLabel="Title"
-                />
-                <Text style={styles.label}>Author</Text>
-                <RNTextInput
-                  style={styles.input}
-                  value={pending.author}
-                  onChangeText={(author) => setPending({ ...pending, author })}
-                  accessibilityLabel="Author"
-                />
-                <Text style={styles.label}>Language{pending.parsed.language ? ' (from the book)' : ''}</Text>
-                <LanguageSelect value={pending.language} onValueChange={(language) => setPending({ ...pending, language })} />
-                {stats && (
-                  <View style={styles.found}>
-                    <Text style={styles.foundTitle}>Found</Text>
-                    <Text style={styles.foundText}>
-                      {`${pending.parsed.chapters.length} chapters · ${stats.sentences.toLocaleString()} sentences · ${stats.words.toLocaleString()} words`}
+      <Dialog
+        visible={!!pending}
+        title="Import a book"
+        onClose={() => setPending(null)}
+        closeOnOutsideTap={false}
+        scroll
+        footer={
+          <DialogButtons
+            onCancel={() => setPending(null)}
+            confirmText={books.some((b) => b.fileHash === pending?.fileHash) ? 'Update and open' : 'Import and open'}
+            onConfirm={finishImport}
+            disabled={!pending?.language}
+            loading={busy}
+          />
+        }
+      >
+        {pending && (
+          <>
+            <Text style={styles.meta}>{pickedFileLine(pending.fileName, formatBytes(pending.size))}</Text>
+            <Text style={dialogStyles.label}>Title</Text>
+            <TextInput
+              style={dialogStyles.input}
+              value={pending.title}
+              onChangeText={(title) => setPending({ ...pending, title })}
+              accessibilityLabel="Title"
+            />
+            <Text style={dialogStyles.label}>Author</Text>
+            <TextInput
+              style={dialogStyles.input}
+              value={pending.author}
+              onChangeText={(author) => setPending({ ...pending, author })}
+              accessibilityLabel="Author"
+            />
+            <Text style={dialogStyles.label}>Language{pending.parsed.language ? ' (from the book)' : ''}</Text>
+            <LanguageSelect value={pending.language} onValueChange={(language) => setPending({ ...pending, language })} />
+            {stats && (
+              <View style={styles.found}>
+                <Text style={styles.foundTitle}>Found</Text>
+                <Text style={styles.foundText}>
+                  {`${pending.parsed.chapters.length} chapters · ${stats.sentences.toLocaleString()} sentences · ${stats.words.toLocaleString()} words`}
+                </Text>
+              </View>
+            )}
+            {books.some((b) => b.fileHash === pending.fileHash) && (
+              <Text style={styles.foundText}>This book is already in your books: its chapters are updated from this file, and it opens where you left off.</Text>
+            )}
+          </>
+        )}
+      </Dialog>
+
+      <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
+        <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
+        <SheetAction icon="refresh-outline" label="Reimport from its EPUB" onPress={() => menuBook && reimport(menuBook)} />
+        {sorted.length > 1 && (
+          <SheetAction
+            icon="link-outline"
+            label="Link another version…"
+            onPress={() => {
+              setLinking(menuBook);
+              setMenuBook(null);
+            }}
+          />
+        )}
+        {!!menuBook && versionsOf(books, menuBook.id).length > 0 && (
+          <SheetAction
+            icon="unlink-outline"
+            label="Unlink: show as its own card"
+            onPress={() => {
+              unlinkVersion(menuBook.id);
+              setNotice(unlinkedNotice(menuBook.title));
+              setMenuBook(null);
+            }}
+          />
+        )}
+        <SheetAction
+          icon="trash-outline"
+          label="Delete"
+          destructive
+          onPress={() => {
+            setRemoveEverywhere(false);
+            setToDelete(menuBook);
+            setMenuBook(null);
+          }}
+        />
+      </ActionSheet>
+
+      <Dialog visible={!!linking} title="Link as a version of…" onClose={() => setLinking(null)} footer={<DialogButtons onCancel={() => setLinking(null)} />}>
+        <Text style={styles.foundText}>
+          {`Pick the same book in another language or edition. ${linking?.title ?? ''} then opens with it beside, paragraph by paragraph.`}
+        </Text>
+        <ScrollView style={styles.linkList}>
+          {sorted
+            .filter((b) => linking && b.id !== linking.id)
+            .map((b) => {
+              const linked = !!linking?.versionGroup && b.versionGroup === linking.versionGroup;
+              return (
+                <TouchableOpacity
+                  key={b.id}
+                  style={[styles.linkRow, linked && styles.disabled]}
+                  disabled={linked}
+                  onPress={() => {
+                    if (!linking) return;
+                    linkVersions(linking.id, b.id);
+                    setNotice(linkedNotice(linking.title, b.title));
+                    setLinking(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: linked }}
+                >
+                  <BookCover book={b} width={32} />
+                  <View style={styles.cardText}>
+                    <Text style={styles.menuText}>{b.title}</Text>
+                    <Text style={styles.meta}>
+                      {[b.author, b.languages.map((l) => getFlagForLanguage(l)).join(' '), linked ? 'Already linked' : ''].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
-                )}
-                {books.some((b) => b.fileHash === pending.fileHash) && (
-                  <Text style={styles.foundText}>This book is already in your books: its chapters are updated from this file, and it opens where you left off.</Text>
-                )}
-                <View style={styles.actions}>
-                  <TouchableOpacity style={styles.cancel} onPress={() => setPending(null)}>
-                    <Text style={styles.cancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.confirm, (!pending.language || busy) && styles.disabled]}
-                    onPress={finishImport}
-                    disabled={!pending.language || busy}
-                  >
-                    {busy ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.confirmText}>{books.some((b) => b.fileHash === pending.fileHash) ? 'Update and open' : 'Import and open'}</Text>}
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
-
-      <Modal visible={!!menuBook} transparent animationType="fade" onRequestClose={() => setMenuBook(null)}>
-        <Pressable style={styles.overlay} onPress={() => setMenuBook(null)} accessibilityLabel="Close menu">
-          <View style={styles.menu}>
-            <Text style={styles.sheetTitle}>{menuBook?.title}</Text>
-            <TouchableOpacity style={styles.menuRow} onPress={() => menuBook && changeCover(menuBook)} accessibilityRole="button">
-              <Ionicons name="image-outline" size={20} color={Colors.text} />
-              <Text style={styles.menuText}>Change cover from an EPUB</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.menuRow} onPress={() => menuBook && reimport(menuBook)} accessibilityRole="button">
-              <Ionicons name="refresh-outline" size={20} color={Colors.text} />
-              <Text style={styles.menuText}>Reimport from its EPUB</Text>
-            </TouchableOpacity>
-            {sorted.length > 1 && (
-              <TouchableOpacity
-                style={styles.menuRow}
-                onPress={() => {
-                  setLinking(menuBook);
-                  setMenuBook(null);
-                }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="link-outline" size={20} color={Colors.text} />
-                <Text style={styles.menuText}>Link another version…</Text>
-              </TouchableOpacity>
-            )}
-            {!!menuBook && versionsOf(books, menuBook.id).length > 0 && (
-              <TouchableOpacity
-                style={styles.menuRow}
-                onPress={() => {
-                  unlinkVersion(menuBook.id);
-                  setNotice(unlinkedNotice(menuBook.title));
-                  setMenuBook(null);
-                }}
-                accessibilityRole="button"
-              >
-                <Ionicons name="unlink-outline" size={20} color={Colors.text} />
-                <Text style={styles.menuText}>Unlink: show as its own card</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={() => {
-                setRemoveEverywhere(false);
-                setToDelete(menuBook);
-                setMenuBook(null);
-              }}
-              accessibilityRole="button"
-            >
-              <Ionicons name="trash-outline" size={20} color={Colors.danger} />
-              <Text style={[styles.menuText, { color: Colors.danger }]}>Delete</Text>
-            </TouchableOpacity>
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={!!linking} transparent animationType="fade" onRequestClose={() => setLinking(null)}>
-        <Pressable style={styles.overlay} onPress={() => setLinking(null)} accessibilityLabel="Close">
-          <Pressable style={styles.menu} onPress={() => {}}>
-            <Text style={styles.sheetTitle}>Link as a version of…</Text>
-            <Text style={styles.foundText}>
-              {`Pick the same book in another language or edition. ${linking?.title ?? ''} then opens with it beside, paragraph by paragraph.`}
-            </Text>
-            <ScrollView style={styles.linkList}>
-              {sorted
-                .filter((b) => linking && b.id !== linking.id)
-                .map((b) => {
-                  const linked = !!linking?.versionGroup && b.versionGroup === linking.versionGroup;
-                  return (
-                    <TouchableOpacity
-                      key={b.id}
-                      style={[styles.linkRow, linked && styles.disabled]}
-                      disabled={linked}
-                      onPress={() => {
-                        if (!linking) return;
-                        linkVersions(linking.id, b.id);
-                        setNotice(linkedNotice(linking.title, b.title));
-                        setLinking(null);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: linked }}
-                    >
-                      <BookCover book={b} width={32} />
-                      <View style={styles.cardText}>
-                        <Text style={styles.menuText}>{b.title}</Text>
-                        <Text style={styles.meta}>
-                          {[b.author, b.languages.map((l) => getFlagForLanguage(l)).join(' '), linked ? 'Already linked' : ''].filter(Boolean).join(' · ')}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-            </ScrollView>
-            <View style={styles.actions}>
-              <TouchableOpacity style={styles.cancel} onPress={() => setLinking(null)} accessibilityRole="button">
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+                </TouchableOpacity>
+              );
+            })}
+        </ScrollView>
+      </Dialog>
 
       <ConfirmDialog
         visible={!!toDelete && !inDrive(toDelete)}
@@ -516,52 +486,49 @@ export default function BooksScreen() {
         onCancel={() => setToDelete(null)}
       />
 
-      <Modal visible={!!toDelete && inDrive(toDelete)} transparent animationType="fade" onRequestClose={() => setToDelete(null)}>
-        <View style={styles.overlay}>
-          <View style={styles.menu}>
-            <Text style={styles.sheetTitle}>{`Delete ${toDelete?.title ?? 'this book'}?`}</Text>
-            {[
-              { everywhere: false, title: 'Remove from this device', text: 'Stays in Drive and on your other devices. Shows here greyed, ready to download again.' },
-              { everywhere: true, title: 'Delete everywhere', text: "Removed from every device and from Drive. The EPUB in your import folder stays, so it isn't imported again." },
-            ].map((c) => (
-              <Pressable
-                key={c.title}
-                style={[styles.choice, removeEverywhere === c.everywhere && styles.choiceOn]}
-                onPress={() => setRemoveEverywhere(c.everywhere)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: removeEverywhere === c.everywhere }}
-              >
-                <View style={[styles.dot, removeEverywhere === c.everywhere && styles.dotOn]} />
-                <View style={styles.cardText}>
-                  <Text style={styles.bookTitle}>{c.title}</Text>
-                  <Text style={styles.meta}>{c.text}</Text>
-                </View>
-              </Pressable>
-            ))}
-            <Text style={styles.meta}>Words you saved from it stay either way.</Text>
-            <View style={styles.actions}>
-              <TouchableOpacity style={styles.cancel} onPress={() => setToDelete(null)}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cancel}
-                onPress={() => {
-                  const book = toDelete;
-                  setToDelete(null);
-                  if (!book) return;
-                  if (removeEverywhere) {
-                    void deleteBook(book.id);
-                    void deleteBookFromDrive(book.id);
-                  } else void removeFromDevice(book.id);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.cancelText, { color: Colors.danger, fontWeight: '600' }]}>Delete</Text>
-              </TouchableOpacity>
+      <Dialog
+        visible={!!toDelete && inDrive(toDelete)}
+        title={`Delete ${toDelete?.title ?? 'this book'}?`}
+        onClose={() => setToDelete(null)}
+        closeOnOutsideTap={false}
+        scroll
+        footer={
+          <DialogButtons
+            onCancel={() => setToDelete(null)}
+            confirmText="Delete"
+            destructive
+            onConfirm={() => {
+              const book = toDelete;
+              setToDelete(null);
+              if (!book) return;
+              if (removeEverywhere) {
+                void deleteBook(book.id);
+                void deleteBookFromDrive(book.id);
+              } else void removeFromDevice(book.id);
+            }}
+          />
+        }
+      >
+        {[
+          { everywhere: false, title: 'Remove from this device', text: 'Stays in Drive and on your other devices. Shows here greyed, ready to download again.' },
+          { everywhere: true, title: 'Delete everywhere', text: "Removed from every device and from Drive. The EPUB in your import folder stays, so it isn't imported again." },
+        ].map((c) => (
+          <Pressable
+            key={c.title}
+            style={[styles.choice, removeEverywhere === c.everywhere && styles.choiceOn]}
+            onPress={() => setRemoveEverywhere(c.everywhere)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: removeEverywhere === c.everywhere }}
+          >
+            <View style={[styles.dot, removeEverywhere === c.everywhere && styles.dotOn]} />
+            <View style={styles.cardText}>
+              <Text style={styles.bookTitle}>{c.title}</Text>
+              <Text style={styles.meta}>{c.text}</Text>
             </View>
-          </View>
-        </View>
-      </Modal>
+          </Pressable>
+        ))}
+        <Text style={styles.meta}>Words you saved from it stay either way.</Text>
+      </Dialog>
     </ScreenWrapper>
   );
 }
@@ -699,8 +666,7 @@ const styles = StyleSheet.create({
   choiceOn: { borderColor: Colors.primary },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: Colors.textSecondary, marginTop: 2 },
   dotOn: { borderWidth: 6, borderColor: Colors.primary },
-  menu: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 12, gap: 4 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 8 },
+  menuTitle: { fontSize: 16, fontWeight: '700', color: Colors.text },
   menuText: { fontSize: 16, color: Colors.text, flexShrink: 1 },
   list: { gap: 12, paddingBottom: 40 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 60, paddingHorizontal: 24 },
@@ -736,19 +702,8 @@ const styles = StyleSheet.create({
   thinBar: { height: 4 },
   linkList: { maxHeight: 360, marginTop: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
-  sheet: { maxHeight: '90%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16 },
-  sheetContent: { padding: 20, gap: 8 },
-  sheetTitle: { fontSize: 20, fontWeight: '700', color: Colors.text, marginBottom: 4 },
-  label: { fontSize: 13, color: Colors.textSecondary, marginTop: 8 },
-  input: { backgroundColor: Colors.surfaceLight, borderRadius: 8, borderWidth: 1, borderColor: Colors.border, color: Colors.text, paddingHorizontal: 12, minHeight: 44, fontSize: 16 },
   found: { backgroundColor: Colors.surfaceLight, borderRadius: 12, padding: 12, gap: 4, marginTop: 12 },
   foundTitle: { fontSize: 14, fontWeight: '600', color: Colors.text },
   foundText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
-  cancel: { paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
-  cancelText: { color: Colors.textSecondary, fontSize: 15 },
-  confirm: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, minHeight: 44, justifyContent: 'center' },
-  confirmText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
   disabled: { opacity: 0.5 },
 });

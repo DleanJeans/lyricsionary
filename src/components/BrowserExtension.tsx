@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { EXTENSION_DOWNLOADS, EXTENSION_RELEASES_URL, EXTENSION_STEPS, type Browser } from '../constants/extension';
 import { Colors, ui } from '../constants/theme';
+import Dialog from './Dialog';
 import { withTooltip } from './SpotifyConnect';
 import { TabSwitch } from './TabSwitch';
 import { Text } from './Text';
@@ -84,72 +85,43 @@ export default function BrowserExtension() {
         <Text style={styles.toggle}>How to install</Text>
       </TouchableOpacity>
       </View>
-      <Modal
-        visible={dialog}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDialog(false)}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={styles.backdrop}
-          onPress={() => setDialog(false)}
-        >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={styles.steps}
-        >
-          <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            <Text style={styles.dialogTitle}>Install the browser extension</Text>
-            <TouchableOpacity
-              onPress={() => setDialog(false)}
-              accessibilityLabel="Close"
-            >
-              <Ionicons
-                name="close"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </TouchableOpacity>
+      <Dialog visible={dialog} title="Install the browser extension" onClose={() => setDialog(false)} closeButton scroll>
+        <View style={styles.row}>
+          <TabSwitch
+            selected={open}
+            onSelect={setOpen}
+            options={[
+              { key: 'chrome', label: 'Chrome, Edge, Brave' },
+              { key: 'firefox', label: 'Firefox' },
+            ]}
+          />
+        </View>
+        {EXTENSION_STEPS[open].map((step, i) => (
+          <View
+            key={step.text}
+            style={styles.step}
+          >
+            <Text style={styles.stepNumber}>{i + 1}</Text>
+            <Text style={styles.stepText}>{step.text}</Text>
+            {step.copy && (
+              <TouchableOpacity
+                onPress={() => copy(step.copy!)}
+                accessibilityLabel={`Copy ${step.copy}`}
+              >
+                <Ionicons
+                  name={copied === step.copy ? 'checkmark' : 'copy-outline'}
+                  size={14}
+                  color={copied === step.copy ? Colors.success : Colors.primaryLight}
+                />
+              </TouchableOpacity>
+            )}
           </View>
-          <View style={styles.row}>
-            <TabSwitch
-              selected={open}
-              onSelect={setOpen}
-              options={[
-                { key: 'chrome', label: 'Chrome, Edge, Brave' },
-                { key: 'firefox', label: 'Firefox' },
-              ]}
-            />
-          </View>
-          {EXTENSION_STEPS[open].map((step, i) => (
-            <View
-              key={step.text}
-              style={styles.step}
-            >
-              <Text style={styles.stepNumber}>{i + 1}</Text>
-              <Text style={styles.stepText}>{step.text}</Text>
-              {step.copy && (
-                <TouchableOpacity
-                  onPress={() => copy(step.copy!)}
-                  accessibilityLabel={`Copy ${step.copy}`}
-                >
-                  <Ionicons
-                    name={copied === step.copy ? 'checkmark' : 'copy-outline'}
-                    size={14}
-                    color={copied === step.copy ? Colors.success : Colors.primaryLight}
-                  />
-                </TouchableOpacity>
-              )}
-            </View>
-          ))}
-          <Text style={styles.hint}>Then on a lyrics page, click the Lyricsionary button and Send.</Text>
-          <TouchableOpacity onPress={() => Linking.openURL(EXTENSION_RELEASES_URL)}>
-            <Text style={styles.subtleLink}>All versions on GitHub</Text>
-          </TouchableOpacity>
+        ))}
+        <Text style={styles.hint}>Then on a lyrics page, click the Lyricsionary button and Send.</Text>
+        <TouchableOpacity onPress={() => Linking.openURL(EXTENSION_RELEASES_URL)}>
+          <Text style={styles.subtleLink}>All versions on GitHub</Text>
         </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+      </Dialog>
     </View>
   );
 }
@@ -179,28 +151,6 @@ const styles = StyleSheet.create({
   toggle: {
     fontSize: 12,
     color: Colors.textSecondary,
-  },
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    padding: 16,
-  },
-  dialogTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  steps: {
-    gap: 8,
-    width: '100%',
-    maxWidth: 420,
-    padding: 16,
-    borderRadius: 14,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   step: {
     flexDirection: 'row',

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import type { Song } from '../types';
+import Dialog from './Dialog';
 import { Text } from './Text';
 
 interface SongFilterProps {
@@ -36,35 +37,28 @@ export default function SongFilter({ songs, selectedSongId, onChange }: SongFilt
         </Text>
         <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : Colors.textMuted} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet}>
-            <Text style={styles.title}>Words from a song</Text>
-            <ScrollView contentContainerStyle={styles.list}>
-              <TouchableOpacity style={styles.row} onPress={() => choose(null)} accessibilityRole="button" accessibilityLabel="All songs">
-                <Text style={[styles.name, !selected && styles.selected]}>All songs</Text>
-              </TouchableOpacity>
-              {songs.map(({ song, count }) => (
-                <TouchableOpacity
-                  key={song.id}
-                  style={styles.row}
-                  onPress={() => choose(song.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${song.songName}, ${count} words`}
-                >
-                  <View style={styles.rowText}>
-                    <Text style={[styles.name, song.id === selectedSongId && styles.selected]} numberOfLines={1}>
-                      {song.songName}
-                    </Text>
-                    {!!song.artistName && <Text style={styles.artist} numberOfLines={1}>{song.artistName}</Text>}
-                  </View>
-                  <Text style={styles.count}>{count}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <Dialog visible={open} title="Words from a song" onClose={() => setOpen(false)} closeButton scroll>
+        <TouchableOpacity style={styles.row} onPress={() => choose(null)} accessibilityRole="button" accessibilityLabel="All songs">
+          <Text style={[styles.name, !selected && styles.selected]}>All songs</Text>
+        </TouchableOpacity>
+        {songs.map(({ song, count }) => (
+          <TouchableOpacity
+            key={song.id}
+            style={styles.row}
+            onPress={() => choose(song.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${song.songName}, ${count} words`}
+          >
+            <View style={styles.rowText}>
+              <Text style={[styles.name, song.id === selectedSongId && styles.selected]} numberOfLines={1}>
+                {song.songName}
+              </Text>
+              {!!song.artistName && <Text style={styles.artist} numberOfLines={1}>{song.artistName}</Text>}
+            </View>
+            <Text style={styles.count}>{count}</Text>
+          </TouchableOpacity>
+        ))}
+      </Dialog>
     </>
   );
 }
@@ -97,34 +91,6 @@ const styles = StyleSheet.create({
   buttonLabelSelected: {
     color: Colors.white,
     fontWeight: '600',
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '75%',
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 16,
-    gap: 8,
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  list: {
-    gap: 2,
   },
   row: {
     flexDirection: 'row',

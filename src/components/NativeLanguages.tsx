@@ -12,7 +12,7 @@ export default function NativeLanguages() {
     <View style={styles.box}>
       <Text style={styles.title}>Native languages</Text>
       <Text style={styles.hint}>Words in these languages aren't fetched from Wiktionary on their own, so it doesn't rate-limit you. Tapping or looking one up still works.</Text>
-      <MultiLanguageSelect value={native} onValueChange={setNative} placeholder="Select native languages" />
+      <MultiLanguageSelect title="Native languages" value={native} onValueChange={setNative} placeholder="Select native languages" />
     </View>
   );
 }

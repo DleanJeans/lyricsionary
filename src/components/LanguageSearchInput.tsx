@@ -43,7 +43,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    marginBottom: 12,
   },
   input: {
     flex: 1,

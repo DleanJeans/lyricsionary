@@ -11,6 +11,7 @@ import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } fr
 import { otherBooksView, useBooksView } from '../utils/books/booksView';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ConfirmDialog from '../components/ConfirmDialog';
+import NoticeCard from '../components/NoticeCard';
 import LanguageSelect from '../components/LanguageSelect';
 import { Text } from '../components/Text';
 import { Colors } from '../constants/theme';
@@ -18,7 +19,8 @@ import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
 import { pickBookFile } from '../services/bookText';
 import { rebuildBook } from '../services/rebuildBook';
-import { countBookWords, EpubError, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
+import { countBookWords, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
+import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
@@ -70,11 +72,11 @@ export default function BooksScreen() {
   const removeFromDevice = useBooks((s) => s.removeFromDevice);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BooksNotice | null>(null);
   const [toDelete, setToDelete] = useState<Book | null>(null);
   // The book whose long-press menu is open
   const [menuBook, setMenuBook] = useState<Book | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<BooksNotice | null>(null);
   // Books on Google Drive (LYR-219)
   const signedIn = useSyncStatus((s) => !!s.user);
   const driveSettings = useDriveBooks((s) => s.settings);
@@ -112,7 +114,7 @@ export default function BooksScreen() {
         language: parsed.language ?? '',
       });
     } catch (e) {
-      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+      setError(fileError(e));
     } finally {
       setBusy(false);
     }
@@ -129,12 +131,12 @@ export default function BooksScreen() {
       setBusy(true);
       await new Promise((resolve) => setTimeout(resolve, 30));
       const { cover } = parseEpub(file.data);
-      if (!cover) return setError('This EPUB has no cover picture.');
+      if (!cover) return setError(noCoverError);
       await setCover(book.id, cover);
       void saveBooksToDrive();
-      setNotice(`Cover updated for ${book.title}`);
+      setNotice(coverNotice(book.title));
     } catch (e) {
-      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+      setError(fileError(e));
     } finally {
       setBusy(false);
     }
@@ -154,13 +156,9 @@ export default function BooksScreen() {
       const parsed = parseEpub(file.data);
       const changed = await rebuildBook(book.id, parsed, hashBytes(file.data));
       void saveBooksToDrive();
-      setNotice(
-        changed
-          ? `${book.title} rebuilt from ${file.name}: ${parsed.chapters.length} chapters`
-          : `${book.title} is already up to date with ${file.name}`,
-      );
+      setNotice(reimportNotice(book.title, changed ? parsed.chapters.length : undefined));
     } catch (e) {
-      setError(e instanceof EpubError ? e.message : `This file couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+      setError(fileError(e));
     } finally {
       setBusy(false);
     }
@@ -192,7 +190,7 @@ export default function BooksScreen() {
       void saveBooksToDrive();
       void open(book);
     } catch (e) {
-      setError(`The book couldn't be saved: ${e instanceof Error ? e.message : String(e)}`);
+      setError(saveError(e));
     } finally {
       setBusy(false);
     }
@@ -211,7 +209,7 @@ export default function BooksScreen() {
             onPress={() => {
               setNotice(null);
               void checkImportFolder().then((titles) => {
-                if (titles.length === 0) setNotice(`No new books in ${driveSettings.folder?.name ?? 'the Drive folder'}`);
+                if (titles.length === 0) setNotice(noNewBooksNotice(driveSettings.folder?.name ?? 'the Drive folder'));
               });
             }}
             disabled={checking}
@@ -235,13 +233,13 @@ export default function BooksScreen() {
           <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
         </TouchableOpacity>
       </View>
-      {(error || driveError) && <Text style={styles.error}>{error ?? driveError}</Text>}
+      {error ? <NoticeCard failed {...error} /> : driveError ? <NoticeCard failed {...driveNotice(driveError)} /> : null}
       {imported && imported.length > 0 && (
         <Pressable style={styles.toast} onPress={() => useDriveBooks.setState({ imported: null })} accessibilityRole="button" accessibilityHint="Hides this line">
           <Text style={styles.toastText}>{`${imported.length} new ${imported.length === 1 ? 'book' : 'books'} from ${driveSettings.folder?.name ?? 'Drive'}: ${imported.join(', ')}`}</Text>
         </Pressable>
       )}
-      {notice && <Text style={styles.notice}>{notice}</Text>}
+      {notice && <NoticeCard {...notice} />}
 
       <FlatList
         key={`${view}-${columns}`}
@@ -428,7 +426,7 @@ export default function BooksScreen() {
                 style={styles.menuRow}
                 onPress={() => {
                   unlinkVersion(menuBook.id);
-                  setNotice(`${menuBook.title} is no longer linked to its other versions and has its own card again`);
+                  setNotice(unlinkedNotice(menuBook.title));
                   setMenuBook(null);
                 }}
                 accessibilityRole="button"
@@ -473,7 +471,7 @@ export default function BooksScreen() {
                       onPress={() => {
                         if (!linking) return;
                         linkVersions(linking.id, b.id);
-                        setNotice(`${linking.title} and ${b.title} are linked as versions`);
+                        setNotice(linkedNotice(linking.title, b.title));
                         setLinking(null);
                       }}
                       accessibilityRole="button"
@@ -697,11 +695,9 @@ const styles = StyleSheet.create({
   choiceOn: { borderColor: Colors.primary },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: Colors.textSecondary, marginTop: 2 },
   dotOn: { borderWidth: 6, borderColor: Colors.primary },
-  notice: { color: Colors.success, marginBottom: 12, fontSize: 14 },
   menu: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: Colors.surface, borderRadius: 16, padding: 12, gap: 4 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 8 },
   menuText: { fontSize: 16, color: Colors.text, flexShrink: 1 },
-  error: { color: Colors.danger, marginBottom: 12, fontSize: 14 },
   list: { gap: 12, paddingBottom: 40 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 60, paddingHorizontal: 24 },
   emptyText: { color: Colors.textSecondary, textAlign: 'center', fontSize: 15, lineHeight: 22 },

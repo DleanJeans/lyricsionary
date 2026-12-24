@@ -37,3 +37,26 @@ export function savedTapAfter(prev: string | null, tap: string | null, saved: bo
   if (saved) return tap;
   return prev === tap ? prev : null;
 }
+
+/**
+ * Whether a tapped word's lookup goes on after it was saved from its card while loading, e.g. a skill set on
+ * the new word card: it's saved with no line yet, which the lookup then adds with its meaning (LYR-316).
+ */
+export const awaitsTapContext = (entry: { contexts: unknown[] } | undefined, ignored: boolean): boolean =>
+  !!entry && !entry.contexts.length && !ignored;
+
+/**
+ * What the finished lookup adds to a word saved from its card while loading: the tapped line with its meaning,
+ * and the IPA and recordings the card didn't have yet. A line-opening capital goes to the looked-up lowercase.
+ */
+export function tapChanges<C, A>(
+  entry: { word: string; pronunciation?: string; audio?: A[] },
+  found: { word: string; context: C; ipa?: string; audio?: A[] },
+) {
+  return {
+    contexts: [found.context],
+    ...(!entry.pronunciation && found.ipa ? { pronunciation: found.ipa } : {}),
+    ...(!entry.audio && found.audio ? { audio: found.audio } : {}),
+    ...(found.word !== entry.word && found.word === entry.word.toLowerCase() ? { word: found.word } : {}),
+  };
+}

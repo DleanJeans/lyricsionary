@@ -7,7 +7,7 @@ import { getRomanceBaseWord } from '../languages/romance';
 import { findSavedWord } from '../utils/wordForms';
 import { isWordIgnored, useStore } from '../store/useStore';
 import type { WordContext } from '../types';
-import { markAutoSaved, savedTapAfter } from '../utils/autoSavedWord';
+import { awaitsTapContext, markAutoSaved, savedTapAfter, tapChanges } from '../utils/autoSavedWord';
 import { pickDefinition } from '../utils/definitionHighlight';
 import { makeKnownListChecker } from '../utils/knownList';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -100,7 +100,7 @@ export function useTapAutoSave({
     if (makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;
     // An elided word, e.g. j'vois or l'abîme, isn't saved whole: its parts are tapped and saved on their own
     if (elidedStartsOf(selectedWord).length > 1) return;
-    const job = { word: selectedWord, cancelled: false };
+    const job = { word: selectedWord, cancelled: false, savedFromCard: false };
     if (wordFetchRef) wordFetchRef.current = job;
     const loadingKey = tapKey(selectedWord, selectedLineIndex, selectedOccurrence);
     onLoading?.(loadingKey, true);
@@ -216,11 +216,8 @@ export function useTapAutoSave({
         const { words: savedWords, ignoredWords: ignored } = useStore.getState();
         // Ignored while it loaded, even with the word still selected: it isn't saved after all
         if (isWordIgnored(ignored, job.word, songLanguage)) return;
-        if (!stillSelected() && findSavedWord(savedWords, savedWord, wordLanguage)) return;
+        if (!job.savedFromCard && !stillSelected() && findSavedWord(savedWords, savedWord, wordLanguage)) return;
       }
-      // A phrase of two or more words, e.g. "give up", is saved only when Wiktionary has it; otherwise
-      // its card stays unsaved for the NEW badge to save it
-      if (/\s/.test(savedWord.trim()) && !definitions?.length) return;
       const answer = definitions?.length ? pickDefinition(definitions, selectedTranslationLine) ?? definitions[0].text : undefined;
       const context: WordContext = {
         context: selectedLine ?? '',
@@ -231,6 +228,19 @@ export function useTapAutoSave({
         fromSong: !!selectedLine,
         occurrence: selectedOccurrence,
       };
+      // Saved from its card while loading: it gets the line, meaning and IPA, unless removed again since
+      if (job.savedFromCard) {
+        const entry = findSavedWord(useStore.getState().words, job.word, songLanguage);
+        if (!entry || entry.contexts.length) return;
+        const changes = tapChanges(entry, { word: savedWord, context, ipa: pronunciation?.ipa[0], audio: pronunciation?.audio });
+        void useStore.getState().updateWordEntry(entry.id, { ...changes, language: wordLanguage }).then(() => {
+          if (changes.word && stillSelected() && isGermanLanguage([wordLanguage])) onLowercased?.(changes.word);
+        });
+        return;
+      }
+      // A phrase of two or more words, e.g. "give up", is saved only when Wiktionary has it; otherwise
+      // its card stays unsaved for the NEW badge to save it
+      if (/\s/.test(savedWord.trim()) && !definitions?.length) return;
       // Its dictionary form on the known list isn't saved by a tap either, e.g. a lowercase word opening a line
       if (makeKnownListChecker(useStore.getState().knownLists)(savedWord, wordLanguage)) return;
       // Without Wiktionary's answer the saved word's card fetches the IPA and recordings itself
@@ -259,10 +269,14 @@ export function useTapAutoSave({
           else setJustSavedWord(savedWord);
         });
     }, doneLoading);
-    // Tapping another word (or closing the card) lets it keep loading; the same word tapped again,
-    // ignored or saved meanwhile stops it
+    // Tapping another word (or closing the card) lets it keep loading, as does saving it from its card; the
+    // same word tapped again or ignored meanwhile stops it
     return () => {
-      if (selectedWordRef.current === job.word) job.cancelled = true;
+      if (selectedWordRef.current === job.word) {
+        const { words: savedWords, ignoredWords: ignored } = useStore.getState();
+        if (awaitsTapContext(findSavedWord(savedWords, job.word, songLanguage), isWordIgnored(ignored, job.word, songLanguage))) job.savedFromCard = true;
+        else job.cancelled = true;
+      }
       if (job.cancelled) doneLoading();
       if (wordFetchRef && wordFetchRef.current === job) wordFetchRef.current = null;
       setFetchingWord(null);

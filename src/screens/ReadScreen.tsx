@@ -86,6 +86,7 @@ import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { createPlaceSaver } from '../utils/books/placeSaver';
+import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
@@ -950,9 +951,12 @@ export default function ReadScreen() {
   useEffect(() => {
     if (!visible || !currentBook.current || scrollTarget.current !== null) return;
     placeSaver.note(currentBook.current.id, { chapter, paragraph: visible.from });
+    // Each chapter's own place too, for switching back to it (LYR-355)
+    noteChapterPlace(currentBook.current.id, currentBook.current.textAt, chapter, visible.from);
     const other = besidePlace.current;
     if (other.id && other.chapter !== null && visible.besideFrom !== undefined) placeSaver.note(other.id, { chapter: other.chapter, paragraph: visible.besideFrom });
   }, [visible, chapter, placeSaver]);
+  useEffect(() => void loadChapterPlaces(), []);
   // The place waiting is saved when the reader is left, another book opens, or the app goes to the background
   useEffect(() => () => placeSaver.flush(), [bookId, placeSaver]);
   useEffect(() => {
@@ -975,8 +979,10 @@ export default function ReadScreen() {
   const rowSizes = useMemo(() => rowLengths(rows, paragraphs), [rows, paragraphs]);
   const pageSize = pageChars(sideBySide ? 410 : Math.min(windowSize.width, 820), split ? windowSize.height / 2 : windowSize.height, fontSize);
 
-  const goToChapter = (next: number, paragraph = 0) => {
+  // Without a paragraph asked for, another chapter opens where it was left, and the one on screen at its start
+  const goToChapter = (next: number, at?: number) => {
     if (!text || next < 0 || next >= text.chapters.length) return;
+    const paragraph = at ?? (next === chapter || !book ? 0 : chapterPlace(book.id, book.textAt, next));
     setChapter(next);
     setSelected(null);
     picks.clear();
@@ -1251,7 +1257,7 @@ export default function ReadScreen() {
   // The end of the chapter is drawn with its last paragraph, never as the list's footer: that sits under the rows drawn
   // so far, so a chapter still being drawn showed "Next chapter" in its middle (LYR-338)
   const chapterCount = text?.chapters.length ?? book?.chapters.length ?? 0;
-  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1)} />;
+  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1, 0)} />;
   const endLinkRef = useRef(endLink);
   endLinkRef.current = endLink;
   const renderRowItem = useCallback(

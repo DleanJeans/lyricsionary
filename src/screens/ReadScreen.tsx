@@ -71,6 +71,7 @@ import FootnoteDialog from '../components/FootnoteDialog';
 import { insertMarks, raisedMark } from '../utils/books/footnotes';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
+import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
 import ReaderList, { type ReaderListHandle } from '../components/ReaderList';
 import { pageChars, rowLengths } from '../utils/books/pageOpen';
@@ -1401,10 +1402,7 @@ export default function ReadScreen() {
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.chapterButton} onPress={() => setChapterListOpen(true)} accessibilityLabel="Chapters">
-              <Text style={styles.chapterText}>{`${chapterTitle} · ${chapter + 1}/${chapterCount}`}</Text>
-              <Ionicons name="chevron-down" size={14} color={Colors.textSecondary} />
-            </TouchableOpacity>
+            <ChapterSelectButton label={`${chapterTitle} · ${chapter + 1}/${chapterCount}`} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
@@ -1540,10 +1538,11 @@ export default function ReadScreen() {
                     <TouchableOpacity onPress={() => setVersionsOpen(true)} accessibilityRole="button" accessibilityLabel={`Versions, showing ${beside.title} below`}>
                       <BookCover book={beside} width={SPLIT_COVER_WIDTH} />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.chapterButton} onPress={() => setVersionChaptersOpen(true)} accessibilityRole="button" accessibilityLabel={`Chapters of ${beside.title}`}>
-                      <Text style={styles.chapterText}>{`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`} · ${besideChapter + 1}/${versionText.chapters.length}`}</Text>
-                      <Ionicons name="chevron-down" size={14} color={Colors.textSecondary} />
-                    </TouchableOpacity>
+                    <ChapterSelectButton
+                      label={`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`} · ${besideChapter + 1}/${versionText.chapters.length}`}
+                      accessibilityLabel={`Chapters of ${beside.title}`}
+                      onPress={() => setVersionChaptersOpen(true)}
+                    />
                     <TouchableOpacity
                       style={[styles.pill, vSearchOpen && styles.pillOn]}
                       hitSlop={6}
@@ -1871,8 +1870,6 @@ const styles = StyleSheet.create({
   settingsPanelContent: { paddingTop: 8, paddingBottom: 24 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   iconButton: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: Colors.surface },
-  chapterButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.surface, flex: 1 },
-  chapterText: { color: Colors.textSecondary, fontSize: 14, flexShrink: 1 },
   paragraph: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
   // A paragraph pair (LYR-217): this book on the left, the version on the right, sharing one row so they line up
   pairRow: { flexDirection: 'row', gap: 28 },

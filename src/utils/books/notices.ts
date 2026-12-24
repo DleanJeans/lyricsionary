@@ -7,7 +7,10 @@ export interface BooksNotice {
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 const reason = (e: unknown) => sentence(e instanceof Error ? e.message : String(e));
 
-// None of these name the picked file: on Android its name is only the system's document ID (e.g. "msf:1000157721")
+// The notices never name the picked file: on Android its name is only the system's document ID (e.g. "msf:1000157721")
+
+/** The import dialog's line on the picked file: its size, after its name when that is a real file name */
+export const pickedFileLine = (name: string, size: string) => (/\.epub$/i.test(name) ? `${name} · ${size}` : size);
 
 /** Reimport found the same text; `chapters` is given when the text was rebuilt instead */
 export const reimportNotice = (bookTitle: string, chapters?: number): BooksNotice =>

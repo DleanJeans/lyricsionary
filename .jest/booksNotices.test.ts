@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { EpubError } from '../src/utils/books/epub';
-import { driveNotice, fileError, noNewBooksNotice, reimportNotice } from '../src/utils/books/notices';
+import { driveNotice, fileError, noNewBooksNotice, pickedFileLine, reimportNotice } from '../src/utils/books/notices';
 
 // LYR-329: the results shown above the Books list, as cards that don't name the picked file
 
@@ -36,9 +36,15 @@ describe('Books notices', () => {
     expect(readFileSync('src/components/NoticeCard.tsx', 'utf8')).toContain('icon="close" label="Dismiss"');
   });
 
+  it('shows a picked file by its name and size, and by its size alone when Android gives only an ID', () => {
+    expect(pickedFileLine('Momo.epub', '500 KB')).toBe('Momo.epub · 500 KB');
+    expect(pickedFileLine('msf:1000157721', '500 KB')).toBe('500 KB');
+    expect(readFileSync('src/screens/BooksScreen.tsx', 'utf8')).toContain('pickedFileLine(pending.fileName,');
+  });
+
   it('never puts the picked file name in a message on the Books screen', () => {
     const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
-    // Android's name for a picked file is a document ID; the import dialog is the one place that still reads it
+    // Android's name for a picked file is a document ID; only the import dialog reads it, through pickedFileLine
     expect(screen.match(/file\.name\b/g)).toHaveLength(1);
   });
 });

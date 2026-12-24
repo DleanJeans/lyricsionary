@@ -20,7 +20,7 @@ import { bookProgress, useBooks } from '../store/useBooks';
 import { pickBookFile } from '../services/bookText';
 import { rebuildBook } from '../services/rebuildBook';
 import { countBookWords, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
-import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
+import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
@@ -354,7 +354,7 @@ export default function BooksScreen() {
             <Text style={styles.sheetTitle}>Import a book</Text>
             {pending && (
               <>
-                <Text style={styles.meta}>{`${pending.fileName} · ${formatKb(pending.size)}`}</Text>
+                <Text style={styles.meta}>{pickedFileLine(pending.fileName, formatKb(pending.size))}</Text>
                 <Text style={styles.label}>Title</Text>
                 <RNTextInput
                   style={styles.input}

@@ -20,12 +20,14 @@ export interface GuessResult {
  * A new word's card asks for its meaning before showing it (LYR-335): while the saved word's Meaning is
  * 0%, on the phone's word card, in songs and books. `pending` keeps the meaning off the card and page.
  */
-export function useMeaningGuess({ entry, sense, tap, enabled }: {
+export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = false }: {
   entry: WordEntry | null | undefined;
   sense: GuessSense | null;
   /** The tapped spot, so the next tap asks afresh */
   tap: string | null;
   enabled: boolean;
+  /** A newly saved word isn't asked (useQuizCooldown); an answer already given stays */
+  coolingDown?: boolean;
 }) {
   const guessMeaning = useStore((s) => s.guessMeaning);
   const [answered, setResult] = useState<GuessResult | null>(null);
@@ -35,7 +37,7 @@ export function useMeaningGuess({ entry, sense, tap, enabled }: {
   }, [tap]);
   const result = answered && answered.tap === tap && answered.before.id === entry?.id ? answered : null;
   const key = sense ? meaningKey(sense.answer) : undefined;
-  const active = enabled && !!tap && !!entry && !!sense && (!!result || guessedPoints(entry, key) === 0);
+  const active = enabled && !!tap && !!entry && !!sense && (!!result || (!coolingDown && guessedPoints(entry, key) === 0));
 
   const answer = (points: 0 | 75 | 100, given: string) => {
     if (!tap || !entry) return;

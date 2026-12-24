@@ -17,6 +17,7 @@ import { wordDetailsPlaceIn } from '../utils/books/wordDetailsPlace';
 import TappedWordCard from '../components/TappedWordCard';
 import MeaningGuess from '../components/MeaningGuess';
 import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
 import LemmaMergeHint from '../components/LemmaMergeHint';
 import Toast from '../components/Toast';
@@ -471,7 +472,9 @@ export default function ReadScreen() {
   // A new word's card asks for its meaning before showing it (LYR-335)
   const selectedTap = selected ? tapKey(selected.word, selected.line, selected.occurrence) : null;
   const guessMeaningOf = selectedEntry ? guessSense(selectedEntry, selectedSentence, selected?.occurrence) : null;
-  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode });
+  // A word saved within the hour isn't quizzed (LYR-348)
+  const quizCooling = useQuizCooldown(selectedTap, selectedEntry, navigation);
+  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode, coolingDown: quizCooling });
   // Its meaning and emoji stay off the page until then, and while it's first looked up
   const guessHidden = !isWide && !markMode && selected && (!selectedEntry || guess.pending) ? selected.word : null;
 

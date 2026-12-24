@@ -33,6 +33,7 @@ import { launchReviewShown, launchSongShown, useLaunchCoverShown, useLaunchPhase
 import TappedWordCard from '../components/TappedWordCard';
 import MeaningGuess from '../components/MeaningGuess';
 import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
 import FoldAway, { useSwipe } from '../components/FoldAway';
 import WordQuiz from '../components/WordQuiz';
@@ -1329,7 +1330,9 @@ export default function LearnScreen() {
   // A new word's card asks for its meaning before showing it (LYR-335)
   const guessEntry = selectedWord && selectedWordSaved ? findSelectedEntry(selectedWord) : undefined;
   const guessMeaningOf = guessEntry ? guessSense(guessEntry, selectedLine, selectedOccurrence, song?.id) : null;
-  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide });
+  // A word saved within the hour isn't quizzed (LYR-348)
+  const quizCooling = useQuizCooldown(selectedTap, guessEntry, navigation);
+  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling });
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
   const guessHidden = !isWide && selectedWord && (!selectedWordSaved || guess.pending) ? selectedWord : null;
 
@@ -2001,7 +2004,7 @@ export default function LearnScreen() {
         audio={false}
         prompt={<>What does <Text style={styles.quizWord}>{entry.word}</Text> mean here?</>}
         build={() => buildMeaningQuiz({ entry, ...sense, songId: song.id, excludeWords: parts }, useStore.getState().words)}
-        hidden={meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)}
+        hidden={quizCooling || meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)}
         alreadyAnswered={answeredMeanings.has(entry.word.toLowerCase())}
         onAnswered={() => {
           setAnsweredMeanings((prev) => new Set(prev).add(entry.word.toLowerCase()));

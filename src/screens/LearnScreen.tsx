@@ -1334,9 +1334,9 @@ export default function LearnScreen() {
           .onEnd((event) => {
             if (dragStartRef.current < 0) return;
             const range = dragTo(event.x, event.y) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
-            if (range.from === range.to) handleWordPress(textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
+            if (range.from === range.to) handleWordPress(markMode ? lineCtx.pickTargetOf(textWords[range.from]) : textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
             else if (markMode) {
-              for (let j = range.from; j <= range.to; j++) pickWord(textWords[j], text, lineIndex, occurrenceMap[j] || 1, false);
+              for (let j = range.from; j <= range.to; j++) pickWord(lineCtx.pickTargetOf(textWords[j]), text, lineIndex, occurrenceMap[j] || 1, false);
             } else if (isTappableLyric(range.word)) {
               const cut = dragStartRef.current === range.from ? dragCutRef.current : 0;
               const tokens = textWords.slice(range.from, range.to + 1);

@@ -8,6 +8,7 @@ import { getRomanceBaseWord } from '../languages/romance';
 import { isStressLanguage } from '../languages/russian';
 import { isSplitPhrase } from './splitPhrases';
 import { phraseTogether } from './splitGap';
+import { cleanLyricWord } from './cleanLyrics';
 import { isCapitalizedWord, spellingsOf } from './wordForms';
 import { germanTrailingElisionRegex } from '../languages/german/clipped';
 import { getGermanExpandedForm } from '../languages/german/clipped';
@@ -93,8 +94,11 @@ export function buildLangCtx(words: WordEntry[], languages?: string[]) {
     (hasFrenchLanguage || hasItalianLanguage) && !/\s/.test(cleaned) && !findWordEntry(cleaned)
       ? (splitElisionParts(cleaned) ?? [])
       : [];
+  // What picking a whole lyric word in Pick words picks: the word after the elided start, e.g. Amérique of
+  // l'Amérique, or itself when it isn't shown split
+  const pickTargetOf = (token: string) => elidedStartsOf(cleanLyricWord(token)).pop() ?? token;
   return {
-    languages, wordEntryIndex, savedSplitPhrases, findWordEntry, findSavedEntry, elidedStartsOf,
+    languages, wordEntryIndex, savedSplitPhrases, findWordEntry, findSavedEntry, elidedStartsOf, pickTargetOf,
     hasFrenchLanguage, hasItalianLanguage, isGermanSong, isKoreanSong, isStressSong, isRtlSong,
   };
 }

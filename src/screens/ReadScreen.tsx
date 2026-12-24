@@ -707,15 +707,19 @@ export default function ReadScreen() {
         const end = r ? r.end : start.token;
         const { textWords, tokenEnds, occurrenceMap } = info.layout;
         if (start.token === end) {
-          pressWordRef.current(index, start.sentence, textWords[end], occurrenceMap[end] || 1);
+          pressWordRef.current(index, start.sentence, markMode ? ctx.pickTargetOf(textWords[end]) : textWords[end], occurrenceMap[end] || 1);
           return;
         }
         const phrase = bookDraggedPhrase(info.text, textWords, tokenEnds, start.token, end);
         if (!phrase) return;
         if (phrase.from === phrase.to) {
-          pressWordRef.current(index, start.sentence, textWords[phrase.from], occurrenceMap[phrase.from] || 1);
+          const token = textWords[phrase.from];
+          pressWordRef.current(index, start.sentence, markMode ? ctx.pickTargetOf(token) : token, occurrenceMap[phrase.from] || 1);
         } else if (markMode) {
-          for (let j = phrase.from; j <= phrase.to; j++) if (!marked.has(cleanLyricWord(textWords[j]).toLowerCase())) pressWordRef.current(index, start.sentence, textWords[j], occurrenceMap[j] || 1);
+          for (let j = phrase.from; j <= phrase.to; j++) {
+            const token = ctx.pickTargetOf(textWords[j]);
+            if (!marked.has(cleanLyricWord(token).toLowerCase())) pressWordRef.current(index, start.sentence, token, occurrenceMap[j] || 1);
+          }
         } else {
           pressWordRef.current(index, start.sentence, phrase.word, phrase.occurrence);
         }

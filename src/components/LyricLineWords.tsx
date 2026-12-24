@@ -376,8 +376,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   const isStartSelected = isElidedStart && !!selectedWord && part.toLowerCase() === selectedWord.toLowerCase() &&
                     lineIndex === selectedLineIndex && startOccurrence === selectedOccurrence;
                   const isPartSelected = (selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase()) || isStartSelected;
-                  // Picking words to mark picks a word like c'est, I'm or l'envers whole, not its parts
-                  const isPartMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
+                  // Picking words picks the part tapped, e.g. Amérique of l'Amérique (LYR-334)
+                  const isPartMarked = markMode && !!part && isPicked(part.toLowerCase());
                   const partColor = isPartSelected || isDragged(i) || isPartMarked
                     ? Colors.primary
                     : isElisionIgnored || isIgnoredWord(part, lineLanguages?.[0] || 'unknown')
@@ -395,7 +395,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     <React.Fragment key={pi}>
                     {pi === 0 && renderEdge(leading, partColor, fontSize, lineH)}
                     <Text
-                      onPress={onWordPress && (() => isElidedStart && !markMode
+                      onPress={onWordPress && (() => isElidedStart
                         ? onWordPress(part, startOccurrence)
                         : onWordPress(word, occurrenceMap[i] || 1))}
                       onLongPress={onLongPress}

@@ -10,15 +10,13 @@ describe("Books' Learn (LYR-267)", () => {
   const words = [word('livre', { bookId: 'b1' }), word('chanson', { songId: 's1' })];
   const state = { words, songs: [], excludedLanguages: [] };
 
-  it('asks only words saved from books unless Songs are included', () => {
+  it('asks only words saved from books', () => {
     expect(words.filter(isBookWord).map((w) => w.id)).toEqual(['livre']);
-    const books = bookReviewSetup(state, false);
+    const books = bookReviewSetup(state);
+    expect(books.source).toBe('books');
     expect(books.dueTotals).toEqual({ french: 1 });
     expect(books.wordsForLanguage('french').map((w) => w.id)).toEqual(['livre']);
-    expect(words.filter(books.wordFilter!).map((w) => w.id)).toEqual(['livre']);
-    const all = bookReviewSetup(state, true);
-    expect(all.dueTotals).toEqual({ french: 2 });
-    expect(all.wordFilter).toBeUndefined();
+    expect(words.filter(books.wordFilter).map((w) => w.id)).toEqual(['livre']);
   });
 
   it('is the Learn tab of Books mode, in the middle of the bar', () => {

@@ -63,11 +63,11 @@ describe('Learn > Review opens without building every due word (LYR-290)', () =>
   });
 
   it('always asks how many for a setup with no quiz built, even with one language, with that language ticked', () => {
-    expect(reviewAsksSetup({ languages: 1, songsToggle: false, byLanguage: true, builtItems: 0 })).toBe(true);
+    expect(reviewAsksSetup({ languages: 1, byLanguage: true, builtItems: 0 })).toBe(true);
     expect(setupOnly({ byLanguage: true, builtItems: 0 })).toBe(true);
     // The launch review with one language comes with its quizzes built and starts on them
-    expect(reviewAsksSetup({ languages: 1, songsToggle: false, byLanguage: true, builtItems: 10 })).toBe(false);
-    expect(reviewAsksSetup({ languages: 2, songsToggle: false, byLanguage: false, builtItems: 30 })).toBe(true);
+    expect(reviewAsksSetup({ languages: 1, byLanguage: true, builtItems: 10 })).toBe(false);
+    expect(reviewAsksSetup({ languages: 2, byLanguage: false, builtItems: 30 })).toBe(true);
   });
 
   it("doesn't build quizzes in the background for words the review never asks", () => {

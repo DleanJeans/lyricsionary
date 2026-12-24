@@ -579,7 +579,7 @@ export default function SongsScreen() {
                 onPress={() => {
                   if (resumeReview() || resumeHostedReview('songs')) return;
                   const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
-                  if (items.length) startReview({ dueItems: items });
+                  if (items.length) startReview({ dueItems: items, source: 'songs' });
                 }}
                 disabled={isAnySongLoading}
                 accessibilityRole="button"

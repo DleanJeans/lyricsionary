@@ -100,8 +100,8 @@ interface ReviewSessionProps {
   resume?: boolean;
   /** Only these words are asked: counts, "more words" and swaps leave the rest out (Books' Learn, LYR-267) */
   wordFilter?: (word: WordEntry) => boolean;
-  /** Books' Learn: the picker's "Include words from Songs" box. The picker then shows even for one language */
-  songsToggle?: { on: boolean; onChange: (on: boolean) => void };
+  /** What the picker says when no word is due (a review of All | Songs | Books) */
+  emptyText?: string;
 }
 
 export interface ReviewStatus {
@@ -409,8 +409,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // A setup with no quiz built yet (Books', every due word in Songs' Learn) always asks, even for one
   // language: its quizzes are built for the count picked, not for every due word (LYR-290)
   const setupFirst = setupOnly({ byLanguage, builtItems: props.dueItems.length });
-  // Books' picker (LYR-267), and any setup with one language, starts with that language ticked
-  const pickedSel = ticked ?? ((props.songsToggle || setupFirst) && languages.length === 1 ? languages : []);
+  // A setup with one language starts with it ticked
+  const pickedSel = ticked ?? (setupFirst && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
@@ -431,7 +431,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   // Only while the choice shows: during the quizzes it counted every saved word again on each answer
-  const askSetup = reviewAsksSetup({ languages: languages.length, songsToggle: !!props.songsToggle, byLanguage, builtItems: props.dueItems.length });
+  const askSetup = reviewAsksSetup({ languages: languages.length, byLanguage, builtItems: props.dueItems.length });
   const choosing = askSetup && !started;
   // The words the counts are of
   const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
@@ -452,7 +452,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!choosing || !props.dueTotals) return;
     const kept = keptDueTally(poolWords, excludedLanguages);
     if (kept) return setSavedTally(kept);
-    // Another set of words (the Songs box): the last set's counts don't stand for it
+    // Another set of words: the last set's counts don't stand for it
     if (props.wordFilter) setSavedTally(null);
     let live = true;
     void afterPaint(() => {
@@ -612,22 +612,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
             )}
           </View>
           <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingTop: 0 }}>
-            {props.songsToggle && (
-              <TouchableOpacity
-                style={styles.songsToggle}
-                onPress={() => props.songsToggle!.onChange(!props.songsToggle!.on)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: props.songsToggle.on }}
-                accessibilityLabel="Include words from Songs"
-              >
-                <Ionicons name={props.songsToggle.on ? 'checkbox' : 'square-outline'} size={24} color={props.songsToggle.on ? Colors.primary : Colors.textMuted} />
-                <Text style={styles.songsToggleText}>Include words from Songs</Text>
-              </TouchableOpacity>
-            )}
-            {props.songsToggle && !languages.length && (
-              <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>
-                {props.songsToggle.on ? 'No words are due.' : 'No words from your books are due.'}
-              </Text>
+            {!languages.length && !!props.emptyText && (
+              <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>{props.emptyText}</Text>
             )}
             <View style={styles.languageList}>
               {languages.map((lang, i) => {
@@ -2563,8 +2549,6 @@ const styles = StyleSheet.create({
   // Many languages scroll inside the dialog instead of running off the screen
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
-  songsToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12 },
-  songsToggleText: { flex: 1, color: Colors.text, fontSize: 15 },
   languageList: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 12 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },

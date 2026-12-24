@@ -7,6 +7,9 @@ import type { Skill } from '../utils/skills';
 import { setQuizLockedSong } from '../utils/quizSongLock';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
+/** Whose words a review asks: every due word, or only those saved from songs or from books (LYR-327) */
+export type ReviewSource = 'all' | AppMode;
+
 /**
  * The review running in Learn's Quiz mode. Every review (the launch review, Words, Songs, a song's own
  * due words) opens there, in place of the lyrics, instead of in a dialog.
@@ -18,8 +21,8 @@ export interface HostedReview {
   shown: number;
   /** Which mode's Learn shows it: Songs' Learn, or Books' (LYR-267) */
   host: AppMode;
-  /** Books' own setup, whose picker has the "Include words from Songs" box (LYR-267) */
-  books?: boolean;
+  /** Which of All | Songs | Books the review is, when it was started as one of them (see reviewSourceOf) */
+  source?: ReviewSource;
   /** Only these words are asked, "more words" and swaps included */
   wordFilter?: (word: WordEntry) => boolean;
   /** 'song': only the opened song's due words; Learn offers to widen it to every due word */
@@ -72,8 +75,8 @@ export function startReview(review: ReviewSetup, { open = true, host }: { open?:
 }
 
 /** Goes back to the review running in Learn, if one is; true if one is */
-export function resumeHostedReview(only?: AppMode): boolean {
-  if (!current || (only && current.host !== only)) return false;
+export function resumeHostedReview(only?: ReviewSource): boolean {
+  if (!current || (only && reviewSourceOf(current) !== only)) return false;
   current = { ...current, shown: Date.now() };
   notify();
   openLearn();
@@ -95,6 +98,10 @@ export function endReview() {
   setQuizLockedSong(null);
   notify();
 }
+
+/** A song's own due words are Songs'; a review from Words and the like may ask any word */
+export const reviewSourceOf = (review: Pick<HostedReview, 'source' | 'scope'>): ReviewSource =>
+  review.source ?? (review.scope === 'song' ? 'songs' : 'all');
 
 export const getHostedReview = () => current;
 

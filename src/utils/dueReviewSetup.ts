@@ -80,8 +80,8 @@ export function resetDueReviewSetup() {
  * Whether the review picker asks which languages and how many: always for a setup with no quiz built
  * yet (a dueReviewSetup), even with one language due, since only the count picked is built
  */
-export function reviewAsksSetup(p: { languages: number; songsToggle: boolean; byLanguage: boolean; builtItems: number }): boolean {
-  return p.languages > 1 || p.songsToggle || setupOnly(p);
+export function reviewAsksSetup(p: { languages: number; byLanguage: boolean; builtItems: number }): boolean {
+  return p.languages > 1 || setupOnly(p);
 }
 
 /** A setup with no quiz built yet: the picker starts with its one language ticked */

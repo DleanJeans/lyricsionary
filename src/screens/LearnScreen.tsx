@@ -68,7 +68,7 @@ import { buildSongReview, canReview, dueWords, lineWords } from '../utils/review
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
-import HostedReviewPane from '../components/HostedReviewPane';
+import HostedReviewPane, { EMPTY_TEXT } from '../components/HostedReviewPane';
 import { LearnWordPlaceholder, learnSplitStyles } from '../components/learnSplitStyles';
 import { useLearnSplit } from '../hooks/useLearnSplit';
 import ReviewSession, { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
@@ -81,7 +81,7 @@ import { startSongsReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { endReview, getSongsReview, startReview, useSongsReview } from '../navigation/reviewHost';
+import { endReview, getSongsReview, reviewSourceOf, startReview, useSongsReview } from '../navigation/reviewHost';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -1839,7 +1839,7 @@ export default function LearnScreen() {
             quizTotal={reviewStatus && !reviewStatus.finished && reviewStatus.total > 0 ? reviewStatus.total : undefined}
             onModeChange={(next) => setWriting(next === 'write')}
           />
-          {!writing && <ReviewSourceSwitch current="songs" />}
+          {!writing && <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />}
         </View>
       );
       if (writing) {
@@ -2434,6 +2434,8 @@ export default function LearnScreen() {
             dueTotals={hostedReview.dueTotals}
             wordsForLanguage={hostedReview.wordsForLanguage}
             resume={hostedReview.resume}
+            wordFilter={hostedReview.wordFilter}
+            emptyText={EMPTY_TEXT[reviewSourceOf(hostedReview)]}
             onClose={closeReview}
             onStatus={onReviewStatus}
             onLineByLine={quizLines.length ? reviewToLineQuiz : undefined}
@@ -2643,7 +2645,7 @@ export default function LearnScreen() {
         <View style={styles.noSongHeader}>
           <View style={styles.switches}>
             <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
-            <ReviewSourceSwitch current="songs" />
+            <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
           </View>
         </View>
       ) : (
@@ -2662,7 +2664,7 @@ export default function LearnScreen() {
           )}
           {showSwitch && inQuiz && allScreens && (
             <Animated.View style={styles.headerSource} layout={headerMove}>
-              <ReviewSourceSwitch current="songs" />
+              <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
             </Animated.View>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>

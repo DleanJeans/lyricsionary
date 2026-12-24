@@ -9,11 +9,10 @@ import type { ReviewStatus } from '../components/ReviewSession';
 import ScreenWrapper from '../components/ScreenWrapper';
 import WriteMode from '../components/WriteMode';
 import { useIsWide } from '../hooks/useLayout';
-import { usePersistedState } from '../hooks/usePersistedState';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { hostLookupWhile, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { launchReviewShown } from '../navigation/launchLoading';
-import { getHostedReview, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
+import { getHostedReview, reviewSourceOf, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
 import { bookReviewSetup } from '../utils/bookReview';
@@ -22,7 +21,7 @@ import WordLookupScreen from './WordLookupScreen';
 
 /**
  * Learn in Books mode (LYR-267): Review and Write, with no Song tab. Review asks the words saved from
- * books unless "Include words from Songs" is ticked.
+ * books; All | Songs beside it (LYR-327) goes to Songs' Learn.
  */
 export default function BookLearnScreen() {
   const isWide = useIsWide();
@@ -34,7 +33,6 @@ export default function BookLearnScreen() {
   // Write is kept once opened, so a sentence isn't lost on a look at Review
   const writeOpened = useRef(false);
   if (writing) writeOpened.current = true;
-  const [includeSongs, setIncludeSongs] = usePersistedState('@lyricsionary_book_review_songs', false, (v): v is boolean => typeof v === 'boolean');
   const hasWords = useStore((s) => s.words.length > 0);
   const lookupParams = useEmbeddedLookup((s) => s.params);
   useEffect(() => hostLookupWhile('BookLearn', isWide && focused), [isWide, focused]);
@@ -47,15 +45,15 @@ export default function BookLearnScreen() {
     let live = true;
     void afterPaint(() => {
       if (!live) return;
-      const setup = () => bookReviewSetup(useStore.getState(), includeSongs);
+      const setup = () => bookReviewSetup(useStore.getState());
       const current = getHostedReview();
       if (current?.host !== 'books') startReview(setup(), { open: false, host: 'books' });
-      else if (current.books) updateReview(current.key, setup);
+      else if (current.source === 'books') updateReview(current.key, setup);
     });
     return () => {
       live = false;
     };
-  }, [focused, writing, includeSongs, review?.key, hasWords]);
+  }, [focused, writing, review?.key, hasWords]);
   useEffect(() => {
     if (focused) dismissBackToReview();
   }, [focused, review?.shown]);
@@ -82,7 +80,7 @@ export default function BookLearnScreen() {
         quizTotal={position > 0 ? status?.total : undefined}
         onModeChange={(next) => setWriting(next === 'write')}
       />
-      {!writing && <ReviewSourceSwitch current="books" />}
+      {!writing && <ReviewSourceSwitch current={review ? reviewSourceOf(review) : 'books'} />}
     </View>
   );
 
@@ -96,7 +94,6 @@ export default function BookLearnScreen() {
           isWide={isWide}
           preparing={!review}
           lookupPanel={!writing && lookupParams ? <WordLookupScreen embedded /> : undefined}
-          songsToggle={review?.books ? { on: includeSongs, onChange: setIncludeSongs } : undefined}
         />
       </View>
       {writeOpened.current && (

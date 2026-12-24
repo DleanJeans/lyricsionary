@@ -37,6 +37,7 @@ jobs:
           pnpm build:extension
           mkdir -p dist/extension
           cp extension/dist/lyricsionary-*.zip dist/extension/
+          cp extension/update-mac.sh dist/extension/
           echo "version=$(node -p "require('./extension/version.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Deploy

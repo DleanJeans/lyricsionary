@@ -182,6 +182,8 @@ describe('build-extension', () => {
       'activeTab',
       'scripting',
       'storage',
+      // For self-update.js
+      'alarms',
     ]);
     expect(chrome.content_scripts[0].matches).toEqual(build.APP_MATCHES);
   });

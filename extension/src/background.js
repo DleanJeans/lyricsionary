@@ -1,6 +1,8 @@
 // Hands a song from the popup to the Lyricsionary web app: to its open tab, or to a new one, which picks the
 // song up through app-bridge.js once it loads
 if (typeof LYRICSIONARY_APP_URL === 'undefined' && typeof importScripts === 'function') importScripts('config.js');
+// Chrome, Edge, Brave: reloads the extension when newer files are in its folder (Firefox runs no importScripts)
+if (typeof importScripts === 'function') importScripts('self-update.js');
 
 const PENDING_KEY = 'pendingImport';
 

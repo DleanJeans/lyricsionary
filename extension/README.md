@@ -32,10 +32,27 @@ Bump `extension/version.json` before uploading a new version to a store.
   Firefox removes it on restart; a signed self-distributed .xpi from addons.mozilla.org keeps it.
   If Firefox lists the app's site under the extension's permissions as not granted, allow it there.
 
+## Automatic updates on a Mac (Chrome, Edge, Brave)
+
+No store needed. In Terminal, once per computer:
+
+    curl -fsSL https://lyricsionary.expo.app/extension/update-mac.sh | bash
+
+It downloads the extension into `~/Lyricsionary-extension` (load that folder unpacked once), and macOS checks for a
+newer build every 15 minutes. The extension sees the changed files within a minute and reloads itself
+(`src/self-update.js`, which compares `build.json`); reload the app's tab afterwards. Remove it with:
+
+    bash ~/"Library/Application Support/Lyricsionary/update-mac.sh" uninstall
+
+The setup script itself doesn't update: run the first command again to get a newer one.
+Firefox can't do this, as it drops an unsigned add-on on every restart.
+
 ## Files
 
 - `src/popup.*`: the toolbar popup. `?tab=<id>` makes it read another tab (for testing it as a page).
 - `src/background.js`: finds or opens the app's tab and passes the song on.
+- `src/self-update.js`: reloads an unpacked install when its folder holds a newer build.
+- `update-mac.sh`: downloads new builds into that folder; served at `/extension/update-mac.sh`.
 - `src/app-bridge.js`: content script on the app's site.
 - `src/deepl.js`: content script on DeepL; reads only tabs the extension opened for the app.
 - Generated at build: `scrapers.js` (the app's scrapers as plain functions, as MV3 allows no eval), `config.js`, `manifest.json`.

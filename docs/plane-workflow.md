@@ -63,6 +63,9 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
 - The sync also sets any In Review issue back to In Progress while its thread is still working.
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Plane issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
+- The sync thread's thread list only shows the newest threads, so the coordinator's "Sync" ping must also list the threads the requester resolved since the last ping (title and thread id). The sync sets those issues Done and sends the coordinator a sectioned list (`**Set to Done (thread resolved)**`, one bullet per issue: `[<TEAM>-n](Plane URL) [short name](thread URL)`, two to four words) so the requester can see the sync works.
+- If an issue is Done in Plane (set by the requester) but its thread is still open, the sync asks the coordinator to resolve that thread, since the sync thread cannot resolve other threads. If the requester writes in a resolved thread again, the sync moves the issue back to In Progress and tells the coordinator.
+- Always write `<TEAM>-n` as a link to its Plane issue.
 - Reports: concise, one bullet per issue, with this layout:
   - First line in bold: `**Plane sync, 16 Dec 12:06 PM**` (the requester's local time, 12-hour).
   - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.

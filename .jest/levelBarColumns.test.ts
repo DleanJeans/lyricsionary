@@ -15,4 +15,8 @@ describe('Words screen level bar labels (LYR-312)', () => {
     expect(source).not.toContain('styles.dot');
     expect(source).not.toContain('numberOfLines');
   });
+
+  it('keeps the counts close under the bar', () => {
+    expect(source).toMatch(/labels: \{[^}]*marginTop: 2,/);
+  });
 });

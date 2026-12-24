@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   labels: {
     flexDirection: 'row',
     gap: 6,
-    marginTop: 10,
+    marginTop: 2,
   },
   label: {
     flex: 1,

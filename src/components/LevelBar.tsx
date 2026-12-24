@@ -12,8 +12,9 @@ interface LevelBarProps {
 }
 
 /**
- * How the saved words split across the levels, as one bar with a label per level. Tapping a level's
- * label or its part of the bar shows only its words; tapping it again shows them all.
+ * How the saved words split across the levels, as one bar with a column per level (the count over
+ * its score range, in the level's color). Tapping a level's
+ * column or its part of the bar shows only its words; tapping it again shows them all.
  */
 export default function LevelBar({ levelCounts, selectedLevel, onLevelChange }: LevelBarProps) {
   const levels = MASTERY_LEVELS.filter((level) => (levelCounts[level] ?? 0) > 0 || level === selectedLevel);
@@ -53,10 +54,10 @@ export default function LevelBar({ levelCounts, selectedLevel, onLevelChange }: 
               accessibilityLabel={`${LEVEL_RANGES[level]}, ${levelCounts[level] ?? 0} words`}
               accessibilityState={{ selected }}
             >
-              <View style={[styles.dot, { backgroundColor: getMasteryLevelColor(level) }, faded(level) && styles.faded]} />
-              <Text style={[styles.name, faded(level) && styles.nameFaded]} numberOfLines={1}>
-                {LEVEL_RANGES[level]} <Text style={[styles.count, faded(level) && styles.nameFaded]}>{levelCounts[level] ?? 0}</Text>
+              <Text style={[styles.count, { color: getMasteryLevelColor(level) }, faded(level) && styles.faded]}>
+                {levelCounts[level] ?? 0}
               </Text>
+              <Text style={[styles.name, faded(level) && styles.nameFaded]}>{LEVEL_RANGES[level]}</Text>
             </Pressable>
           );
         })}
@@ -85,25 +86,18 @@ const styles = StyleSheet.create({
   },
   labels: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 6,
+    gap: 6,
+    marginTop: 10,
   },
   label: {
-    flexDirection: 'row',
+    flex: 1,
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 8,
-    flexShrink: 1,
+    gap: 2,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
   labelSelected: {
     backgroundColor: 'rgba(108,92,231,0.3)',
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
   },
   name: {
     fontSize: 12,
@@ -113,8 +107,7 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   count: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '700',
-    color: Colors.text,
   },
 });

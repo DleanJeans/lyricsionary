@@ -58,7 +58,7 @@ import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
 import {
   commonLanguage, isTopColumnSharesOf, isTopMode, listStartAbove, missedWords, resizeTopColumns, topColumnCount, topColumnsFor,
-  topColumnSharesDefault, unsavedAsTable, wordsListWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
+  topColumnSharesDefault, topWordLevel, unsavedAsTable, wordsListWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
 import { ROW_ACTIONS_SLOT_WIDTH } from '../utils/wordsTable';
 import { vocabList } from '../utils/vocabTest';
@@ -579,10 +579,10 @@ export default function WordsScreen() {
       ...reversed.map((w) => [key(w, w.word), w] as const),
     ]);
   }, [words]);
-  const topLevelOf = (w: WordFrequency): MasteryLevel | 'Unsaved' => {
-    const saved = savedWordIndex.get(`${languageKey(w.language)}\u0000${w.word.toLowerCase()}`);
-    return saved ? saved.masteryLevel || 'Seen' : 'Unsaved';
-  };
+  // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
+  const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
+  const topLevelOf = (w: WordFrequency): MasteryLevel | 'Unsaved' =>
+    topWordLevel(savedWordIndex.get(wordKey(w.language, w.word)), isListedKnown(w.word, w.language)) ?? 'Unsaved';
 
   // Top and Unsaved's lists, both kept so switching between them redraws nothing
   const { unsavedFrequencyCount, topLevelCounts, topFrequencies, unsavedFrequencies } = React.useMemo(() => {
@@ -617,14 +617,12 @@ export default function WordsScreen() {
     };
     // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordFrequencies, seenFrequencies, selectedLanguages, savedWordIndex, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
+  }, [wordFrequencies, seenFrequencies, selectedLanguages, savedWordIndex, isListedKnown, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
   const commonLang = React.useMemo(() => commonLanguage(selectedLanguages), [selectedLanguages]);
   // Common needs one language picked (it's off under All languages); Seen shows while it's off
   const topMode: TopMode = storedTopMode === 'common' && !commonLang ? 'seen' : storedTopMode;
-  // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
-  const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
   const commonDrawn = drawnViews.has('top:common') || drawnViews.has('top:columns');
   const commonItems = React.useMemo(() => {
     if (!commonDrawn || !commonLang) return [];
@@ -772,7 +770,7 @@ export default function WordsScreen() {
       <FrequencyRow
         item={item}
         rank={index + 1}
-        level={pendingKnown.has(key) ? 'Known' : savedWord?.masteryLevel}
+        level={pendingKnown.has(key) ? 'Known' : topWordLevel(savedWord, isListedKnown(item.word, item.language))}
         saved={!!savedWord}
         listedKnown={!savedWord && isListedKnown(item.word, item.language)}
         highlighted={(highlight?.mode === 'seen' && highlight.key === key) || heldKey === key}
@@ -795,7 +793,7 @@ export default function WordsScreen() {
     return (
       <CommonRow
         item={item}
-        level={pendingKnown.has(key) ? 'Known' : savedWord?.masteryLevel ?? (listed ? 'Known' : undefined)}
+        level={pendingKnown.has(key) ? 'Known' : topWordLevel(savedWord, listed)}
         meaning={savedWord ? savedWord.contexts.find((c) => c.definition?.trim())?.definition : getPreloadedWord(item.language, item.word)?.definition}
         ipa={savedWord ? savedWord.pronunciation || undefined : getPreloadedIpa(item.language, item.word)}
         showIpaBrackets={showIpaBrackets}

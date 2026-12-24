@@ -1,3 +1,4 @@
+import type { MasteryLevel } from '../types';
 import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { compareMostMissed } from './wordQuiz';
@@ -142,4 +143,13 @@ export function resizeTopColumns(shares: readonly number[], divider: number, dx:
   next[divider] = left;
   next[divider + 1] = pair - left;
   return next;
+}
+
+/**
+ * The level a Top row is colored and filtered by: the saved word's, or Known for a word on the known list
+ * (e.g. from a vocabulary test), which Word Details shows at 100% (LYR-313). Undefined when it's neither
+ */
+export function topWordLevel(saved: { masteryLevel?: MasteryLevel } | undefined, listed: boolean): MasteryLevel | undefined {
+  if (saved) return saved.masteryLevel ?? 'Seen';
+  return listed ? 'Known' : undefined;
 }

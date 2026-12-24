@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { SKILLS, skillPoints, skillsForAll, setSpeakingOff, wordScore, meaningScores, type SkillWord } from '../src/utils/skills';
+import { SKILLS, isMarkedKnown, skillPoints, skillsForAll, setSpeakingOff, wordScore, meaningScores, type SkillWord } from '../src/utils/skills';
 
 const now = new Date(2026, 11, 23, 3).getTime();
 const word: SkillWord = {
@@ -15,6 +15,11 @@ const word: SkillWord = {
 beforeEach(() => setSpeakingOff([]));
 
 describe('setting all skills from the score ring', () => {
+  it('a word set to 100% from the ring without quizzes counts as marked known (LYR-310)', () => {
+    expect(isMarkedKnown({ ...word, ...skillsForAll(word, 100, now) })).toBe(true);
+    expect(isMarkedKnown({ ...word, ...skillsForAll(word, 50, now) })).toBe(false);
+  });
+
   it('sets every skill and meaning to 100, 50 or 0', () => {
     let w: SkillWord = word;
     for (const value of [100, 50, 0] as const) {

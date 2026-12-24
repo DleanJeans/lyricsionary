@@ -14,7 +14,7 @@ import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getFreshPreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, phraseLookupWords } from '../utils/splitPhrases';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, isLowercaseOnlyOnWiktionary } from '../utils/wiktionary';
-import { clippedFullForms } from '../utils/wordTransform';
+import { fullFormsFor } from '../utils/phraseEntry';
 
 /** Where a tapped word was tapped, kept on the context it's saved with: a song, or a book's place */
 export type TapSource = Pick<WordContext, 'songId' | 'songName' | 'bookId' | 'bookTitle' | 'bookAt'>;
@@ -179,7 +179,7 @@ export function useTapAutoSave({
       // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde, is saved
       // as written with the meaning of its full form and that form's IPA without the ending
       if (!found.definitions?.length) {
-        for (const candidate of clippedFullForms(selectedWord, wordLanguage)) {
+        for (const candidate of await fullFormsFor(selectedWord, wordLanguage)) {
           if (job.cancelled) break;
           const full = await lookUp(candidate);
           if (!full.definitions?.length) continue;

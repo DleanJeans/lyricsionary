@@ -99,3 +99,25 @@ export function parseNativeBaseForm(html: string, code: string, word: string): s
   const [lemma] = lemmas;
   return lemmas.size === 1 && lemma.toLowerCase() !== word.toLowerCase() ? lemma : undefined;
 }
+
+/**
+ * The other spellings a French page lists under "Variantes orthographiques", e.g. maître-mot and maitre-mot on
+ * maître mot's, in page order
+ */
+export function parseNativeVariants(html: string, code: string): string[] {
+  const wiki = WIKIS[code];
+  const part = code === 'fr' && section(html, wiki);
+  if (!part) return [];
+  const headings = [...part.matchAll(HEADING)];
+  const variants = new Set<string>();
+  headings.forEach((heading, i) => {
+    if (!/^Variantes?(_orthographiques?)?(_\d+)?$/.test(heading[2])) return;
+    const list = part.slice(heading.index, headings[i + 1]?.index);
+    for (const [, item] of list.matchAll(/<li\b[^>]*>((?:(?!<\/?(?:li|ul|ol)\b)[\s\S])*)/g)) {
+      // The item's first link is the spelling; a note after it may link elsewhere
+      const link = item.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
+      if (link) variants.add(plain(link[1]).trim());
+    }
+  });
+  return [...variants];
+}

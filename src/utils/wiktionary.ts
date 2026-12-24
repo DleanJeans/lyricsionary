@@ -6,6 +6,7 @@ import { germanEszettForms } from '../languages/german/spelling';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 import { wiktionaryFetch } from './wiktionaryFetch';
 import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
+import { fullFormsFor, isFrenchPhrase } from './phraseEntry';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
 
 // One request per word for the whole session; failed requests are retried next time
@@ -745,6 +746,8 @@ export async function getWiktionaryBaseForm(word: string, language: string): Pro
       if (!next || next === base || next === word) break;
       base = next;
     }
+    // A French phrase without a page is a form or spelling of its entry, e.g. maîtres mots of maître-mot
+    if (!base && isFrenchPhrase(word, language) && !(await fetchDefinitionResponse(word))) [base] = await fullFormsFor(word, language);
     // With no English entry, the language's own Wiktionary may say
     base ??= await getNativeWiktionaryBaseForm(word, language);
     return base && base.toLowerCase() !== word.toLowerCase() ? base : undefined;

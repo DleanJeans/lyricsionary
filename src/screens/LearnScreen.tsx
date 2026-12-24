@@ -106,7 +106,8 @@ import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
 import { meaningQuizHidden, pickWordContext } from '../utils/meaningDisplay';
-import { clippedFullForms, hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
+import { hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
+import { fullFormsFor } from '../utils/phraseEntry';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
@@ -1589,7 +1590,7 @@ export default function LearnScreen() {
       let ipa = direct;
       // The slower guesses only when no language had the word as written
       if (fallbacks && !ipa) {
-        for (const full of clippedFullForms(word, wordLanguage)) {
+        for (const full of await fullFormsFor(word, wordLanguage)) {
           const fullIpa = await first(full);
           const elided = fullIpa ? (isGermanLanguage([wordLanguage]) ? clippedFormIpa(word, fullIpa) : fullIpa) : undefined;
           if (elided) { ipa = elided; break; }
@@ -1693,7 +1694,7 @@ export default function LearnScreen() {
       let ipa = await first(entry.word);
       // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde
       if (!ipa) {
-        for (const candidate of clippedFullForms(entry.word, lookupLanguage)) {
+        for (const candidate of await fullFormsFor(entry.word, lookupLanguage)) {
           const full = await first(candidate);
           const elided = full ? (isGermanLanguage([lookupLanguage]) ? clippedFormIpa(entry.word, full) : full) : undefined;
           if (elided) { ipa = elided; break; }

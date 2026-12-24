@@ -3,7 +3,7 @@
 import { LANGUAGES, isSameLanguage } from '../constants/languages';
 import { fetchPageHtml, getLanguageSection, hasWiktionaryEntry, isMissingPage, wiktionaryPagePaths } from './wiktionary';
 import { wiktionaryFetch } from './wiktionaryFetch';
-import { canReadNativeWiktionary, parseNativeBaseForm, parseNativeIpa } from './nativeWiktionaryPage';
+import { canReadNativeWiktionary, parseNativeBaseForm, parseNativeIpa, parseNativeVariants } from './nativeWiktionaryPage';
 
 // Languages whose code isn't their Wiktionary's subdomain, or that have no Wiktionary of their own
 const SUBDOMAINS: Record<string, string | null> = {
@@ -152,4 +152,16 @@ export async function getNativeWiktionaryBaseForm(word: string, language: string
   if (!code || !canReadNativeWiktionary(code) || !(await missingOnEnglish(word, language))) return undefined;
   const page = await readNativePage(word, language);
   return page ? parseNativeBaseForm(page.html, page.code, word) : undefined;
+}
+
+/**
+ * Where the language's own Wiktionary leads from a phrase: the word it says the phrase is a form of (the phrase
+ * itself when it isn't one), then that page's other spellings, e.g. maître mot, maître-mot for maîtres mots
+ */
+export async function getNativeSpellings(word: string, language: string): Promise<string[]> {
+  const page = await readNativePage(word, language);
+  if (!page) return [];
+  const base = parseNativeBaseForm(page.html, page.code, word) ?? word;
+  const basePage = base === word ? page : await readNativePage(base, language);
+  return [...new Set([base, ...(basePage ? parseNativeVariants(basePage.html, basePage.code) : [])])];
 }

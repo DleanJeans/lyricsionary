@@ -55,9 +55,11 @@ import { pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
 import { renderLyricLine } from '../components/LyricLineWords';
+import { createWordPicks } from '../utils/wordPicks';
+import { usePickedChange } from '../hooks/usePickedChange';
 import { fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
-import { lineHasWord, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
+import { keptLookups, lineHasWord, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { draggedPhrase, isCjkWord } from '../utils/cjkWords';
 import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
@@ -947,7 +949,8 @@ export default function LearnScreen() {
   // Mark mode: tapping or dragging across words picks them, to mark them all Known at once. Picked by
   // the word in lower case, so each of its occurrences shows picked
   const [markMode, setMarkMode] = useState(false);
-  const [marked, setMarked] = useState<Map<string, { word: string; line: string; lineIndex: number; occurrence: number }>>(new Map());
+  // Kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
+  const [picks] = useState(() => createWordPicks<{ word: string; line: string; lineIndex: number; occurrence: number }>());
   const [markedToast, setMarkedToast] = useState<string | null>(null);
   useEffect(() => {
     if (!markedToast) return;
@@ -957,30 +960,27 @@ export default function LearnScreen() {
   const pickWord = (word: string, line: string, lineIndex: number, occurrence: number, toggle: boolean) => {
     const cleaned = isSplitPhrase(word) ? word : cleanLyricWord(word);
     if (!cleaned || !isTappableLyric(cleaned)) return;
-    const key = cleaned.toLowerCase();
-    setMarked((prev) => {
-      if (prev.has(key) && !toggle) return prev;
-      const next = new Map(prev);
-      if (prev.has(key)) next.delete(key);
-      else next.set(key, { word: cleaned, line, lineIndex, occurrence });
-      return next;
-    });
+    if (toggle) picks.toggle(cleaned, { word: cleaned, line, lineIndex, occurrence });
+    else picks.add(cleaned, { word: cleaned, line, lineIndex, occurrence });
   };
   const exitMarkMode = () => {
+    picks.stop();
     setMarkMode(false);
-    setMarked(new Map());
   };
   const startMarkMode = () => {
     setSelectedWord(null);
+    picks.start();
     setMarkMode(true);
   };
-  // Saves the words not saved yet at the level and moves the saved ones to it. The picks clear, the toast
-  // shows and the store changes in one go, so the lyrics redraw once and right away; writing waits
+  // Made further down, from what the lines look up
+  const changePickedRef = useRef<(save: () => void) => void>((save) => save());
+  // Saves the words not saved yet at the level and moves the saved ones to it. The menu closes and the toast shows
+  // first, and the words change right after (usePickedChange)
   const setPicked = (change: PickedChange) => {
-    if (!song || marked.size === 0) return;
+    if (!song || picks.size() === 0) return;
     // Picks on a line set to another language are saved in it
     const byLanguage = new Map<string, Parameters<typeof setPickedWordsSkills>[0]>();
-    for (const item of marked.values()) {
+    for (const item of picks.values()) {
       const languages = wordLanguagesOf(item.line, item.word);
       const language = languages?.[0];
       if (!language) continue;
@@ -1008,22 +1008,23 @@ export default function LearnScreen() {
     const count = [...byLanguage.values()].reduce((sum, list) => sum + list.length, 0);
     if (!count) return;
     // Pick mode stays on with nothing picked, so more words can be picked; only its button ends it
-    setMarked(new Map());
     setMarkedToast(pickedChangeText(count, change));
-    for (const [language, picked] of byLanguage) void setPickedWordsSkills(picked, language, change);
+    changePickedRef.current(() => {
+      for (const [language, picked] of byLanguage) void setPickedWordsSkills(picked, language, change);
+    });
   };
 
   // The picked words as they are now, for the "Set to" menu's bars; unsaved ones start empty
   const pickedWords = (): SkillWord[] =>
-    [...marked.values()].map((item) => {
+    picks.values().map((item) => {
       const languages = wordLanguagesOf(item.line, item.word);
       return ctxFor(languages).findSavedEntry(item.word) ?? { word: item.word, language: languages?.[0] ?? 'unknown', contexts: [] };
     });
 
   // Ignores the picked words that aren't saved; saved ones are left as they are
   const ignorePicked = () => {
-    if (marked.size === 0) return;
-    const all = [...marked.values()];
+    if (picks.size() === 0) return;
+    const all = picks.values();
     const byLanguage = new Map<string, string[]>();
     let skipped = 0;
     for (const item of all) {
@@ -1033,10 +1034,11 @@ export default function LearnScreen() {
       else if (!isIgnoredWord(item.word, language)) byLanguage.set(language, [...(byLanguage.get(language) ?? []), item.word]);
     }
     const count = [...byLanguage.values()].reduce((sum, list) => sum + list.length, 0);
-    setMarked(new Map());
     const done = `Ignored ${count} ${count === 1 ? 'word' : 'words'}`;
     setMarkedToast(skipped ? `${done}, ${skipped} saved left as is` : done);
-    for (const [language, picked] of byLanguage) void ignoreWords(picked, language);
+    changePickedRef.current(() => {
+      for (const [language, picked] of byLanguage) void ignoreWords(picked, language);
+    });
   };
 
   // The word the last tap saved as new, which a longer Chinese or Japanese word grown from it replaces
@@ -1049,7 +1051,7 @@ export default function LearnScreen() {
       handleWordPress(single.word, line, lineIndex, single.occurrence);
       return;
     }
-    if (markMode) {
+    if (picks.isActive()) {
       pickWord(single?.word ?? word, line, lineIndex, single?.occurrence ?? occurrence, true);
       return;
     }
@@ -1109,8 +1111,7 @@ export default function LearnScreen() {
 
   // Where each word of each line is laid out, to find the words a drag goes across
   const wordRectsRef = useRef<Record<number, (WordRect | undefined)[]>>({});
-  // The words being dragged across, shown selected until the finger lifts
-  const [dragRange, setDragRange] = useState<{ lineIndex: number; from: number; to: number } | null>(null);
+  // The words being dragged across show selected until the finger lifts (picks.drag)
   const dragStartRef = useRef(-1);
   // Characters of the word a drag started on that it leaves out, e.g. 2 for a drag starting on aurai of j'aurai
   const dragCutRef = useRef(0);
@@ -1215,7 +1216,7 @@ export default function LearnScreen() {
   const lineLookupsRef = useRef(new Map<number, Map<string, LineLookupNotes>>());
   const pressHandlersRef = useRef({ handleWordPress, selectPhrase });
   pressHandlersRef.current = { handleWordPress, selectPhrase };
-  // The saved, ignored and picked words of a language set (a song's, or a line set to another language): a
+  // The saved and ignored words of a language set (a song's, or a line set to another language): a
   // change to them redraws only the lines it changes
   const lookupsFor = useMemo(() => {
     const cache = new Map<string, WordLookups>();
@@ -1225,32 +1226,32 @@ export default function LearnScreen() {
       if (cached) return cached;
       const ctx = ctxFor(languages);
       const language = languages?.[0] || 'unknown';
-      const made: WordLookups = {
+      const made = keptLookups({
         saved: ctx.findSavedEntry,
         entry: ctx.findWordEntry,
         ignored: (word) => isIgnoredWord(word, language),
         listed: (word) => isListedWord(word, language),
-        picked: (word) => markMode && marked.has(word),
         gap: gapEntry,
         compound: (word) => getCompoundParts(word, compoundSplits, knownGermanWords),
         splits: () => ctx.savedSplitPhrases,
-      };
+      });
       cache.set(key, made);
       return made;
     };
-  }, [ctxFor, isIgnoredWord, isListedWord, markMode, marked, gapEntry, compoundSplits, knownGermanWords]);
-  // Anything else the lines show from: a change to it redraws every line. The tapped word, a drag and the
-  // words being looked up redraw only the lines they show on (lineSelection, under lineVersions)
-  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, markMode, lines, ignoredLineSet]);
+  }, [ctxFor, isIgnoredWord, isListedWord, gapEntry, compoundSplits, knownGermanWords]);
+  const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
+  changePickedRef.current = changePicked;
+  // Anything else the lines show from: a change to it redraws every line. The tapped word and the words being
+  // looked up redraw only the lines they show on (lineSelection, under lineVersions), a pick or a drag only its words
+  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, lines, ignoredLineSet]);
   const lineSelection = useMemo((): LineSelection => ({
     word: selectedWord,
     lineIndex: selectedLineIndex,
     occurrence: selectedOccurrence,
-    drag: dragRange,
     loading: loadingWords,
-  }), [selectedWord, selectedLineIndex, selectedOccurrence, dragRange, loadingWords]);
+  }), [selectedWord, selectedLineIndex, selectedOccurrence, loadingWords]);
   const renderPressableText = useCallback((text: string, lineIndex: number) => {
-    // Each lookup about the line's words is noted down, so a change to the saved, ignored or picked words
+    // Each lookup about the line's words is noted down, so a change to the saved or ignored words
     // redraws only the lines whose answers change (lineVersions)
     const notes: LineLookupNotes = new Map();
     const byText = lineLookupsRef.current.get(lineIndex) ?? new Map<string, LineLookupNotes>();
@@ -1261,7 +1262,7 @@ export default function LearnScreen() {
     const lineCtx = ctxFor(lineLanguages);
     // The line's translation, which picks the meaning shown above a word not saved yet
     const lineTranslation = lineTranslationOf(lineIndex);
-    const looked = noteLookups(lookupsFor(lineLanguages), notes);
+    const looked = noteLookups(drawnLookupsFor(lineLanguages), notes);
     // A line not drawn again keeps its handlers, so they call the latest ones
     const handleWordPress = (...args: Parameters<typeof pressHandlersRef.current.handleWordPress>) =>
       pressHandlersRef.current.handleWordPress(...args);
@@ -1284,14 +1285,13 @@ export default function LearnScreen() {
       selectedLineIndex,
       selectedOccurrence,
       ignoredLine: ignoredLineSet.has(lineIgnoreKey(text)),
-      markMode,
+      picks,
       onWordPress: (word, occurrence, single) => handleWordPress(word, text, lineIndex, occurrence, single),
       onLongPress: () => setHeldLine(lineIndex),
       onGapPress: (gap, word, occurrence) => {
         setGapTarget({ entryId: gap.id, lineIndex, occurrence });
         handleWordPress(word, text, lineIndex, occurrence);
       },
-      isDragged: (i) => dragRange?.lineIndex === lineIndex && i >= dragRange.from && i <= dragRange.to,
       isLoadingWord: (word, occurrence) => loadingWords.has(loadingWordKey(word, lineIndex, occurrence)),
       isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
       onWordLayout: (i) => (event: LayoutChangeEvent) => {
@@ -1323,19 +1323,18 @@ export default function LearnScreen() {
               if (x > startRect.x + startRect.width * (startCut / startToken.length)) dragCutRef.current = startCut;
             }
             const range = dragTo(event.x, event.y);
-            if (range) setDragRange({ lineIndex, from: range.from, to: range.to });
+            if (range) picks.drag({ line: lineIndex, from: range.from, to: range.to });
           })
           .onUpdate((event) => {
             if (dragStartRef.current < 0) return;
             const range = dragTo(event.x, event.y);
-            if (range) setDragRange((prev) =>
-              prev?.from === range.from && prev.to === range.to ? prev : { lineIndex, from: range.from, to: range.to });
+            if (range) picks.drag({ line: lineIndex, from: range.from, to: range.to });
           })
           .onEnd((event) => {
             if (dragStartRef.current < 0) return;
             const range = dragTo(event.x, event.y) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
-            if (range.from === range.to) handleWordPress(markMode ? lineCtx.pickTargetOf(textWords[range.from]) : textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
-            else if (markMode) {
+            if (range.from === range.to) handleWordPress(picks.isActive() ? lineCtx.pickTargetOf(textWords[range.from]) : textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
+            else if (picks.isActive()) {
               for (let j = range.from; j <= range.to; j++) pickWord(lineCtx.pickTargetOf(textWords[j]), text, lineIndex, occurrenceMap[j] || 1, false);
             } else if (isTappableLyric(range.word)) {
               const cut = dragStartRef.current === range.from ? dragCutRef.current : 0;
@@ -1359,12 +1358,12 @@ export default function LearnScreen() {
           })
           .onFinalize(() => {
             dragStartRef.current = -1;
-            setDragRange(null);
+            picks.drag(null);
           });
         return <GestureDetector gesture={drag}>{drawn}</GestureDetector>;
       },
     });
-  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, lookupsFor, drawAllLines, showLineFlags, lineSelection]);
+  }, [ctxFor, lineLanguagesOf, wordLanguagesOf, drawnLookupsFor, drawAllLines, showLineFlags, lineSelection]);
 
   // A number per line that changes when the line has to be drawn again: all of them when anything but the
   // words changes, else only for the lines whose lookups now get other answers
@@ -1381,12 +1380,12 @@ export default function LearnScreen() {
       if (drawAll || selected.has(i)) return version + 1;
       const byText = lineLookupsRef.current.get(i);
       if (!byText) return version;
-      for (const [text, notes] of byText) if (!sameLookups(lookupsFor(lineLanguagesOf(text)), notes)) return version + 1;
+      for (const [text, notes] of byText) if (!sameLookups(drawnLookupsFor(lineLanguagesOf(text)), notes)) return version + 1;
       return version;
     });
     lineVersionsRef.current = { drawAll: drawAllLines, selection: lineSelection, versions };
     return versions;
-  }, [lookupsFor, lineLanguagesOf, drawAllLines, lineSelection, lines]);
+  }, [drawnLookupsFor, lineLanguagesOf, drawAllLines, lineSelection, lines]);
 
   // Line shown in the settings preview: the selected line, otherwise the
   // shortest-enough line with the most saved words that have an emoji or IPA
@@ -2329,7 +2328,7 @@ export default function LearnScreen() {
   };
   // Swipe the chip row up to fold it away under the title, swipe the title down to bring it back
   // Swiping down brings back the nearest hidden bar: the chip row, then the Spotify bar
-  const markBar = <PickWordsBar count={marked.size} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />;
+  const markBar = <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />;
   const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
       {(song?.originalLanguages ?? []).map((lang) => (

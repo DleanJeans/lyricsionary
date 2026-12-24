@@ -1,8 +1,9 @@
+import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../lineLookups';
 import type { ParagraphPair } from './align';
 
 /**
  * What a reader row draws of the page's moving parts (LYR-305): the reader keeps a row drawn as it was while
- * this and the page's look stay the same, so a tap, a drag or a search match draws again only the rows it touches
+ * this and the page's look stay the same, so a tap or a search match draws again only the rows it touches
  */
 
 type Selected = { word: string; line: number; occurrence: number } | null;
@@ -30,12 +31,10 @@ export function readRowSig(
   paragraphs: string[][],
   {
     selected,
-    dragRange,
     foundParagraph,
     loadingWords,
   }: {
     selected: Selected;
-    dragRange: { paragraph: number; sentence: number; from: number; to: number } | null;
     foundParagraph: number | null;
     loadingWords: ReadonlySet<string>;
   },
@@ -45,7 +44,6 @@ export function readRowSig(
     if (row.a.includes(Math.floor(selected.line / 1000))) parts.push(`s${selected.line}:${selected.occurrence}`);
     if (rowMayHave(row, paragraphs, selected.word)) parts.push(`w${selected.word}`);
   }
-  if (dragRange && row.a.includes(dragRange.paragraph)) parts.push(`d${dragRange.sentence}:${dragRange.from}:${dragRange.to}`);
   if (foundParagraph !== null && row.a.includes(foundParagraph)) parts.push('f');
   // A word being looked up shows a spinner on its line; the key starts with the line (useTapAutoSave tapKey)
   for (const key of loadingWords) {
@@ -61,3 +59,31 @@ export const setKey = (set: ReadonlySet<string>): string => [...set].sort().join
 /** A map's contents as a key (keys and values), so the same contents count as no change */
 export const mapKey = (map: ReadonlyMap<string, unknown> | null | undefined): string =>
   map ? JSON.stringify([...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : '';
+
+/** What a row looked up about its words as it was drawn, and a number that changes when it has to be drawn again */
+export interface RowLookups {
+  notes: LineLookupNotes;
+  /** The lookups its answers were last checked with */
+  checked: WordLookups;
+  version: number;
+}
+
+/** The lookups to draw a row with, which write down each answer in `notes` for rowLookupsVersion */
+export function noteRowLookups(rows: WeakMap<ParagraphPair, RowLookups>, row: ParagraphPair, lookups: WordLookups, notes: LineLookupNotes): WordLookups {
+  rows.set(row, { notes, checked: lookups, version: rows.get(row)?.version ?? 0 });
+  return noteLookups(lookups, notes);
+}
+
+/**
+ * Changes when the saved, ignored or known words a drawn row asked about get other answers (LYR-330): saving or
+ * setting a word drew every row of the page again before
+ */
+export function rowLookupsVersion(rows: WeakMap<ParagraphPair, RowLookups>, row: ParagraphPair, lookups: WordLookups): number {
+  const drawn = rows.get(row);
+  if (!drawn) return 0;
+  if (drawn.checked !== lookups) {
+    if (!sameLookups(lookups, drawn.notes)) drawn.version++;
+    drawn.checked = lookups;
+  }
+  return drawn.version;
+}

@@ -68,13 +68,13 @@ describe('Book drag to select a phrase (LYR-222)', () => {
     expect(bookDraggedPhrase(text, words, ends, 8, 10)?.occurrence).toBe(2);
   });
 
-  it('the reader wraps each paragraph in the drag gesture and passes dragRange to the list', () => {
+  it('the reader wraps each paragraph in the drag gesture, and the dragged words light up by themselves', () => {
     const read = src('screens/ReadScreen.tsx');
     // Every paragraph is drawn through draggable(), also beside a version (LYR-217)
     expect(read).toContain('<GestureDetector gesture={paragraphDrag(p, ');
     expect(read.match(/draggable\(p, </g)?.length).toBeGreaterThanOrEqual(4);
-    // The dragged row is drawn again as the drag moves (LYR-305: the list's cells follow dragRange, the row its own part)
-    expect(read).toMatch(/const cellsKey = useMemo\(\(\) => \(\{\}\), \[[^\]]*dragRange/);
-    expect(read).toContain('readRowSig(row, paragraphs, { selected, dragRange');
+    // LYR-330: the drag isn't state of the screen, so its row isn't drawn again as it moves (utils/wordPicks)
+    expect(read).toContain('picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to })');
+    expect(read).not.toContain('setDragRange');
   });
 });

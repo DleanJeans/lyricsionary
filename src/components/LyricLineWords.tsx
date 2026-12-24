@@ -6,6 +6,8 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import type { WordEntry } from '../types';
 import type { LangCtx } from '../utils/langCtx';
 import type { WordLookups } from '../utils/lineLookups';
+import type { WordPicks } from '../utils/wordPicks';
+import PickInk from './PickInk';
 import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -20,6 +22,9 @@ import { onlyStartSaved, elisionDisplayParts, hasContractedPrefix, splitElidedPh
 import { findSplitPhrases, isSplitPhrase } from '../utils/splitPhrases';
 import { orderElisionMeanings } from '../languages/french';
 import { formIpa } from '../utils/wordForms';
+
+/** The word a token is colored with, in lower case, and which token of the line that is */
+type Ink = { word: string; token: number };
 
 /** A word's context in a line (pickWordContext): its emoji, IPA and meaning there */
 export type LineWordContext = {
@@ -63,7 +68,7 @@ export interface LyricLineInput {
   wordLanguagesOf: (line: string, word: string) => string[] | undefined;
   /** What the line's languages say about how its words are written */
   ctx: Pick<LangCtx, 'hasFrenchLanguage' | 'hasItalianLanguage' | 'isGermanSong' | 'isStressSong' | 'isRtlSong'>;
-  /** The saved, ignored, listed and picked words (Learn notes each answer down to redraw only lines that change) */
+  /** The saved, ignored and listed words (Learn notes each answer down to redraw only lines that change) */
   lookups: WordLookups;
   /** The line's translations joined, which pick the meaning shown above a word not saved yet */
   lineTranslation?: string;
@@ -78,12 +83,12 @@ export interface LyricLineInput {
   selectedOccurrence: number;
   /** An ignored line is plain muted text */
   ignoredLine?: boolean;
-  markMode?: boolean;
+  /** The words picked in pick mode and dragged over, which light up without the line being drawn again (LYR-330) */
+  picks?: WordPicks<any>;
   /** A word was tapped: the token (or phrase, or elided start) and which time it is in the line */
   onWordPress?: (word: string, occurrence: number, single?: { word: string; occurrence: number }) => void;
   onLongPress?: () => void;
   onGapPress?: (gap: WordEntry, word: string, occurrence: number) => void;
-  isDragged?: (index: number) => boolean;
   /** A tapped word still loading from Wiktionary, which shows a spinner where its IPA goes */
   isLoadingWord?: (cleanedWord: string, occurrence: number) => boolean;
   /** A word's IPA is being preloaded */
@@ -115,7 +120,7 @@ export interface LyricLineInput {
 export function renderLyricLine(input: LyricLineInput): ReactNode {
   const {
     text, lineIndex, lineLanguages, wordLanguagesOf, lookups, lineTranslation, findWordContext, fittingMeaning,
-    flagsOn, selectedWord, selectedLineIndex, selectedOccurrence, markMode = false,
+    flagsOn, selectedWord, selectedLineIndex, selectedOccurrence, picks,
     onWordPress, onLongPress, onGapPress, isLoadingWord: isWordLoading, isPreloadPending, onWordLayout,
   } = input;
   const { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = input.settings;
@@ -127,11 +132,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const findWordEntry = lookups.entry as (word: string) => WordEntry | undefined;
   const isIgnoredWord = (word: string, _language: string) => lookups.ignored(word);
   const isListed = lookups.listed;
-  const isPicked = lookups.picked;
   const gapEntry = lookups.gap as (word: string) => WordEntry | undefined;
   const compoundPartsOf = lookups.compound as (word: string) => ReturnType<typeof getCompoundParts>;
   const savedSplitPhrases = lookups.splits() as string[];
-  const isDragged = input.isDragged ?? (() => false);
+  // The colored part of a token: drawn by `draw`, and again on its own when the word it goes with is picked or dragged over
+  const inked = (ink: Ink, draw: (lit: boolean) => ReactNode): ReactNode =>
+    picks ? <PickInk picks={picks} word={ink.word} line={lineIndex} token={ink.token} draw={draw} /> : draw(false);
   // An ignored line, e.g. English lines in a Portuguese song, is plain muted text: hold it to unignore
   if (input.ignoredLine) {
     return (
@@ -199,6 +205,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const lineFlag = flagsOn && lineLanguages?.[0] ? getFlagForLanguage(lineLanguages[0]) : undefined;
   // The color of the last word drawn, for spaced punctuation after it (French "fait ?" and "fait »")
   let lastWordColor: string | undefined;
+  let lastWordInk: Ink | undefined;
   const line = (
     <View
       style={input.inline ? { display: 'contents' } : {
@@ -344,6 +351,29 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           // The start is saved but the rest isn't yet (s' of s'amarrer): its meaning and IPA sit over the start, not centered
           const startOnly = onlyStartSaved(partEntries);
 
+          // The start of the word, e.g. j', is selected on its own; the rest selects the whole word
+          const startOccurrences = elisionParts.map((part) => (elidedStartCounts[part.toLowerCase()] = (elidedStartCounts[part.toLowerCase()] || 0) + 1));
+          const partColors = elisionParts.map((part, pi) => {
+            const partEntry = partEntries[pi];
+            const isStartSelected = !!selectedWord && part.toLowerCase() === selectedWord.toLowerCase() &&
+              lineIndex === selectedLineIndex && startOccurrences[pi] === selectedOccurrence;
+            const isPartSelected = (selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase()) || isStartSelected;
+            return isPartSelected
+              ? Colors.primary
+              : isElisionIgnored || isIgnoredWord(part, lineLanguages?.[0] || 'unknown')
+              ? Colors.textMuted
+              : highlightNewWords
+              ? (partEntry || isListed(part) ? Colors.textMuted : Colors.text)
+              : (showMasteryLevelColors && partEntry?.masteryLevel)
+                ? getMasteryLevelColor(partEntry.masteryLevel)
+                : showMasteryLevelColors && !partEntry && isListed(part)
+                ? getMasteryLevelColor('Known')
+                : Colors.text;
+          });
+          const partInks = elisionParts.map((part): Ink => ({ word: part.toLowerCase(), token: i }));
+          lastWordColor = partColors[partColors.length - 1];
+          lastWordInk = partInks[partInks.length - 1];
+
           return (
             <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
               <View style={[styles.annotationSpace, roomStyle, startOnly && { alignSelf: 'flex-start' }]}>
@@ -369,48 +399,34 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               </View>
               <Text style={{ fontSize, lineHeight: lineH, color: Colors.text }}>
                 {elisionParts.map((part, pi) => {
-                  const partEntry = partEntries[pi];
-                  // The start of the word, e.g. j', is selected on its own; the rest selects the whole word
-                  const isElidedStart = true;
-                  const startOccurrence = isElidedStart ? (elidedStartCounts[part.toLowerCase()] = (elidedStartCounts[part.toLowerCase()] || 0) + 1) : 0;
-                  const isStartSelected = isElidedStart && !!selectedWord && part.toLowerCase() === selectedWord.toLowerCase() &&
-                    lineIndex === selectedLineIndex && startOccurrence === selectedOccurrence;
-                  const isPartSelected = (selectedWord && cleanedWord.toLowerCase() === selectedWord.toLowerCase()) || isStartSelected;
-                  // Picking words picks the part tapped, e.g. Amérique of l'Amérique (LYR-334)
-                  const isPartMarked = markMode && !!part && isPicked(part.toLowerCase());
-                  const partColor = isPartSelected || isDragged(i) || isPartMarked
-                    ? Colors.primary
-                    : isElisionIgnored || isIgnoredWord(part, lineLanguages?.[0] || 'unknown')
-                    ? Colors.textMuted
-                    : highlightNewWords
-                    ? (partEntry || isListed(part) ? Colors.textMuted : Colors.text)
-                    : (showMasteryLevelColors && partEntry?.masteryLevel)
-                      ? getMasteryLevelColor(partEntry.masteryLevel)
-                      : showMasteryLevelColors && !partEntry && isListed(part)
-                      ? getMasteryLevelColor('Known')
-                      : Colors.text;
-                  lastWordColor = partColor;
+                  const startOccurrence = startOccurrences[pi];
                   const displayPart = displayParts[pi] || part;
                   return (
+                    // Picking words picks the part tapped, e.g. Amérique of l'Amérique (LYR-334)
                     <React.Fragment key={pi}>
-                    {pi === 0 && renderEdge(leading, partColor, fontSize, lineH)}
-                    <Text
-                      onPress={onWordPress && (() => isElidedStart
-                        ? onWordPress(part, startOccurrence)
-                        : onWordPress(word, occurrenceMap[i] || 1))}
-                      onLongPress={onLongPress}
-                      style={{
-                        color: partColor,
-                        fontSize,
-                        lineHeight: lineH,
-                      }}
-                    >
-                      {displayPart}
-                    </Text>
+                      {inked(partInks[pi], (lit) => {
+                        const partColor = lit ? Colors.primary : partColors[pi];
+                        return (
+                          <>
+                            {pi === 0 && renderEdge(leading, partColor, fontSize, lineH)}
+                            <Text
+                              onPress={onWordPress && (() => onWordPress(part, startOccurrence))}
+                              onLongPress={onLongPress}
+                              style={{
+                                color: partColor,
+                                fontSize,
+                                lineHeight: lineH,
+                              }}
+                            >
+                              {displayPart}
+                            </Text>
+                            {pi === elisionParts.length - 1 && renderEdge(trailing, partColor, fontSize, lineH)}
+                          </>
+                        );
+                      })}
                     </React.Fragment>
                   );
                 })}
-                {renderEdge(trailing, lastWordColor ?? Colors.text, fontSize, lineH)}
               </Text>
             </View>
           );
@@ -518,8 +534,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           removeStressMarks(cleanedWord.toLowerCase()) === removeStressMarks(wordEntry.word.toLowerCase())
           ? addStressMark(edgePunctuation.core, stressIpa)
           : edgePunctuation.core;
-        const isMarked = markMode && !!cleanedWord && isPicked(cleanedWord.toLowerCase());
-        const ownColor = isSelected || isDragged(i) || isMarked
+        const ownInk: Ink = { word: cleanedWord.toLowerCase(), token: i };
+        const ownColor = isSelected
           ? Colors.primary
           : isIgnored
             ? Colors.textMuted
@@ -532,8 +548,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             ? getMasteryLevelColor('Known')
             : Colors.text;
         // Punctuation on its own after a space (French "fait ?", "fait »") takes the word before it
-        const wordColor = !cleanedWord && isSpacedClosingPunctuation(word) && lastWordColor ? lastWordColor : ownColor;
-        if (cleanedWord) lastWordColor = ownColor;
+        const followsWord = !cleanedWord && isSpacedClosingPunctuation(word) && !!lastWordColor;
+        const baseColor = followsWord && lastWordColor ? lastWordColor : ownColor;
+        const ink = followsWord && lastWordInk ? lastWordInk : ownInk;
+        if (cleanedWord) {
+          lastWordColor = ownColor;
+          lastWordInk = ownInk;
+        }
 
         // A phrase written apart, e.g. viel zu viel, with no IPA of its own shows each of its words' own IPA
         if (isPhrase && showIpa && !split && !displayContent && !compoundParts) {
@@ -546,7 +567,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             return ownIpa ? formatIpa(ownIpa, showIpaBrackets) : '';
           });
           if (ownIpas.some(Boolean)) {
-            const phraseStyle = [
+            const phraseStyle = (wordColor: string) => [
               {
                 color: wordColor,
                 fontSize,
@@ -570,10 +591,17 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       onLongPress={onLongPress}
                       style={{ fontSize, lineHeight: lineH, color: Colors.text }}
                     >
-                      {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
-                      <Text style={phraseStyle}>{pw}</Text>
-                      {pi < phraseWordList.length - 1 && <Text style={phraseStyle}>{' '}</Text>}
-                      {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
+                      {inked(ink, (lit) => {
+                        const wordColor = lit ? Colors.primary : baseColor;
+                        return (
+                          <>
+                            {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
+                            <Text style={phraseStyle(wordColor)}>{pw}</Text>
+                            {pi < phraseWordList.length - 1 && <Text style={phraseStyle(wordColor)}>{' '}</Text>}
+                            {pi === phraseWordList.length - 1 && renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
+                          </>
+                        );
+                      })}
                     </Text>
                   </View>
                 ))}
@@ -642,12 +670,12 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 color: Colors.text,
               }}
             >
-              {compoundParts && compoundStart >= 0 ? (
+              {inked(ink, (lit) => compoundParts && compoundStart >= 0 ? (
                 <>
                   {word.slice(0, compoundStart)}
                   {compoundParts.map((part, pi) => {
                     const partEntry = compoundEntries?.[pi];
-                    const partColor = isSelected || isDragged(i) || isMarked
+                    const partColor = isSelected || lit
                       ? Colors.primary
                       : highlightNewWords
                       ? (partEntry ? Colors.textMuted : Colors.text)
@@ -673,11 +701,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               ) : (
                 // The punctuation around the word takes its color, e.g. the brackets in (Amore) and the question mark in mich?
                 <>
-                  {renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH)}
+                  {renderEdge(edgePunctuation.leading, lit ? Colors.primary : baseColor, fontSize, lineH)}
                   <Text
                     style={[
                       {
-                        color: wordColor,
+                        color: lit ? Colors.primary : baseColor,
                         fontSize,
                         lineHeight: lineH,
                       },
@@ -685,15 +713,15 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       isPhrase && !!wordEntry && {
                         textDecorationLine: 'underline',
                         textDecorationStyle: 'solid',
-                        textDecorationColor: wordColor,
+                        textDecorationColor: lit ? Colors.primary : baseColor,
                       },
                     ]}
                   >
                     {stressedWord}
                   </Text>
-                  {renderEdge(edgePunctuation.trailing, wordColor, fontSize, lineH)}
+                  {renderEdge(edgePunctuation.trailing, lit ? Colors.primary : baseColor, fontSize, lineH)}
                 </>
-              )}
+              ))}
             </Text>
           </View>
         );

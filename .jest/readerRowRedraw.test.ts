@@ -4,12 +4,11 @@ import type { ParagraphPair } from '../src/utils/books/align';
 
 const paragraphs = [['Le chat dort.', 'Il rêve.'], ["L'homme marche."], ['Le chien aboie.']];
 const row = (p: number): ParagraphPair => ({ a: [p], b: [], lines: false });
-const none = { selected: null, dragRange: null, foundParagraph: null, loadingWords: new Set<string>() };
+const none = { selected: null, foundParagraph: null, loadingWords: new Set<string>() };
 
 describe('the reader draws again only the rows a change touches (LYR-305)', () => {
   it('gives every row the same key when nothing of its own changed', () => {
     expect(readRowSig(row(0), paragraphs, none)).toBe('');
-    expect(readRowSig(row(2), paragraphs, { ...none, dragRange: { paragraph: 0, sentence: 0, from: 0, to: 1 } })).toBe('');
   });
 
   it("changes the selected line's row, and every row that has the selected word", () => {
@@ -24,8 +23,7 @@ describe('the reader draws again only the rows a change touches (LYR-305)', () =
     expect(rowMayHave(row(1), paragraphs, 'l’homme')).toBe(true);
   });
 
-  it('changes the rows of a drag, a search match and a word being looked up', () => {
-    expect(readRowSig(row(1), paragraphs, { ...none, dragRange: { paragraph: 1, sentence: 0, from: 0, to: 1 } })).toBe('d0:0:1');
+  it('changes the rows of a search match and a word being looked up', () => {
     expect(readRowSig(row(2), paragraphs, { ...none, foundParagraph: 2 })).toBe('f');
     expect(readRowSig(row(1), paragraphs, { ...none, loadingWords: new Set(['1000:1:homme']) })).toBe('l1000:1:homme');
     expect(readRowSig(row(0), paragraphs, { ...none, loadingWords: new Set(['1000:1:homme']) })).toBe('');

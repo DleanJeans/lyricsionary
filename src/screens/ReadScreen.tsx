@@ -56,7 +56,9 @@ import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
 import { findSavedWord } from '../utils/wordForms';
 import { loadPreloadedIpa } from '../utils/preloadedIpa';
-import type { WordLookups } from '../utils/lineLookups';
+import { keptLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
+import { createWordPicks } from '../utils/wordPicks';
+import { usePickedChange } from '../hooks/usePickedChange';
 import type { BookNote, BookText, RootTabParamList, WordEntry } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import FootnoteDialog from '../components/FootnoteDialog';
@@ -76,7 +78,7 @@ import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { createPlaceSaver } from '../utils/books/placeSaver';
-import { mapKey, readRowSig, setKey } from '../utils/books/readRows';
+import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
@@ -91,12 +93,15 @@ const SPLIT_COVER_WIDTH = 26;
  * two columns on wide screens, the translation under each paragraph on phones, and sentence by sentence (like
  * Learn Song) where the sentences pair one to one.
  */
-/** A row of the reader, drawn again only when the page's look or its own part changes (LYR-305) */
+/** A row of the reader, drawn again only when the page's look, its own part or its words change (LYR-305) */
 const ReadRow = React.memo(
-  function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string }) {
-    return <>{draw.current(info)}</>;
+  function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }, notes: LineLookupNotes) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string; words: number }) {
+    // What this drawing looked up, dropped once it's drawn again or scrolled far away
+    const notes: LineLookupNotes = new Map();
+    useEffect(() => () => notes.clear());
+    return <>{draw.current(info, notes)}</>;
   },
-  (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig,
+  (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig && a.words === b.words,
 );
 
 export default function ReadScreen() {
@@ -134,7 +139,8 @@ export default function ReadScreen() {
   const [searchScope, setSearchScope] = useState<'chapter' | 'book'>('chapter');
   const [searchPos, setSearchPos] = useState(0);
   const [markMode, setMarkMode] = useState(false);
-  const [marked, setMarked] = useState<Map<string, { word: string; line: number; occurrence: number }>>(new Map());
+  // The picked words, kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
+  const [picks] = useState(() => createWordPicks<{ word: string; line: number; occurrence: number }>());
   const [toast, setToast] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
@@ -366,17 +372,17 @@ export default function ReadScreen() {
   const lookups = useMemo((): WordLookups => {
     const language = languages[0] || 'unknown';
     const knownGermanWords = buildKnownGermanWords(words);
-    return {
+    return keptLookups({
       saved: ctx.findSavedEntry,
       entry: ctx.findWordEntry,
       ignored: (candidate) => isIgnored(candidate, language),
       listed: (candidate) => isListed(candidate, language),
-      picked: (candidate) => markMode && marked.has(candidate.toLowerCase()),
       gap: () => undefined,
       compound: (candidate) => getCompoundParts(candidate, compoundSplits, knownGermanWords),
       splits: () => ctx.savedSplitPhrases,
-    };
-  }, [ctx, languages, words, isIgnored, isListed, compoundSplits, markMode, marked]);
+    });
+  }, [ctx, languages, words, isIgnored, isListed, compoundSplits]);
+  const { drawn: drawnLookups, changePicked } = usePickedChange(picks, lookups);
 
   const [nativeLanguages] = useNativeLanguages();
   const preload = useBookPreload({
@@ -587,14 +593,8 @@ export default function ReadScreen() {
       if (!cleaned || !isTappableLyric(cleaned)) return;
       const line = bookLineIndex(paragraph, sentence);
       // Pick mode: a tap picks the word (or lets it go), every time it comes up
-      if (markMode) {
-        const key = cleaned.toLowerCase();
-        setMarked((prev) => {
-          const next = new Map(prev);
-          if (next.has(key)) next.delete(key);
-          else next.set(key, { word: cleaned, line, occurrence });
-          return next;
-        });
+      if (picks.isActive()) {
+        picks.toggle(cleaned, { word: cleaned, line, occurrence });
         return;
       }
       // A word takes the settings' place: the sheet on phones, the right panel on wide layouts
@@ -633,7 +633,7 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs, markMode, settingsOpen, pairedSentence, place],
+    [book, chapter, isWide, languages, navigation, paragraphs, picks, settingsOpen, pairedSentence, place],
   );
 
   // The rows call the latest press handlers, since a row kept from an earlier render holds its own (LYR-305)
@@ -645,10 +645,9 @@ export default function ReadScreen() {
 
   const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
   // Dragging across words selects them as a phrase, as in Learn (LYR-222): where each sentence's words are laid
-  // out (in the paragraph), how they were split, and the words the finger is over
+  // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
   const wordRects = useRef<Record<string, (WordRect | undefined)[]>>({});
   const sentenceLayouts = useRef<Record<string, { text: string; layout: LyricLineLayout }>>({});
-  const [dragRange, setDragRange] = useState<{ paragraph: number; sentence: number; from: number; to: number } | null>(null);
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
 
   const paragraphDrag = (index: number, sentences: string[]) => {
@@ -689,14 +688,14 @@ export default function ReadScreen() {
         const r = rangeTo(event.x, event.y);
         if (r && dragStart.current) {
           const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
-          setDragRange({ paragraph: index, sentence: r.sentence, from: p.from, to: p.to });
+          picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to });
         }
       })
       .onUpdate((event) => {
         const r = rangeTo(event.x, event.y);
         if (!r || !dragStart.current) return;
         const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
-        setDragRange((prev) => (prev && prev.paragraph === index && prev.sentence === r.sentence && prev.from === p.from && prev.to === p.to ? prev : { paragraph: index, sentence: r.sentence, from: p.from, to: p.to }));
+        picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to });
       })
       .onEnd((event) => {
         const start = dragStart.current;
@@ -707,18 +706,18 @@ export default function ReadScreen() {
         const end = r ? r.end : start.token;
         const { textWords, tokenEnds, occurrenceMap } = info.layout;
         if (start.token === end) {
-          pressWordRef.current(index, start.sentence, markMode ? ctx.pickTargetOf(textWords[end]) : textWords[end], occurrenceMap[end] || 1);
+          pressWordRef.current(index, start.sentence, picks.isActive() ? ctx.pickTargetOf(textWords[end]) : textWords[end], occurrenceMap[end] || 1);
           return;
         }
         const phrase = bookDraggedPhrase(info.text, textWords, tokenEnds, start.token, end);
         if (!phrase) return;
         if (phrase.from === phrase.to) {
           const token = textWords[phrase.from];
-          pressWordRef.current(index, start.sentence, markMode ? ctx.pickTargetOf(token) : token, occurrenceMap[phrase.from] || 1);
-        } else if (markMode) {
+          pressWordRef.current(index, start.sentence, picks.isActive() ? ctx.pickTargetOf(token) : token, occurrenceMap[phrase.from] || 1);
+        } else if (picks.isActive()) {
           for (let j = phrase.from; j <= phrase.to; j++) {
             const token = ctx.pickTargetOf(textWords[j]);
-            if (!marked.has(cleanLyricWord(token).toLowerCase())) pressWordRef.current(index, start.sentence, token, occurrenceMap[j] || 1);
+            if (!picks.has(cleanLyricWord(token))) pressWordRef.current(index, start.sentence, token, occurrenceMap[j] || 1);
           }
         } else {
           pressWordRef.current(index, start.sentence, phrase.word, phrase.occurrence);
@@ -726,7 +725,7 @@ export default function ReadScreen() {
       })
       .onFinalize(() => {
         dragStart.current = null;
-        setDragRange(null);
+        picks.drag(null);
       });
   };
 
@@ -739,7 +738,7 @@ export default function ReadScreen() {
   };
   // Fills the last line, which stays at the left
   const lastLineFill = (p: number) => (gapOf(p) === undefined ? null : <View style={styles.lastLineFill} />);
-  const renderSentence = (paragraph: number, s: number, sentence: string) => {
+  const renderSentence = (paragraph: number, s: number, sentence: string, looked: WordLookups) => {
     const translation = pairedSentence.get(bookLineIndex(paragraph, s));
     return renderLyricLine({
       text: sentence,
@@ -749,7 +748,7 @@ export default function ReadScreen() {
       lineLanguages: languages,
       wordLanguagesOf: () => languages,
       ctx,
-      lookups,
+      lookups: looked,
       findWordContext: (entry, line, at) => pickWordContext(entry.contexts, undefined, line, at),
       fittingMeaning: (entry, wordCtx) => fittingMeaning(entry, wordCtx, translation, peekWiktionaryDefinitions(entry.word, entry.language) ?? []),
       settings,
@@ -758,12 +757,11 @@ export default function ReadScreen() {
       selectedLineIndex: selected?.line ?? null,
       selectedOccurrence: selected?.occurrence ?? 1,
       isPreloadPending: preload.isPending,
-      markMode,
+      picks,
       onWordPress: (word, occurrence) => pressWordRef.current(paragraph, s, word, occurrence),
       inline: true,
       justifyGap: gapOf(paragraph),
       lineHeightRatio,
-      isDragged: (i) => dragRange?.paragraph === paragraph && dragRange.sentence === s && i >= dragRange.from && i <= dragRange.to,
       onWordLayout: (i) => (event) => {
         (wordRects.current[`${paragraph}:${s}`] ??= [])[i] = event.nativeEvent.layout;
       },
@@ -779,11 +777,11 @@ export default function ReadScreen() {
       },
     });
   };
-  const paragraphWords = (index: number) =>
+  const paragraphWords = (index: number, looked: WordLookups) =>
     [...(paragraphs[index] ?? []).map((sentence, s) => (
       <React.Fragment key={s}>
         {s > 0 && gapOf(index) === undefined && <View style={{ width: fontSize * 0.3 }} />}
-        {renderSentence(index, s, sentence)}
+        {renderSentence(index, s, sentence, looked)}
       </React.Fragment>
     )), <React.Fragment key="fill">{lastLineFill(index)}</React.Fragment>];
   // A paragraph of this book, where a drag across words selects a phrase (LYR-222); `only` keeps the drag to one
@@ -809,11 +807,15 @@ export default function ReadScreen() {
     { pageWidth, marginTop, marginBottom, marginLeft, marginRight },
     { isWide, columnWidth: pageWide ? 1600 : 820, panelOnRight: replacesVersion, bottomInset: sheetBottomInset },
   );
-  const renderRowContent = ({ item: row, index }: { item: ParagraphPair; index: number }) => {
+  // What each drawn row looked up about its words (LYR-330), so a change to the saved or ignored words draws again
+  // only the rows with those words, as Learn does by line, not the whole page
+  const rowLookups = useRef(new WeakMap<ParagraphPair, RowLookups>());
+  const renderRowContent = ({ item: row }: { item: ParagraphPair; index: number }, notes: LineLookupNotes) => {
+    const looked = noteRowLookups(rowLookups.current, row, drawnLookups, notes);
     const found = foundParagraph !== null && row.a.includes(foundParagraph);
     if (!shownPaired) {
       const p = row.a[0];
-      return draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>);
+      return draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p, looked)}</View>);
     }
     // Split: the top pane has only the book; the version is in the lower pane
     if (split) {
@@ -821,7 +823,7 @@ export default function ReadScreen() {
         <View>
           {row.a.map((p) => (
             <React.Fragment key={p}>
-              {draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p)}</View>)}
+              {draggable(p, <View style={[styles.paragraph, justifiedStyle(p), { marginBottom: paragraphGap }, found && styles.foundParagraph]}>{paragraphWords(p, looked)}</View>)}
             </React.Fragment>
           ))}
         </View>
@@ -833,7 +835,7 @@ export default function ReadScreen() {
         <View style={[styles.pairRow, { marginBottom: paragraphGap }, found && styles.foundParagraph]}>
           <View style={styles.pairColumn}>
             {row.a.map((p, k) => (
-              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap }]}>{paragraphWords(p, looked)}</View>)}</React.Fragment>
             ))}
           </View>
           <View style={styles.pairColumn}>
@@ -853,7 +855,7 @@ export default function ReadScreen() {
           {row.a.flatMap((p) =>
             (paragraphs[p] ?? []).map((sentence, s) => (
               <View key={`${p}:${s}`} style={styles.linePair}>
-                {draggable(p, <View style={[styles.paragraph, justifiedStyle(p)]}>{renderSentence(p, s, sentence)}{lastLineFill(p)}</View>, s)}
+                {draggable(p, <View style={[styles.paragraph, justifiedStyle(p)]}>{renderSentence(p, s, sentence, looked)}{lastLineFill(p)}</View>, s)}
                 <Text style={[styles.translation, translationStyle]}>
                   {`${besideFlag} `}
                   {versionLine(bookLineIndex(p, s))}
@@ -868,7 +870,7 @@ export default function ReadScreen() {
     return (
       <View style={[{ marginBottom: paragraphGap }, found && styles.foundParagraph]}>
         {row.a.map((p, k) => (
-          <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap * 0.5 }]}>{paragraphWords(p)}</View>)}</React.Fragment>
+          <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p), k > 0 && { marginTop: paragraphGap * 0.5 }]}>{paragraphWords(p, looked)}</View>)}</React.Fragment>
         ))}
         {theirs.length > 0 && (
           <View style={[styles.translationBlock, row.a.length > 0 && { marginTop: 6 }]}>
@@ -888,14 +890,15 @@ export default function ReadScreen() {
   // The row is not a keyboard stop and has no browser outline, which web showed on Esc, Cmd or Shift after a click (LYR-249)
   // An open popover takes the tap instead: it closes, as a tap away from a popover does (LYR-247)
   // By the setting, not by whether the popover is open: wrapping a row on the click that opens it rebuilds the
-  // clicked word, and the popover, left pointing at the old one, wouldn't show until a second click (LYR-292)
-  const renderRow = (info: { item: ParagraphPair; index: number }) =>
-    (tapToHideMenus || place === 'popover') && !markMode ? (
+  // clicked word, and the popover, left pointing at the old one, wouldn't show until a second click (LYR-292).
+  // Nor by pick mode, which would build every word on the page again as it starts and ends (LYR-330): pageTap skips it
+  const renderRow = (info: { item: ParagraphPair; index: number }, notes: LineLookupNotes) =>
+    tapToHideMenus || place === 'popover' ? (
       <Pressable onPress={() => pageTapRef.current()} accessible={false} tabIndex={-1} style={styles.pageTap}>
-        {renderRowContent(info)}
+        {renderRowContent(info, notes)}
       </Pressable>
     ) : (
-      renderRowContent(info)
+      renderRowContent(info, notes)
     );
 
   // The list's items are rows (a paragraph, or a paragraph pair with a version beside); the place is kept in paragraphs
@@ -963,7 +966,7 @@ export default function ReadScreen() {
     setChapter(next);
     setSelected(null);
     setVisible(null);
-    setMarked(new Map());
+    picks.clear();
     if (paragraph > 0) scrollTarget.current = paragraph;
     else listRef.current?.scrollToOffset({ offset: 0, animated: false });
     if (book) {
@@ -1097,18 +1100,19 @@ export default function ReadScreen() {
   const startMarkMode = () => {
     setSelected(null);
     setSettingsOpen(false);
+    picks.start();
     setMarkMode(true);
   };
   const exitMarkMode = () => {
+    picks.stop();
     setMarkMode(false);
-    setMarked(new Map());
   };
   const sentenceOf = (line: number) => paragraphs[Math.floor(line / 1000)]?.[line % 1000] ?? '';
   const setPicked = (change: PickedChange) => {
-    if (!book || marked.size === 0) return;
+    if (!book || picks.size() === 0) return;
     const language = languages[0];
     if (!language) return;
-    const picked = [...marked.values()].map((item) => {
+    const picked = picks.values().map((item) => {
       const saved = ctx.findSavedEntry(item.word);
       if (saved) return { word: item.word, savedId: saved.id, context: { context: sentenceOf(item.line) } };
       const cached = getPreloadedWord(language, item.word);
@@ -1128,27 +1132,28 @@ export default function ReadScreen() {
         },
       };
     });
-    setMarked(new Map());
+    // The menu closes and the toast shows first, and the words change right after
     setToast(pickedChangeText(picked.length, change));
-    void setPickedWordsSkills(picked, language, change);
+    changePicked(() => void setPickedWordsSkills(picked, language, change));
   };
   // Ignores the picked words that aren't saved; saved ones are left as they are
   const pickedWords = (): SkillWord[] =>
-    [...marked.values()].map((item) => ctx.findSavedEntry(item.word) ?? { word: item.word, language: languages[0] ?? 'unknown', contexts: [] });
+    picks.values().map((item) => ctx.findSavedEntry(item.word) ?? { word: item.word, language: languages[0] ?? 'unknown', contexts: [] });
 
   const ignorePicked = () => {
-    if (marked.size === 0) return;
+    if (picks.size() === 0) return;
     const language = languages[0] || 'unknown';
     let skipped = 0;
     const toIgnore: string[] = [];
-    for (const item of marked.values()) {
+    for (const item of picks.values()) {
       if (ctx.findSavedEntry(item.word)) skipped++;
       else if (!isWordIgnored(ignoredWords, item.word, language)) toIgnore.push(item.word);
     }
-    setMarked(new Map());
     const done = `Ignored ${toIgnore.length} ${toIgnore.length === 1 ? 'word' : 'words'}`;
     setToast(skipped ? `${done}, ${skipped} saved left as is` : done);
-    if (toIgnore.length) void ignoreWords(toIgnore, language);
+    changePicked(() => {
+      if (toIgnore.length) void ignoreWords(toIgnore, language);
+    });
   };
 
   // Book settings (LYR-214): a sheet over the page on phones, the right panel on wide layouts
@@ -1158,8 +1163,7 @@ export default function ReadScreen() {
       else setSettingsClosing(true);
       return;
     }
-    setMarkMode(false);
-    setMarked(new Map());
+    exitMarkMode();
     if (!isWide && selected) setClosingCard(true);
     setSettingsClosing(false);
     setSettingsOpen(true);
@@ -1180,6 +1184,7 @@ export default function ReadScreen() {
     });
   };
   const pageTap = () => {
+    if (picks.isActive()) return;
     if (popoverOpen) closeLookup();
     else if (!tapToHideMenus) return;
     else if (!isWide && selected) setClosingCard(true);
@@ -1220,15 +1225,17 @@ export default function ReadScreen() {
   );
 
   // LYR-305: a change draws again only the rows it touches. The rows are drawn from the latest render through refs,
-  // and each row is kept while what the page draws with (drawKey) and its own part of the selection, drag, search
-  // match and words loading (rowSig) stay the same, so scrolling, search typing or a tap don't build every row again
+  // and each row is kept while what the page draws with (drawKey), what its words look up (rowLookupsVersion) and its
+  // own part of the selection, search match and words loading (rowSig) stay the same, so scrolling, search typing or a tap don't build every row again
   const drawKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paragraphs, notesByLine, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, ctx, lookups, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, markMode, marked, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
+    [paragraphs, notesByLine, besideParagraphs, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
   );
-  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, dragRange, foundParagraph, loadingWords });
-  const cellsKey = useMemo(() => ({}), [drawKey, selected, dragRange, foundParagraph, loadingWords]);
+  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords });
+  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords]);
+  const lookupsRef = useRef(drawnLookups);
+  lookupsRef.current = drawnLookups;
   const drawRowRef = useRef(renderRow);
   drawRowRef.current = renderRow;
   const drawKeyRef = useRef(drawKey);
@@ -1236,7 +1243,9 @@ export default function ReadScreen() {
   const rowSigRef = useRef(rowSig);
   rowSigRef.current = rowSig;
   const renderRowItem = useCallback(
-    (info: { item: ParagraphPair; index: number }) => <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} />,
+    (info: { item: ParagraphPair; index: number }) => (
+      <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} words={rowLookupsVersion(rowLookups.current, info.item, lookupsRef.current)} />
+    ),
     [],
   );
 
@@ -1452,7 +1461,7 @@ export default function ReadScreen() {
               </View>
             </View>
           )}
-          {markMode && <PickWordsBar count={marked.size} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />}
+          {markMode && <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />}
         </View>
         )}
 

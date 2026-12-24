@@ -12,7 +12,7 @@ import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordCo
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
-import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, splitForm, withCaseTwin } from '../utils/wordForms';
+import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, savedWordFinder, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
 import { mergeCaseTwins } from '../utils/caseTwins';
 import { isSameLanguage, languageKey } from '../constants/languages';
@@ -959,18 +959,22 @@ export const useStore = create<AppState>((set, get) => ({
     const byId = new Map<string, WordEntry>();
     const added: WordEntry[] = [];
     let words = get().words;
+    const entries = new Map(words.map((w) => [w.id, w]));
+    let finder = savedWordFinder(words, language);
     for (const item of picked) {
-      const existing = item.savedId ? words.find((w) => w.id === item.savedId) : findSavedWord(words, item.word, language);
+      const existing = item.savedId ? entries.get(item.savedId) : finder.find(item.word);
       if (existing) {
         byId.set(existing.id, existing);
         continue;
       }
       const context = [item.context].filter((c) => c.context || c.emoji || c.ipa || c.definition);
       // The same word with another case and the same meaning takes the line and spelling instead (LYR-207)
-      const twin = findCaseTwin(words, item.word, language, context);
+      const twin = finder.twin(item.word, context);
       if (twin) {
         const merged = { ...twin, ...withCaseTwin(twin, item.word, context) };
         words = words.map((w) => (w.id === twin.id ? merged : w));
+        entries.set(twin.id, merged);
+        finder = savedWordFinder(words, language);
         byId.set(twin.id, merged);
         continue;
       }

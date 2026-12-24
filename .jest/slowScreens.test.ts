@@ -104,7 +104,7 @@ describe('Spotify in Learn draws Learn only when the playing line changes', () =
 describe('a tap in Learn draws only the lines it shows on', () => {
   const lines = ['Je veux danser', 'Tu veux partir', 'On va rester', "J’ai vu la mer"];
   const textsOf = (i: number) => [lines[i]];
-  const none: LineSelection = { word: null, lineIndex: null, occurrence: 1, drag: null, loading: new Set() };
+  const none: LineSelection = { word: null, lineIndex: null, occurrence: 1, loading: new Set() };
 
   it('tapping a word draws its line and the lines with the word in them', () => {
     const tapped = { ...none, word: 'veux', lineIndex: 0 };
@@ -128,10 +128,7 @@ describe('a tap in Learn draws only the lines it shows on', () => {
     expect(lineHasWord('anything', '...')).toBe(false);
   });
 
-  it('a drag draws its line; a lookup starting or ending draws its word’s line', () => {
-    const drag = { ...none, drag: { lineIndex: 3, from: 0, to: 1 } };
-    expect([...selectionChangedLines(none, drag, lines.length, textsOf)]).toEqual([3]);
-    expect([...selectionChangedLines(drag, { ...drag, drag: { lineIndex: 3, from: 0, to: 1 } }, lines.length, textsOf)]).toEqual([]);
+  it('a lookup starting or ending draws its word’s line', () => {
     const loading = { ...none, loading: new Set(['2:1:rester']) };
     expect([...selectionChangedLines(none, loading, lines.length, textsOf)]).toEqual([2]);
     expect([...selectionChangedLines(loading, none, lines.length, textsOf)]).toEqual([2]);
@@ -139,11 +136,11 @@ describe('a tap in Learn draws only the lines it shows on', () => {
     expect([...selectionChangedLines(none, { ...none, loading: new Set(['null:1:x']) }, lines.length, textsOf)]).toEqual([]);
   });
 
-  it('Learn no longer draws every line for the tapped word, the drag or the lookups', () => {
+  it('Learn no longer draws every line for the tapped word, pick mode or the lookups', () => {
     const src = read('src/screens/LearnScreen.tsx');
     const drawAll = src.match(/const drawAllLines = useMemo\(\(\) => \(\{\}\), \[([^\]]*)\]\);/)?.[1] ?? '';
     expect(drawAll).toContain('showIpa');
-    for (const dep of ['selectedWord', 'selectedLineIndex', 'selectedOccurrence', 'dragRange', 'loadingWords']) expect(drawAll).not.toContain(dep);
+    for (const dep of ['selectedWord', 'selectedLineIndex', 'selectedOccurrence', 'markMode', 'loadingWords']) expect(drawAll).not.toContain(dep);
   });
 });
 

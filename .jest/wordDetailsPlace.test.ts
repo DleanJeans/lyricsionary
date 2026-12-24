@@ -210,6 +210,8 @@ describe('Read screen wiring', () => {
   });
 
   it('wraps rows the same before and after the popover opens, so the clicked word survives (LYR-292)', () => {
-    expect(read).toContain("(tapToHideMenus || place === 'popover') && !markMode ? (");
+    expect(read).toContain("    tapToHideMenus || place === 'popover' ? (");
+    // Nor does pick mode change the wrapping (LYR-330); a tap away from a word does nothing in it
+    expect(read).toMatch(/const pageTap = \(\) => \{\n    if \(picks\.isActive\(\)\) return;/);
   });
 });

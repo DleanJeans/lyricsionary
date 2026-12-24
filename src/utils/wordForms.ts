@@ -62,6 +62,60 @@ const findSavedSpelling = (words: WordEntry[], word: string, language: string): 
   return inLanguage.find((w) => w.word.toLowerCase() === lower) ?? inLanguage.find((w) => hasSpelling(w, word));
 };
 
+/**
+ * findSavedWord and findCaseTwin for many words at once, e.g. the picked words set in one go (LYR-330): each went
+ * through every saved word again, this goes through them once
+ */
+export function savedWordFinder(words: WordEntry[], language: string) {
+  const inLanguage = words.filter((w) => isSameLanguage(w.language, language));
+  const german = isGermanLanguage([language]);
+  // The first word by each way findSavedSpelling looks, in its order
+  const looks = {
+    word: new Map<string, WordEntry>(),
+    form: new Map<string, WordEntry>(),
+    lower: new Map<string, WordEntry>(),
+    lowerUncapitalized: new Map<string, WordEntry>(),
+    anySpelling: new Map<string, WordEntry>(),
+  };
+  const withSpelling = new Map<string, WordEntry[]>();
+  const first = (map: Map<string, WordEntry>, key: string, entry: WordEntry) => {
+    if (!map.has(key)) map.set(key, entry);
+  };
+  for (const entry of inLanguage) {
+    first(looks.word, entry.word, entry);
+    for (const form of entry.forms ?? []) first(looks.form, form, entry);
+    const lower = entry.word.toLowerCase();
+    first(looks.lower, lower, entry);
+    if (!isCapitalizedWord(entry.word)) first(looks.lowerUncapitalized, lower, entry);
+    for (const spelling of new Set(spellingsOf(entry).map((s) => s.toLowerCase()))) {
+      const list = withSpelling.get(spelling);
+      if (list) list.push(entry);
+      else withSpelling.set(spelling, [entry]);
+    }
+    for (const spelling of spellingsOf(entry)) {
+      if (!german || !isCapitalizedWord(spelling)) first(looks.anySpelling, spelling.toLowerCase(), entry);
+    }
+  }
+  const findSpelling = (word: string): WordEntry | undefined => {
+    const lower = word.toLowerCase();
+    if (!german) return looks.lower.get(lower) ?? looks.anySpelling.get(lower);
+    const exact = looks.word.get(word) ?? looks.form.get(word);
+    if (exact) return exact;
+    return isCapitalizedWord(word) ? undefined : looks.lowerUncapitalized.get(lower) ?? looks.anySpelling.get(lower);
+  };
+  return {
+    /** findSavedWord */
+    find: (word: string | undefined): WordEntry | undefined => {
+      if (!word) return undefined;
+      const together = phraseTogether(word);
+      return (together !== word ? findSpelling(together) : undefined) ?? findSpelling(word);
+    },
+    /** findCaseTwin */
+    twin: (word: string, contexts: readonly WordContext[] | undefined): WordEntry | undefined =>
+      findCaseTwin(withSpelling.get(word.toLowerCase()) ?? [], word, language, contexts),
+  };
+}
+
 const meaningKey = (text: string) => text.trim().toLowerCase();
 /** A saved word's meanings, in lowercase, to tell whether two spellings mean the same */
 export const meaningsOf = (entry: WordEntry): string[] =>

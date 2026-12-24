@@ -11,8 +11,6 @@ export type WordLookups = {
   ignored: (word: string) => boolean;
   /** On the known list: known at 100% without being a saved word (knownList.ts) */
   listed: (word: string) => boolean;
-  /** Picked to mark in pick mode */
-  picked: (word: string) => boolean;
   /** The saved word a fill-in-the-lyrics gap hides */
   gap: (word: string) => unknown;
   /** How an unsaved German compound splits */
@@ -24,6 +22,33 @@ export type WordLookups = {
 type Kind = keyof WordLookups;
 /** Each lookup a line made, by kind and word, with its answer */
 export type LineLookupNotes = Map<string, { kind: Kind; word: string; answer: unknown }>;
+
+/**
+ * Lookups that answer each word once: a page asks for the same words over and over, as it's drawn and as its
+ * lines are checked after a word changes. A change to the words makes new lookups
+ */
+export function keptLookups(lookups: WordLookups): WordLookups {
+  const kept = <A>(ask: (word: string) => A) => {
+    const answers = new Map<string, A>();
+    return (word: string): A => {
+      const known = answers.get(word);
+      if (known !== undefined || answers.has(word)) return known as A;
+      const answer = ask(word);
+      answers.set(word, answer);
+      return answer;
+    };
+  };
+  return {
+    saved: kept(lookups.saved),
+    entry: kept(lookups.entry),
+    ignored: kept(lookups.ignored),
+    listed: kept(lookups.listed),
+    // Whether a word is a gap to fill in depends on the time too
+    gap: lookups.gap,
+    compound: kept(lookups.compound),
+    splits: lookups.splits,
+  };
+}
 
 /** Lookups that note down each answer in `notes`, answering the same as `lookups` */
 export function noteLookups(lookups: WordLookups, notes: LineLookupNotes): WordLookups {
@@ -37,7 +62,6 @@ export function noteLookups(lookups: WordLookups, notes: LineLookupNotes): WordL
     entry: noted('entry'),
     ignored: noted('ignored') as (word: string) => boolean,
     listed: noted('listed') as (word: string) => boolean,
-    picked: noted('picked') as (word: string) => boolean,
     gap: noted('gap'),
     compound: noted('compound'),
     splits: noted('splits') as () => readonly string[],
@@ -55,12 +79,11 @@ export function sameLookups(lookups: WordLookups, notes: LineLookupNotes): boole
   return true;
 }
 
-/** What Learn's lines show of the tapped word, a drag across words and the words being looked up */
+/** What Learn's lines show of the tapped word and the words being looked up */
 export interface LineSelection {
   word: string | null;
   lineIndex: number | null;
   occurrence: number;
-  drag: { lineIndex: number; from: number; to: number } | null;
   /** `lineIndex:occurrence:word` of each word being looked up */
   loading: ReadonlySet<string>;
 }
@@ -69,9 +92,9 @@ export interface LineSelection {
 const lettersOf = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
- * The lines a change of the tapped word, the drag or the words being looked up draws differently: the old
- * and new selected lines, the lines with the old or new word in them (every one of its spots is
- * highlighted), the dragged lines and the lines of words starting or ending a lookup. Every line was drawn
+ * The lines a change of the tapped word or the words being looked up draws differently: the old and new
+ * selected lines, the lines with the old or new word in them (every one of its spots is highlighted) and
+ * the lines of words starting or ending a lookup (a drag lights its words by itself, utils/wordPicks). Every line was drawn
  * again for each tap before, three times for a word not saved yet. `textsOf` gives a line's texts (its
  * lyric, and its romanization where it's drawn too).
  */
@@ -95,12 +118,6 @@ export function selectionChangedLines(prev: LineSelection, next: LineSelection, 
         })) changed.add(i);
       }
     }
-  }
-  const sameDrag = prev.drag === next.drag ||
-    (!!prev.drag && !!next.drag && prev.drag.lineIndex === next.drag.lineIndex && prev.drag.from === next.drag.from && prev.drag.to === next.drag.to);
-  if (!sameDrag) {
-    add(prev.drag?.lineIndex);
-    add(next.drag?.lineIndex);
   }
   if (prev.loading !== next.loading) {
     for (const [a, b] of [[prev.loading, next.loading], [next.loading, prev.loading]] as const) {

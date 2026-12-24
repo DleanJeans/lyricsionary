@@ -119,7 +119,6 @@ export default function ContextLyricLine({
       entry: ctx.findWordEntry,
       ignored: (candidate) => isIgnored(candidate, language),
       listed: (candidate) => isListed(candidate, language),
-      picked: () => false,
       gap: () => undefined,
       compound: (candidate) => getCompoundParts(candidate, compoundSplits, knownGermanWords),
       splits: () => ctx.savedSplitPhrases,

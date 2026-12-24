@@ -18,6 +18,8 @@ vi.mock('../src/utils/preloadedIpa', () => ({
 }));
 
 import { renderLyricLine, type LyricLineInput } from '../src/components/LyricLineWords';
+import PickInk from '../src/components/PickInk';
+import { createWordPicks } from '../src/utils/wordPicks';
 import { buildLangCtx } from '../src/utils/langCtx';
 import { pickWordContext } from '../src/utils/meaningDisplay';
 import { fittingMeaning } from '../src/utils/fittingMeaning';
@@ -45,7 +47,6 @@ function draw(words: WordEntry[], overrides: Partial<LyricLineInput> = {}) {
       entry: ctx.findWordEntry,
       ignored: () => false,
       listed: () => false,
-      picked: () => false,
       gap: () => undefined,
       compound: () => null,
       splits: () => ctx.savedSplitPhrases,
@@ -132,7 +133,7 @@ describe('an elided word with an ignored part', () => {
     const ctx = buildLangCtx([], ['French']);
     const drawn = texts(draw([], {
       text: "Voir L'IFS", lineIndex: 0, selectedWord: undefined,
-      lookups: { ...({} as any), saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: (w: string) => w.toLowerCase() === 'ifs', listed: () => false, picked: () => false, gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
+      lookups: { ...({} as any), saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: (w: string) => w.toLowerCase() === 'ifs', listed: () => false, gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
     }));
     expect(drawn.find((d) => d.text === 'IFS')?.color).toBe(Colors.textMuted);
   });
@@ -167,7 +168,7 @@ describe('Look Up context cards', () => {
     const drawn = texts(draw([], {
       text: 'Tu as fait ? »',
       selectedWord: undefined,
-      lookups: { saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: () => false, listed: (w: string) => w === 'fait', picked: () => false, gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
+      lookups: { saved: ctx.findSavedEntry, entry: ctx.findWordEntry, ignored: () => false, listed: (w: string) => w === 'fait', gap: () => undefined, compound: () => null, splits: () => ctx.savedSplitPhrases },
     }));
     const colorOf = (text: string) => drawn.find((d) => d.text === text)?.color;
     expect(colorOf('fait')).toBe(getMasteryLevelColor('Known'));
@@ -189,5 +190,40 @@ describe('justified line', () => {
     const count = (node: any): number => React.Children.toArray(node.props.children).length;
     expect(count(draw([], { inline: true, justifyGap: 5 }))).toBe(5);
     expect(count(draw([], { inline: true }))).toBe(9);
+  });
+});
+
+describe('picked and dragged words (LYR-330)', () => {
+  const words = [entry('gondole', 'Seen', 'curls')];
+  const drawPicked = (text: string, picks = createWordPicks<string>()) => {
+    const colors = () => {
+      const lit = (node: any): any =>
+        Array.isArray(node) ? node.map(lit)
+        : !React.isValidElement(node) ? node
+        : (node as any).type === PickInk ? lit((node as any).props.draw(picks.isLit((node as any).props.word, (node as any).props.line, (node as any).props.token)))
+        : React.cloneElement(node as any, undefined, lit((node as any).props.children));
+      return texts(lit(draw(words, { text, selectedWord: null, selectedLineIndex: null, picks }))).filter((t) => t.color === Colors.primary).map((t) => t.text).join('|');
+    };
+    return { picks, colors };
+  };
+
+  it('a picked word lights with the punctuation around and after it, everywhere it is', () => {
+    const { picks, colors } = drawPicked('(Gondole) qui se gondole ?');
+    expect(colors()).toBe('');
+    picks.toggle('gondole', '');
+    expect(colors()).toBe('(|Gondole|)|gondole| ?');
+    picks.clear();
+    expect(colors()).toBe('');
+  });
+
+  it('a drag lights the tokens under it, both parts of l’envers with its comma', () => {
+    const { picks, colors } = drawPicked("à l'envers, oui");
+    picks.drag({ line: 0, from: 2, to: 2 });
+    expect(colors()).toBe("l'|envers|,");
+    picks.drag({ line: 1, from: 2, to: 2 });
+    expect(colors()).toBe('');
+    picks.drag(null);
+    picks.toggle('envers', '');
+    expect(colors()).toBe('envers|,');
   });
 });

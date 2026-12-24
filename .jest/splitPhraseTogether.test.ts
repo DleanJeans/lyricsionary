@@ -50,7 +50,6 @@ function draw(words: WordEntry[], selectedWord: string | null = null) {
       entry: ctx.findWordEntry,
       ignored: () => false,
       listed: () => false,
-      picked: () => false,
       gap: () => undefined,
       compound: () => null,
       splits: () => ctx.savedSplitPhrases,

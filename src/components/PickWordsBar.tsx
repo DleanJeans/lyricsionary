@@ -1,23 +1,25 @@
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
 import type { PickedChange, SkillWord } from '../utils/skills';
+import type { WordPicks } from '../utils/wordPicks';
 import { PickedSkillBars } from './WordSkills';
 
 /**
  * Pick mode's bar (Learn's check-all pill, and the Read screen's, LYR-214): how many words are picked, and a
  * "Set to" menu that drops down with the skill bars, score ring and Ignore. Closing it ends pick mode.
+ * It follows the picks itself, so a tap on a word doesn't draw the screen around it again (LYR-330)
  */
 export default function PickWordsBar({
-  count,
+  picks,
   getWords,
   onClose,
   onSet,
   onIgnore,
 }: {
-  count: number;
+  picks: Pick<WordPicks<unknown>, 'onPicks' | 'size'>;
   /** The picked words, saved or not, for the menu's bars */
   getWords: () => SkillWord[];
   onClose: () => void;
@@ -25,6 +27,7 @@ export default function PickWordsBar({
   onIgnore: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const count = useSyncExternalStore(picks.onPicks, picks.size, picks.size);
   const act = (run: () => void) => {
     setMenuOpen(false);
     run();

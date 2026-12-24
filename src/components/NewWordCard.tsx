@@ -11,14 +11,14 @@ import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import { isGermanLanguage } from '../languages/german';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from './CompoundSplitEditor';
-import { MasteryLevel } from '../types';
 import MasteryLevelBadge from './MasteryLevelBadge';
-import MasteryLevelSelector from './MasteryLevelSelector';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import WordTransformButtons from './WordTransformButtons';
-import type { BookRef } from '../types';
+import { WordSkillBars } from './WordSkills';
+import type { BookRef, WordEntry } from '../types';
+import { skillsForAll, type Skill, type SkillSetting } from '../utils/skills';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
 import { findSavedWord } from '../utils/wordForms';
 
@@ -39,6 +39,8 @@ interface NewWordCardProps {
   loading?: boolean;
   /** Learn on a phone: the card sits in a sheet under the lyrics, so it drops its own box */
   inSheet?: boolean;
+  /** Its skill bars were opened or closed: the saved word's card that takes this one's place keeps them so */
+  onLevelOpenChange?: (open: boolean) => void;
 }
 
 export default function NewWordCard({
@@ -55,9 +57,12 @@ export default function NewWordCard({
   occurrence,
   loading = false,
   inSheet = false,
+  onLevelOpenChange,
 }: NewWordCardProps) {
   const navigation = useNavigation<any>();
-  const setWordLevelButton = useStore((s) => s.setWordLevelButton);
+  const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
+  const setWordSkill = useStore((s) => s.setWordSkill);
+  const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   // A book's word follows the Book settings' Auto-play audio (LYR-214), a song's Learn's
   const learnAutoPlay = useStore((s) => s.autoPlayAudio);
   const bookAutoPlay = useBookSettings((s) => s.autoPlayAudio);
@@ -85,11 +90,21 @@ export default function NewWordCard({
   const compoundParts = split.parts;
   const [choosingLevel, setChoosingLevel] = useState(false);
 
-  const handleLevel = (level: MasteryLevel) => {
-    setChoosingLevel(false);
-    // Saves an unsaved word, keeping the recordings so it doesn't fetch them again
-    void setWordLevelButton(word, language, level, saved || !wiktionary.loaded ? undefined : wiktionary.audio);
+  // The saved word card's skill bars, here before there's a saved word: empty, or full for a known one
+  const blank = { id: '', word, language, contexts: [], masteryLevel: 'Seen', audio: wiktionary.loaded ? wiktionary.audio : undefined } as unknown as WordEntry;
+  const unsaved = listed ? { ...blank, ...skillsForAll(blank, 100, Date.now()) } : blank;
+
+  // Saves an unsaved word, keeping the recordings so it doesn't fetch them again, then sets what was picked
+  const saveAndSet = async (set: (id: string) => Promise<void>) => {
+    if (!saved) {
+      await addOrUpdateWord(word, language, undefined, undefined, listed ? 'Known' : 'Seen', wiktionary.loaded ? wiktionary.audio : undefined);
+    }
+    const entry = findSavedWord(useStore.getState().words, word, language);
+    if (entry) await set(entry.id);
   };
+  const handleSetSkill = (skill: Skill, value: SkillSetting, meaning?: string) =>
+    void saveAndSet((id) => setWordSkill(id, skill, value, meaning));
+  const handleSetAll = (value: SkillSetting) => void saveAndSet((id) => setAllWordSkills(id, value));
 
   const handleLookupOriginalWord = () => {
     openWordDetails({
@@ -125,7 +140,10 @@ export default function NewWordCard({
               level={saved?.masteryLevel ?? (listed ? 'Known' : undefined)}
               isNew={!saved && !listed}
               open={choosingLevel}
-              onPress={() => setChoosingLevel((v) => !v)}
+              onPress={() => {
+                setChoosingLevel(!choosingLevel);
+                onLevelOpenChange?.(!choosingLevel);
+              }}
             />
           )}
           {/* The IPA sits inside the word's text so they share a baseline */}
@@ -185,7 +203,7 @@ export default function NewWordCard({
 
       {choosingLevel && (
         <View style={styles.levelPicker}>
-          <MasteryLevelSelector value={saved ? saved.masteryLevel || 'Seen' : undefined} onChange={handleLevel} />
+          <WordSkillBars entry={saved ?? unsaved} bare={inSheet} onSetSkill={handleSetSkill} onSetAll={handleSetAll} />
         </View>
       )}
 

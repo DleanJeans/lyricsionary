@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordCard from './WordCard';
 import NewWordCard from './NewWordCard';
@@ -67,6 +67,9 @@ export default function TappedWordCard({
   const deleteWord = useStore((s) => s.deleteWord);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const lowercaseWord = useStore((s) => s.lowercaseWord);
+  // Skill bars opened on the new word card stay open on the saved word's card that takes its place
+  const skillsOpenFor = useRef<string | null>(null);
+  useEffect(() => () => void (skillsOpenFor.current = null), [word]);
 
   if (!entry) {
     return (
@@ -84,6 +87,7 @@ export default function TappedWordCard({
         occurrence={occurrence}
         loading={loading}
         inSheet={!isWide}
+        onLevelOpenChange={(open) => (skillsOpenFor.current = open ? word : null)}
       />
     );
   }
@@ -126,6 +130,7 @@ export default function TappedWordCard({
         quizPending={quizPending}
         quizAnswered={quizAnswered}
         justSaved={justSaved}
+        levelOpen={skillsOpenFor.current === word}
       />
       {/* Kept for a saved word with an apostrophe (l'envers), to look up and save the part after it */}
       {/['’‘]/.test(entry.word) && (

@@ -38,7 +38,7 @@ describe('Settings tabs', () => {
 
   it.each([
     ['general', ['AccountCard', 'AutoUpdateRow', 'VersionInfo', 'PerfLogPanel', 'PushTokenRow']],
-    ['learning', ['NativeLanguages', 'LevelButtonSkills', 'NotificationSettings']],
+    ['learning', ['NativeLanguages', 'NotificationSettings']],
     ['songs', ['SpotifyConnect', 'BrowserExtension']],
     ['books', ['DriveBooksSettings']],
     ['anki', ['AnkiExport']],

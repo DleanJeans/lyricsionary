@@ -83,6 +83,8 @@ interface WordCardProps {
   tableRow?: boolean;
   /** Web table row of a word just deleted (LYR-188): dimmed, with Undo in place of its trash button */
   rowUndo?: RowUndo;
+  /** Starts with the skill bars open, as they were on the new word card (TappedWordCard) */
+  levelOpen?: boolean;
 }
 
 export interface RowUndo {
@@ -125,6 +127,7 @@ function WordCard({
   showLyricLine = true,
   tableRow = false,
   rowUndo,
+  levelOpen = false,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordSkill = useStore((s) => s.setWordSkill);
@@ -134,8 +137,9 @@ function WordCard({
   const bookAutoPlay = useBookSettings((s) => s.autoPlayAudio);
   const autoPlayAudio = (book ? bookAutoPlay : learnAutoPlay) && showClose;
   // Learn: the level badge opens a level picker, to change it without opening the word
-  const [choosingLevel, setChoosingLevel] = useState(false);
-  useEffect(() => setChoosingLevel(false), [item.id]);
+  const [choosingLevel, setChoosingLevel] = useState(levelOpen);
+  // Closed again on another word; `levelOpen` only says how this one starts
+  useEffect(() => setChoosingLevel(levelOpen), [item.id]);
   const swipeableRef = useRef<Swipeable>(null);
   // A sideways drag on a long word scrolls the word: the card's swipe to delete waits for it (LYR-178)
   const wordDragRef = useRef<GestureType | undefined>(undefined);

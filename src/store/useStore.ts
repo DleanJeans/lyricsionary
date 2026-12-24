@@ -23,8 +23,7 @@ import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
-import { loadLevelButtonSkills, getLevelButtonSkills } from '../utils/levelButtonSkills';
-import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForChosenSkills, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -223,8 +222,6 @@ interface AppState {
     audio?: WiktionaryAudio[],
     pronunciationPT?: string
   ) => Promise<void>;
-  /** A word card's 0/25/50/100% buttons: sets the skills chosen in the sidebar to that level (all four = the whole word), saving the word first when it isn't */
-  setWordLevelButton: (word: string, language: string, level: MasteryLevel, audio?: WiktionaryAudio[]) => Promise<void>;
   /** Saves fetched recordings, leaving out ones flagged as wrong */
   setWordAudio: (id: string, audio: WiktionaryAudio[]) => Promise<void>;
   /** Flags a recording as wrong: removes it and keeps it from coming back; undo = restore */
@@ -696,26 +693,6 @@ export const useStore = create<AppState>((set, get) => ({
     if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
     if (isNew) saves.push(get().recordActivity({ saved: 1 }));
     await Promise.all(saves);
-  },
-
-  setWordLevelButton: async (word, language, level, audio) => {
-    await loadLevelButtonSkills();
-    const chosen = getLevelButtonSkills();
-    if (chosen.length >= SKILLS.length) return get().addOrUpdateWord(word, language, undefined, undefined, level, audio);
-    // A word on the known list starts from 100% on every skill, and only the chosen skills are set to the level
-    const listed = makeKnownListChecker(get().knownLists)(word, language);
-    if (!findSavedWord(get().words, word, language)) await get().addOrUpdateWord(word, language, undefined, undefined, listed ? 'Known' : 'Seen', audio);
-    const existing = findSavedWord(get().words, word, language);
-    if (!existing) return;
-    const now = Date.now();
-    const words = get().words.map((w) => {
-      if (w.id !== existing.id) return w;
-      const next = withScoreLevel({ ...w, ...skillsForChosenSkills(w, level, chosen, now) });
-      const event = levelChangeEvent(w.masteryLevel, next.masteryLevel, now);
-      return event ? { ...next, history: addWordEvent(next.history, event) } : next;
-    });
-    set({ words });
-    await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
   speakingOff: [],

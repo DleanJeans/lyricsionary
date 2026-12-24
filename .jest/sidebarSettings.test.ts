@@ -25,7 +25,7 @@ describe('sidebar', () => {
     ['phone', drawer],
     ['wide', wide],
   ])('%s leaves settings to the Settings screen', (_, src) => {
-    for (const part of ['SpotifyConnect', 'DataTransfer', 'AccountCard', 'LevelButtonSkills', 'PerfLogPanel', 'BrowserExtension']) {
+    for (const part of ['SpotifyConnect', 'DataTransfer', 'AccountCard', 'PerfLogPanel', 'BrowserExtension']) {
       expect(src).not.toContain(`<${part}`);
     }
   });
@@ -52,7 +52,7 @@ describe('Settings screen', () => {
   const settings = read('src/screens/SettingsScreen.tsx');
 
   it('has every setting the sidebar used to', () => {
-    for (const part of ['AccountCard', 'LevelButtonSkills', 'NotificationSettings', 'SpotifyConnect', 'BrowserExtension', 'DataTransfer', 'VersionInfo', 'PerfLogPanel', 'NativeLanguages', 'DriveBooksSettings', 'AnkiExport', 'AutoUpdateRow', 'PushTokenRow']) {
+    for (const part of ['AccountCard', 'NotificationSettings', 'SpotifyConnect', 'BrowserExtension', 'DataTransfer', 'VersionInfo', 'PerfLogPanel', 'NativeLanguages', 'DriveBooksSettings', 'AnkiExport', 'AutoUpdateRow', 'PushTokenRow']) {
       expect(settings).toContain(`<${part}`);
     }
   });

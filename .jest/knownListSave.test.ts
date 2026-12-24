@@ -1,5 +1,5 @@
 import { useStore } from '../src/store/useStore';
-import { wordScore } from '../src/utils/skills';
+import { skillPoints, wordScore } from '../src/utils/skills';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
   default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
@@ -20,9 +20,12 @@ describe('saving and deleting a word on the known list', () => {
     expect(useStore.getState().knownLists.french).toEqual(['chat']);
   });
 
-  it('starts a known word picked at a level with only some skills from 100% on the others', async () => {
-    await useStore.getState().setWordLevelButton('chat', 'French', 'Known');
-    expect(wordScore(useStore.getState().words[0])).toBe(100);
+  it('starts a known word with one skill set by hand from 100% on the others', async () => {
+    await useStore.getState().addOrUpdateWord('chat', 'French', undefined, undefined, 'Known');
+    await useStore.getState().setWordSkill(useStore.getState().words[0].id, 'meaning', 50);
+    const entry = useStore.getState().words[0];
+    expect(skillPoints(entry, 'meaning')).toBe(50);
+    expect(skillPoints(entry, 'writing')).toBe(100);
     expect(useStore.getState().knownLists.french).toEqual(['maison']);
   });
 

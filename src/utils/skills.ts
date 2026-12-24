@@ -799,31 +799,6 @@ function eachSense(word: SkillWord, keys: string[], change: (sense: SkillWord) =
   return senses;
 }
 
-/**
- * A word's level buttons (0/25/50/100%) pressed while only some skills are chosen in the sidebar:
- * just those skills are set to the level's credit (carryFromLevel), and the quiz types counting
- * toward them that would put them above lose their tick. The other skills stay as they are.
- */
-export function skillsForChosenSkills(word: SkillWord, level: MasteryLevel, chosen: Skill[], now: number): SkillChanges {
-  const credit = carryFromLevel(level);
-  const chosenSet = (w: SkillWord, skills: Skill[]) => {
-    const skillCarry: SkillCarry = { ...w.skillCarry };
-    for (const skill of skills) skillCarry[skill] = credit[skill] ?? { easy: 0, hard: 0 };
-    const quizTypes = Object.fromEntries(
-      Object.entries(w.quizTypes ?? {}).filter(([id]) => {
-        const type = skillType(id);
-        if (!type || level === 'Known' || !type.skills.some((s) => skills.includes(s))) return true;
-        return level === 'Recalled' && type.version === 'easy';
-      })
-    );
-    return { quizTypes, skillCarry };
-  };
-  const { quizTypes, skillCarry } = chosenSet(word, chosen);
-  const senses = hasSenses(word) && chosen.includes('meaning') ? eachSense(word, meaningKeys(word), (s) => chosenSet(s, ['meaning'])) : word.senses;
-  const full = wordScore({ ...word, quizTypes, skillCarry, senses }) >= 100;
-  return { quizTypes, skillCarry, senses, refresh: full ? word.refresh ?? { step: 0, next: now + REFRESH_DAYS * DAY_MS } : undefined };
-}
-
 /** What a skill can be set to by hand on the word page */
 export type SkillSetting = 0 | 50 | 100;
 export const SKILL_SETTINGS: SkillSetting[] = [0, 50, 100];

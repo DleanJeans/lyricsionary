@@ -10,7 +10,6 @@ import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import DriveBooksSettings from '../components/DriveBooksSettings';
-import LevelButtonSkills from '../components/LevelButtonSkills';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
@@ -137,9 +136,6 @@ export default function SettingsScreen() {
         <Pane shown={tab === 'learning'}>
           <Section title="Languages">
             <NativeLanguages />
-          </Section>
-          <Section title="Quiz">
-            <LevelButtonSkills />
           </Section>
           {Platform.OS !== 'web' && (
             <Section title="Notifications">

@@ -9,8 +9,8 @@ describe('Word Details score pill', () => {
     expect(screen).toMatch(/const showSkills = \(\) => \{\s*setSheetUp\(false\);\s*setTab\('skills'\);/);
   });
 
-  it('is beside the word in the panel, and on the line under it on the phone', () => {
-    expect(screen).toContain('badge={embedded ? undefined : scorePill}');
-    expect(screen).toMatch(/<View style=\{styles\.headerTitleRow\}>\s*\{scorePill\}/);
+  it('is on the line under the word, in the web panel as on the phone (LYR-336)', () => {
+    expect(screen).toContain('badge={scorePill}');
+    expect(screen).not.toMatch(/styles\.headerTitleRow\}>\s*\{scorePill\}/);
   });
 });

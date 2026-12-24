@@ -8,8 +8,8 @@ import PronunciationAudio from './PronunciationAudio';
 import { Text } from './Text';
 
 /**
- * The line under Word Details' word, the same on every tab (LYR-332): its score (on the phone; the web panel has it
- * beside the word), flag, first IPA and a button that plays it. The flag and IPA open the Word tab, to change them.
+ * The line under Word Details' word, the same on every tab (LYR-332): its score,
+ * flag, first IPA and a button that plays it. The flag and IPA open the Word tab, to change them.
  */
 export default function WordDetailsLine({ badge, language, pronunciation, loading, onOpenWord, audio, wordId, speechText }: {
   /** The score pill */

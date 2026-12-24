@@ -1448,9 +1448,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           </TouchableOpacity>
         )}
         {embedded && !!displayWord ? (
-          // Beside the lyrics the level pill sits by the word, as it did on the word card
           <View style={styles.headerTitleRow}>
-            {scorePill}
             {/* A long word rolls to its end and back instead of "…" (LYR-178) */}
             <RollingText fadeColor={Colors.surface}>
               <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{displayWord}</Text>
@@ -1484,7 +1482,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       </View>
       {!!displayWord && (
         <WordDetailsLine
-          badge={embedded ? undefined : scorePill}
+          badge={scorePill}
           language={language}
           pronunciation={pronunciation}
           loading={wiktionaryPronunciation.pending || searchingGoogleIpa || extensionSearching}

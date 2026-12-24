@@ -19,6 +19,8 @@ vi.mock('../src/utils/preloadedIpa', () => ({
 
 import { renderLyricLine, type LyricLineInput } from '../src/components/LyricLineWords';
 import PickInk from '../src/components/PickInk';
+import PhraseBridge from '../src/components/PhraseBridge';
+import { bridgeWidth, reportWordRect } from '../src/utils/phraseBridge';
 import { createWordPicks } from '../src/utils/wordPicks';
 import { buildLangCtx } from '../src/utils/langCtx';
 import { pickWordContext } from '../src/utils/meaningDisplay';
@@ -198,6 +200,20 @@ describe('justified line', () => {
     const drawn = texts(draw([phrase], { text: 'donne de quoi répondre', inline: true, justifyGap: 5, selectedWord: null }));
     expect(drawn.filter((t) => t.text === '/donne de quoi/')).toHaveLength(1);
     expect(drawn.filter((t) => ['donne', 'de', 'quoi'].includes(t.text))).toHaveLength(3);
+  });
+
+  it('joins the underline of a spread saved phrase across its two gaps', () => {
+    const bridges = (node: any): any[] => React.Children.toArray(node?.props?.children).flatMap((c: any) => (c.type === PhraseBridge ? [c] : bridges(c)));
+    const found = bridges(draw([entry('donne de quoi', 'Seen', 'gives')], { text: 'donne de quoi répondre', inline: true, justifyGap: 5, selectedWord: null }));
+    expect(found.map((b) => [b.props.from, b.props.to])).toEqual([[0, 2], [2, 4]]);
+  });
+
+  it('measures the gap only between words on the same row', () => {
+    reportWordRect(7, 0, { x: 0, y: 0, width: 40, height: 30 });
+    reportWordRect(7, 2, { x: 55, y: 0, width: 20, height: 30 });
+    reportWordRect(7, 4, { x: 0, y: 40, width: 30, height: 30 });
+    expect(bridgeWidth(7, 0, 2)).toBe(15);
+    expect(bridgeWidth(7, 2, 4)).toBe(0);
   });
 
   it('keeps a selected phrase justified', () => {

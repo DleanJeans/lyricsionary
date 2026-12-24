@@ -8,6 +8,8 @@ import type { LangCtx } from '../utils/langCtx';
 import type { WordLookups } from '../utils/lineLookups';
 import type { WordPicks } from '../utils/wordPicks';
 import PickInk from './PickInk';
+import PhraseBridge from './PhraseBridge';
+import { reportWordRect } from '../utils/phraseBridge';
 import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -292,6 +294,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         }
 
         const split = splitParts.get(i);
+        const joinedWord = joined.get(i);
         const cleanedWord = split?.phrase ?? cleanLyricWord(word);
         // Tapping a part of a selected phrase whose words sit apart selects the word on its own
         const single = split ? { word, occurrence: wordOccurrences[i] || 1 } : undefined;
@@ -658,7 +661,17 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         const keepAnnotationSpace = hasAnnotation || !isCjkWord(word);
 
         return (
-          <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
+          <View
+            key={i}
+            // Every justified word says where it is: a phrase saved or selected later doesn't move it, so wouldn't ask again
+            onLayout={onWordLayout && input.justifyGap !== undefined
+              ? (event) => {
+                  reportWordRect(lineIndex, i, event.nativeEvent.layout);
+                  onWordLayout(i)(event);
+                }
+              : onWordLayout?.(i)}
+            style={{ alignItems: 'center' }}
+          >
             {keepAnnotationSpace && (
               <View style={[styles.annotationSpace, roomStyle]}>
                 {shouldShowEmoji && (
@@ -747,6 +760,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 </>
               ))}
             </Text>
+            {!!wordEntry && !!joinedWord && joinedWord.part < joinedWord.count - 1 && inked(ink, (lit) => (
+              <PhraseBridge line={lineIndex} from={i} to={i + 2} color={lit ? Colors.primary : baseColor} fontSize={fontSize} lineHeight={lineH} />
+            ))}
           </View>
         );
   }

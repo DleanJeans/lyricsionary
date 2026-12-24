@@ -8,7 +8,7 @@ import { masteryBadgeLabel } from '../utils/masteryBadge';
 
 interface MasteryLevelBadgeProps {
   level?: MasteryLevel;
-  /** The saved word's score out of 100 (skills.ts), shown instead of the level's name */
+  /** The saved word's score out of 100 (skills.ts), shown instead of the level's */
   score?: number;
   /** An unsaved word, whose picker saves it at the level picked */
   isNew?: boolean;
@@ -25,7 +25,7 @@ export default function MasteryLevelBadge({ level = 'Seen', score, isNew = false
   const backgroundColor = isNew ? Colors.success : getMasteryLevelColor(level);
   if (!onPress) {
     return (
-      <View style={[styles.badge, { backgroundColor }, style]} accessibilityLabel={isNew ? 'New word' : score !== undefined ? `Score ${score}%` : `Level: ${level}`}>
+      <View style={[styles.badge, { backgroundColor }, style]} accessibilityLabel={isNew ? 'New word' : score !== undefined ? `Score ${score}%` : `Score ${label}`}>
         <Text style={[styles.text, isNew && styles.newText]}>{label}</Text>
       </View>
     );
@@ -36,7 +36,7 @@ export default function MasteryLevelBadge({ level = 'Seen', score, isNew = false
       onPress={onPress}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={isNew ? 'New word: save at a level' : score !== undefined ? `Score ${score}%` : `Level: ${level}`}
+      accessibilityLabel={isNew ? 'New word: save it' : score !== undefined ? `Score ${score}%` : `Score ${label}`}
       accessibilityState={{ expanded: !!open }}
     >
       <Text style={[styles.text, isNew && styles.newText]}>{label}</Text>

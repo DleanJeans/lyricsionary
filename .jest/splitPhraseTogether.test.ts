@@ -162,7 +162,7 @@ describe('saving a phrase whose words sit apart', () => {
   });
 
   it('saves a picked phrase the same way', async () => {
-    await useStore.getState().setPickedWordsLevel([{ word: 'komm … vor', context: { context: line, songId: 's1' } }], 'German', 'Recalled');
+    await useStore.getState().setPickedWordsSkills([{ word: 'komm … vor', context: { context: line, songId: 's1' } }], 'German', { value: 50 });
     const [saved] = useStore.getState().words;
     expect(saved.word).toBe('komm vor');
     expect(saved.forms).toEqual(['komm … vor']);

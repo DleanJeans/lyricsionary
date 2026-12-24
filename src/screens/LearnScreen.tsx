@@ -46,6 +46,7 @@ import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
+import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
@@ -156,7 +157,7 @@ export default function LearnScreen() {
   );
   const updateSong = useStore((s) => s.updateSong);
   const deleteWord = useStore((s) => s.deleteWord);
-  const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
+  const setPickedWordsSkills = useStore((s) => s.setPickedWordsSkills);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const restoreWord = useStore((s) => s.restoreWord);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
@@ -994,10 +995,10 @@ export default function LearnScreen() {
   };
   // Saves the words not saved yet at the level and moves the saved ones to it. The picks clear, the toast
   // shows and the store changes in one go, so the lyrics redraw once and right away; writing waits
-  const markPickedLevel = (level: MasteryLevel) => {
+  const setPicked = (change: PickedChange) => {
     if (!song || marked.size === 0) return;
     // Picks on a line set to another language are saved in it
-    const byLanguage = new Map<string, Parameters<typeof setPickedWordsLevel>[0]>();
+    const byLanguage = new Map<string, Parameters<typeof setPickedWordsSkills>[0]>();
     for (const item of marked.values()) {
       const languages = wordLanguagesOf(item.line, item.word);
       const language = languages?.[0];
@@ -1027,9 +1028,16 @@ export default function LearnScreen() {
     if (!count) return;
     // Pick mode stays on with nothing picked, so more words can be picked; only its button ends it
     setMarked(new Map());
-    setMarkedToast(`Set ${count} ${count === 1 ? 'word' : 'words'} ${level}`);
-    for (const [language, picked] of byLanguage) void setPickedWordsLevel(picked, language, level);
+    setMarkedToast(pickedChangeText(count, change));
+    for (const [language, picked] of byLanguage) void setPickedWordsSkills(picked, language, change);
   };
+
+  // The picked words as they are now, for the "Set to" menu's bars; unsaved ones start empty
+  const pickedWords = (): SkillWord[] =>
+    [...marked.values()].map((item) => {
+      const languages = wordLanguagesOf(item.line, item.word);
+      return ctxFor(languages).findSavedEntry(item.word) ?? { word: item.word, language: languages?.[0] ?? 'unknown', contexts: [] };
+    });
 
   // Ignores the picked words that aren't saved; saved ones are left as they are
   const ignorePicked = () => {
@@ -2340,7 +2348,7 @@ export default function LearnScreen() {
   };
   // Swipe the chip row up to fold it away under the title, swipe the title down to bring it back
   // Swiping down brings back the nearest hidden bar: the chip row, then the Spotify bar
-  const markBar = <PickWordsBar count={marked.size} onClose={exitMarkMode} onSetLevel={markPickedLevel} onIgnore={ignorePicked} />;
+  const markBar = <PickWordsBar count={marked.size} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />;
   const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
       {(song?.originalLanguages ?? []).map((lang) => (
@@ -2590,7 +2598,7 @@ export default function LearnScreen() {
           hitSlop={6}
           onPress={markMode ? exitMarkMode : startMarkMode}
           accessibilityRole="button"
-          accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+          accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to set their score'}
         >
           <Ionicons name="checkmark-done-outline" size={16} color={markMode ? '#fff' : Colors.textSecondary} />
         </TouchableOpacity>

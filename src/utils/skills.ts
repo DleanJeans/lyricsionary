@@ -957,3 +957,36 @@ export function quickNote(skips: Skip[]): string | undefined {
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   return `Quick answer: ${list} ${names.length > 1 ? 'skip' : 'skips'} to ${skips[0].to}%`;
 }
+
+/** A skill's row in the score panel: one word's, or many picked words' together */
+export interface SkillState {
+  /** Goes into the score: Listening needs a recording, Speaking can be off */
+  counted: boolean;
+  /** The average over the words that count it */
+  points: number;
+  /** Its quizzes still wait for Meaning, on every word that counts it */
+  locked: boolean;
+  /** The value they're all at, or -1 when they differ */
+  same: number;
+}
+
+export function skillState(words: SkillWord[], skill: Skill): SkillState {
+  const counted = words.filter((w) => countsSkill(w, skill));
+  const all = counted.map((w) => skillPoints(w, skill) ?? 0);
+  return {
+    counted: counted.length > 0,
+    points: all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : 0,
+    locked: counted.length > 0 && counted.every((w) => !isUnlocked(w, skill)),
+    same: all.length && all.every((p) => p === all[0]) ? all[0] : -1,
+  };
+}
+
+/** A setting picked for many words at once: one skill, or all of them when none is named (the score ring) */
+export interface PickedChange {
+  skill?: Skill;
+  value: SkillSetting;
+}
+
+/** "Set 3 words to 100%", or "Set Meaning of 1 word to 50%" */
+export const pickedChangeText = (count: number, { skill, value }: PickedChange) =>
+  `Set ${skill ? `${SKILL_NAMES[skill]} of ` : ''}${count} ${count === 1 ? 'word' : 'words'} to ${value}%`;

@@ -18,15 +18,15 @@ describe('picked words in Learn', () => {
     useStore.setState({ words: [saved('a', 'Haus'), saved('b', 'kalt', 'Known')], ignoredWords: [{ word: 'rot', language: 'de' }], activity: {} });
   });
 
-  it('sets a level on many words with one change', async () => {
+  it('sets the skills of many words with one change', async () => {
     const changes: unknown[] = [];
     const unsubscribe = useStore.subscribe((s) => changes.push(s));
-    const done = useStore.getState().setPickedWordsLevel([
+    const done = useStore.getState().setPickedWordsSkills([
       { word: 'Haus', savedId: 'a', context: { context: 'x' } },
       { word: 'kalt', savedId: 'b', context: { context: 'x' } },
       { word: 'rot', context: { context: 'rot und blau', songId: 's' } },
       { word: 'blau', pronunciation: '/blaʊ/', context: { context: 'rot und blau', songId: 's' } },
-    ], 'de', 'Recalled');
+    ], 'de', { value: 50 });
     expect(changes).toHaveLength(1);
     unsubscribe();
     const { words, ignoredWords, activity } = useStore.getState();

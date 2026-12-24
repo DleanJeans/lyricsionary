@@ -7,6 +7,7 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { MASTERY_LEVELS, type MasteryLevel } from '../types';
 import { ANKI_DEFAULT_LEVELS, ankiExportCounts, ankiFileName, ankiLanguages, buildAnkiExport } from '../utils/ankiExport';
 import { Text } from './Text';
+import { LEVEL_RANGES } from '../utils/skills';
 
 type Status = { text: string; error?: boolean } | null;
 
@@ -61,7 +62,7 @@ export default function AnkiExport() {
   };
 
   const buttonText = result.words === 0
-    ? 'Pick a language and level'
+    ? 'Pick a language and score'
     : `Export ${result.words} word${result.words === 1 ? '' : 's'}${result.cards !== result.words ? ` (${result.cards} cards)` : ''}`;
 
   return (
@@ -88,7 +89,7 @@ export default function AnkiExport() {
         })}
       </View>
 
-      <Text style={styles.subLabel}>Levels</Text>
+      <Text style={styles.subLabel}>Score</Text>
       <View style={styles.chips}>
         {MASTERY_LEVELS.map((level) => {
           const on = levels.includes(level);
@@ -101,7 +102,7 @@ export default function AnkiExport() {
               accessibilityState={{ checked: on }}
             >
               <View style={[styles.dot, { backgroundColor: getMasteryLevelColor(level) }]} />
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{level}</Text>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{LEVEL_RANGES[level]}</Text>
             </TouchableOpacity>
           );
         })}

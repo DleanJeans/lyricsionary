@@ -18,7 +18,7 @@ import { Text } from './Text';
 import WordTransformButtons from './WordTransformButtons';
 import { WordSkillBars } from './WordSkills';
 import type { BookRef, WordEntry } from '../types';
-import { skillsForAll, type Skill, type SkillSetting } from '../utils/skills';
+import { skillsForAll, wordScore, type Skill, type SkillSetting } from '../utils/skills';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
 import { findSavedWord } from '../utils/wordForms';
 
@@ -138,6 +138,7 @@ export default function NewWordCard({
           ) : (
             <MasteryLevelBadge
               level={saved?.masteryLevel ?? (listed ? 'Known' : undefined)}
+              score={saved ? wordScore(saved) : listed ? 100 : undefined}
               isNew={!saved && !listed}
               open={choosingLevel}
               onPress={() => {

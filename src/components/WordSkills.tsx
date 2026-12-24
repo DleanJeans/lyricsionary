@@ -5,8 +5,6 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import type { WordEntry } from '../types';
 import {
   availableTypes,
-  countsSkill,
-  isUnlocked,
   meaningScores,
   senseWord,
   skillType,
@@ -18,9 +16,12 @@ import {
   SKILL_TYPE_ROWS,
   SKILL_SETTINGS,
   SKILLS,
-  skillPoints,
+  skillState,
   wordScore,
+  type PickedChange,
   type Skill,
+  type SkillState,
+  type SkillWord,
   type SkillSetting,
 } from '../utils/skills';
 import { wordMeanings } from '../utils/wordMeanings';
@@ -56,11 +57,8 @@ export function ScoreRing({ score, size = RING }: { score: number; size?: number
 }
 
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
-function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
-  const counted = countsSkill(entry, skill);
-  const points = counted ? skillPoints(entry, skill) : null;
-  const locked = counted && !isUnlocked(entry, skill);
-  const value = points ?? 0;
+function SkillRow({ state, skill, editing, onEdit, onSet }: { state: SkillState; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
+  const { counted, locked, points: value } = state;
   // A locked skill still shows what it carried over from the old levels
   const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
   const row = (
@@ -100,7 +98,7 @@ function SkillRow({ entry, skill, editing, onEdit, onSet }: { entry: WordEntry; 
       {editing && onSet && (
         <View style={styles.segSet}>
           {SKILL_SETTINGS.map((v) => {
-            const current = v === value;
+            const current = v === state.same;
             return (
               <TouchableOpacity
                 key={v}
@@ -212,16 +210,16 @@ export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false }: { e
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
   // The value every counted skill is at, lit up in the ring's buttons (-1 when they differ)
-  const points = SKILLS.filter((s) => countsSkill(entry, s)).map((s) => skillPoints(entry, s) ?? 0);
-  const allAt = points.every((p) => p === points[0]) ? points[0] : -1;
+  const states = SKILLS.map((s) => skillState([entry], s));
+  const allAt = sharedValue(states);
   return (
     <View style={styles.all}>
       <View style={styles.top}>
         <View style={styles.skills}>
-          {SKILLS.map((skill) => (
+          {SKILLS.map((skill, i) => (
             <React.Fragment key={skill}>
               <SkillRow
-                entry={entry}
+                state={states[i]}
                 skill={skill}
                 editing={editing === skill}
                 onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
@@ -251,6 +249,44 @@ export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false }: { e
       {editing === 'all' && onSetAll && (
         <SetButtons value={allAt} label="all skills" alignEnd onSet={(v) => { onSetAll(v); setEditing(null); }} />
       )}
+    </View>
+  );
+}
+
+/** The value every counted skill is at, lit up in the ring's buttons (-1 when they differ) */
+const sharedValue = (states: SkillState[]) => {
+  const same = states.filter((s) => s.counted).map((s) => s.same);
+  return same.every((v) => v === same[0]) ? same[0] : -1;
+};
+
+/**
+ * Pick mode's "Set to" (LYR-317): the same skill bars and score ring, averaged over the picked words.
+ * Tapping a bar sets that skill on all of them, tapping the ring sets every skill.
+ */
+export function PickedSkillBars({ words, onSet }: { words: SkillWord[]; onSet: (change: PickedChange) => void }) {
+  const [editing, setEditing] = useState<Skill | 'all' | null>(null);
+  const states = SKILLS.map((s) => skillState(words, s));
+  const score = words.length ? Math.round(words.reduce((sum, w) => sum + wordScore(w), 0) / words.length) : 0;
+  return (
+    <View style={styles.all}>
+      <View style={styles.top}>
+        <View style={styles.skills}>
+          {SKILLS.map((skill, i) => (
+            <SkillRow
+              key={skill}
+              state={states[i]}
+              skill={skill}
+              editing={editing === skill}
+              onEdit={() => setEditing((e) => (e === skill ? null : skill))}
+              onSet={(value) => onSet({ skill, value })}
+            />
+          ))}
+        </View>
+        <TouchableOpacity onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} accessibilityRole="button" accessibilityLabel={`Score ${score}%. Tap to set all skills`}>
+          <ScoreRing score={score} />
+        </TouchableOpacity>
+      </View>
+      {editing === 'all' && <SetButtons value={sharedValue(states)} label="all skills" alignEnd onSet={(value) => onSet({ value })} />}
     </View>
   );
 }

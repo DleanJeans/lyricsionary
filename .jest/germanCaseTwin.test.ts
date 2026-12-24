@@ -79,7 +79,7 @@ describe('German words saved with another case and the same meaning (LYR-207)', 
 
   it('saves a picked Er into the saved er when given a level', async () => {
     await useStore.getState().addOrUpdateWord('er', 'German', '', [line('Da er nämlich genau wusste', 'he')], 'Seen');
-    await useStore.getState().setPickedWordsLevel([{ word: 'Er', context: line('Er kam nach Hause', 'he') }], 'German', 'Known');
+    await useStore.getState().setPickedWordsSkills([{ word: 'Er', context: line('Er kam nach Hause', 'he') }], 'German', { value: 100 });
     const { words } = useStore.getState();
     expect(words).toHaveLength(1);
     expect(words[0].forms).toEqual(['Er']);

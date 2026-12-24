@@ -23,7 +23,7 @@ import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
-import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, carryFromLevel, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -241,13 +241,13 @@ interface AppState {
   /** The same skill of many words set at once */
   setWordsSkill: (ids: string[], skill: Skill, value: SkillSetting) => Promise<void>;
   /**
-   * Picked words in Learn at a level all at once: saved ones move to it, the others are saved at it, and none
-   * stay ignored. One change and one write, however many words, so the lyrics redraw once
+   * Picked words in Learn set all at once, one skill or all of them: saved ones change, the others are saved
+   * with it, and none stay ignored. One change and one write, however many words, so the lyrics redraw once
    */
-  setPickedWordsLevel: (
+  setPickedWordsSkills: (
     picked: { word: string; pronunciation?: string; context: WordContext; savedId?: string }[],
     language: string,
-    level: MasteryLevel
+    change: PickedChange
   ) => Promise<void>;
   /** Merges a form saved apart into a word, e.g. voulez into veux, keeping its contexts and quiz answers */
   /** Links words as forms of a base word (or unlinks them when baseId is undefined); each stays its own saved word */
@@ -952,8 +952,10 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  setPickedWordsLevel: async (picked, language, level) => {
+  setPickedWordsSkills: async (picked, language, { skill, value }) => {
     const now = Date.now();
+    const change = (w: WordEntry): WordEntry =>
+      withScoreLevel({ ...w, ...(skill ? skillsForSetting(w, skill, value, now) : skillsForAll(w, value, now)) });
     const byId = new Map<string, WordEntry>();
     const added: WordEntry[] = [];
     let words = get().words;
@@ -974,7 +976,7 @@ export const useStore = create<AppState>((set, get) => ({
       }
       // A phrase whose words sit apart is saved with them together, the words apart as a form (komm vor, komm … vor)
       const together = phraseTogether(item.word);
-      added.push({
+      const entry = change({
         id: uuidv4(),
         word: together,
         ...(together !== item.word ? { forms: [item.word] } : {}),
@@ -983,18 +985,18 @@ export const useStore = create<AppState>((set, get) => ({
         contexts: context,
         lastLookedUp: now,
         savedAt: now,
-        masteryLevel: level,
-        skillCarry: carryFromLevel(level),
-        history: [{ at: now, level, saved: true }],
+        masteryLevel: 'Seen',
       });
+      added.push({ ...entry, history: [{ at: now, level: entry.masteryLevel!, saved: true }] });
     }
     words = words.map((w) => {
       if (!byId.has(w.id)) return w;
-      const event = levelChangeEvent(w.masteryLevel, level, now);
-      return event ? { ...w, ...skillsForLevel(w, level, now), masteryLevel: level, history: addWordEvent(w.history, event) } : w;
+      const next = change(w);
+      const event = levelChangeEvent(w.masteryLevel, next.masteryLevel, now);
+      return event ? { ...next, history: addWordEvent(w.history, event) } : next;
     });
     if (added.length) words = [...words, ...added];
-    // A word given a level is no longer ignored
+    // A word set by hand is no longer ignored
     const unignore = new Set(picked.map((item) => item.word.toLowerCase()));
     const current = get().ignoredWords;
     const ignoredWords = current.some((w) => w.language === language && unignore.has(w.word))

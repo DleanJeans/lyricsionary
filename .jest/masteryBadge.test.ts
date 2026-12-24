@@ -9,6 +9,6 @@ describe('masteryBadgeLabel', () => {
     expect(masteryBadgeLabel(false, 0, 'Seen')).toBe('0%');
   });
   it('falls back to the level name with no score', () => {
-    expect(masteryBadgeLabel(false, undefined, 'Seen')).toBe('SEEN');
+    expect(masteryBadgeLabel(false, undefined, 'Seen')).toBe('0%');
   });
 });

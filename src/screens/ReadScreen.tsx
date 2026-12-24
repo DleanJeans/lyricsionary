@@ -35,7 +35,6 @@ import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomB
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isWordIgnored } from '../store/useStore';
-import type { MasteryLevel } from '../types';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
@@ -59,6 +58,7 @@ import { findSavedWord } from '../utils/wordForms';
 import { loadPreloadedIpa } from '../utils/preloadedIpa';
 import type { WordLookups } from '../utils/lineLookups';
 import type { BookNote, BookText, RootTabParamList, WordEntry } from '../types';
+import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import FootnoteDialog from '../components/FootnoteDialog';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
@@ -345,7 +345,7 @@ export default function ReadScreen() {
   const topPaneStyle = useAnimatedStyle(() => ({ flex: topShare.value }));
   const bottomPaneStyle = useAnimatedStyle(() => ({ flex: 1 - topShare.value }));
   const saveSplitRatio = useCallback((ratio: number) => setBookSettings({ splitRatio: ratio }), [setBookSettings]);
-  const setPickedWordsLevel = useStore((s) => s.setPickedWordsLevel);
+  const setPickedWordsSkills = useStore((s) => s.setPickedWordsSkills);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
@@ -1083,7 +1083,7 @@ export default function ReadScreen() {
     setMarked(new Map());
   };
   const sentenceOf = (line: number) => paragraphs[Math.floor(line / 1000)]?.[line % 1000] ?? '';
-  const markPickedLevel = (level: MasteryLevel) => {
+  const setPicked = (change: PickedChange) => {
     if (!book || marked.size === 0) return;
     const language = languages[0];
     if (!language) return;
@@ -1108,10 +1108,13 @@ export default function ReadScreen() {
       };
     });
     setMarked(new Map());
-    setToast(`Set ${picked.length} ${picked.length === 1 ? 'word' : 'words'} ${level}`);
-    void setPickedWordsLevel(picked, language, level);
+    setToast(pickedChangeText(picked.length, change));
+    void setPickedWordsSkills(picked, language, change);
   };
   // Ignores the picked words that aren't saved; saved ones are left as they are
+  const pickedWords = (): SkillWord[] =>
+    [...marked.values()].map((item) => ctx.findSavedEntry(item.word) ?? { word: item.word, language: languages[0] ?? 'unknown', contexts: [] });
+
   const ignorePicked = () => {
     if (marked.size === 0) return;
     const language = languages[0] || 'unknown';
@@ -1276,7 +1279,7 @@ export default function ReadScreen() {
         hitSlop={6}
         onPress={markMode ? exitMarkMode : startMarkMode}
         accessibilityRole="button"
-        accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to mark Known'}
+        accessibilityLabel={markMode ? 'Stop picking words' : 'Pick words to set their score'}
       >
         <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
@@ -1428,7 +1431,7 @@ export default function ReadScreen() {
               </View>
             </View>
           )}
-          {markMode && <PickWordsBar count={marked.size} onClose={exitMarkMode} onSetLevel={markPickedLevel} onIgnore={ignorePicked} />}
+          {markMode && <PickWordsBar count={marked.size} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />}
         </View>
         )}
 

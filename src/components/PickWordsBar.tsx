@@ -2,22 +2,26 @@ import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { Colors, getMasteryLevelColor, ui } from '../constants/theme';
-import { MASTERY_LEVELS, type MasteryLevel } from '../types';
+import { Colors, ui } from '../constants/theme';
+import type { PickedChange, SkillWord } from '../utils/skills';
+import { PickedSkillBars } from './WordSkills';
 
 /**
  * Pick mode's bar (Learn's check-all pill, and the Read screen's, LYR-214): how many words are picked, and a
- * "Set to" menu that drops down with the levels and Ignore. Closing it ends pick mode.
+ * "Set to" menu that drops down with the skill bars, score ring and Ignore. Closing it ends pick mode.
  */
 export default function PickWordsBar({
   count,
+  getWords,
   onClose,
-  onSetLevel,
+  onSet,
   onIgnore,
 }: {
   count: number;
+  /** The picked words, saved or not, for the menu's bars */
+  getWords: () => SkillWord[];
   onClose: () => void;
-  onSetLevel: (level: MasteryLevel) => void;
+  onSet: (change: PickedChange) => void;
   onIgnore: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -48,18 +52,9 @@ export default function PickWordsBar({
       </View>
       {menuOpen && count > 0 && (
         <View style={styles.menu}>
-          {MASTERY_LEVELS.map((level) => (
-            <TouchableOpacity
-              key={level}
-              onPress={() => act(() => onSetLevel(level))}
-              style={styles.menuItem}
-              accessibilityRole="button"
-              accessibilityLabel={`Set picked words to ${level}`}
-            >
-              <View style={[styles.menuDot, { backgroundColor: getMasteryLevelColor(level) }]} />
-              <Text style={styles.menuText}>{level}</Text>
-            </TouchableOpacity>
-          ))}
+          <View style={styles.skills}>
+            <PickedSkillBars words={getWords()} onSet={(change) => act(() => onSet(change))} />
+          </View>
           <View style={styles.menuDivider} />
           <TouchableOpacity onPress={() => act(onIgnore)} style={styles.menuItem} accessibilityRole="button" accessibilityLabel="Ignore picked words">
             <Ionicons name="eye-off-outline" size={18} color={Colors.textSecondary} />
@@ -77,7 +72,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '100%',
     right: 12,
-    minWidth: 190,
+    width: 340,
+    maxWidth: '94%',
     paddingVertical: 6,
     borderRadius: 12,
     backgroundColor: Colors.surface,
@@ -89,7 +85,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  menuDot: { width: 14, height: 14, borderRadius: 7 },
+  skills: { paddingHorizontal: 12, paddingVertical: 8 },
   menuText: { color: Colors.text, fontSize: 15, fontWeight: '600' },
   menuDivider: { height: 1, marginVertical: 4, backgroundColor: Colors.background },
   bar: {

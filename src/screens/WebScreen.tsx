@@ -17,6 +17,7 @@ import FabBubble from '../components/FabBubble';
 import { Text, TextInput } from '../components/Text';
 import Toast from '../components/Toast';
 import { WebView } from '../components/WebView';
+import BrowserTitle from '../components/BrowserTitle';
 import { Colors } from '../constants/theme';
 import { isMostlyLatin, isRomanized } from '../constants/languages';
 import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
@@ -500,25 +501,16 @@ export default function WebScreen() {
                 />
               </TouchableOpacity>
             )}
-            <TouchableOpacity
+            <BrowserTitle
+              url={currentUrl || webUrl}
+              title={pageTitle}
+              onEdit={() => {
+                setAddressText(currentUrl || webUrl);
+                setShowUrlInput(true);
+              }}
               style={styles.titleButton}
-              onPress={() => setShowUrlInput(true)}
-            >
-              {getFaviconUrl(currentUrl) && (
-                <Image
-                  source={{
-                    uri: getFaviconUrl(currentUrl)!,
-                  }}
-                  style={styles.favicon}
-                />
-              )}
-              <Text
-                style={styles.titleText}
-                numberOfLines={1}
-              >
-                {pageTitle || addressText}
-              </Text>
-            </TouchableOpacity>
+              textStyle={styles.titleText}
+            />
             {Platform.OS === 'web' && canOpenInNewTab(currentUrl) && (
               <TouchableOpacity
                 onPress={() => openInNewTab(currentUrl)}
@@ -671,16 +663,7 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   titleButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingVertical: 7,
-    gap: 8,
-  },
-  favicon: {
-    width: 16,
-    height: 16,
-    borderRadius: 2,
   },
   titleText: {
     color: Colors.text,

@@ -11,7 +11,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   BackHandler,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -22,6 +21,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
 import * as Clipboard from 'expo-clipboard';
+import BrowserTitle from '../components/BrowserTitle';
+import { loadableAddress, shownAddress } from '../utils/browserAddress';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PullUpSheet from '../components/PullUpSheet';
 import { SHEET_PEEK_HEIGHT } from '../constants/lookupSheet';
@@ -60,7 +61,6 @@ import { pickDefinition } from '../utils/definitionHighlight';
 import { clippedFullForms } from '../utils/wordTransform';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { emojiData } from '../utils/emojiData';
-import { getFaviconUrl } from '../utils/getFaviconUrl';
 import { getScrapeIpaJS } from '../utils/scrapeIpaJS';
 import { lookupIpaViaExtension } from '../utils/extensionIpa';
 import { explainInGoogleFrameUrl, explainInGoogleTabUrl } from '../utils/explainInGoogleUrl';
@@ -262,6 +262,17 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   const [currentUrl, setCurrentUrl] = useState('');
   const [pageTitle, setPageTitle] = useState('');
+  // Where the browser is now, after any links followed on the page
+  const [pageUrl, setPageUrl] = useState('');
+  // The address being edited in the browser's header, null while its title shows
+  const [addressText, setAddressText] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  // The page came from a typed address, so it may be another word's: its IPA isn't read
+  const typedAddressRef = useRef(false);
+  useEffect(() => {
+    setPageUrl('');
+    setAddressText(null);
+  }, [currentUrl]);
   const [loading, setLoading] = useState(false);
   const [lookupSource, setLookupSource] = useState<'google' | 'wiktionary'>('wiktionary');
 
@@ -676,6 +687,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         ? (explainUrlRef.current ? explainUrlRef.current : isNumberWord(displayWord) ? googleNumberUrl(displayWord, languageRef.current)
           : ipaSearchRef.current ? googleIpaUrl(displayWord, languageRef.current) : googleDefineUrl(displayWord, languageRef.current))
         : nativeUrlRef.current ?? `${wiktionaryPageUrl(wiktionaryWord!, languageRef.current)}#${wiktionarySectionId(languageRef.current)}`;
+      typedAddressRef.current = false;
       setCurrentUrl(url);
       setScrapedIpaResults([]);
     };
@@ -1229,6 +1241,19 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     </View>
   );
 
+  const shownUrl = pageUrl || currentUrl;
+  const loadTypedAddress = () => {
+    const url = loadableAddress(addressText ?? '');
+    setAddressText(null);
+    if (!url || shownAddress(url) === shownAddress(shownUrl)) return;
+    typedAddressRef.current = true;
+    setScrapedIpaResults([]);
+    setPageTitle('');
+    // The same address as the source, but the page has moved on from it: load it afresh
+    if (url === currentUrl) setReloadKey((key) => key + 1);
+    else setCurrentUrl(url);
+  };
+
   const browser = (
     <View style={styles.webViewContainer}>
       <View style={styles.webViewHeader}>
@@ -1242,26 +1267,42 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             <Ionicons name="arrow-back" size={20} color={Colors.primary} />
           </TouchableOpacity>
         )}
-        {getFaviconUrl(currentUrl) && (
-          <Image
-            source={{ uri: getFaviconUrl(currentUrl)! }}
-            style={styles.favicon}
+        {addressText === null ? (
+          <BrowserTitle
+            url={shownUrl}
+            title={pageTitle}
+            onEdit={() => setAddressText(shownAddress(shownUrl))}
+            textStyle={styles.webViewTitle}
+          />
+        ) : (
+          <TextInput
+            style={styles.addressInput}
+            value={addressText}
+            onChangeText={setAddressText}
+            onSubmitEditing={loadTypedAddress}
+            onBlur={() => setAddressText(null)}
+            accessibilityLabel="Page address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="go"
+            selectTextOnFocus
+            autoFocus
           />
         )}
-        <Text style={styles.webViewTitle} numberOfLines={1}>
-          {pageTitle || currentUrl}
-        </Text>
       </View>
 
       <View style={styles.webViewWrapper}>
         {currentUrl ? (
           <WebView
+            key={reloadKey}
             ref={webViewRef}
             source={{ uri: currentUrl }}
             style={styles.webview}
             onNavigationStateChange={(navState) => {
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
+              setPageUrl(navState.url ?? '');
 
               if (lookupSource === 'wiktionary' && !nativeUrl && navState.url && webViewRef.current) {
                 const url = navState.url;
@@ -1285,6 +1326,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
                 webViewRef.current.injectJavaScript(focusWiktionaryJS(wiktionarySectionId(language)));
                 if (flag) webViewRef.current.injectJavaScript(wiktionaryFlagJS(flag));
               }
+              if (typedAddressRef.current) return;
               if (lookupSource === 'wiktionary' && !nativeUrl && !cardIpa && webViewRef.current) {
                 webViewRef.current.injectJavaScript(getScrapeIpaJS(language));
               } else if (lookupSource === 'google' && numberWord && webViewRef.current) {
@@ -2099,15 +2141,18 @@ const styles = StyleSheet.create({
   webViewBackButton: {
     padding: 4,
   },
-  favicon: {
-    width: 16,
-    height: 16,
-    borderRadius: 2,
-  },
   webViewTitle: {
-    flex: 1,
     fontSize: 13,
     color: Colors.textSecondary,
+  },
+  addressInput: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.text,
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   flagButton: {
     position: 'absolute',

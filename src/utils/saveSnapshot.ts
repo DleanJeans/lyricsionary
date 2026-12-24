@@ -1,7 +1,7 @@
 /**
  * What Word Details' form held when Save word was pressed. Right after a save the form counts as saved
  * until something in it changes again, whatever shape the stored word has taken (the store fills in parts
- * of speech and cleans contexts), so the button always goes to "Saved".
+ * of speech and cleans contexts), so the button always greys out.
  */
 export interface SaveFormState {
   language: string;
@@ -21,3 +21,6 @@ export function saveSnapshotKey(form: SaveFormState): string {
     .sort();
   return JSON.stringify([form.language, form.pronunciation, form.pronunciationPT, form.note.trim(), senses]);
 }
+
+/** The label of Word Details' bottom button; it is greyed out when there is nothing to save */
+export const saveButtonLabel = (isSaved: boolean) => (isSaved ? 'Save changes' : 'Save word');

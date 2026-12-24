@@ -15,7 +15,7 @@ describe('Skills of a word not saved yet', () => {
     expect(wordScore(unsavedSkillEntry('chat', 'French', undefined, true))).toBe(100);
   });
 
-  it('shows on Word Details, and setting one saves the word first as Add word does', () => {
+  it('shows on Word Details, and setting one saves the word first as Save word does', () => {
     expect(screen).toContain('{skillsEntry && (');
     expect(screen).toContain('if (!existingWord) await handleSave();');
   });

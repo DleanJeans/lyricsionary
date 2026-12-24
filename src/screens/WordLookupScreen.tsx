@@ -53,7 +53,7 @@ import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
-import { saveSnapshotKey } from '../utils/saveSnapshot';
+import { saveButtonLabel, saveSnapshotKey } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { pickDefinition } from '../utils/definitionHighlight';
@@ -306,7 +306,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button reads "Saved" right after
+  // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button greys out right after
   const formResetRef = useRef(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
@@ -1775,7 +1775,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           >
             {/* The label stays but goes invisible under the spinner, so the button keeps its height */}
             <Text style={[styles.saveButtonText, nothingToSave && styles.saveButtonTextDisabled, isSaving && { opacity: 0 }]}>
-              {isNewWord ? 'Add word' : nothingToSave ? 'Saved' : 'Save word'}
+              {saveButtonLabel(!!findExistingWord())}
             </Text>
             {isSaving && <ActivityIndicator size="small" color={Colors.white} style={StyleSheet.absoluteFill} />}
           </TouchableOpacity>

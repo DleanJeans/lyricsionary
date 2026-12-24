@@ -230,3 +230,24 @@ describe('Books store and Drive (LYR-219)', () => {
     expect(driveFiles.size).toBe(0);
   });
 });
+
+describe("Drive's covers shrunk (LYR-309)", () => {
+  it('replaces a wide cover file where it is, once, and leaves the small ones', async () => {
+    const png = (width: number) => `data:image/png;base64,${Buffer.from([0x89, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, width >> 8, width & 255, 0, 0, 0, 1]).toString('base64')}`;
+    const { shrinkDriveCovers, useDriveBooks, DRIVE_COVERS_SHRUNK_KEY } = await import('../src/services/driveBooks');
+    const { useShrinkJobs } = await import('../src/services/coverShrink');
+    const storage = (await import('@react-native-async-storage/async-storage')).default;
+    await storage.removeItem(DRIVE_COVERS_SHRUNK_KEY);
+    driveFiles.clear();
+    driveFiles.set('big', { id: 'big', name: coverFileName('big'), text: png(1200) });
+    driveFiles.set('small', { id: 'small', name: coverFileName('small'), text: png(300) });
+    useDriveBooks.setState({ settings: { keep: true } });
+    const stop = useShrinkJobs.subscribe(({ jobs }) => void (jobs[0] && queueMicrotask(() => jobs[0].done(png(600)))));
+    await shrinkDriveCovers();
+    stop();
+    expect(driveFiles.get('big')!.text).toBe(png(600));
+    expect(driveFiles.get('small')!.text).toBe(png(300));
+    expect(driveFiles.size).toBe(2);
+    expect(await storage.getItem(DRIVE_COVERS_SHRUNK_KEY)).toBe('1');
+  });
+});

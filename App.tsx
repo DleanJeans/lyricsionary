@@ -44,6 +44,7 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
 import { startDriveBooks } from './src/services/driveBooks';
+import CoverShrinker from './src/components/CoverShrinker';
 import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
@@ -506,6 +507,7 @@ function AppContent() {
         </NavigationContainer>
         </View>
         <BackToQuizPill />
+        <CoverShrinker />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

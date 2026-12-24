@@ -6,6 +6,7 @@ import type { Book, BookText } from '../types';
 import { loadBookText, saveBookText } from './bookText';
 import { loadBookCover, saveBookCover } from './bookCover';
 import { rememberBookCover } from '../hooks/useBookCover';
+import { shrinkCover } from './coverShrink';
 import { persist } from './storageWrites';
 import { useSyncStatus } from './sync/cloudSync';
 import { canUseDrive, driveToken, forgetDriveToken, prepareDriveAuth } from './driveAuth';
@@ -134,6 +135,7 @@ export async function allowDrive(): Promise<void> {
   const ok = await withToken(scopesFor(settings), true, async () => true).catch(() => null);
   if (!ok) return;
   if (settings.keep) await saveBooksToDrive();
+  await shrinkDriveCovers();
   if (settings.folder) await checkImportFolder();
 }
 
@@ -291,8 +293,34 @@ async function fetchCover(token: string, files: DriveFile[], bookId: string) {
   const file = files.find((f) => f.name === coverFileName(bookId));
   if (!file) return;
   const cover = await readFileText(token, file.id);
-  await saveBookCover(bookId, cover);
-  rememberBookCover(bookId, cover);
+  rememberBookCover(bookId, await saveBookCover(bookId, cover));
+}
+
+/** Set once Drive's covers are all shrunk; only about this device */
+export const DRIVE_COVERS_SHRUNK_KEY = '@lyricsionary_drive_covers_shrunk';
+
+/**
+ * Shrinks the covers saved to Drive before covers were 600 px wide (LYR-309), those of books on no device too.
+ * Each file is replaced where it is; the books list isn't touched. One that fails is tried again next time.
+ */
+export async function shrinkDriveCovers(): Promise<void> {
+  if (!useDriveBooks.getState().settings.keep) return;
+  if (await AsyncStorage.getItem(DRIVE_COVERS_SHRUNK_KEY)) return;
+  await withToken([APPDATA_SCOPE], false, async (token) => {
+    let failed = false;
+    for (const file of await listAppFiles(token)) {
+      if (!file.name.endsWith('.cover.txt')) continue;
+      try {
+        const cover = await readFileText(token, file.id);
+        const small = await shrinkCover(cover);
+        if (small !== cover) await saveAppFile(token, file.name, small, 'text/plain', file.id);
+      } catch (e) {
+        console.warn('Shrinking a cover in Drive failed', e);
+        failed = true;
+      }
+    }
+    if (!failed) await AsyncStorage.setItem(DRIVE_COVERS_SHRUNK_KEY, '1');
+  }).catch((e) => console.warn('Shrinking covers in Drive failed', e));
 }
 
 /** Covers of books listed from another device, so the list shows them before the books are downloaded */
@@ -416,6 +444,7 @@ async function catchUp() {
   const settings = await loadDriveSettings();
   if (settings.keep) await saveBooksToDrive();
   await fetchMissingCovers();
+  await shrinkDriveCovers();
   if (settings.folder) await checkImportFolder({ interactive: false });
 }
 

@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { shrinkCover } from './coverShrink';
 
 /**
  * A book's cover picture on the phone (LYR-216): the data: URI in a text file beside the book's text, so a big
@@ -13,10 +14,14 @@ function coverFile(bookId: string) {
   return new File(folder, `${bookId.replace(/[^\w-]/g, '_')}.cover.txt`);
 }
 
-export async function saveBookCover(bookId: string, cover: string): Promise<void> {
+/** Saves the cover, at most 600 px wide (LYR-309), and returns what was saved */
+export async function saveBookCover(bookId: string, cover: string): Promise<string> {
   const file = coverFile(bookId);
+  // One that can't be resized is kept as it is
+  const kept = await shrinkCover(cover).catch(() => cover);
   if (!file.exists) file.create();
-  file.write(cover);
+  file.write(kept);
+  return kept;
 }
 
 export async function loadBookCover(bookId: string): Promise<string | null> {

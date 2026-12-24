@@ -180,8 +180,7 @@ export const useBooks = create<BooksState>((set, get) => ({
   },
 
   setCover: async (id, cover) => {
-    await saveBookCover(id, cover);
-    rememberBookCover(id, cover);
+    rememberBookCover(id, await saveBookCover(id, cover));
     get().updateBook(id, { cover: undefined, hasCover: true, coverAt: Date.now() });
   },
 

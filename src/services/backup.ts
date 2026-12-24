@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Book, BookText } from '../types';
 import { loadBookCover, saveBookCover } from './bookCover';
 import { loadBookText, saveBookText } from './bookText';
+import { shrinkCover } from './coverShrink';
 import { flushWrites } from './storageWrites';
 
 const KEY_PREFIX = '@lyricsionary_';
@@ -22,6 +23,9 @@ const DEVICE_ONLY_KEYS = [
   // Books go in the backup's own `books` part, with their text and cover, which are files on this device
   '@lyricsionary_books',
   '@lyricsionary_app_mode',
+  // Whether this device's covers, and Drive's as it saw them, are shrunk (LYR-309)
+  '@lyricsionary_covers_shrunk',
+  '@lyricsionary_drive_covers_shrunk',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
 const BOOKS_KEY = '@lyricsionary_books';
@@ -207,8 +211,10 @@ async function restoreBooks(entries: BackupBook[]): Promise<void> {
     }
     await saveBookText({ ...text, bookId: book.id });
     if (cover) {
-      if (mine?.driveCoverAt !== undefined && (await loadBookCover(book.id).catch(() => null)) !== cover) restored.coverAt = Date.now();
-      await saveBookCover(book.id, cover);
+      // Compared as it will be saved (LYR-309), so an older backup's full-size cover doesn't count as another one
+      const small = await shrinkCover(cover).catch(() => cover);
+      if (mine?.driveCoverAt !== undefined && (await loadBookCover(book.id).catch(() => null)) !== small) restored.coverAt = Date.now();
+      await saveBookCover(book.id, small);
     }
     books.set(book.id, restored);
   }

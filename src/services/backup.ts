@@ -20,6 +20,7 @@ const DEVICE_ONLY_KEYS = [
   // What this install last synced with the cloud
   '@lyricsionary_sync_state',
   '@lyricsionary_usage_languages',
+  '@lyricsionary_usage_kinds',
   // Books go in the backup's own `books` part, with their text and cover, which are files on this device
   '@lyricsionary_books',
   '@lyricsionary_app_mode',

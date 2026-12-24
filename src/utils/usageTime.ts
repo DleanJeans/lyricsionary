@@ -79,3 +79,16 @@ export function languageTotals(log: LanguageUsageLog, now: number): LanguageTota
   }
   return [...totals.values()].sort((a, b) => b.week - a.week);
 }
+
+/** What a language's time was spent on, shown under its row (LYR-221) */
+export type StudyKind = 'books' | 'lyrics';
+
+/** A language's time by what it was spent on. Time saved before LYR-221, or spent elsewhere, is in neither */
+export type KindUsageLog = Partial<Record<StudyKind, LanguageUsageLog>>;
+
+/** What the screen shown counts as: the reader is books, Learn with a song's lyrics up is lyrics, and Word Details keeps what it was opened from */
+export function studyKindOf(route: string | undefined, lyricsShown: boolean, last: StudyKind | null): StudyKind | null {
+  if (route === 'Read') return 'books';
+  if (route === 'Learn') return lyricsShown ? 'lyrics' : null;
+  return route === 'WordLookup' ? last : null;
+}

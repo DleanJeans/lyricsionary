@@ -86,6 +86,7 @@ import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { setStudyLanguage } from '../services/usageTime';
 import { createPlaceSaver } from '../utils/books/placeSaver';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
@@ -376,6 +377,11 @@ export default function ReadScreen() {
   const setPickedWordsSkills = useStore((s) => s.setPickedWordsSkills);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
+  // Reading counts towards the book's language (LYR-221)
+  const bookLanguage = book?.languages?.[0];
+  useEffect(() => {
+    if (focused) setStudyLanguage(bookLanguage);
+  }, [focused, bookLanguage]);
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);
   const knownLists = useStoreWhileShown((s) => s.knownLists);
   const compoundSplits = useStoreWhileShown((s) => s.compoundSplits);

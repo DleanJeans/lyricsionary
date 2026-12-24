@@ -98,6 +98,7 @@ import SpotifyBar from '../components/SpotifyBar';
 import SpotifyMenu from '../components/SpotifyMenu';
 import { showsSpotifyBar, showsSpotifyMenu } from '../utils/spotifyMenu';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { setLyricsShown, setStudyLanguage } from '../services/usageTime';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, onLookupDismissed, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
@@ -801,6 +802,13 @@ export default function LearnScreen() {
     return () => sub.remove();
   }, [learnFocused, settingsOpen, closeSettings]);
   useEffect(() => setWriting(false), [openKey, focus, hostedReview?.key, song?.id]);
+  // Time with the song's lyrics up counts as Lyrics, in the song's language (LYR-221)
+  const lyricsUp = !!song && !writing && !(inQuiz && hostedReview);
+  const lyricsLanguage = song?.originalLanguages?.[0];
+  useEffect(() => {
+    setLyricsShown(lyricsUp);
+    if (lyricsUp && learnFocused) setStudyLanguage(lyricsLanguage);
+  }, [lyricsUp, learnFocused, lyricsLanguage]);
   // A line found by searching the lyrics stays marked until a word is tapped
   const [foundLine, setFoundLine] = useState<number | null>(null);
   useEffect(() => {

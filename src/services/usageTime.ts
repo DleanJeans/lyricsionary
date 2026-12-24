@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '../store/useStore';
-import { addLanguageUsage, addUsage, languageTotals, usageTotals, type LanguageUsageLog, type UsageLog } from '../utils/usageTime';
+import { navigationRef } from '../navigation/navigationRef';
+import { addLanguageUsage, addUsage, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
+import { mergeUsage } from './sync/records';
 
 // Per install, so it's left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
 export const USAGE_KEY = '@lyricsionary_usage_time';
 export const LANGUAGE_USAGE_KEY = '@lyricsionary_usage_languages';
+export const KIND_USAGE_KEY = '@lyricsionary_usage_kinds';
 const SAVE_EVERY_MS = 60_000;
 const TICK_MS = 5_000;
 /** A language only counts while the screen was touched in the last minute */
@@ -18,7 +21,11 @@ let loaded: Promise<void> | null = null;
 let activeSince: number | null = null;
 
 let languageLog: LanguageUsageLog = {};
+let kindLog: KindUsageLog = {};
 let languageDirty = false;
+let studyKind: StudyKind | null = null;
+/** Set by Learn while it shows a song's lyrics, not a review or Write */
+let lyricsShown = false;
 /** The language being studied: the open song's, the review's or the looked up word's */
 let studyLanguage: string | null = null;
 let lastTouch = 0;
@@ -28,6 +35,10 @@ export function setStudyLanguage(language: string | null | undefined) {
   if (language) studyLanguage = language;
 }
 
+export function setLyricsShown(shown: boolean) {
+  lyricsShown = shown;
+}
+
 /** Called on every touch: only stores the time, so nothing re-renders */
 export function markTouched() {
   lastTouch = Date.now();
@@ -35,8 +46,9 @@ export function markTouched() {
 
 /** Merges the saved logs into the ones in memory, keeping the larger time for each day (and language) */
 const readSaved = () =>
-  Promise.all([AsyncStorage.getItem(USAGE_KEY), AsyncStorage.getItem(LANGUAGE_USAGE_KEY)])
-    .then(([raw, rawLanguages]) => {
+  Promise.all([AsyncStorage.getItem(USAGE_KEY), AsyncStorage.getItem(LANGUAGE_USAGE_KEY), AsyncStorage.getItem(KIND_USAGE_KEY)])
+    .then(([raw, rawLanguages, rawKinds]) => {
+      if (rawKinds) kindLog = mergeUsage(kindLog as Record<string, unknown>, JSON.parse(rawKinds)) as KindUsageLog;
       const saved = raw ? (JSON.parse(raw) as UsageLog) : {};
       // Anything counted before the load finished is kept
       for (const [day, ms] of Object.entries(saved)) if (typeof ms === 'number') log[day] = Math.max(log[day] ?? 0, ms);
@@ -64,8 +76,11 @@ function tickLanguage() {
   const now = Date.now();
   const elapsed = now - lastTick;
   lastTick = now;
+  studyKind = studyKindOf(navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined, lyricsShown, studyKind);
   if (activeSince === null || !studyLanguage || now - lastTouch > IDLE_AFTER_MS) return;
-  languageLog = addLanguageUsage(languageLog, studyLanguage, Math.min(elapsed, TICK_MS * 2), now);
+  const counted = Math.min(elapsed, TICK_MS * 2);
+  languageLog = addLanguageUsage(languageLog, studyLanguage, counted, now);
+  if (studyKind) kindLog = { ...kindLog, [studyKind]: addLanguageUsage(kindLog[studyKind] ?? {}, studyLanguage, counted, now) };
   languageDirty = true;
 }
 
@@ -81,6 +96,7 @@ async function flush(keepCounting: boolean) {
   if (languageDirty) {
     languageDirty = false;
     await AsyncStorage.setItem(LANGUAGE_USAGE_KEY, JSON.stringify(languageLog)).catch(() => {});
+    await AsyncStorage.setItem(KIND_USAGE_KEY, JSON.stringify(kindLog)).catch(() => {});
   }
 }
 
@@ -133,13 +149,21 @@ export function useUsageTime() {
   return totals;
 }
 
-/** Time per language today and over the last 7 days, the most time first */
+const readLanguages = () => {
+  const now = Date.now();
+  const books = languageTotals(kindLog.books ?? {}, now);
+  const lyrics = languageTotals(kindLog.lyrics ?? {}, now);
+  const of = (totals: typeof books, language: string) => totals.find((t) => t.language === language) ?? { today: 0, week: 0 };
+  return languageTotals(languageLog, now).map((l) => ({ ...l, books: of(books, l.language), lyrics: of(lyrics, l.language) }));
+};
+
+/** Time per language today and over the last 7 days, the most time first, with its time in books and lyrics */
 export function useLanguageUsage() {
-  const [totals, setTotals] = useState(() => languageTotals(languageLog, Date.now()));
+  const [totals, setTotals] = useState(readLanguages);
   useEffect(() => {
     let alive = true;
-    void load().then(() => alive && setTotals(languageTotals(languageLog, Date.now())));
-    const timer = setInterval(() => setTotals(languageTotals(languageLog, Date.now())), 15_000);
+    void load().then(() => alive && setTotals(readLanguages()));
+    const timer = setInterval(() => setTotals(readLanguages()), 15_000);
     return () => {
       alive = false;
       clearInterval(timer);

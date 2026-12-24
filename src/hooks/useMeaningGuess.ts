@@ -8,7 +8,7 @@ import type { GuessSense } from '../utils/meaningGuess';
 /** How a guess went: what it filled Meaning to (0 for a miss) and what was typed or picked */
 export interface GuessResult {
   tap: string;
-  points: 0 | 75 | 100;
+  points: 0 | 50 | 100;
   given: string;
   /** The word as it was before the answer, where its bars move from */
   before: WordEntry;
@@ -39,7 +39,7 @@ export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = fals
   const key = sense ? meaningKey(sense.answer) : undefined;
   const active = enabled && !!tap && !!entry && !!sense && (!!result || (!coolingDown && guessedPoints(entry, key) === 0));
 
-  const answer = (points: 0 | 75 | 100, given: string) => {
+  const answer = (points: 0 | 50 | 100, given: string) => {
     if (!tap || !entry) return;
     const before = result?.before ?? entry;
     const replaces = result?.at;

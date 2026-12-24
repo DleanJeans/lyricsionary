@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { daysBetween } from '../utils/days';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
@@ -433,8 +434,7 @@ function shortDue(item: WordEntry, now: number): { text: string; due: boolean } 
   if (dueAt <= now) return { text: 'Due', due: true };
   const hours = Math.ceil((dueAt - now) / (60 * 60 * 1000));
   if (hours < 12) return { text: `in ${hours}h`, due: false };
-  const startOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
-  const days = Math.round((startOf(dueAt) - startOf(now)) / (24 * 60 * 60 * 1000));
+  const days = daysBetween(now, dueAt);
   if (days <= 0) return { text: `in ${hours}h`, due: false };
   return { text: days === 1 ? 'tomorrow' : `in ${days} days`, due: false };
 }

@@ -1,4 +1,5 @@
 import { meaningMatchScore } from './meaningInTranslation';
+import { createListeners } from './listeners';
 
 /**
  * Which of a song's languages a word of a mixed line is in, told by its meanings: the language whose
@@ -13,7 +14,7 @@ import { meaningMatchScore } from './meaningInTranslation';
 // Each word's meanings in a language, by language and lowercase spelling; an empty list when it has none there
 const meanings = new Map<string, string[]>();
 let version = 0;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 const keyOf = (word: string, language: string) => `${language.toLowerCase()}\u0000${word.toLowerCase()}`;
 
@@ -30,17 +31,14 @@ export function noteMeanings(word: string, language: string, texts: string[]): v
   if (kept && kept.length === texts.length && kept.every((t, i) => t === texts[i])) return;
   meanings.set(key, texts);
   version++;
-  listeners.forEach((listener) => listener());
+  notify();
 }
 
 /** Goes up each time a word's meanings are kept, so lines worked out before are worked out again */
 export const meaningsVersion = (): number => version;
 
 /** Calls back when meanings are kept; returns the way to stop */
-export function subscribeMeanings(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeMeanings = subscribe;
 
 /** Forgets every kept meaning (tests) */
 export function clearMeanings(): void {

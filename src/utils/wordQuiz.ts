@@ -1,4 +1,7 @@
 import { languageKey } from '../constants/languages';
+import { daysBetween } from './days';
+import { editDistance } from './editDistance';
+import { shuffle } from './shuffle';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
@@ -146,12 +149,7 @@ export function dueLabel(dueAt: number, now: number): string {
   if (ms <= 0) return 'Due for a quiz now';
   const hours = Math.ceil(ms / (60 * 60 * 1000));
   if (hours < 12) return `Next quiz in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-  const startOf = (t: number) => {
-    const d = new Date(t);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  };
-  const days = Math.round((startOf(dueAt) - startOf(now)) / DAY_MS);
+  const days = daysBetween(now, dueAt);
   if (days <= 0) return `Next quiz in ${hours} hours`;
   if (days === 1) return 'Next quiz tomorrow';
   return `Next quiz in ${days} days`;
@@ -328,29 +326,12 @@ export function ipaSimilarity(a: string | undefined, b: string | undefined): num
   const x = ipaSounds(a);
   const y = ipaSounds(b);
   if (!x.length || !y.length) return 0;
-  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= y.length; j++) {
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    }
-    row = next;
-  }
-  return 1 - row[y.length] / Math.max(x.length, y.length);
+  return 1 - editDistance(x, y) / Math.max(x.length, y.length);
 }
 
 // Most a similar sound adds to an option's score: under a same-type match (8), over a look-alike spelling
 const IPA_WEIGHT = 6;
 const soundScore = (word: WordEntry, target: WordEntry) => Math.round(ipaSimilarity(word.pronunciation, target.pronunciation) * IPA_WEIGHT);
-
-const shuffle = <T>(items: T[], random: () => number): T[] => {
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-};
 
 // The best scored, at random among equal scores so the same ones don't always come up
 function pickBest<T>(candidates: { item: T; score: number }[], count: number, random: () => number): T[] {
@@ -607,16 +588,6 @@ export function typedAnswerBox(initial = '', locked = false): TypedAnswerBox {
 export const accentPoints = (points: number) => Math.max(0.5, points / 2);
 
 const spokenForm = (text: string) => withoutAccents(typedForm(text)).replace(/[^\p{L}\p{N}]+/gu, '');
-
-function editDistance(a: string, b: string): number {
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = row;
-  }
-  return prev[b.length];
-}
 
 /**
  * Whether what a speech recognizer heard counts as the word. Looser than typing, since a recognizer

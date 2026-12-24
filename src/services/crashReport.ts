@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createListeners } from '../utils/listeners';
 import { markStartupCrashed } from './startupProgress';
 
 const KEY = '@lyricsionary_last_crash';
@@ -14,16 +15,10 @@ export interface CrashReport {
   shown?: boolean;
 }
 
-type Listener = (report: CrashReport) => void;
-const listeners = new Set<Listener>();
+const { subscribe, notify } = createListeners<CrashReport>();
 let installed = false;
 
-export const subscribeToCrashes = (listener: Listener) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+export const subscribeToCrashes = subscribe;
 
 export const saveCrash = async (report: CrashReport) => {
   try {
@@ -71,7 +66,7 @@ export const formatCrash = (report: CrashReport) =>
 
 const publish = (report: CrashReport) => {
   void saveCrash(report);
-  listeners.forEach((l) => l(report));
+  notify(report);
 };
 
 /** Shows a problem on the crash screen without an error being thrown (e.g. a start that never finishes) */

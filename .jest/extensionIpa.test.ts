@@ -1,4 +1,5 @@
-import { isIpaAck, lookupIpaViaExtension, ipaResultFromMessage, EXTENSION_ACK_MS } from '../src/utils/extensionIpa';
+import { isExtensionAck } from '../src/utils/extensionRequest';
+import { lookupIpaViaExtension, ipaResultFromMessage, EXTENSION_ACK_MS } from '../src/utils/extensionIpa';
 
 const ext = (extra: object) => ({ source: 'lyricsionary-extension', ...extra });
 
@@ -14,10 +15,10 @@ describe('ipaResultFromMessage', () => {
   });
 });
 
-describe('isIpaAck', () => {
+describe('isExtensionAck', () => {
   it('matches only the extension ack for the id', () => {
-    expect(isIpaAck(ext({ type: 'ipa-ack', id: 'a' }), 'a')).toBe(true);
-    expect(isIpaAck(ext({ type: 'ipa-ack', id: 'b' }), 'a')).toBe(false);
+    expect(isExtensionAck(ext({ type: 'ipa-ack', id: 'a' }), 'ipa-ack', 'a')).toBe(true);
+    expect(isExtensionAck(ext({ type: 'ipa-ack', id: 'b' }), 'ipa-ack', 'a')).toBe(false);
   });
 });
 

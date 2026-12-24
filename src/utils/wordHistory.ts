@@ -1,4 +1,5 @@
 import type { MasteryLevel, WordEntry, WordEvent } from '../types';
+import { daysBetween } from './days';
 import { LEVEL_SCORE } from './skills';
 
 /** A word keeps its most recent events, enough for its page without growing the saved words without end */
@@ -61,12 +62,7 @@ export function describeWordEvent(event: WordEvent, quizLabel?: string): string 
 
 /** "Today", "Yesterday", "3 days ago" or the date, for the history list */
 export function formatEventDay(at: number, now: number): string {
-  const startOfDay = (time: number) => {
-    const d = new Date(time);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  };
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  const days = daysBetween(at, now);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;

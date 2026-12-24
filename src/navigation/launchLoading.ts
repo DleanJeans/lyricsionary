@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../utils/listeners';
 import { getLanguageNameFromCode, languageLabel } from '../constants/languages';
 
 /**
@@ -14,7 +15,7 @@ export type LaunchPhase =
   | { kind: 'ready' };
 
 let phase: LaunchPhase = { kind: 'preparing', title: 'Getting things ready', waitFor: 'none' };
-const listeners = new Set<() => void>();
+const phaseChange = createListeners();
 
 export function getLaunchPhase(): LaunchPhase {
   return phase;
@@ -25,7 +26,7 @@ export function setLaunchPhase(next: LaunchPhase) {
   if (phase.kind === 'ready') return;
   if (next.kind !== phase.kind) stepWatchers.forEach((w) => w(next.kind));
   phase = next;
-  listeners.forEach((l) => l());
+  phaseChange.notify();
 }
 
 /** Told each step of the start as it ends, and each phase as it begins, for the timing recorder (LYR-177) */
@@ -57,10 +58,7 @@ export function launchHidesTabBar(p: LaunchPhase): boolean {
 
 export function useLaunchPhase(): LaunchPhase {
   return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
+    phaseChange.subscribe,
     getLaunchPhase,
     getLaunchPhase
   );
@@ -158,8 +156,8 @@ export function shownAt(run: BarRun, now: number): number {
 
 let progress: LaunchProgress = { base: 0, steps: [], done: [] };
 let finishedSteps = new Set<string>();
-const progressListeners = new Set<() => void>();
-const progressChanged = () => progressListeners.forEach((l) => l());
+const progressListeners = createListeners();
+const progressChanged = progressListeners.notify;
 
 export function getLaunchProgress(): LaunchProgress {
   return progress;
@@ -190,10 +188,7 @@ export function finishLaunchStep(...names: string[]) {
 
 export function useLaunchProgress(): LaunchProgress {
   return useSyncExternalStore(
-    (l) => {
-      progressListeners.add(l);
-      return () => progressListeners.delete(l);
-    },
+    progressListeners.subscribe,
     getLaunchProgress,
     getLaunchProgress
   );
@@ -204,21 +199,18 @@ export function useLaunchProgress(): LaunchProgress {
  * (LYR-177), so it never vanishes half way; this says it has finished and can go.
  */
 let coverGone = false;
-const coverListeners = new Set<() => void>();
+const coverListeners = createListeners();
 export function launchCoverGone(): boolean {
   return coverGone;
 }
 export function hideLaunchCover() {
   if (coverGone) return;
   coverGone = true;
-  coverListeners.forEach((l) => l());
+  coverListeners.notify();
 }
 export function useLaunchCoverShown(phase: LaunchPhase): boolean {
   const gone = useSyncExternalStore(
-    (l) => {
-      coverListeners.add(l);
-      return () => coverListeners.delete(l);
-    },
+    coverListeners.subscribe,
     launchCoverGone,
     launchCoverGone
   );

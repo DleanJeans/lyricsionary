@@ -1,4 +1,5 @@
 import { splitLyricTokens } from './cleanLyrics';
+import { shuffle } from './shuffle';
 import { isCjkWord } from './cjkWords';
 
 /**
@@ -13,13 +14,10 @@ export function lineDrillPieces(line: string): string[] {
 
 /** The pieces' indexes shuffled, never in the line's own order when another order is possible */
 export function shufflePieces(pieces: string[], random = Math.random): number[] {
-  const order = pieces.map((_, i) => i);
+  let order = pieces.map((_, i) => i);
   const distinct = new Set(pieces.map((p) => p.toLowerCase())).size > 1;
   for (let attempt = 0; attempt < 10; attempt++) {
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    order = shuffle(order, random);
     if (!distinct || order.some((index, i) => pieces[index].toLowerCase() !== pieces[i].toLowerCase())) break;
   }
   return order;

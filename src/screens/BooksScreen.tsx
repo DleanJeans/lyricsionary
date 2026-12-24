@@ -25,7 +25,7 @@ import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
 import { useSyncStatus } from '../services/sync/cloudSync';
-import { formatBytes } from '../utils/books/driveBooks';
+import { formatBytes } from '../utils/storageUsage';
 
 interface PendingImport {
   fileName: string;

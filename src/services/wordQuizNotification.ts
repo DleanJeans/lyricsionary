@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { shuffle } from '../utils/shuffle';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
@@ -67,7 +68,7 @@ function pickItem(words: WordEntry[], now: number): ReviewItem | null {
   const due = dueWords(words, now).filter((w) => !isLanguageExcluded(excludedLanguages, w.language));
   if (!due.length) return null;
   // Shuffle so the same words don't come first every time
-  const shuffled = [...due].sort(() => Math.random() - 0.5).slice(0, 40);
+  const shuffled = shuffle(due).slice(0, 40);
   const items = buildReviewItems(shuffled, words, Math.random, new Map(), songs);
   // A notification shows the line's translation, so quiz types asked without it aren't sent
   return items.find((i) => !i.lineTyping && !i.listen && !i.ipa && i.way !== 'speak' && i.way !== 'word' && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
@@ -76,8 +77,8 @@ function pickItem(words: WordEntry[], now: number): ReviewItem | null {
 /** The 3 options to show: the right one and two others, in random order */
 function threeOptions(options: string[], answerIndex: number): { options: string[]; answerIndex: number } {
   const answer = options[answerIndex];
-  const others = options.filter((_, i) => i !== answerIndex).sort(() => Math.random() - 0.5).slice(0, MAX_OPTIONS - 1);
-  const shown = [...others, answer].sort(() => Math.random() - 0.5);
+  const others = shuffle(options.filter((_, i) => i !== answerIndex)).slice(0, MAX_OPTIONS - 1);
+  const shown = shuffle([...others, answer]);
   return { options: shown, answerIndex: shown.indexOf(answer) };
 }
 

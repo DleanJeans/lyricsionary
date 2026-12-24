@@ -1,4 +1,5 @@
 import { canHear } from './voiceAvailable';
+import { shuffle } from './shuffle';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
@@ -905,12 +906,7 @@ export function moreRoundSize(sessionLength: number, startSize: number, pickedSi
  * so one language's words don't all come in a row
  */
 export function pickReviewItems(items: ReviewItem[], size: number, random = Math.random): ReviewItem[] {
-  const picked = items.slice(0, size);
-  for (let i = picked.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [picked[i], picked[j]] = [picked[j], picked[i]];
-  }
-  return picked;
+  return shuffle(items.slice(0, size), random);
 }
 
 /** How many words the review shown when the app opens asks */
@@ -939,6 +935,62 @@ export const RECENT_SONG_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENT_SONGS_AFTER_ABSENCE = 3;
 
 /**
+ * Picks for the review shown when the app opens, one at a time from each song's queue. `queue` lists what
+ * can be asked for some due words, and `idsOf` the words one pick asks, so none is asked twice
+ */
+function pickLaunch<T>(
+  { songs, words, now, size }: { songs: ReviewSong[]; words: WordEntry[]; now: number; size: number },
+  queue: (due: WordEntry[]) => Iterable<T>,
+  idsOf: (item: T) => string[],
+  onTake?: (item: T) => void
+): T[] {
+  const due = dueWords(words, now, words).filter(canReview);
+  if (!due.length) return [];
+  const sorted = songs.filter((s) => !s.archivedAt).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0));
+  let recentCount = sorted.filter((s) => now - (s.lastOpenedAt ?? 0) <= RECENT_SONG_MS).length;
+  if (!recentCount) recentCount = RECENT_SONGS_AFTER_ABSENCE;
+  const picked: T[] = [];
+  const taken = new Set<string>();
+  // Items come one at a time, so only the quizzes the review takes are built
+  const queueFor = (from: WordEntry[]): Iterator<T> | null => (from.length ? queue(from)[Symbol.iterator]() : null);
+  const songQueue = (song: { id: string }) => queueFor(due.filter((w) => w.contexts?.some((c) => c.songId === song.id)));
+  /** Takes the queue's next item whose words aren't asked yet; false when there is none left */
+  const takeNext = (from: Iterator<T>): boolean => {
+    for (let next = from.next(); !next.done; next = from.next()) {
+      const ids = idsOf(next.value);
+      if (ids.some((id) => taken.has(id))) continue;
+      picked.push(next.value);
+      ids.forEach((id) => taken.add(id));
+      onTake?.(next.value);
+      return true;
+    }
+    return false;
+  };
+  const fillFrom = (from: Iterator<T> | null) => {
+    while (from && picked.length < size && takeNext(from));
+  };
+  // Recent songs share the review a word at a time; older ones fill what is left one song at a time
+  const recentQueues = sorted.slice(0, recentCount).map(songQueue).filter((q): q is Iterator<T> => !!q);
+  while (picked.length < size && recentQueues.length) {
+    for (let i = 0; i < recentQueues.length && picked.length < size; ) {
+      if (takeNext(recentQueues[i])) i++;
+      else recentQueues.splice(i, 1);
+    }
+  }
+  for (const song of sorted.slice(recentCount)) {
+    if (picked.length >= size) break;
+    fillFrom(songQueue(song));
+  }
+  // Still short (e.g. words saved from Look Up, or whose song was deleted): due words in no song
+  // asked yet, leaving out ones from archived songs
+  if (picked.length < size) {
+    const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
+    fillFrom(queueFor(due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)))));
+  }
+  return picked;
+}
+
+/**
  * The review to show when the app opens: due words from the songs opened in the last 7 days,
  * taken from each in turn so one song doesn't fill the review. If the last song was opened longer
  * ago than that (the user was away), the 3 songs opened last count as recent instead. What is
@@ -953,63 +1005,17 @@ export function buildLaunchReview(
   size = LAUNCH_REVIEW_SIZE,
   random = Math.random
 ): ReviewItem[] {
-  const due = dueWords(words, now, words).filter(canReview);
-  if (!due.length) return [];
-  const sorted = songs.filter((s) => !s.archivedAt).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0));
-  let recentCount = sorted.filter((s) => now - (s.lastOpenedAt ?? 0) <= RECENT_SONG_MS).length;
-  if (!recentCount) recentCount = RECENT_SONGS_AFTER_ABSENCE;
-  const groups = [sorted.slice(0, recentCount), sorted.slice(recentCount)];
-  const picked: ReviewItem[] = [];
-  const taken = new Set<string>();
   // The ways words are asked are balanced over the whole review, not each song's part
   const counts = new Map<ReviewWay, number>();
-  // Each song's items come one at a time, so only the quizzes the review takes are built
-  const queueFor = (song: { id: string }): Iterator<ReviewItem> | null => {
-    const songDue = due.filter((w) => w.contexts?.some((c) => c.songId === song.id));
-    return songDue.length ? reviewItems(songDue, words, random, new Map(counts), songs) : null;
-  };
-  const take = (item: ReviewItem) => {
-    if (taken.has(item.entry.id)) return false;
-    if (item.lineTyping?.graded.some((g) => taken.has(g.entry.id))) return false;
-    picked.push(item);
-    if (item.way) counts.set(item.way, (counts.get(item.way) ?? 0) + 1);
-    taken.add(item.entry.id);
-    item.lineTyping?.graded.forEach((g) => taken.add(g.entry.id));
-    return true;
-  };
-  // Recent songs share the review a word at a time; older ones fill what is left one song at a time
-  const recentQueues = groups[0].map(queueFor).filter((q): q is Iterator<ReviewItem> => !!q);
-  while (picked.length < size && recentQueues.length) {
-    for (let i = 0; i < recentQueues.length && picked.length < size; ) {
-      let next: IteratorResult<ReviewItem>;
-      do next = recentQueues[i].next();
-      while (!next.done && !take(next.value));
-      if (next.done) recentQueues.splice(i, 1);
-      else i++;
+  return pickLaunch(
+    { songs, words, now, size },
+    (due) => reviewItems(due, words, random, new Map(counts), songs),
+    (item) => [item.entry.id, ...(item.lineTyping?.graded.map((g) => g.entry.id) ?? [])],
+    (item) => {
+      if (item.way) counts.set(item.way, (counts.get(item.way) ?? 0) + 1);
     }
-  }
-  for (const song of groups[1]) {
-    if (picked.length >= size) break;
-    const queue = queueFor(song);
-    while (queue && picked.length < size) {
-      const next = queue.next();
-      if (next.done) break;
-      take(next.value);
-    }
-  }
-  // Still short (e.g. words saved from Look Up, or whose song was deleted): due words in no song
-  // asked yet, leaving out ones from archived songs
-  if (picked.length < size) {
-    const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
-    const rest = due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)));
-    for (const item of rest.length ? reviewItems(rest, words, random, new Map(counts), songs) : []) {
-      if (picked.length >= size) break;
-      take(item);
-    }
-  }
-  return picked;
+  );
 }
-
 
 /**
  * The words buildLaunchReview would ask, in its order, without building any quiz: building one
@@ -1017,49 +1023,7 @@ export function buildLaunchReview(
  * and shows the first quiz at once. A word whose quiz can't be made is skipped when it's built.
  */
 export function launchReviewWords(songs: ReviewSong[], words: WordEntry[], now = Date.now(), size = LAUNCH_REVIEW_SIZE): WordEntry[] {
-  const due = dueWords(words, now, words).filter(canReview);
-  if (!due.length) return [];
-  const sorted = songs.filter((s) => !s.archivedAt).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0));
-  let recentCount = sorted.filter((s) => now - (s.lastOpenedAt ?? 0) <= RECENT_SONG_MS).length;
-  if (!recentCount) recentCount = RECENT_SONGS_AFTER_ABSENCE;
-  const groups = [sorted.slice(0, recentCount), sorted.slice(recentCount)];
-  const picked: WordEntry[] = [];
-  const taken = new Set<string>();
-  // Each song's words in buildReviewItems' order
-  const queueFor = (song: { id: string }) => orderDueWords(due.filter((w) => w.contexts?.some((c) => c.songId === song.id)), songs, words);
-  const take = (w: WordEntry) => {
-    if (taken.has(w.id)) return false;
-    taken.add(w.id);
-    picked.push(w);
-    return true;
-  };
-  // Recent songs share the review a word at a time; older ones fill what is left one song at a time
-  const recentQueues = groups[0].map(queueFor).filter((q) => q.length);
-  while (picked.length < size && recentQueues.length) {
-    for (let i = 0; i < recentQueues.length && picked.length < size; ) {
-      const q = recentQueues[i];
-      while (q.length && !take(q.shift()!));
-      if (!q.length) recentQueues.splice(i, 1);
-      else i++;
-    }
-  }
-  for (const song of groups[1]) {
-    if (picked.length >= size) break;
-    for (const w of queueFor(song)) {
-      if (picked.length >= size) break;
-      take(w);
-    }
-  }
-  // Still short: due words in no song asked yet, leaving out ones from archived songs
-  if (picked.length < size) {
-    const archived = new Set(songs.filter((s) => s.archivedAt).map((s) => s.id));
-    const rest = due.filter((w) => !taken.has(w.id) && !w.contexts?.some((c) => c.songId && archived.has(c.songId)));
-    for (const w of orderDueWords(rest, songs, words)) {
-      if (picked.length >= size) break;
-      take(w);
-    }
-  }
-  return picked;
+  return pickLaunch({ songs, words, now, size }, (due) => orderDueWords(due, songs, words), (w) => [w.id]);
 }
 
 /** Every way Review can ask a word, to try one out: how it's asked, and which words suit it */
@@ -1153,7 +1117,7 @@ export const QUIZ_TYPES: QuizType[] = [...ALL_QUIZ_TYPES].sort((a, b) => quizTyp
 /** A round of one quiz type with words of the language that suit it; answers count like a review's */
 export function buildTypeItems(type: QuizType, language: string, words: WordEntry[], songs: ReviewSong[], size = 5): ReviewItem[] {
   const pool = words.filter((w) => w.language === language && !isIgnoredForLines(w.word, w.language) && (!type.levels || type.levels.includes(w.masteryLevel ?? 'Seen')));
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const shuffled = shuffle(pool);
   // Built a few words at a time, since every quiz is compared with all the saved words and building
   // them all is slow; most words suit a type, so the first few are enough
   const force = planOf(type);

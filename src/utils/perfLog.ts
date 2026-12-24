@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createListeners } from './listeners';
 import { useLayoutEffect } from 'react';
 
 /**
@@ -19,7 +20,7 @@ let started = 0;
 let events: Event[] = [];
 let ticker: ReturnType<typeof setInterval> | null = null;
 let lastTick = 0;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
@@ -46,7 +47,7 @@ export function setPerfOn(value: boolean) {
       lastTick = t;
     }, TICK_MS);
   }
-  listeners.forEach((l) => l());
+  notify();
 }
 
 export function loadPerfOn() {
@@ -57,12 +58,7 @@ export function loadPerfOn() {
     .catch(() => {});
 }
 
-export function onPerfChange(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const onPerfChange = subscribe;
 
 export function perfMark(label: string) {
   if (on) push({ t: now() - started, kind: 'mark', label });

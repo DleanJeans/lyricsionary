@@ -105,8 +105,3 @@ export function multipartBody(metadata: object, content: string, contentType: st
   ].join('\r\n');
 }
 
-/** "4.1 MB", "640 KB" */
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1000))} KB`;
-}

@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { daysBetween } from './days';
+import { createListeners } from './listeners';
 import type { WordEntry } from '../types';
 import type { LanguageLevelRows } from './reviewLevels';
 
@@ -62,15 +64,9 @@ let open = false;
 let current: ReviewLog | null = null;
 /** The log of the round that ended last, which Review done adds its result to */
 let lastEnded: ReviewLog | null = null;
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+const { subscribe, notify } = createListeners();
 
-export function subscribeReviewLogs(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const subscribeReviewLogs = subscribe;
 
 export async function loadReviewLogs(): Promise<ReviewLog[]> {
   if (logs) return logs;
@@ -220,15 +216,9 @@ export function allReviews(saved: ReviewLog[], words: WordEntry[]): ReviewLog[] 
   return [...real, ...rebuildReviews(words, firstSaved)].sort((a, b) => b.startedAt - a.startedAt);
 }
 
-const startOfDay = (t: number) => {
-  const d = new Date(t);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
 /** The day heading a review sits under: Today, Yesterday, else e.g. "Mon, Dec 7" (with the year when not this year) */
 export function reviewDayLabel(at: number, now = Date.now()): string {
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86400000);
+  const days = daysBetween(at, now);
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   const d = new Date(at);

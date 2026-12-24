@@ -1,4 +1,6 @@
 import { getLanguageNameFromCode } from '../constants/languages';
+import { editDistance } from './editDistance';
+import { shuffle } from './shuffle';
 
 /**
  * Write mode (Learn's third tab): what you wrote in the language you're learning, compared word by
@@ -72,18 +74,6 @@ export function tokenize(text: string): { text: string; word: boolean }[] {
 
 export const normalizeWord = (word: string) => word.normalize('NFC').replace(/’/g, "'").toLowerCase();
 const plain = (word: string) => normalizeWord(word).normalize('NFD').replace(/\p{M}/gu, '');
-
-function editDistance(a: string, b: string): number {
-  const x = [...a];
-  const y = [...b];
-  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[y.length];
-}
 
 /**
  * Whether two different words are close: the same but for accents, a slip of a letter or two,
@@ -305,11 +295,7 @@ export function scrambleWords(translation: string, random: () => number = Math.r
   const same = (a: string[]) => a.every((w, i) => w === words[i]);
   let out = words;
   for (let tries = 0; tries < 5 && same(out); tries++) {
-    out = [...words];
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
-    }
+    out = shuffle(words, random);
   }
   // Still in DeepL's order (e.g. all the same word or a stuck random): move the first word to the end
   return same(out) ? [...words.slice(1), words[0]] : out;

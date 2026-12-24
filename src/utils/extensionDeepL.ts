@@ -2,6 +2,8 @@
 // background tab, puts the text in, reads the translation and sends it back. Without the extension nothing
 // answers and the caller falls back (the Editor opens DeepL in a tab to copy from)
 import { APP_SOURCE, EXTENSION_SOURCE } from './extensionImport';
+import { requestFromExtension } from './extensionRequest';
+import { createListeners } from './listeners';
 
 /** How long the extension has to say it got the request before the app assumes it isn't installed */
 export const DEEPL_ACK_MS = 1500;
@@ -21,12 +23,6 @@ export function deeplResultFromMessage(data: unknown, id: string): { source: str
   return { source: typeof from === 'string' ? from : '', text };
 }
 
-/** Whether a message is the extension's 'deepl-ack' for request `id` */
-export function isDeepLAck(data: unknown, id: string): boolean {
-  const d = data as { source?: unknown; type?: unknown; id?: unknown } | null;
-  return !!d && d.source === EXTENSION_SOURCE && d.type === 'deepl-ack' && d.id === id;
-}
-
 export interface DeepLRequest {
   /** DeepL's page with the languages and text in its address (deeplTabUrl) */
   url: string;
@@ -44,28 +40,14 @@ export interface DeepLRequest {
  * or null when the extension isn't there to answer
  */
 export function translateViaExtension({ url, text, session }: DeepLRequest): Promise<string | null> {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !isDeepLTranslatorUrl(url)) return resolve(null);
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    let acked = false;
-    const finish = (value: string | null) => {
-      clearTimeout(ackTimer);
-      clearTimeout(doneTimer);
-      window.removeEventListener('message', onMessage);
-      resolve(value);
-    };
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      if (isDeepLAck(event.data, id)) acked = true;
-      const result = deeplResultFromMessage(event.data, id);
-      if (result) finish(result.text);
-    };
-    const ackTimer = setTimeout(() => {
-      if (!acked) finish(null);
-    }, DEEPL_ACK_MS);
-    const doneTimer = setTimeout(() => finish(''), DEEPL_TRANSLATE_MS);
-    window.addEventListener('message', onMessage);
-    window.postMessage({ source: APP_SOURCE, type: 'deepl-translate', id, url, text, session }, window.location.origin);
+  if (!isDeepLTranslatorUrl(url)) return Promise.resolve(null);
+  return requestFromExtension({
+    message: { type: 'deepl-translate', url, text, session },
+    ackType: 'deepl-ack',
+    read: (data, id) => deeplResultFromMessage(data, id)?.text ?? null,
+    ackMs: DEEPL_ACK_MS,
+    timeoutMs: DEEPL_TRANSLATE_MS,
+    onTimeout: '',
   });
 }
 
@@ -88,12 +70,12 @@ export type ExtensionDeepLStatus = 'checking' | 'missing' | 'disconnected' | 're
 let status: ExtensionDeepLStatus = 'checking';
 let listening = false;
 let missingTimer: ReturnType<typeof setTimeout> | null = null;
-const subscribers = new Set<(s: ExtensionDeepLStatus) => void>();
+const { subscribe, notify } = createListeners<ExtensionDeepLStatus>();
 
 function setStatus(next: ExtensionDeepLStatus) {
   if (next === status) return;
   status = next;
-  subscribers.forEach((fn) => fn(next));
+  notify(next);
 }
 
 /** Whether a message is the extension saying it can translate with DeepL */
@@ -153,12 +135,7 @@ export function getExtensionDeepLStatus(): ExtensionDeepLStatus {
 }
 
 /** Calls `fn` with each new status; returns the unsubscribe */
-export function subscribeExtensionDeepL(fn: (s: ExtensionDeepLStatus) => void): () => void {
-  subscribers.add(fn);
-  return () => {
-    subscribers.delete(fn);
-  };
-}
+export const subscribeExtensionDeepL = subscribe;
 
 /** Whether the installed extension can translate with DeepL (false until it says so) */
 export function hasExtensionDeepL(): boolean {

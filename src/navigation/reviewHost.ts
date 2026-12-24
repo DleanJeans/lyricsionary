@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../utils/listeners';
 import type { ReviewItem } from '../utils/reviewQuiz';
 import type { AppMode, WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
@@ -48,8 +49,7 @@ let appMode: () => AppMode = () => 'songs';
 export function setReviewModeSource(source: () => AppMode) {
   appMode = source;
 }
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+const { subscribe, notify } = createListeners();
 
 function openLearn() {
   if (!navigationRef.isReady()) return;
@@ -104,11 +104,6 @@ export const reviewSourceOf = (review: Pick<HostedReview, 'source' | 'scope'>): 
   review.source ?? (review.scope === 'song' ? 'songs' : 'all');
 
 export const getHostedReview = () => current;
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 
 export const useHostedReview = () => useSyncExternalStore(subscribe, () => current, () => current);
 

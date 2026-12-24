@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../utils/listeners';
 
 /**
  * A review that stepped aside, hidden, not closed: for a Look Up page, which brings it back once it's
@@ -8,8 +9,7 @@ export type ReviewAside = 'lookup' | 'song';
 
 let resume: (() => void) | null = null;
 let aside: ReviewAside | null = null;
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+const { subscribe, notify } = createListeners();
 
 export function setReviewResume(fn: (() => void) | null, reason: ReviewAside = 'lookup') {
   resume = fn;
@@ -35,11 +35,6 @@ export function resumeReview(reason?: ReviewAside): boolean {
   fn();
   return true;
 }
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 
 /** Why a review is stepped aside right now, or null when none is */
 export const useReviewAside = () => useSyncExternalStore(subscribe, () => aside, () => aside);

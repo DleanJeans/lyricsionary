@@ -1,4 +1,5 @@
 import { languageKey } from '../constants/languages';
+import { shuffle } from './shuffle';
 
 /**
  * A vocabulary size test: pages of words, each page 1,000 words further down a language's frequency list,
@@ -102,15 +103,6 @@ export interface PageAnswer {
 
 // A word to ask about: not an elided start like j', nor a single letter
 const askable = (word: string) => word.length > 1 && !/['’]$/.test(word);
-
-function shuffle<T>(items: T[], random: () => number): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
 
 /** How many bands the list has */
 export const bandCount = (list: VocabList) => Math.ceil(list.words.length / BAND_SIZE);

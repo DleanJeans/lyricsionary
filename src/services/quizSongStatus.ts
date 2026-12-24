@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../utils/listeners';
 import { isSameTrack } from '../utils/syncedLyrics';
 
 /** True when Spotify is already playing this song, e.g. it started when the song opened in Spotify */
@@ -27,8 +28,7 @@ export interface QuizSongStatus {
 let current: QuizSongStatus | null = null;
 /** "Quiz without the song": no pill until the next review starts */
 let skipped = false;
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+const { subscribe, notify } = createListeners();
 
 /** The pill's look for a state: busy ones spin, "playing" is green, the rest warn */
 export function pillForState(state: QuizSongStatus['state'], paused = false): { label: string; tone: 'busy' | 'ok' | 'warn' | 'disconnected'; busy: boolean } {
@@ -59,11 +59,6 @@ export function skipQuizSong() {
 export function resetQuizSongSkip() {
   skipped = false;
 }
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 
 export const useQuizSongStatus = () => useSyncExternalStore(subscribe, () => current, () => current);
 

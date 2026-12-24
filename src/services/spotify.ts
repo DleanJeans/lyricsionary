@@ -1,4 +1,5 @@
 import type { Song } from '../types';
+import { createListeners } from '../utils/listeners';
 import { playQuizTrackVia } from '../utils/quizTrackPlayback';
 import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
 import { getSyncedLyrics } from './syncedLyrics';
@@ -84,16 +85,13 @@ export async function isSpotifyConnected(): Promise<boolean> {
   return !!(await AsyncStorage.getItem(AUTH_KEY));
 }
 
-const signOutListeners = new Set<() => void>();
+const signOut = createListeners();
 /** Runs when the saved sign-in is dropped (Disconnect, or Spotify refusing the token), so the app's "connected" flag follows */
-export const onSpotifySignOut = (listener: () => void) => {
-  signOutListeners.add(listener);
-  return () => void signOutListeners.delete(listener);
-};
+export const onSpotifySignOut = signOut.subscribe;
 
 export async function signOutOfSpotify(): Promise<void> {
   await AsyncStorage.removeItem(AUTH_KEY);
-  signOutListeners.forEach((listener) => listener());
+  signOut.notify();
 }
 
 const randomString = (length: number) => {

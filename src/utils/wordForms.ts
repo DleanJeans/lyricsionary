@@ -1,4 +1,5 @@
 import { MASTERY_LEVELS, type WordContext, type WordEntry } from '../types';
+import { editDistance } from './editDistance';
 import type { QuizStats } from './wordQuiz';
 import { mergeHistories } from './wordHistory';
 import { findWordSpots } from './wordLines';
@@ -343,15 +344,7 @@ export function spellingSimilarity(a: string, b: string): number {
   const y = [...plain(b)];
   let prefix = 0;
   while (prefix < x.length && prefix < y.length && x[prefix] === y[prefix]) prefix++;
-  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= y.length; j++) {
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    }
-    row = next;
-  }
-  const edits = row[y.length];
+  const edits = editDistance(x, y);
   const longest = Math.max(x.length, y.length, 1);
   return prefix * 2 - edits + (1 - edits / longest);
 }

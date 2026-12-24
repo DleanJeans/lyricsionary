@@ -5,22 +5,14 @@
 // Everything is read into memory once, so reads are instant like on the phone; writes go to IndexedDB
 // in the background, in order.
 
-const DB_NAME = 'lyricsionary';
+import { createWebStore } from './webStore';
+
 const STORE = 'keyvalue';
+const webStore = createWebStore('lyricsionary', STORE);
 
 let cache: Map<string, string> | null = null;
 let ready: Promise<Map<string, string>> | null = null;
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return dbPromise;
-}
+let openDb = webStore.open;
 
 function readAll(db: IDBDatabase): Promise<Map<string, string>> {
   return new Promise((resolve, reject) => {
@@ -67,8 +59,7 @@ function load(): Promise<Map<string, string>> {
     } catch (e) {
       console.warn('IndexedDB is not available, using localStorage', e);
       map = new Map();
-      dbPromise = Promise.reject(e);
-      dbPromise.catch(() => {});
+      openDb = () => Promise.reject(e);
     }
     // Data saved before the move to IndexedDB is in localStorage: bring it over once
     try {

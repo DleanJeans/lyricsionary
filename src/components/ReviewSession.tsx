@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { shuffle } from '../utils/shuffle';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -295,11 +296,7 @@ function SayAction({ icon, label, onPress }: { icon: string; label: string; onPr
 
 /** The same options in another order, so a retried word isn't answered from where it was */
 function reshuffle(quiz: Quiz): Quiz {
-  const order = quiz.options.map((_, i) => i);
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
+  const order = shuffle(quiz.options.map((_, i) => i));
   return { options: order.map((i) => quiz.options[i]), answerIndex: order.indexOf(quiz.answerIndex) };
 }
 

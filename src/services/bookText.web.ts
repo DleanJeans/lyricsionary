@@ -1,4 +1,5 @@
 import type { BookText } from '../types';
+import { createWebStore } from './webStore';
 import { resplitBookText } from '../utils/books/sentences';
 
 /**
@@ -6,53 +7,30 @@ import { resplitBookText } from '../utils/books/sentences';
  * (webAsyncStorage), which reads everything into memory at start: a novel is about 0.3 to 1 MB of text.
  */
 
-const DB_NAME = 'lyricsionary-books';
-const STORE = 'texts';
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return dbPromise;
-}
-
-function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDb().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const request = work(db.transaction(STORE, mode).objectStore(STORE));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }),
-  );
-}
+const store = createWebStore('lyricsionary-books', 'texts');
 
 export async function saveBookText(text: BookText): Promise<void> {
-  await run('readwrite', (store) => store.put(JSON.stringify(text), text.bookId));
+  await store.put(text.bookId, JSON.stringify(text));
 }
 
 export async function loadBookText(bookId: string): Promise<BookText | null> {
-  const json = await run<string | undefined>('readonly', (store) => store.get(bookId));
+  const json = await store.get(bookId);
   return json ? resplitBookText(JSON.parse(json) as BookText) : null;
 }
 
 export async function deleteBookText(bookId: string): Promise<void> {
-  await run('readwrite', (store) => store.delete(bookId));
+  await store.remove(bookId);
 }
 
 // The books' ranked words (services/bookCounts), beside the texts under a key no book has
 const COUNTS_KEY = '__word-counts';
 
 export async function saveBookCounts(json: string): Promise<void> {
-  await run('readwrite', (store) => store.put(json, COUNTS_KEY));
+  await store.put(COUNTS_KEY, json);
 }
 
 export async function loadBookCounts(): Promise<string | null> {
-  return (await run<string | undefined>('readonly', (store) => store.get(COUNTS_KEY))) ?? null;
+  return store.get(COUNTS_KEY);
 }
 
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */

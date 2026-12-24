@@ -1,9 +1,9 @@
+import { isExtensionAck } from '../src/utils/extensionRequest';
 import {
   DEEPL_ACK_MS,
   closeDeepLSession,
   deeplResultFromMessage,
   hasExtensionDeepL,
-  isDeepLAck,
   isDeepLFeatureMessage,
   isDeepLTranslatorUrl,
   translateViaExtension,
@@ -48,10 +48,10 @@ describe('deeplResultFromMessage', () => {
   });
 });
 
-describe('isDeepLAck / isDeepLFeatureMessage', () => {
+describe('isExtensionAck / isDeepLFeatureMessage', () => {
   it('matches only the extension messages', () => {
-    expect(isDeepLAck(ext({ type: 'deepl-ack', id: 'a' }), 'a')).toBe(true);
-    expect(isDeepLAck(ext({ type: 'deepl-ack', id: 'b' }), 'a')).toBe(false);
+    expect(isExtensionAck(ext({ type: 'deepl-ack', id: 'a' }), 'deepl-ack', 'a')).toBe(true);
+    expect(isExtensionAck(ext({ type: 'deepl-ack', id: 'b' }), 'deepl-ack', 'a')).toBe(false);
     expect(isDeepLFeatureMessage(ext({ type: 'features', deepl: true }))).toBe(true);
     expect(isDeepLFeatureMessage(ext({ type: 'features' }))).toBe(false);
     expect(isDeepLFeatureMessage({ source: 'evil', type: 'features', deepl: true })).toBe(false);

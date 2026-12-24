@@ -9,7 +9,8 @@ import {
   allowDrive, checkImportFolder, listDriveFolders, loadDriveSettings, prepareDrive, saveBooksToDrive, setImportFolder, setKeepInDrive, useDriveBooks,
 } from '../services/driveBooks';
 import type { DriveFile } from '../services/drive';
-import { formatBytes, needsSaving } from '../utils/books/driveBooks';
+import { needsSaving } from '../utils/books/driveBooks';
+import { formatBytes } from '../utils/storageUsage';
 import { Text } from './Text';
 
 const KEEP_LABEL = 'Keep books in Google Drive';

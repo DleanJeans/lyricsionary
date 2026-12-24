@@ -87,17 +87,19 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       </Text>
       {picking && quiz ? (
         <>
-          {quiz.options.map((option, i) => (
-            <TouchableOpacity
-              key={option}
-              style={[styles.option, picked === i && styles.optionOn]}
-              onPress={() => setPicked(i)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: picked === i }}
-            >
-              <Text style={styles.optionText}>{option}</Text>
-            </TouchableOpacity>
-          ))}
+          <View style={styles.options}>
+            {quiz.options.map((option, i) => (
+              <TouchableOpacity
+                key={option}
+                style={[styles.option, picked === i && styles.optionOn]}
+                onPress={() => setPicked(i)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: picked === i }}
+              >
+                <Text style={styles.optionText}>{option}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
           <TouchableOpacity
             style={[styles.check, styles.checkFull, picked === null && styles.disabled]}
             disabled={picked === null}
@@ -175,7 +177,9 @@ const styles = StyleSheet.create({
   hintLabel: { marginTop: 4, fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
   pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, alignItems: 'center' },
   pickText: { color: Colors.primaryLight, fontWeight: '700', fontSize: 14 },
-  option: { borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 10, paddingHorizontal: 12 },
+  // Two to a row (2x2); a long meaning wraps inside its cell, whose row grows with it
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: { flexBasis: '45%', flexGrow: 1, justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 10, paddingHorizontal: 12 },
   optionOn: { borderColor: Colors.primary },
   optionText: { color: Colors.text, fontSize: 15, textAlign: 'center' },
   link: { alignSelf: 'center', paddingVertical: 4 },

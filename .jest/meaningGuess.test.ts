@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { WordEntry } from '../src/types';
 import { useStore } from '../src/store/useStore';
 import { guessMatches, guessSense } from '../src/utils/meaningGuess';
@@ -65,4 +67,10 @@ describe('guessing a new word meaning (LYR-335)', () => {
     const base = { selected: null, dragRange: null, foundParagraph: null, loadingWords: new Set<string>() };
     expect(readRowSig(row, [['esprit pécheur']], { ...base, hidden: 'pécheur' })).not.toBe(readRowSig(row, [['esprit pécheur']], base));
   });
+});
+
+it('lays the four picks out two to a row (LYR-335)', () => {
+  const card = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
+  expect(card).toContain("options: { flexDirection: 'row', flexWrap: 'wrap'");
+  expect(card).toMatch(/option: \{ flexBasis: '45%', flexGrow: 1/);
 });

@@ -20,6 +20,7 @@ import {
   nextHint,
   acceptWriting,
   retryCooldownLeft,
+  isExactMatch,
   formatWaitLeft,
   savedWaitLeft,
   builtFromWords,
@@ -349,9 +350,11 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const check = (text = translation) => {
     if (!text || !guess.trim()) return;
     let compared: WriteResult;
+    // DeepL's line word for word reads back as the pasted sentence itself, so there's no way back to wait for
+    const backUsed = backText ?? (translating && isExactMatch(guess, text) ? lineSource : null);
     if (translating) {
       // Translate grades the foreign words your translation carried over
-      const read = compareTranslating(lineSource, guess, text, backText, { hints, sameWord });
+      const read = compareTranslating(lineSource, guess, text, backUsed, { hints, sameWord });
       compared = tiles ? builtFromWords(read) : read;
     } else {
       const plain = compareWriting(guess, text, { hints, sameWord });
@@ -359,7 +362,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       const read = shouldAccept(plain, backText, lineSource) ? acceptWriting(plain) : plain;
       compared = tiles ? builtFromWords(read) : read;
     }
-    setResult({ result: compared, translation: text, source: lineSource, back: backText ?? undefined });
+    setResult({ result: compared, translation: text, source: lineSource, back: backUsed ?? undefined });
     setStep('result');
     setChecking(false);
     const day = localDayOf(Date.now());
@@ -376,6 +379,9 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     })();
   };
 
+  // DeepL's line word for word needs no way back
+  const exact = !!translation && isExactMatch(guess, translation);
+
   // Check pressed before DeepL was done (both ways): checks once it is, or without the way back after a while
   useEffect(() => {
     if (!checking) return;
@@ -385,8 +391,8 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     return () => clearTimeout(timer);
   }, [checking]);
   useEffect(() => {
-    if (checking && translation && (backText || backWaitOver)) check(translation);
-  }, [checking, translation, backText, backWaitOver]);
+    if (checking && translation && (backText || backWaitOver || exact)) check(translation);
+  }, [checking, translation, backText, backWaitOver, exact]);
 
   const reset = () => {
     useEmbeddedLookup.getState().close();
@@ -470,7 +476,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const canCheck = !!guess.trim() && !!source.trim() && !checking;
   const checkNow = () => {
     if (!canCheck) return;
-    if (translation && backText) check();
+    if (translation && (backText || exact)) check();
     else setChecking(true);
   };
   // Ctrl+Enter (Cmd+Enter) checks from either box on web; a plain Enter still makes a new line

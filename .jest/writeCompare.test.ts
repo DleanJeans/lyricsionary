@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -186,5 +186,19 @@ describe('formatWaitLeft', () => {
     expect(formatWaitLeft(35 * 60000)).toBe('35m');
     expect(formatWaitLeft(60 * 60000)).toBe('1h');
     expect(formatWaitLeft(3 * 3600000 + 1)).toBe('4h');
+  });
+});
+
+describe('isExactMatch', () => {
+  it("is DeepL's line word for word, case and punctuation aside", () => {
+    expect(isExactMatch('ich konnte letzte Nacht nicht schlafen weil die Nachbarn so laut waren', DEEPL)).toBe(true);
+    expect(isExactMatch(MINE, DEEPL)).toBe(false);
+    expect(isExactMatch('', '')).toBe(false);
+    expect(isExactMatch('schlafen nicht', 'nicht schlafen')).toBe(false);
+  });
+
+  it('in Translate counts the whole pasted sentence without the way back', () => {
+    const result = compareTranslating('Ich bin müde.', 'I am tired', 'I am tired.', 'Ich bin müde.');
+    expect(result).toMatchObject({ right: 3, total: 3, foreign: true });
   });
 });

@@ -227,6 +227,16 @@ const expandContractions = (text: string) =>
     .replace(/'d\b/gi, ' would');
 
 /**
+ * Whether you wrote DeepL's line word for word (case and punctuation aside). Then putting yours back into the
+ * other language can't change the grade, so Check needn't wait for it
+ */
+export function isExactMatch(guessText: string, translationText: string): boolean {
+  const words = (text: string) => tokenize(text).filter((t) => t.word).map((t) => normalizeWord(t.text)).join(' ');
+  const written = words(guessText);
+  return !!written && written === words(translationText);
+}
+
+/**
  * Whether your translation, put back into the language you wrote in, says what you wrote: every word
  * of your sentence is there (in any order, another form counts) and nothing else is
  */

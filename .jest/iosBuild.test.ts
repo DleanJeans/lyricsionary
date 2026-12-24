@@ -9,11 +9,11 @@ const eas = JSON.parse(readFileSync(join(root, 'eas.json'), 'utf8'));
 const dirs: string[] = [];
 
 /** app.config.js as EAS reads it, from a folder with or without the iPhone's Google file */
-function configWith({ plist, env = {} }: { plist?: string; env?: Record<string, string> } = {}) {
+function configWith({ plist, plistName = 'GoogleService-Info.plist', env = {} }: { plist?: string; plistName?: string; env?: Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lyr-config-'));
   dirs.push(dir);
   for (const file of ['app.config.js', 'app.json']) copyFileSync(join(root, file), join(dir, file));
-  if (plist) writeFileSync(join(dir, 'GoogleService-Info.plist'), plist);
+  if (plist) writeFileSync(join(dir, plistName), plist);
   for (const [key, value] of Object.entries({ APP_VARIANT: 'preview', EAS_BUILD_PROFILE: '', ...env })) vi.stubEnv(key, value);
   return createRequire(join(dir, 'app.config.js'))('./app.config.js');
 }
@@ -64,5 +64,40 @@ describe('iPhone build config', () => {
     expect(eas.build.testflight).toEqual({ extends: 'preview', ios: { distribution: 'store' } });
     // Not set for both platforms: the preview APK keeps its own
     expect(eas.build.preview.distribution).toBeUndefined();
+  });
+});
+
+describe('iPhone version for a free Apple account', () => {
+  const free = { APP_VARIANT: 'free' };
+
+  it('has its own bundle ID, so the main one stays free for the paid builds', () => {
+    expect(configWith({ env: free }).ios.bundleIdentifier).toBe('com.dleanjeans.lyricsionary.free');
+    expect(configWith().ios.bundleIdentifier).toBe('com.dleanjeans.lyricsionary');
+  });
+
+  it('leaves push out, and opens when built with Xcode 27, in this version only', () => {
+    const own = ['./plugins/withoutPush', './plugins/withXcode27'];
+    expect(configWith({ env: free }).plugins).toEqual(expect.arrayContaining(own));
+    for (const APP_VARIANT of ['preview', 'production', 'development']) {
+      expect(configWith({ env: { APP_VARIANT } }).plugins.filter((plugin: unknown) => own.includes(plugin as string))).toEqual([]);
+    }
+  });
+
+  it("takes its own Google file, since the paid builds' one is for another bundle ID", () => {
+    expect(configWith({ plist: PLIST, env: free }).ios.googleServicesFile).toBeUndefined();
+    const config = configWith({ plist: PLIST, plistName: 'GoogleService-Info-free.plist', env: free });
+    expect(config.ios.googleServicesFile).toBe('./GoogleService-Info-free.plist');
+    expect(config.extra.iosGoogleSignIn).toBe(true);
+  });
+
+  it('has its Google file in the repo, made for its bundle ID', () => {
+    const plist = readFileSync(join(root, 'GoogleService-Info-free.plist'), 'utf8');
+    expect(plist).toContain(`<string>${configWith({ env: free }).ios.bundleIdentifier}</string>`);
+    expect(plist).toContain('REVERSED_CLIENT_ID');
+  });
+
+  it('keeps the Spotify sign-in link, the runtime version and Android as they are', () => {
+    const [paid, freeConfig] = [configWith(), configWith({ env: free })];
+    for (const key of ['scheme', 'runtimeVersion', 'android', 'name']) expect(freeConfig[key]).toEqual(paid[key]);
   });
 });

@@ -12,7 +12,7 @@ someone at a terminal (any computer), because Apple's sign-in is typed there.
 
 Both signed profiles use the `preview` update channel, like the preview APK.
 
-## First signed build
+## First signed build (paid account)
 1. Join the [Apple Developer Program](https://developer.apple.com/programs/).
 2. Google sign-in: in the [Firebase console](https://console.firebase.google.com/) open the `lyricsionary` project, add an
    iOS app with the bundle ID `com.dleanjeans.lyricsionary`, download `GoogleService-Info.plist` and commit it beside
@@ -23,6 +23,32 @@ Both signed profiles use the `preview` update channel, like the preview APK.
    EAS makes and keeps the certificates.
 5. For `testflight` only: `pnpm dlx eas-cli@latest submit --platform ios`, then add yourself as an internal tester in App
    Store Connect. Apple asks about encryption for each build until that's answered in the app config.
+
+## Free version, with a free Apple account
+`pnpm iphone` builds the app on a Mac with Xcode and installs it on a plugged-in iPhone. It's a Release build with its code
+inside, so it opens without the Mac. Apple stops it opening 7 days after each install; running the command again brings it
+back with its data, as long as the app isn't deleted first.
+
+It's the `free` variant in app.config.js:
+- No push entitlement, which free accounts can't sign (plugins/withoutPush.js). The review reminder and word quiz are
+  scheduled on the phone, so they don't need it. Only the push token row in Settings does.
+- Its own bundle ID, `com.dleanjeans.lyricsionary.free`. Apple won't move an ID from a free account to a paid one, so the
+  free version must never use the main one. A paid build later is a separate app: move the data with Settings > Data.
+- Works with Xcode 27 (plugins/withXcode27.js). Expo only does so by itself from SDK 58, and an app from before that closes
+  as it opens. The paid profiles don't have this fix, so they need Xcode 26, or SDK 58.
+
+First time:
+1. Install Xcode from the App Store (27, or 26.2 or later on macOS 26), open it once and let it add iOS. Also needed: Node
+   20.19 or later, pnpm and CocoaPods (`brew install node cocoapods`, `npm install -g pnpm`).
+2. In Xcode > Settings > Accounts, add your Apple Account, then Manage Certificates > + > Apple Development.
+3. Plug in the iPhone and tap Trust. Turn on Settings > Privacy & Security > Developer Mode, which restarts it.
+4. In the repo: `git pull`, then `pnpm iphone`, and pick the iPhone.
+5. On the iPhone, in Settings > General > VPN & Device Management, trust your Apple Account. Then open the app.
+
+After that, step 4 every 7 days. If signing fails, open `ios/Lyricsionary.xcworkspace`, pick your Personal Team under
+Signing & Capabilities, and set Product > Scheme > Edit Scheme > Run to Release before pressing Run.
+
+Google sign-in, sync and Drive come from `GoogleService-Info-free.plist`, the Firebase iOS app with the `.free` bundle ID.
 
 ## Updates over the air
 A push to main only publishes updates for Android (`--platform android` in the shared workflow in DleanJeans/expo-workflows

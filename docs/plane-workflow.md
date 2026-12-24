@@ -59,11 +59,12 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 ## Coordinator sync
 - Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.
 - Whenever a new message from the requester arrives in the project and at least 5 minutes have passed since the last sync (not since their previous message), the coordinator first runs the Plane sync for project `<TEAM>` via the thread "Run Plane sync for <TEAM>".
-- The sync thread only: starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done.
+- The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done.
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
 - The sync also sets any In Review issue back to In Progress while its thread is still working.
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Plane issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
 - The sync thread's thread list only shows the newest threads, so the coordinator's "Sync" ping must also list the threads the requester resolved since the last ping (title and thread id). The sync sets those issues Done and sends the coordinator a sectioned list (`**Set to Done (thread resolved)**`, one bullet per issue: `[<TEAM>-n](Plane URL) [short name](thread URL)`, two to four words) so the requester can see the sync works.
+- Every time the sync sets an issue Done (thread resolved) or back to In Progress (thread active again), it sends the coordinator a notice in the report layout below, one line per issue, so the requester can see the sync works.
 - If an issue is Done in Plane (set by the requester) but its thread is still open, the sync asks the coordinator to resolve that thread, since the sync thread cannot resolve other threads. If the requester writes in a resolved thread again, the sync moves the issue back to In Progress and tells the coordinator.
 - Always write `<TEAM>-n` as a link to its Plane issue.
 - Reports: concise, one bullet per issue, with this layout:

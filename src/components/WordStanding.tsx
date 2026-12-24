@@ -6,6 +6,8 @@ import { Colors } from '../constants/theme';
 import { languageKey } from '../constants/languages';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
+import { useBookFrequencies } from '../hooks/useBookFrequencies';
+import { useBooks } from '../store/useBooks';
 import { areSongWordsCounted, isRankingReady, precountSongWords, rankInSeenList, rankSavedWords } from '../utils/wordFrequency';
 import { buildLineIndex, isLineIndexBuilt, wordSentences } from '../utils/reviewQuiz';
 import { wrongNoteOf } from '../utils/wordHistory';
@@ -109,12 +111,16 @@ export default function WordStanding({ entry, before, placeholder = false, segme
   const mode: TopMode = normalizeReviewPriority(stored).most;
   // Missed ranks by answers, so it reads the words as they are now
   const allWords = useStore((s) => (mode === 'missed' ? s.words : null));
+  // In Book mode the Seen list counts the books' words, so the pill does too (LYR-313)
+  const booksSeen = useBooks((s) => s.appMode === 'books') && mode === 'seen';
+  const bookList = useBookFrequencies(booksSeen && !placeholder);
   const rank = useMemo(() => {
     if (placeholder) return null;
     if (mode === 'common') return commonRank(entry);
     if (mode === 'missed') return missedRank(entry, allWords ?? []);
+    if (booksSeen) return bookList ? rankInSeenList(entry, bookList, languageKey) : null;
     return rankInSeenList(entry, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey);
-  }, [placeholder, mode, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
+  }, [booksSeen, bookList, placeholder, mode, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
   // In the split pill, the wrong answers get a pill of their own beside Don't count (WrongPill)
   const wrongNote = segmented ? null : wrongNoteOf(entry);
   if (rank === null && !wrongNote && !before && !placeholder) return null;
@@ -193,11 +199,14 @@ export function QuizStandingPill({ entry, isWide, centered = false }: { entry: P
   // Seen needs every song counted; until then there is no pill rather than a long count while the quiz opens
   const ready = useFactsReady();
   const [showCount, setShowCount] = React.useState(false);
+  const booksSeen = useBooks((s) => s.appMode === 'books') && mode === 'seen';
+  const bookList = useBookFrequencies(booksSeen);
   const rank = useMemo(() => {
     if (mode === 'common') return commonRank(entry);
     if (mode === 'missed') return missedRank(entry, allWords ?? []);
+    if (booksSeen) return bookList ? rankInSeenList(entry, bookList, languageKey) : null;
     return ready ? rankInSeenList(entry, rankSavedWords(songs, ignoredWords, makeIgnoredWordChecker), languageKey) : null;
-  }, [mode, ready, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
+  }, [booksSeen, bookList, mode, ready, songs, ignoredWords, allWords, entry.word, entry.language, entry.forms, entry.quiz?.wrong]);
   if (rank === null) return null;
   const icon = <Ionicons name={mode === 'missed' ? 'close-circle-outline' : 'stats-chart-outline'} size={13} color={Colors.textSecondary} />;
   const place = mode === 'common' ? commonRangeLabel(rank) : `Top #${rank} ${mode}`;

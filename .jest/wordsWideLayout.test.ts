@@ -76,7 +76,7 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toContain('{countOnTop && trailing}');
     expect(words).toContain('{!countOnTop && trailing}');
-    expect(words).toContain('renderFrequencyItem(info, false, false, topColumns)');
+    expect(words).toContain('renderFrequencyItem(info, false, false, topColumns, booksMode)');
     expect(words).toMatch(/topColumns \? <View style=\{styles\.topFiltersSort\}>/);
   });
 

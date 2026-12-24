@@ -28,11 +28,16 @@ interface DropdownProps {
 /** A small button with a ▾ that opens its menu right under it */
 export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, children }: DropdownProps) {
   const buttonRef = useRef<View>(null);
+  // The anchor outlives `shown`: the menu keeps its place while the Modal fades out (LYR-324)
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [shown, setShown] = useState(false);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const open = () =>
-    buttonRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
-  const close = () => setAnchor(null);
+    buttonRef.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height });
+      setShown(true);
+    });
+  const close = () => setShown(false);
   const color = iconColor ?? (selected ? Colors.white : link ? Colors.primaryLight : Colors.textSecondary);
   const menuWidth = 240;
   // Lined up with the button's left edge, moved left when that would run off the screen
@@ -51,7 +56,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
         ]}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ expanded: !!anchor, selected }}
+        accessibilityState={{ expanded: shown, selected }}
       >
         {typeof icon === 'string' ? <Ionicons name={icon as IoniconName} size={15} color={color} /> : icon}
         {!!label && (
@@ -61,7 +66,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
         )}
         {!plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : link ? Colors.primaryLight : Colors.textMuted} />}
       </Pressable>
-      <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={close}>
+      <Modal visible={shown} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Close menu">
           <Pressable style={[styles.menu, { top, left, width: menuWidth, maxHeight: windowHeight - top - 24 }]}>
             <ScrollView bounces={false}>{children(close)}</ScrollView>

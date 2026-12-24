@@ -45,6 +45,7 @@ import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
 import { startDriveBooks } from './src/services/driveBooks';
 import CoverShrinker from './src/components/CoverShrinker';
+import { loadDeviceVoices } from './src/services/deviceVoices';
 import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
@@ -52,6 +53,8 @@ import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaR
 import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
 // The timing recorder (sidebar) shows each step of the start, to find what makes it slow (LYR-177)
 onLaunchStep((step) => perfMark(`start: ${step}`));
+
+loadDeviceVoices();
 
 // The app is always dark: tell Android, so web pages in the WebView (Google) get prefers-color-scheme: dark
 if (Platform.OS !== 'web') Appearance.setColorScheme('dark');

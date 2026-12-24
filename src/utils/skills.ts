@@ -1,3 +1,4 @@
+import { canHear } from './voiceAvailable';
 import { languageKey } from '../constants/languages';
 import type { MasteryLevel } from '../types';
 import { meaningKey } from './wordMeanings';
@@ -166,7 +167,7 @@ function hasNeed(word: SkillWord, need: Need): boolean {
     case 'ipa':
       return !!word.pronunciation?.trim();
     case 'audio':
-      return !!word.audio?.length;
+      return canHear(word);
     case 'speak':
       return isSpeakingOn(word.language);
   }
@@ -175,7 +176,7 @@ function hasNeed(word: SkillWord, need: Need): boolean {
 /** The quiz types the word can be asked (not bonus ones) */
 export const availableTypes = (word: SkillWord): SkillType[] => SKILL_TYPES.filter((t) => !t.bonus && t.needs.every((n) => hasNeed(word, n)));
 
-/** Whether the skill goes into the word's score: Listening only with a recording, Speaking only when it's on */
+/** Whether the skill goes into the word's score: Listening only with a recording or a voice, Speaking only when it's on */
 export function countsSkill(word: SkillWord, skill: Skill): boolean {
   if (skill === 'listening') return hasNeed(word, 'audio');
   if (skill === 'speaking') return isSpeakingOn(word.language);

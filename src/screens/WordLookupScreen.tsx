@@ -43,7 +43,7 @@ import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { meaningScores, wordScore } from '../utils/skills';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import PronunciationAudio from '../components/PronunciationAudio';
-import IpaBoxes from '../components/IpaBoxes';
+import IpaBoxes, { dashedBox } from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
 import { isHiddenBlank } from '../utils/hiddenBlankSense';
@@ -1514,20 +1514,24 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               </View>
             ) : (
               <>
-            <IpaBoxes value={pronunciation} onChange={setPronunciation} loading={searchingGoogleIpa || extensionSearching} />
-                {!numberWord && !(ipaSearch && lookupSource === 'google') && (
-                  <TouchableOpacity
-                    style={styles.ipaSearchButton}
-                    onPress={searchGoogleForIpa}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Find the IPA of ${displayWord} on Google`}
-                  >
-                    <Ionicons name="logo-google" size={14} color={Colors.primary} />
-                    <Text style={styles.ipaSearchButtonText}>{wiktionaryHasNoIpa && !pronunciation.trim() ? 'No IPA on Wiktionary. Find it on Google' : 'Find IPA on Google'}</Text>
-                  </TouchableOpacity>
-                )}
+            <IpaBoxes
+              value={pronunciation}
+              onChange={setPronunciation}
+              loading={searchingGoogleIpa || extensionSearching}
+              action={!numberWord && !(ipaSearch && lookupSource === 'google') && (
+                <TouchableOpacity
+                  style={styles.ipaSearchButton}
+                  onPress={searchGoogleForIpa}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Find the IPA of ${displayWord} on Google`}
+                >
+                  <Ionicons name="logo-google" size={14} color={Colors.primaryLight} />
+                  <Text style={styles.ipaSearchButtonText}>{wiktionaryHasNoIpa && !pronunciation.trim() ? 'No IPA on Wiktionary. Find it on Google' : 'Find IPA on Google'}</Text>
+                </TouchableOpacity>
+              )}
+            />
                 {viaExtension && !!pasteHint && ipaSearch && <Text style={styles.webIpaPasteHint}>{pasteHint}</Text>}
-                {ipaOptions.length > 0 && (
+                {ipaOptions.some((ipa) => ipa && !pronunciation.includes(ipa)) && (
                   <View style={styles.ipaResultsRow}>
                     {ipaOptions.filter(ipa => ipa && !pronunciation.includes(ipa)).map((ipa, index) => (
                       <TouchableOpacity
@@ -1546,12 +1550,14 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               </>
             )}
             {/* No recording: the device's voice says the word or phrase, once Wiktionary has answered */}
-            <PronunciationAudio
-              audio={pronunciationAudio}
-              wordId={savedWord?.id}
-              speechText={wiktionaryPronunciation.pending ? undefined : displayWord}
-              speechLanguage={language}
-            />
+            <View style={styles.ipaAudio}>
+              <PronunciationAudio
+                audio={pronunciationAudio}
+                wordId={savedWord?.id}
+                speechText={wiktionaryPronunciation.pending ? undefined : displayWord}
+                speechLanguage={language}
+              />
+            </View>
           </View>
 
           {skillsEntry && (
@@ -2034,21 +2040,18 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 8,
   },
-  ipaSearchButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    marginTop: 8,
-    paddingVertical: 6,
-  },
+  // Shares Add IPA's row, its text wrapping where the two don't fit on one line
+  ipaSearchButton: { ...dashedBox, flexGrow: 1, flexShrink: 1 },
+  // With the field's own gap, the audio buttons sit 8 under the IPA buttons, like those under each other
+  ipaAudio: { marginTop: -6 },
   webIpaPasteHint: {
     color: Colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   ipaSearchButtonText: {
-    color: Colors.primary,
+    flexShrink: 1,
+    color: Colors.primaryLight,
     fontSize: 14,
     fontWeight: '600',
   },

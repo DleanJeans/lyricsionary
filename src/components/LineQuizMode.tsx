@@ -19,10 +19,9 @@ import LineTypingQuiz from './LineTypingQuiz';
 import { makeIgnoredWordChecker } from '../store/useStore';
 import type { LearnLine } from './LearnLyricsView';
 import LineDrill from './LineDrill';
-import PronunciationAudio from './PronunciationAudio';
 import SwitchQuizButton from './SwitchQuizButton';
 import { Text } from './Text';
-import WordQuiz from './WordQuiz';
+import WordQuiz, { ListenAudio } from './WordQuiz';
 
 const GAP = '_____';
 
@@ -348,7 +347,7 @@ function LineQuestion({
           {after}
         </Text>
       )}
-      {mode === 'listen' && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay={!answered} onAutoPlayDone={() => setHeardEntry(entry.id)} />}
+      {mode === 'listen' && <ListenAudio entry={entry} autoPlay={!answered} onAutoPlayDone={() => setHeardEntry(entry.id)} />}
       {ipa && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hint ? (
         <Text style={styles.hint}>

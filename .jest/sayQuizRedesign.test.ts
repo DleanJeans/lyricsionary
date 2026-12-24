@@ -117,9 +117,9 @@ describe('Say the word layout (LYR-201 follow-up)', () => {
     expect(quiz.indexOf('<SpeakWordBox speech={speech}>{belowSpeak}</SpeakWordBox>')).toBe(mic);
     const below = session.indexOf('belowSpeak={speak ? (');
     expect(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below)).toBeGreaterThan(below);
-    expect(session.indexOf("kind === 'meaning' && !audioHidden && <PronunciationAudio", below)).toBeGreaterThan(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below));
+    expect(session.indexOf("kind === 'meaning' && !audioHidden && <ListenAudio", below)).toBeGreaterThan(session.indexOf('{speakIpa && <Text style={styles.ipa}>', below));
     // Nothing of the word's sound is drawn above the prompt any more
-    expect(session).not.toMatch(/\{speak && kind === 'meaning' && !answered && !audioHidden && <PronunciationAudio/);
+    expect(session).not.toMatch(/\{speak && kind === 'meaning' && !answered && !audioHidden && <ListenAudio/);
   });
 
   it('centers the flag button on the prompt line', () => {

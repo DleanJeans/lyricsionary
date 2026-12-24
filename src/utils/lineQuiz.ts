@@ -1,3 +1,4 @@
+import { canHear } from './voiceAvailable';
 import type { MasteryLevel, WordContext, WordEntry } from '../types';
 import { bestMeaningFor, meaningInTranslation, meaningMatchScore } from './meaningInTranslation';
 import type { PartOfSpeech } from './partOfSpeech';
@@ -259,7 +260,7 @@ function wordQuiz(
           now
         );
   // The way asked least so far among the ones the word has, as in Review
-  const ways = reviewWays(kind, { hasQuiz: !!quiz, hasLine: true, hasAudio: exact && !!entry.audio?.length, hasIpa: !!ipaText });
+  const ways = reviewWays(kind, { hasQuiz: !!quiz, hasLine: true, hasAudio: exact && canHear(entry), hasIpa: !!ipaText });
   if (!ways.length) return null;
   const fewest = Math.min(...ways.map((w) => counts.get(w) ?? 0));
   const least = ways.filter((w) => (counts.get(w) ?? 0) === fewest);

@@ -35,6 +35,14 @@ function voices(module: SpeechModule): Promise<Voice[]> {
   return voicesPromise;
 }
 
+/** False on an APK built before expo-speech was added */
+export const hasTextToSpeech = () => !!speechModule();
+
+export async function listVoices(): Promise<Voice[]> {
+  const module = speechModule();
+  return module ? voices(module) : [];
+}
+
 /** Whether the phone has a voice for this language (a BCP 47 tag, e.g. de or zh-CN) */
 export async function canSpeak(lang: string): Promise<boolean> {
   const module = speechModule();

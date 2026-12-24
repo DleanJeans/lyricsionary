@@ -16,6 +16,10 @@ function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+export const hasTextToSpeech = () => !!synth();
+
+export const listVoices = loadVoices;
+
 export async function canSpeak(lang: string): Promise<boolean> {
   if (!synth()) return false;
   return canSpeakWith(await loadVoices(), lang);

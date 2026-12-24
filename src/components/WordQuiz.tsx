@@ -764,6 +764,19 @@ function AudioPrefetch({ entry }: { entry: WordEntry }) {
   return null;
 }
 
+/**
+ * A listening quiz's sound: the word's recordings, fetched first for a word saved without any, and when
+ * there are none the device's voice says the word (LYR-320)
+ */
+export function ListenAudio({ entry, ...props }: { entry: WordEntry } & Omit<React.ComponentProps<typeof PronunciationAudio>, 'audio' | 'wordId' | 'speechText' | 'speechLanguage'>) {
+  const setWordAudio = useStore((s) => s.setWordAudio);
+  const wiktionary = useWiktionaryPronunciation(entry.word, entry.language, { savedAudio: entry.audio, needsIpa: false });
+  useEffect(() => {
+    if (!entry.audio && wiktionary.loaded && wiktionary.audio.length > 0) void setWordAudio(entry.id, wiktionary.audio);
+  }, [entry.id, entry.audio, wiktionary.loaded, wiktionary.audio, setWordAudio]);
+  return <PronunciationAudio {...props} audio={wiktionary.audio} wordId={entry.id} speechText={wiktionary.pending ? undefined : entry.word} speechLanguage={entry.language} />;
+}
+
 /** The word's recordings after an answer, to hear how it sounds. Fetched once for a word saved without any. */
 /** autoPlay plays the first recording once it's there, e.g. after a right answer */
 export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { entry: WordEntry; collapsed?: boolean; autoPlay?: boolean }) {

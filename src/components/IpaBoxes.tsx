@@ -11,6 +11,8 @@ interface IpaBoxesProps {
   onChange: (value: string) => void;
   /** A spinner in the first box while the IPA is searched for */
   loading?: boolean;
+  /** A button that shares Add IPA's row, e.g. Find IPA on Google */
+  action?: React.ReactNode;
 }
 
 const join = (boxes: string[]) => boxes.map((ipa) => ipa.trim()).filter(Boolean).join(', ');
@@ -19,7 +21,7 @@ const join = (boxes: string[]) => boxes.map((ipa) => ipa.trim()).filter(Boolean)
  * A word's pronunciation with each IPA in its own box: X removes one, Add IPA opens an empty one.
  * They are still saved as one comma-separated string, so a comma typed in a box starts a new box.
  */
-export default function IpaBoxes({ value, onChange, loading }: IpaBoxesProps) {
+export default function IpaBoxes({ value, onChange, loading, action }: IpaBoxesProps) {
   const [boxes, setBoxes] = useState<string[]>(() => {
     const ipas = splitIpas(value);
     return ipas.length > 0 ? ipas : [''];
@@ -99,15 +101,34 @@ export default function IpaBoxes({ value, onChange, loading }: IpaBoxesProps) {
           ) : null}
         </View>
       ))}
-      {canAdd && (
-        <TouchableOpacity style={styles.addBox} onPress={addBox} accessibilityRole="button" accessibilityLabel="Add another IPA">
-          <Ionicons name="add" size={18} color={Colors.primaryLight} />
-          <Text style={styles.addText}>Add IPA</Text>
-        </TouchableOpacity>
+      {(canAdd || !!action) && (
+        <View style={styles.addRow}>
+          {canAdd && (
+            <TouchableOpacity style={[styles.addBox, styles.addIpa]} onPress={addBox} accessibilityRole="button" accessibilityLabel="Add another IPA">
+              <Ionicons name="add" size={18} color={Colors.primaryLight} />
+              <Text style={styles.addText}>Add IPA</Text>
+            </TouchableOpacity>
+          )}
+          {action}
+        </View>
       )}
     </View>
   );
 }
+
+/** The dashed buttons under the IPA boxes */
+export const dashedBox = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 8,
+  borderRadius: 10,
+  borderWidth: 1,
+  borderStyle: 'dashed',
+  borderColor: Colors.border,
+  paddingHorizontal: 14,
+  paddingVertical: 11,
+} as const;
 
 const styles = StyleSheet.create({
   stack: {
@@ -134,17 +155,13 @@ const styles = StyleSheet.create({
   trailing: {
     paddingHorizontal: 14,
   },
-  addBox: {
+  addRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: Colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
   },
+  addBox: dashedBox,
+  // Beside a button with more to say, Add IPA keeps its own width
+  addIpa: { flexGrow: 1 },
   addText: {
     fontSize: 14,
     fontWeight: '600',

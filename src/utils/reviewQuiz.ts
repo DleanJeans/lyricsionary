@@ -1,3 +1,4 @@
+import { canHear } from './voiceAvailable';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { MasteryLevel, Song, WordContext, WordEntry } from '../types';
@@ -742,7 +743,7 @@ export function* reviewItems(
       if (!ready) {
         const target = targetFor(kind);
         const built = buildQuiz(kind, target, words, random, now);
-        const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: !!entry.audio?.length, hasIpa: !!ipaText, canSpeak: canAskSpeaking() && !!built && !speakingPaused() });
+        const ways = reviewWays(kind, { hasQuiz: !!built, hasLine: !!wordAt, hasAudio: canHear(entry), hasIpa: !!ipaText, canSpeak: canAskSpeaking() && !!built && !speakingPaused() });
         builtFor.set(kind, (ready = { target, built, ways }));
       }
       return ready;

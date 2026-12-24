@@ -43,7 +43,6 @@ import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../naviga
 import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
-import PronunciationAudio from './PronunciationAudio';
 import HintButton from './HintButton';
 import SayItRow, { type SayItState } from './SayItRow';
 import NextQuizNote from './NextQuizNote';
@@ -53,7 +52,7 @@ import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
-import WordQuiz, { AnswerAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
+import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { MASTERY_LEVELS, type AnswerDetails, type Song, type WordEntry } from '../types';
 import { QuizResumedContext } from '../hooks/useAnswerTimer';
 import { dueCountAt } from '../utils/reviewReminder';
@@ -1887,7 +1886,7 @@ function ReviewQuestion({
           />
         </View>
       ) : null}
-      {listen && !answered && <PronunciationAudio audio={entry.audio ?? []} wordId={entry.id} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
+      {listen && !answered && <ListenAudio entry={entry} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown && item.way !== 'word' ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
@@ -1896,7 +1895,7 @@ function ReviewQuestion({
         belowSpeak={speak ? (
           <View style={styles.sayBelow}>
             {speakIpa && <Text style={styles.ipa}>{formatIpa(speakIpa, true)}</Text>}
-            {kind === 'meaning' && !audioHidden && <PronunciationAudio key={cantSay ? 'again' : 'asked'} audio={entry.audio ?? []} wordId={entry.id} big={isWide} autoPlay={cantSay} />}
+            {kind === 'meaning' && !audioHidden && <ListenAudio key={cantSay ? 'again' : 'asked'} entry={entry} big={isWide} autoPlay={cantSay} />}
             {/* "I can't say it" in a gap quiz: the word's recording plays, to be said after it */}
             {kind === 'lyric' && cantSay ? (
               <View style={styles.sayAudio}>

@@ -262,8 +262,8 @@ interface AppState {
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
-  /** A new word's meaning guessed on its card (LYR-335): 75 or 100 fills Meaning, 0 only notes the miss */
-  guessMeaning: (id: string, points: 0 | 75 | 100, meaning: string | undefined, replaces?: number) => Promise<number | undefined>;
+  /** A new word's meaning guessed on its card (LYR-335): 50 or 100 fills Meaning, 0 only notes the miss */
+  guessMeaning: (id: string, points: 0 | 50 | 100, meaning: string | undefined, replaces?: number) => Promise<number | undefined>;
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number, details?: AnswerDetails) => Promise<WordEntry | undefined>;
   /** The word said into the mic after a right review answer (LYR-205): counts as Say the word, 5 points less for each hint */
   recordSayIt: (id: string, hints: number) => Promise<void>;
@@ -777,7 +777,7 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     // "My answer was right" takes the miss's place in the history, not a second answer after it
     const kept = replaces === undefined ? before.history : before.history?.filter((e) => e.at !== replaces);
-    const history = addWordEvent(kept, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 75 ? 'meaning' : undefined, meaningKey: meaning }));
+    const history = addWordEvent(kept, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 50 ? 'meaning' : undefined, meaningKey: meaning }));
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), history }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));

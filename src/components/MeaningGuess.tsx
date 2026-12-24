@@ -17,12 +17,12 @@ interface Props {
   /** Words whose meanings aren't offered as wrong ones, e.g. a German compound's parts */
   excludeWords?: string[];
   result: GuessResult | null;
-  onAnswer: (points: 0 | 75 | 100, given: string) => void;
+  onAnswer: (points: 0 | 50 | 100, given: string) => void;
 }
 
 /**
  * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
- * 75%, and the meaning shows only once answered
+ * 50%, and the meaning shows only once answered
  */
 export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer }: Props) {
   const [typed, setTyped] = useState('');
@@ -103,7 +103,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           <TouchableOpacity
             style={[styles.check, styles.checkFull, picked === null && styles.disabled]}
             disabled={picked === null}
-            onPress={() => picked !== null && onAnswer(picked === quiz.answerIndex ? 75 : 0, quiz.options[picked])}
+            onPress={() => picked !== null && onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked])}
             accessibilityRole="button"
             accessibilityLabel="Check answer"
           >
@@ -138,7 +138,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           </View>
           {canPick && (
             <>
-              <Text style={styles.hintLabel}>Hint: a right pick gives 75% instead of 100%</Text>
+              <Text style={styles.hintLabel}>Hint: a right pick gives 50% instead of 100%</Text>
               <TouchableOpacity style={styles.pick} onPress={() => setPicking(true)} accessibilityRole="button">
                 <Text style={styles.pickText}>Pick from 4</Text>
               </TouchableOpacity>

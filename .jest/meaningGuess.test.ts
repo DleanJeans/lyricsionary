@@ -41,15 +41,15 @@ describe('guessing a new word meaning (LYR-335)', () => {
     expect(guessSense(word([context('')]), 'esprit pécheur')).toBeNull();
   });
 
-  const guess = async (points: 0 | 75 | 100, contexts = [context('sinner')]) => {
+  const guess = async (points: 0 | 50 | 100, contexts = [context('sinner')]) => {
     useStore.setState({ words: [word(contexts)] });
     await useStore.getState().guessMeaning('w1', points, meaningKey('sinner'));
     return useStore.getState().words[0];
   };
 
-  it('fills Meaning to 100% typed, 75% picked and leaves a miss at 0%', async () => {
+  it('fills Meaning to 100% typed, 50% picked and leaves a miss at 0%', async () => {
     expect(guessedPoints(await guess(100), meaningKey('sinner'))).toBe(100);
-    expect(guessedPoints(await guess(75), meaningKey('sinner'))).toBe(75);
+    expect(guessedPoints(await guess(50), meaningKey('sinner'))).toBe(50);
     const missed = await guess(0);
     expect(wordScore(missed)).toBe(0);
     expect(missed.history).toHaveLength(1);
@@ -78,6 +78,12 @@ describe('guessing a new word meaning (LYR-335)', () => {
     const base = { selected: null, dragRange: null, foundParagraph: null, loadingWords: new Set<string>() };
     expect(readRowSig(row, [['esprit pécheur']], { ...base, hidden: 'pécheur' })).not.toBe(readRowSig(row, [['esprit pécheur']], base));
   });
+});
+
+it('says a right pick gives 50% (LYR-335)', () => {
+  const card = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
+  expect(card).toContain('a right pick gives 50% instead of 100%');
+  expect(card).toContain('? 50 : 0');
 });
 
 it('lays the four picks out two to a row (LYR-335)', () => {

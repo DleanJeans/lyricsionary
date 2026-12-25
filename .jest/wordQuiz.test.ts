@@ -383,3 +383,34 @@ describe('isContractionPair (LYR-138)', () => {
     expect(isContractionPair('refrain', 'besoin')).toBe(false);
   });
 });
+
+describe('German ss and ß spellings in Pick 4 (LYR-397)', () => {
+  const others = [word('weiss', 'white'), word('werde', 'become'), word('scheiß', 'shit'), word('gehe', 'go')];
+
+  it('never offers the answer in its other spelling', () => {
+    for (const [answer, other] of [['weiß', 'weiss'], ['weiss', 'weiß']]) {
+      const target = word(answer, 'know');
+      const pool = [target, ...others.filter((w) => w.word !== 'weiss'), word(other, 'white')];
+      for (let i = 0; i < 20; i++) {
+        const quiz = buildLyricQuiz({ entry: target, answer: 'know' }, pool)!;
+        expect(quiz.options).toContain(answer);
+        expect(quiz.options).not.toContain(other);
+        expect(quiz.options).toHaveLength(4);
+      }
+    }
+  });
+
+  it('never offers two spellings of one word as wrong options', () => {
+    const target = word('denke', 'think');
+    for (let i = 0; i < 20; i++) {
+      const { options } = buildLyricQuiz({ entry: target, answer: 'think' }, [target, word('weiß', 'know'), ...others])!;
+      expect(options.filter((o) => o === 'weiß' || o === 'weiss').length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('leaves the other spelling’s meaning out of the meaning quiz', () => {
+    const target = word('weiß', 'know');
+    const quiz = buildMeaningQuiz({ entry: target, answer: 'know' }, [target, ...others])!;
+    expect(quiz.options).not.toContain('white');
+  });
+});

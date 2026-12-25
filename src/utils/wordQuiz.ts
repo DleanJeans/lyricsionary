@@ -408,14 +408,18 @@ export interface Quiz {
 const fromSong = (entry: WordEntry, songId?: string) =>
   !!songId && (entry.contexts ?? []).some((c) => c.songId === songId);
 
+// The same for two spellings of one word, e.g. Swiss weiss and weiß in German
+const spellingKey = (word: string, german: boolean) => (german ? word.toLowerCase().replace(/ß/g, 'ss') : word.toLowerCase());
+
 const otherWords = (target: QuizTarget, words: WordEntry[]) => {
   const excluded = new Set((target.excludeWords ?? []).map((w) => w.toLowerCase()));
-  const word = target.entry.word.toLowerCase();
+  const german = isGermanLanguage([target.entry.language]);
+  const word = spellingKey(target.entry.word, german);
   const language = languageKey(target.entry.language);
   return words.filter(
     (w) =>
       w.id !== target.entry.id &&
-      w.word.toLowerCase() !== word &&
+      spellingKey(w.word, german) !== word &&
       !excluded.has(w.word.toLowerCase()) &&
       languageKey(w.language) === language
   );
@@ -494,14 +498,14 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   const today = localDay(now);
   const answer = target.entry.word;
   const german = isGermanLanguage([target.entry.language]);
-  const seen = new Set<string>([answer.toLowerCase()]);
+  const seen = new Set<string>([spellingKey(answer, german)]);
   const candidates: { item: string; score: number }[] = [];
   for (const word of otherWords(target, words)) {
-    if (seen.has(word.word.toLowerCase())) continue;
+    if (seen.has(spellingKey(word.word, german))) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
     // A contraction of the answer (or of another option) would be right too
     if (isContractionPair(word.word, answer) || candidates.some((c) => isContractionPair(word.word, c.item))) continue;
-    seen.add(word.word.toLowerCase());
+    seen.add(spellingKey(word.word, german));
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);
     candidates.push({
       item: word.word,

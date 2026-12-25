@@ -23,6 +23,8 @@ import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
+import { sayLineEarn } from '../utils/sayLine';
+import { wordSaidChanges } from '../utils/sayWord';
 import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
@@ -267,6 +269,8 @@ interface AppState {
   recordQuizAnswer: (id: string, kind: QuizKind, correct: boolean, points?: number, hinted?: boolean, quizType?: string, definition?: string, hintPoints?: number, details?: AnswerDetails) => Promise<WordEntry | undefined>;
   /** The word said into the mic after a right review answer (LYR-205): counts as Say the word, 5 points less for each hint */
   recordSayIt: (id: string, hints: number) => Promise<void>;
+  /** A saved word said right from Word Details (LYR-375): its next Speaking quiz type, unless Speaking rests or is full */
+  recordWordSaid: (id: string) => Promise<void>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string, details?: AnswerDetails) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
@@ -791,6 +795,17 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     const history = addWordEvent(before.history, answerEvent({ at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, SAY_IT_TYPE) }));
     await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), history });
+  },
+
+  recordWordSaid: async (id) => {
+    const before = get().words.find((w) => w.id === id);
+    const now = Date.now();
+    if (!before || sayLineEarn(before, now).earn !== 'points') return;
+    const { changes, type } = wordSaidChanges(before, now);
+    const history = addWordEvent(before.history, answerEvent({ at: now, kind: 'meaning', correct: true, type, meaningKey: askedMeaningKey(before, type) }));
+    await get().updateWordEntry(id, { ...changes, history });
+    void logReviewAnswer({ ...logItem(before, now, true, type), points: pointsMoved(before, { ...before, ...changes }) });
+    await get().recordActivity({ answers: 1 });
   },
 
   recordLineAnswer: async (lineTypeId, results, line, details) => {

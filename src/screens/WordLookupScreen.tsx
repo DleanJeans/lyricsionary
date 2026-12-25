@@ -47,6 +47,8 @@ import { WORD_TABS } from '../utils/panelTabs';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { meaningScores, wordScore } from '../utils/skills';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
+import SayWordSheet from '../components/SayWordSheet';
+import { canAskSpeaking } from '../services/speechRecognition';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes, { dashedBox } from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -236,6 +238,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     setSheetUp(false);
   }, [lookupKey]);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Word Details' speak sheet (LYR-375): the lookup it was opened for
+  const [sayFor, setSayFor] = useState<string | undefined>(undefined);
   // Beside the lyrics the header shows its actions as icons when they fit, otherwise in the menu
   const [headerWidth, setHeaderWidth] = useState(0);
   // Where the details were when a drag began, to tell a drag down past their bottom
@@ -1461,6 +1465,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const hasOverflow = headerHasOverflow(actionsAsIcons, isIgnoredNow && !!displayWord);
 
   const nothingToSave = !hasChanges && !isNewWord;
+  // The speak sheet is open for this lookup only: another word closes it
+  const sayOpen = sayFor === lookupKey && !!displayWord;
+  const closeSay = useCallback(() => setSayFor(undefined), []);
 
   const scorePill = (
     <TouchableOpacity
@@ -1550,6 +1557,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           audio={pronunciationAudio}
           wordId={savedWord?.id}
           speechText={wiktionaryPronunciation.pending ? undefined : displayWord}
+          onSay={canAskSpeaking() ? () => setSayFor(lookupKey) : undefined}
         />
       )}
       {embedded && showSplit && !split.editing && split.parts && (
@@ -2054,6 +2062,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         destructive
       />
       {preview && <ReviewSession dueItems={preview} startSize={1} preview onClose={closePreview} isWide={isWide} />}
+      {sayOpen && <SayWordSheet key={lookupKey} word={displayWord} language={existingWord?.language ?? language} entry={existingWord} onClose={closeSay} />}
       </View>
     </KeyboardAvoidingView>
   );

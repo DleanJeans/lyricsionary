@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -11,7 +12,7 @@ import { Text } from './Text';
  * The line under Word Details' word, the same on every tab (LYR-332): its score,
  * flag, first IPA and a button that plays it. The flag and IPA open the Word tab, to change them.
  */
-export default function WordDetailsLine({ badge, language, pronunciation, loading, onOpenWord, audio, wordId, speechText }: {
+export default function WordDetailsLine({ badge, language, pronunciation, loading, onOpenWord, audio, wordId, speechText, onSay }: {
   /** The score pill */
   badge?: React.ReactNode;
   language: string;
@@ -22,6 +23,8 @@ export default function WordDetailsLine({ badge, language, pronunciation, loadin
   audio: WiktionaryAudio[];
   wordId?: string;
   speechText?: string;
+  /** Opens the mic to say the word for Speaking (LYR-375); left out where speech can't be recognized */
+  onSay?: () => void;
 }) {
   const ipa = displayIpa(pronunciation);
   return (
@@ -38,6 +41,11 @@ export default function WordDetailsLine({ badge, language, pronunciation, loadin
         {ipa ? <Text style={styles.ipa}>{ipa}</Text> : loading ? <ActivityIndicator size="small" color={Colors.primary} /> : <Text style={styles.add}>Add IPA</Text>}
       </TouchableOpacity>
       <PronunciationAudio audio={audio} wordId={wordId} speechText={speechText} speechLanguage={language} iconOnly />
+      {onSay ? (
+        <TouchableOpacity style={styles.say} onPress={onSay} hitSlop={6} accessibilityRole="button" accessibilityLabel="Say the word">
+          <Ionicons name="mic-outline" size={18} color={Colors.primaryLight} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -59,5 +67,6 @@ const styles = StyleSheet.create({
   word: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   flag: { fontSize: 15 },
   ipa: { flexShrink: 1, fontSize: 15, color: Colors.text },
+  say: { backgroundColor: 'rgba(108, 92, 231, 0.15)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   add: { fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
 });

@@ -13,6 +13,7 @@ import { pickWordContext } from '../utils/meaningDisplay';
 import { fittingMeaning } from '../utils/fittingMeaning';
 import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import type { WordLookups } from '../utils/lineLookups';
+import { lineWordsOf } from '../utils/lineWords';
 import { renderLyricLine } from './LyricLineWords';
 import { useShallow } from 'zustand/react/shallow';
 import { useBookSettings } from '../store/useBookSettings';
@@ -71,7 +72,7 @@ export default function ContextLyricLine({
   annotationRoom,
   fromBook,
 }: ContextLyricLineProps) {
-  const words = useStore((s) => s.words);
+  const words = useStore((s) => lineWordsOf(s.words));
   const learnDisplay = useStore(useShallow((s) => ({
     showIpa: s.showIpa, showIpaBrackets: s.showIpaBrackets, showEmoji: s.showEmoji, showMeaning: s.showMeaning,
     showMasteryLevelColors: s.showMasteryLevelColors, quietKnownWords: s.quietKnownWords,

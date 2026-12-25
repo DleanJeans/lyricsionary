@@ -45,6 +45,7 @@ import { useReviewLog } from '../hooks/useReviewLog';
 import ReviewDoneView from './ReviewDoneView';
 import { currentScreenName, openReviewHistory, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
 import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../navigation/embeddedLookup';
+import { lineWordsOf } from '../utils/lineWords';
 import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
@@ -876,16 +877,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   };
   // Nothing due is left: the same number of other saved words (of this round's languages) come next,
   // none asked earlier in this review, and the ones answered in the last few hours last
-  const extraWords = () => {
+  const extraWordsPool = () => {
     if (remaining.length > 0) return [];
     const st = useStore.getState();
     const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id)]);
     const langs = new Set((session ?? []).map((s) => s.entry.language));
-    const pool = extraPool(wordFilter ? st.words.filter(wordFilter) : st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
-    return orderExtraWords(pool, st.songs, st.words);
+    return extraPool(wordFilter ? st.words.filter(wordFilter) : st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
   };
   const roundSize = moreRoundSize(session?.length ?? 0, startSize ?? 0, pickedSize);
-  const extraCount = useMemo(() => Math.min(roundSize, extraWords().length), [session, words, remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only how many there are: putting them in order reads every song's lines for each word, which held up every
+  // answer and every change to a saved word, base forms too (LYR-398)
+  const extraCount = useMemo(() => Math.min(roundSize, extraWordsPool().length), [session, lineWordsOf(words), remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const moreCount = remaining.length > 0 ? Math.min(roundSize, remaining.length) : extraCount;
   const startMore = () => {
     let next: ReviewItem[];
@@ -895,7 +897,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     if (remaining.length > 0) next = groupBySong(pickReviewItems(mix(remaining), moreCount));
     else {
       const st = useStore.getState();
-      const extra = extraWords();
+      const extra = orderExtraWords(extraWordsPool(), st.songs, st.words);
       const langs = roundLangs.filter((l) => extra.some((w) => w.language === l));
       // One quiz from each language in turn, so the split stays equal even when some words of a
       // language can't be quizzed (no usable line); a language that runs out leaves its turns to the others

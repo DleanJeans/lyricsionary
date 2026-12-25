@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, ui } from '../constants/theme';
 import { openSongAtLine } from '../navigation/navigationRef';
@@ -8,6 +8,7 @@ import type { Song, WordContext, WordEntry } from '../types';
 import { otherSongLines } from '../utils/reviewQuiz';
 import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
+import { lineWordsOf } from '../utils/lineWords';
 import { lineTranslation } from '../utils/wordOfTheDay';
 import MarqueeRow from './MarqueeRow';
 import SelectableTranslation from './SelectableTranslation';
@@ -42,37 +43,48 @@ export function useUnsavedContexts(
   /** What's saved or being edited as the word's contexts, whose songs and lines are left out */
   savedContexts: Pick<WordContext, 'context' | 'songId' | 'definition' | 'partOfSpeech'>[],
   /** Wiktionary's meanings for the word, to guess which one each translation is using */
-  suggestions: WiktionaryDefinition[] = []
+  suggestions: WiktionaryDefinition[] = [],
+  /** Out of sight (another tab is open): a change to the same word is looked for after what's on screen is drawn */
+  hidden = false
 ): UnsavedContext[] {
   const songs = useStore((s) => s.songs);
-  const words = useStore((s) => s.words);
-  // Looked for again only when the saved lines change, not on each edit of the word's contexts (every
+  const words = useStore((s) => lineWordsOf(s.words));
+  // Looked for again only when the saved lines or meanings change, not on each edit of the word's contexts (every
   // letter typed in a meaning read every song's lines again)
   const contextsKey = savedContextsKey(savedContexts);
-  const contextsRef = useRef(savedContexts);
-  contextsRef.current = savedContexts;
-  const lines = useMemo(
-    () => (word && language ? otherSongLines({ word, language, contexts: contextsRef.current } as unknown as WordEntry, songs, words) : []),
-    [word, language, contextsKey, songs, words],
-  );
   const knownKey = savedContexts.map((c) => `${c.definition ?? ''}\u0001${c.partOfSpeech ?? ''}`).join('\u0000');
+  const current = useMemo(
+    () => ({ word, language, contextsKey, savedContexts, suggestions }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [word, language, contextsKey, knownKey, suggestions],
+  );
+  const later = useDeferredValue(current);
+  const asked = hidden && later.word === word && later.language === language ? later : current;
+  const lines = useMemo(
+    () =>
+      asked.word && asked.language
+        ? otherSongLines({ word: asked.word, language: asked.language, contexts: asked.savedContexts } as unknown as WordEntry, songs, words)
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [asked.word, asked.language, asked.contextsKey, songs, words],
+  );
   return useMemo(() => {
     if (!lines.length) return [];
     const known = [
-      ...contextsRef.current.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
-      ...suggestions,
+      ...asked.savedContexts.filter((c) => c.definition).map((c) => ({ text: c.definition!, partOfSpeech: c.partOfSpeech ?? '' })),
+      ...asked.suggestions,
     ] as WiktionaryDefinition[];
+    // A meaning many sentences were saved with is looked for once per line, not once per sentence
+    const meanings = [...new Map(asked.savedContexts.map((c) => [c.definition, c])).values()];
     return lines.map(({ song, line }) => {
       const full = song as Song;
       const translation = (full.originalLyrics && full.translations ? lineTranslation(full, line) : null) ?? undefined;
       const guess = translation
-        ? matchSavedMeaning(contextsRef.current, translation)?.definition ?? pickDefinition(known, translation) ?? undefined
+        ? matchSavedMeaning(meanings, translation)?.definition ?? pickDefinition(known, translation) ?? undefined
         : undefined;
       return { key: `${song.id}:${line}`, song: full, line, translation, guess };
     });
-    // knownKey stands for the contexts' meanings
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, knownKey, suggestions]);
+  }, [lines, asked]);
 }
 
 /**
@@ -132,19 +144,26 @@ export default function UnsavedContextCards({
   );
 }
 
+type UnsavedCardProps = {
+  context: UnsavedContext;
+  word: string;
+  highlighted: boolean;
+  cardRef?: (key: string, view: View | null) => void;
+  onSave: (line: UnsavedLine) => void;
+};
+
+/** The sentences are looked for again when the word's contexts change, mostly finding the same ones */
+const sameCard = ({ context: a, ...x }: UnsavedCardProps, { context: b, ...y }: UnsavedCardProps) =>
+  a.key === b.key && a.song === b.song && a.translation === b.translation && a.guess === b.guess &&
+  x.word === y.word && x.highlighted === y.highlighted && x.cardRef === y.cardRef && x.onSave === y.onSave;
+
 const UnsavedCard = memo(function UnsavedCard({
   context: { key, song: full, line, translation, guess },
   word,
   highlighted,
   cardRef,
   onSave,
-}: {
-  context: UnsavedContext;
-  word: string;
-  highlighted: boolean;
-  cardRef?: (key: string, view: View | null) => void;
-  onSave: (line: UnsavedLine) => void;
-}) {
+}: UnsavedCardProps) {
   const name = full.songName || 'Untitled';
   return (
     <View
@@ -188,7 +207,7 @@ const UnsavedCard = memo(function UnsavedCard({
       </TouchableOpacity>
     </View>
   );
-});
+}, sameCard);
 
 const styles = StyleSheet.create({
   label: { ...ui.sectionLabel, marginTop: 10, marginBottom: 8, marginLeft: 2 },

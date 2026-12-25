@@ -1232,7 +1232,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
   // Looked for once the details are drawn: a common word is in many lines of many songs
-  const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions);
+  const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions, tab !== 'meanings');
   const meaningPills = useMemo(
     () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]

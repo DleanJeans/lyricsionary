@@ -1,16 +1,17 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { countsToday, goalRound, goalRoundText, goalsMetBy, languageGoals, type LanguageGoal } from '../src/utils/reviewGoal';
+import { answeredDueCounts, countsToday, goalRound, goalRoundText, goalsMetBy, languageGoals, type LanguageGoal } from '../src/utils/reviewGoal';
 import { gainDetail, levelMoves, MAX_SOURCE_GAINS, sourceGains } from '../src/utils/reviewGains';
 import { songSavedWords } from '../src/utils/songSavedWords';
 import { chapterWords, offerWarmUp, readWarmUps } from '../src/utils/warmUp';
+import { dueTypes } from '../src/utils/wordQuiz';
 import { cancelReviewLabel } from '../src/utils/reviewBar';
 
 const now = new Date(2026, 11, 25, 12).getTime();
 const DAY = 86400000;
 const word = (id: string, extra: any = {}) => ({ id, word: id, language: 'fr', pronunciation: '', contexts: [], lastLookedUp: 0, ...extra }) as any;
 const answered = (...at: number[]) => at.map((t) => ({ at: t, kind: 'meaning', correct: true }));
-const goal = (extra: Partial<LanguageGoal>): LanguageGoal => ({ days: 0, today: 0, goal: 10, met: false, past: [], recent: true, answeredDue: 0, ...extra });
+const goal = (extra: Partial<LanguageGoal>): LanguageGoal => ({ days: 0, today: 0, goal: 10, met: false, past: [], recent: true, ...extra });
 const src = (path: string) => readFileSync(join(__dirname, '../src', path), 'utf8');
 
 describe("Finish today's goals (LYR-370)", () => {
@@ -48,11 +49,30 @@ describe("Finish today's goals (LYR-370)", () => {
   });
 
   it("doesn't count due words already answered today, and says when too few are due to finish", () => {
-    const few = { fr: goal({ days: 1, today: 4, answeredDue: 2 }) };
-    const round = goalRound(['fr'], [], few, { fr: 5 })!;
+    const few = { fr: goal({ days: 1, today: 4 }) };
+    const round = goalRound(['fr'], [], few, { fr: 5 }, { fr: 2 })!;
     expect(round).toEqual({ words: { fr: 3 }, total: 3, reaches: false });
     expect(goalRoundText(round).title).toBe("Toward today's goal");
-    expect(goalRound(['fr'], [], few, { fr: 2 })).toBeNull();
+    expect(goalRound(['fr'], [], few, { fr: 2 }, { fr: 2 })).toBeNull();
+  });
+
+  it('takes away only the words answered today that are due for the ticked skills (LYR-404)', () => {
+    // Meaning was answered two hours ago and isn't due again; its other skills are
+    const earlier = now - 2 * 3600000;
+    const passed = Object.fromEntries(['meaning', 'lyric', 'lyric-blind', 'meaning-ipa'].map((t) => [t, { correct: true, at: earlier }]));
+    const today = ['maison', 'fleur'].map((id) => word(id, {
+      pronunciation: 'a',
+      masteryLevel: 'Seen',
+      contexts: [{ songId: 's', lyricsLine: `la ${id} brille`, translationLine: 'the thing shines', definition: 'thing' }],
+      quiz: { right: 4, wrong: 0, streak: 1, lastAnsweredAt: earlier, skillAt: { meaning: earlier } },
+      quizTypes: passed,
+      history: answered(earlier),
+    }));
+    expect(dueTypes(today[0], now, ['meaning'])).toEqual([]);
+    expect(answeredDueCounts(today, ['fr'], ['meaning'], now)).toEqual({});
+    expect(dueTypes(today[0], now)).not.toEqual([]);
+    expect(answeredDueCounts(today, ['French'], undefined, now)).toEqual({ French: 2 });
+    expect(src('components/ReviewSession.tsx')).toContain('goalRound(languages, picked, goals, counts, answeredDue)');
   });
 
   it('shows the streak on Review done only when that review met the goal', () => {

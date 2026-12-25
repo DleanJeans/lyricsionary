@@ -1,13 +1,11 @@
 import { getLanguageNameFromCode, languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { dailyWordCounts, DEFAULT_STREAK_GOAL, goalStreak, type GoalStreak } from './languageStreaks';
-import { isDue, localDay } from './wordQuiz';
+import type { Skill } from './skills';
+import { dueTypes, localDay } from './wordQuiz';
 
 /** A language's streak and today's goal in Review setup (LYR-370) */
-export interface LanguageGoal extends GoalStreak {
-  /** Due words already answered today: asked again, they don't bring the goal closer */
-  answeredDue: number;
-}
+export type LanguageGoal = GoalStreak;
 
 export const nameOfLanguage = (language: string) => {
   const name = getLanguageNameFromCode(language) ?? language;
@@ -25,15 +23,22 @@ export function languageGoals(words: WordEntry[], languages: string[], goals: Re
   const wanted = new Map(languages.filter((l) => !hidden.includes(languageKey(l))).map((l) => [languageKey(l), l]));
   const own = words.filter((w) => w.language && wanted.has(languageKey(w.language)));
   const counts = dailyWordCounts(own);
-  const answeredDue = new Map<string, number>();
-  for (const w of own) {
-    if (!w.history?.length || !isDue(w, now) || !countsToday(w, now)) continue;
-    const key = languageKey(w.language);
-    answeredDue.set(key, (answeredDue.get(key) ?? 0) + 1);
-  }
   const out: Record<string, LanguageGoal> = {};
   for (const [key, language] of wanted) {
-    out[language] = { ...goalStreak(counts.get(key), goals[key] ?? DEFAULT_STREAK_GOAL, now), answeredDue: answeredDue.get(key) ?? 0 };
+    out[language] = goalStreak(counts.get(key), goals[key] ?? DEFAULT_STREAK_GOAL, now);
+  }
+  return out;
+}
+
+/**
+ * How many of the words answered today are still due in each language for the ticked skills (LYR-404): asked
+ * again, they don't bring the goal closer. Words not due for those skills aren't in the due counts either
+ */
+export function answeredDueCounts(answeredToday: WordEntry[], languages: string[], skills: Skill[] | undefined, now: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const w of answeredToday) {
+    const language = languages.find((l) => languageKey(l) === languageKey(w.language));
+    if (language && dueTypes(w, now, skills).length) out[language] = (out[language] ?? 0) + 1;
   }
   return out;
 }
@@ -50,7 +55,7 @@ export interface GoalRound {
  * The round that finishes today's goals: the words left in the ticked languages, or with none ticked in
  * every language with a streak running. Null when nothing is left to do or no word is due for it.
  */
-export function goalRound(languages: string[], picked: string[], goals: Record<string, LanguageGoal>, due: Record<string, number>): GoalRound | null {
+export function goalRound(languages: string[], picked: string[], goals: Record<string, LanguageGoal>, due: Record<string, number>, answeredDue: Record<string, number> = {}): GoalRound | null {
   const words: Record<string, number> = {};
   let total = 0;
   let reaches = true;
@@ -58,7 +63,7 @@ export function goalRound(languages: string[], picked: string[], goals: Record<s
     const goal = goals[language];
     if (!goal || goal.met || (!picked.length && goal.days === 0)) continue;
     const left = goal.goal - goal.today;
-    const count = Math.min(left, Math.max(0, (due[language] ?? 0) - goal.answeredDue));
+    const count = Math.min(left, Math.max(0, (due[language] ?? 0) - (answeredDue[language] ?? 0)));
     if (count < left) reaches = false;
     if (!count) continue;
     words[language] = count;

@@ -67,7 +67,7 @@ import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
-import { countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
+import { answeredDueCounts, countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
 import { levelMoves, sourceGains } from '../utils/reviewGains';
 import { songSavedWords } from '../utils/songSavedWords';
@@ -457,16 +457,25 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [streakGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, NO_GOALS, isStreakGoals);
   const [hiddenStreaks] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, NO_HIDDEN, isHiddenStreaks);
   const [goals, setGoals] = useState<Record<string, LanguageGoal> | null>(null);
+  const [answeredToday, setAnsweredToday] = useState<WordEntry[]>([]);
   useEffect(() => {
     if (!choosing || !languages.length) return;
     let live = true;
     void afterPaint(() => {
-      if (live) setGoals(languageGoals(allWords, languages, streakGoals, hiddenStreaks, Date.now()));
+      if (!live) return;
+      const now = Date.now();
+      setAnsweredToday(poolWords.filter((w) => countsToday(w, now) && canReview(w)));
+      setGoals(languageGoals(allWords, languages, streakGoals, hiddenStreaks, now));
     });
     return () => {
       live = false;
     };
-  }, [choosing, languages, allWords, streakGoals, hiddenStreaks]);
+  }, [choosing, languages, allWords, poolWords, streakGoals, hiddenStreaks]);
+  // Counted for the ticked skills, as the due counts they are taken from are
+  const answeredDue = useMemo(
+    () => answeredDueCounts(answeredToday, languages, skills, Date.now()),
+    [answeredToday, languages, skillsPicked] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // Which of the two buttons is building its review
   const [startingGoal, setStartingGoal] = useState(false);
   const insets = useSafeAreaInsets();
@@ -526,7 +535,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!counts[lang]) return;
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
-  const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts) : null;
+  const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts, answeredDue) : null;
   // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
   const confirm = async (goal?: GoalRound) => {
     const langs = goal ? Object.keys(goal.words) : picked;

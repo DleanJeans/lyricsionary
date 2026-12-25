@@ -99,6 +99,7 @@ export default function SongMetadataHeader({
               onValueChange={onLanguagesChange}
               placeholder="Original Language(s)"
               fitText={inline}
+              textStyle={styles.fieldText}
             />
           </View>
         )}
@@ -184,8 +185,11 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     justifyContent: 'center',
   },
+  fieldText: {
+    fontSize: 14,
+  },
   autoMeasure: {
-    fontSize: 16,
+    fontSize: 14,
     lineHeight: 22,
     opacity: 0,
     paddingHorizontal: 2,
@@ -205,7 +209,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     color: Colors.text,
-    fontSize: 16,
+    fontSize: 14,
     paddingVertical: 14,
     marginLeft: 10,
   },

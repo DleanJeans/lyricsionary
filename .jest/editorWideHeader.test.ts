@@ -109,3 +109,12 @@ describe('wide header at any card width (LYR-380)', () => {
     expect(header).toMatch(/text\.replace\(\/\\s\*\\n\\s\*\/g, ' '\)/);
   });
 });
+
+describe('header field font size', () => {
+  it('the song, artist and language fields are 14px, typed or placeholder', () => {
+    for (const name of ['textInput', 'autoMeasure', 'fieldText']) {
+      expect(header).toMatch(new RegExp(`\\n  ${name}: \\{[^}]*fontSize: 14,`));
+    }
+    expect(header).toContain('textStyle={styles.fieldText}');
+  });
+});

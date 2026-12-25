@@ -22,7 +22,7 @@ describe('Editor Google Search for lyrics (LYR-182)', () => {
 
   it('asks the extension to read the new tab for the original only', () => {
     const src = readFileSync('src/screens/EditorScreen.tsx', 'utf8');
-    expect(src).toContain('if (!HAS_WEB_TAB && activeTab === 0) askExtensionToRead(url);');
+    expect(src).toMatch(/if \(!HAS_WEB_TAB && activeTab === 0\) \{\s+lyricsRequestRef\.current = [^\n]+\s+askExtensionToRead\(url\);/);
     expect(src).toContain('if (!HAS_WEB_TAB) askExtensionToRead(url);');
   });
 });

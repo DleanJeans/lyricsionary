@@ -1,5 +1,5 @@
 import { EXTENSION_DOWNLOADS } from '../src/constants/extension';
-import { editorParamsFromImport, importFromMessage, namesForImport, songFromPageTitle } from '../src/utils/extensionImport';
+import { editorParamsFromImport, importFromMessage, keepsFormLanguages, namesForImport, songFromPageTitle, versionForImport } from '../src/utils/extensionImport';
 
 declare const require: (path: string) => any;
 const build = require('../scripts/build-extension.js');
@@ -73,6 +73,50 @@ describe('namesForImport', () => {
 
   it("uses the page's names when it has them", () => {
     expect(namesForImport(typed, { songName: 'Sonne', artistName: 'Rammstein', lyrics: '' }, title)).toEqual(typed);
+  });
+});
+
+describe('keepsFormLanguages (LYR-403)', () => {
+  const none = { songName: '', artistName: '' };
+  const form = { songName: 'Nuova', artistName: 'Test', lyrics: '' };
+
+  it('keeps the pick for the song searched for, or when nothing else is filled in', () => {
+    expect(keepsFormLanguages(none, form, 'x - Google Search')).toBe(true);
+    expect(keepsFormLanguages({ songName: 'NUOVA', artistName: 'Test' }, form, 'Test – NUOVA Lyrics')).toBe(true);
+    expect(keepsFormLanguages({ songName: 'Sonne', artistName: 'R' }, { ...none, lyrics: '' }, 'R – Sonne')).toBe(true);
+  });
+
+  it("drops another song's", () => {
+    expect(keepsFormLanguages({ songName: 'Sonne', artistName: 'R' }, form, 'R – Sonne')).toBe(false);
+    expect(keepsFormLanguages(none, { ...form, lyrics: 'La la' }, 'Sonne - Google Search')).toBe(false);
+  });
+});
+
+describe('versionForImport (LYR-402)', () => {
+  const saved = { songId: 's', lyrics: 'La la', extras: [{ id: 'a', lyrics: 'x' }, { id: 'b', lyrics: '' }], hasTranslations: true };
+
+  it('fills the version the search was for', () => {
+    expect(versionForImport({ songId: 's', extraId: 'b' }, saved)).toBe(2);
+    expect(versionForImport({ songId: 's' }, { ...saved, lyrics: '' })).toBe(0);
+  });
+
+  it('adds a version rather than write over one filled meanwhile', () => {
+    expect(versionForImport({ songId: 's', extraId: 'a' }, saved)).toBe(3);
+    expect(versionForImport({ songId: 's', extraId: 'gone' }, saved)).toBe(3);
+    expect(versionForImport({ songId: 's' }, saved)).toBe(3);
+  });
+
+  it('starts a new song when not asked for here, or from a form with only names', () => {
+    expect(versionForImport(null, saved)).toBeNull();
+    expect(versionForImport({ songId: 'other' }, saved)).toBeNull();
+    expect(versionForImport({}, { lyrics: '', extras: [], hasTranslations: false })).toBeNull();
+    expect(versionForImport({}, { lyrics: '', extras: [], hasTranslations: true })).toBe(0);
+  });
+
+  it('asks before an import replaces unsaved edits', () => {
+    const editor = require('fs').readFileSync('src/screens/EditorScreen.tsx', 'utf8');
+    expect(editor).toContain('if (hasUnsavedEditsRef.current && !replaceEditsRef.current)');
+    expect(editor).toContain('title="Replace unsaved edits?"');
   });
 });
 

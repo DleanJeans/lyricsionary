@@ -101,6 +101,44 @@ export function namesForImport(
   return imported;
 }
 
+/**
+ * Whether the languages picked in the form go with a song sent from the extension: the page is about the
+ * form's song (it names no other), or the form has no song or lyrics yet, only the pick
+ */
+export function keepsFormLanguages(
+  imported: { songName: string; artistName: string },
+  form: { songName: string; artistName: string; lyrics: string },
+  pageTitle: string,
+): boolean {
+  const song = form.songName.trim().toLowerCase();
+  if (song && `${pageTitle}\n${imported.songName}`.toLowerCase().includes(song)) return true;
+  if (form.lyrics.trim()) return false;
+  return (!imported.songName && !imported.artistName) || (!song && !form.artistName.trim());
+}
+
+/** The original tab a lyrics search was started from, so what the extension reads goes back there */
+export interface LyricsRequest {
+  songId?: string;
+  /** The other version it was for, or undefined for the main original */
+  extraId?: string;
+}
+
+/**
+ * The version of the open song (0 is the main original) that lyrics searched for from it fill in: the one
+ * the search was for, or a new version when that one is gone or was filled meanwhile. Null when they start
+ * a new song: not asked for from this song, or a new form with nothing in it but names and languages
+ */
+export function versionForImport(
+  request: LyricsRequest | null,
+  form: { songId?: string; lyrics: string; extras: { id: string; lyrics: string }[]; hasTranslations: boolean },
+): number | null {
+  if (!request || request.songId !== form.songId) return null;
+  if (!form.songId && !form.lyrics.trim() && !form.extras.length && !form.hasTranslations) return null;
+  if (!request.extraId) return form.lyrics.trim() ? form.extras.length + 1 : 0;
+  const index = form.extras.findIndex((e) => e.id === request.extraId);
+  return index >= 0 && !form.extras[index].lyrics.trim() ? index + 1 : form.extras.length + 1;
+}
+
 /** The Editor's params for an import: a new song, filled in as the Web screen's Get lyrics would */
 export function editorParamsFromImport(data: ExtensionImport) {
   const url = data.url ?? '';

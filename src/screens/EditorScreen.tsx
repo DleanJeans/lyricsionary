@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { askExtensionToRead } from '../utils/extensionAutoRead';
-import { namesForImport } from '../utils/extensionImport';
+import { keepsFormLanguages, namesForImport, versionForImport, type LyricsRequest } from '../utils/extensionImport';
+import ConfirmDialog from '../components/ConfirmDialog';
 import {
   ActivityIndicator,
   View,
@@ -228,6 +229,11 @@ export default function EditorScreen() {
     setMatchedSongs(searchQuery, matchedSongs.length);
   }, [songName, artistName, isEditMode, songs]);
 
+  // The search the extension is reading lyrics for, and a song it sent that would replace unsaved edits
+  const lyricsRequestRef = useRef<LyricsRequest | null>(null);
+  const replaceEditsRef = useRef(false);
+  const [heldImport, setHeldImport] = useState<Record<string, unknown> | null>(null);
+
   // Handle all scraped data from Web screen in one effect to avoid param-clearing races
   useEffect(() => {
     const scraped = route.params?.scrapedLyrics as string | undefined;
@@ -237,26 +243,51 @@ export default function EditorScreen() {
     const title = route.params?.scrapedPageTitle as string | undefined;
     const languageCode = route.params?.scrapedLanguageCode as string | undefined;
     const fillLines = route.params?.scrapedFillLines as number[] | undefined;
-    // A song sent from the browser extension starts a new song. Names the page doesn't give may be kept
-    const newSong = route.params?.scrapedNewSong as { songName: string; artistName: string } | undefined;
+    // A song sent from the browser extension fills the open song's version it was searched for, else starts a
+    // new song. Names the page doesn't give may be kept, and the languages picked for it
+    const imported = route.params?.scrapedNewSong as { songName: string; artistName: string } | undefined;
+    const filledVersion = imported
+      ? versionForImport(lyricsRequestRef.current, { songId: editSongId, lyrics: originalLyrics, extras: extraOriginals, hasTranslations: translations.length > 0 })
+      : null;
+    const newSong = filledVersion === null ? imported : undefined;
+    let keptLanguages: string[] = [];
     if (newSong) {
-      const names = namesForImport(newSong, { songName, artistName, lyrics: originalLyrics }, title ?? '');
+      if (hasUnsavedEditsRef.current && !replaceEditsRef.current) {
+        const params = route.params ?? {};
+        const held = Object.fromEntries(Object.entries(params).filter(([key]) => key.startsWith('scraped')));
+        setHeldImport(held);
+        navigation.setParams(Object.fromEntries(Object.keys(held).map((key) => [key, undefined])));
+        return;
+      }
+      const form = { songName, artistName, lyrics: originalLyrics };
+      const names = namesForImport(newSong, form, title ?? '');
+      if (keepsFormLanguages(newSong, form, title ?? '')) keptLanguages = originalLanguages;
       handleClear();
+      setOriginalLanguages(keptLanguages);
       setSongName(names.songName);
       setArtistName(names.artistName);
     }
-    const formVersion = newSong ? 0 : version;
+    if (imported) {
+      lyricsRequestRef.current = null;
+      replaceEditsRef.current = false;
+    }
+    const formVersion = newSong ? 0 : filledVersion ?? version;
     const formTranslations = newSong ? [] : translations;
-    const formLanguages = newSong ? [] : originalLanguages;
+    const formLanguages = newSong ? keptLanguages : originalLanguages;
+    if (filledVersion !== null) setVersion(filledVersion);
 
     if (targetTab === 0 && formVersion > 0) {
       // Another version of the original: the page's lyrics go into it, with no language or translations
-      setExtraOriginals((prev) => prev.map((e, i) => (i === formVersion - 1 ? { ...e, lyrics: scraped } : e)));
+      setExtraOriginals((prev) => (formVersion > prev.length
+        ? [...prev, { id: Date.now().toString(36), lyrics: scraped }]
+        : prev.map((e, i) => (i === formVersion - 1 ? { ...e, lyrics: scraped } : e))));
     } else if (targetTab === 0) {
       setOriginalLyrics(scraped);
       // Auto-fill language only for original lyrics (tab 0) and when language is detected
       const languageName = languageCode ? getLanguageNameFromCode(languageCode) : null;
-      if (languageName) {
+      if (imported && formLanguages.length) {
+        // Languages picked by hand stay as they are
+      } else if (languageName) {
         if (!formLanguages.includes(languageName)) {
           setOriginalLanguages((prev) => {
             // Only add if not already present
@@ -305,7 +336,9 @@ export default function EditorScreen() {
     // their languages' tabs, adding them if needed
     const scrapedTranslations = ((route.params?.scrapedTranslations ?? []) as { language: string; lyrics: string; url?: string; title?: string }[])
       .map((t) => ({ ...t, language: findTranslationLanguageName(t.language ?? '') }))
-      .filter((t): t is typeof t & { language: string } => targetTab === 0 && formVersion === 0 && !!t.lyrics && !!t.language);
+      .filter((t): t is typeof t & { language: string } => targetTab === 0 && formVersion === 0 && !!t.lyrics && !!t.language)
+      // Into the open song, only where there is no translation yet
+      .filter((t) => filledVersion === null || !translations.some((own) => own.language === t.language && own.lyrics.trim()));
     if (scrapedTranslations.length) {
       const languages = formTranslations.map((t) => t.language);
       scrapedTranslations.forEach((t) => {
@@ -374,7 +407,9 @@ export default function EditorScreen() {
     JSON.stringify(translations) !== JSON.stringify(originalState.translations) ||
     JSON.stringify(extraOriginals) !== JSON.stringify(originalState.extraOriginals)
   ) : false;
-  hasUnsavedEditsRef.current = hasChanges;
+  // A new song counts once it has lyrics or translations: names alone go with the lyrics searched for
+  const hasUnsavedNewSong = !editSongId && [originalLyrics, ...translations.map((t) => t.lyrics), ...extraOriginals.map((e) => e.lyrics)].some((text) => !!text.trim());
+  hasUnsavedEditsRef.current = hasChanges || hasUnsavedNewSong;
 
   const currentLyrics = activeTab === 0
     ? (version > 0 ? extraOriginals[version - 1]?.lyrics ?? '' : originalLyrics)
@@ -534,6 +569,7 @@ export default function EditorScreen() {
   // #endregion
 
   const handleClear = () => {
+    lyricsRequestRef.current = null;
     setSongName('');
     setArtistName('');
     setOriginalLyrics('');
@@ -588,9 +624,12 @@ export default function EditorScreen() {
     const romanizedTab = isRomanized(translations[activeTab - 1]?.language ?? '');
     const query = lyricsSearchQuery(songName, artistName, romanizedTab);
     // On web a plain Google search opens in a new browser tab, where the importer extension reads the lyrics.
-    // By itself only for the original: what it sends starts a new song
+    // By itself only for the original, into the version shown
     const url = lyricsSearchUrl(query, !HAS_WEB_TAB);
-    if (!HAS_WEB_TAB && activeTab === 0) askExtensionToRead(url);
+    if (!HAS_WEB_TAB && activeTab === 0) {
+      lyricsRequestRef.current = { songId: editSongId, extraId: version > 0 ? extraOriginals[version - 1]?.id : undefined };
+      askExtensionToRead(url);
+    }
     openWebPage(navigation, url, setWebUrl);
   };
 
@@ -1391,6 +1430,21 @@ export default function EditorScreen() {
           />}
         </View>
       )}
+
+      <ConfirmDialog
+        visible={heldImport !== null}
+        title="Replace unsaved edits?"
+        message="New lyrics came in from the extension. Opening them drops the edits you haven't saved here."
+        confirmText="Replace"
+        cancelText="Keep my edits"
+        destructive
+        onCancel={() => setHeldImport(null)}
+        onConfirm={() => {
+          replaceEditsRef.current = true;
+          navigation.setParams(heldImport ?? {});
+          setHeldImport(null);
+        }}
+      />
 
       <Dialog
         visible={renameTab !== null}

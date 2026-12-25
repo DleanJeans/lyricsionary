@@ -9,7 +9,7 @@ import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, ToastAndroi
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage, languageKey } from '../constants/languages';
 import LanguageSelect from './LanguageSelect';
 import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
@@ -55,13 +55,18 @@ import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/per
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
-import { MASTERY_LEVELS, type AnswerDetails, type Song, type WordEntry } from '../types';
+import { type AnswerDetails, type Song, type WordEntry } from '../types';
 import { QuizResumedContext } from '../hooks/useAnswerTimer';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
+import { countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
+import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
+import { levelMoves, sourceGains } from '../utils/reviewGains';
+import { songSavedWords } from '../utils/songSavedWords';
+import { GoalButton, GoalLine } from './ReviewGoal';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
 import { sliderPositionOf, sliderValueAt } from '../utils/sliderScale';
@@ -100,6 +105,8 @@ interface ReviewSessionProps {
   onChoose?: () => void;
   /** A review carried on after a reload: goes straight to its words, whatever their languages */
   resume?: boolean;
+  /** A warm-up before a song or chapter (LYR-370): goes back there once its words are asked, or when cancelled, with no Review done */
+  onDone?: () => void;
   /** Only these words are asked: counts, "more words" and swaps leave the rest out (Books' Learn, LYR-267) */
   wordFilter?: (word: WordEntry) => boolean;
   /** What the picker says when no word is due (a review of All | Songs | Books) */
@@ -315,6 +322,8 @@ function languagesByRecency(codes: string[]): string[] {
 
 /** The label over the Newest | Oldest switch of the review picker's Prioritize section */
 const SAVED_LABEL = 'Recently saved';
+const NO_GOALS: Record<string, number> = {};
+const NO_HIDDEN: string[] = [];
 const PER_LANGUAGE_PRESETS = [1, 3, 5, 10, 20];
 
 /** A slider from 1 to max: linear up to LINEAR_SLIDER_MAX, above that steps grow the further right it goes, so small counts are easy to hit */
@@ -439,15 +448,32 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // A toggle only adds up the tally's numbers for the ticked skills
   const tallied = useMemo(() => (tally ? countsForSkills(tally, skills) : null), [tally, skillsPicked]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveDue = props.dueTotals ? tallied : null;
+  // Each language's streak and today's goal (LYR-370), a frame after the picker shows: they go through every answer of its words
+  const [streakGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, NO_GOALS, isStreakGoals);
+  const [hiddenStreaks] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, NO_HIDDEN, isHiddenStreaks);
+  const [goals, setGoals] = useState<Record<string, LanguageGoal> | null>(null);
+  useEffect(() => {
+    if (!choosing || !languages.length) return;
+    let live = true;
+    void afterPaint(() => {
+      if (live) setGoals(languageGoals(allWords, languages, streakGoals, hiddenStreaks, Date.now()));
+    });
+    return () => {
+      live = false;
+    };
+  }, [choosing, languages, allWords, streakGoals, hiddenStreaks]);
+  // Which of the two buttons is building its review
+  const [startingGoal, setStartingGoal] = useState(false);
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
     // Not for a review carried on after a reload: it shows its quiz at once, and this would hide its song's names
-    if (!started && askSetup && !props.resume) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
+    if (!started && askSetup && !props.resume && !props.onDone) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
   // A review carried on after a reload goes back to the usual setup (the one the app opens with), not to a count of its own words
   if (props.resume) return <LanguageReview {...props} skills={getHostedReview()?.skills} onChoose={setupAfterResume} />;
+  if (props.onDone) return <LanguageReview {...props} onChoose={props.onDone} />;
   if (!askSetup) return <LanguageReview {...props} />;
   if (started) {
     return (
@@ -495,9 +521,17 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!counts[lang]) return;
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
-  const confirm = async () => {
-    if (!canStart || !size || building) return;
-    setBuilding({ done: 0, total: size });
+  const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts) : null;
+  // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
+  const confirm = async (goal?: GoalRound) => {
+    const langs = goal ? Object.keys(goal.words) : picked;
+    const ask = goal ? goal.words : share;
+    const total = goal ? goal.total : size;
+    if ((!goal && !canStart) || !total || building) return;
+    setStartingGoal(!!goal);
+    setBuilding({ done: 0, total });
+    const now = Date.now();
+    const suits = (w: WordEntry) => !goal || !countsToday(w, now);
     const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     await tick();
     const state = useStore.getState();
@@ -506,16 +540,17 @@ export default function ReviewSession(props: ReviewSessionProps) {
       // the same order the review would have taken them (languages in turn, each in Prioritize order)
       await songModeOn();
       const counts = new Map();
-      const queues = picked.map((l) => {
-        const ordered = prioritizeItems(props.wordsForLanguage!(l).map((entry) => ({ entry })), { ...priority, most }, state.songs, state.words).map((o) => o.entry);
-        return reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
+      const queues = langs.map((l) => {
+        const ordered = prioritizeItems(props.wordsForLanguage!(l).filter(suits).map((entry) => ({ entry })), { ...priority, most }, state.songs, state.words).map((o) => o.entry);
+        const items = reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
+        return { items, left: goal ? ask[l] : Infinity };
       });
       const next = (): ReviewItem | undefined => {
         while (queues.length) {
           const q = queues.shift()!;
-          const r = q.next();
+          const r = q.items.next();
           if (r.done) continue;
-          queues.push(q);
+          if (--q.left > 0) queues.push(q);
           return r.value;
         }
         return undefined;
@@ -525,16 +560,16 @@ export default function ReviewSession(props: ReviewSessionProps) {
       if (!first || !mounted.current) return;
       const token = ++startToken.current;
       let done = 1;
-      setStarted({ items: [first], size, building: size > 1 ? { done, total: size } : undefined });
-      if (size <= 1) return;
+      setStarted({ items: [first], size: total, building: total > 1 ? { done, total } : undefined });
+      if (total <= 1) return;
       const step = () => {
         if (!mounted.current || startToken.current !== token) return;
         const item = next();
         if (item) done++;
-        const more = !!item && done < size;
+        const more = !!item && done < total;
         setStarted((prev) =>
           prev && startToken.current === token
-            ? { ...prev, items: item ? [...prev.items, item] : prev.items, building: more ? { done, total: size } : undefined }
+            ? { ...prev, items: item ? [...prev.items, item] : prev.items, building: more ? { done, total } : undefined }
             : prev
         );
         if (more) setTimeout(step, 40);
@@ -544,25 +579,28 @@ export default function ReviewSession(props: ReviewSessionProps) {
     }
     // Words no longer due since the review opened (e.g. answered on another device and synced) are left out
     const stillDue = liveDue ? new Set(dueWords(state.words, Date.now(), state.words, skills).map((w) => w.id)) : null;
-    const items = props.dueItems.filter((i) => picked.includes(i.entry.language) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || dueTypes(i.entry, Date.now(), skills).length > 0));
+    const items = props.dueItems.filter((i) => langs.includes(i.entry.language) && suits(i.entry) && (!stillDue || stillDue.has(i.entry.id)) && (!skills || dueTypes(i.entry, Date.now(), skills).length > 0));
     const ordered = prioritizeItems(items, { ...priority, most }, state.songs, state.words);
     await songModeOn();
     if (skills) {
       // The listed quizzes were planned for any skill, so each word's quiz is made again from the ticked ones
       const counts = new Map();
-      const made = picked.flatMap((l) => {
+      const made = langs.flatMap((l) => {
         const entries = ordered.filter((o) => o.entry.language === l).map((o) => o.entry);
         const gen = reviewItems(entries, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
         const out: ReviewItem[] = [];
-        for (let r = gen.next(); !r.done && out.length < share[l]; r = gen.next()) out.push(r.value);
+        for (let r = gen.next(); !r.done && out.length < ask[l]; r = gen.next()) out.push(r.value);
         return out;
       });
       setBuilding(null);
-      const chosenSkilled = groupBySong(interleaveLanguages(made, picked));
+      const chosenSkilled = groupBySong(interleaveLanguages(made, langs));
       setStarted({ items: chosenSkilled, size: chosenSkilled.length });
       return;
     }
-    const chosen = groupBySong(pickReviewItems(interleaveLanguages(ordered, picked), size));
+    const mixed = interleaveLanguages(ordered, langs);
+    const taken: Record<string, number> = {};
+    const wanted = goal ? mixed.filter((i) => (taken[i.entry.language] = (taken[i.entry.language] ?? 0) + 1) <= ask[i.entry.language]) : mixed;
+    const chosen = groupBySong(pickReviewItems(wanted, total));
     // Each quiz is made when it comes up (the review rebuilds a word's quiz as it shows it), so the first one starts at once
     setBuilding(null);
     setStarted({ items: chosen, size: chosen.length });
@@ -603,6 +641,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                     <View style={styles.languageInfo}>
                       <Text style={styles.languageNameText} numberOfLines={1}>{name}</Text>
                       <Text style={[styles.sizeHint, { fontSize: 11 }]} numberOfLines={1}>{`${levels[lang].mastered.toLocaleString('en-US')} known · ${toNextLabel(levels[lang])}`}</Text>
+                      {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
                     </View>
                     {/* "5 / 51 due": how many of the language's due words this review asks */}
                     <Text style={[styles.dueCount, { marginLeft: 0 }]}>
@@ -691,16 +730,34 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 />
               </View>
             </View>
-            <TouchableOpacity style={[styles.button, (!canStart || !!building) && { opacity: 0.4 }]} disabled={!canStart || !!building} onPress={confirm} accessibilityRole="button" accessibilityLabel="Start review" accessibilityState={{ disabled: !canStart }}>
-              {building ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.buttonText}>Start review</Text>}
-            </TouchableOpacity>
+            {/* With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370) */}
+            <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
+              {goalWords && (
+                <GoalButton round={goalWords} beside={canStart} busy={!!building && startingGoal} disabled={!!building} onPress={() => void confirm(goalWords)} />
+              )}
+              <TouchableOpacity
+                style={[styles.button, !!goalWords && styles.outlineButton, styles.startButton, !!goalWords && canStart && styles.startBeside, (!canStart || !!building) && { opacity: 0.4 }]}
+                disabled={!canStart || !!building}
+                onPress={() => void confirm()}
+                accessibilityRole="button"
+                accessibilityLabel="Start review"
+                accessibilityState={{ disabled: !canStart }}
+              >
+                {building && !startingGoal ? (
+                  <ActivityIndicator size="small" color={goalWords ? Colors.primaryLight : Colors.white} />
+                ) : (
+                  <Text style={goalWords ? styles.outlineText : styles.buttonText}>Start review</Text>
+                )}
+                {!!goalWords && canStart && !(building && !startingGoal) && <Text style={styles.startCount}>{`${size} ${size === 1 ? 'word' : 'words'}`}</Text>}
+              </TouchableOpacity>
+            </View>
           </View>
     </Shell>
   );
 }
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter, onDone }: ReviewSessionProps) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
@@ -769,11 +826,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setPartials({});
     setSession(picked);
   };
-  // The levels the words had when the review opened, to count how many moved
-  const startLevels = useRef<Map<string, number> | null>(null);
-  if (!startLevels.current) {
-    startLevels.current = new Map(dueItems.map((d) => [d.entry.id, MASTERY_LEVELS.indexOf(d.entry.masteryLevel ?? 'Seen')]));
-  }
   // Words from earlier sessions of this review, which "more" skips
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
@@ -1067,19 +1119,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const bar = pastAndNow(earlier, answers, partials);
   // The score is the first tries; retries are practice
   const right = answers.slice(0, firstTries.length).filter(Boolean).length;
-  const levelChanges = useMemo(() => {
-    if (!finished) return { up: 0, down: 0 };
-    let up = 0;
-    let down = 0;
-    for (const w of words) {
-      const before = startLevels.current?.get(w.id);
-      if (before === undefined) continue;
-      const now = MASTERY_LEVELS.indexOf(w.masteryLevel ?? 'Seen');
-      if (now > before) up++;
-      else if (now < before) down++;
-    }
-    return { up, down };
-  }, [finished, words]);
+  // Every word the round asked, the ones graded in a typed line too
+  const askedIds = () => new Set(firstTries.flatMap((it) => [it.entry.id, ...(it.lineTyping?.graded ?? []).map((g) => g.entry.id)]));
+  const levelChanges = useMemo(
+    () => (finished ? levelMoves(roundStartWords.current, words, askedIds()) : { up: 0, down: 0 }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [finished, words]
+  );
   // Each language's quizzed skills, their levels before this round and now; retries are practice and don't count
   const knownLists = useStore((s) => s.knownLists);
   const levelGains = useMemo(
@@ -1087,6 +1133,21 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [finished, preview, words, knownLists]
   );
+  // The streak goals this round met, and the songs and books whose words it moved up (LYR-370)
+  const [streakGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, NO_GOALS, isStreakGoals);
+  const [hiddenStreaks] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, NO_HIDDEN, isHiddenStreaks);
+  const showsWins = finished && !preview && !onDone;
+  const goalsMet = useMemo(
+    () => (showsWins ? goalsMetBy(roundStartWords.current, words, [...new Set(firstTries.map((it) => it.entry.language))], streakGoals, hiddenStreaks, Date.now()) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showsWins, words, streakGoals, hiddenStreaks]
+  );
+  const gains = useMemo(() => {
+    if (!showsWins) return [];
+    const { songs } = useStore.getState();
+    return sourceGains(roundStartWords.current, words, askedIds(), songs, songSavedWords(songs, words, knownLists));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showsWins, words, knownLists]);
   // Every word due in any language, as the review reminder counts them
   const dueLeft = useMemo(() => (finished ? dueCountAt(words, Date.now()) : 0), [finished, words]);
   // The round's result is kept with its log, so Review history opens it as this same page (LYR-122)
@@ -1104,12 +1165,19 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           leveledUp: levelChanges.up,
           dropped: levelChanges.down,
           levels: compactLevelGains(levelGains),
+          ...(goalsMet.length ? { goals: goalsMet } : {}),
+          ...(gains.length ? { gains } : {}),
         },
         reviewDoneLines(firstTries)
       )
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished, preview]);
+  // A warm-up's words are all asked: back to its song or chapter, once the round above is saved
+  useEffect(() => {
+    if (finished) onDone?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
   const doneLog = useReviewLog(doneLogId);
   // A quiz answered twice at once (Done on the keyboard and Check, or a double tap) counts once,
   // else every question after it would start already answered
@@ -1190,7 +1258,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 </TouchableOpacity>
               )}
               {showsCancelReview(inline, !!session, finished) && (
-                <TouchableOpacity onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose)}>
+                <TouchableOpacity onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose, !!onDone)}>
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}
@@ -1266,7 +1334,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 </View>
                 <Text style={styles.sizeHint}>Words you missed and the ones you see most come first</Text>
               </View>
-            ) : finished ? (
+            ) : finished && onDone ? null : finished ? (
               <View style={[styles.summary, { paddingBottom: 8 }]}>
                 <ReviewDoneView
                   right={right}
@@ -1277,6 +1345,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   dropped={levelChanges.down}
                   dueLeft={dueLeft}
                   levels={levelGains}
+                  goals={goalsMet}
+                  gains={gains}
                   cards={liveDoneCards(firstTries, answers, doneLog?.items)}
                   onOpenLine={(target) => {
                     stepAside('song');
@@ -1338,7 +1408,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </QuizResumedContext.Provider>
             )}
           </ScrollView>
-          {session && finished && (
+          {session && finished && !onDone && (
             <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
                 {moreCount > 0 && (
                   <BusyTouchable spinnerColor={Colors.white}
@@ -2493,6 +2563,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     alignItems: 'center',
   },
+  startColumn: { gap: 8 },
+  startRow: { flexDirection: 'row', gap: 10 },
+  startButton: { flexDirection: 'column', justifyContent: 'center' },
+  startBeside: { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 6, gap: 0 },
+  startCount: { fontSize: 12, color: Colors.primaryLight },
   moreButton: {
     flexDirection: 'row',
     gap: 4,

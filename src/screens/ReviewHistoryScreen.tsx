@@ -268,6 +268,8 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
         dropped={review.result?.dropped}
         levels={levels}
         levelsWordsOnly={!kept}
+        goals={review.result?.goals}
+        gains={review.result?.gains}
         cards={cards}
         onOpenLine={(target) => openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence })}
         onOpenWord={openWord}

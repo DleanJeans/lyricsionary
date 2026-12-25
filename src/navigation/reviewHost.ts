@@ -41,6 +41,8 @@ export interface HostedReview {
   wordsForLanguage?: (language: string) => WordEntry[];
   /** A review carried on after a reload: its words are already the ones to ask, whatever their languages */
   resume?: boolean;
+  /** A warm-up (LYR-370): called once its words are asked, or it's cancelled, in place of Review done and the setup */
+  onDone?: () => void;
   /** Carried on behind the song a reload came back to (LYR-367): Learn keeps showing the song until Quiz is asked for */
   behind?: boolean;
 }

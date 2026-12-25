@@ -72,7 +72,7 @@ import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
 import { getRomanceBaseWord } from '../languages/romance';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
-import { buildSongReview, canReview, dueWords, lineWords } from '../utils/reviewQuiz';
+import { buildSongReview, canReview, dueWords, lineWords, songDueWords } from '../utils/reviewQuiz';
 import { getSpotifyPlayback } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
@@ -115,6 +115,10 @@ import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
 import LemmaMergeHint from '../components/LemmaMergeHint';
+import WarmUpCard from '../components/WarmUpCard';
+import { useWarmUp } from '../hooks/useWarmUp';
+import { openSong } from '../navigation/navigationRef';
+import { WARM_UP_SIZE } from '../utils/warmUp';
 import WordSheet, { SETTINGS_SHEET } from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import Dictation from '../components/Dictation';
@@ -1797,6 +1801,24 @@ export default function LearnScreen() {
     if (listed.size) counts.Known = (counts.Known ?? 0) + listed.size;
     return counts;
   }, [song, ctxFor, words, isListedWord]);
+  // A song just opened offers its due words first (LYR-370), while only its lyrics show
+  const warmUp = useWarmUp(
+    song && `song:${song.id}`,
+    learnFocused && !inQuiz && !writing && !hostedReview && !lyricQuiz && !isLoadingSong && selectedWord === null && !dictation && sayLineIndex === null && !settingsOpen && !searchOpen && !markMode && foundLine === null && !focus,
+    () => {
+      const { words: all, excludedLanguages: excluded } = useStore.getState();
+      return song ? songDueWords(song.id, all).filter((w) => !isLanguageExcluded(excluded, w.language)) : [];
+    }
+  );
+  const startWarmUp = () => {
+    warmUp.dismiss();
+    if (!song) return;
+    const songId = song.id;
+    const { words: all, songs: allSongs } = useStore.getState();
+    const items = buildSongReview(songId, all, allSongs, WARM_UP_SIZE);
+    // Its quizzes can bring other songs up, so this one is opened again after
+    if (items.length) startReview({ dueItems: items, startSize: items.length, source: 'songs', onDone: () => openSong(songId) });
+  };
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
   const [wideHeaderHeight, setWideHeaderHeight] = useState(0);
@@ -2831,6 +2853,7 @@ export default function LearnScreen() {
           {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
           {lyricsView}
+          {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         </View>
         {isWide && (
           /* ── Wide: right word/controls panel beside the lyrics ── */

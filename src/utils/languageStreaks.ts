@@ -8,6 +8,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const STREAK_GOALS = [5, 10, 20, 30, 50];
 export const DEFAULT_STREAK_GOAL = 10;
 
+/** Where the goals by language key, and the languages whose streak is hidden, are saved */
+export const STREAK_GOALS_KEY = '@lyricsionary_streak_goals';
+export const HIDDEN_STREAKS_KEY = '@lyricsionary_hidden_streaks';
+
 /** Different words answered in a quiz each local day ("2026-12-09"), by language key ("german") */
 export type WordsByDay = Map<string, number>;
 

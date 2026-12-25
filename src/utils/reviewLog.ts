@@ -3,6 +3,8 @@ import { daysBetween } from './days';
 import { createListeners } from './listeners';
 import type { WordEntry } from '../types';
 import type { LanguageLevelRows } from './reviewLevels';
+import type { SourceGain } from './reviewGains';
+import type { GoalMet } from './reviewGoal';
 
 /** One word answered in a review: its first try (practice retries at the end aren't saved) */
 export interface ReviewLogItem {
@@ -46,6 +48,9 @@ export interface ReviewLogResult {
   dropped?: number;
   /** The Level progress rows (compactLevelGains) */
   levels?: LanguageLevelRows[];
+  /** The streak goals the round met, and the songs and books it moved up (LYR-370) */
+  goals?: GoalMet[];
+  gains?: SourceGain[];
 }
 
 /** What a word's card shows besides its answer: the line it was asked from */

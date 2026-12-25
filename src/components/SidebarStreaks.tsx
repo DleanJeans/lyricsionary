@@ -12,11 +12,13 @@ import {
   dailyWordCounts,
   DEFAULT_STREAK_GOAL,
   goalStreak,
+  HIDDEN_STREAKS_KEY,
   isHiddenStreaks,
   isStreakGoals,
   longestStreak,
   monthGrid,
   nextStreakGoal,
+  STREAK_GOALS_KEY,
   type GoalStreak,
 } from '../utils/languageStreaks';
 import { localDay } from '../utils/wordQuiz';
@@ -269,8 +271,8 @@ export default function SidebarStreaks() {
   // streaks on each answer slowed the quiz down behind it
   const words = useStoreWhileShown((s) => s.words);
   const excluded = useStore((s) => s.excludedLanguages);
-  const [hidden, setHidden] = usePersistedState<string[]>('@lyricsionary_hidden_streaks', [], isHiddenStreaks);
-  const [goals, setGoals] = usePersistedState<Record<string, number>>('@lyricsionary_streak_goals', {}, isStreakGoals);
+  const [hidden, setHidden] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, [], isHiddenStreaks);
+  const [goals, setGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, {}, isStreakGoals);
   const [collapsed, setCollapsed] = usePersistedState<boolean>('@lyricsionary_streaks_collapsed', false, isBoolean);
   const [choosing, setChoosing] = React.useState(false);
   const [calendar, setCalendar] = React.useState<string | null>(null);

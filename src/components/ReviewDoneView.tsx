@@ -5,11 +5,15 @@ import { getFlagForLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { filterDoneCards, signedPoints, type ReviewDoneCard, type ReviewDoneFilter } from '../utils/reviewDone';
+import type { SourceGain } from '../utils/reviewGains';
+import type { GoalMet } from '../utils/reviewGoal';
 import type { LanguageLevelRows } from '../utils/reviewLevels';
 import { REPEAT_TAG_MIN, timesAskedThisWeek } from '../utils/reviewLog';
 import { QUIZ_TYPES } from '../utils/reviewQuiz';
 import type { ReviewResultTarget } from '../utils/reviewResult';
 import Chip from './Chip';
+import ReviewGains from './ReviewGains';
+import { GoalMetCard } from './ReviewGoal';
 import ReviewLevelProgress from './ReviewLevelProgress';
 import { Text } from './Text';
 
@@ -26,6 +30,9 @@ export interface ReviewDoneViewProps {
   levels: LanguageLevelRows[];
   /** Past reviews saved before levels were kept: the words gained, with no level bars */
   levelsWordsOnly?: boolean;
+  /** The streak goals the review met, and the songs and books whose words it moved up (LYR-370) */
+  goals?: GoalMet[];
+  gains?: SourceGain[];
   cards: ReviewDoneCard[];
   /** The card's line: opens its song there */
   onOpenLine: (target: ReviewResultTarget) => void;
@@ -88,7 +95,7 @@ function DoneCardBox({ card, asked, onOpenLine, onOpenWord }: { card: ReviewDone
  * when a past one is opened from Review history. The host adds its own header and buttons.
  */
 export default function ReviewDoneView(props: ReviewDoneViewProps) {
-  const { right, total, retries, points, leveledUp, dropped, dueLeft, levels, levelsWordsOnly, cards, onOpenLine, onOpenWord } = props;
+  const { right, total, retries, points, leveledUp, dropped, dueLeft, levels, levelsWordsOnly, goals, gains, cards, onOpenLine, onOpenWord } = props;
   const [filter, setFilter] = useState<ReviewDoneFilter>('all');
   const words = useStore((s) => s.words);
   const byId = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
@@ -127,6 +134,8 @@ export default function ReviewDoneView(props: ReviewDoneViewProps) {
           </View>
         )}
       </View>
+      {goals?.map((g) => <GoalMetCard key={g.language} met={g} />)}
+      {!!gains?.length && <ReviewGains gains={gains} />}
       <ReviewLevelProgress gains={levels} wordsOnly={levelsWordsOnly} />
       {cards.length > 1 && wrong > 0 && wrong < cards.length && (
         <View style={styles.chips}>

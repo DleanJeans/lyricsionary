@@ -27,6 +27,12 @@ import WordSheet, { BOOK_SETTINGS_SHEET, SESSION_SHEET } from '../components/Wor
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
+import WarmUpCard from '../components/WarmUpCard';
+import { useWarmUp } from '../hooks/useWarmUp';
+import { openBookInReader } from '../navigation/navigationRef';
+import { endReview, startReview } from '../navigation/reviewHost';
+import { buildDueReview, canReview, dueWords } from '../utils/reviewQuiz';
+import { chapterWords, WARM_UP_SIZE } from '../utils/warmUp';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
 import { pageMarginStyles } from '../utils/books/margins';
@@ -40,7 +46,7 @@ import FindBar from '../components/FindBar';
 import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
-import { isWordIgnored } from '../store/useStore';
+import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
@@ -1163,6 +1169,30 @@ export default function ReadScreen() {
     picks.start();
     setMarkMode(true);
   };
+  // A chapter just opened offers its due words first (LYR-370), while only its page shows
+  const warmUp = useWarmUp(
+    book && `book:${book.id}:${chapter}`,
+    focused && !!text && !!openedFor && !uiHidden && !selected && !lookupParams && !searchOpen && !vSearchOpen && !settingsOpen && !timerSheet && !markMode && !chapterListOpen && !versionsOpen,
+    () => {
+      const { words: all, excludedLanguages } = useStore.getState();
+      if (!book) return [];
+      const due = dueWords(chapterWords(all, book.id, chapter), Date.now(), all);
+      return due.filter((w) => canReview(w) && !isLanguageExcluded(excludedLanguages, w.language));
+    }
+  );
+  const startWarmUp = () => {
+    warmUp.dismiss();
+    if (!book) return;
+    const bookId = book.id;
+    const { words: all, songs } = useStore.getState();
+    const due = dueWords(chapterWords(all, bookId, chapter), Date.now(), all).filter(canReview);
+    const items = buildDueReview(due, all, songs, WARM_UP_SIZE);
+    const onDone = () => {
+      endReview();
+      openBookInReader(bookId);
+    };
+    if (items.length) startReview({ dueItems: items, startSize: items.length, onDone }, { host: 'books' });
+  };
   const exitMarkMode = () => {
     picks.stop();
     setMarkMode(false);
@@ -1704,6 +1734,7 @@ export default function ReadScreen() {
           </View>
           )
         )}
+        {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="chapter" side={SCREEN_PADDING} onSkip={warmUp.dismiss} onStart={startWarmUp} />}
       </View>
 
       {toast && (

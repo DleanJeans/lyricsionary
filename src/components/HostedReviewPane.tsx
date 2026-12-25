@@ -33,6 +33,7 @@ export function HostedReviewSession({ review, onStatus, isWide, onClose = endRev
       wordFilter={review.wordFilter}
       emptyText={EMPTY_TEXT[reviewSourceOf(review)]}
       resume={review.resume}
+      onDone={review.onDone}
       onClose={onClose}
       onStatus={onStatus}
       onLineByLine={onLineByLine}

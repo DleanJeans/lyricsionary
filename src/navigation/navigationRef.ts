@@ -25,6 +25,23 @@ export function openSongAtLine(songId: string, focus: { word?: string; line: str
   else nav.navigate('Learn', { songId, focus });
 }
 
+/** Opens a song in Learn as Songs does: in Song mode, a review left there ended */
+export function openSong(songId: string) {
+  openTab('Learn', { songId, focus: undefined, fillIn: false, openKey: Date.now() });
+}
+
+/** Opens a book in the reader, where it was left */
+export function openBookInReader(bookId: string) {
+  openTab('Read', { bookId, openKey: Date.now() });
+}
+
+function openTab(screen: string, params: object) {
+  if (!navigationRef.isReady()) return;
+  const nav = navigationRef as any;
+  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen, params });
+  else nav.navigate(screen, params);
+}
+
 /** Opens Settings (from the sidebar's cog or avatar), remembering the screen to go back to; the phone's drawer closes
  * itself after. On `tab` when given, else on the tab used last */
 export function openSettings(tab?: SettingsTab) {

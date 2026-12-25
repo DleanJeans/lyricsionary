@@ -925,7 +925,11 @@ export const songDueWords = (songId: string, words: WordEntry[], now = Date.now(
 
 /** A review of the song's due words, the ones needing it most first, capped at SONG_REVIEW_SIZE */
 export function buildSongReview(songId: string, words: WordEntry[], songs: ReviewSong[], size = SONG_REVIEW_SIZE): ReviewItem[] {
-  const due = songDueWords(songId, words);
+  return buildDueReview(songDueWords(songId, words), words, songs, size);
+}
+
+/** Quizzes for the first `size` of these due words, the ones needing it most first */
+export function buildDueReview(due: WordEntry[], words: WordEntry[], songs: ReviewSong[], size: number): ReviewItem[] {
   return due.length ? firstItems(reviewItems(due, words, undefined, undefined, songs), size) : [];
 }
 

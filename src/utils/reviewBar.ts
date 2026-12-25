@@ -13,7 +13,8 @@ export function showsCancelReview(inline: boolean | undefined, inSession: boolea
 }
 
 /** The cancel button goes back to setup (the language picker with several languages, else the count picker); points already earned stay */
-export function cancelReviewLabel(hasLanguagePicker: boolean): string {
+export function cancelReviewLabel(hasLanguagePicker: boolean, warmUp = false): string {
+  if (warmUp) return 'Skip the rest of the warm-up';
   return hasLanguagePicker ? 'Cancel review: back to choosing languages' : 'Cancel review: back to choosing how many';
 }
 

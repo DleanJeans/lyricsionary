@@ -19,7 +19,10 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 - Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
 
 ## Screenshots and mockups
-- The requester's screenshots arrive in `/mnt/project-files/uploads/hearth/`, named by id with no extension. Copy each to `/tmp` with the right extension (e.g. `.png`), attach it to the issue with `mcp__Plane__workitem_attachment` (or embed it in the description/comment). Never upload straight from `/mnt/project-files`.
+- The requester's screenshots arrive in `/mnt/project-files/uploads/hearth/`, named by id with no extension. Copy each to `/tmp` with the right extension (e.g. `.png`), host it on the `ticket-screenshots` branch (below) and embed it in the description or comment.
+- Hosting: Plane only takes images from a public URL, and cloud sessions can't upload images to GitHub issues ([claude-code#101957](https://github.com/anthropics/claude-code/issues/101957)). Commit them to the shared `ticket-screenshots` branch of this repo, one folder per ticket (`<team>-n/name.png`, lowercase), and push. Only add to that branch: never delete or force-push it, since ticket links point at its commits. The repo is public, so every image is too; don't upload one that shows personal data.
+- `git fetch origin ticket-screenshots && git worktree add /tmp/shots origin/ticket-screenshots`, add the files, commit, then `git push origin HEAD:ticket-screenshots` (if another thread pushed first, `git pull --rebase origin ticket-screenshots` and push again).
+- Embed with `<img src="https://raw.githubusercontent.com/DleanJeans/lyricsionary/<commit sha>/<team>-n/name.png">`. When editing a description or comment, keep its existing text.
 - Screenshots from the first prompt go at the top of the issue description. Screenshots from later prompts go in the comment that holds that prompt's text (see Issues).
 - A mockup is a standalone HTML page on GitHub Pages, never only a PNG or a text description. Match the app's dark UI colours (`Colors` in src/constants/theme.ts; primary `#6C5CE7`, background `#0F0F1A`, surface `#1A1A2E`).
 - To publish it, save it as `lyricsionary/<TEAM>-n/index.html` in the [mockups repo](https://github.com/DleanJeans/mockups) (add the repo to the session if it is missing), then commit and push straight to its `main`. Everything belonging to the ticket's mockup goes in that one folder (extra screens, variants, assets). The page is `https://dleanjeans.github.io/mockups/lyricsionary/<TEAM>-n/`, live within a few minutes. Every change to the mockup is another push.
@@ -56,7 +59,7 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 - Icons: ✅ passed, ❌ failed, ⏳ running, ⏭️ skipped. The icon is the only status; no separate "CI passed" comment.
 - The run label is always a link (to the Workflows page if the run URL is unknown).
 - No extra words or parentheses; only the lines above and the bullets above.
-- When you report a result with screenshots from your own testing (e.g. Playwright shots of a web build), also post them as a comment on the issue. Attach with `mcp__Plane__workitem_attachment`, copying the file off `/mnt/project-files` to `/tmp` first.
+- When you report a result with screenshots from your own testing (e.g. Playwright shots of a web build), also post them as a comment on the issue. Host them the same way (see Screenshots and mockups).
 
 ## Coordinator sync
 - Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.

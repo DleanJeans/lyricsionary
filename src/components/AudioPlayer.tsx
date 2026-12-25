@@ -57,6 +57,8 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
       ref={webViewRef}
       source={{ html: PLAYER_HTML, baseUrl: 'https://en.wiktionary.org/' }}
       style={styles.player}
+      // The WebView's own wrapper is flex: 1, which would stretch the row of buttons it sits in (LYR-375)
+      containerStyle={styles.player}
       javaScriptEnabled
       mediaPlaybackRequiresUserAction={false}
       onMessage={(event) => {

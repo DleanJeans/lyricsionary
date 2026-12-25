@@ -42,3 +42,11 @@ describe('say the word from Word Details (LYR-375)', () => {
     expect(src('components/SayWordSheet.tsx')).not.toContain('<Modal');
   });
 });
+
+describe('play and the mic under the word on Android (LYR-375)', () => {
+  it('keeps them side by side: one row that never wraps, and no stretching player', () => {
+    expect(src('components/WordDetailsLine.tsx')).toContain('<View style={styles.buttons}>');
+    expect(src('components/PronunciationAudio.tsx')).toContain("rowIconOnly: { flexWrap: 'nowrap' }");
+    expect(src('components/AudioPlayer.tsx')).toContain('containerStyle={styles.player}');
+  });
+});

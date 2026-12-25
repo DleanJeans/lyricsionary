@@ -19,6 +19,12 @@ describe('the web sidebar holds the Spotify playing bar', () => {
     expect(read('screens/LearnScreen.tsx')).toContain("Platform.OS !== 'web' && namesHidden && spotifyConnected");
   });
 
+  it('puts the song and the artist on their own lines, the artist in gray', () => {
+    const src = read('components/SpotifyNowPlaying.tsx');
+    expect(src).toMatch(/\{playback\.trackName\}<\/Text>\s*<Text style=\{styles\.sidebarArtist\}>\{playback\.artists\}/);
+    expect(src).toContain("sidebarArtist: { fontSize: 13, color: Colors.textSecondary }");
+  });
+
   it('says Open on web and Learn on phones', () => {
     expect(read('components/SpotifyNowPlaying.tsx')).toContain("isWeb ? 'Open' : 'Learn'");
   });

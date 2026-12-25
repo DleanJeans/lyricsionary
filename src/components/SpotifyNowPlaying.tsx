@@ -82,7 +82,7 @@ export default function SpotifyNowPlaying({
     </Text>
   );
 
-  // The sidebar is narrow: the song and artist get its whole width, and wrap
+  // The sidebar is narrow: the song and the artist each get a line of its whole width, and wrap
   if (inSidebar) {
     return (
       <TouchableOpacity style={[styles.banner, styles.inSidebar]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
@@ -90,7 +90,10 @@ export default function SpotifyNowPlaying({
           <Ionicons name="musical-note" size={14} color={Colors.spotify} />
           {spotifyLabel}
         </View>
-        {track}
+        <View>
+          <Text style={styles.track}>{playback.trackName}</Text>
+          <Text style={styles.sidebarArtist}>{playback.artists}</Text>
+        </View>
         <View style={styles.sidebarAction}>{action}</View>
       </TouchableOpacity>
     );
@@ -130,6 +133,7 @@ const styles = StyleSheet.create({
   // The sidebar's footer spaces its own parts, and is narrower
   inSidebar: { flexDirection: 'column', alignItems: 'stretch', gap: 2, marginBottom: 0, paddingHorizontal: 10 },
   sidebarHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sidebarArtist: { fontSize: 13, color: Colors.textSecondary },
   sidebarAction: { alignSelf: 'flex-end' },
   square: { width: 40, height: 40, alignSelf: 'center', justifyContent: 'center', marginBottom: 0, paddingHorizontal: 0, paddingVertical: 0 },
   text: { flex: 1, minWidth: 0 },

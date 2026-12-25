@@ -1,7 +1,7 @@
 import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { firstIpa } from './ipaList';
-import { givenWordMeaning } from './meaningDisplay';
+import { givenWordMeaning, meaningAbove, savedSpelled } from './meaningDisplay';
 import { shownDefinition } from './partOfSpeech';
 import type { QuizKind } from './wordQuiz';
 
@@ -31,9 +31,7 @@ function wordWithMeaning(meaning: string, language: string, words: WordEntry[]):
 
 /** A saved word's IPA without its slashes: its pronunciation, else the first one saved with a line */
 export function savedWordIpa(word: string, language: string, words: WordEntry[]): string {
-  const lower = word.trim().toLowerCase();
-  if (!lower) return '';
-  const saved = words.find((w) => w.word.toLowerCase() === lower && isSameLanguage(w.language, language));
+  const saved = savedSpelled(word, language, words);
   if (!saved) return '';
   const ipa = saved.pronunciation || saved.contexts?.find((c) => c.ipa)?.ipa;
   return firstIpa(ipa).replace(/[/[\]]/g, '').trim();
@@ -42,17 +40,25 @@ export function savedWordIpa(word: string, language: string, words: WordEntry[])
 /**
  * A pick quiz's options once answered, in the order they were shown: the answer right, a wrong pick wrong,
  * the rest other. Each gets a note for the meanings view: for word options (lyric quiz) the word's meaning,
- * for meaning options the word it means (the answer's being the quiz word itself).
+ * for meaning options the word it means (the answer's being the quiz word itself). The answer word's note
+ * is the meaning the quiz asked (`asked`), as the word card shows, not another saved meaning of its spelling (LYR-395).
  */
 export function pickResultOptions(
   options: string[],
   answerIndex: number,
   chosen: number | null,
   kind: QuizKind,
-  entry: Pick<WordEntry, 'word' | 'language'>,
+  entry: Pick<WordEntry, 'word' | 'language'> & Partial<Pick<WordEntry, 'contexts'>>,
   words: WordEntry[],
-  labels: Record<number, string> = {}
+  labels: Record<number, string> = {},
+  asked?: string
 ): PickResultOption[] {
+  const askedNote = asked
+    ? meaningAbove(
+        { word: entry.word, contexts: [], definitions: [] } as unknown as WordEntry,
+        { definition: asked, partOfSpeech: entry.contexts?.find((c) => c.definition === asked)?.partOfSpeech }
+      )
+    : '';
   return options.map((option, index) => {
     const text = labels[index] ?? option;
     const state = index === answerIndex ? 'right' : index === chosen ? 'wrong' : 'other';
@@ -61,7 +67,7 @@ export function pickResultOptions(
         ? index === answerIndex
           ? entry.word
           : wordWithMeaning(option, entry.language, words)
-        : givenWordMeaning(option, entry.language, words);
+        : (index === answerIndex && askedNote) || givenWordMeaning(option, entry.language, words);
     // The IPA of the word the option stands for: the option itself, or the word a meaning belongs to
     const ipaWord = kind === 'meaning' ? (index === answerIndex ? entry.word : note) : option;
     const ipa = ipaWord ? savedWordIpa(ipaWord, entry.language, words) : '';

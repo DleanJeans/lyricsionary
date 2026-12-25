@@ -533,7 +533,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     const part = typed || kind !== 'meaning' ? 'word' : 'meaning';
     const givenMeaning = shownGiven && part === 'word' ? givenWordMeaning(shownGiven, entry.language, useStore.getState().words) || undefined : undefined;
     const typedSlip = typed && !spoken && typedResult !== 'right' && given ? given : undefined;
-    const options = !typed && !spoken && quiz.options.length > 1 ? pickResultOptions(quiz.options, quiz.answerIndex, chosen, kind, entry, useStore.getState().words, optionLabels) : undefined;
+    const options = !typed && !spoken && quiz.options.length > 1 ? pickResultOptions(quiz.options, quiz.answerIndex, chosen, kind, entry, useStore.getState().words, optionLabels, askedMeaning) : undefined;
     const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip, options };
     resultOptions = options;
     parts = renderAnswered!(current, correct, verdict);

@@ -1,6 +1,6 @@
 import type { WordEntry, WordContext } from '../types';
 import { shownDefinition } from './partOfSpeech';
-import { isSameLanguage } from '../constants/languages';
+import { findSavedWord } from './wordForms';
 import { pickDefinition } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
 import { hasSenses, meaningKeys, sensePoints, skillPoints, type SkillWord } from './skills';
@@ -26,11 +26,22 @@ export function meaningAbove(entry: WordEntry, ctx?: Pick<WordContext, 'definiti
   return text ? shortMeaning(shownDefinition(text, ctx?.partOfSpeech)) : '';
 }
 
-/** The meaning of a wrong word that was picked or typed, when it's a saved word in the quiz's language (case ignored), else '' */
+/**
+ * The saved word that's spelled like this one, apart from case. In German a lowercase word is never the saved
+ * noun (muss isn't Muss, LYR-395), and the spelling saved as written wins
+ */
+export function savedSpelled(word: string, language: string, words: WordEntry[]): WordEntry | undefined {
+  const given = word.trim();
+  const lower = given.toLowerCase();
+  if (!lower) return undefined;
+  const alike = words.filter((w) => w.word.toLowerCase() === lower);
+  // A capitalized word, e.g. first in a line, can still be the one saved in lowercase
+  return findSavedWord(alike, given, language) ?? findSavedWord(alike, lower, language);
+}
+
+/** The meaning of a wrong word that was picked or typed, when it's a saved word in the quiz's language (savedSpelled), else '' */
 export function givenWordMeaning(given: string, language: string, words: WordEntry[]): string {
-  const lower = given.trim().toLowerCase();
-  if (!lower) return '';
-  const saved = words.find((w) => w.word.toLowerCase() === lower && isSameLanguage(w.language, language));
+  const saved = savedSpelled(given, language, words);
   return saved ? meaningAbove(saved) : '';
 }
 

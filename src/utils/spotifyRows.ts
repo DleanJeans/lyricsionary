@@ -1,4 +1,4 @@
-/** Every connected-state Spotify sidebar row is the same fixed height, so gaps between rows match. */
+/** Every connected-state Spotify sidebar row is at least this tall, so gaps between one-line rows match. */
 export const SPOTIFY_ROW_HEIGHT = 28;
 export const SPOTIFY_TOGGLE_SIZE = 28;
 

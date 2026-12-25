@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addPersonPrefix, addReflexive, getPersonForm, getReflexiveCompound, getWiktionaryDefinitions } from '../src/utils/wiktionary';
+import { addPersonPrefix, addPronoun, getPersonForm, getPronounCompound, getWiktionaryDefinitions } from '../src/utils/wiktionary';
 
 const link = (t: string) => `<a rel="mw:WikiLink" href="./${t}#Italian" title="${t}">${t}</a>`;
 // Definitions as in Wiktionary's amati and scoprirti pages
@@ -10,24 +10,24 @@ const page = (partOfSpeech: string, ...definitions: string[]) => ({
   it: [{ partOfSpeech, language: 'Italian', definitions: definitions.map((definition) => ({ definition })) }],
 });
 
-describe('getReflexiveCompound', () => {
+describe('getPronounCompound', () => {
   it('reads the verb behind an imperative', () => {
-    expect(getReflexiveCompound(AMATI)).toEqual({ lemma: 'amare', reflexive: 'yourself' });
+    expect(getPronounCompound(AMATI)).toEqual({ lemma: 'amare', pronoun: 'yourself', gloss: undefined });
   });
   it('reads an infinitive', () => {
-    expect(getReflexiveCompound(SCOPRIRTI)).toEqual({ lemma: 'scoprire', reflexive: 'yourself' });
+    expect(getPronounCompound(SCOPRIRTI)).toEqual({ lemma: 'scoprire', pronoun: 'yourself', gloss: undefined });
   });
   it('maps the other clitics and ignores unknown ones', () => {
-    expect(getReflexiveCompound('compound of the infinitive scoprire with mi')?.reflexive).toBe('myself');
-    expect(getReflexiveCompound('compound of the infinitive scoprire with lo')).toBeUndefined();
-    expect(getReflexiveCompound('a compound of two things')).toBeUndefined();
+    expect(getPronounCompound('compound of the infinitive scoprire with mi')?.pronoun).toBe('me');
+    expect(getPronounCompound('compound of the infinitive scoprire with lo')).toBeUndefined();
+    expect(getPronounCompound('a compound of two things')).toBeUndefined();
   });
 });
 
-describe('addReflexive', () => {
+describe('addPronoun', () => {
   it('adds it after the meaning once', () => {
-    expect(addReflexive('love', 'yourself')).toBe('love yourself');
-    expect(addReflexive('to love yourself', 'yourself')).toBe('to love yourself');
+    expect(addPronoun('love', 'yourself')).toBe('love yourself');
+    expect(addPronoun('to love yourself', 'yourself')).toBe('to love yourself');
   });
 });
 
@@ -55,6 +55,50 @@ describe('Italian -ti compounds', () => {
     });
     const result = await getWiktionaryDefinitions('scoprirti', 'Italian');
     expect(result?.map((d) => d.text)).toEqual(['discover yourself', 'uncover yourself']);
+  });
+});
+
+describe('Italian -mi imperatives', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // Definitions as in Wiktionary's dammi and dimmi pages
+  const compound = (short: string, verb: string, gloss = '') =>
+    `compound of ${link(short)}, the <a href="./Appendix:Glossary#second_person">second-person</a> singular imperative form of ${link(verb)}, with ${link('mi')}${gloss}`;
+
+  it('suggests "give me" for dammi, not "compound of da\'"', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'dammi' ? page('Verb', compound("da'", 'dare', '  (“give me”)')) : title === 'dare' ? page('Verb', 'to <a title="give">give</a>', 'to <a title="hand">hand</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('dammi', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['give me', 'hand me']);
+  });
+
+  it('suggests "call me" for chiamami', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'chiamami' ? page('Verb', compound('chiama', 'chiamare')) : title === 'chiamare' ? page('Verb', 'to <a title="call">call</a>', 'to <a title="name">name</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('chiamami', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['call me', 'name me']);
+  });
+
+  // Definitions as in Wiktionary's chiami page
+  it('suggests "you call" and "call" for chiami', async () => {
+    const form = (text: string) => `<span class="form-of-definition use-with-mention">${text}</span>`;
+    const inflection = `<span class="form-of-definition use-with-mention">inflection of <span class="form-of-definition-link">${link('chiamare')}</span>:</span><ol><li>${form('<a href="./Appendix:Glossary#second_person">second-person</a> singular present indicative')}</li><li>${form('third-person singular imperative')}</li></ol>`;
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'chiami' ? page('Verb', inflection, form('second-person singular present indicative')) : title === 'chiamare' ? page('Verb', 'to <a title="call">call</a>', 'to <a title="name">name</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('chiami', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['you call', 'call', 'name']);
+  });
+
+  it('reads a definition without a quoted meaning', () => {
+    expect(getPronounCompound(compound("di'", 'dire'))).toEqual({ lemma: 'dire', pronoun: 'me', gloss: undefined });
   });
 });
 

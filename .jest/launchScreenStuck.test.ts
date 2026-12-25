@@ -23,6 +23,6 @@ describe('launch screen', () => {
     expect(init).toMatch(/try \{\s*await pickStart\(\);\s*\} catch[\s\S]*?setLaunchPhase\(\{ kind: 'ready' \}\)/);
     // A saved review that can't be rebuilt is dropped instead of stopping the launch
     const pick = app.slice(app.indexOf('async function pickStart()'));
-    expect(pick).toMatch(/try \{\s*left = saved \? restoreReviewItems[\s\S]*?\} catch \(error\) \{[\s\S]*?clearReviewProgress\(\);/);
+    expect(pick).toMatch(/try \{\s*const left = saved \? restoreReviewItems[\s\S]*?\} catch \(error\) \{[\s\S]*?clearReviewProgress\(\);/);
   });
 });

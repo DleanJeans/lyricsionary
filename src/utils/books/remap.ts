@@ -3,6 +3,8 @@ import type { BookChapter, BookPlace } from '../../types';
 /** A paragraph as it's matched between two imports: footnote numbers left in the text by an older one, and their brackets (LYR-358), don't count */
 const paragraphKey = (sentences: string[]) => sentences.join(' ').replace(/[\d*†‡]+/g, '').replace(/\s*(\[\s*\]|\(\s*\))/g, '');
 
+const DISTINCT_LENGTH = 60;
+
 /**
  * A book's text rebuilt from the same file (LYR-227: chapters now follow the table of contents) keeps its
  * paragraphs but groups them into other chapters. This maps a place in the old chapters to the same paragraph in
@@ -23,6 +25,9 @@ export function placeRemapper(
     else for (const p of c.paragraphs) oldKeys.push(paragraphKey(p));
   }
   const last = Math.max(0, newPlaces.length - 1);
+  // A long paragraph that's only once in the new text is the same one however far it moved (LYR-362)
+  const only = new Map<string, number>();
+  newPlaces.forEach(({ key }, k) => key.length >= DISTINCT_LENGTH && only.set(key, only.has(key) ? -1 : k));
   // Old paragraph index -> new paragraph index, walking both in order
   const map: number[] = [];
   let j = 0;
@@ -38,6 +43,7 @@ export function placeRemapper(
         break;
       }
     }
+    if (found < 0 && (only.get(key) ?? -1) >= j) found = only.get(key)!;
     if (found >= 0) j = found + 1;
     map.push(found >= 0 ? found : Math.min(j, last));
   });

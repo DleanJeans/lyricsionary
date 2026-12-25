@@ -19,12 +19,14 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, short = false, underline = false, compact = false, stacked = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
   /** Stretch the tabs across the full width */
   fill?: boolean;
+  /** With fill: each tab as wide as its name, sharing the room left, for a row too narrow for equal tabs (LYR-368) */
+  fit?: boolean;
   /** Only the open tab shows its name, the others are icons (with their badge), for rows shared with buttons */
   short?: boolean;
   /** Full-width tabs over a line, the open one underlined (Write's Write | Translate | Saved, LYR-190) */
@@ -72,7 +74,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
         return (
           <TouchableOpacity
             key={o.key}
-            style={[styles.option, fill && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -116,6 +118,8 @@ const styles = StyleSheet.create({
   textCompact: { fontSize: 12 },
   optionShort: { paddingHorizontal: 8 },
   optionFill: { flex: 1, justifyContent: 'center' },
+  // No `flex: 1` here: its zero basis would give every tab the same width
+  optionFit: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 2 },
   optionOn: { backgroundColor: Colors.primary },
   optionOff: { opacity: Opacity.disabled },
   text: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },

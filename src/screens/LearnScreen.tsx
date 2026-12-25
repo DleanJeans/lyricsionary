@@ -90,7 +90,8 @@ import { startSongsReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { endReview, getSongsReview, reviewSourceOf, startReview, useSongsReview } from '../navigation/reviewHost';
+import { endReview, getSongsReview, reviewSourceOf, startReview, updateReview, useSongsReview } from '../navigation/reviewHost';
+import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -672,7 +673,7 @@ export default function LearnScreen() {
   const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
-  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() ? 'quiz' : 'song'));
+  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() && !getSongsReview()?.behind ? 'quiz' : 'song'));
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
@@ -702,6 +703,14 @@ export default function LearnScreen() {
       setReviewStatus(null);
       setReviewPlace(null);
       return;
+    }
+    // Carried on behind the song a reload came back to (LYR-367): Quiz brings it up
+    if (hostedReview.behind) return;
+    // Come back to after waiting behind a song: its quizzed word's song shows with it
+    const asked = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
+    if (activeSongId && asked && asked !== activeSongId && useStore.getState().songs.some((s) => s.id === asked)) {
+      reviewDrivenSong.current = asked;
+      navigation.setParams({ songId: asked, focus: undefined, fillIn: false, byReview: true } as any);
     }
     setMode('quiz');
     setSelectedWord(null);
@@ -745,7 +754,8 @@ export default function LearnScreen() {
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));
-    const switchSong = !!songId && songId !== activeSongRef.current;
+    // A review waiting behind a song doesn't take Learn to its own (LYR-367)
+    const switchSong = !!songId && songId !== activeSongRef.current && !getSongsReview()?.behind;
     if (switchSong) reviewDrivenSong.current = songId;
     // Only when another quiz shows (or none), not when the same one reports again
     const shownKey = status.item ? `${status.index}:${status.item.entry.id}` : null;
@@ -766,6 +776,12 @@ export default function LearnScreen() {
   useEffect(() => {
     if (followSpotify && spotify.currentLine !== null) setScrollToLine({ index: spotify.currentLine, key: Date.now() });
   }, [followSpotify, spotify.currentLine]);
+  // The web address (and a restart) comes back to what's on screen: the song being read, or the quiz (LYR-367)
+  const quizShown = inQuiz && !!hostedReview;
+  useEffect(() => {
+    const next = learnAddressParams(route.params, { quizShown, songId: song?.id, placeholder: placeholderSong });
+    if (next) navigation.setParams(next as any);
+  }, [quizShown, song?.id, placeholderSong, route.params?.songId, route.params?.byReview]);
   const focus = route.params?.focus;
   // A line opened from a quiz shows in Song mode, with Quiz to go back
   useEffect(() => {
@@ -1331,9 +1347,23 @@ export default function LearnScreen() {
   const guessMeaningOf = guessEntry ? guessSense(guessEntry, selectedLine, selectedOccurrence, song?.id) : null;
   // A word saved within the hour isn't quizzed (LYR-348)
   const quizCooling = useQuizCooldown(selectedTap, guessEntry, navigation);
-  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling });
+  // The selected line's translations, as LearnLyricsView keys them
+  const selectedLineTranslationCount =
+    selectedLineIndex !== null && lines[selectedLineIndex]
+      ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
+      : 0;
+  // The quiz would give itself away when the line's translation is, or was, readable
+  const selectedTranslationSeen =
+    selectedLineIndex !== null &&
+    showTranslations &&
+    selectedLineTranslationCount > 0 &&
+    (!blurTranslations || reverseLyrics || seenAllTranslations || seenTranslationLines.has(selectedLineIndex));
+
+  // No meaning quiz while the answer is in sight: the meanings above the words or the line's translation
+  const quizGivenAway = meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap);
+  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling || quizGivenAway });
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
-  const guessHidden = !isWide && selectedWord && (!selectedWordSaved || guess.pending) ? selectedWord : null;
+  const guessHidden = !isWide && selectedWord && ((!selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
 
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
   changePickedRef.current = changePicked;
@@ -1769,6 +1799,7 @@ export default function LearnScreen() {
   }, [song, ctxFor, words, isListedWord]);
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
+  const [wideHeaderHeight, setWideHeaderHeight] = useState(0);
   // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names
   const [headerCompact, setHeaderCompact] = usePersistedState('@lyricsionary_learn_header_compact', false, (v): v is boolean => typeof v === 'boolean');
   const revealMore = () => {
@@ -1967,18 +1998,6 @@ export default function LearnScreen() {
     ? { definition: pickedContext.definition, at: pickedContext.definitionAt }
     : undefined;
 
-  // The selected line's translations, as LearnLyricsView keys them
-  const selectedLineTranslationCount =
-    selectedLineIndex !== null && lines[selectedLineIndex]
-      ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
-      : 0;
-  // The quiz would give itself away when the line's translation is, or was, readable
-  const selectedTranslationSeen =
-    selectedLineIndex !== null &&
-    showTranslations &&
-    selectedLineTranslationCount > 0 &&
-    (!blurTranslations || reverseLyrics || seenAllTranslations || seenTranslationLines.has(selectedLineIndex));
-
   // The meaning asked about: the definition saved for this line, otherwise any saved definition
   const quizSense = (entry: WordEntry): { answer: string; partOfSpeech?: PartOfSpeech } | null => {
     const context = selectedLine !== null ? findWordContext(entry, selectedLine, selectedOccurrence) : null;
@@ -2003,7 +2022,7 @@ export default function LearnScreen() {
         audio={false}
         prompt={<>What does <Text style={styles.quizWord}>{entry.word}</Text> mean here?</>}
         build={() => buildMeaningQuiz({ entry, ...sense, songId: song.id, excludeWords: parts }, useStore.getState().words)}
-        hidden={quizCooling || meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)}
+        hidden={quizCooling || quizGivenAway}
         alreadyAnswered={answeredMeanings.has(entry.word.toLowerCase())}
         onAnswered={() => {
           setAnsweredMeanings((prev) => new Set(prev).add(entry.word.toLowerCase()));
@@ -2304,6 +2323,7 @@ export default function LearnScreen() {
     setLineByLine(null);
     setMode('quiz');
     if (hostedReview) {
+      if (hostedReview.behind) updateReview(hostedReview.key, () => ({ behind: false }));
       // Back to the quizzed word's song, if another was opened meanwhile
       const songId = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
       if (songId && songId !== song.id && songs.some((s) => s.id === songId)) {
@@ -2803,19 +2823,11 @@ export default function LearnScreen() {
 
       {launchCover}
 
-      {/* Loading overlay - positioned below header */}
-      {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.loadingText}>Loading song...</Text>
-        </View>
-      )}
-
       {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
           stay mounted when a browser window is resized across the breakpoint */}
       <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
         <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
-          {isWide && learnHeader}
+          {isWide && <View onLayout={(e) => setWideHeaderHeight(e.nativeEvent.layout.height)}>{learnHeader}</View>}
           {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
           {lyricsView}
@@ -2866,6 +2878,14 @@ export default function LearnScreen() {
           >
             {settingsPanel}
           </WordSheet>
+        )}
+        {/* Loading overlay: starts under the header, whose height grows with the switch and long names.
+            Phones have the header above this view; wide layouts have it inside, so it is measured */}
+        {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
+          <View style={[styles.loadingOverlay, isWide && { top: wideHeaderHeight }]}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.loadingText}>Loading song...</Text>
+          </View>
         )}
       </View>
       {markedToast && (
@@ -2979,7 +2999,7 @@ const styles = StyleSheet.create({
   launchOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 30 },
   loadingOverlay: {
     position: 'absolute',
-    top: 60,  // Position below the header
+    top: 0,
     left: 0,
     right: 0,
     bottom: 0,

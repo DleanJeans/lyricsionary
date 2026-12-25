@@ -145,7 +145,7 @@ function AppContent() {
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
   // The words still to ask of a review left half way, which opens again in Learn's Quiz mode
-  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; past: ReviewPast; skills?: Skill[] } | null>(null);
+  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; past: ReviewPast; skills?: Skill[]; behind?: boolean } | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
@@ -189,7 +189,8 @@ function AppContent() {
   useEffect(() => onSyncedReview((change) => void takeOverSyncedReview(change, { setup: () => launchSetupRef.current(), beforeReady: setResumedReview })), []);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;
-    startReview({ dueItems: resumedReview.items, startSize: resumedReview.items.length, past: resumedReview.past, skills: resumedReview.skills, resume: true, setup: launchSetup });
+    const { items, past, skills, behind } = resumedReview;
+    startReview({ dueItems: items, startSize: items.length, past, skills, behind, resume: true, setup: launchSetup }, { open: !behind });
     setResumedReview(null);
   }, [navigationReady, resumedReview]);
   useUsageTracker();
@@ -338,39 +339,56 @@ function AppContent() {
       markStartupStep('update resume');
       const resume = await track('update resume', takeOtaResume);
       finishLaunchStep('update resume');
+      // A review left half way, built again from the words still to ask; null when there's none
+      const readSaved = async () => {
+        const saved = await track('saved review', loadReviewState);
+        finishLaunchStep('saved review');
+        await paint();
+        try {
+          const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
+          if (saved) perfMark('start: saved review rebuilt');
+          if (!saved || !left.length) return null;
+          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills } };
+        } catch (error) {
+          // A remembered review that can't be built again is dropped, and the usual launch review opens
+          console.error('Could not carry on the saved review:', error);
+          clearReviewProgress();
+          return null;
+        }
+      };
       if (resume) {
         const song = songs.find((x) => x.id === resume.songId);
         if (song) shows = { kind: 'preparing', ...launchText({ kind: 'song', title: song.songName, artist: song.artistName }), waitFor: 'song' };
         setOtaResume(resume);
+        // The review waiting behind the song being read comes back behind it (LYR-367)
+        const carried = song && resume.screen === 'Learn' ? await readSaved() : null;
+        if (!mounted) return;
+        if (carried) setResumedReview({ ...carried.review, behind: true });
       } else if (safeStart) {
         // A remembered review may be what froze the last start, so it starts over
         clearReviewProgress();
       } else {
         const path = webPath();
         // A review left half way (the page reloaded or the app restarted) carries on with the words still to
-        // ask; its song may be open in Learn (/learn/<song>), but any other screen stays where it is
-        const readsSaved = path === undefined || path === '' || path === '/learn' || isSongPath(path);
+        // ask. A reload on a song (/learn/<song>) stays on it, the review behind it (LYR-367), and any other
+        // screen stays where it is
+        const onSong = path !== undefined && isSongPath(path);
+        const readsSaved = path === undefined || path === '' || path === '/learn' || onSong;
         if (readsSaved) markStartupStep('saved review');
-        const saved = readsSaved ? await track('saved review', loadReviewState) : null;
+        const carried = readsSaved ? await readSaved() : null;
         finishLaunchStep('saved review');
-        await paint();
-        let left: ReviewItem[] = [];
-        try {
-          left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
-          if (saved) perfMark('start: saved review rebuilt');
-        } catch (error) {
-          // A remembered review that can't be built again is dropped, and the usual launch review opens
-          console.error('Could not carry on the saved review:', error);
-          clearReviewProgress();
-        }
-        if (left.length && saved) {
+        if (!mounted) return;
+        if (carried && onSong) {
+          setResumedReview({ ...carried.review, behind: true });
+        } else if (carried) {
           // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)
           finishLaunchStep('launch review');
           await paint();
           if (!mounted) return;
-          const languages = [...new Set(left.map((i) => i.entry.language))];
-          shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: left.length, total: left.length + saved.results.length, languages }), waitFor: 'review' };
-          setResumedReview({ items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills });
+          const { items } = carried.review;
+          const languages = [...new Set(items.map((i) => i.entry.language))];
+          shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: items.length, total: items.length + carried.saved.results.length, languages }), waitFor: 'review' };
+          setResumedReview(carried.review);
         } else if (!reloadedElsewhere() && !startsInBooksMode(useBooks.getState().appMode)) {
           markStartupStep('launch review');
           const launch = perfTime('start: launch review built', () => launchReviewNow());

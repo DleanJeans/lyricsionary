@@ -6,6 +6,7 @@
  * - german/: compounds, clipped words, separable verbs, IPA for forms Wiktionary has none for, ß, noun capitals
  * - french.ts: clipped words (d'jà), apostrophes inside words (aujourd'hui), silent endings
  * - spanish.ts, portuguese.ts: pronouns attached to verbs, contractions; Portuguese's BR and PT IPA
+ * - italian.ts: final accents left out (gia for già)
  * - romance.ts: what several Romance languages share (elision in French and Italian)
  * - korean.ts: particles; russian.ts: stress marks (Ukrainian and Belarusian too); chinese.ts: traditional spellings
  *

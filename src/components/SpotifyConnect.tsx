@@ -79,7 +79,7 @@ export default function SpotifyConnect() {
         accessibilityLabel="Autoplay songs on Spotify"
       >
         <Ionicons name={autoplay ? 'play-circle' : 'play-circle-outline'} size={18} color={autoplay ? Colors.spotify : Colors.textMuted} />
-        <Text style={styles.text}>{texts.autoplay}</Text>
+        <Text style={[styles.text, styles.label]}>{texts.autoplay}</Text>
         <Ionicons name={autoplay ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={autoplay ? Colors.spotify : Colors.textMuted} />
       </TouchableOpacity>)}
       {withTooltip(wide, SPOTIFY_TEXTS.tips.songMode, <TouchableOpacity
@@ -90,14 +90,14 @@ export default function SpotifyConnect() {
         accessibilityLabel="Song mode for quizzes"
       >
         <Ionicons name={songMode ? 'musical-notes' : 'musical-notes-outline'} size={18} color={songMode ? Colors.spotify : Colors.textMuted} />
-        <Text style={styles.text}>{texts.songMode}</Text>
+        <Text style={[styles.text, styles.label]}>{texts.songMode}</Text>
         <Ionicons name={songMode ? 'toggle' : 'toggle-outline'} size={SPOTIFY_TOGGLE_SIZE} color={songMode ? Colors.spotify : Colors.textMuted} />
       </TouchableOpacity>)}
       {needsService && <Text style={styles.needs}>{SPOTIFY_NEEDS_TEXT}</Text>}
       <Text style={[styles.title, styles.spotifyTitle]}>Spotify</Text>
       {connected ? (
         <>
-          {withTooltip(wide, SPOTIFY_TEXTS.tips.connected, <View style={styles.row}>
+          {withTooltip(wide, SPOTIFY_TEXTS.tips.connected, <View style={[styles.row, styles.wrapRow]}>
             <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
             <Text style={styles.text}>{texts.connected}</Text>
             <TouchableOpacity onPress={() => void disconnect()} accessibilityRole="button" accessibilityLabel="Disconnect Spotify">
@@ -166,13 +166,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: SPOTIFY_ROW_HEIGHT,
+    // A long label wraps in the sidebar rather than being cut
+    minHeight: SPOTIFY_ROW_HEIGHT,
   },
+  wrapRow: { flexWrap: 'wrap' },
   text: {
     flexShrink: 1,
     fontSize: 13,
     color: Colors.text,
   },
+  label: { flex: 1 },
   spotifyTitle: { marginTop: 8 },
   needs: {
     fontSize: 12,

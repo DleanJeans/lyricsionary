@@ -3,6 +3,7 @@ import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, pa
 import { FRENCH_SILENT_ENDINGS } from '../languages/french';
 import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../languages/german/ipa';
 import { germanEszettForms } from '../languages/german/spelling';
+import { italianAccentedSpellings, isItalianYouPresent } from '../languages/italian';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 import { wiktionaryFetch } from './wiktionaryFetch';
 import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
@@ -160,7 +161,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 7;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 10;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -428,10 +429,12 @@ export interface WiktionaryEntry {
   lemmasWithoutGloss: string[];
   /** Base forms this word is a plural of, e.g. Bein for Beinen, so their meanings are suggested as plurals */
   pluralLemmas?: string[];
-  /** Verbs this word is a compound of with a reflexive pronoun, e.g. amare -> "yourself" for amati, so their meanings get it added */
-  reflexiveLemmas?: Record<string, string>;
+  /** Verbs this word is a compound of with a pronoun, e.g. amare -> "yourself" for amati or dare -> "me" for dammi, so their meanings get it added */
+  pronounLemmas?: Record<string, string>;
   /** Verbs this word is a conjugated form of, with what goes before their meanings, e.g. amare -> "you will" for amerai */
   personLemmas?: Record<string, string>;
+  /** Italian verbs this word is the "you" present of, among other forms, e.g. chiamare for chiami: "you call" beside "call" */
+  youLemmas?: string[];
 }
 
 const PERSON_PRONOUNS: Record<string, string> = { 'first-person singular': 'I', 'second-person singular': 'you', 'first-person plural': 'we', 'second-person plural': 'you' };
@@ -456,25 +459,26 @@ export function addPersonPrefix(gloss: string, prefix: string): string {
 }
 
 // Italian clitic pronouns a verb can end in, and the English they add to its meanings
-const ITALIAN_REFLEXIVES: Record<string, string> = { mi: 'myself', ti: 'yourself', si: 'oneself', ci: 'ourselves', vi: 'yourselves' };
+const ITALIAN_PRONOUNS: Record<string, string> = { mi: 'me', ti: 'yourself', si: 'oneself', ci: 'us', vi: 'yourselves' };
 
 /**
- * The verb and the reflexive English of an Italian 'compound of ama, the second-person singular imperative form
- * of amare, with ti' or 'compound of the infinitive scoprire with ti' definition, e.g. amare and "yourself"
+ * The verb and the pronoun's English of an Italian 'compound of da', the second-person singular imperative form
+ * of dare, with mi (“give me”)' or 'compound of the infinitive scoprire with ti' definition, e.g. dare and "me",
+ * with the meaning the definition quotes, if any
  */
-export function getReflexiveCompound(html: string): { lemma: string; reflexive: string } | undefined {
+export function getPronounCompound(html: string): { lemma: string; pronoun: string; gloss?: string } | undefined {
   const text = stripDefinitionHtml(html).trim();
-  const match = text.match(/^compound of\s+(.+?),?\s+with\s+([\p{L}]+)\.?$/iu);
-  const reflexive = match && ITALIAN_REFLEXIVES[match[2].toLowerCase()];
-  if (!match || !reflexive) return undefined;
+  const match = text.match(/^compound of\s+(.+?),?\s+with\s+([\p{L}]+)(?:\s*\(\s*[“"]([^“”"]+)[”"]\s*\))?\.?$/iu);
+  const pronoun = match && ITALIAN_PRONOUNS[match[2].toLowerCase()];
+  if (!match || !pronoun) return undefined;
   // The verb is the one the imperative is a form of, otherwise the infinitive, which is the only word
   const lemma = match[1].match(/\bform of\s+([\p{L}'’-]+)$/iu)?.[1] ?? match[1].match(/^(?:the\s+[\p{L}-]+\s+)?([\p{L}'’-]+)$/iu)?.[1];
-  return lemma ? { lemma, reflexive } : undefined;
+  return lemma ? { lemma, pronoun, gloss: match[3]?.trim() } : undefined;
 }
 
-/** "love" -> "love yourself", "to love" -> "to love yourself" */
-export function addReflexive(gloss: string, reflexive: string): string {
-  return /\s(?:myself|yourself|oneself|ourselves|yourselves)$/.test(gloss) ? gloss : `${gloss} ${reflexive}`;
+/** "love" -> "love yourself", "give" -> "give me" */
+export function addPronoun(gloss: string, pronoun: string): string {
+  return /\s(?:me|us|myself|yourself|oneself|ourselves|yourselves)$/.test(gloss) ? gloss : `${gloss} ${pronoun}`;
 }
 
 /** The base form a form-of definition links to, e.g. fragen in 'inflection of <a>fragen</a>:' */
@@ -542,17 +546,22 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           // form's meanings are used; with one, the base form still says what word this is a form of
           if (lemma && !entry.lemmas.includes(lemma)) entry.lemmas.push(lemma);
           if (lemma && !formOfGloss && !entry.lemmasWithoutGloss.includes(lemma)) entry.lemmasWithoutGloss.push(lemma);
+          // Italian chiami lists its forms under "inflection of chiamare:", the "you" present among them
+          if (lemma && isItalianYouPresent(definition, language)) {
+            (entry.youLemmas ??= []).push(lemma);
+          }
           if (lemma && !formOfGloss && /\bplural\b/i.test(definition.replace(/<[^>]*>/g, ' ')) && partOfSpeech.toLowerCase() === 'noun') {
             (entry.pluralLemmas ??= []).includes(lemma) || entry.pluralLemmas.push(lemma);
           }
           continue;
         }
-        // Italian amati / scoprirti: the verb's meanings with "yourself"
-        const compound = getReflexiveCompound(definition);
+        // Italian dammi / amati: the verb's meanings with "me" or "yourself"
+        const compound = getPronounCompound(definition);
         if (compound) {
+          if (compound.gloss) add(entry.glosses, partOfSpeech, compound.gloss);
           if (!entry.lemmas.includes(compound.lemma)) entry.lemmas.push(compound.lemma);
           if (!entry.lemmasWithoutGloss.includes(compound.lemma)) entry.lemmasWithoutGloss.push(compound.lemma);
-          (entry.reflexiveLemmas ??= {})[compound.lemma] = compound.reflexive;
+          (entry.pronounLemmas ??= {})[compound.lemma] = compound.pronoun;
           continue;
         }
         // "zu-infinitive of umdrehen" says nothing about the meaning, so umdrehen's meanings are used
@@ -641,11 +650,16 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
         lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPersonPrefix(d.text, prefix) })));
         continue;
       }
-      const reflexive = entry.reflexiveLemmas?.[lemma];
-      if (reflexive) {
+      const pronoun = entry.pronounLemmas?.[lemma];
+      if (pronoun) {
         // The verb's senses only, e.g. not a noun amare
         const verbs = list.filter((d) => d.partOfSpeech.toLowerCase() === 'verb');
-        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addReflexive(d.text, reflexive) })));
+        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPronoun(d.text, pronoun) })));
+        continue;
+      }
+      if (entry.youLemmas?.includes(lemma)) {
+        const verb = list.find((d) => d.partOfSpeech.toLowerCase() === 'verb');
+        lemmaLists.push(verb ? [{ ...verb, text: addPersonPrefix(verb.text, 'you') }, ...list] : list);
         continue;
       }
       lemmaLists.push(entry.pluralLemmas?.includes(lemma) ? list.map(pluralizeDefinition) : list);
@@ -797,8 +811,17 @@ export function getAlternativeSpellingTarget(section: string): string | undefine
 }
 
 /**
+ * The page titles to look a word up under, in order. Case only goes from upper to lower, e.g. Vas-y to
+ * vas-y but never gia to the name Gia. A lowercase Italian word can have lost its accent, e.g. gia for già
+ */
+function pageTitles(word: string, language: string): string[] {
+  const lower = word.toLowerCase();
+  return word === lower ? [word, ...italianAccentedSpellings(word, language)] : [word, lower, ...italianAccentedSpellings(lower, language)];
+}
+
+/**
  * Definitions from the word's Wiktionary page in the given language. Titles are case-sensitive, so
- * when the page has none ("liebe" vs "Liebe") the other casing is tried too. Inflected forms without a
+ * a capitalized word with none ("Pues") is tried in lowercase too. Inflected forms without a
  * meaning of their own ("fragt") use their base form's ("fragen"). Resolves null on failure.
  */
 const definitionResults = new Map<string, WiktionaryDefinition[]>();
@@ -824,10 +847,8 @@ export async function getWiktionaryDefinitions(word: string, language: string): 
 }
 
 async function fetchWiktionaryDefinitions(word: string, language: string): Promise<WiktionaryDefinition[] | null> {
-  const lower = word.toLowerCase();
-  const variants = [word, word === lower ? word.charAt(0).toUpperCase() + word.slice(1) : lower];
   try {
-    for (const title of variants) {
+    for (const title of pageTitles(word, language)) {
       const definitions = await getDefinitionsForTitle(title, language, 0);
       if (definitions.length > 0) return definitions;
     }
@@ -1182,19 +1203,22 @@ async function borrowPluralAudio(word: string, language: string, pronunciation: 
 
 async function getPagePronunciation(word: string, language: string, followed = 0): Promise<WiktionaryPronunciation | null> {
   const lower = word.toLowerCase();
-  const variants = [word, word === lower ? word.charAt(0).toUpperCase() + word.slice(1) : lower];
   let found: { html: string; pronunciation: WiktionaryPronunciation } | undefined;
   try {
-    for (const title of variants) {
+    const accented = italianAccentedSpellings(lower, language);
+    for (const title of pageTitles(word, language)) {
+      // An accented spelling only stands in for a word with no entry in the language, e.g. gia but not da
+      const guess = accented.includes(title);
+      if (guess && found && getLanguageSection(found.html, language)) break;
       const html = await fetchPageHtml(title);
-      if (!html) continue;
+      if (!html || (guess && !getLanguageSection(html, language))) continue;
       const regional = isPortugueseLanguage(language) ? parseRegionalIpa(getLanguageSection(html, language) ?? '') : undefined;
       const pronunciation: WiktionaryPronunciation = {
         ipa: regional && regional.br.length + regional.pt.length > 0 ? [...regional.br, ...regional.pt] : parseIpa(html, language),
         audio: parseAudio(html, language).slice(0, MAX_AUDIO),
         ...(regional && { regional }),
       };
-      found ??= { html, pronunciation };
+      if (!found || (guess && !getLanguageSection(found.html, language))) found = { html, pronunciation };
       if (pronunciation.ipa.length > 0 || pronunciation.audio.length > 0) {
         found = { html, pronunciation };
         break;

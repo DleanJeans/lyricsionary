@@ -5,8 +5,8 @@ import { settingsBackTarget } from '../src/utils/settingsNav';
 
 const read = (file: string) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-// LYR-31: the sidebar (phone drawer and wide sidebar) shows progress only, the same on both; settings
-// moved to a Settings screen opened from a cog beside the account
+// LYR-31: the sidebar (phone drawer and wide sidebar) shows the same on both; settings
+// moved to a Settings screen opened from a cog beside the account, except the Songs settings (LYR-368)
 describe('sidebar', () => {
   const drawer = read('src/navigation/DrawerContent.tsx');
   const tabBar = read('src/navigation/CustomTabBar.tsx');
@@ -58,7 +58,7 @@ describe('Settings screen', () => {
   const settings = read('src/screens/SettingsScreen.tsx');
 
   it('has every setting the sidebar used to', () => {
-    for (const part of ['AccountCard', 'NotificationSettings', 'SpotifyConnect', 'BrowserExtension', 'DataTransfer', 'VersionInfo', 'PerfLogPanel', 'NativeLanguages', 'DriveBooksSettings', 'AnkiExport', 'AutoUpdateRow', 'PushTokenRow']) {
+    for (const part of ['AccountCard', 'NotificationSettings', 'DataTransfer', 'VersionInfo', 'PerfLogPanel', 'NativeLanguages', 'DriveBooksSettings', 'AnkiExport', 'AutoUpdateRow', 'PushTokenRow']) {
       expect(settings).toContain(`<${part}`);
     }
   });

@@ -299,7 +299,7 @@ export type RootTabParamList = {
   /** fillIn: open the song with its saved words to recall as gaps */
   /** focus: select a word on a line, e.g. one opened from another song's word card */
   /** focus without a word just goes to the line, e.g. one found by searching the lyrics */
-  Learn: { songId?: string; fillIn?: boolean; openKey?: number; focus?: { word?: string; line: string; occurrence?: number } } | undefined;
+  Learn: { songId?: string; fillIn?: boolean; openKey?: number; /** The song is only shown for a review's quiz, so the address stays /learn */ byReview?: boolean; focus?: { word?: string; line: string; occurrence?: number } } | undefined;
   Songs: { searchQuery?: string } | undefined;
   /** Books mode's list of books (LYR-187) */
   Books: undefined;

@@ -48,3 +48,27 @@ export function noteChapterPlace(bookId: string, textAt: number | undefined, cha
   // Read first, so the other books' stored places aren't written over
   saveTimer = setTimeout(() => void loadChapterPlaces().then(() => AsyncStorage.setItem(KEY, JSON.stringify(places))).catch(() => {}), 500);
 }
+
+/**
+ * A book's text was rebuilt (a reimport): each chapter's place moves to the same paragraph in the new chapters,
+ * instead of being forgotten (LYR-362). Where two old places end up in one chapter, the further one stays.
+ */
+export async function moveChapterPlaces(
+  bookId: string,
+  oldTextAt: number | undefined,
+  textAt: number | undefined,
+  remap: (place: { chapter: number; paragraph: number }) => { chapter: number; paragraph: number },
+): Promise<void> {
+  await loadChapterPlaces();
+  const old = places[bookId];
+  if (!old || old.textAt !== (oldTextAt ?? 0)) return;
+  const chapters: Record<number, number> = {};
+  for (const [chapter, paragraph] of Object.entries(old.chapters)) {
+    // A chapter left at its start has nothing to keep
+    if (!paragraph) continue;
+    const to = remap({ chapter: Number(chapter), paragraph });
+    chapters[to.chapter] = Math.max(to.paragraph, chapters[to.chapter] ?? 0);
+  }
+  places[bookId] = { textAt: textAt ?? 0, chapters };
+  await AsyncStorage.setItem(KEY, JSON.stringify(places)).catch(() => {});
+}

@@ -95,7 +95,7 @@ describe('getWiktionaryPronunciation', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('tries the capitalized page when the lowercase one has no pronunciation', async () => {
+  it('tries the lowercase page of a capitalized word, never the capitalized page of a lowercase one', async () => {
     const pages: Record<string, unknown> = {
       liebe: { parse: { title: 'liebe', text: '<div class="mw-heading mw-heading2"><h2 id="German">German</h2></div><p>no audio</p>' } },
       Liebe: { parse: { title: 'Liebe', text: page('Liebe') } },
@@ -105,8 +105,8 @@ describe('getWiktionaryPronunciation', () => {
       return { ok: true, status: 200, json: async () => pages[title] ?? { error: { code: 'missingtitle' } } };
     }) as unknown as typeof fetch;
     const pronunciation = await getWiktionaryPronunciation('liebe', 'German');
-    expect(pronunciation?.ipa).toEqual(['/ˈliːbə/']);
-    expect(pronunciation?.audio.map((a) => a.title)).toEqual(['De-Liebe2.ogg', 'De-Liebe.ogg']);
+    expect(pronunciation?.ipa).toEqual([]);
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(expect.stringContaining('page=Liebe'), expect.anything());
   });
 
   it('resolves an empty list for a missing page and null on failure', async () => {

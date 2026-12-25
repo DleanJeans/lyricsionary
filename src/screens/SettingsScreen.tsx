@@ -6,7 +6,6 @@ import { BackHandler, Platform, ScrollView, StyleSheet, useWindowDimensions, Vie
 import BackHeader from '../components/BackHeader';
 import AccountCard from '../components/AccountCard';
 import AutoUpdateRow from '../components/AutoUpdateRow';
-import BrowserExtension from '../components/BrowserExtension';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import DriveBooksSettings from '../components/DriveBooksSettings';
@@ -15,7 +14,6 @@ import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
 import PushTokenRow from '../components/PushTokenRow';
 import ScreenWrapper, { SCREEN_PADDING } from '../components/ScreenWrapper';
-import SpotifyConnect from '../components/SpotifyConnect';
 import TabPane from '../components/TabPane';
 import { TabSwitch } from '../components/TabSwitch';
 import { Text } from '../components/Text';
@@ -48,7 +46,7 @@ function ShownStatus({ children }: { children: React.ReactNode }) {
   return <DrawerStatusContext.Provider value={focused ? 'open' : 'closed'}>{children}</DrawerStatusContext.Provider>;
 }
 
-/** The six tabs: pills with their icons beside the names where there's room, else each icon above its name */
+/** The five tabs: pills with their icons beside the names where there's room, else each icon above its name */
 function SettingsTabs({ selected, onSelect }: { selected: SettingsTab; onSelect: (tab: SettingsTab) => void }) {
   const { width } = useWindowDimensions();
   const sidebar = useSidebarWidth(sidebarWidthOf);
@@ -76,8 +74,8 @@ function Pane({ shown, children }: { shown: boolean; children: React.ReactNode }
 
 /**
  * Settings, opened from the sidebar's cog or avatar, in tabs that stay under the title (LYR-306): General (account
- * and app), Learning (languages, quiz, notifications), Songs (Spotify and the browser extension), Books, Anki and
- * Data. The sidebar keeps only progress (plus Updates and Restart).
+ * and app), Learning (languages, quiz, notifications), Books, Anki and Data. The Songs
+ * settings are in the sidebar's Songs tab (LYR-368).
  */
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
@@ -133,16 +131,6 @@ export default function SettingsScreen() {
           {Platform.OS !== 'web' && (
             <Section title="Notifications">
               <NotificationSettings />
-            </Section>
-          )}
-        </Pane>
-        <Pane shown={tab === 'songs'}>
-          <Section>
-            <SpotifyConnect />
-          </Section>
-          {Platform.OS === 'web' && (
-            <Section>
-              <BrowserExtension />
             </Section>
           )}
         </Pane>

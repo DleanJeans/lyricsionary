@@ -5,6 +5,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { isSidebarTab, SIDEBAR_TAB_ICONS_WIDTH, SIDEBAR_TAB_KEY, SIDEBAR_TABS, type SidebarTab } from '../utils/panelTabs';
 import ProgressStats from './ProgressStats';
 import SidebarStreaks from './SidebarStreaks';
+import SongsSettings from './SongsSettings';
 import TabPane from './TabPane';
 import { TabSwitch } from './TabSwitch';
 import UsageTime from './UsageTime';
@@ -12,14 +13,16 @@ import WordOfTheDay from './WordOfTheDay';
 
 type OpenWord = React.ComponentProps<typeof WordOfTheDay>['onOpen'];
 
-/** Today | Progress; its own part, so dragging the web sidebar's edge redraws only the tabs */
+/** Today | Progress | Songs; its own part, so dragging the web sidebar's edge redraws only the tabs */
 function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
   const isWide = useIsWide();
   const width = useSidebarWidth(sidebarWidthOf);
-  const names = isWide && width < SIDEBAR_TAB_ICONS_WIDTH;
+  // The phone's drawer is too narrow for three icons beside the names
+  const names = !isWide || width < SIDEBAR_TAB_ICONS_WIDTH;
   return (
     <TabSwitch
       fill
+      fit
       compact={isWide}
       options={names ? SIDEBAR_TABS.map(({ key, label }) => ({ key, label })) : SIDEBAR_TABS}
       selected={selected}
@@ -29,9 +32,10 @@ function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (
 }
 
 /**
- * The sidebar's progress, the same on the phone's drawer and the wide sidebar, in two tabs (LYR-306): Today has each
- * language's streak and the word of the day; Progress has the week, words by score, vocabulary level and time in the
- * app. The tabs stay in place and only what's under them scrolls. Settings live on their own screen.
+ * The sidebar's tabs, the same on the phone's drawer and the wide sidebar (LYR-306): Today has each language's streak
+ * and the word of the day; Progress has the week, words by score, vocabulary level and time in the app; Songs has the
+ * Songs settings (LYR-368). The tabs stay in place and only what's under them scrolls. Other settings live on their
+ * own screen.
  */
 export default function ProgressPanel({ onOpenWord, inset }: { onOpenWord: OpenWord; /** Room left and right */ inset: number }) {
   const [tab, setTab] = usePersistedState<SidebarTab>(SIDEBAR_TAB_KEY, 'today', isSidebarTab);
@@ -51,6 +55,11 @@ export default function ProgressPanel({ onOpenWord, inset }: { onOpenWord: OpenW
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
           <ProgressStats />
           <UsageTime />
+        </ScrollView>
+      </TabPane>
+      <TabPane shown={tab === 'songs'}>
+        <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <SongsSettings />
         </ScrollView>
       </TabPane>
     </View>

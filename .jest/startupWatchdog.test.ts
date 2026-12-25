@@ -130,8 +130,8 @@ describe('startup watchdog', () => {
       const order = (a: string, b: string) => expect(app.indexOf(a)).toBeLessThan(app.indexOf(b));
       expect(app).toContain("markStartupStep('opening screens');\n      setDataLoaded(true);");
       order("markStartupStep('update resume')", "track('update resume', takeOtaResume)");
-      order("if (readsSaved) markStartupStep('saved review')", "track('saved review', loadReviewState)");
-      order("markStartupStep('saved review')", 'restoreReviewItems(');
+      order("if (readsSaved) markStartupStep('saved review')", 'readsSaved ? await readSaved()');
+      expect(app).toContain("await track('saved review', loadReviewState)");
       // A frozen start can't hear it was left, so hearing it means the app was running
       expect(app).toMatch(/if \(state === 'background'\) markStartupLeft\(\);/);
     });

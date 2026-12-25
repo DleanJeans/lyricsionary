@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { hasMoreBelow } from '../src/utils/moreBelow';
+import { hasMoreBelow, isStillBelow } from '../src/utils/moreBelow';
 
 const read = (path: string) => readFileSync(join(__dirname, '../src/components', path), 'utf8');
 
@@ -21,5 +21,21 @@ describe('more below arrow', () => {
   it('floats up and down, and shows on the answered review quiz', () => {
     expect(read('MoreBelowScroll.tsx')).toContain('withRepeat(withTiming(');
     expect(read('ReviewSession.tsx')).toMatch(/<MoreBelowScroll arrow=\{nextShown\}/);
+  });
+});
+
+// LYR-400: the arrow widens into a "Say it +25" pill while the bonus Speaking quiz is below
+describe('Speaking quiz pill', () => {
+  it('counts the quiz as below until enough of it shows', () => {
+    expect(isStillBelow(900, 700)).toBe(true);
+    expect(isStillBelow(680, 700)).toBe(true);
+    expect(isStillBelow(600, 700)).toBe(false);
+    expect(isStillBelow(100, 700)).toBe(false);
+  });
+
+  it('is told by the say-it row where it is, and names its points', () => {
+    expect(read('SayItRow.tsx')).toMatch(/const below = useBonusBelow\(points\)/);
+    expect(read('SayItRow.tsx')).toContain('<View {...below} style={styles.box}>');
+    expect(read('MoreBelowScroll.tsx')).toContain('>Say it</Text>');
   });
 });

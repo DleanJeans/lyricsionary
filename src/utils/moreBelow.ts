@@ -8,3 +8,11 @@ export function hasMoreBelow(offset: number, viewport: number, content: number):
   const at = Math.min(offset, Math.max(0, content - viewport));
   return content - viewport - at > SLACK;
 }
+
+/** How much of the Speaking quiz must show before the scroll view counts as scrolled to it */
+const PEEK = 48;
+
+/** Whether what starts at `top` is still under the scroll view's bottom edge (both in window coordinates) */
+export function isStillBelow(top: number, viewportBottom: number): boolean {
+  return top > viewportBottom - PEEK;
+}

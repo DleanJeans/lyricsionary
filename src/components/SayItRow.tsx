@@ -7,6 +7,7 @@ import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
 import { sayItGain, sayItPoints } from '../utils/skills';
 import HintButton from './HintButton';
+import { useBonusBelow } from './MoreBelowScroll';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
 import { AnswerAudio } from './WordQuiz';
@@ -37,23 +38,25 @@ export interface SayItState {
  */
 export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry: WordEntry; ipa?: string; state: SayItState; onHint: (hint: SayItHint) => void; onSaid: () => void }) {
   const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: state.said, onRight: onSaid });
+  const now = Date.now();
+  const points = sayItGain(entry, state.hints.length, now);
+  // Below the fold, the arrow over Look up and Next names this and its points (LYR-400)
+  const below = useBonusBelow(points);
   if (state.said) {
-    const points = state.earned ?? sayItPoints(state.hints.length);
+    const earned = state.earned ?? sayItPoints(state.hints.length);
     return (
-      <Animated.View entering={FadeIn.duration(250)} style={styles.done} accessible accessibilityLabel={`Said it, ${points} Speaking points`}>
+      <Animated.View entering={FadeIn.duration(250)} style={styles.done} accessible accessibilityLabel={`Said it, ${earned} Speaking points`}>
         <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
         <Text style={styles.doneText}>Said it</Text>
-        <Text style={styles.donePoints}>+{points} Speaking</Text>
+        <Text style={styles.donePoints}>+{earned} Speaking</Text>
       </Animated.View>
     );
   }
   if (speech.off) return null;
-  const now = Date.now();
-  const points = sayItGain(entry, state.hints.length, now);
   const clean = sayItGain(entry, 0, now);
   const shownIpa = state.hints.includes('ipa') && ipa ? formatIpa(ipa, true) : null;
   return (
-    <View style={styles.box}>
+    <View {...below} style={styles.box}>
       <View style={styles.row}>
         {speech.mode !== 'dictation' && <MicButton speech={speech} small />}
         <View style={styles.text}>

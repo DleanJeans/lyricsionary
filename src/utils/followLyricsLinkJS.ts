@@ -6,6 +6,8 @@ export const findLyricsSitesJS = (quiet: boolean) => `
   (function() {
     try {
       if (document.querySelector('div[data-lyricid]')) return;
+      // Nor when an AI answer quotes the lyrics, which Get Lyrics reads
+      if (Array.from(document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"]')).some((a) => a.parentElement && a.parentElement.previousElementSibling && a.parentElement.previousElementSibling.querySelectorAll('br').length >= 4)) return;
       const domains = ${JSON.stringify(LYRICS_SITE_DOMAINS)};
       const sites = [];
       const seen = {};

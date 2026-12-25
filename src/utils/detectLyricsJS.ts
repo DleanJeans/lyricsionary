@@ -6,8 +6,23 @@ export const _detectLyricsLogic = `
 
   // Google
   if (url.includes('google.com')) {
-    const paragraphs = document.querySelectorAll('div[data-lyricid] div[class][jsname]');
-    hasLyrics = paragraphs.length > 0;
+    // The lyrics panel, or the lyrics an AI answer quotes from LyricFind (above its "Source: LyricFind")
+    const checkGoogle = () =>
+      document.querySelectorAll('div[data-lyricid] div[class][jsname]').length > 0 ||
+      [...document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"]')]
+        .some((a) => (a.parentElement?.previousElementSibling?.querySelectorAll('br').length || 0) >= 4);
+    hasLyrics = checkGoogle();
+    // An AI answer is written after the page loads
+    if (!hasLyrics && window.location.pathname === '/search') {
+      const observer = new MutationObserver(() => {
+        if (checkGoogle()) {
+          observer.disconnect();
+          sendDetectionResult(true);
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => observer.disconnect(), 10000);
+    }
   }
   // Genius
   else if (url.includes('genius.com')) {
@@ -43,6 +58,14 @@ export const _detectLyricsLogic = `
   else if (url.includes('songlyrics.com')) {
     const songLyricsEl = document.querySelector('#songLyricsDiv');
     hasLyrics = !!songLyricsEl;
+  }
+  // Lyrics.com (the host is matched whole, as "songlyrics.com" ends the same way)
+  else if (/^https?:\\/\\/(www\\.)?lyrics\\.com\\//i.test(url)) {
+    hasLyrics = !!document.querySelector('#lyric-body-text');
+  }
+  // LyricFind. Its song pages are /lyrics/<artist-song>; the page data is stale after client-side navigation
+  else if (url.includes('lyrics.lyricfind.com')) {
+    hasLyrics = /^\\/lyrics\\/./.test(window.location.pathname);
   }
   // Lyricsify
   else if (url.includes('lyricsify.com')) {

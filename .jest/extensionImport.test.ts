@@ -41,6 +41,13 @@ describe('songFromPageTitle', () => {
       artistName: 'Rammstein',
     });
   });
+  it('drops the Lyrics.com site name', () => {
+    expect(songFromPageTitle('Dr.Bohl - DU DUMMER Lyrics | Lyrics.com', 'https://www.lyrics.com/lyric-lf/1/a/b')).toEqual({
+      songName: 'DU DUMMER',
+      artistName: 'Dr.Bohl',
+    });
+  });
+
   it('leaves Google searches empty', () => {
     expect(songFromPageTitle('sonne rammstein lyrics - Google Search', 'https://www.google.com/search?q=x')).toEqual({
       songName: '',

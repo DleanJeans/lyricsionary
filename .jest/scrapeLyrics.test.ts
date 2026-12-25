@@ -83,6 +83,49 @@ describe('scrapeLyricsJS', () => {
     expect(messages).toEqual([{ type: 'lyrics', text: 'La la', title: 'Page', languageCode: '' }]);
   });
 
+  it('sends Lyrics.com lyrics, keeping the line breaks', async () => {
+    const messages = await runScript('https://www.lyrics.com/lyric-lf/18017843/Dr.Bohl/DU+DUMMER', {
+      elements: { '#lyric-body-text': { textContent: 'Line one\r\nLine two\r\n\r\nLine three\n' } },
+    });
+    expect(messages).toEqual([{ type: 'lyrics', text: 'Line one\nLine two\n\nLine three', title: 'Page', languageCode: '' }]);
+  });
+
+  it('sends LyricFind lyrics from the page data, titled with the artist and song', async () => {
+    const __NEXT_DATA__ = {
+      props: {
+        pageProps: {
+          songData: { track: { title: 'Du Dummer', artist: { name: 'Dr. Bohl' }, language: 'de', lyrics: 'Zeile eins\r\nZeile zwei\n' } },
+        },
+      },
+    };
+    const messages = await runScript('https://lyrics.lyricfind.com/lyrics/dr-bohl-du-dummer', {
+      globals: { __NEXT_DATA__, fetch: () => Promise.reject(new Error('offline')) },
+    });
+    expect(messages.filter((m) => m.type === 'lyrics')).toEqual([
+      { type: 'lyrics', text: 'Zeile eins\nZeile zwei', title: 'Dr. Bohl - Du Dummer Lyrics', languageCode: 'de' },
+    ]);
+  });
+
+  it('sends the lyrics a Google AI answer quotes from LyricFind', async () => {
+    let text = 'Zeile eins<br>(Du)<br>Zeile zwei<br>Zeile drei<br>Zeile vier';
+    const block = {
+      querySelectorAll: () => text.split('<br>').slice(1),
+      cloneNode: () => ({
+        querySelectorAll: () => text.split('<br>').slice(1).map(() => ({ replaceWith: (s: string) => { text = text.replace('<br>', s); } })),
+        get textContent() {
+          return text;
+        },
+      }),
+    };
+    const link = { parentElement: { previousElementSibling: block } };
+    const messages = await runScript('https://www.google.com/search?q=du+dummer+lyrics', {
+      lists: { 'a[href^="https://lyrics.lyricfind.com"]': [link as unknown as FakeElement] },
+    });
+    expect(messages).toEqual([
+      { type: 'lyrics', text: 'Zeile eins\n(Du)\nZeile zwei\nZeile drei\nZeile vier', title: 'Page', languageCode: '' },
+    ]);
+  });
+
   it('sends Musixmatch lyrics with their translation, line by line', async () => {
     const nextData = {
       query: { language: 'english' },

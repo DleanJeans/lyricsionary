@@ -8,7 +8,7 @@ const ICONS = {
   text: '<svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h12v2H3z"/></svg>',
 };
 
-const SITES = 'Genius, Google, Musixmatch, Letras, LyricsTranslate, Lyricsify, Paroles-Musique and SongLyrics';
+const SITES = 'Genius, Google, Musixmatch, Letras, LyricsTranslate, Lyricsify, Paroles-Musique, SongLyrics, Lyrics.com and LyricFind';
 
 const escapeHtml = (s) =>
   String(s).replace(

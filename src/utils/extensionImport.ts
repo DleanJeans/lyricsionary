@@ -33,7 +33,7 @@ export function importFromMessage(data: unknown): ExtensionImport | null {
 }
 
 const SITE_SUFFIX =
-  /\s*[|–—-]\s*(genius lyrics|genius|musixmatch|letras\.mus\.br|letras\.com|letras|lyricstranslate\.com|lyricstranslate|lyricsify|paroles-musique\.com|songlyrics\.com|songlyrics)\s*$/i;
+  /\s*[|–—-]\s*(genius lyrics|genius|musixmatch|letras\.mus\.br|letras\.com|letras|lyricstranslate\.com|lyricstranslate|lyricsify|paroles-musique\.com|songlyrics\.com|songlyrics|lyrics\.com)\s*$/i;
 
 /**
  * The song and artist from a lyrics page's title, best effort (the user can fix them in the Editor):

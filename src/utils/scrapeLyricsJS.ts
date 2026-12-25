@@ -28,6 +28,17 @@ export const _scrapeLyricsLogic = `
       sendLyrics(lyrics, languageCode);
       return;
     }
+
+    // An AI answer quoting LyricFind: the lines, broken by <br>, sit just above "Source: LyricFind"
+    const quoted = [...document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"]')]
+      .map((a) => a.parentElement?.previousElementSibling)
+      .find((el) => el && el.querySelectorAll('br').length >= 4);
+    if (quoted) {
+      const clone = quoted.cloneNode(true);
+      clone.querySelectorAll('br').forEach((br) => br.replaceWith('\\n'));
+      sendLyrics(clone.textContent.trim(), languageCode);
+      return;
+    }
   }
 
   // Genius: the Translations dropdown lists the song's other versions (the original, a Romanization,
@@ -161,6 +172,49 @@ export const _scrapeLyricsLogic = `
       sendLyrics(songLyricsEl.innerText, languageCode);
       return;
     }
+  }
+
+  // Lyrics.com: the lyrics are preformatted text, its words wrapped in links
+  if (/^https?:\\/\\/(www\\.)?lyrics\\.com\\//i.test(url)) {
+    const body = document.querySelector('#lyric-body-text');
+    if (body) {
+      lyrics = body.textContent.replace(/\\r\\n?/g, '\\n').trim();
+      sendLyrics(lyrics, languageCode);
+      return;
+    }
+  }
+
+  // LyricFind: the whole song is in the page's data. __NEXT_DATA__ goes stale on client-side
+  // navigation, so read it from a fresh copy of the page
+  if (url.includes('lyrics.lyricfind.com')) {
+    const sendFromNextData = (nextData) => {
+      const track = nextData.props.pageProps.songData.track;
+      const text = track.lyrics.replace(/\\r\\n?/g, '\\n').trim();
+      if (!text) throw new Error('No lyrics in the page data');
+      const artist = track.artist?.name || track.artists?.[0]?.name || '';
+      // The title is built from the data, so the song and artist come out right in the Editor
+      sendLyrics(text, track.language || '', artist && track.title ? { title: artist + ' - ' + track.title + ' Lyrics' } : {});
+    };
+    const sendFromDocument = () => {
+      try {
+        sendFromNextData(__NEXT_DATA__);
+      } catch (e) {
+        consoleLog('Failed to read the lyrics from LyricFind: ' + e.message);
+        consoleLog(window.location.hostname + ' - Using fallback, scraping entire page text');
+        sendLyrics(document.body.innerText.substring(0, 5000), languageCode);
+      }
+    };
+    fetch(url)
+      .then((response) => response.text())
+      .then((html) => {
+        const json = new DOMParser().parseFromString(html, 'text/html').querySelector('#__NEXT_DATA__')?.textContent;
+        sendFromNextData(JSON.parse(json));
+      })
+      .catch((e) => {
+        consoleLog('Failed to read a fresh LyricFind page: ' + e.message);
+        sendFromDocument();
+      });
+    return;
   }
 
   // Lyricsify: the page keeps the whole LRC file in a global lrcText and renders it with JS

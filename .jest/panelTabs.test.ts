@@ -11,13 +11,20 @@ describe('sidebar tabs', () => {
   const panel = read('src/components/ProgressPanel.tsx');
   const pane = (tab: string) => panel.slice(panel.indexOf(`shown={tab === '${tab}'}`)).split('</TabPane>')[0];
 
-  it('are Today and Progress', () => {
-    expect(SIDEBAR_TABS.map((t) => t.label)).toEqual(['Today', 'Progress']);
+  it('are Today, Progress and Songs', () => {
+    expect(SIDEBAR_TABS.map((t) => t.label)).toEqual(['Today', 'Progress', 'Songs']);
   });
 
   it('Today has the streaks and word of the day, Progress the stats and time', () => {
     expect(pane('today')).toMatch(/<SidebarStreaks \/>[\s\S]*<WordOfTheDay /);
     expect(pane('progress')).toMatch(/<ProgressStats \/>[\s\S]*<UsageTime \/>/);
+  });
+
+  it('Songs has Spotify and the browser extension (LYR-368)', () => {
+    expect(pane('songs')).toContain('<SongsSettings />');
+    const songs = read('src/components/SongsSettings.tsx');
+    expect(songs).toContain('<SpotifyConnect />');
+    expect(songs).toContain('<BrowserExtension />');
   });
 
   it('stay above what scrolls, under the account on the phone', () => {
@@ -39,7 +46,6 @@ describe('Settings tabs', () => {
   it.each([
     ['general', ['AccountCard', 'AutoUpdateRow', 'VersionInfo', 'PerfLogPanel', 'PushTokenRow']],
     ['learning', ['NativeLanguages', 'NotificationSettings']],
-    ['songs', ['SpotifyConnect', 'BrowserExtension']],
     ['books', ['DriveBooksSettings']],
     ['anki', ['AnkiExport']],
     ['data', ['DataTransfer']],
@@ -51,7 +57,7 @@ describe('Settings tabs', () => {
     for (const { key } of SETTINGS_TABS) expect(settings).toContain(`<Pane shown={tab === '${key}'}>`);
   });
 
-  it('show as pills where the six names fit beside their icons, else with the icon above', () => {
+  it('show as pills where the five names fit beside their icons, else with the icon above', () => {
     expect(settingsTabsAsPills(328)).toBe(false);
     expect(settingsTabsAsPills(516)).toBe(false);
     expect(settingsTabsAsPills(1188)).toBe(true);
@@ -71,6 +77,8 @@ describe('the tab used last', () => {
     expect(isSidebarTab('progress')).toBe(true);
     expect(isSidebarTab('streaks')).toBe(false);
     expect(isSettingsTab('data')).toBe(true);
+    // Saved before the Songs tab moved to the sidebar: Settings opens on General
+    expect(isSettingsTab('songs')).toBe(false);
     expect(isSettingsTab(null)).toBe(false);
   });
 

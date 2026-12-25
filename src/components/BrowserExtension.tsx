@@ -31,7 +31,7 @@ export default function BrowserExtension() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Browser extension</Text>
-      <View style={styles.row}>
+      <View style={[styles.row, styles.wrap]}>
         {(
           [
             'chrome',
@@ -59,7 +59,7 @@ export default function BrowserExtension() {
           </TouchableOpacity>
         ))}
       </View>
-      <View style={[styles.row, { gap: 14 }]}>
+      <View style={[styles.row, styles.wrap, { gap: 14 }]}>
       {withTooltip(
           true,
           "For lyrics sites that won't open in Web: send the page you're on here, translations included.",
@@ -146,7 +146,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  button: { ...ui.outlineButtonCompact, flex: 1 },
+  // Side by side where there's room, else one under the other
+  button: { ...ui.outlineButtonCompact, flexGrow: 1 },
+  wrap: { flexWrap: 'wrap' },
   buttonText: ui.outlineCompactText,
   toggle: {
     fontSize: 12,

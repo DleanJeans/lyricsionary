@@ -1,4 +1,3 @@
-vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { extra: { eas: { projectId: 'proj' } } } } }));
 const notifications = vi.hoisted(() => ({
   getPermissionsAsync: vi.fn(),

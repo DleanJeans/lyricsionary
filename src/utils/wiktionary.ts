@@ -161,7 +161,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 8;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 9;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -429,8 +429,8 @@ export interface WiktionaryEntry {
   lemmasWithoutGloss: string[];
   /** Base forms this word is a plural of, e.g. Bein for Beinen, so their meanings are suggested as plurals */
   pluralLemmas?: string[];
-  /** Verbs this word is a compound of with a reflexive pronoun, e.g. amare -> "yourself" for amati, so their meanings get it added */
-  reflexiveLemmas?: Record<string, string>;
+  /** Verbs this word is a compound of with a pronoun, e.g. amare -> "yourself" for amati or dare -> "me" for dammi, so their meanings get it added */
+  pronounLemmas?: Record<string, string>;
   /** Verbs this word is a conjugated form of, with what goes before their meanings, e.g. amare -> "you will" for amerai */
   personLemmas?: Record<string, string>;
 }
@@ -457,25 +457,26 @@ export function addPersonPrefix(gloss: string, prefix: string): string {
 }
 
 // Italian clitic pronouns a verb can end in, and the English they add to its meanings
-const ITALIAN_REFLEXIVES: Record<string, string> = { mi: 'myself', ti: 'yourself', si: 'oneself', ci: 'ourselves', vi: 'yourselves' };
+const ITALIAN_PRONOUNS: Record<string, string> = { mi: 'me', ti: 'yourself', si: 'oneself', ci: 'us', vi: 'yourselves' };
 
 /**
- * The verb and the reflexive English of an Italian 'compound of ama, the second-person singular imperative form
- * of amare, with ti' or 'compound of the infinitive scoprire with ti' definition, e.g. amare and "yourself"
+ * The verb and the pronoun's English of an Italian 'compound of da', the second-person singular imperative form
+ * of dare, with mi (“give me”)' or 'compound of the infinitive scoprire with ti' definition, e.g. dare and "me",
+ * with the meaning the definition quotes, if any
  */
-export function getReflexiveCompound(html: string): { lemma: string; reflexive: string } | undefined {
+export function getPronounCompound(html: string): { lemma: string; pronoun: string; gloss?: string } | undefined {
   const text = stripDefinitionHtml(html).trim();
-  const match = text.match(/^compound of\s+(.+?),?\s+with\s+([\p{L}]+)\.?$/iu);
-  const reflexive = match && ITALIAN_REFLEXIVES[match[2].toLowerCase()];
-  if (!match || !reflexive) return undefined;
+  const match = text.match(/^compound of\s+(.+?),?\s+with\s+([\p{L}]+)(?:\s*\(\s*[“"]([^“”"]+)[”"]\s*\))?\.?$/iu);
+  const pronoun = match && ITALIAN_PRONOUNS[match[2].toLowerCase()];
+  if (!match || !pronoun) return undefined;
   // The verb is the one the imperative is a form of, otherwise the infinitive, which is the only word
   const lemma = match[1].match(/\bform of\s+([\p{L}'’-]+)$/iu)?.[1] ?? match[1].match(/^(?:the\s+[\p{L}-]+\s+)?([\p{L}'’-]+)$/iu)?.[1];
-  return lemma ? { lemma, reflexive } : undefined;
+  return lemma ? { lemma, pronoun, gloss: match[3]?.trim() } : undefined;
 }
 
-/** "love" -> "love yourself", "to love" -> "to love yourself" */
-export function addReflexive(gloss: string, reflexive: string): string {
-  return /\s(?:myself|yourself|oneself|ourselves|yourselves)$/.test(gloss) ? gloss : `${gloss} ${reflexive}`;
+/** "love" -> "love yourself", "give" -> "give me" */
+export function addPronoun(gloss: string, pronoun: string): string {
+  return /\s(?:me|us|myself|yourself|oneself|ourselves|yourselves)$/.test(gloss) ? gloss : `${gloss} ${pronoun}`;
 }
 
 /** The base form a form-of definition links to, e.g. fragen in 'inflection of <a>fragen</a>:' */
@@ -548,12 +549,13 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           }
           continue;
         }
-        // Italian amati / scoprirti: the verb's meanings with "yourself"
-        const compound = getReflexiveCompound(definition);
+        // Italian dammi / amati: the verb's meanings with "me" or "yourself"
+        const compound = getPronounCompound(definition);
         if (compound) {
+          if (compound.gloss) add(entry.glosses, partOfSpeech, compound.gloss);
           if (!entry.lemmas.includes(compound.lemma)) entry.lemmas.push(compound.lemma);
           if (!entry.lemmasWithoutGloss.includes(compound.lemma)) entry.lemmasWithoutGloss.push(compound.lemma);
-          (entry.reflexiveLemmas ??= {})[compound.lemma] = compound.reflexive;
+          (entry.pronounLemmas ??= {})[compound.lemma] = compound.pronoun;
           continue;
         }
         // "zu-infinitive of umdrehen" says nothing about the meaning, so umdrehen's meanings are used
@@ -642,11 +644,11 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
         lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPersonPrefix(d.text, prefix) })));
         continue;
       }
-      const reflexive = entry.reflexiveLemmas?.[lemma];
-      if (reflexive) {
+      const pronoun = entry.pronounLemmas?.[lemma];
+      if (pronoun) {
         // The verb's senses only, e.g. not a noun amare
         const verbs = list.filter((d) => d.partOfSpeech.toLowerCase() === 'verb');
-        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addReflexive(d.text, reflexive) })));
+        lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPronoun(d.text, pronoun) })));
         continue;
       }
       lemmaLists.push(entry.pluralLemmas?.includes(lemma) ? list.map(pluralizeDefinition) : list);

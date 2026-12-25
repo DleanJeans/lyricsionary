@@ -362,6 +362,22 @@ export function withWordForms(definitions: string[]): string[] {
   return [...new Set([...definitions, ...forms])];
 }
 
+// Of a word's saved meanings, the one a line's translation has, also in another form, e.g. "truck" in
+// "three trucks". The longest match wins; nothing when none is there, so no meaning is guessed.
+export function matchSavedMeaning<T extends { definition?: string }>(saved: T[], translation?: string): T | undefined {
+  if (!translation) return undefined;
+  let best: T | undefined;
+  let length = 0;
+  for (const context of saved) {
+    const definition = context.definition?.trim();
+    if (!definition) continue;
+    for (const [start, end] of findDefinitionHighlight(translation, withWordForms([definition])) ?? []) {
+      if (end - start > length) [best, length] = [context, end - start];
+    }
+  }
+  return best;
+}
+
 // The definition to fill in by itself: the first that appears in the translation, or else the only one.
 // A verb that only matches without its "to" is filled in without it, e.g. "free" for "Free me",
 // or as its -ing form, e.g. "talking" for "He's talking", or a past form, e.g. "loved" for

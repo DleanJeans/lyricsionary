@@ -61,7 +61,7 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
-import { pickDefinition } from '../utils/definitionHighlight';
+import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
 import { fullFormsFor } from '../utils/phraseEntry';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { emojiData } from '../utils/emojiData';
@@ -642,22 +642,33 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     };
   }, [wiktionaryWord, language]);
 
-  // Fill in empty definitions with the only suggestion, or the one that matches the line's translation
+  // Fill in empty definitions with the word's saved meaning that's in the line's translation (e.g. "truck" for
+  // "trucks"), else the only suggestion, or the one that matches the translation. Each context is filled once per
+  // set of suggestions, so a meaning cleared by hand stays empty when a context is added
+  const senseIds = wordSenses.map((sense) => sense.uid).join();
+  const filledRef = useRef<{ suggestions: WiktionaryDefinition[]; uids: Set<number> }>({ suggestions: [], uids: new Set() });
   useEffect(() => {
-    if (definitionSuggestions.length === 0) return;
-    setWordSenses((prev) => {
-      let changed = false;
-      const next = prev.map((sense) => {
-        if (sense.definition) return sense;
-        const picked = pickDefinition(definitionSuggestions, sense.translation);
-        if (!picked) return sense;
-        changed = true;
-        setNote((current) => withAbbreviationNote(current, picked));
-        return { ...sense, definition: picked };
-      });
-      return changed ? next : prev;
-    });
-  }, [definitionSuggestions]);
+    if (filledRef.current.suggestions !== definitionSuggestions) filledRef.current = { suggestions: definitionSuggestions, uids: new Set() };
+    const { uids } = filledRef.current;
+    const picks = new Map<number, { definition: string; partOfSpeech?: WordSenseData['partOfSpeech'] }>();
+    for (const sense of wordSenses) {
+      if (!sense.definition && !uids.has(sense.uid)) {
+        const saved = matchSavedMeaning(wordSenses, sense.translation);
+        const definition = saved?.definition ?? pickDefinition(definitionSuggestions, sense.translation);
+        if (definition) picks.set(sense.uid, { definition, partOfSpeech: saved?.partOfSpeech });
+      }
+      if (sense.definition || picks.has(sense.uid)) uids.add(sense.uid);
+    }
+    if (!picks.size) return;
+    picks.forEach(({ definition }) => setNote((current) => withAbbreviationNote(current, definition)));
+    setWordSenses((prev) =>
+      prev.map((sense) => {
+        const pick = picks.get(sense.uid);
+        if (!pick || sense.definition) return sense;
+        return { ...sense, definition: pick.definition, partOfSpeech: pick.partOfSpeech ?? sense.partOfSpeech };
+      })
+    );
+  }, [definitionSuggestions, senseIds]);
 
   const savedWord = findExistingWord();
   // Looking up a saved word sets its base form when Wiktionary is sure of it; with nothing unsaved, the form is

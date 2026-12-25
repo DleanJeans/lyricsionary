@@ -1,4 +1,4 @@
-import { pickDefinition, toGerund, toPast, toPlural } from '../src/utils/definitionHighlight';
+import { matchSavedMeaning, pickDefinition, toGerund, toPast, toPlural } from '../src/utils/definitionHighlight';
 
 const verb = (text: string) => ({ partOfSpeech: 'Verb', text });
 const noun = (text: string) => ({ partOfSpeech: 'Noun', text });
@@ -98,3 +98,21 @@ describe('toPast', () => {
   });
 });
 
+
+describe('matchSavedMeaning', () => {
+  const line = "My limbs feel like they've been run over one after another by three trucks";
+
+  it('finds a saved meaning in another word form, e.g. truck for trucks', () => {
+    expect(matchSavedMeaning([{ definition: 'truck' }], line)?.definition).toBe('truck');
+    expect(matchSavedMeaning([{ definition: 'to run over' }], 'He runs over it')?.definition).toBe('to run over');
+  });
+
+  it('takes the longest of the meanings there', () => {
+    expect(matchSavedMeaning([{ definition: 'by' }, { definition: 'truck' }], line)?.definition).toBe('truck');
+  });
+
+  it('matches nothing when no saved meaning is in the translation', () => {
+    expect(matchSavedMeaning([{ definition: 'car' }, { definition: '' }], line)).toBeUndefined();
+    expect(matchSavedMeaning([{ definition: 'truck' }], undefined)).toBeUndefined();
+  });
+});

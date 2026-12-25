@@ -6,7 +6,7 @@ import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { Song, WordContext, WordEntry } from '../types';
 import { otherSongLines } from '../utils/reviewQuiz';
-import { pickDefinition } from '../utils/definitionHighlight';
+import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import { lineTranslation } from '../utils/wordOfTheDay';
 import MarqueeRow from './MarqueeRow';
@@ -65,7 +65,9 @@ export function useUnsavedContexts(
     return lines.map(({ song, line }) => {
       const full = song as Song;
       const translation = (full.originalLyrics && full.translations ? lineTranslation(full, line) : null) ?? undefined;
-      const guess = translation ? pickDefinition(known, translation) ?? undefined : undefined;
+      const guess = translation
+        ? matchSavedMeaning(contextsRef.current, translation)?.definition ?? pickDefinition(known, translation) ?? undefined
+        : undefined;
       return { key: `${song.id}:${line}`, song: full, line, translation, guess };
     });
     // knownKey stands for the contexts' meanings

@@ -9,6 +9,8 @@ import { AppState, Linking, Platform } from 'react-native';
 import { asciiBytes, base64Url, sha256 } from '../utils/sha256';
 import { getQuizSongStatus, isQuizSongLoaded, isQuizSongPlaying, setQuizSongStatus } from './quizSongStatus';
 import { createVolumeDucker } from '../utils/volumeDuck';
+import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
+import { flushWrites } from './storageWrites';
 
 /**
  * Spotify's Web API, signed in with PKCE (no client secret): what's playing, and seeking within
@@ -22,6 +24,8 @@ const CLIENT_ID_KEY = '@lyricsionary_spotify_client_id';
 export const DEFAULT_SPOTIFY_CLIENT_ID = '6636d3a1fd7c4a32a287f2afe619ad88';
 const AUTH_KEY = '@lyricsionary_spotify_auth';
 const PENDING_KEY = '@lyricsionary_spotify_pending';
+/** Web: the page the sign-in was started from, kept in this tab's sessionStorage */
+const RETURN_KEY = '@lyricsionary_spotify_return';
 const SCOPE = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
 const API = 'https://api.spotify.com/v1';
 
@@ -101,6 +105,21 @@ const randomString = (length: number) => {
   return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 };
 
+/**
+ * Web: Spotify sends the tab to /spotify-callback. Puts the address back to the page the sign-in was
+ * started from, before the app reads it, so that page opens again (its review too). The callback itself
+ * is still read from Linking.getInitialURL, which keeps the address the tab loaded with.
+ */
+export function restoreSpotifyReturnPath(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !isSpotifyCallback(window.location.pathname)) return;
+  let back: string | null = null;
+  try {
+    back = window.sessionStorage.getItem(RETURN_KEY);
+    window.sessionStorage.removeItem(RETURN_KEY);
+  } catch {}
+  window.history.replaceState(null, '', back?.startsWith('/') && !isSpotifyCallback(back) ? back : '/');
+}
+
 /** Opens Spotify's sign-in page; it comes back through completeSpotifySignIn */
 export async function startSpotifySignIn(): Promise<void> {
   const clientId = await getSpotifyClientId();
@@ -117,7 +136,17 @@ export async function startSpotifySignIn(): Promise<void> {
     scope: SCOPE,
     state,
   });
-  await Linking.openURL(`https://accounts.spotify.com/authorize?${params.toString()}`);
+  const url = `https://accounts.spotify.com/authorize?${params.toString()}`;
+  if (Platform.OS !== 'web') {
+    await Linking.openURL(url);
+    return;
+  }
+  // In this tab (Linking.openURL opens a new one on web), so signing in ends where it started
+  await flushPendingQuizSaves().then(flushWrites).catch(() => {});
+  try {
+    window.sessionStorage.setItem(RETURN_KEY, window.location.pathname + window.location.search);
+  } catch {}
+  window.location.assign(url);
 }
 
 const queryOf = (url: string) => new URLSearchParams(url.includes('?') ? url.slice(url.indexOf('?') + 1).split('#')[0] : '');

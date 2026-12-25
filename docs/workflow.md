@@ -38,4 +38,4 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
 
 ## Design mockups
-- Publish HTML designs and mockups on GitHub Pages (see [plane-workflow.md](plane-workflow.md), Screenshots and mockups).
+- Show HTML designs and mockups as an artifact first; upload to GitHub Pages only after "build it" or "go ahead" (see [plane-workflow.md](plane-workflow.md), Screenshots and mockups).

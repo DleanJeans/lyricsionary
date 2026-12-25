@@ -10,5 +10,5 @@
 - The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
 
 ## Design mockups
-Publish HTML designs and mockups on GitHub Pages ([docs/plane-workflow.md](docs/plane-workflow.md), Screenshots and mockups), not as a bare HTML file or attachment.
-- During a mockup round, feedback means update the mockup. Build only after the requester says "go ahead".
+Show HTML designs and mockups as an artifact first, so the requester can give feedback. Upload them to GitHub Pages only after the requester says "build it" or "go ahead" ([docs/plane-workflow.md](docs/plane-workflow.md), Screenshots and mockups). Never a bare HTML file or attachment.
+- During a mockup round, feedback means update the mockup. Upload and build only after the requester says "build it" or "go ahead".

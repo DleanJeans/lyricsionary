@@ -2423,7 +2423,7 @@ export default function LearnScreen() {
 
   const lyricsView = (
     <>
-      {namesHidden && spotifyConnected && (
+      {Platform.OS !== 'web' && namesHidden && spotifyConnected && (
         // No song selected: what Spotify plays that isn't saved, as in Songs, with its lyrics to get
         <View style={styles.nowPlayingWrap}>
           <SpotifyNowPlaying

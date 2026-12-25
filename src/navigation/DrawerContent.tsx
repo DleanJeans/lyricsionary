@@ -8,6 +8,7 @@ import { Colors } from '../constants/theme';
 import VersionInfo from '../components/VersionInfo';
 import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
+import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
 
 /** The phone's sidebar: progress only (Today | Progress), with the account and Settings cog on top and Updates and Restart docked at the bottom */
@@ -36,6 +37,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
       />
       {/* Outside the scroll, clear of the system navigation bar */}
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+        <SidebarSpotify paused={closed} onLeave={() => props.navigation.closeDrawer()} />
         <VersionInfo />
       </View>
     </View>
@@ -53,6 +55,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   footer: {
+    gap: 12,
     paddingTop: 12,
     paddingHorizontal: 12,
     borderTopWidth: 1,

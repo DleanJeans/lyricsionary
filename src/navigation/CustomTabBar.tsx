@@ -11,6 +11,7 @@ import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
+import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
 import { sidebarRoutes } from './sidebarOrder';
 import { Colors, Radius, Tint } from '../constants/theme';
@@ -269,6 +270,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         )}
         {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
         <View style={styles.sideFooter}>
+          <SidebarSpotify compact={collapsed} />
           <VersionInfo compact={collapsed} />
           <View style={styles.divider} />
           <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} />

@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
 import { useFindShortcut } from '../hooks/useFindShortcut';
@@ -691,10 +692,13 @@ export default function SongsScreen() {
         </View>
       )}
 
-      <SpotifyNowPlaying
-        onOpen={(song) => handlePressSong(song)}
-        onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
-      />
+      {/* On web it's in the sidebar (SidebarSpotify) */}
+      {Platform.OS !== 'web' && (
+        <SpotifyNowPlaying
+          onOpen={(song) => handlePressSong(song)}
+          onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
+        />
+      )}
 
       <View style={styles.sortRow}>
         {sortChip}

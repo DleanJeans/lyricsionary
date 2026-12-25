@@ -1,0 +1,25 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { describe, expect, it } from 'vitest';
+
+const read = (f: string) => readFileSync(join(__dirname, '..', 'src', f), 'utf8');
+
+// LYR-371: on web the Spotify playing bar is in the sidebar, above Check updates and Reload
+describe('the web sidebar holds the Spotify playing bar', () => {
+  it.each(['navigation/CustomTabBar.tsx', 'navigation/DrawerContent.tsx'])('%s draws it above the update buttons', (file) => {
+    const src = read(file);
+    const bar = src.indexOf('<SidebarSpotify');
+    expect(bar).toBeGreaterThan(-1);
+    expect(src.indexOf('<VersionInfo')).toBeGreaterThan(bar);
+  });
+
+  it('is web only there, and phone only above the songs and in Learn', () => {
+    expect(read('components/SidebarSpotify.tsx')).toContain("if (Platform.OS !== 'web') return null;");
+    expect(read('screens/SongsScreen.tsx')).toMatch(/Platform\.OS !== 'web' && \(\s*<SpotifyNowPlaying/);
+    expect(read('screens/LearnScreen.tsx')).toContain("Platform.OS !== 'web' && namesHidden && spotifyConnected");
+  });
+
+  it('says Open on web and Learn on phones', () => {
+    expect(read('components/SpotifyNowPlaying.tsx')).toContain("isWeb ? 'Open' : 'Learn'");
+  });
+});

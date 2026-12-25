@@ -85,6 +85,22 @@ export function songFromPageTitle(
   };
 }
 
+/**
+ * The song and artist for a song sent from the extension. A page that names neither (a Google search)
+ * keeps the form's: when the form has no lyrics yet, or the page's title mentions its song
+ */
+export function namesForImport(
+  imported: { songName: string; artistName: string },
+  form: { songName: string; artistName: string; lyrics: string },
+  pageTitle: string,
+): { songName: string; artistName: string } {
+  if (imported.songName || imported.artistName) return imported;
+  const song = form.songName.trim().toLowerCase();
+  if (!form.lyrics.trim() || (song && pageTitle.toLowerCase().includes(song)))
+    return { songName: form.songName, artistName: form.artistName };
+  return imported;
+}
+
 /** The Editor's params for an import: a new song, filled in as the Web screen's Get lyrics would */
 export function editorParamsFromImport(data: ExtensionImport) {
   const url = data.url ?? '';

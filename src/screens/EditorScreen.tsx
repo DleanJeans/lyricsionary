@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { namesForImport } from '../utils/extensionImport';
 import {
   ActivityIndicator,
   View,
@@ -234,12 +235,13 @@ export default function EditorScreen() {
     const title = route.params?.scrapedPageTitle as string | undefined;
     const languageCode = route.params?.scrapedLanguageCode as string | undefined;
     const fillLines = route.params?.scrapedFillLines as number[] | undefined;
-    // A song sent from the browser extension starts a new song, whatever the form held
+    // A song sent from the browser extension starts a new song. Names the page doesn't give may be kept
     const newSong = route.params?.scrapedNewSong as { songName: string; artistName: string } | undefined;
     if (newSong) {
+      const names = namesForImport(newSong, { songName, artistName, lyrics: originalLyrics }, title ?? '');
       handleClear();
-      setSongName(newSong.songName);
-      setArtistName(newSong.artistName);
+      setSongName(names.songName);
+      setArtistName(names.artistName);
     }
     const formVersion = newSong ? 0 : version;
     const formTranslations = newSong ? [] : translations;

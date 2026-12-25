@@ -1,5 +1,5 @@
 import { EXTENSION_DOWNLOADS } from '../src/constants/extension';
-import { editorParamsFromImport, importFromMessage, songFromPageTitle } from '../src/utils/extensionImport';
+import { editorParamsFromImport, importFromMessage, namesForImport, songFromPageTitle } from '../src/utils/extensionImport';
 
 declare const require: (path: string) => any;
 const build = require('../scripts/build-extension.js');
@@ -53,6 +53,26 @@ describe('songFromPageTitle', () => {
       songName: '',
       artistName: '',
     });
+  });
+});
+
+describe('namesForImport', () => {
+  const none = { songName: '', artistName: '' };
+  const typed = { songName: 'Du Dummer', artistName: 'Dr.Bohl' };
+  const title = 'DU DUMMER Dr.Bohl lyrics - Google Search';
+
+  it("keeps the form's names when the page has none", () => {
+    expect(namesForImport(none, { ...typed, lyrics: '' }, title)).toEqual(typed);
+    expect(namesForImport(none, { ...typed, lyrics: 'La la' }, title)).toEqual(typed);
+  });
+
+  it("drops another song's names", () => {
+    expect(namesForImport(none, { songName: 'Sonne', artistName: 'Rammstein', lyrics: 'Eins' }, title)).toEqual(none);
+    expect(namesForImport(none, { songName: '', artistName: 'Rammstein', lyrics: 'Eins' }, title)).toEqual(none);
+  });
+
+  it("uses the page's names when it has them", () => {
+    expect(namesForImport(typed, { songName: 'Sonne', artistName: 'Rammstein', lyrics: '' }, title)).toEqual(typed);
   });
 });
 

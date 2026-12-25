@@ -58,6 +58,11 @@ describe('quick right answers (LYR-285)', () => {
     expect(sensePoints(after, first)).toBe(0);
   });
 
+  it('names the meaning that skipped, with what Meaning comes to over all of them (LYR-392)', () => {
+    const w = word({ contexts: [{ context: 'La fenêtre est ouverte', definition: 'window' }, { context: 'Une fenêtre de tir', definition: 'opportunity' }] } as Partial<WordEntry>);
+    expect(answerQuickNote(w, 'meaning', true, false, NOW, 3, 'window')).toBe('Quick answer: Meaning “window” skips to 50% (Meaning is 25% over 2 meanings)');
+  });
+
   it('says what skipped ahead, and nothing when being quick added nothing', () => {
     expect(answerQuickNote(word(), 'lyric-typed-blind', true, false, NOW, 3)).toBe('Quick answer: Writing and Meaning skip to 100%');
     expect(answerQuickNote(word(), 'meaning', true, false, NOW, 3)).toBe('Quick answer: Meaning skips to 50%');

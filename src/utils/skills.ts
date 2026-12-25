@@ -995,12 +995,24 @@ export function easyChanges(before: SkillWord, after: SkillWord, typeId: string,
   return { changes: { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: nextRefresh(after, word, false, false, now), senses: word.senses }, skips };
 }
 
-/** "Quick answer: Writing and Meaning skip to 100%", or undefined when being quick added nothing */
-export function quickNote(skips: Skip[]): string | undefined {
+/** The one meaning of several that a quick answer moved, and the word's Meaning (their average) after it */
+export interface SkippedSense {
+  text: string;
+  average: number;
+  count: number;
+}
+
+/**
+ * "Quick answer: Writing and Meaning skip to 100%", or undefined when being quick added nothing. On a
+ * word with several meanings only the asked one skips, so it's named, with what Meaning comes to (LYR-392)
+ */
+export function quickNote(skips: Skip[], sense?: SkippedSense): string | undefined {
   if (!skips.length) return undefined;
-  const names = skips.map((s) => SKILL_NAMES[s.skill]);
+  const moved = sense && skips.some((s) => s.skill === 'meaning') ? sense : undefined;
+  const names = skips.map((s) => (s.skill === 'meaning' && moved ? `${SKILL_NAMES.meaning} “${moved.text}”` : SKILL_NAMES[s.skill]));
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  return `Quick answer: ${list} ${names.length > 1 ? 'skip' : 'skips'} to ${skips[0].to}%`;
+  const note = `Quick answer: ${list} ${names.length > 1 ? 'skip' : 'skips'} to ${skips[0].to}%`;
+  return moved ? `${note} (Meaning is ${moved.average}% over ${moved.count} meanings)` : note;
 }
 
 /** A skill's row in the score panel: one word's, or many picked words' together */

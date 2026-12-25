@@ -7,7 +7,8 @@ import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
+import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
+import { wordMeanings } from './wordMeanings';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -690,16 +691,26 @@ export const isTypedQuiz = (level: MasteryLevel | undefined, kind: QuizKind) => 
 /** Points a right answer is worth: picked 1, typed from the meaning or line (no IPA given) 2, said out loud (no IPA given) 3 */
 export const answerPoints = (how: 'picked' | 'typed' | 'spoken') => (how === 'spoken' ? 3 : how === 'typed' ? 2 : 1);
 
+/** The quick answer note for `word` as it was before the answer, `after` with the answer counted */
+function skipNote(word: WordEntry, after: WordEntry, typeId: string, now: number, definition?: string): string | undefined {
+  const { changes, skips } = easyChanges(word, after, typeId, now, definition);
+  const keys = meaningKeys(word);
+  const key = meaningFor(word, definition);
+  if (!key || keys.length < 2) return quickNote(skips);
+  const text = wordMeanings(word.contexts ?? []).saved.find((m) => m.key === key)?.text ?? key;
+  return quickNote(skips, { text, average: skillPoints({ ...after, ...changes }, 'meaning') ?? 0, count: keys.length });
+}
+
 /** What the result says about an answer being quick (LYR-285), for the word as it was before it */
 export function answerQuickNote(word: WordEntry, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, seconds: number | undefined, definition?: string): string | undefined {
   if (!isEasyAnswer(typeId, correct, hinted, seconds)) return undefined;
   const after = { ...word, ...afterTypeAnswer(word, typeId, correct, hinted, now, definition) };
-  return quickNote(easyChanges(word, after, typeId!, now, definition).skips);
+  return skipNote(word, after, typeId!, now, definition);
 }
 
 /** answerQuickNote for one saved word in a whole-line answer */
 export function lineQuickNote(word: WordEntry, lineTypeId: string, correct: boolean, now: number, seconds: number | undefined, definition?: string): string | undefined {
   if (!isEasyAnswer(lineTypeId, correct, false, seconds)) return undefined;
   const after = { ...word, ...afterLineAnswer(word, lineTypeId, correct, now, definition) };
-  return quickNote(easyChanges(word, after, lineTypeId, now, definition).skips);
+  return skipNote(word, after, lineTypeId, now, definition);
 }

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
@@ -70,9 +70,27 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
   const [rowsBefore] = useState(() => reviewSkillRows(entry, typeId));
   const [scoreBefore] = useState(() => wordScore(entry));
   const score = wordScore(entry);
+  // The arrow on the quick answer's line pulls the skills down out of the way, and back up (LYR-392)
+  const [pulled, setPulled] = useState(false);
+  const down = pulled && !!quick;
+  const open = useSharedValue(1);
+  const height = useSharedValue(0);
+  useEffect(() => {
+    open.value = withTiming(down ? 0 : 1, { duration: 220, easing: Easing.out(Easing.cubic) });
+  }, [down]);
+  // Capped by height only while moving or closed, so showing the names can still make it taller
+  const clip = useAnimatedStyle(() => ({ maxHeight: open.value >= 1 ? 1000 : open.value * height.value, opacity: open.value }));
   return (
-    <Pressable style={styles.container} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
-      {quick ? <View style={styles.quickRow}><QuickNote note={quick} /></View> : null}
+    <View style={styles.container}>
+      {quick ? (
+        <QuickNote note={quick} bare={down}>
+          <TouchableOpacity onPress={() => setPulled(!down)} hitSlop={12} style={styles.pull} accessibilityRole="button" accessibilityLabel={down ? 'Show the skills' : 'Hide the skills'}>
+            <Ionicons name={down ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </QuickNote>
+      ) : null}
+      <Animated.View style={[styles.clip, clip]} pointerEvents={down ? 'none' : 'auto'} accessibilityElementsHidden={down} importantForAccessibility={down ? 'no-hide-descendants' : 'auto'}>
+      <Pressable style={[styles.body, !!quick && styles.bodyUnderNote]} onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => (
         <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
           {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width. A locked skill says what unlocks it in place of the bar and points */}
@@ -99,17 +117,24 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
         <ScoreBar from={scoreBefore} to={score} />
         {!practice && <Text style={styles.scoreChip} numberOfLines={1}>{score !== scoreBefore ? signed(score - scoreBefore, '%') : '+0%'}</Text>}
       </View>
-    </Pressable>
+      </Pressable>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, rowGap: 8, columnGap: 14 },
+  container: { backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  clip: { overflow: 'hidden' },
+  // Keeps its own height while the clip around it closes
+  body: { flexShrink: 0, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 14 },
+  bodyUnderNote: { paddingTop: 8 },
+  // In the note's line without making it taller
+  pull: { marginVertical: -2, paddingHorizontal: 2 },
   cell: { flexBasis: '44%', flexGrow: 1, gap: 4 },
   cellTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameBox: { flex: 1 },
   faded: { opacity: 0.55 },
-  quickRow: { flexBasis: '100%' },
   name: { fontSize: 12, color: Colors.textSecondary },
   nameOn: { color: Colors.text, fontWeight: '700' },
   bar: { flex: 1, flexDirection: 'row', minWidth: 0 },

@@ -860,11 +860,12 @@ function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: str
 export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** "⚡ Quick answer: ..." at the top of the skills panel, with a line under it (LYR-285) */
-export function QuickNote({ note }: { note: string }) {
+export function QuickNote({ note, bare = false, children }: { note: string; /** No line under it, when nothing follows */ bare?: boolean; /** A button at the end of its line */ children?: React.ReactNode }) {
   return (
-    <View style={styles.quickNote}>
+    <View style={[styles.quickNote, bare && styles.quickNoteBare]}>
       <Ionicons name="flash" size={14} color={Colors.warning} style={styles.quickIcon} />
       <Text style={styles.quickText}>{note}</Text>
+      {children}
     </View>
   );
 }
@@ -969,6 +970,7 @@ const STEP_KEPT = 'rgba(0, 184, 148, 0.45)';
 
 const styles = StyleSheet.create({
   quickNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  quickNoteBare: { paddingBottom: 0, borderBottomWidth: 0 },
   quickIcon: { marginTop: 1 },
   quickText: { flex: 1, fontSize: 13, lineHeight: 17, color: Colors.warning },
   segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, borderWidth: 1, borderColor: Colors.primary, borderRadius: 9, overflow: 'hidden' },

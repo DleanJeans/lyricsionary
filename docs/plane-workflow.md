@@ -21,8 +21,10 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 ## Screenshots and mockups
 - The requester's screenshots arrive in `/mnt/project-files/uploads/hearth/`, named by id with no extension. Copy each to `/tmp` with the right extension (e.g. `.png`), attach it to the issue with `mcp__Plane__workitem_attachment` (or embed it in the description/comment). Never upload straight from `/mnt/project-files`.
 - Screenshots from the first prompt go at the top of the issue description. Screenshots from later prompts go in the comment that holds that prompt's text (see Issues).
-- A mockup is a published HTML artifact (`publish_files`), never a PNG or a text description. Match the app's dark UI colours (`Colors` in src/constants/theme.ts; primary `#6C5CE7`, background `#0F0F1A`, surface `#1A1A2E`). Keep the source in `/mnt/project-files/<team-key-lowercase>-n/` (e.g. `lyr-n/pause-mockup.html`).
-- Put the mockup on the issue in two ways: link the artifact URL, and upload the HTML file itself as a **zip** with `mcp__Plane__workitem_attachment` (zip the `.html` first, e.g. `zip pause-mockup.zip pause-mockup.html`; HTML artifacts are always zipped before uploading to Plane). Every time the mockup changes, republish the artifact and upload the new zip again.
+- A mockup is a standalone HTML page on GitHub Pages, never only a PNG or a text description. Match the app's dark UI colours (`Colors` in src/constants/theme.ts; primary `#6C5CE7`, background `#0F0F1A`, surface `#1A1A2E`).
+- To publish it, save it as `lyricsionary/<TEAM>-n/index.html` in the [mockups repo](https://github.com/DleanJeans/mockups) (add the repo to the session if it is missing), then commit and push straight to its `main`. Everything belonging to the ticket's mockup goes in that one folder (extra screens, variants, assets). The page is `https://dleanjeans.github.io/mockups/lyricsionary/<TEAM>-n/`, live within a few minutes. Every change to the mockup is another push.
+- The mockups repo and site are public: use made-up sample data only, never anyone's real name, email, tokens or library.
+- Put the Pages link and a screenshot of the mockup on the issue. Do not zip or upload the HTML file (older mockups stay on Plane as they are).
 - Screenshots from your own testing go in a comment (see Push comment).
 
 ## Status
@@ -30,7 +32,7 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 - In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked.
 
 ## Shipping
-- New UI: show a mockup first (HTML artifact) and wait for the requester's approval before coding.
+- New UI: show a mockup first (see Screenshots and mockups) and wait for the requester's approval before coding.
 - Once a change is built and tested, push it without waiting for an OK. Only the mockup approval for new UI is a gate.
 - Run `git pull --rebase` before pushing (threads push in parallel).
 - Commit message: `<TEAM>-n: [screen or UI element] — [description]` (em dash, issue key first).
@@ -59,18 +61,18 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 ## Coordinator sync
 - Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.
 - Whenever a new message from the requester arrives in the project and at least 5 minutes have passed since the last sync (not since their previous message), the coordinator first runs the Plane sync for project `<TEAM>` via the thread "Run Plane sync for <TEAM>".
-- The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done.
+- The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done or Cancelled.
 - The coordinator also logs the requester's "log issue" requests (ideas go to Backlog, bugs and improvements to Todo); this is not a sync thread job. Fix threads still file their own issue.
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
 - The sync also sets any In Review issue back to In Progress while its thread is still working.
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Plane issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
 - The sync thread's thread list only shows the newest threads, so the coordinator's "Sync" ping must also list the threads the requester resolved since the last ping (title and thread id). The sync sets those issues Done and sends the coordinator a sectioned list (`**Set to Done (thread resolved)**`, one bullet per issue: `[<TEAM>-n](Plane URL) [short name](thread URL)`, two to four words) so the requester can see the sync works.
 - Every time the sync sets an issue Done (thread resolved) or back to In Progress (thread active again), it sends the coordinator a notice in the report layout below, one line per issue, so the requester can see the sync works.
-- If an issue is Done in Plane (set by the requester) but its thread is still open, the sync asks the coordinator to resolve that thread, since the sync thread cannot resolve other threads. If the requester writes in a resolved thread again, the sync moves the issue back to In Progress and tells the coordinator.
+- If an issue is Done or Cancelled in Plane (set by the requester) but its thread is still open, the sync asks the coordinator to resolve that thread, since the sync thread cannot resolve other threads. If the requester writes in a resolved thread again, the sync moves the issue back to In Progress and tells the coordinator.
 - Always write `<TEAM>-n` as a link to its Plane issue.
 - Reports: concise, one bullet per issue, with this layout:
   - First line in bold: `**Plane sync, 16 Dec 12:06 PM**` (the requester's local time, 12-hour).
-  - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.
+  - Then one bold line per group, in this order, skipping empty groups: `**Set to Done (thread resolved)**`, `**Thread resolved (issue Done or Cancelled)**` (or "asked coordinator to resolve" while it is still open), `**In Progress, thread working (correct)**`, `**In Review, thread finished (correct)**`, `**No thread**`, `**New**`.
   - Bullet: `- [<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/<work item uuid>): [Thread title without the "<TEAM>-n: " prefix](#cmsg_…) · [Open in Claude Desktop](claude://claude.ai/code/project/<project id>?thread=<cmsg id>)`.
   - The thread link text is the thread's name, never the word "thread", and it does not repeat the issue code (the issue key is already linked at the start of the bullet).
   - "No thread" bullets link only the issue: `- [<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/<work item uuid>): short issue title`.

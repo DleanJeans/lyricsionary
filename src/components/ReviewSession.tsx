@@ -21,7 +21,7 @@ import { reviewAsksSetup, setupOnly } from '../utils/dueReviewSetup';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
 import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
@@ -2007,7 +2007,7 @@ function ReviewQuestion({
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}
         entry={entry}
         kind={kind}
-        boostLine={kind === 'lyric' && line ? line : undefined}
+        boostLine={reviewBoostLine(kind, line, offersSay)}
         meaning={item.target?.answer}
         prompt={
           speak ? (

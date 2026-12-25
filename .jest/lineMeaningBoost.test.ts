@@ -1,5 +1,5 @@
 import type { WordEntry } from '../src/types';
-import { lineBoostGains, lineBoostIds } from '../src/utils/reviewQuiz';
+import { lineBoostGains, lineBoostIds, reviewBoostLine } from '../src/utils/reviewQuiz';
 import { describeWordEvent } from '../src/utils/wordHistory';
 import { afterLineBoost, afterTypeAnswer, carryFromLevel, LINE_MEANING_BOOST, setSpeakingOff, skillPoints, type SkillCarry, type SkillWord } from '../src/utils/skills';
 
@@ -86,5 +86,11 @@ describe('line Meaning boost', () => {
   it('describes a boost in the word history', () => {
     expect(describeWordEvent({ at: start, boost: { skill: 'meaning', from: 50, to: 60, by: 'iodé' } })).toBe('Meaning +10 (50→60), from filling in iodé');
     expect(describeWordEvent({ at: start, boost: { skill: 'meaning', from: 0, to: 10 } })).toBe('Meaning +10 (0→10)');
+  });
+
+  it('is not shared in Review when saying the word follows the answer (LYR-373)', () => {
+    expect(reviewBoostLine('lyric', LINE, true)).toBeUndefined();
+    expect(reviewBoostLine('lyric', LINE, false)).toBe(LINE);
+    expect(reviewBoostLine('meaning', LINE, false)).toBeUndefined();
   });
 });

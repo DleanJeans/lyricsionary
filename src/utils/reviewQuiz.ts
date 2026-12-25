@@ -567,6 +567,13 @@ export function lineBoostIds(line: string, language: string, words: WordEntry[],
   return [...ids];
 }
 
+/**
+ * The line a Review's right Fill in the blank answer shares Meaning points along: none for a meaning
+ * quiz, nor when saying the word (Speaking) follows the answer, with the line's meaning on screen (LYR-373)
+ */
+export const reviewBoostLine = (kind: QuizKind, line: string | undefined, sayItFollows: boolean): string | undefined =>
+  kind === 'lyric' && line && !sayItFollows ? line : undefined;
+
 /** A word a right Fill in the blank gives Meaning points to, with its Meaning before and after */
 export interface LineBoostGain {
   entry: WordEntry;

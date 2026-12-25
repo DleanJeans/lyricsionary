@@ -25,7 +25,7 @@ import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse 
 import { findSavedSong } from './src/utils/nowPlaying';
 import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQuizNotification';
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
-import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotifySignOut } from './src/services/spotify';
+import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotifySignOut, restoreSpotifyReturnPath } from './src/services/spotify';
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -62,6 +62,9 @@ if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
+
+// Back from Spotify's sign-in: the page it was started from, before anything reads the address
+restoreSpotifyReturnPath();
 
 // Web: the address a reload came back to, without a trailing slash ('' is the home page)
 const webPath = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : undefined);
@@ -463,8 +466,6 @@ function AppContent() {
       } catch (error) {
         console.error('Spotify sign-in failed:', error);
       }
-      // On web the sign-in lands on its own path; go back to the app's start
-      if (Platform.OS === 'web') window.history.replaceState(null, '', '/');
     };
     void Linking.getInitialURL().then(handle);
     const subscription = Linking.addEventListener('url', ({ url }) => void handle(url));

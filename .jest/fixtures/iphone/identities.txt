@@ -1,0 +1,3 @@
+  1) 1DBF6F06A833B2666B9EE8635EB31291E6194963 "Apple Development: test@example.com (BBBBBBBBBB)"
+  2) 78506E95FB7F5931282E06BF9462926E72756154 "Apple Distribution: Test Company (COMPANY123)"
+     2 valid identities found

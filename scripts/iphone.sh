@@ -20,4 +20,4 @@ else
   echo "$inputs" > "$stamp"
 fi
 # Release: the app carries its own code and opens without this Mac
-pnpm exec expo run:ios --device --configuration Release --no-bundler
+node scripts/installIphone.js

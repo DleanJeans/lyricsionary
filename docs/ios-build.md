@@ -30,6 +30,9 @@ inside, so it opens without the Mac. Apple stops it opening 7 days after each in
 back with its data, as long as the app isn't deleted first. It makes the `ios` folder and installs CocoaPods again only
 when dependencies, app config, plugins, patches or assets changed; `pnpm iphone --clean` forces it.
 
+scripts/installIphone.js then calls Apple's own tools (`xcodebuild`, `devicectl`). `expo run:ios` can't be used with Xcode 27
+until SDK 56: it looks for the Simulator app, which Xcode 27 no longer has, even for a real iPhone.
+
 It's the `free` variant in app.config.js:
 - No push entitlement, which free accounts can't sign (plugins/withoutPush.js). The review reminder and word quiz are
   scheduled on the phone, so they don't need it. Only the push token row in Settings does.
@@ -43,10 +46,11 @@ First time:
    20.19 or later, pnpm and CocoaPods (`brew install node cocoapods`, `npm install -g pnpm`).
 2. In Xcode > Settings > Accounts, add your Apple Account, then Manage Certificates > + > Apple Development.
 3. Plug in the iPhone and tap Trust. Turn on Settings > Privacy & Security > Developer Mode, which restarts it.
-4. In the repo: `git pull`, then `pnpm iphone`, and pick the iPhone.
+4. In the repo: `git pull`, then `pnpm iphone`. If the Mac asks for its password for `codesign`, choose Always Allow.
 5. On the iPhone, in Settings > General > VPN & Device Management, trust your Apple Account. Then open the app.
 
-After that, step 4 every 7 days. If signing fails, open `ios/Lyricsionary.xcworkspace`, pick your Personal Team under
+After that, step 4 every 7 days. When it stops, it says what to do next, and the whole build log is in
+`.expo/xcodebuild.log`. If signing still fails, open `ios/Lyricsionary.xcworkspace`, pick your Personal Team under
 Signing & Capabilities, and set Product > Scheme > Edit Scheme > Run to Release before pressing Run.
 
 Google sign-in, sync and Drive come from `GoogleService-Info-free.plist`, the Firebase iOS app with the `.free` bundle ID.

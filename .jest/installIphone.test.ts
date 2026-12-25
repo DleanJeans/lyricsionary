@@ -1,0 +1,105 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const { buildHint, iphonesFrom, reachable, teamsFrom } = require('../scripts/installIphone.js');
+const fixture = (name: string) => path.join(__dirname, 'fixtures/iphone', name);
+
+// The shape `xcrun devicectl list devices --json-output` writes; Xcode 27 also lists simulators there
+const device = (udid: string, over: { link?: object; device?: object; hardware?: object } = {}) => ({
+  connectionProperties: { pairingState: 'paired', transportType: 'wired', tunnelState: 'disconnected', ...over.link },
+  deviceProperties: { name: `Phone ${udid}`, osVersionNumber: '27.3.1', developerModeStatus: 'enabled', ...over.device },
+  hardwareProperties: { platform: 'iOS', reality: 'physical', udid, ...over.hardware },
+});
+const devices = (...list: object[]) => ({ info: { jsonVersion: 5 }, result: { devices: list } });
+
+describe('finding the iPhone', () => {
+  it('leaves out simulators, watches and iPhones out of reach', () => {
+    const phones = iphonesFrom(
+      devices(
+        device('SIM', { hardware: { reality: 'simulated' } }),
+        device('WATCH', { hardware: { platform: 'watchOS' } }),
+        device('AWAY', { link: { tunnelState: 'unavailable' } }),
+        device('HERE'),
+      ),
+    );
+    expect(reachable(phones).map((phone: { udid: string }) => phone.udid)).toEqual(['HERE']);
+  });
+
+  it('says what to do when there is none, or it does not trust the Mac', () => {
+    expect(() => reachable(iphonesFrom(devices()))).toThrow(/Plug it in/);
+    expect(() => reachable(iphonesFrom({}))).toThrow(/Plug it in/);
+    expect(() => reachable(iphonesFrom(devices(device('NEW', { link: { pairingState: 'unpaired' } }))))).toThrow(/Phone NEW doesn't trust/);
+  });
+});
+
+it('takes the team from usable development certificates only, by their OU', () => {
+  const read = (name: string) => readFileSync(fixture(name), 'utf8');
+  expect(teamsFrom(read('identities.txt'), read('certificates.txt'))).toEqual([{ id: 'TEAM123456', name: 'Test Person' }]);
+  expect(teamsFrom('     0 valid identities found\n', read('certificates.txt'))).toEqual([]);
+});
+
+it('names the step to take for the failures a free account meets', () => {
+  expect(buildHint('error: iOS 27.2 is not installed. Please download it')).toMatch(/-downloadPlatform iOS/);
+  expect(buildHint("error: No Account for Team \"TEAM123456\". Add a new account")).toMatch(/Settings > Accounts/);
+  expect(buildHint('error: Signing for "Lyricsionary" requires a development team.')).toMatch(/Signing & Capabilities/);
+  expect(buildHint("error: cannot find 'x' in scope")).toBeNull();
+});
+
+describe('the whole run, with stand-ins for Apple\'s tools', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'install-iphone-'));
+    mkdirSync(path.join(dir, 'bin'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const run = (list: object, xcodebuild = 'mkdir -p "$HOME/Library/Developer/Xcode/DerivedData/Lyricsionary-free/Build/Products/Release-iphoneos/Lyricsionary.app"') => {
+    writeFileSync(path.join(dir, 'devices.json'), JSON.stringify(list));
+    const stubs = {
+      security: `case "$1" in find-identity) cat "${fixture('identities.txt')}";; *) cat "${fixture('certificates.txt')}";; esac`,
+      xcrun: 'echo "xcrun $*" >> "$CALLS/calls"\ncase "$*" in *"list devices"*) for last; do :; done; cp "$CALLS/devices.json" "$last";; esac',
+      xcodebuild: `echo "xcodebuild $*" >> "$CALLS/calls"\n${xcodebuild}`,
+      plutil: 'echo com.dleanjeans.lyricsionary.free',
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(path.join(dir, 'bin', name), `#!/bin/sh\n${body}\n`);
+      chmodSync(path.join(dir, 'bin', name), 0o755);
+    }
+    const result = spawnSync(process.execPath, [path.join(__dirname, '../scripts/installIphone.js')], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: dir, CALLS: dir, PATH: `${path.join(dir, 'bin')}:${process.env.PATH}` },
+    });
+    const calls = existsSync(path.join(dir, 'calls')) ? readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n') : [];
+    return { ...result, calls };
+  };
+
+  it('signs with the team, builds for that iPhone, installs and opens the app', () => {
+    const { status, stdout, calls } = run(devices(device('UDID1')));
+    expect(status).toBe(0);
+    expect(calls[1]).toContain('-destination id=UDID1');
+    expect(calls[1]).toContain('DEVELOPMENT_TEAM=TEAM123456');
+    expect(calls[1]).toContain('-configuration Release');
+    expect(calls[1]).toContain('-allowProvisioningUpdates -allowProvisioningDeviceRegistration');
+    expect(calls[2]).toMatch(/device install app --device UDID1 .*Release-iphoneos\/Lyricsionary\.app$/);
+    expect(calls[3]).toBe('xcrun devicectl device process launch --terminate-existing --device UDID1 com.dleanjeans.lyricsionary.free');
+    expect(stdout).toContain('installed and open');
+  });
+
+  it('stops before the long build when the iPhone is missing or has Developer Mode off', () => {
+    expect(run(devices()).stderr).toMatch(/Plug it in/);
+    const off = run(devices(device('UDID1', { device: { developerModeStatus: 'disabled' } })));
+    expect(off.stderr).toMatch(/Developer Mode is off/);
+    expect(off.calls.join()).not.toContain('xcodebuild');
+  });
+
+  it('shows the error and the next step when the build fails, and installs nothing', () => {
+    const { status, stderr, calls } = run(devices(device('UDID1')), 'echo "error: No Account for Team TEAM123456."; exit 65');
+    expect(status).toBe(1);
+    expect(stderr).toContain('error: No Account for Team TEAM123456.');
+    expect(stderr).toMatch(/sign in again in Xcode/);
+    expect(calls.join()).not.toContain('install app');
+  });
+});

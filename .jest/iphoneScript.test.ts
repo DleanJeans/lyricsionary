@@ -13,6 +13,7 @@ describe('pnpm iphone', () => {
     // Stand-ins for the Mac and pnpm: log each call, and make ios/ on prebuild
     const stubs = {
       uname: 'echo Darwin',
+      node: 'echo "node $*" >> calls',
       pnpm: 'echo "$*" >> calls\ncase "$*" in *prebuild*) rm -rf ios; mkdir ios;; esac',
     };
     for (const [name, body] of Object.entries(stubs)) {
@@ -25,7 +26,7 @@ describe('pnpm iphone', () => {
         env: { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH}` },
       });
       const calls = readFileSync(path.join(dir, 'calls'), 'utf8');
-      expect(calls).toContain('expo run:ios');
+      expect(calls).toContain('node scripts/installIphone.js');
       return calls.includes('expo prebuild');
     };
 

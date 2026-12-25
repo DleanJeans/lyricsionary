@@ -90,7 +90,8 @@ import { startSongsReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { endReview, getSongsReview, reviewSourceOf, startReview, useSongsReview } from '../navigation/reviewHost';
+import { endReview, getSongsReview, reviewSourceOf, startReview, updateReview, useSongsReview } from '../navigation/reviewHost';
+import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -672,7 +673,7 @@ export default function LearnScreen() {
   const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
-  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() ? 'quiz' : 'song'));
+  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() && !getSongsReview()?.behind ? 'quiz' : 'song'));
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
@@ -702,6 +703,14 @@ export default function LearnScreen() {
       setReviewStatus(null);
       setReviewPlace(null);
       return;
+    }
+    // Carried on behind the song a reload came back to (LYR-367): Quiz brings it up
+    if (hostedReview.behind) return;
+    // Come back to after waiting behind a song: its quizzed word's song shows with it
+    const asked = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
+    if (activeSongId && asked && asked !== activeSongId && useStore.getState().songs.some((s) => s.id === asked)) {
+      reviewDrivenSong.current = asked;
+      navigation.setParams({ songId: asked, focus: undefined, fillIn: false, byReview: true } as any);
     }
     setMode('quiz');
     setSelectedWord(null);
@@ -745,7 +754,8 @@ export default function LearnScreen() {
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));
-    const switchSong = !!songId && songId !== activeSongRef.current;
+    // A review waiting behind a song doesn't take Learn to its own (LYR-367)
+    const switchSong = !!songId && songId !== activeSongRef.current && !getSongsReview()?.behind;
     if (switchSong) reviewDrivenSong.current = songId;
     // Only when another quiz shows (or none), not when the same one reports again
     const shownKey = status.item ? `${status.index}:${status.item.entry.id}` : null;
@@ -766,6 +776,12 @@ export default function LearnScreen() {
   useEffect(() => {
     if (followSpotify && spotify.currentLine !== null) setScrollToLine({ index: spotify.currentLine, key: Date.now() });
   }, [followSpotify, spotify.currentLine]);
+  // The web address (and a restart) comes back to what's on screen: the song being read, or the quiz (LYR-367)
+  const quizShown = inQuiz && !!hostedReview;
+  useEffect(() => {
+    const next = learnAddressParams(route.params, { quizShown, songId: song?.id, placeholder: placeholderSong });
+    if (next) navigation.setParams(next as any);
+  }, [quizShown, song?.id, placeholderSong, route.params?.songId, route.params?.byReview]);
   const focus = route.params?.focus;
   // A line opened from a quiz shows in Song mode, with Quiz to go back
   useEffect(() => {
@@ -2307,6 +2323,7 @@ export default function LearnScreen() {
     setLineByLine(null);
     setMode('quiz');
     if (hostedReview) {
+      if (hostedReview.behind) updateReview(hostedReview.key, () => ({ behind: false }));
       // Back to the quizzed word's song, if another was opened meanwhile
       const songId = reviewStatus?.item ? reviewItemSongId(reviewStatus.item) : undefined;
       if (songId && songId !== song.id && songs.some((s) => s.id === songId)) {

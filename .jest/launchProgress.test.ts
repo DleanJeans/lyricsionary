@@ -182,7 +182,7 @@ describe('launch bar keeps moving and fills before the screen goes', () => {
     });
 
     it('the review steps finish, with a frame for the bar, before the review is handed to Learn', () => {
-      for (const set of ['setLaunchReview(launch.review)', 'setResumedReview({']) {
+      for (const set of ['setLaunchReview(launch.review)', 'setResumedReview(carried.review)']) {
         const at = app.indexOf(set);
         const before = app.slice(Math.max(0, at - 600), at);
         expect(before).toContain("finishLaunchStep('launch review')");

@@ -41,6 +41,8 @@ export interface HostedReview {
   wordsForLanguage?: (language: string) => WordEntry[];
   /** A review carried on after a reload: its words are already the ones to ask, whatever their languages */
   resume?: boolean;
+  /** Carried on behind the song a reload came back to (LYR-367): Learn keeps showing the song until Quiz is asked for */
+  behind?: boolean;
 }
 
 let current: HostedReview | null = null;
@@ -77,7 +79,7 @@ export function startReview(review: ReviewSetup, { open = true, host }: { open?:
 /** Goes back to the review running in Learn, if one is; true if one is */
 export function resumeHostedReview(only?: ReviewSource): boolean {
   if (!current || (only && reviewSourceOf(current) !== only)) return false;
-  current = { ...current, shown: Date.now() };
+  current = { ...current, shown: Date.now(), behind: false };
   notify();
   openLearn();
   return true;

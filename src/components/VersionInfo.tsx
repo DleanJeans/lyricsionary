@@ -1,4 +1,4 @@
-import { reloadForUpdate } from '../utils/otaResume';
+import { rememberReadSong, reloadForUpdate } from '../utils/otaResume';
 import { DARK_RELOAD } from '../utils/darkReload';
 import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
 import { flushWrites } from '../services/storageWrites';
@@ -95,6 +95,7 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
       window.location.reload();
       return;
     }
+    await rememberReadSong();
     try {
       await Updates.reloadAsync(DARK_RELOAD);
     } catch (error) {

@@ -81,6 +81,20 @@ export function songPathFromState(
   return undefined;
 }
 
+/**
+ * The params Learn's route needs so the web address (and a restart) says what's on screen (LYR-367): a song
+ * being read is /learn/<id>, a review's quiz is /learn. Null when they already do. A song opened only to hold
+ * the screen for a review (placeholder) isn't one being read
+ */
+export function learnAddressParams(
+  params: { songId?: string; byReview?: boolean } | undefined,
+  { quizShown, songId, placeholder }: { quizShown: boolean; songId?: string; placeholder?: string | null },
+): { songId?: string; byReview: boolean } | null {
+  if (quizShown) return params?.byReview ? null : { byReview: true };
+  if (!songId || songId === placeholder) return null;
+  return params?.songId === songId && !params.byReview ? null : { songId, byReview: false };
+}
+
 /** Whether a web path is a song open in Learn, /learn/<id>/... (not the bare /learn) */
 export function isSongPath(pathname: string): boolean {
   return /^\/learn\/[^/]+/.test(pathname);

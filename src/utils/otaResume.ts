@@ -12,6 +12,19 @@ import { DARK_RELOAD } from './darkReload';
 const KEY = '@lyricsionary_ota_resume';
 const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'BookLearn', 'Read'];
 
+/** Whether Learn is showing a song to read, not a review's quiz (its route says so, see learnAddressParams) */
+function readingSong(): boolean {
+  const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
+  return route?.name === 'Learn' && !(route.params as { byReview?: boolean } | undefined)?.byReview && !!useStore.getState().currentSongId;
+}
+
+/** Before a restart: a song being read in Learn is remembered, so the app comes back to it (LYR-367) */
+export async function rememberReadSong() {
+  try {
+    if (readingSong()) await AsyncStorage.setItem(KEY, JSON.stringify({ songId: useStore.getState().currentSongId, screen: 'Learn' }));
+  } catch {}
+}
+
 /**
  * Reloads into a downloaded update, remembering the open song and screen so the app comes back to them.
  * resume false (the update found while the app starts): nothing is open yet, so the app starts as usual
@@ -20,8 +33,9 @@ export async function reloadForUpdate({ resume = true }: { resume?: boolean } = 
   try {
     const songId = useStore.getState().currentSongId;
     const name = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
-    // A quiz running in Learn comes back as a fresh quiz (the launch review), not as the song that only held its screen
-    if (!resume || getHostedReview()) await AsyncStorage.removeItem(KEY);
+    // A quiz running in Learn comes back as a quiz, not as the song that only held its screen; a song being read
+    // while a review waits comes back as that song (LYR-367)
+    if (!resume || (getHostedReview() && !readingSong())) await AsyncStorage.removeItem(KEY);
     else if (name && BOOK_SCREENS.includes(name)) await AsyncStorage.setItem(KEY, JSON.stringify({ songId: '', screen: name }));
     else if (songId) {
       const screen = name && SCREENS.includes(name) ? name : 'Learn';

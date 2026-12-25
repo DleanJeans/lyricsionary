@@ -27,7 +27,8 @@ Both signed profiles use the `preview` update channel, like the preview APK.
 ## Free version, with a free Apple account
 `pnpm iphone` builds the app on a Mac with Xcode and installs it on a plugged-in iPhone. It's a Release build with its code
 inside, so it opens without the Mac. Apple stops it opening 7 days after each install; running the command again brings it
-back with its data, as long as the app isn't deleted first.
+back with its data, as long as the app isn't deleted first. It makes the `ios` folder and installs CocoaPods again only
+when dependencies, app config, plugins, patches or assets changed; `pnpm iphone --clean` forces it.
 
 It's the `free` variant in app.config.js:
 - No push entitlement, which free accounts can't sign (plugins/withoutPush.js). The review reminder and word quiz are

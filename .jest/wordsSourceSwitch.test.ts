@@ -24,7 +24,7 @@ describe('Words Songs | Books switch (LYR-325)', () => {
 
   it('keeps a language pick per mode, beside the language menu', () => {
     const screen: string = readFileSync(join(__dirname, '..', 'src/screens/WordsScreen.tsx'), 'utf8');
-    expect(screen).toContain('@lyricsionary_words_languages_books');
+    expect(screen).toContain('WORDS_BOOK_LANGUAGES_KEY');
     expect(screen).toContain('options={SOURCE_OPTIONS}');
   });
 });

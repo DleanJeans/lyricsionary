@@ -47,6 +47,7 @@ import { useBookFrequencies } from '../hooks/useBookFrequencies';
 import { useBooks } from '../store/useBooks';
 import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
 import { SOURCE_OPTIONS } from '../components/ReviewSourceSwitch';
+import { WORDS_BOOK_LANGUAGES_KEY, WORDS_LANGUAGES_KEY } from '../utils/openedLanguage';
 import { isWordOfSource } from '../utils/wordsSource';
 import { areSongWordsCounted, precountSongWords, rankSavedWords, WordFrequency } from '../utils/wordFrequency';
 import { matchesSearch, plainQuery, sortBySearch } from '../utils/search';
@@ -468,9 +469,10 @@ export default function WordsScreen() {
   // The lists follow the search a moment behind the typing, so each key shows at once in the box and
   // React can drop a search the next key makes out of date (each one goes over every list's words)
   const listQuery = React.useDeferredValue(searchQuery);
-  // Songs and Books each keep their own pick, as their languages differ
-  const [songLanguages, setSongLanguages] = usePersistedState<string[]>('@lyricsionary_words_languages', [], isStringArray);
-  const [bookLanguages, setBookLanguages] = usePersistedState<string[]>('@lyricsionary_words_languages_books', [], isStringArray);
+  // Songs and Books each keep their own pick, as their languages differ. Opening a song or book sets it to
+  // its main language (utils/openedLanguage)
+  const [songLanguages, setSongLanguages] = usePersistedState<string[]>(WORDS_LANGUAGES_KEY, [], isStringArray);
+  const [bookLanguages, setBookLanguages] = usePersistedState<string[]>(WORDS_BOOK_LANGUAGES_KEY, [], isStringArray);
   const selectedLanguages = source === 'books' ? bookLanguages : songLanguages;
   const setSelectedLanguages = source === 'books' ? setBookLanguages : setSongLanguages;
   const [selectedLevel, setSelectedLevel] = useState<MasteryLevel | null>(null);

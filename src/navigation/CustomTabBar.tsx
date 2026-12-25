@@ -9,6 +9,7 @@ import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
+import { setHasSourceSwitch } from '../utils/openedLanguage';
 import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import SidebarSpotify from '../components/SidebarSpotify';
@@ -131,6 +132,7 @@ const TAB_META: Record<
 export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const appMode = useBooks((s) => s.appMode);
   const allScreens = useAllScreensSidebar();
+  useEffect(() => setHasSourceSwitch(allScreens), [allScreens]);
   const readingHidden = useReadingFocus((s) => s.hidden);
   const lookupOnLeft = useReadingFocus((s) => s.lookupOnLeft);
   const { width } = useWindowDimensions();

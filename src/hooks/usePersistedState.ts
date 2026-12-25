@@ -17,6 +17,14 @@ export async function reloadPersistedKeys(keys: string[]): Promise<void> {
   for (const [key, json] of entries) notify(key, json);
 }
 
+/** Sets a persisted value from outside a screen: every hook showing the key follows, mounted later or not */
+export function setPersistedState<T>(key: string, value: T): Promise<void> {
+  const json = JSON.stringify(value);
+  notify(key, json);
+  // Through persist, so cloud sync hears of a change to a synced setting
+  return persist(key, json).catch((e) => console.error(`Failed to save ${key}`, e));
+}
+
 /**
  * useState that's saved to AsyncStorage under `key` and restored on the next app start, for small
  * screen preferences like a sort order. `isValid` drops saved values the screen no longer supports.
@@ -61,10 +69,7 @@ export function usePersistedState<T>(
   const update = (next: T) => {
     setEarly.current = true;
     setValue(next);
-    const json = JSON.stringify(next);
-    notify(key, json);
-    // Through persist, so cloud sync hears of a change to a synced setting
-    persist(key, json).catch((e) => console.error(`Failed to save ${key}`, e));
+    void setPersistedState(key, next);
   };
 
   return [value, update];

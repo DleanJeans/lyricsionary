@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from '../services/storageWrites';
+import { followOpenedLanguage } from '../utils/openedLanguage';
 import { deleteBookFileRef, deleteBookText, loadBookText, saveBookText } from '../services/bookText';
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
@@ -203,6 +204,8 @@ export const useBooks = create<BooksState>((set, get) => ({
     const books = get().books.map((b) => (b.id === id ? { ...b, lastOpenedAt: now, openCount: (b.openCount ?? 0) + 1 } : b));
     set({ books, currentBookId: id });
     void saveBooks(books);
+    const book = books.find((b) => b.id === id);
+    if (book) void followOpenedLanguage('books', id, book.languages[0]);
   },
 
   setPosition: (id, position) => {

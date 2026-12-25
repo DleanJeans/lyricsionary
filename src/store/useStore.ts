@@ -8,6 +8,7 @@ import { replaceEmDashes } from '../utils/deeplTranslation';
 import { fixLookalikes, fixWordLookalikes, hasCyrillic } from '../utils/lookalikes';
 import { trimRunOnContext } from '../utils/books/sentences';
 import { languagesOrGuess } from '../utils/guessSongLanguage';
+import { followOpenedLanguage } from '../utils/openedLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, AnswerDetails, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
 import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
@@ -428,6 +429,7 @@ export const useStore = create<AppState>((set, get) => ({
     });
     const songs = [...get().songs, song];
     set({ songs, currentSongId: song.id });
+    void followOpenedLanguage('songs', song.id, song.originalLanguages?.[0]);
     await persist(SONGS_KEY, () => JSON.stringify(songs));
     return song;
   },
@@ -450,7 +452,11 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(SONGS_KEY, () => JSON.stringify(songs));
   },
 
-  setCurrentSongId: (id) => set({ currentSongId: id }),
+  setCurrentSongId: (id) => {
+    set({ currentSongId: id });
+    const song = id ? get().songs.find((s) => s.id === id) : undefined;
+    if (song) void followOpenedLanguage('songs', song.id, song.originalLanguages?.[0]);
+  },
 
   trackSongOpen: async (id) => {
     const songs = get().songs.map((s) =>

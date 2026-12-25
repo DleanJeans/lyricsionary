@@ -1466,6 +1466,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             // while Look up slides in from off the left edge, instead of the row popping in
             <View ref={actionsRef} style={[styles.actions, !skillsDocked && bottomPad]}>
               {nextShown && (
+                // A sliding view keeps the spot it started in, so when the skills panel grew and the row moved up,
+                // Look up stayed low, under the panel (LYR-392): it slides inside a plain view that moves with the row
+                <View collapsable={false}>
                 <Animated.View entering={SlideInLeft.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))}>
                   <BusyTouchable spinnerColor={Colors.primary}
                     style={[styles.button, styles.outlineButton, styles.actionButton]}
@@ -1481,6 +1484,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                     <Text style={styles.outlineText}>Look up</Text>
                   </BusyTouchable>
                 </Animated.View>
+                </View>
               )}
               {/* Fades in only where there was no Check to turn into Next (typed and spoken quizzes) */}
               <Animated.View layout={LinearTransition.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))} entering={FadeIn.duration(REVEAL_MS)} style={styles.mainAction}>

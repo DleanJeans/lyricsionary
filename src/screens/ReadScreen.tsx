@@ -56,7 +56,7 @@ import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup 
 import { ctxForWords } from '../utils/lineLanguage';
 import { makeKnownListChecker } from '../utils/knownList';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
-import { pickWordContext } from '../utils/meaningDisplay';
+import { meaningQuizHidden, pickWordContext } from '../utils/meaningDisplay';
 import { fittingMeaning } from '../utils/fittingMeaning';
 import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
@@ -501,9 +501,12 @@ export default function ReadScreen() {
   const guessMeaningOf = selectedEntry ? guessSense(selectedEntry, selectedSentence, selected?.occurrence) : null;
   // A word saved within the hour isn't quizzed (LYR-348)
   const quizCooling = useQuizCooldown(selectedTap, selectedEntry, navigation);
-  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode, coolingDown: quizCooling });
+  // No meaning quiz while the answer is in sight: the meanings above the words, or the version beside,
+  // whose matching sentence is readable once a word is tapped, blurred or not
+  const quizGivenAway = meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false);
+  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode, coolingDown: quizCooling || quizGivenAway });
   // Its meaning and emoji stay off the page until then, and while it's first looked up
-  const guessHidden = !isWide && !markMode && selected && (!selectedEntry || guess.pending) ? selected.word : null;
+  const guessHidden = !isWide && !markMode && selected && ((!selectedEntry && !quizGivenAway) || guess.pending) ? selected.word : null;
 
   // Word Details reads what the linked version says for the tapped sentence, and what to pick another from (LYR-237)
   const setBesideLookup = useBesideSentences((s) => s.setLookup);

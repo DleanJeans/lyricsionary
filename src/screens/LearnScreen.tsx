@@ -1331,9 +1331,23 @@ export default function LearnScreen() {
   const guessMeaningOf = guessEntry ? guessSense(guessEntry, selectedLine, selectedOccurrence, song?.id) : null;
   // A word saved within the hour isn't quizzed (LYR-348)
   const quizCooling = useQuizCooldown(selectedTap, guessEntry, navigation);
-  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling });
+  // The selected line's translations, as LearnLyricsView keys them
+  const selectedLineTranslationCount =
+    selectedLineIndex !== null && lines[selectedLineIndex]
+      ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
+      : 0;
+  // The quiz would give itself away when the line's translation is, or was, readable
+  const selectedTranslationSeen =
+    selectedLineIndex !== null &&
+    showTranslations &&
+    selectedLineTranslationCount > 0 &&
+    (!blurTranslations || reverseLyrics || seenAllTranslations || seenTranslationLines.has(selectedLineIndex));
+
+  // No meaning quiz while the answer is in sight: the meanings above the words or the line's translation
+  const quizGivenAway = meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap);
+  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling || quizGivenAway });
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
-  const guessHidden = !isWide && selectedWord && (!selectedWordSaved || guess.pending) ? selectedWord : null;
+  const guessHidden = !isWide && selectedWord && ((!selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
 
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
   changePickedRef.current = changePicked;
@@ -1967,18 +1981,6 @@ export default function LearnScreen() {
     ? { definition: pickedContext.definition, at: pickedContext.definitionAt }
     : undefined;
 
-  // The selected line's translations, as LearnLyricsView keys them
-  const selectedLineTranslationCount =
-    selectedLineIndex !== null && lines[selectedLineIndex]
-      ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
-      : 0;
-  // The quiz would give itself away when the line's translation is, or was, readable
-  const selectedTranslationSeen =
-    selectedLineIndex !== null &&
-    showTranslations &&
-    selectedLineTranslationCount > 0 &&
-    (!blurTranslations || reverseLyrics || seenAllTranslations || seenTranslationLines.has(selectedLineIndex));
-
   // The meaning asked about: the definition saved for this line, otherwise any saved definition
   const quizSense = (entry: WordEntry): { answer: string; partOfSpeech?: PartOfSpeech } | null => {
     const context = selectedLine !== null ? findWordContext(entry, selectedLine, selectedOccurrence) : null;
@@ -2003,7 +2005,7 @@ export default function LearnScreen() {
         audio={false}
         prompt={<>What does <Text style={styles.quizWord}>{entry.word}</Text> mean here?</>}
         build={() => buildMeaningQuiz({ entry, ...sense, songId: song.id, excludeWords: parts }, useStore.getState().words)}
-        hidden={quizCooling || meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)}
+        hidden={quizCooling || quizGivenAway}
         alreadyAnswered={answeredMeanings.has(entry.word.toLowerCase())}
         onAnswered={() => {
           setAnsweredMeanings((prev) => new Set(prev).add(entry.word.toLowerCase()));

@@ -91,3 +91,11 @@ it('lays the four picks out two to a row (LYR-335)', () => {
   expect(card).toContain("options: { flexDirection: 'row', flexWrap: 'wrap'");
   expect(card).toMatch(/option: \{ flexBasis: '45%', flexGrow: 1/);
 });
+
+it("doesn't ask while the meaning or the translation is in sight, in songs and books (LYR-363)", () => {
+  const learn = readFileSync(join(__dirname, '..', 'src/screens/LearnScreen.tsx'), 'utf8');
+  expect(learn).toContain('meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap)');
+  const read = readFileSync(join(__dirname, '..', 'src/screens/ReadScreen.tsx'), 'utf8');
+  expect(read).toContain('meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false)');
+  for (const screen of [learn, read]) expect(screen).toContain('coolingDown: quizCooling || quizGivenAway');
+});

@@ -1,3 +1,4 @@
+import type { WordMemory } from '../utils/memory';
 import type { Refresh, SenseSkill, SkillCarry, TypeResult } from '../utils/skills';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import type { WiktionaryAudio } from '../utils/wiktionary';
@@ -266,6 +267,8 @@ export interface WordEntry {
   emoji?: string;
   /** Quiz answers and level changes, oldest first */
   history?: WordEvent[];
+  /** Each skill's memory after the answers that no longer fit in `history` (memory.ts, LYR-281) */
+  memory?: WordMemory;
   /** The saved word this one is a form of, e.g. voulez of vouloir; each form keeps its own IPA, audio, level and contexts */
   baseId?: string;
   /** Its base form was removed by hand, so Wiktionary doesn't set it again */

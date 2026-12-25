@@ -406,19 +406,25 @@ export function splitSenses<W extends SkillWord>(word: W): W {
 }
 
 /**
- * A meaning's record after its definition was edited: when one meaning went away and one came that
- * has no record, the new one is the old one renamed (e.g. a typo fixed), so it keeps its progress
+ * The meaning whose definition was edited: when one meaning went away and one came that has no
+ * record, the new one is the old one renamed (e.g. a typo fixed)
  */
-export function rekeySenses(before: SkillWord, after: SkillWord): Record<string, SenseSkill> | undefined {
+export function renamedMeaning(before: SkillWord, after: SkillWord): { from: string; to: string } | undefined {
   const senses = after.senses;
-  if (!senses) return senses;
   const was = meaningKeys(before);
   const now = meaningKeys(after);
-  const gone = was.filter((k) => !now.includes(k) && senses[k]);
-  const added = now.filter((k) => !was.includes(k) && !senses[k]);
-  if (gone.length !== 1 || added.length !== 1) return senses;
-  const { [gone[0]]: moved, ...rest } = senses;
-  return { ...rest, [added[0]]: moved };
+  const gone = was.filter((k) => !now.includes(k) && (!senses || senses[k]));
+  const added = now.filter((k) => !was.includes(k) && !senses?.[k]);
+  return gone.length === 1 && added.length === 1 ? { from: gone[0], to: added[0] } : undefined;
+}
+
+/** The meanings' records after a definition was edited: the renamed one keeps its progress */
+export function rekeySenses(before: SkillWord, after: SkillWord): Record<string, SenseSkill> | undefined {
+  const senses = after.senses;
+  const renamed = senses && renamedMeaning(before, after);
+  if (!renamed) return senses;
+  const { [renamed.from]: moved, ...rest } = senses;
+  return { ...rest, [renamed.to]: moved };
 }
 
 export const localDayOf = (time: number) => {
@@ -934,6 +940,9 @@ export function isEasyAnswer(typeId: string | undefined, correct: boolean, hinte
   return seconds <= (SAID_TYPES.has(typeId) ? EASY_SAID_SECONDS : EASY_PICK_SECONDS);
 }
 
+/** A hard quiz typed or said: nothing to pick from and no help, so a quick right answer can't be a guess */
+export const isHardSaid = (typeId: string | undefined) => !!typeId && SAID_TYPES.has(typeId) && skillType(typeId)?.version === 'hard';
+
 /** A skill a quick answer took further than the answer alone would have */
 export interface Skip {
   skill: Skill;
@@ -965,7 +974,7 @@ export function easyChanges(before: SkillWord, after: SkillWord, typeId: string,
   const type = skillType(typeId);
   const unchanged = { quizTypes: after.quizTypes, skillCarry: after.skillCarry, refresh: after.refresh, senses: after.senses };
   if (!type) return { changes: unchanged, skips: [] };
-  const all = type.version === 'hard' && SAID_TYPES.has(typeId);
+  const all = isHardSaid(typeId);
   const to = all ? 100 : 50;
   const key = countsMeaning(typeId) ? meaningFor(before, definition) : undefined;
   let word = after;

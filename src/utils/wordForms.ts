@@ -1,7 +1,7 @@
 import { MASTERY_LEVELS, type WordContext, type WordEntry } from '../types';
 import { editDistance } from './editDistance';
 import type { QuizStats } from './wordQuiz';
-import { mergeHistories } from './wordHistory';
+import { mergeWordHistories } from './wordHistory';
 import { findWordSpots } from './wordLines';
 import { isSameLanguage } from '../constants/languages';
 import { isGermanLanguage } from '../languages/german';
@@ -233,7 +233,7 @@ export function mergeWordEntries(keep: WordEntry, from: WordEntry): WordEntry {
     audio: keep.audio?.length ? keep.audio : from.audio ?? keep.audio,
     masteryLevel: ahead.masteryLevel ?? 'Seen',
     quiz: mergeQuiz(ahead.quiz, behind.quiz),
-    history: mergeHistories(keep.history, from.history),
+    ...mergeWordHistories({ ...keep, contexts }, from),
     savedAt: keep.savedAt !== undefined && from.savedAt !== undefined ? Math.min(keep.savedAt, from.savedAt) : keep.savedAt ?? from.savedAt,
     lastLookedUp: Math.max(keep.lastLookedUp, from.lastLookedUp),
   };

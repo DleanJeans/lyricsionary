@@ -3,7 +3,7 @@ import { useStore } from '../src/store/useStore';
 import { answerTimer } from '../src/utils/answerTimer';
 import { answerReachedWord } from '../src/utils/pendingQuizSaves';
 import { rebuildReviews, timesAskedThisWeek } from '../src/utils/reviewLog';
-import { addWordEvent, describeWordEvent, isAnswer, MAX_HISTORY, mergeHistories } from '../src/utils/wordHistory';
+import { describeWordEvent, isAnswer, MAX_HISTORY, mergeWordHistories, withWordEvent } from '../src/utils/wordHistory';
 import { mergeWords } from '../src/services/sync/records';
 import { meaningKeys } from '../src/utils/skills';
 import type { WordEntry, WordEvent } from '../src/types';
@@ -84,20 +84,22 @@ describe('trimming a full history (LYR-279)', () => {
   const answer = (at: number): WordEvent => ({ at, kind: 'meaning', correct: true });
   const boost = (at: number): WordEvent => ({ at, boost: { skill: 'meaning', from: 0, to: 10 } });
 
+  const added = (history: WordEvent[], event: WordEvent) => withWordEvent(word({ history }), event).history!;
+
   it('drops the oldest boosts before any answer', () => {
     let history: WordEvent[] = [answer(0), boost(1), boost(2)];
     for (let i = 3; i < MAX_HISTORY; i++) history.push(answer(i));
-    history = addWordEvent(history, answer(MAX_HISTORY));
+    history = added(history, answer(MAX_HISTORY));
     expect(history).toHaveLength(MAX_HISTORY);
     expect(history.slice(0, 2).map((e) => e.at)).toEqual([0, 2]);
-    history = addWordEvent(addWordEvent(history, answer(MAX_HISTORY + 1)), answer(MAX_HISTORY + 2));
+    history = added(added(history, answer(MAX_HISTORY + 1)), answer(MAX_HISTORY + 2));
     expect(history.some((e) => e.boost)).toBe(false);
     expect(history[0].at).toBe(3);
   });
 
   it('does the same when two histories are merged', () => {
     const answers = Array.from({ length: MAX_HISTORY }, (_, i) => answer(i + 10));
-    expect(mergeHistories(answers, [boost(1000)])).toEqual(answers);
+    expect(mergeWordHistories(word({ history: answers }), word({ history: [boost(1000)] })).history).toEqual(answers);
   });
 });
 

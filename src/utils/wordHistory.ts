@@ -1,6 +1,7 @@
 import type { MasteryLevel, WordEntry, WordEvent } from '../types';
 import { daysBetween } from './days';
-import { LEVEL_SCORE } from './skills';
+import { foldedMemory, mergeMemory, type MemoryWord } from './memory';
+import { LEVEL_SCORE, renamedMeaning, type SkillWord } from './skills';
 
 /** A word keeps its most recent events, enough for its page without growing the saved words without end */
 export const MAX_HISTORY = 100;
@@ -12,8 +13,45 @@ const capHistory = (events: WordEvent[]): WordEvent[] => {
   return events.filter((e) => !(e.boost && over-- > 0)).slice(-MAX_HISTORY);
 };
 
-export const addWordEvent = (history: WordEvent[] | undefined, event: WordEvent): WordEvent[] =>
-  capHistory([...(history ?? []), event]);
+/** A first try at a quiz: what right and wrong counts are made of */
+export const isAnswer = (e: WordEvent) => !!e.kind && !e.retry;
+
+type HistoryChanges = Pick<WordEntry, 'history' | 'memory'>;
+
+/** A word's history cut down to MAX_HISTORY, with the answers that leave it kept in its memory's checkpoint */
+function capped(word: MemoryWord, events: WordEvent[]): HistoryChanges {
+  const history = capHistory(events);
+  const kept = new Set(history);
+  const dropped = events.filter((e) => isAnswer(e) && !kept.has(e));
+  const memory = dropped.length ? foldedMemory(word, dropped) : word.memory;
+  return { history, ...(memory ? { memory } : {}) };
+}
+
+/** What a new event changes on a word. Saving one goes through this, so an answer dropped to make room isn't forgotten */
+export const withWordEvent = (word: MemoryWord, event: WordEvent): HistoryChanges => capped(word, [...(word.history ?? []), event]);
+
+/** Two forms' events as one word's */
+export function mergeWordHistories(keep: WordEntry, from: WordEntry): HistoryChanges {
+  const events = [...(keep.history ?? []), ...(from.history ?? [])].sort((x, y) => x.at - y.at);
+  return events.length ? capped({ contexts: keep.contexts, memory: mergeMemory(keep.memory, from.memory) }, events) : { history: undefined };
+}
+
+/** A meaning's answers follow it when its definition is edited, like its progress (rekeySenses) */
+export function rekeyHistory(before: SkillWord, after: WordEntry): HistoryChanges {
+  const { history, memory } = after;
+  const renamed = renamedMeaning(before, after);
+  if (!renamed) return { history, memory };
+  const { from, to } = renamed;
+  const result: HistoryChanges = {
+    history: history?.some((e) => e.meaningKey === from) ? history.map((e) => (e.meaningKey === from ? { ...e, meaningKey: to } : e)) : history,
+    memory,
+  };
+  if (memory?.meanings[from]) {
+    const { [from]: moved, ...rest } = memory.meanings;
+    result.memory = { ...memory, meanings: { ...rest, [to]: moved } };
+  }
+  return result;
+}
 
 /** A quiz answer's event, leaving out what it doesn't have */
 export const answerEvent = ({ at, kind, correct, type, hinted, hints, meaningKey, seconds, retry }: WordEvent): WordEvent => ({
@@ -27,15 +65,6 @@ export const answerEvent = ({ at, kind, correct, type, hinted, hints, meaningKey
   ...(seconds !== undefined ? { seconds } : {}),
   ...(retry ? { retry } : {}),
 });
-
-/** A first try at a quiz: what right and wrong counts are made of */
-export const isAnswer = (e: WordEvent) => !!e.kind && !e.retry;
-
-/** Two words' events as one, e.g. when merging forms, in time order */
-export const mergeHistories = (a: WordEvent[] | undefined, b: WordEvent[] | undefined): WordEvent[] | undefined => {
-  if (!a?.length && !b?.length) return undefined;
-  return capHistory([...(a ?? []), ...(b ?? [])].sort((x, y) => x.at - y.at));
-};
 
 /** The event for a level picked by hand, or none when it didn't change */
 export const levelChangeEvent = (before: MasteryLevel | undefined, after: MasteryLevel | undefined, at: number): WordEvent | null =>

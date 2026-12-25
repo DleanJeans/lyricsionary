@@ -1,16 +1,18 @@
-import { addWordEvent, describeWordEvent, formatEventDay, levelChangeEvent, MAX_HISTORY, mergeHistories } from '../src/utils/wordHistory';
+import type { WordEntry, WordEvent } from '../src/types';
+import { describeWordEvent, formatEventDay, levelChangeEvent, MAX_HISTORY, mergeWordHistories, withWordEvent } from '../src/utils/wordHistory';
 
 describe('word history', () => {
   it('keeps the most recent events', () => {
-    let history = undefined as ReturnType<typeof addWordEvent> | undefined;
-    for (let i = 0; i < MAX_HISTORY + 5; i++) history = addWordEvent(history, { at: i, kind: 'meaning', correct: true });
+    let history: WordEvent[] | undefined;
+    for (let i = 0; i < MAX_HISTORY + 5; i++) ({ history } = withWordEvent({ contexts: [], history }, { at: i, kind: 'meaning', correct: true }));
     expect(history).toHaveLength(MAX_HISTORY);
     expect(history![0].at).toBe(5);
   });
 
   it('merges two histories in time order', () => {
-    expect(mergeHistories([{ at: 3 }], [{ at: 1 }, { at: 5 }])!.map((e) => e.at)).toEqual([1, 3, 5]);
-    expect(mergeHistories(undefined, [])).toBeUndefined();
+    const word = (history?: WordEvent[]) => ({ contexts: [], history }) as unknown as WordEntry;
+    expect(mergeWordHistories(word([{ at: 3 }]), word([{ at: 1 }, { at: 5 }])).history!.map((e) => e.at)).toEqual([1, 3, 5]);
+    expect(mergeWordHistories(word(), word([])).history).toBeUndefined();
   });
 
   it('only notes a level picked by hand when it changed', () => {

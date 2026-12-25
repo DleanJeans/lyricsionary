@@ -1,6 +1,7 @@
 import type { Book, Song, WordEntry, WordEvent } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
 import { APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS } from '../../utils/books/versions';
+import { mergeMemory } from '../../utils/memory';
 import { isWeb } from '../../utils/platformKeys';
 
 /**
@@ -186,7 +187,9 @@ export function mergeWords(local: WordEntry, remote: WordEntry): WordEntry {
   const events = new Map<string, WordEvent>();
   for (const e of [...(local.history ?? []), ...(remote.history ?? [])]) events.set(eventKey(e), e);
   const history = [...events.values()].sort((a, b) => a.at - b.at);
-  return history.length > 0 ? { ...newer, history } : newer;
+  // Answers one device had no room for are in its memory's checkpoint
+  const memory = mergeMemory(local.memory, remote.memory);
+  return { ...newer, ...(history.length > 0 ? { history } : {}), ...(memory ? { memory } : {}) };
 }
 
 const songTouchedAt = (s: Song) => Math.max(s.updatedAt ?? 0, s.lastOpenedAt ?? 0);

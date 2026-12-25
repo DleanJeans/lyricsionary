@@ -18,7 +18,7 @@ import { phraseTogether } from '../utils/splitGap';
 import { mergeCaseTwins } from '../utils/caseTwins';
 import { isSameLanguage, languageKey } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
-import { addWordEvent, answerEvent, levelChangeEvent } from '../utils/wordHistory';
+import { answerEvent, levelChangeEvent, rekeyHistory, withWordEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';
 import type { PageAnswer } from '../utils/vocabTest';
@@ -672,7 +672,7 @@ export const useStore = create<AppState>((set, get) => ({
                 : w.contexts,
               masteryLevel: masteryLevel !== undefined ? masteryLevel : w.masteryLevel,
               ...(levelChange && masteryLevel ? skillsForLevel(w, masteryLevel, Date.now()) : {}),
-              history: levelChange ? addWordEvent(w.history, levelChange) : w.history,
+              ...(levelChange ? withWordEvent(w, levelChange) : {}),
               audio: audio ?? w.audio,
               ...(apartForm && !hasSpelling(w, apartForm) ? { forms: [...(w.forms ?? []), apartForm] } : {}),
             }
@@ -763,7 +763,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (w.id !== id) return w;
       const next = { ...w, ...changes };
       // An edited definition keeps its meaning's progress (LYR-80)
-      return withScoreLevel(changes.contexts && next.senses ? { ...next, senses: rekeySenses(w, next) } : next);
+      return withScoreLevel(changes.contexts ? { ...next, ...(next.senses ? { senses: rekeySenses(w, next) } : {}), ...rekeyHistory(w, next) } : next);
     });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
@@ -775,8 +775,8 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     perfMark('answer saved');
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds);
-    const history = addWordEvent(before.history, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
-    await get().updateWordEntry(id, { ...after, history });
+    const answered = withWordEvent(before, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
+    await get().updateWordEntry(id, { ...after, ...answered });
     const saved = get().words.find((w) => w.id === id);
     void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
     await get().recordActivity({ answers: 1 });
@@ -789,8 +789,8 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     // "My answer was right" takes the miss's place in the history, not a second answer after it
     const kept = replaces === undefined ? before.history : before.history?.filter((e) => e.at !== replaces);
-    const history = addWordEvent(kept, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 50 ? 'meaning' : undefined, meaningKey: meaning }));
-    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), history }) : w));
+    const answered = withWordEvent({ ...before, history: kept }, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 50 ? 'meaning' : undefined, meaningKey: meaning }));
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), ...answered }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (replaces === undefined) await get().recordActivity({ answers: 1 });
@@ -801,8 +801,8 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return;
     const now = Date.now();
-    const history = addWordEvent(before.history, answerEvent({ at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, SAY_IT_TYPE) }));
-    await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), history });
+    const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, SAY_IT_TYPE) }));
+    await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), ...answered });
   },
 
   recordWordSaid: async (id) => {
@@ -810,8 +810,8 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     if (!before || sayLineEarn(before, now).earn !== 'points') return;
     const { changes, type } = wordSaidChanges(before, now);
-    const history = addWordEvent(before.history, answerEvent({ at: now, kind: 'meaning', correct: true, type, meaningKey: askedMeaningKey(before, type) }));
-    await get().updateWordEntry(id, { ...changes, history });
+    const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type, meaningKey: askedMeaningKey(before, type) }));
+    await get().updateWordEntry(id, { ...changes, ...answered });
     void logReviewAnswer({ ...logItem(before, now, true, type), points: pointsMoved(before, { ...before, ...changes }) });
     await get().recordActivity({ answers: 1 });
   },
@@ -823,8 +823,8 @@ export const useStore = create<AppState>((set, get) => ({
       const correct = byId.get(w.id);
       if (correct === undefined) return w;
       const definition = line ? definitionInLine(w.contexts, line) : undefined;
-      const history = addWordEvent(w.history, answerEvent({ at: now, kind: 'lyric', correct, type: lineTypeId, ...details, meaningKey: askedMeaningKey(w, lineTypeId, definition) }));
-      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), history });
+      const answered = withWordEvent(w, answerEvent({ at: now, kind: 'lyric', correct, type: lineTypeId, ...details, meaningKey: askedMeaningKey(w, lineTypeId, definition) }));
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), ...answered });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
     set({ words });
@@ -842,8 +842,8 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before) return;
     const now = Date.now();
     const skills = afterRetryMiss(before, typeId, now, definition);
-    const history = addWordEvent(before.history, answerEvent({ at: now, kind, correct: false, type: typeId, ...details, meaningKey: askedMeaningKey(before, typeId, definition), retry: true }));
-    await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })), history });
+    const answered = withWordEvent(before, answerEvent({ at: now, kind, correct: false, type: typeId, ...details, meaningKey: askedMeaningKey(before, typeId, definition), retry: true }));
+    await get().updateWordEntry(id, { ...skills, masteryLevel: scoreLevel(wordScore({ ...before, ...skills })), ...answered });
   },
 
   boostLineMeaning: async (ids, by, line) => {
@@ -857,7 +857,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (skills.skillCarry === w.skillCarry && skills.senses === w.senses) return w;
       before.push(w);
       const boost = { skill: 'meaning' as const, from: skillPoints(w, 'meaning') ?? 0, to: skillPoints({ ...w, ...skills }, 'meaning') ?? 0, ...(by ? { by } : {}) };
-      return withScoreLevel({ ...w, ...skills, history: addWordEvent(w.history, { at: now, boost }) });
+      return withScoreLevel({ ...w, ...skills, ...withWordEvent(w, { at: now, boost }) });
     });
     if (!before.length) return [];
     set({ words });
@@ -875,7 +875,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (skills.skillCarry === w.skillCarry) return w;
       changed = true;
       const boost = { skill: 'speaking' as const, from: skillPoints(w, 'speaking') ?? 0, to: skillPoints({ ...w, ...skills }, 'speaking') ?? 0 };
-      return withScoreLevel({ ...w, ...skills, history: addWordEvent(w.history, { at: now, boost }) });
+      return withScoreLevel({ ...w, ...skills, ...withWordEvent(w, { at: now, boost }) });
     });
     if (!changed) return;
     set({ words });
@@ -1002,7 +1002,7 @@ export const useStore = create<AppState>((set, get) => ({
     const words = get().words.map((w) => {
       if (!change.has(w.id)) return w;
       const event = levelChangeEvent(w.masteryLevel, level, now);
-      return event ? { ...w, ...skillsForLevel(w, level, now), masteryLevel: level, history: addWordEvent(w.history, event) } : w;
+      return event ? { ...w, ...skillsForLevel(w, level, now), masteryLevel: level, ...withWordEvent(w, event) } : w;
     });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
@@ -1053,7 +1053,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (!byId.has(w.id)) return w;
       const next = change(w);
       const event = levelChangeEvent(w.masteryLevel, next.masteryLevel, now);
-      return event ? { ...next, history: addWordEvent(w.history, event) } : next;
+      return event ? { ...next, ...withWordEvent(w, event) } : next;
     });
     if (added.length) words = [...words, ...added];
     // A word set by hand is no longer ignored

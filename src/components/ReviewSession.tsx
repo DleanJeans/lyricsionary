@@ -48,6 +48,7 @@ import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } fr
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
+import DelayedReveal, { HINT_DELAY_MS, useDelayed } from './DelayedReveal';
 import SayItRow, { type SayItState } from './SayItRow';
 import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
@@ -1729,6 +1730,8 @@ function ReviewQuestion({
     void flushPendingQuizSaves().then(() => useStore.getState().recordSayIt(entry.id, hints));
   };
   if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay, sayIt };
+  // The hints wait 10 seconds, to give the answer a try first; a quiz coming back with one taken shows them at once
+  const hintsReady = useDelayed(HINT_DELAY_MS, hints > 0 || sayHints.length > 0 || pickSwitched);
   const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
@@ -1937,6 +1940,7 @@ function ReviewQuestion({
           </View>
         ) : undefined}
         aboveGiveUp={sayHintsOpen.length ? (
+          <DelayedReveal shown={hintsReady}>
           <View style={styles.hintSection}>
             <View style={styles.hintLabelRow} accessible accessibilityLabel={sayHintCosts ? `Hints. This answer earns ${sayPoints} points of ${TYPE_POINTS}` : 'Hints'}>
               <Text style={styles.hintLabelTitle}>Hints</Text>
@@ -1960,7 +1964,9 @@ function ReviewQuestion({
               </Animated.View>
             ) : null}
           </View>
+          </DelayedReveal>
         ) : nextHint || showPickHint ? (
+        <DelayedReveal shown={hintsReady}>
         <View style={styles.hintSection}>
           <View style={styles.hintLabelRow} accessible accessibilityLabel={hintCostLabel(hintSectionCost)}>
             <Text style={styles.hintLabelTitle}>Hints</Text>
@@ -2006,6 +2012,7 @@ function ReviewQuestion({
             ) : null}
           </View>
         </View>
+        </DelayedReveal>
         ) : null}
         onShownEntry={onShownEntry}
         awaitsAudio={listen && !heard}

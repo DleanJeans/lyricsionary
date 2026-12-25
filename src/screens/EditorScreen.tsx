@@ -1221,52 +1221,55 @@ export default function EditorScreen() {
   const wideHeader = (
     <View style={styles.wideHeader}>
       <View style={styles.wideHeaderTop}>
-      {!isEditMode && currentSongId && (
-        <TouchableOpacity style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
-          <Ionicons name="arrow-back" size={22} color={Colors.primary} />
-        </TouchableOpacity>
-      )}
-      <View style={[styles.wideTitle, isEditingMetadata && styles.wideTitleEditing]}>
-        <SongMetadataHeader
-          songName={songName}
-          artistName={artistName}
-          originalLanguages={originalLanguages}
-          isEditing={isEditingMetadata}
-          inline
-          onPress={() => setIsEditingMetadata(true)}
-          onSongNameChange={setSongName}
-          onArtistNameChange={setArtistName}
-          onLanguagesChange={setOriginalLanguages}
-          showLanguageSelect={true}
-        />
-      </View>
-      <View style={{ flex: 1 }} />
-      <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-        <Ionicons name="add" size={14} color={Colors.primaryLight} />
-        <Text style={styles.addTabText}>Add Translation</Text>
-      </TouchableOpacity>
-      <View style={styles.wideActions}>
-        <EditorActionButtons
-          showPasteAction={!currentLyrics.trim()}
-          isEditMode={isEditMode}
-          hasChanges={hasChanges}
-          isSaving={isSaving}
-          allEmpty={allEmpty}
-          onPaste={handlePaste}
-          onSave={handleSave}
-          onReset={handleReset}
-          onClear={handleClear}
-        />
-      </View>
-      {isEditMode && (
-        <>
-          <View style={styles.wideDivider} />
-          <TouchableOpacity style={styles.wideNew} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
-            <Ionicons name="add" size={18} color={Colors.primary} />
-            <Text style={styles.wideNewText}>New</Text>
+      <View style={[styles.wideLead, isEditingMetadata && styles.wideLeadEditing]}>
+        {!isEditMode && currentSongId && (
+          <TouchableOpacity style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
+            <Ionicons name="arrow-back" size={22} color={Colors.primary} />
           </TouchableOpacity>
-        </>
-      )}
+        )}
+        <View style={[styles.wideTitle, isEditingMetadata && styles.wideTitleEditing]}>
+          <SongMetadataHeader
+            songName={songName}
+            artistName={artistName}
+            originalLanguages={originalLanguages}
+            isEditing={isEditingMetadata}
+            inline
+            onPress={() => setIsEditingMetadata(true)}
+            onSongNameChange={setSongName}
+            onArtistNameChange={setArtistName}
+            onLanguagesChange={setOriginalLanguages}
+            showLanguageSelect={true}
+          />
+        </View>
+      </View>
+      <View style={styles.wideButtons}>
+        <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
+          <Ionicons name="add" size={14} color={Colors.primaryLight} />
+          <Text style={styles.addTabText}>Add Translation</Text>
+        </TouchableOpacity>
+        <View style={styles.wideActions}>
+          <EditorActionButtons
+            showPasteAction={!currentLyrics.trim()}
+            isEditMode={isEditMode}
+            hasChanges={hasChanges}
+            isSaving={isSaving}
+            allEmpty={allEmpty}
+            onPaste={handlePaste}
+            onSave={handleSave}
+            onReset={handleReset}
+            onClear={handleClear}
+          />
+        </View>
+        {isEditMode && (
+          <View style={styles.wideNewGroup}>
+            <View style={styles.wideDivider} />
+            <TouchableOpacity style={styles.wideNew} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
+              <Ionicons name="add" size={18} color={Colors.primary} />
+              <Text style={styles.wideNewText}>New</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
       </View>
       {showWideLinks && (
         <View style={styles.wideLinks}>
@@ -1439,12 +1442,19 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   wideHeaderTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
-  wideLinks: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  wideTitle: { minWidth: 220, maxWidth: 420 },
-  wideTitleEditing: { flexShrink: 0, maxWidth: undefined, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // The arrow and the names stay together. Too wide for the row, this takes a row of its own and shrinks to it (LYR-380)
+  wideLead: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+  wideLeadEditing: { alignItems: 'flex-start' },
+  // The buttons move down together, still at the right end
+  wideButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 12, flexShrink: 1, maxWidth: '100%', marginLeft: 'auto' },
+  wideLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  wideTitle: { flexShrink: 1, minWidth: 0, maxWidth: 420 },
+  wideTitleEditing: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
-  sourceLinkText: { flexShrink: 1, color: Colors.primary, fontSize: 14 },
-  wideActions: { width: 260, marginBottom: -16 },
+  // An address has no spaces to wrap at, so it breaks anywhere
+  sourceLinkText: { flexShrink: 1, color: Colors.primary, fontSize: 14, ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {}) },
+  wideActions: { width: 260, maxWidth: '100%', marginBottom: -16 },
+  wideNewGroup: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   wideDivider: { width: 1, height: 28, backgroundColor: Colors.border },
   wideNew: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 10, backgroundColor: Colors.surfaceLight },
   wideNewText: { color: Colors.primaryLight, fontSize: 14, fontWeight: '600' },

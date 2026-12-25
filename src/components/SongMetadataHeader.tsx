@@ -23,17 +23,23 @@ interface SongMetadataHeaderProps {
   inline?: boolean;
 }
 
-// Sized to its text: an invisible copy of the text sets the width, and the real input fills it, so long names are never clipped
+// Sized to its text: an invisible copy of the text sets the size, and the real input fills it, so long names are never clipped.
+// A name wider than the screen wraps, so the input is multiline but takes no line breaks
 function AutoWidthInput({ value, placeholder, onChangeText }: { value: string; placeholder: string; onChangeText?: (text: string) => void }) {
   return (
     <View style={styles.autoWrap}>
-      <Text numberOfLines={1} style={styles.autoMeasure}>{value || placeholder}</Text>
+      <Text style={styles.autoMeasure}>{value || placeholder}</Text>
       <TextInput
         style={[styles.textInput, styles.autoInput]}
         placeholder={placeholder}
         placeholderTextColor={Colors.textMuted}
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={(text) => onChangeText?.(text.replace(/\s*\n\s*/g, ' '))}
+        onKeyPress={(e) => { if (e.nativeEvent.key === 'Enter') (e as any).preventDefault?.(); }}
+        multiline
+        numberOfLines={1}
+        blurOnSubmit
+        scrollEnabled={false}
       />
     </View>
   );
@@ -92,6 +98,7 @@ export default function SongMetadataHeader({
               value={originalLanguages}
               onValueChange={onLanguagesChange}
               placeholder="Original Language(s)"
+              fitText={inline}
             />
           </View>
         )}
@@ -103,7 +110,7 @@ export default function SongMetadataHeader({
     <TouchableOpacity onPress={onPress} activeOpacity={onPress ? 0.7 : 1}>
       <View style={styles.displayContainer}>
         <View style={styles.songNameRow}>
-          <Text style={styles.songName} numberOfLines={fullNames ? undefined : 1}>
+          <Text style={styles.songName} numberOfLines={fullNames || inline ? undefined : 1}>
             {songName}
           </Text>
           {!fullNames && <View style={styles.headerFlags}>
@@ -160,22 +167,26 @@ const styles = StyleSheet.create({
   },
   inputRowInline: {
     flexGrow: 0,
-    flexShrink: 0,
+    flexShrink: 1,
     flexBasis: 'auto',
     minWidth: 120,
-    height: 48,
+    maxWidth: '100%',
+    minHeight: 48,
     marginBottom: 0,
   },
   languageInline: {
     minWidth: 120,
   },
   autoWrap: {
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
+    marginVertical: 12,
     marginLeft: 10,
     justifyContent: 'center',
   },
   autoMeasure: {
     fontSize: 16,
+    lineHeight: 22,
     opacity: 0,
     paddingHorizontal: 2,
   },
@@ -186,7 +197,10 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     marginLeft: 0,
+    textAlignVertical: 'center',
+    lineHeight: 22,
     paddingVertical: 0,
+    paddingHorizontal: 2,
   },
   textInput: {
     flex: 1,

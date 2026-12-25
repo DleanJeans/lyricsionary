@@ -12,10 +12,12 @@ interface MultiLanguageSelectProps {
   /** What is being picked, e.g. "Native languages": the picker's title, and read out with the button */
   title: string;
   placeholder?: string;
+  /** As wide as its text, so the row around it knows its real width; else it fills the room it is given */
+  fitText?: boolean;
 }
 
 /** A button showing the picked languages' flags, that opens the picker to change them */
-export default function MultiLanguageSelect({ value, onValueChange, title, placeholder = 'Select languages' }: MultiLanguageSelectProps) {
+export default function MultiLanguageSelect({ value, onValueChange, title, placeholder = 'Select languages', fitText = false }: MultiLanguageSelectProps) {
   const [open, setOpen] = useState(false);
   const flags = value
     .map((langName) => LANGUAGES.find((l) => l.name === langName)?.flag)
@@ -25,12 +27,12 @@ export default function MultiLanguageSelect({ value, onValueChange, title, place
   return (
     <>
       <TouchableOpacity
-        style={styles.selectButton}
+        style={[styles.selectButton, fitText && styles.fitButton]}
         accessibilityRole="button"
         accessibilityLabel={value.length ? `${title}: ${value.join(', ')}` : placeholder}
         onPress={() => setOpen(true)}
       >
-        <Text numberOfLines={1} style={[styles.selectText, value.length === 0 && styles.selectPlaceholder]}>{value.length ? flags : placeholder}</Text>
+        <Text style={[styles.selectText, fitText && styles.fitText, value.length === 0 && styles.selectPlaceholder]}>{value.length ? flags : placeholder}</Text>
         <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
       </TouchableOpacity>
       <LanguagePicker
@@ -61,6 +63,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.text,
     flex: 1,
+  },
+  fitButton: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    gap: 6,
+    paddingVertical: 12,
+  },
+  fitText: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: 'auto',
   },
   selectPlaceholder: {
     color: Colors.textMuted,

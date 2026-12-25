@@ -61,7 +61,8 @@ describe('wide header fits its text', () => {
     expect(header).toMatch(/inputRowInline: \{[^}]*flexGrow: 0/);
   });
   it('the buttons are pushed to the right and the link is not cut with an ellipsis', () => {
-    expect(editor).toMatch(/<View style=\{\{ flex: 1 \}\} \/>\s*<TouchableOpacity style=\{styles\.addTab\}/);
+    expect(editor).toMatch(/<View style=\{styles\.wideButtons\}>\s*<TouchableOpacity style=\{styles\.addTab\}/);
+    expect(editor).toMatch(/wideButtons: \{[^}]*marginLeft: 'auto'/);
     const links = editor.slice(editor.indexOf('styles.wideLinks}'), editor.indexOf('styles.wideLinks}') + 2500);
     expect(links).toContain('sourceLink');
     expect(editor).toContain('<Text style={styles.sourceLinkText}>');
@@ -76,5 +77,35 @@ describe('versions of the original', () => {
     expect(chips).toMatch(/k === 0 \? 'Original'/);
     expect(chips).toContain('Add version');
     expect(editor).not.toContain('Add original</Text>');
+  });
+});
+
+describe('wide header at any card width (LYR-380)', () => {
+  const select = readFileSync(join(__dirname, '../src/components/MultiLanguageSelect.tsx'), 'utf8');
+  const rule = (source: string, name: string) => source.match(new RegExp(`\\n  ${name}: \\{[^}]*\\}`))?.[0] ?? '';
+  it('the boxes shrink to the card and wrap instead of running past it', () => {
+    for (const name of ['wideLead', 'wideTitleEditing', 'wideButtons', 'wideActions']) {
+      expect(rule(editor, name)).toContain("maxWidth: '100%'");
+    }
+    for (const name of ['wideTitleEditing', 'wideButtons', 'wideLinks']) {
+      expect(rule(editor, name)).toContain("flexWrap: 'wrap'");
+    }
+    expect(rule(header, 'inputRowInline')).toMatch(/flexShrink: 1,[\s\S]*maxWidth: '100%'/);
+  });
+  it('the back arrow stays beside the boxes', () => {
+    const lead = editor.indexOf('styles.wideLead,');
+    const arrow = editor.indexOf('accessibilityLabel="Back to song"', lead);
+    expect(arrow).toBeGreaterThan(lead);
+    expect(editor.indexOf('styles.wideTitle,', arrow)).toBeGreaterThan(arrow);
+  });
+  it('the language box is as wide as its text, so the buttons are not drawn over it', () => {
+    expect(header).toContain('fitText={inline}');
+    expect(rule(select, 'fitButton')).toContain("flexBasis: 'auto'");
+    expect(rule(select, 'fitText')).toContain("flexBasis: 'auto'");
+  });
+  it('a long name wraps, and typing Enter adds no line break', () => {
+    expect(header).toContain('<Text style={styles.autoMeasure}>');
+    expect(header).toMatch(/key === 'Enter'\) \(e as any\)\.preventDefault/);
+    expect(header).toMatch(/text\.replace\(\/\\s\*\\n\\s\*\/g, ' '\)/);
   });
 });

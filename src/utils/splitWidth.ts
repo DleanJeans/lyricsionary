@@ -50,3 +50,17 @@ export function headerActionsFit(headerWidth: number, actionCount: number): bool
 export function headerHasOverflow(actionsAsIcons: boolean, hasMenuOnlyItem: boolean): boolean {
   return !actionsAsIcons || hasMenuOnlyItem;
 }
+
+/** Learn's header buttons: their width and the gaps between them, and between the switch and the buttons */
+export const HEADER_BUTTON_WIDTH = 44;
+export const HEADER_BUTTON_GAP = 8;
+export const HEADER_SWITCH_GAP = 12;
+
+/**
+ * Whether the header buttons become one ⋮ menu: the switch and all of them don't fit in one row, where they
+ * would stack (LYR-383). Not before both are measured.
+ */
+export function headerButtonsCollapse(rowWidth: number, switchWidth: number, buttons: number): boolean {
+  if (rowWidth <= 0 || switchWidth <= 0) return false;
+  return rowWidth < switchWidth + HEADER_SWITCH_GAP + buttons * HEADER_BUTTON_WIDTH + (buttons - 1) * HEADER_BUTTON_GAP;
+}

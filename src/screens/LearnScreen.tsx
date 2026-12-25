@@ -23,6 +23,7 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
 import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
+import HeaderMenu from '../components/HeaderMenu';
 import SettingsPreview from '../components/SettingsPreview';
 import EmptyState from '../components/EmptyState';
 import ReviewPreparing from '../components/ReviewPreparing';
@@ -102,7 +103,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { setLyricsShown, setStudyLanguage } from '../services/usageTime';
 import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, onLookupDismissed, useEmbeddedLookup } from '../navigation/embeddedLookup';
-import { fixedSplitWidth, headerButtonsBesideSwitch, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
+import { fixedSplitWidth, headerButtonsBesideSwitch, headerButtonsCollapse, HEADER_BUTTON_GAP, HEADER_SWITCH_GAP, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
@@ -1830,6 +1831,9 @@ export default function LearnScreen() {
     else if (spotifyBarHidden) setSpotifyBarHidden(false);
   };
   const [headerButtonsSize, setHeaderButtonsSize] = useState<{ width: number; height: number } | null>(null);
+  // The switch's row and the switch, to tell whether the buttons fit beside it (LYR-383)
+  const [switchRowWidth, setSwitchRowWidth] = useState(0);
+  const [modeSwitchWidth, setModeSwitchWidth] = useState(0);
   const collapseMore = () => {
     if (!actionBarCollapsed) setActionBarCollapsed(true);
     else setHeaderCompact(true);
@@ -2657,11 +2661,14 @@ export default function LearnScreen() {
     </View>
   );
   const besideSwitch = headerButtonsBesideSwitch(isWide, showSwitch, inQuiz);
+  // A narrow pane on a wide layout: the buttons would stack, so they become a ⋮ menu (LYR-383)
+  const buttonsCollapsed = besideSwitch && headerButtonsCollapse(switchRowWidth, modeSwitchWidth, 3);
+  const searchBesideSwitch = besideSwitch && !buttonsCollapsed;
   // Wide layouts: the search input sits in the toolbar row between the switch and the buttons; phones keep it above the lyrics
   const searchBar = (
     <FindBar
       inputRef={searchInputRef}
-      style={besideSwitch ? styles.searchBarInline : styles.searchBar}
+      style={searchBesideSwitch ? styles.searchBarInline : buttonsCollapsed ? styles.searchBarRow : styles.searchBar}
       value={searchText}
       onChangeText={setSearchText}
       placeholder="Search lyrics"
@@ -2698,14 +2705,35 @@ export default function LearnScreen() {
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
           {showSwitch && (
-            <Animated.View style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]} layout={headerMove}>
+            <Animated.View
+              style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]}
+              layout={headerMove}
+              onLayout={(e) => setSwitchRowWidth(e.nativeEvent.layout.width)}
+            >
               {/* Short on narrow screens while the search, check and settings buttons sit beside it (hidden in Quiz); wide layouts (web) have the room, so it stays expanded */}
-              <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
-              {besideSwitch && searchOpen && searchBar}
+              <View onLayout={(e) => setModeSwitchWidth(e.nativeEvent.layout.width)}>
+                <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
+              </View>
+              {searchBesideSwitch && searchOpen && searchBar}
               {/* Wide layouts: the buttons sit right next to the switch */}
-              {besideSwitch && headerButtons}
+              {searchBesideSwitch && headerButtons}
+              {buttonsCollapsed && (
+                <HeaderMenu
+                  items={[
+                    { label: 'Search lyrics', icon: 'search-outline', on: searchOpen, onPress: searchOpen ? closeSearch : () => {
+                      setSearchOpen(true);
+                      // The closing menu hands focus back to the ⋮ button, after the field has taken it
+                      setTimeout(() => searchInputRef.current?.focus(), 400);
+                    } },
+                    { label: 'Pick words', icon: 'checkmark-done-outline', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
+                    { label: 'Display settings', icon: 'settings-outline', on: settingsShown, onPress: toggleSettings },
+                  ]}
+                />
+              )}
             </Animated.View>
           )}
+          {/* With the ⋮ menu the search gets its own row, so it isn't squeezed */}
+          {buttonsCollapsed && searchOpen && searchBar}
           {showSwitch && inQuiz && allScreens && (
             <Animated.View style={styles.headerSource} layout={headerMove}>
               <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
@@ -3145,7 +3173,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: HEADER_SWITCH_GAP,
   },
   headerButtonsBelow: {
     marginTop: 8,
@@ -3186,11 +3214,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'flex-end',
-    gap: 8,
+    gap: HEADER_BUTTON_GAP,
   },
   ignoreButton: { backgroundColor: Colors.background },
   searchBar: { marginHorizontal: 12, marginBottom: 6 },
   searchBarInline: { flex: 1 },
+  searchBarRow: { width: '100%', marginBottom: 14 },
   // Pills like the Next / Quiz row below, so the two rows look alike
   headerBtn: {
     flexDirection: 'row',

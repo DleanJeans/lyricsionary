@@ -13,6 +13,11 @@ interface LearnSettingsPanelProps {
   /** Shown above the settings */
   preview?: ReactNode;
   onClose: () => void;
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
+  /** One line at a time, in bigger text; no toggle while there are no lines or in a quiz */
+  lineByLine: boolean;
+  onToggleLineByLine?: () => void;
   onEdit: () => void;
   selectedLanguages: string[];
   onLanguagesChange: (languages: string[]) => void;
@@ -59,6 +64,25 @@ interface LearnSettingsPanelProps {
   onCopySections: () => Promise<unknown>;
 }
 
+const FONT_MIN = 12;
+const FONT_MAX = 32;
+
+function SizeButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove'; label: string; onPress: () => void; disabled: boolean }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={[styles.sizeButton, disabled && ui.disabled]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <Ionicons name={icon} size={16} color={Colors.textSecondary} />
+    </TouchableOpacity>
+  );
+}
+
 /**
  * Lyrics Display Settings. Phones show it in a sheet like Book Display Settings' (LYR-258), with no preview since
  * the lyrics above it change as you tap; wide layouts show it in a dialog with one.
@@ -66,6 +90,10 @@ interface LearnSettingsPanelProps {
 export default function LearnSettingsPanel({
   preview,
   onClose,
+  fontSize,
+  onFontSizeChange,
+  lineByLine,
+  onToggleLineByLine,
   onEdit,
   selectedLanguages,
   onLanguagesChange,
@@ -136,6 +164,23 @@ export default function LearnSettingsPanel({
       <SettingsHeader title="Lyrics Display Settings" closeLabel="Close Lyrics display settings" onClose={onClose} />
       <View style={styles.body}>
         {preview}
+            <Text style={styles.section}>View</Text>
+            <View style={styles.chips}>
+              <View style={[ui.chip, styles.sizeChip]}>
+                <Text style={styles.sizeAa}>Aa</Text>
+                <SizeButton icon="remove" label="Decrease text size" onPress={() => onFontSizeChange(fontSize - 1)} disabled={fontSize <= FONT_MIN} />
+                <Text style={styles.sizeText} accessibilityLabel={`Text size ${fontSize}`}>{fontSize}</Text>
+                <SizeButton icon="add" label="Increase text size" onPress={() => onFontSizeChange(fontSize + 1)} disabled={fontSize >= FONT_MAX} />
+              </View>
+              {onToggleLineByLine && (
+                <Chip
+                  label="1 by 1"
+                  icon={<Ionicons name="reader-outline" size={18} color={chipIconColor(lineByLine)} />}
+                  on={lineByLine}
+                  onPress={onToggleLineByLine}
+                />
+              )}
+            </View>
             <Text style={styles.section}>Above Words</Text>
             <View style={styles.chips}>
               <Chip
@@ -311,4 +356,8 @@ const styles = StyleSheet.create({
   iconChip: {
     paddingHorizontal: 12,
   },
+  sizeChip: { gap: 8, paddingRight: 4 },
+  sizeAa: { fontSize: 14, color: Colors.textSecondary },
+  sizeText: { minWidth: 20, textAlign: 'center', fontSize: 14, fontWeight: '600', color: Colors.text, fontVariant: ['tabular-nums'] },
+  sizeButton: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceLight },
 });

@@ -2409,7 +2409,7 @@ export default function LearnScreen() {
         </Text>
       ))}
       {wordProgress && (
-        <Text style={styles.headerWords} numberOfLines={1}>
+        <Text style={styles.headerWords}>
           {`${wordProgress.known}/${wordProgress.total} words`}
         </Text>
       )}
@@ -2418,14 +2418,10 @@ export default function LearnScreen() {
   const actionBar = (
     <FoldAway collapsed={actionBarCollapsed} onSwipeUp={() => setActionBarCollapsed(true)} onSwipeDown={revealMore}>
     <LearnActionBar
-      fontSize={storedFontSize}
       lineCount={lineCount}
       wordProgress={wordProgress}
       info={headerInfo}
-      onDecreaseFontSize={() => setFontSize(storedFontSize - 1)}
-      onIncreaseFontSize={() => setFontSize(storedFontSize + 1)}
-      lineByLine={lineByLine !== null}
-      onToggleLineByLine={contentLines.length > 0 && !inQuiz ? toggleLineByLine : undefined}
+      showInfo={contentLines.length > 0 && !inQuiz}
       lineStep={lineByLine !== null && lineStep >= 0 ? { index: lineStep, count: contentLines.length, onStep: stepLine } : undefined}
       onEditLine={lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined}
       onShowAllLyrics={lyricQuiz ? () => navigation.setParams({ fillIn: false }) : undefined}
@@ -2762,6 +2758,14 @@ export default function LearnScreen() {
   const settingsPanel = settingsOpen && song ? (
     <LearnSettingsPanel
       onClose={closeSettings}
+      fontSize={storedFontSize}
+      onFontSizeChange={setFontSize}
+      lineByLine={lineByLine !== null}
+      onToggleLineByLine={contentLines.length > 0 && !inQuiz ? () => {
+        // Turning it on closes the settings, which would cover the one line shown
+        if (lineByLine === null) closeSettings();
+        toggleLineByLine();
+      } : undefined}
       preview={isWide ? (
         <SettingsPreview
           previewLine={previewLineIndex !== null ? lines[previewLineIndex] : null}
@@ -3187,7 +3191,7 @@ const styles = StyleSheet.create({
   ignoreButton: { backgroundColor: Colors.background },
   searchBar: { marginHorizontal: 12, marginBottom: 6 },
   searchBarInline: { flex: 1 },
-  // Pills like the Aa / 1 by 1 / Quiz row below, so the two rows look alike
+  // Pills like the Next / Quiz row below, so the two rows look alike
   headerBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,7 +1,7 @@
 import { LEARN_MODE_LABELS } from '../utils/quizBadge';
 import React, { useEffect, useRef, useState } from 'react';
 import { TabSwitch } from './TabSwitch';
-import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, ui, Opacity } from '../constants/theme';
 import type { WordProgress } from '../hooks/useWordProgress';
@@ -9,14 +9,11 @@ import { Text } from './Text';
 import { learnModeIcon } from '../utils/learnModeIcon';
 
 interface LearnActionBarProps {
-  fontSize: number;
   lineCount: number;
   /** Known (saved or ignored) words out of the song's words, shown as text and a bar */
   wordProgress?: WordProgress;
   /** The song's flags and word count, on the right of the buttons */
   info?: React.ReactNode;
-  onDecreaseFontSize: () => void;
-  onIncreaseFontSize: () => void;
   /** While saved words to recall are blanked out in the lyrics: ends that and shows the full lyrics */
   onShowAllLyrics?: () => void;
   /** Goes to the line with the fewest new words left, when there is one */
@@ -24,29 +21,12 @@ interface LearnActionBarProps {
   /** While filling in the lyrics: shows only the lines with words answered wrong lately */
   trickyLinesOnly?: boolean;
   onToggleTrickyLines?: () => void;
-  /** One line at a time, in bigger text */
-  lineByLine?: boolean;
-  onToggleLineByLine?: () => void;
+  /** The word info takes the line count's place: the header above keeps the song's flags and word count */
+  showInfo?: boolean;
   /** Line by line: which line shows, with arrows to step, in place of the word count */
   lineStep?: { index: number; count: number; onStep: (delta: 1 | -1) => void };
   /** Line by line: opens the line shown in Editor, to fix its lyrics or translations */
   onEditLine?: () => void;
-}
-
-function SmallStepButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove'; label: string; onPress: () => void; disabled: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={6}
-      style={({ pressed }) => [styles.stepButton, pressed && styles.stepButtonPressed, disabled && styles.stepButtonDisabled]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-    >
-      <Ionicons name={icon} size={16} color={Colors.textSecondary} />
-    </Pressable>
-  );
 }
 
 /** An icon button that says what it does in a bubble under it when held */
@@ -124,87 +104,27 @@ export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, 
 }
 
 export default function LearnActionBar({
-  fontSize,
   lineCount,
   wordProgress,
   info,
-  onDecreaseFontSize,
-  onIncreaseFontSize,
   onShowAllLyrics,
   onNextLine,
   trickyLinesOnly = false,
   onToggleTrickyLines,
-  lineByLine = false,
-  onToggleLineByLine,
+  showInfo = false,
   lineStep,
   onEditLine,
 }: LearnActionBarProps) {
-  const canDecrease = fontSize > 12;
-  const canIncrease = fontSize < 32;
-  const [fontOpen, setFontOpen] = useState(false);
-  const fontTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (fontTimer.current) clearTimeout(fontTimer.current);
-  }, []);
-  // Folds the −/+ away 3 seconds after the last tap
-  const keepFontOpen = () => {
-    if (fontTimer.current) clearTimeout(fontTimer.current);
-    fontTimer.current = setTimeout(() => setFontOpen(false), 3000);
-  };
-  const toggleFont = () => {
-    if (fontOpen) {
-      if (fontTimer.current) clearTimeout(fontTimer.current);
-      setFontOpen(false);
-    } else {
-      setFontOpen(true);
-      keepFontOpen();
-    }
-  };
-  const stepFont = (step: () => void) => {
-    step();
-    keepFontOpen();
-  };
-
   return (
     <View style={styles.actionBar}>
-      <View style={styles.fontSizeControl}>
-        {/* Font size rests as a small Aa pill; tapping it shows −/+ for a few seconds */}
-        <View style={[styles.fontPill, fontOpen && styles.fontPillOpen]}>
-          <TouchableOpacity
-            onPress={toggleFont}
-            hitSlop={6}
-            style={styles.fontPillToggle}
-            accessibilityRole="button"
-            accessibilityLabel={fontOpen ? 'Hide text size buttons' : `Text size ${fontSize}`}
-          >
-            <Text style={styles.fontPillAa}>Aa</Text>
-            {!fontOpen && <Text style={styles.fontSizeText}>{fontSize}</Text>}
-          </TouchableOpacity>
-          {fontOpen && (
-            <>
-              <SmallStepButton icon="remove" label="Decrease text size" onPress={() => stepFont(onDecreaseFontSize)} disabled={!canDecrease} />
-              <Text style={styles.fontSizeText}>{fontSize}</Text>
-              <SmallStepButton icon="add" label="Increase text size" onPress={() => stepFont(onIncreaseFontSize)} disabled={!canIncrease} />
-            </>
-          )}
-        </View>
-        {!fontOpen && onNextLine && (
+      <View style={styles.buttons}>
+        {onNextLine && (
           <HoldTipButton tip="Jump to the next line to learn" onPress={onNextLine} style={styles.chip}>
             <Ionicons name="flag-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.chipText}>Next</Text>
           </HoldTipButton>
         )}
-        {!fontOpen && onToggleLineByLine && (
-          <HoldTipButton
-            tip={lineByLine ? 'Show every line' : 'One line at a time, bigger'}
-            onPress={onToggleLineByLine}
-            style={[styles.chip, lineByLine && styles.chipOn]}
-          >
-            <Ionicons name="reader-outline" size={14} color={lineByLine ? Colors.white : Colors.textSecondary} />
-            <Text style={[styles.chipText, lineByLine && styles.chipTextOn]}>1 by 1</Text>
-          </HoldTipButton>
-        )}
-        {!fontOpen && onToggleTrickyLines && (
+        {onToggleTrickyLines && (
           <TouchableOpacity
             style={[styles.quizButton, trickyLinesOnly && styles.trickyOn]}
             onPress={onToggleTrickyLines}
@@ -214,14 +134,14 @@ export default function LearnActionBar({
             <Ionicons name="alert-circle-outline" size={16} color={trickyLinesOnly ? Colors.white : Colors.warning} />
           </TouchableOpacity>
         )}
-        {!fontOpen && onShowAllLyrics && (
+        {onShowAllLyrics && (
           <TouchableOpacity style={styles.quizButton} onPress={onShowAllLyrics} accessibilityRole="button">
             <Ionicons name="eye-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.quizButtonText}>Show all</Text>
           </TouchableOpacity>
         )}
       </View>
-      {lineStep && !fontOpen ? (
+      {lineStep ? (
         // Line by line: the line stepper takes the word count's place, so it needs no row of its own
         <View style={styles.lineStep}>
           {onEditLine && (
@@ -259,14 +179,13 @@ export default function LearnActionBar({
             <Ionicons name="chevron-forward" size={18} color={Colors.text} />
           </TouchableOpacity>
         </View>
-      ) : info && onToggleLineByLine && !onShowAllLyrics ? (
+      ) : info && showInfo && !onShowAllLyrics ? (
         <View style={styles.infoSlot}>{info}</View>
       ) : (
       /* Beside the Show all button there's no room for one line, so the line count goes under the words */
       <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
-        {/* With the line by line button there's no room for the line count beside the words; line by line counts the lines */}
-        {/* The word count sits in the header, beside the flags */}
-        {onToggleLineByLine && !onShowAllLyrics ? '' : `${lineCount} lines`}
+        {/* The word count sits in the header, beside the flags, when the info shows */}
+        {showInfo && !onShowAllLyrics ? '' : `${lineCount} lines`}
       </Text>
       )}
     </View>
@@ -280,9 +199,7 @@ const styles = StyleSheet.create({
   },
   // The app's filter chip (LYR-183)
   chip: ui.chip,
-  chipOn: ui.chipOn,
   chipText: ui.chipText,
-  chipTextOn: ui.chipTextOn,
   actionBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -323,59 +240,16 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: Colors.background,
   },
-  fontSizeControl: {
+  buttons: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    // As tall with no button as with one, so the bar doesn't jump
+    minHeight: 32,
   },
-  fontPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  fontPillOpen: {
-    paddingHorizontal: 4,
-    paddingLeft: 10,
-    borderColor: Colors.primary,
-  },
-  fontPillToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: '100%',
-  },
-  fontPillAa: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-  },
-  // A small round icon button (LYR-183)
-  stepButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceLight,
-  },
-  stepButtonPressed: ui.pressed,
-  stepButtonDisabled: ui.disabled,
   // Filter chip shape, icon or icon with label
   quizButton: { ...ui.chip, minWidth: 32, paddingHorizontal: 10, gap: 4, justifyContent: 'center' },
   quizButtonText: ui.chipText,
-  fontSizeText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-    minWidth: 18,
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
   lineCounter: {
     flexShrink: 1,
     marginLeft: 12,

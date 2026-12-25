@@ -1,8 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
 import { canSpeakWith, voiceFor } from '../utils/speechFallback';
 import { warnIfQuiet } from '../utils/volumeWarning';
 
-// Android: the phone's own text-to-speech through expo-speech. Loaded lazily, so an app updated over the
+// Android and iPhone: the phone's own text-to-speech through expo-speech. Loaded lazily, so an app updated over the
 // air onto an APK built before expo-speech was added just has no voice button instead of crashing
 type SpeechModule = typeof import('expo-speech');
 type Voice = Awaited<ReturnType<SpeechModule['getAvailableVoicesAsync']>>[number];
@@ -19,8 +20,18 @@ function speechModule(): SpeechModule | null {
   return speech;
 }
 
+// The voices every iPhone has. iOS 27 isn't asked for its own list: in its simulator it never answers, and Expo's calls
+// there run one after another, so everything after it waited too, starting with the fonts the app opens with (LYR-337)
+const IPHONE_VOICES = (
+  'ar-SA bg-BG ca-ES cs-CZ da-DK de-DE el-GR en-US es-ES fi-FI fr-FR he-IL hi-IN hr-HR hu-HU id-ID it-IT ja-JP ko-KR ' +
+  'ms-MY nb-NO nl-NL pl-PL pt-PT ro-RO ru-RU sk-SK sv-SE th-TH tr-TR uk-UA vi-VN zh-CN zh-HK'
+)
+  .split(' ')
+  .map((language) => ({ language }) as Voice);
+
 let voicesPromise: Promise<Voice[]> | null = null;
 function voices(module: SpeechModule): Promise<Voice[]> {
+  if (Platform.OS === 'ios') return Promise.resolve(IPHONE_VOICES);
   voicesPromise ??= module.getAvailableVoicesAsync().then(
     (list) => {
       // The engine can answer with none while it's still starting: ask again next time

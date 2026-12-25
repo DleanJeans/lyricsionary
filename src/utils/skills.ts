@@ -734,7 +734,7 @@ export function afterLineBoost(word: SkillWord, now: number, definition?: string
   // A word with several meanings: the meaning the line uses gets it
   const key = meaningFor(word, definition);
   const target = key ? senseWord(word, key) : word;
-  const skillCarry = boostedCarry(target);
+  const skillCarry = boostedCarry(target, 'meaning', LINE_MEANING_BOOST);
   if (!skillCarry) return unchanged;
   const changes = key ? { skillCarry: word.skillCarry, senses: withSense(word, key, () => ({ quizTypes: target.quizTypes, skillCarry })) } : { skillCarry, senses: word.senses };
   const after: SkillWord = { ...word, ...changes };
@@ -743,19 +743,33 @@ export function afterLineBoost(word: SkillWord, now: number, definition?: string
   return { quizTypes: word.quizTypes, ...changes, refresh };
 }
 
-/** A word's carried credit with LINE_MEANING_BOOST more Meaning, or null when its Meaning is full */
-function boostedCarry(word: SkillWord): SkillCarry | null {
-  const points = singlePoints(word, 'meaning') ?? 0;
+/** A word's carried credit with `amount` more points of a skill, or null when the skill is full */
+function boostedCarry(word: SkillWord, skill: Skill, amount: number): SkillCarry | null {
+  const points = singlePoints(word, skill) ?? 0;
   if (points >= 100) return null;
-  const units = LINE_MEANING_BOOST / TYPE_POINTS;
-  const carry = word.skillCarry?.meaning ?? {};
+  const units = amount / TYPE_POINTS;
+  const carry = word.skillCarry?.[skill] ?? {};
   // What fits under 50 goes into the easy half, the rest into the hard half
   const easy = Math.min(units, Math.max(0, (50 - points) / TYPE_POINTS));
   const hard = units - easy;
-  const meaning = { ...carry };
-  if (easy > 0) meaning.easy = (carry.easy ?? 0) + easy;
-  if (hard > 0) meaning.hard = (carry.hard ?? 0) + hard;
-  return { ...word.skillCarry, meaning };
+  const next = { ...carry };
+  if (easy > 0) next.easy = (carry.easy ?? 0) + easy;
+  if (hard > 0) next.hard = (carry.hard ?? 0) + hard;
+  return { ...word.skillCarry, [skill]: next };
+}
+
+/** Speaking points each saved word of a line gets on top when the whole line is said after a review answer (LYR-374) */
+export const SAY_LINE_BONUS = 10;
+
+/** A saved word's Speaking after its whole line was said right (SAY_LINE_BONUS), kept as carried credit; nothing once full or with Speaking off */
+export function afterSayBonus(word: SkillWord, now: number): SkillChanges {
+  const unchanged = { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: word.refresh, senses: word.senses };
+  if (!countsSkill(word, 'speaking')) return unchanged;
+  const skillCarry = boostedCarry(word, 'speaking', SAY_LINE_BONUS);
+  if (!skillCarry) return unchanged;
+  let refresh = word.refresh;
+  if (wordScore({ ...word, skillCarry }) >= 100 && wordScore(word) < 100) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  return { ...unchanged, skillCarry, refresh };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 
@@ -11,13 +11,14 @@ interface LinePanelProps {
   playLabel?: string;
   onClose: () => void;
   closeLabel: string;
+  style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }
 
 /** Learn's panel for working on one line (Dictate, Say the line): a titled card with play and close */
-export default function LinePanel({ title, onPlay, playLabel = 'Play the line', onClose, closeLabel, children }: LinePanelProps) {
+export default function LinePanel({ title, onPlay, playLabel = 'Play the line', onClose, closeLabel, style, children }: LinePanelProps) {
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, style]}>
       <View style={styles.header}>
         <Text style={styles.title}>{title}</Text>
         <View style={styles.tools}>

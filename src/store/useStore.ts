@@ -25,7 +25,7 @@ import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWor
 import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
-import { afterLineBoost, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -275,6 +275,8 @@ interface AppState {
   recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string, details?: AnswerDetails) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
   boostLineMeaning: (ids: string[], by?: string, line?: string) => Promise<WordEntry[]>;
+  /** The whole line said after a review answer (LYR-374): extra Speaking for its saved words */
+  boostLineSpeaking: (ids: string[]) => Promise<void>;
   /** A word missed again in a review's Once more round: takes away its last tick for the missed quiz type's skills (skills.ts afterRetryMiss) */
   recordRetryMiss: (id: string, typeId: string, kind: QuizKind, definition?: string, details?: AnswerDetails) => Promise<void>;
   /** What was done each day, for the sidebar's progress card */
@@ -855,6 +857,23 @@ export const useStore = create<AppState>((set, get) => ({
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     return before;
+  },
+
+  boostLineSpeaking: async (ids) => {
+    const now = Date.now();
+    const wanted = new Set(ids);
+    let changed = false;
+    const words = get().words.map((w) => {
+      if (!wanted.has(w.id)) return w;
+      const skills = afterSayBonus(w, now);
+      if (skills.skillCarry === w.skillCarry) return w;
+      changed = true;
+      const boost = { skill: 'speaking' as const, from: skillPoints(w, 'speaking') ?? 0, to: skillPoints({ ...w, ...skills }, 'speaking') ?? 0 };
+      return withScoreLevel({ ...w, ...skills, history: addWordEvent(w.history, { at: now, boost }) });
+    });
+    if (!changed) return;
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
   activity: {},

@@ -47,6 +47,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
 import SayItRow, { type SayItState } from './SayItRow';
+import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
 import { canAskSpeaking } from '../services/speechRecognition';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
@@ -1707,6 +1708,7 @@ function ReviewQuestion({
   // for a quiz that neither asked for speech nor played or showed the word's sound (listening, IPA)
   const [sayIt, setSayIt] = useState<SayItState | null>(kept?.sayIt ?? null);
   const offersSay = !practice && !speak && !listen && !ipa && offersSayIt(entry) && canAskSpeaking();
+  const [lineOpen, setLineOpen] = useState(false);
   // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
   const sayItOpen = !!sayIt && !sayIt.said;
   const answeredRight = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
@@ -2157,7 +2159,23 @@ function ReviewQuestion({
           ),
           // Say it for Speaking, under the kept options (LYR-205)
           bottom: correct && sayIt ? (
-            <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={saidIt} />
+            <>
+              {lineOpen ? null : <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={saidIt} />}
+              {/* Once the word is said, the rest of its line can be too (LYR-374) */}
+              {sayIt.said && line ? (
+                <SayMore
+                  entry={current}
+                  line={line}
+                  song={song}
+                  open={lineOpen}
+                  onOpen={setLineOpen}
+                  others={sayIt.others ?? []}
+                  lineEarned={sayIt.lineEarned}
+                  onOther={(id) => setSayIt((was) => (was ? { ...was, others: [...(was.others ?? []), id] } : was))}
+                  onLine={(earned) => setSayIt((was) => (was ? { ...was, lineEarned: earned } : was))}
+                />
+              ) : null}
+            </>
           ) : undefined,
         })}
       />

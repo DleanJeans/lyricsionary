@@ -44,7 +44,8 @@ export const levelChangeEvent = (before: MasteryLevel | undefined, after: Master
 export function describeWordEvent(event: WordEvent, quizLabel?: string): string {
   if (event.boost) {
     const { from, to, by } = event.boost;
-    return `Meaning +${to - from} (${from}→${to})${by ? `, from filling in ${by}` : ''}`;
+    const speaking = event.boost.skill === 'speaking';
+    return `${speaking ? 'Speaking' : 'Meaning'} +${to - from} (${from}→${to})${speaking ? ', from saying the whole line' : by ? `, from filling in ${by}` : ''}`;
   }
   if (event.saved) return `Saved at ${LEVEL_SCORE[event.level ?? 'Seen']}`;
   if (event.kind) {

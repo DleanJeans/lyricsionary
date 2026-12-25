@@ -1,7 +1,7 @@
 import type { WordEntry } from '../types';
 import { isCjkWord } from './cjkWords';
 import { lineWordsAt } from './lineQuiz';
-import { afterLineAnswer, countsSkill, skillPoints } from './skills';
+import { afterLineAnswer, afterSayBonus, countsSkill, skillPoints } from './skills';
 import { checkSpokenAnswer, isSkillCoolingDown, skillRestedAt } from './wordQuiz';
 
 /**
@@ -26,6 +26,25 @@ export interface SayLineWord {
   points: number;
   /** When its Speaking has rested, for earn 'resting' */
   restsUntil?: number;
+  /** After a review answer (LYR-374): hearing it ticks off no quiz type, since it was just said or is resting */
+  noTick?: boolean;
+  /** After a review answer: the points saying the whole line adds, part of `points` */
+  bonus?: number;
+}
+
+/**
+ * What a word earns in a line said after a review answer (LYR-374): its own points, unless it was
+ * already said on its own there (`said`), plus the bonus for getting the whole line right.
+ */
+export function reviewLineEarn(entry: WordEntry, said: boolean, now: number): Pick<SayLineWord, 'earn' | 'points' | 'restsUntil' | 'noTick' | 'bonus'> {
+  if (!countsSkill(entry, 'speaking')) return { earn: 'none', points: 0, noTick: true };
+  const own = sayLineEarn(entry, now);
+  const tick = said ? 0 : own.points;
+  const after = tick ? { ...entry, ...afterLineAnswer(entry, SAY_LINE_TYPE, true, now) } : entry;
+  const bonus = Math.round((skillPoints({ ...after, ...afterSayBonus(after, now) }, 'speaking') ?? 0) - (skillPoints(after, 'speaking') ?? 0));
+  const points = tick + bonus;
+  if (points <= 0) return { earn: 'full', points: 0, noTick: true };
+  return { earn: 'points', points, noTick: !tick, bonus };
 }
 
 /** What saying the saved word now would earn */
@@ -43,12 +62,13 @@ export function sayLineEarn(entry: WordEntry | undefined, now: number): Pick<Say
  * The line's words to say, in order, each with what saying it earns. A saved word that comes up twice
  * earns once, at its first spot; its other spots earn nothing but still need saying.
  */
-export function sayLineWords(line: string, findEntry: (word: string) => WordEntry | undefined, now: number): SayLineWord[] {
+export function sayLineWords(line: string, findEntry: (word: string) => WordEntry | undefined, now: number, said?: ReadonlySet<string>): SayLineWord[] {
   const seen = new Set<string>();
   return lineWordsAt(line, (candidate) => !!findEntry(candidate)).map((word) => {
     const entry = findEntry(word.text);
     if (entry && seen.has(entry.id)) return { ...word, entry, earn: 'none' as const, points: 0 };
     if (entry) seen.add(entry.id);
+    if (said && entry) return { ...word, entry, ...reviewLineEarn(entry, said.has(entry.id), now) };
     return { ...word, entry, ...sayLineEarn(entry, now) };
   });
 }

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useRef, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
@@ -20,6 +20,12 @@ interface Props {
   onClose: () => void;
   /** Saved words said right that earn Speaking points (each once): their ids */
   onSaid: (ids: string[]) => void;
+  /**
+   * After a review answer (LYR-374): the words already said on their own, which earn only the whole-line
+   * bonus, and what to do once every word is right, with the bonus words and everything earned here
+   */
+  review?: { said: ReadonlySet<string>; onDone: (bonusIds: string[], earned: number) => void };
+  style?: StyleProp<ViewStyle>;
 }
 
 /**
@@ -28,11 +34,11 @@ interface Props {
  * for the next try, so saying just those is enough. Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
-export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid }: Props) {
+export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, review, style }: Props) {
   // Worked out once when the panel opens: a word said here rests its Speaking, which shouldn't turn its own chip grey
   const [opened] = useState(() => Date.now());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const words = useMemo(() => sayLineWords(line, findEntry, opened), [line]);
+  const words = useMemo(() => sayLineWords(line, findEntry, opened, review?.said), [line]);
   const [said, setSaid] = useState<ReadonlySet<number>>(new Set());
   const [tries, setTries] = useState(0);
   // Say it again, once the whole line was said: practice, nothing more to earn
@@ -49,16 +55,22 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     setSaid(next);
     setTries((t) => t + 1);
     if (!practice) {
-      const earning = fresh.filter((i) => words[i].earn === 'points' && words[i].entry && !earnedRef.current.has(i));
+      const earning = fresh.filter((i) => words[i].earn === 'points' && !words[i].noTick && words[i].entry && !earnedRef.current.has(i));
       earning.forEach((i) => earnedRef.current.add(i));
       if (earning.length) onSaid(earning.map((i) => words[i].entry!.id));
+      if (review && next.size === words.length) {
+        const bonus = words.filter((w) => w.bonus && w.entry);
+        review.onDone(bonus.map((w) => w.entry!.id), words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0));
+      }
     }
     return next.size === words.length;
   };
   const speech = useSpeakWord({ word: line, language, active: true, done, onRight: () => {}, line: true, onHeard });
 
   const toEarn = words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0);
-  const earned = [...earnedRef.current].reduce((sum, i) => sum + words[i].points, 0);
+  // The bonus comes only with the whole line, so until then only each word's own points count as earned
+  const earned = [...earnedRef.current].reduce((sum, i) => sum + words[i].points - (done ? 0 : words[i].bonus ?? 0), 0);
+  const total = review && done ? toEarn : earned;
   const again = () => {
     setPractice(true);
     saidRef.current = new Set();
@@ -75,7 +87,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
         : speakStatus(speech, 'Tap the mic and say the whole line');
 
   return (
-    <LinePanel title="Say the line" onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line">
+    <LinePanel title={review ? 'Say the whole line' : 'Say the line'} onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line" style={style}>
       <View style={styles.chips}>
         {words.map((word, i) => (
           <WordChip key={i} word={word} said={said.has(i)} missed={tries > 0 && !said.has(i)} practice={practice} now={opened} />
@@ -83,10 +95,10 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
       </View>
       {done ? (
         <>
-          <View style={styles.done} accessible accessibilityLabel={practice ? 'Said the whole line again' : `Said the whole line, ${earned} Speaking points`}>
+          <View style={styles.done} accessible accessibilityLabel={practice ? 'Said the whole line again' : `Said the whole line, ${total} Speaking points`}>
             <Ionicons name="checkmark-circle-outline" size={20} color={Colors.success} />
             <Text style={styles.doneText}>{practice ? 'Said it again' : 'Said the whole line'}</Text>
-            {!practice && earned > 0 ? <Text style={styles.donePoints}>+{earned} Speaking</Text> : null}
+            {!practice && total > 0 ? <Text style={styles.donePoints}>+{total} Speaking</Text> : null}
           </View>
           <TouchableOpacity onPress={again} style={[ui.outlineButtonCompact, styles.again]} accessibilityRole="button">
             <Text style={ui.outlineCompactText}>Say it again</Text>
@@ -105,7 +117,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
         <View style={styles.footer}>
           <Ionicons name="mic-outline" size={15} color={Colors.textSecondary} />
           <Text style={styles.footerText}>
-            {practice ? 'Practice, no more points' : earned > 0 ? `+${earned} Speaking so far` : 'Speaking'}
+            {practice ? 'Practice, no more points' : earned > 0 ? `+${earned} Speaking so far` : review && tries > 0 ? 'Bonus once every word is right' : 'Speaking'}
           </Text>
           {!practice && (toEarn > 0 ? (
             <View style={styles.pill}>

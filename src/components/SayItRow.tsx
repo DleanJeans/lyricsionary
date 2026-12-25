@@ -22,6 +22,10 @@ const HINTS: { hint: SayItHint; icon: string; label: string }[] = [
 export interface SayItState {
   hints: SayItHint[];
   said: boolean;
+  /** The line's other saved words said on their own after it (LYR-374) */
+  others?: string[];
+  /** What saying the whole line earned, once every word was right */
+  lineEarned?: number;
 }
 
 /**

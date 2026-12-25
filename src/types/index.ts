@@ -237,8 +237,8 @@ export interface WordEvent {
   level?: MasteryLevel;
   /** The word was saved, at `level` */
   saved?: boolean;
-  /** Meaning points from a right Fill in the blank on another word (`by`) in its line; not a quiz answer */
-  boost?: { skill: 'meaning'; from: number; to: number; by?: string };
+  /** Extra points that aren't a quiz answer: Meaning from a right Fill in the blank on another word (`by`) in its line, or Speaking for saying a whole line in Review */
+  boost?: { skill: 'meaning' | 'speaking'; from: number; to: number; by?: string };
 }
 
 /** What a quiz tells about how an answer was given, kept on its history event */

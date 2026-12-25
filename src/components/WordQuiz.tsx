@@ -20,11 +20,12 @@ import { answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz,
 import { givenWordMeaning } from '../utils/meaningDisplay';
 import { wordMeanings } from '../utils/wordMeanings';
 import { pickResultOptions, type PickResultOption } from '../utils/pickResult';
+import { heldOptionWord } from '../utils/heldOption';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { refreshedOption } from '../utils/quizOptionRefresh';
-import { getFlagForLanguage } from '../constants/languages';
+import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
 import AccentKeys from './AccentKeys';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
@@ -342,6 +343,13 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [keyed]);
+  // Web: a focused option swallows Enter, which goes to the next quiz once answered, so none keeps the focus
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !shownAnswered || typeof document === 'undefined') return;
+    const node = optionsRef.current as unknown as HTMLElement | null;
+    const focused = document.activeElement as HTMLElement | null;
+    if (node && focused && node.contains(focused)) focused.blur();
+  }, [shownAnswered]);
 
   // The answer is saved once the result has popped in: saving changes the word for every screen, and
   // redrawing them all held the facts, skill rows and buttons back for a moment. Leaving the quiz
@@ -421,15 +429,14 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const optionLabels: Record<number, string> = Object.fromEntries(JSON.parse(shownOptions));
 
   // Holding an option opens its Look Up page (the saved word spelled like it, else a new one in the quiz word's language)
-  const lookUpOption = (option: string) => {
-    if (answered) return;
-    const saved = useStore.getState().words.find((w) => w.word === option && w.language === entry.language);
+  const lookUpOption = (word: string, index: number) => {
+    const saved = useStore.getState().words.find((w) => w.word === word && isSameLanguage(w.language, entry.language));
     flushPendingQuizSaves();
-    const index = quiz?.options.indexOf(option) ?? -1;
-    if (index >= 0) setLookedUp((l) => ({ ...l, [index]: saved?.id ?? null }));
+    // A word option reads as the saved word after an edit there; a meaning option stays the meaning
+    if (kind === 'lyric') setLookedUp((l) => ({ ...l, [index]: saved?.id ?? null }));
     timer.away();
     // Wide: Look Up opens in the right panel and the review stays put; else the review steps aside for its screen
-    openWordDetails({ word: option, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' }, { beforeScreen: () => onLookUpWord?.('lookup') });
+    openWordDetails({ word, wordId: saved?.id, originalLanguages: [entry.language], source: 'Words' }, { beforeScreen: () => onLookUpWord?.('lookup') });
   };
 
   const select = (index: number) => {
@@ -562,6 +569,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
         const isSelected = !answered && selected === index;
         // The answer's IPA is the word's: left out while the word waits to be said (LYR-205)
         const result = grown?.[index] && isAnswer && hideAnswerIpa ? { ...grown[index], ipa: undefined } : grown?.[index];
+        const held = heldOptionWord(kind, optionLabels[index] ?? option, result?.note);
         return (
           <AnimatedTouchable
             key={`${index}-${option}`}
@@ -576,13 +584,16 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
               ((!answered && tapped !== null && !isSelected) || state === 'other') && styles.optionDimmed,
             ]}
             onPress={() => select(index)}
-            // Hold a word to look it up, e.g. to lowercase a saved Faire
-            onLongPress={kind === 'lyric' ? () => lookUpOption(option) : undefined}
+            // Hold a word to look it up, e.g. to lowercase a saved Faire, or once answered to see the others (LYR-396)
+            onLongPress={held ? () => lookUpOption(held, index) : undefined}
             delayLongPress={400}
-            disabled={answered || tapped !== null}
+            // Once answered a tap does nothing, but the option stays on for the hold
+            disabled={answered ? !held : tapped !== null}
+            activeOpacity={answered ? 0.7 : undefined}
+            onFocus={answered && Platform.OS === 'web' ? (e: any) => e.target?.blur?.() : undefined}
             accessibilityRole="radio"
             accessibilityLabel={optionLabels[index] ?? option}
-            accessibilityState={{ disabled: answered, selected: answered ? index === chosen : isSelected, checked: isSelected }}
+            accessibilityState={{ disabled: answered && !held, selected: answered ? index === chosen : isSelected, checked: isSelected }}
           >
             {keyed && (
               <View style={[styles.optionKey, isSelected && styles.optionKeySelected]}>

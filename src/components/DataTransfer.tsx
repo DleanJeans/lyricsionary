@@ -57,6 +57,8 @@ const COPY_BOOKS = Platform.OS === 'web';
 /** Export and import every song, word, book and setting, e.g. to move them between the prod and dev builds */
 export default function DataTransfer() {
   const [busy, setBusy] = useState(false);
+  // Export spins in its own button, the other actions beside Paste
+  const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState<Backup | null>(null);
   useEffect(prepareDrive, []);
@@ -78,12 +80,17 @@ export default function DataTransfer() {
 
   const exportToFile = () =>
     run(async () => {
-      const saved = await exportBackupToFile();
-      if (saved) {
-        setStatus({
-          text: `Saved ${saved.fileName}`,
-          warning: saved.warning,
-        });
+      setExporting(true);
+      try {
+        const saved = await exportBackupToFile();
+        if (saved) {
+          setStatus({
+            text: `Saved ${saved.fileName}`,
+            warning: saved.warning,
+          });
+        }
+      } finally {
+        setExporting(false);
       }
     });
 
@@ -139,11 +146,18 @@ export default function DataTransfer() {
             onPress={exportToFile}
             disabled={busy}
           >
-            <Ionicons
-              name="download-outline"
-              size={16}
-              color={Colors.primaryLight}
-            />
+            {exporting ? (
+              <ActivityIndicator
+                size={16}
+                color={Colors.primaryLight}
+              />
+            ) : (
+              <Ionicons
+                name="download-outline"
+                size={16}
+                color={Colors.primaryLight}
+              />
+            )}
             <Text style={styles.buttonText}>Export</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -185,7 +199,7 @@ export default function DataTransfer() {
             />
             <Text style={styles.linkText}>Paste</Text>
           </TouchableOpacity>
-          {busy && (
+          {busy && !exporting && (
             <ActivityIndicator
               size="small"
               color={Colors.textSecondary}

@@ -46,6 +46,7 @@ import LanguagePicker from '../components/LanguagePicker';
 import EditorColumns from '../components/EditorColumns';
 import { hasSongTitle } from '../utils/songTitle';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
+import { detectSongLanguages } from '../utils/detectSongLanguages';
 
 
 export default function EditorScreen() {
@@ -254,15 +255,19 @@ export default function EditorScreen() {
     } else if (targetTab === 0) {
       setOriginalLyrics(scraped);
       // Auto-fill language only for original lyrics (tab 0) and when language is detected
-      if (languageCode) {
-        const languageName = getLanguageNameFromCode(languageCode);
-        if (languageName && !formLanguages.includes(languageName)) {
+      const languageName = languageCode ? getLanguageNameFromCode(languageCode) : null;
+      if (languageName) {
+        if (!formLanguages.includes(languageName)) {
           setOriginalLanguages((prev) => {
             // Only add if not already present
             if (prev.includes(languageName)) return prev;
             return [...prev, languageName];
           });
         }
+      } else if ((newSong || !isEditMode) && !formLanguages.length) {
+        // A new song whose page didn't say: detected from the saved words
+        const detected = detectSongLanguages(scraped, useStore.getState().words);
+        if (detected.length) setOriginalLanguages((prev) => (prev.length ? prev : detected));
       }
     } else if (fillLines?.length) {
       // Only the selected lines were translated: they go into their lines and the rest stay as they were

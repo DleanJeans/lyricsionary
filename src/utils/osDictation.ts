@@ -25,3 +25,9 @@ export const isBlockedInput = (inputType: string | undefined) => !!inputType && 
 
 /** How long the box waits after the last dictated text before checking it (Dictation adds words as it goes) */
 export const DICTATION_SETTLE_MS = 900;
+
+/**
+ * Takes the cursor out of the dictation box before it goes away: a page can't switch the OS's
+ * Dictation off, but leaving the text box is what may end it, so it isn't still on for the next quiz
+ */
+export const releaseDictation = (el: { blur?: () => void } | null | undefined) => el?.blur?.();

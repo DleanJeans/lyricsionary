@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { DICTATION_SETTLE_MS, dictationKeys, isBlockedInput, isTypingKey } from '../utils/osDictation';
+import { DICTATION_SETTLE_MS, dictationKeys, isBlockedInput, isTypingKey, releaseDictation } from '../utils/osDictation';
 import { Text } from './Text';
 
 /**
@@ -41,6 +41,11 @@ export default function DictationBox({ onHeard, onStart, heard, note }: { onStar
   }, []);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
+  }, []);
+  // Said right or left behind: a layout effect, so the box is still on the page to leave
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    return () => releaseDictation(el);
   }, []);
 
   const onChange = (value: string) => {

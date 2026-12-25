@@ -74,6 +74,10 @@ export function useSpeakWord({
   const [live, setLive] = useState<string | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
+  // Answered another way while the mic is on ("I can't say it"): it stops, so it isn't still on for what follows
+  useEffect(() => {
+    if (done) stopListening.current?.();
+  }, [done]);
   const latest = useRef({ word, done, onRight, onHeard });
   latest.current = { word, done, onRight, onHeard };
 

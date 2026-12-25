@@ -1,3 +1,4 @@
+import { isGivenNameDefinition, nameMeaning } from './givenName';
 import { isLanguage } from '../languages';
 import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, parseChineseSeeTarget } from '../languages/chinese';
 import { FRENCH_SILENT_ENDINGS } from '../languages/french';
@@ -178,6 +179,8 @@ const MAX_GLOSS_WORDS = 4;
 export interface WiktionaryDefinition {
   partOfSpeech: string;
   text: string;
+  /** What Wiktionary says when the text isn't it: a given name's meaning is the name, this describes it */
+  description?: string;
 }
 
 interface DefinitionSection {
@@ -840,7 +843,9 @@ export function peekWiktionaryDefinitions(word: string, language: string): Wikti
 export async function getWiktionaryDefinitions(word: string, language: string): Promise<WiktionaryDefinition[] | null> {
   const known = definitionResults.get(definitionKey(word, language));
   if (known) return known;
-  const definitions = await fetchWiktionaryDefinitions(word, language);
+  const fetched = await fetchWiktionaryDefinitions(word, language);
+  const definitions = fetched && fetched.map((d) =>
+    isGivenNameDefinition(d.text) ? { ...d, text: nameMeaning(word), description: d.text } : d);
   // Failures (null) are asked again next time
   if (definitions && definitions.length > 0) definitionResults.set(definitionKey(word, language), definitions);
   return definitions;

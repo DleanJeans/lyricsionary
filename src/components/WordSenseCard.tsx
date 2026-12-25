@@ -461,25 +461,25 @@ export default function WordSenseCard({
         </View>
       ) : null}
       {isRemoved && noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
-      {!isRemoved && definitionSuggestions && definitionSuggestions.some((s) => s.text !== definition) && (
+      {!isRemoved && definitionSuggestions && definitionSuggestions.some((s) => (s.description ?? s.text) !== definition) && (
         <Text style={styles.suggestionsLabel}>Wiktionary</Text>
       )}
       {!isRemoved && definitionSuggestions && definitionSuggestions.length > 0 && (
         <View style={styles.suggestionsRow}>
           {definitionSuggestions
-            .filter((suggestion) => suggestion.text !== definition)
+            .filter((suggestion) => (suggestion.description ?? suggestion.text) !== definition)
             .map((suggestion) => (
               <TouchableOpacity
-                key={`${suggestion.partOfSpeech}-${suggestion.text}`}
+                key={`${suggestion.partOfSpeech}-${suggestion.description ?? suggestion.text}`}
                 style={styles.suggestionButton}
                 onPress={() => onDefinitionChange(suggestion.text)}
-                accessibilityLabel={`Use definition: ${shownDefinition(suggestion.text, suggestion.partOfSpeech)}`}
+                accessibilityLabel={`Use definition: ${shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech)}`}
               >
                 <Text style={styles.suggestionText} numberOfLines={2}>
                   {suggestion.partOfSpeech ? (
                     <Text style={styles.suggestionPartOfSpeech}>{suggestion.partOfSpeech.toLowerCase()} </Text>
                   ) : null}
-                  {shownDefinition(suggestion.text, suggestion.partOfSpeech)}
+                  {shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech)}
                 </Text>
               </TouchableOpacity>
             ))}

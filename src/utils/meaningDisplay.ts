@@ -5,6 +5,7 @@ import { pickDefinition } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
 import { hasSenses, meaningKeys, sensePoints, skillPoints, type SkillWord } from './skills';
 import { meaningKey } from './wordMeanings';
+import { isGivenNameDefinition, nameMeaning } from './givenName';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {
@@ -19,6 +20,8 @@ export function meaningAbove(entry: WordEntry, ctx?: Pick<WordContext, 'definiti
     || entry.contexts.find((c) => c.definition)?.definition
     || entry.definitions?.[0]?.text
     || '';
+  // Saved before a given name's meaning was the name: the description is too long to show
+  if (isGivenNameDefinition(text)) return nameMeaning(entry.word);
   // Saved verbs keep their "to"; it's hidden here like in Look Up
   return text ? shortMeaning(shownDefinition(text, ctx?.partOfSpeech)) : '';
 }

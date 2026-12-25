@@ -61,7 +61,7 @@ describe('wide header fits its text', () => {
     expect(header).toMatch(/inputRowInline: \{[^}]*flexGrow: 0/);
   });
   it('the buttons are pushed to the right and the link is not cut with an ellipsis', () => {
-    expect(editor).toMatch(/<View style=\{styles\.wideButtons\}>\s*<TouchableOpacity style=\{styles\.addTab\}/);
+    expect(editor).toMatch(/<View style=\{styles\.wideButtons\}>\s*<View style=\{styles\.wideActions\}>/);
     expect(editor).toMatch(/wideButtons: \{[^}]*marginLeft: 'auto'/);
     const links = editor.slice(editor.indexOf('styles.wideLinks}'), editor.indexOf('styles.wideLinks}') + 2500);
     expect(links).toContain('sourceLink');
@@ -116,5 +116,16 @@ describe('header field font size', () => {
       expect(header).toMatch(new RegExp(`\\n  ${name}: \\{[^}]*fontSize: 14,`));
     }
     expect(header).toContain('textStyle={styles.fieldText}');
+  });
+});
+
+describe('Add Translation beside the last translation (LYR-386)', () => {
+  it('is out of the top card', () => {
+    const top = editor.slice(editor.indexOf('const wideHeader = ('), editor.indexOf('const bilingualReferenceLines'));
+    expect(top).not.toContain('addTranslationButton');
+  });
+  it('ends the last column header, or the Original one while there is no translation', () => {
+    expect(editor).toMatch(/translations\.length === 0 && <View style=\{styles\.colAdd\}>\{addTranslationButton\}/);
+    expect(editor).toMatch(/c === translations\.length && \([\s\S]{0,120}\{addTranslationButton\}/);
   });
 });

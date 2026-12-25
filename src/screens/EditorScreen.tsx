@@ -1000,6 +1000,12 @@ export default function EditorScreen() {
     </TouchableOpacity>
   );
   const buttonDisplayPositions = isEditMode ? 'flex-end' : (currentSongId ? 'space-between' : 'flex-end');
+  const addTranslationButton = (
+    <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
+      <Ionicons name="add" size={14} color={Colors.primaryLight} />
+      <Text style={styles.addTabText}>Add Translation</Text>
+    </TouchableOpacity>
+  );
   const infoPanel = (
     <View style={styles.infoPanel}>
       <View style={[styles.header, { justifyContent: buttonDisplayPositions }]}>
@@ -1139,10 +1145,7 @@ export default function EditorScreen() {
             </TouchableOpacity>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-          <Ionicons name="add" size={14} color={Colors.primaryLight} />
-          <Text style={styles.addTabText}>Add Translation</Text>
-        </TouchableOpacity>
+        {addTranslationButton}
       </ScrollView>
       {activeTab === 0 && (extraOriginals.length > 0 || !!originalLyrics.trim()) && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.versionRow} contentContainerStyle={styles.versionRowContent}>
@@ -1211,10 +1214,17 @@ export default function EditorScreen() {
               <Ionicons name="close" size={16} color={Colors.textSecondary} />
             </TouchableOpacity>
           )}
+          {c === translations.length && (
+            <View style={styles.colAdd}>
+              <View style={styles.wideDivider} />
+              {addTranslationButton}
+            </View>
+          )}
         </View>}
         {c === 0 && (
           <View style={styles.colVersions}>
             {versionChips}
+            {translations.length === 0 && <View style={styles.colAdd}>{addTranslationButton}</View>}
           </View>
         )}
       </View>
@@ -1248,10 +1258,6 @@ export default function EditorScreen() {
         </View>
       </View>
       <View style={styles.wideButtons}>
-        <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-          <Ionicons name="add" size={14} color={Colors.primaryLight} />
-          <Text style={styles.addTabText}>Add Translation</Text>
-        </TouchableOpacity>
         <View style={styles.wideActions}>
           <EditorActionButtons
             showPasteAction={!currentLyrics.trim()}
@@ -1467,7 +1473,8 @@ const styles = StyleSheet.create({
   wideChipText: { color: Colors.primaryLight, fontSize: 14 },
   colHeader: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   colVersions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  colHeaderTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
+  colHeaderTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 28 },
+  colAdd: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
   colName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   colNameText: { color: Colors.textSecondary, fontSize: 14, fontWeight: '700' },
   colNameActive: { color: Colors.text },

@@ -215,7 +215,95 @@ chrome.tabs.onRemoved.addListener((tabId) =>
   }),
 );
 
+// A lyrics search the app opens ("Get lyrics", "Search lyrics on Google") is read without a click: its tab is
+// watched, through whatever pages the user opens there, until one has lyrics, which are sent to the app
+const AUTO_KEY = 'autoReads';
+const AUTO_READ_MS = 10 * 60 * 1000;
+const reading = new Set();
+
+// The search a Google address is for
+const searchOf = (url) => {
+  try {
+    const u = new URL(url);
+    return u.hostname === 'www.google.com' && u.pathname === '/search' ? u.searchParams.get('q') : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+// One change to the watched tabs at a time. asked: searches whose tab isn't known yet; tabs: since when watched
+let autoQueue = Promise.resolve();
+const changeAutoReads = (change) => {
+  const run = autoQueue.then(async () => {
+    const stored = (await chrome.storage.session.get(AUTO_KEY))[AUTO_KEY];
+    const fresh = (at) => Date.now() - at < AUTO_READ_MS;
+    const state = {
+      asked: (stored?.asked || []).filter((a) => fresh(a.at)),
+      tabs: Object.fromEntries(Object.entries(stored?.tabs || {}).filter(([, at]) => fresh(at))),
+    };
+    const result = change(state);
+    await chrome.storage.session.set({ [AUTO_KEY]: state });
+    return result;
+  });
+  autoQueue = run.catch(() => {});
+  return run;
+};
+
+// Starts watching a tab that shows a search asked for, and says whether the tab is watched
+const watched = (tab) =>
+  changeAutoReads((state) => {
+    const search = searchOf(tab.pendingUrl || tab.url || '');
+    const i = search === null ? -1 : state.asked.findIndex((a) => a.search === search);
+    if (i >= 0) {
+      state.asked.splice(i, 1);
+      state.tabs[tab.id] = Date.now();
+    }
+    return !!state.tabs[tab.id];
+  });
+
+async function autoRead(tabId) {
+  if (reading.has(tabId)) return;
+  reading.add(tabId);
+  const run = async (func) =>
+    (await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func }))[0]?.result;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['scrapers.js'] });
+    // Long enough for an AI answer to be written
+    if (!(await run(() => window.__lyricsionaryDetect(10000)))) return;
+    const scraped = await run(() => window.__lyricsionaryScrape());
+    if (scraped?.type !== 'lyrics' || scraped.fallback || !(scraped.text.trim() || scraped.translation)) return;
+    await changeAutoReads((state) => delete state.tabs[tabId]);
+    const { logs, fallback, ...payload } = scraped;
+    await sendToApp(payload);
+  } catch (e) {
+    // A site the extension may not read, or the page was left meanwhile: the next page is tried
+  } finally {
+    reading.delete(tabId);
+  }
+}
+
+async function askAutoRead(url) {
+  const search = searchOf(url);
+  if (search === null) return;
+  await changeAutoReads((state) => state.asked.push({ search, at: Date.now() }));
+  // The tab may have opened before the message got here
+  for (const tab of await chrome.tabs.query({})) {
+    if (searchOf(tab.pendingUrl || tab.url || '') === search && (await watched(tab)) && tab.status === 'complete')
+      autoRead(tab.id);
+  }
+}
+
+chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
+  if (!change.url && change.status !== 'complete') return;
+  if ((await watched({ ...tab, id: tabId })) && change.status === 'complete') autoRead(tabId);
+});
+chrome.tabs.onRemoved.addListener((tabId) => changeAutoReads((state) => delete state.tabs[tabId]));
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'auto-read' && sender.tab) {
+    askAutoRead(message.url);
+    return false;
+  }
   // The app's bridge checks it can reach the extension (LYR-184)
   if (message?.type === 'bridge-ping') {
     sendResponse({ ok: true });

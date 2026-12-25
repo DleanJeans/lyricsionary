@@ -47,6 +47,14 @@
         features(false);
       }
     }
+    // The app opens a lyrics search: its tab is read as soon as it shows lyrics
+    if (event.data.type === 'auto-read') {
+      try {
+        chrome.runtime.sendMessage({ type: 'auto-read', url: event.data.url }).catch(() => {});
+      } catch (e) {
+        // The extension was reloaded since this page loaded
+      }
+    }
     // The app asks for a word's IPA: Google is searched in a background tab and the IPA comes back by message.
     // The ack tells the app this extension is installed, so it doesn't fall back to copying
     if (event.data.type === 'ipa-lookup' && typeof event.data.id === 'string') {

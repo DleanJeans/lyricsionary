@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { askExtensionToRead } from '../utils/extensionAutoRead';
 import { namesForImport } from '../utils/extensionImport';
 import {
   ActivityIndicator,
@@ -581,8 +582,11 @@ export default function EditorScreen() {
   const handleGoogleSearch = () => {
     const romanizedTab = isRomanized(translations[activeTab - 1]?.language ?? '');
     const query = lyricsSearchQuery(songName, artistName, romanizedTab);
-    // On web a plain Google search opens in a new browser tab, where the importer extension reads the lyrics
-    openWebPage(navigation, lyricsSearchUrl(query, !HAS_WEB_TAB), setWebUrl);
+    // On web a plain Google search opens in a new browser tab, where the importer extension reads the lyrics.
+    // By itself only for the original: what it sends starts a new song
+    const url = lyricsSearchUrl(query, !HAS_WEB_TAB);
+    if (!HAS_WEB_TAB && activeTab === 0) askExtensionToRead(url);
+    openWebPage(navigation, url, setWebUrl);
   };
 
   // Picking some lines of the original to translate with DeepL into the open translation tab
@@ -777,8 +781,10 @@ export default function EditorScreen() {
     setArtistName(request.artistName);
     setScrapeTargetTab(0);
     setAutoFetch({ songName: request.songName, artistName: request.artistName, step: 'lyrics' });
-    const query = encodeURIComponent(`${request.songName} ${request.artistName} lyrics`);
-    openWebPage(navigation, `${GOOGLE_SEARCH_URL}&q=${query}`, setWebUrl);
+    const url = lyricsSearchUrl(`${request.songName} ${request.artistName} lyrics`, !HAS_WEB_TAB);
+    // On web the extension reads the lyrics in the new tab by itself
+    if (!HAS_WEB_TAB) askExtensionToRead(url);
+    openWebPage(navigation, url, setWebUrl);
   }, [route.params?.autoFetchSong]);
 
   // Once lyrics arrive, save the song right away so it can be opened in Learn, then add a translation tab

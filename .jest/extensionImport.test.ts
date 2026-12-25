@@ -213,6 +213,8 @@ describe('build-extension', () => {
       'alarms',
     ]);
     expect(chrome.content_scripts[0].matches).toEqual(build.APP_MATCHES);
+    // The sites a tab opened by the app is read on without a click
+    expect(chrome.host_permissions).toEqual([...build.APP_MATCHES, ...build.AUTO_READ_MATCHES]);
   });
 
   it("runs the app's own scrapers on a page", async () => {

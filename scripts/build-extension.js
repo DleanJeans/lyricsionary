@@ -22,6 +22,23 @@ const APP_MATCHES = [
   'http://localhost/*',
 ];
 
+// Where lyrics are read without a click, in a tab the app opened for a lyrics search (background.js)
+const AUTO_READ_MATCHES = [
+  'https://www.google.com/*',
+  ...[
+    'genius.com',
+    'musixmatch.com',
+    'songlyrics.com',
+    'lyricsify.com',
+    'paroles-musique.com',
+    'letras.com',
+    'letras.mus.br',
+    'lyricstranslate.com',
+    'lyrics.com',
+  ].map((domain) => `https://*.${domain}/*`),
+  'https://lyrics.lyricfind.com/*',
+];
+
 // Loads one of the app's scraper files, which are plain TypeScript with no imports
 function loadAppModule(relativePath) {
   const ts = require('typescript');
@@ -46,14 +63,14 @@ function scrapersSource(detectLogic, scrapeLogic) {
 (() => {
   // true as soon as the page says it has lyrics. A page that loads them late (Musixmatch) or behind a
   // button (Paroles-Musique) says false first and true later, so a false waits a moment for that
-  window.__lyricsionaryDetect = () => new Promise((resolve) => {
+  window.__lyricsionaryDetect = (wait = 3000) => new Promise((resolve) => {
     let falseTimer = null;
     const sendDetectionResult = (hasLyrics) => {
       if (hasLyrics) {
         clearTimeout(falseTimer);
         resolve(true);
       } else if (!falseTimer) {
-        falseTimer = setTimeout(() => resolve(false), 3000);
+        falseTimer = setTimeout(() => resolve(false), wait);
       }
     };
     try {
@@ -136,13 +153,16 @@ function manifestFor(browser, version) {
         32: 'icons/32.png',
       },
     },
-    // A page is only read when the toolbar button is clicked on it
+    // A page is read when the toolbar button is clicked on it, or in a tab the app opened for a lyrics search
     permissions: [
       'activeTab',
       'scripting',
       'storage',
     ],
-    host_permissions: APP_MATCHES,
+    host_permissions: [
+      ...APP_MATCHES,
+      ...AUTO_READ_MATCHES,
+    ],
     content_scripts: [
       {
         matches: APP_MATCHES,
@@ -264,4 +284,5 @@ module.exports = {
   loadAppModule,
   APP_URL,
   APP_MATCHES,
+  AUTO_READ_MATCHES,
 };

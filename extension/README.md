@@ -4,9 +4,12 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
 (https://lyricsionary.expo.app), for sites that won't open in the web app's Web screen.
 
 - The popup runs the app's own scrapers (`src/utils/scrapeLyricsJS.ts`, `detectLyricsJS.ts`) on the page, only when
-  you press **Read this page** in the popup (`activeTab`). The popup shows the installed version. Fix a scraper there and rebuild: the extension picks it up.
+  you press **Read this page** in the popup (`activeTab`), except as below. The popup shows the installed version. Fix a scraper there and rebuild: the extension picks it up.
 - **Send to Lyricsionary** focuses the app's tab or opens one, and the song opens as a new song in the Editor,
   with the page's translations (Genius versions, LyricsTranslate, Musixmatch, Letras). Lyrics.com and LyricFind are read too.
+- **Get lyrics / Search lyrics on Google** in the app: the new tab is read without a click. The extension watches it,
+  through the pages you open there, and sends the first one with lyrics to the app (for 10 minutes). That is why it
+  may read Google and the lyrics sites it knows.
 - **Find IPA on Google** in the app: `app-bridge.js` passes the request to `background.js`, which opens the Google search in a background tab, `google-ipa.js` reads the IPA out of it, and the tab closes. Without the extension the app falls back to copying the IPA by hand.
 - **DeepL on the web app** (Write mode, the Editor's translation): DeepL can't load inside the web app, so `app-bridge.js` passes
   the text to `background.js`, which opens DeepL in a background tab, and `deepl.js` reads the translation and sends it back.

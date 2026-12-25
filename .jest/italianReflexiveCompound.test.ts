@@ -74,6 +74,29 @@ describe('Italian -mi imperatives', () => {
     expect(result?.map((d) => d.text)).toEqual(['give me', 'hand me']);
   });
 
+  it('suggests "call me" for chiamami', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'chiamami' ? page('Verb', compound('chiama', 'chiamare')) : title === 'chiamare' ? page('Verb', 'to <a title="call">call</a>', 'to <a title="name">name</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('chiamami', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['call me', 'name me']);
+  });
+
+  // Definitions as in Wiktionary's chiami page
+  it('suggests "you call" and "call" for chiami', async () => {
+    const form = (text: string) => `<span class="form-of-definition use-with-mention">${text}</span>`;
+    const inflection = `<span class="form-of-definition use-with-mention">inflection of <span class="form-of-definition-link">${link('chiamare')}</span>:</span><ol><li>${form('<a href="./Appendix:Glossary#second_person">second-person</a> singular present indicative')}</li><li>${form('third-person singular imperative')}</li></ol>`;
+    vi.stubGlobal('fetch', async (url: string) => {
+      const title = decodeURIComponent(url.split('/').pop()!);
+      const data = title === 'chiami' ? page('Verb', inflection, form('second-person singular present indicative')) : title === 'chiamare' ? page('Verb', 'to <a title="call">call</a>', 'to <a title="name">name</a>') : null;
+      return data ? { status: 200, ok: true, json: async () => data } : { status: 404, ok: false };
+    });
+    const result = await getWiktionaryDefinitions('chiami', 'Italian');
+    expect(result?.map((d) => d.text)).toEqual(['you call', 'call', 'name']);
+  });
+
   it('reads a definition without a quoted meaning', () => {
     expect(getPronounCompound(compound("di'", 'dire'))).toEqual({ lemma: 'dire', pronoun: 'me', gloss: undefined });
   });

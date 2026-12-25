@@ -3,7 +3,7 @@ import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, pa
 import { FRENCH_SILENT_ENDINGS } from '../languages/french';
 import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../languages/german/ipa';
 import { germanEszettForms } from '../languages/german/spelling';
-import { italianAccentedSpellings } from '../languages/italian';
+import { italianAccentedSpellings, isItalianYouPresent } from '../languages/italian';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 import { wiktionaryFetch } from './wiktionaryFetch';
 import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
@@ -161,7 +161,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 9;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 10;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -433,6 +433,8 @@ export interface WiktionaryEntry {
   pronounLemmas?: Record<string, string>;
   /** Verbs this word is a conjugated form of, with what goes before their meanings, e.g. amare -> "you will" for amerai */
   personLemmas?: Record<string, string>;
+  /** Italian verbs this word is the "you" present of, among other forms, e.g. chiamare for chiami: "you call" beside "call" */
+  youLemmas?: string[];
 }
 
 const PERSON_PRONOUNS: Record<string, string> = { 'first-person singular': 'I', 'second-person singular': 'you', 'first-person plural': 'we', 'second-person plural': 'you' };
@@ -544,6 +546,10 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           // form's meanings are used; with one, the base form still says what word this is a form of
           if (lemma && !entry.lemmas.includes(lemma)) entry.lemmas.push(lemma);
           if (lemma && !formOfGloss && !entry.lemmasWithoutGloss.includes(lemma)) entry.lemmasWithoutGloss.push(lemma);
+          // Italian chiami lists its forms under "inflection of chiamare:", the "you" present among them
+          if (lemma && isItalianYouPresent(definition, language)) {
+            (entry.youLemmas ??= []).push(lemma);
+          }
           if (lemma && !formOfGloss && /\bplural\b/i.test(definition.replace(/<[^>]*>/g, ' ')) && partOfSpeech.toLowerCase() === 'noun') {
             (entry.pluralLemmas ??= []).includes(lemma) || entry.pluralLemmas.push(lemma);
           }
@@ -649,6 +655,11 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
         // The verb's senses only, e.g. not a noun amare
         const verbs = list.filter((d) => d.partOfSpeech.toLowerCase() === 'verb');
         lemmaLists.push((verbs.length > 0 ? verbs : list).map((d) => ({ ...d, text: addPronoun(d.text, pronoun) })));
+        continue;
+      }
+      if (entry.youLemmas?.includes(lemma)) {
+        const verb = list.find((d) => d.partOfSpeech.toLowerCase() === 'verb');
+        lemmaLists.push(verb ? [{ ...verb, text: addPersonPrefix(verb.text, 'you') }, ...list] : list);
         continue;
       }
       lemmaLists.push(entry.pluralLemmas?.includes(lemma) ? list.map(pluralizeDefinition) : list);

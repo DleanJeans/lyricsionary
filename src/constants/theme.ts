@@ -28,6 +28,8 @@ export const Colors = {
   masteryRecalled: '#A3E635',      // Lime
   masteryKnown: '#00B894',         // Green
   spotify: '#1DB954',
+  /** Something needs attention, e.g. no music service connected */
+  orange: '#ff9f43',
 };
 
 export const getMasteryLevelColor = (level?: 'Seen' | 'Recognized' | 'Recalled' | 'Known'): string => {

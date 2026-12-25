@@ -23,8 +23,8 @@ describe('Word Details tabs', () => {
   });
 
   it.each([
-    ['word', ['<LanguageSelect', '<IpaBoxes', '<PronunciationAudio', 'accessibilityLabel="Note"', '<PendingBaseForm', '<WordForms', 'Lowercase “']],
-    ['meanings', ['<WordTransformButtons', '<WordMeanings', '<WordSenseList', '<UnsavedContextCards', 'Add context']],
+    ['word', ['<LanguageSelect', '<IpaBoxes', '<PronunciationAudio', 'accessibilityLabel="Note"', '<PendingBaseForm', '<WordForms']],
+    ['meanings', ['<WordTransformButtons', 'Lowercase “', '<WordMeanings', '<WordSenseList', '<UnsavedContextCards', 'Add context']],
     ['skills', ['<WordSkills', '<WordFacts', '<AnswerHistory']],
   ])('%s has its parts, and no other tab does', (tab, parts) => {
     for (const part of parts) {
@@ -35,7 +35,12 @@ describe('Word Details tabs', () => {
 
   it('Word ends with the note, below the forms', () => {
     expect(pane('word').indexOf('<WordForms')).toBeLessThan(pane('word').indexOf('accessibilityLabel="Note"'));
-    expect(pane('word').indexOf('accessibilityLabel="Note"')).toBeGreaterThan(pane('word').indexOf('Lowercase “'));
+  });
+
+  it('offers Lowercase under Also look up (LYR-387)', () => {
+    const meanings = pane('meanings');
+    expect(meanings.indexOf('Lowercase “')).toBeGreaterThan(meanings.indexOf('<WordTransformButtons'));
+    expect(meanings.indexOf('Lowercase “')).toBeLessThan(meanings.indexOf('<WordMeanings'));
   });
 
   it('go under the browser sheet when it is up, and Save stays under every tab', () => {

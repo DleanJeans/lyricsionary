@@ -1675,37 +1675,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             </View>
           </View>
 
-          {existingWord && hasCapitals(existingWord) && (
-            <TouchableOpacity
-              onPress={async () => {
-                filledLookupRef.current = undefined;
-                const kept = await lowercaseWord(existingWord.id);
-                if (kept) navigation.setParams({ wordId: kept.id, word: kept.word });
-              }}
-              style={styles.lowercaseButton}
-              accessibilityRole="button"
-              accessibilityLabel="Lowercase word and meanings"
-            >
-              <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
-              <Text style={styles.lowercaseText}>Lowercase “{existingWord.word}” and its meanings</Text>
-            </TouchableOpacity>
-          )}
-
-          {!existingWord && displayWord !== displayWord.toLowerCase() && (
-            <TouchableOpacity
-              onPress={() => {
-                filledLookupRef.current = undefined;
-                setDisplayWord(displayWord.toLowerCase());
-              }}
-              style={styles.lowercaseButton}
-              accessibilityRole="button"
-              accessibilityLabel="Lowercase word"
-            >
-              <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
-              <Text style={styles.lowercaseText}>Lowercase “{displayWord}”</Text>
-            </TouchableOpacity>
-          )}
-
           {!existingWord && shownBase && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Forms</Text>
@@ -1806,6 +1775,37 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               extraWords={embedded && showSplit ? split.parts?.map((part) => part.lookup) : undefined}
             />
           </View>
+        )}
+
+        {existingWord && hasCapitals(existingWord) && (
+          <TouchableOpacity
+            onPress={async () => {
+              filledLookupRef.current = undefined;
+              const kept = await lowercaseWord(existingWord.id);
+              if (kept) navigation.setParams({ wordId: kept.id, word: kept.word });
+            }}
+            style={styles.lowercaseButton}
+            accessibilityRole="button"
+            accessibilityLabel="Lowercase word and meanings"
+          >
+            <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
+            <Text style={styles.lowercaseText}>Lowercase “{existingWord.word}” and its meanings</Text>
+          </TouchableOpacity>
+        )}
+
+        {!existingWord && displayWord !== displayWord.toLowerCase() && (
+          <TouchableOpacity
+            onPress={() => {
+              filledLookupRef.current = undefined;
+              setDisplayWord(displayWord.toLowerCase());
+            }}
+            style={styles.lowercaseButton}
+            accessibilityRole="button"
+            accessibilityLabel="Lowercase word"
+          >
+            <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
+            <Text style={styles.lowercaseText}>Lowercase “{displayWord}”</Text>
+          </TouchableOpacity>
         )}
 
         <View style={styles.fieldSection}>
@@ -2070,8 +2070,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
 const styles = StyleSheet.create({
   detailsLoading: { paddingVertical: 48, alignItems: 'center', justifyContent: 'center' },
-  lowercaseButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, alignSelf: 'flex-start' },
-  lowercaseText: { fontSize: 14, color: Colors.primaryLight },
+  lowercaseButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, marginLeft: 16, marginRight: 16, alignSelf: 'flex-start' },
+  lowercaseText: { flexShrink: 1, fontSize: 14, color: Colors.primaryLight },
   noteInput: {
     minHeight: 60,
     textAlignVertical: 'top',

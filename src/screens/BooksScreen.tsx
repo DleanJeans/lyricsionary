@@ -22,8 +22,9 @@ import { bookProgress, useBooks } from '../store/useBooks';
 import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef } from '../services/bookText';
 import { forgetBookFile, readSavedBookFile } from '../services/savedBookFile';
 import { rebuildBook } from '../services/rebuildBook';
-import { countBookWords, hashBytes, parseEpub, type ParsedBook } from '../utils/books/epub';
-import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
+import { setReimportPart, useReimports } from '../store/useReimports';
+import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBook } from '../utils/books/epub';
+import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
@@ -93,6 +94,7 @@ export default function BooksScreen() {
   const signedIn = useSyncStatus((s) => !!s.user);
   const driveSettings = useDriveBooks((s) => s.settings);
   const downloading = useDriveBooks((s) => s.downloading);
+  const reimporting = useReimports((s) => s.parts);
   const checking = useDriveBooks((s) => s.checking);
   const imported = useDriveBooks((s) => s.imported);
   const driveError = useDriveBooks((s) => s.error);
@@ -158,22 +160,27 @@ export default function BooksScreen() {
   // Reimport (LYR-227): reads the book's EPUB again, picking it only when there's no saved one or another file
   // was asked for (LYR-359), and rebuilds its text with today's import, keeping the book
   // itself (title, languages, cover, linked versions), its reading place and the word contexts saved from it
+  // It runs in the background with a bar on the book's card, so several can go at once (LYR-361)
   const reimport = async (book: Book, anotherFile = false) => {
     setMenuBook(null);
-    setError(null);
-    setNotice(null);
+    if (useReimports.getState().parts[book.id] !== undefined) return;
+    const progress = (part: number) => setReimportPart(book.id, part);
+    progress(0);
     try {
       const saved = anotherFile ? null : await readSavedBookFile(book);
       const file = saved ? { data: saved, ref: undefined } : await pickBookFile();
       if (!file) return;
-      setBusy(true);
+      progress(0.1);
+      // Let the bar draw before the file is hashed and unzipped, which holds the thread
       await new Promise((resolve) => setTimeout(resolve, 30));
       let parsed: ParsedBook;
       let changed: boolean;
       const fileHash = hashBytes(file.data);
       try {
-        parsed = parseEpub(file.data);
-        changed = await rebuildBook(book.id, parsed, fileHash);
+        parsed = await parseEpubInSlices(file.data, (part) => progress(0.1 + 0.75 * part));
+        progress(0.85);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        changed = await rebuildBook(book.id, parsed, fileHash, (part) => progress(0.9 + 0.1 * part));
       } catch (e) {
         // A saved file that is no longer this book's EPUB isn't tried again
         if (saved) await forgetBookFile(book.id);
@@ -188,9 +195,9 @@ export default function BooksScreen() {
       void saveBooksToDrive();
       setNotice(reimportNotice(book.title, changed ? parsed.chapters.length : undefined));
     } catch (e) {
-      setError(fileError(e));
+      setError(reimportError(book.title, e));
     } finally {
-      setBusy(false);
+      setReimportPart(book.id, null);
     }
   };
 
@@ -298,6 +305,7 @@ export default function BooksScreen() {
                 group={group}
                 width={tileWidth}
                 part={downloading[first.id]}
+                reimporting={reimporting[first.id]}
                 onOpen={(b) => void open(b)}
                 onMenu={setMenuBook}
               />
@@ -308,6 +316,7 @@ export default function BooksScreen() {
             const progress = bookProgress(item);
             const part = downloading[item.id];
             const away = item.notHere && part === undefined;
+            const rebuilding = reimporting[item.id];
             return (
               <Pressable
                 style={({ pressed }) => [styles.card, columnStyle, away && styles.away, pressed && styles.pressed]}
@@ -323,8 +332,14 @@ export default function BooksScreen() {
                     {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
                     {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
                   </Text>
-                  <Text style={styles.meta}>{placeText(item, progress)}</Text>
-                  <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
+                  {rebuilding !== undefined ? (
+                    <ReimportBar part={rebuilding} />
+                  ) : (
+                    <>
+                      <Text style={styles.meta}>{placeText(item, progress)}</Text>
+                      <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
+                    </>
+                  )}
                 </View>
               </Pressable>
             );
@@ -367,8 +382,14 @@ export default function BooksScreen() {
                           </Text>
                           {!!v.lastOpenedAt && <Text style={styles.meta}>{`${Math.round(progress * 100)}%`}</Text>}
                         </View>
-                        <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
-                        <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
+                        {reimporting[v.id] !== undefined ? (
+                          <ReimportBar part={reimporting[v.id]} thin />
+                        ) : (
+                          <>
+                            <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
+                            <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
+                          </>
+                        )}
                       </View>
                     </Pressable>
                   );
@@ -431,8 +452,10 @@ export default function BooksScreen() {
 
       <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
         <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
-        <SheetAction icon="refresh-outline" label="Reimport from its EPUB" onPress={() => menuBook && reimport(menuBook)} />
-        {!!menuBook && (hasFileRef === menuBook.id || (!!menuBook.driveFileId && !menuBook.driveFileReplaced && driveAvailable())) && (
+        {!!menuBook && reimporting[menuBook.id] === undefined && (
+          <SheetAction icon="refresh-outline" label="Reimport from its EPUB" onPress={() => reimport(menuBook)} />
+        )}
+        {!!menuBook && reimporting[menuBook.id] === undefined && (hasFileRef === menuBook.id || (!!menuBook.driveFileId && !menuBook.driveFileReplaced && driveAvailable())) && (
           <SheetAction icon="document-outline" label="Reimport from another file…" onPress={() => reimport(menuBook, true)} />
         )}
         {sorted.length > 1 && (
@@ -573,7 +596,7 @@ const flagsOf = (book: Book) => book.languages.map((l) => getFlagForLanguage(l))
  * Drive), the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
  * version, with its flag and % read, opens that version.
  */
-function GridTile({ group, width, part, onOpen, onMenu }: { group: Book[]; width: number; part?: number; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
+function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: Book[]; width: number; part?: number; reimporting?: number; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
   const [book] = group;
   const away = book.notHere && part === undefined;
   const progress = bookProgress(book);
@@ -611,6 +634,7 @@ function GridTile({ group, width, part, onOpen, onMenu }: { group: Book[]; width
       </Pressable>
       <View style={styles.tileUnder}>
         <View style={styles.cardText}>
+          {reimporting !== undefined && <ReimportBar part={reimporting} />}
           <Text style={styles.tileTitle}>
             {book.title}
             {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
@@ -646,6 +670,19 @@ function placeText(book: Book, progress: number, withPercent = true): string {
   if (!book.lastOpenedAt) return `Not opened yet · ${book.wordCount.toLocaleString()} words`;
   const chapter = book.chapters[book.position.chapter]?.title ?? `Chapter ${book.position.chapter + 1}`;
   return withPercent ? `${chapter} · ${Math.round(progress * 100)}% read` : chapter;
+}
+
+/** How far a book's reimport is (LYR-361), in place of its reading bar */
+function ReimportBar({ part, thin }: { part: number; thin?: boolean }) {
+  const percent = Math.round(part * 100);
+  return (
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
+      <Text style={styles.reimportText}>{`Reimporting… ${percent}%`}</Text>
+      <View style={[styles.bar, thin && styles.thinBar]}>
+        <View style={[styles.barFill, styles.reimportFill, { width: `${percent}%` }]} />
+      </View>
+    </View>
+  );
 }
 
 /** A book's progress bar, or its download progress, and the Download button for a book that isn't on this device */
@@ -692,6 +729,8 @@ const styles = StyleSheet.create({
   away: { opacity: 0.75 },
   saved: { color: Colors.success },
   downloadFill: { backgroundColor: Colors.success },
+  reimportText: { fontSize: 13, color: Colors.secondary },
+  reimportFill: { backgroundColor: Colors.secondary },
   downloadRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   downloadButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, minHeight: 36 },
   downloadText: { color: Colors.text, fontWeight: '600', fontSize: 14 },

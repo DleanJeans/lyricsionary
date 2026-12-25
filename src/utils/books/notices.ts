@@ -28,6 +28,9 @@ export const noNewBooksNotice = (folder: string): BooksNotice => ({ title: 'No n
 
 export const fileError = (e: unknown): BooksNotice => ({ title: "Couldn't use this file", text: reason(e) });
 
+/** A reimport that failed, naming the book since several can run at once (LYR-361) */
+export const reimportError = (bookTitle: string, e: unknown): BooksNotice => ({ title: "Couldn't reimport", text: `${bookTitle}: ${reason(e)}` });
+
 export const saveError = (e: unknown): BooksNotice => ({ title: "Couldn't save the book", text: reason(e) });
 
 export const noCoverError: BooksNotice = { title: 'No cover found', text: 'This EPUB has no cover picture.' };

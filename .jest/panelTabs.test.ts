@@ -27,6 +27,11 @@ describe('sidebar tabs', () => {
     expect(songs).toContain('<BrowserExtension />');
   });
 
+  it('Songs has an orange warning while Spotify is disconnected (LYR-368)', () => {
+    expect(panel).toContain("key === 'songs' && !connected && { warning: true");
+    expect(read('src/components/TabSwitch.tsx')).toContain('{o.warning ? <Ionicons name="warning" size={12} color={Colors.orange} />');
+  });
+
   it('stay above what scrolls, under the account on the phone', () => {
     expect(panel.indexOf('<SidebarTabs')).toBeLessThan(panel.indexOf('<ScrollView'));
     const drawer = read('src/navigation/DrawerContent.tsx');

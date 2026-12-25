@@ -13,6 +13,8 @@ export interface TabSwitchOption<K extends string> {
   /** With badge: shown as badge/badgeTotal */
   badgeTotal?: number;
   disabled?: boolean;
+  /** On a pill: an orange warning icon after the name (LYR-368) */
+  warning?: boolean;
   /** With underline: a yellow dot, for a tab with unsaved edits (LYR-332) */
   dot?: boolean;
   accessibilityLabel?: string;
@@ -84,6 +86,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           >
             {o.icon ? <Ionicons name={o.icon} size={14} color={on ? Colors.white : Colors.textSecondary} /> : null}
             {iconOnly ? null : <Text style={[styles.text, compact && styles.textCompact, on && styles.textOn]} numberOfLines={1}>{o.label}</Text>}
+            {o.warning ? <Ionicons name="warning" size={12} color={Colors.orange} /> : null}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
                 <Text style={[styles.badgeText, on && styles.textOn]}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
@@ -119,7 +122,7 @@ const styles = StyleSheet.create({
   optionShort: { paddingHorizontal: 8 },
   optionFill: { flex: 1, justifyContent: 'center' },
   // No `flex: 1` here: its zero basis would give every tab the same width
-  optionFit: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 2 },
+  optionFit: { flexGrow: 1, justifyContent: 'center', gap: 2, paddingHorizontal: 0 },
   optionOn: { backgroundColor: Colors.primary },
   optionOff: { opacity: Opacity.disabled },
   text: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },

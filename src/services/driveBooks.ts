@@ -140,9 +140,12 @@ export async function allowDrive(): Promise<void> {
 }
 
 let saving: Promise<void> | null = null;
+/** Asked for while a save ran: a book finished since (LYR-361), so it runs once more */
+let saveAgain = false;
 
 /** Sends every book's text and cover that Drive doesn't have yet, and deletes what waits to be deleted */
 export function saveBooksToDrive({ interactive = false }: { interactive?: boolean } = {}): Promise<void> {
+  if (saving) saveAgain = true;
   saving ??= (async () => {
     if (!useDriveBooks.getState().settings.keep) return;
     await useBooks.getState().loadBooks();
@@ -166,6 +169,10 @@ export function saveBooksToDrive({ interactive = false }: { interactive?: boolea
     }
   })().finally(() => {
     saving = null;
+    if (saveAgain) {
+      saveAgain = false;
+      void saveBooksToDrive({ interactive });
+    }
   });
   return saving;
 }

@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   spotifyTitle: { marginTop: 8 },
   needs: {
     fontSize: 12,
-    color: '#ff9f43',
+    color: Colors.orange,
     backgroundColor: 'rgba(255,159,67,0.1)',
     borderRadius: 8,
     paddingHorizontal: 10,

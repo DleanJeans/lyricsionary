@@ -999,6 +999,10 @@ export default function ReadScreen() {
     if (other.id && other.chapter !== null && visible.besideFrom !== undefined) placeSaver.note(other.id, { chapter: other.chapter, paragraph: visible.besideFrom });
   }, [visible, chapter, placeSaver]);
   useEffect(() => void loadChapterPlaces(), []);
+  // A place still waiting counts the chapters of the text before it was rebuilt (a reimport ending under the reader)
+  useEffect(() => {
+    if (bookId) placeSaver.forget(bookId);
+  }, [book?.textAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // The place waiting is saved when the reader is left, another book opens, or the app goes to the background
   useEffect(() => () => placeSaver.flush(), [bookId, placeSaver]);
   useEffect(() => {

@@ -122,8 +122,11 @@ export const useBooks = create<BooksState>((set, get) => ({
       throw new Error(`This EPUB doesn't look like ${book.title}: hardly any of its text matches, so the book was left as it was.`);
     }
     const remap = placeRemapper(old?.chapters ?? book.chapters, parsed.chapters);
+    // Deleted while this ran (a reimport goes on in the background, LYR-361)
+    if (!get().books.some((b) => b.id === id)) return null;
     await saveBookText({ bookId: id, chapters: parsed.chapters });
-    const position = remap(book.position);
+    // The place as it is now: it may have moved while the old text was read
+    const position = remap(get().books.find((b) => b.id === id)?.position ?? book.position);
     // The rest of the book stays: its title, author, languages, cover and the versions it's linked with
     get().updateBook(id, {
       ...newFile,

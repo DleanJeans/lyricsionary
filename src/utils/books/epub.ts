@@ -563,6 +563,34 @@ function relativePath(base: string, target: string): string {
 }
 
 export function parseEpub(data: Uint8Array): ParsedBook {
+  const steps = parseSteps(data);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * The same, in slices, so the screen draws and can show how far it is (LYR-361): `onProgress` gets 0 to 1, and
+ * other work (another book's reimport) goes on between slices
+ */
+export async function parseEpubInSlices(data: Uint8Array, onProgress: (part: number) => void): Promise<ParsedBook> {
+  const steps = parseSteps(data);
+  let drawn = Date.now();
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (Date.now() - drawn < SLICE_MS) continue;
+    onProgress(step.value);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    drawn = Date.now();
+  }
+}
+
+const SLICE_MS = 40;
+
+/** The parse, stopping often to say how far it is, 0 to 1 */
+function* parseSteps(data: Uint8Array): Generator<number, ParsedBook> {
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(data);
@@ -603,9 +631,19 @@ export function parseEpub(data: Uint8Array): ParsedBook {
   const notesIn = noteFinder((path) => readText(files, path), resolvePath);
 
   const texts: SpineText[] = [];
+  // Each file counts for its size
+  const sizeOf = (idref: string) => {
+    const item = manifest.get(idref);
+    return item && /html|xml/.test(item.type) ? files[resolvePath(opfPath, item.href)]?.length ?? 0 : 0;
+  };
+  const total = spine.reduce((sum, idref) => sum + sizeOf(idref), 0) || 1;
+  let done = 0;
+  const at = (part: number) => 0.05 + 0.85 * (part / total);
   for (const idref of spine) {
     const item = manifest.get(idref);
     if (!item || !/html|xml/.test(item.type)) continue;
+    const size = sizeOf(idref);
+    yield at(done);
     const path = resolvePath(opfPath, item.href);
     const xhtml = readText(files, path);
     if (!xhtml) continue;
@@ -616,25 +654,29 @@ export function parseEpub(data: Uint8Array): ParsedBook {
     const keptNotes: NonNullable<SpineText['notes']> = [];
     const keptLooks: ParagraphLook[] = [];
     const starts: number[][] = [];
-    paragraphs.forEach((p, i) => {
+    for (const [i, p] of paragraphs.entries()) {
+      if (i % 50 === 0) yield at(done + size * (0.5 + (0.5 * i) / paragraphs.length));
       keptAt.push(kept.length);
       const sentences = splitSentences(p, language);
-      if (sentences.length === 0) return;
+      if (sentences.length === 0) continue;
       kept.push(sentences);
       keptNotes.push(notes[i] && placeNotes(p, sentences, notes[i]!));
       keptLooks.push(looks[i]);
       starts.push(sentenceStarts(p, sentences));
-    });
+    }
+    done += size;
     keptAt.push(kept.length);
     const text: SpineText = { path, heading, paragraphs: kept, notes: keptNotes, anchors: new Map([...anchors].map(([id, at]) => [id, keptAt[Math.min(at, keptAt.length - 1)]])) };
     texts.push(text);
     looksOf.push({ text, looks: keptLooks, starts });
   }
+  yield 0.9;
   // What counts as plain text is only known once the whole book is read
   const styles = paragraphStyles(looksOf.map(({ text, looks, starts }) => looks.map((look, i) => ({ look, sentences: text.paragraphs[i], starts: starts[i] }))));
   looksOf.forEach(({ text }, i) => (text.styles = styles[i]));
   const chapters = buildChapters(texts, toc);
   if (chapters.length === 0) throw new EpubError('No text was found in this EPUB', 'empty');
+  yield 0.97;
 
   const found = findCover(files, opfPath, els, manifest);
   const cover = found && found.bytes.length <= MAX_COVER_BYTES ? `data:${found.type};base64,${toBase64(found.bytes)}` : undefined;

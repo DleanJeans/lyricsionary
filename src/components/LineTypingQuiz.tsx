@@ -205,7 +205,7 @@ export default function LineTypingQuiz({
             )}
           </View>
           <Text style={styles.playText}>
-            {canPlay === null ? 'Finding the line on Spotify…' : canPlay ? (playing ? 'Playing the line…' : 'Play the line') : "This line can't be played"}
+            {canPlay === null ? 'Finding the line…' : canPlay ? (playing ? 'Playing the line…' : 'Play the line') : "This line can't be played"}
           </Text>
         </BusyTouchable>
       ) : (

@@ -1,0 +1,131 @@
+import { Ionicons } from '@expo/vector-icons';
+import { NavigationContext } from '@react-navigation/native';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Colors, Radius } from '../constants/theme';
+import { hideYouTubeSong, pauseYouTube, reportYouTubeStatus, showYouTubeSong, useYouTubePicker, type YouTubeControls } from '../services/youtubePlayer';
+import { useStore } from '../store/useStore';
+import type { Song } from '../types';
+import { MAX_TIMING_MS, TIMING_STEP_MS, timingLabel, youTubeErrorText } from '../utils/youtube';
+import { Text } from './Text';
+import YouTubeFrame from './YouTubeFrame';
+
+/** YouTube shows no player smaller than this */
+const MIN_HEIGHT = 200;
+
+/**
+ * The song's YouTube video, above the lyrics on phones and on top of the right panel on wide screens. It
+ * pauses when Learn or the app leaves the screen, as YouTube doesn't allow playing out of sight.
+ */
+export default function YouTubeVideo({ song, note }: { song: Song; /** Said under it, e.g. that there are no synced lyrics */ note?: string }) {
+  const navigation = useContext(NavigationContext);
+  const [controls, setControls] = useState<YouTubeControls | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const controlsRef = useRef<YouTubeControls | null>(null);
+  controlsRef.current = controls;
+  const videoId = song.youtube?.videoId;
+
+  useEffect(() => setError(null), [song.id, videoId]);
+  useEffect(() => {
+    if (controls && videoId) showYouTubeSong(song, controls);
+    // The names, for a song renamed; the timing is read from the song each time
+  }, [controls, song.id, videoId, song.youtube?.offsetMs, song.songName, song.artistName]);
+  useEffect(
+    () => () => {
+      if (controlsRef.current) hideYouTubeSong(controlsRef.current);
+    },
+    []
+  );
+  useEffect(() => {
+    const pause = () => void pauseYouTube().catch(() => {});
+    const offBlur = navigation?.addListener('blur', pause);
+    // A browser tab behind another one plays on, like YouTube's own page
+    const app = Platform.OS === 'web' ? null : AppState.addEventListener('change', (state) => state === 'background' && pause());
+    return () => {
+      offBlur?.();
+      app?.remove();
+    };
+  }, [navigation]);
+
+  return (
+    <View>
+      <View style={styles.frame}>
+        <YouTubeFrame
+          onReady={setControls}
+          onStatus={(status) => controlsRef.current && reportYouTubeStatus(controlsRef.current, status)}
+          onError={(code) => setError(youTubeErrorText(code))}
+          onUnavailable={() => setError("YouTube didn't load. Check the connection, then open the song again.")}
+        />
+      </View>
+      {error ? <Text style={styles.error}>{error}</Text> : note ? <Text style={styles.note}>{note}</Text> : null}
+    </View>
+  );
+}
+
+/** Opens the Pick a video dialog for the song */
+export function PickVideoButton({ song }: { song: Song }) {
+  const open = useYouTubePicker((s) => s.open);
+  const label = song.youtube ? 'Change video' : 'Pick a video';
+  return (
+    <TouchableOpacity style={styles.pick} onPress={() => open(song.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
+      <Text style={styles.pickText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+/** Shifts the lyrics for a video that starts the song later or sooner than the recording they were timed to */
+export function LyricsTiming({ song }: { song: Song }) {
+  const updateSong = useStore((s) => s.updateSong);
+  const video = song.youtube;
+  if (!video) return null;
+  const offset = video.offsetMs ?? 0;
+  const shift = (step: number) => {
+    const next = Math.max(-MAX_TIMING_MS, Math.min(MAX_TIMING_MS, offset + step));
+    void updateSong(song.id, { youtube: { ...video, offsetMs: next || undefined } });
+  };
+  return (
+    <View style={styles.timing}>
+      <Text style={styles.timingLabel}>Lyrics timing</Text>
+      <TouchableOpacity style={styles.step} onPress={() => shift(-TIMING_STEP_MS)} accessibilityRole="button" accessibilityLabel="Lyrics earlier">
+        <Ionicons name="remove" size={18} color={Colors.text} />
+      </TouchableOpacity>
+      <Text style={styles.timingValue}>{timingLabel(offset)}</Text>
+      <TouchableOpacity style={styles.step} onPress={() => shift(TIMING_STEP_MS)} accessibilityRole="button" accessibilityLabel="Lyrics later">
+        <Ionicons name="add" size={18} color={Colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** Wide screens: the video with its name and timing, on top of the right panel */
+export function YouTubePanel({ song, timed, note }: { song: Song; /** The song has synced lyrics to shift */ timed: boolean; note?: string }) {
+  return (
+    <View style={styles.panel}>
+      <YouTubeVideo song={song} note={note} />
+      <View style={styles.panelRow}>
+        <Text style={styles.title}>{song.youtube?.title ?? song.songName}</Text>
+        <PickVideoButton song={song} />
+      </View>
+      {timed ? (
+        <View style={styles.panelRow}>
+          <LyricsTiming song={song} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: { width: '100%', aspectRatio: 16 / 9, minHeight: MIN_HEIGHT, backgroundColor: '#000' },
+  error: { fontSize: 13, lineHeight: 18, color: Colors.danger, paddingHorizontal: 16, paddingTop: 8 },
+  note: { fontSize: 13, lineHeight: 18, color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 8 },
+  pick: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
+  pickText: { fontSize: 13, fontWeight: '700', color: Colors.primaryLight },
+  timing: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  timingLabel: { flex: 1, minWidth: 90, fontSize: 13, color: Colors.text },
+  timingValue: { minWidth: 96, textAlign: 'center', fontSize: 13, fontWeight: '700', color: Colors.text },
+  step: { width: 44, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceLight },
+  panel: { borderBottomWidth: 1, borderBottomColor: Colors.border },
+  panelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  title: { flex: 1, fontSize: 14, color: Colors.text },
+});

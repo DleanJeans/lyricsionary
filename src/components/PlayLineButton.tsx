@@ -3,15 +3,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { warnIfQuiet } from '../utils/volumeWarning';
 import { Alert, Platform, ToastAndroid, TouchableOpacity } from 'react-native';
 import { Colors } from '../constants/theme';
-import { getSpotifyPlayback, pauseSpotify, playSongOnSpotify, resumeSpotify, seekSpotify, spotifyErrorMessage } from '../services/spotify';
+import { getPlayback, musicErrorMessage, pauseMusic, playSong, resumeMusic, seekMusic } from '../services/music';
 import { getSyncedLyrics } from '../services/syncedLyrics';
+import { useStore } from '../store/useStore';
 import type { Song } from '../types';
+import { MUSIC_SOURCES } from '../utils/musicSources';
 import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Plays just this line of the song on Spotify, then pauses. `ready` is null while the song's synced
+ * Plays just this line of the song, then pauses. `ready` is null while the song's synced
  * lyrics load, then whether the line has a time in them.
  */
 export function useLinePlayback(song: Song | undefined, line: string) {
@@ -53,52 +55,54 @@ export function useLinePlayback(song: Song | undefined, line: string) {
     if (playing) {
       setPlaying(false);
       try {
-        await pauseSpotify();
+        await pauseMusic();
       } catch {}
       return;
     }
     setPlaying(true);
     try {
-      const now = await getSpotifyPlayback().catch(() => null);
+      const now = await getPlayback().catch(() => null);
       if (now && isSameTrack(song.songName, song.artistName ?? '', now.trackName, now.artists)) {
-        await seekSpotify(times.start);
-        if (!now.isPlaying) await resumeSpotify();
+        await seekMusic(times.start);
+        if (!now.isPlaying) await resumeMusic();
       } else {
-        await playSongOnSpotify(song.songName, song.artistName ?? '', times.start);
+        await playSong(song.songName, song.artistName ?? '', times.start);
       }
       const end = times.end ?? times.start + 8000;
       const giveUp = Date.now() + end - times.start + 10000;
       let fixes = 0;
       await sleep(800);
       while (runRef.current === run && Date.now() < giveUp) {
-        const current = await getSpotifyPlayback().catch(() => null);
+        const current = await getPlayback().catch(() => null);
         if (!current || !isSameTrack(song.songName, song.artistName ?? '', current.trackName, current.artists) || !current.isPlaying) break;
         const progress = current.progressMs + (Date.now() - current.readAt);
-        // Spotify sometimes starts the song from the top or ignores the seek: go to the line again
+        // The player sometimes starts the song from the top or ignores the seek: go to the line again
         if (progress < times.start - 1000 && fixes < 4) {
           fixes++;
-          await seekSpotify(times.start);
+          await seekMusic(times.start);
           await sleep(700);
           continue;
         }
         if (progress >= end - 150) {
-          await pauseSpotify();
+          await pauseMusic();
           break;
         }
         await sleep(Math.min(500, Math.max(100, end - progress - 200)));
       }
     } catch (e) {
       // iPhones have no toasts
-      if (Platform.OS === 'ios') Alert.alert(spotifyErrorMessage(e));
-      else ToastAndroid?.show?.(spotifyErrorMessage(e), ToastAndroid.SHORT);
+      if (Platform.OS === 'ios') Alert.alert(musicErrorMessage(e));
+      else ToastAndroid?.show?.(musicErrorMessage(e), ToastAndroid.SHORT);
     }
     if (runRef.current === run) setPlaying(false);
   };
-  const ready = !song ? false : lrc === null ? (loaded ? false : null) : !!times;
+  // YouTube only plays in Learn, in view
+  const byEar = useStore((s) => MUSIC_SOURCES[s.musicSource].listening);
+  const ready = !song || !byEar ? false : lrc === null ? (loaded ? false : null) : !!times;
   return { ready, playing, play };
 }
 
-/** Plays just this line of the song on Spotify, then pauses; shown only when the song has synced lyrics */
+/** Plays just this line of the song, then pauses; shown only when the song has synced lyrics */
 export default function PlayLineButton({ song, line, size = 15, style }: { song?: Song; line: string; size?: number; style?: object }) {
   const { ready, playing, play } = useLinePlayback(song, line);
   if (!ready) return null;

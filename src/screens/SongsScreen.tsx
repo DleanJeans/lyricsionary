@@ -13,7 +13,7 @@ import { Text, TextInput } from '../components/Text';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import { Ionicons } from '@expo/vector-icons';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { autoPlaySpotifySong } from '../services/spotify';
+import { autoPlaySong } from '../services/music';
 import { phraseStartsOf } from '../utils/cjkWords';
 import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
@@ -38,6 +38,7 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
 import { buildReviewItems, canReview, dueWords } from '../utils/reviewQuiz';
 import { isQuizSongLocked } from '../utils/quizSongLock';
+import { MUSIC_SOURCES, musicReady } from '../utils/musicSources';
 import { useQuizLockedSongWhileShown } from '../hooks/useQuizLockedSongWhileShown';
 import { resumeReview } from '../navigation/reviewResume';
 import { resumeHostedReview, startReview } from '../navigation/reviewHost';
@@ -129,7 +130,8 @@ export default function SongsScreen() {
   const deleteSong = useStore((s) => s.deleteSong);
   const updateSong = useStore((s) => s.updateSong);
   const [showArchived, setShowArchived] = useState(false);
-  const spotifyConnected = useStore((s) => s.spotifyConnected);
+  // Only Spotify's playlists can be listed
+  const hasPlaylists = useStore((s) => musicReady(s) && MUSIC_SOURCES[s.musicSource].playlists);
   const [showPlaylists, setShowPlaylists] = useState(false);
   const trackSongOpen = useStore((s) => s.trackSongOpen);
   const setMatchedSongs = useStore((s) => s.setMatchedSongs);
@@ -201,7 +203,7 @@ export default function SongsScreen() {
     setTimeout(() => {
       setCurrentSongId(song.id);
       void trackSongOpen(song.id);
-      void autoPlaySpotifySong(song.songName, song.artistName ?? '');
+      void autoPlaySong(song.songName, song.artistName ?? '');
       // Found by searching the lyrics: opens at the line
       const match = searchQuery.trim() && !fillIn ? findLyricMatch(song, searchQuery) : null;
       const focus = match?.original.trim() ? { line: match.original } : undefined;
@@ -702,7 +704,7 @@ export default function SongsScreen() {
 
       <View style={styles.sortRow}>
         {sortChip}
-        {spotifyConnected && (
+        {hasPlaylists && (
           <TouchableOpacity
             style={styles.sortChip}
             onPress={() => setShowPlaylists(true)}

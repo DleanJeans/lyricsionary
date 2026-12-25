@@ -26,6 +26,7 @@ import { findSavedSong } from './src/utils/nowPlaying';
 import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQuizNotification';
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
 import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotifySignOut, restoreSpotifyReturnPath } from './src/services/spotify';
+import { loadMusicSource, refreshPhonePlayerAccess } from './src/services/music';
 import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -453,10 +454,15 @@ function AppContent() {
     })();
   }, [navigationReady, nowPlayingRequest]);
 
-  // Finishes Spotify sign-in when its page sends the app back, and knows whether it's signed in
+  // What plays songs, and whether it can. Finishes Spotify sign-in when its page sends the app back, and knows whether it's signed in
   useEffect(() => {
     const { setSpotifyConnected } = useStore.getState();
     void isSpotifyConnected().then(setSpotifyConnected);
+    void loadMusicSource();
+    // Back from Android's settings, where notification access is allowed
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshPhonePlayerAccess();
+    });
     // Spotify refusing the saved sign-in drops it; Settings must then say "not connected" too
     const stopSignOutWatch = onSpotifySignOut(() => setSpotifyConnected(false));
     const handle = async (url: string | null) => {
@@ -471,6 +477,7 @@ function AppContent() {
     const subscription = Linking.addEventListener('url', ({ url }) => void handle(url));
     return () => {
       subscription.remove();
+      foreground.remove();
       stopSignOutWatch();
     };
   }, []);

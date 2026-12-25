@@ -1,31 +1,33 @@
 import { NavigationContext } from '@react-navigation/native';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { getPlayback, musicErrorMessage, pauseMusic, playSong as playSongFrom, resumeMusic, seekMusic, setMusicRepeat } from '../services/music';
 import {
   findSpotifyTrackUri,
   getSpotifyDevices,
-  getSpotifyPlayback,
   openSpotifyTrack,
-  pauseSpotify,
-  playSongOnSpotify,
-  resumeSpotify,
   playQueuedTrackNow,
   playSpotifyTrack,
   queueSpotifyTrack,
-  seekSpotify,
-  setSpotifyRepeat,
   SpotifyError,
-  spotifyErrorMessage,
-  type SpotifyPlayback,
 } from '../services/spotify';
 import { getSyncedLyrics } from '../services/syncedLyrics';
+import { useYouTubePicker } from '../services/youtubePlayer';
+import { useStore } from '../store/useStore';
 import type { Song } from '../types';
+import { MUSIC_SOURCES, type MusicPlayback, type MusicSourceInfo } from '../utils/musicSources';
 import { isSameTrack, lineAtTime, lineEndTime, lineProgressAt, matchSyncedLines, parseLrc, playbackProgressAt, samePlayback, stepLine } from '../utils/syncedLyrics';
 
 const POLL_MS = 1500;
+/** Players on this device answer at once, so they're asked more often */
+const LOCAL_POLL_MS = 500;
 const TICK_MS = 250;
 
 export interface SpotifyLyricsSync {
-  /** Spotify is playing this song */
+  /** What plays the songs, and what it can do */
+  source: MusicSourceInfo;
+  /** The app playing on the phone, with Phone's player */
+  appName?: string;
+  /** This song is on, playing or paused */
   isThisSong: boolean;
   isPlaying: boolean;
   /** 'loading' until the synced lyrics are looked up, 'none' when LRCLIB has none */
@@ -54,7 +56,7 @@ export interface SpotifyLyricsSync {
   toggleLoop: (lineIndex: number | null) => void;
   /** Plays one line and pauses at its end, e.g. for dictation */
   playLine: (lineIndex: number) => Promise<void>;
-  /** Plays the song from the start, opening the Spotify app first when it isn't running */
+  /** Plays the song from the start, opening the Spotify or music app first when it isn't running */
   playSong: () => Promise<void>;
   /** playSong is finding the song or waiting for Spotify to open */
   startingSong: boolean;
@@ -67,40 +69,44 @@ export interface SpotifyLyricsSync {
   toggleRepeat: () => Promise<void>;
 }
 
-/** Follows Spotify while it plays the song open in Learn, and seeks it by lyric line */
+/** Follows what plays songs (Spotify, or the source picked in the sidebar) while it plays the song open in Learn, and seeks it by lyric line */
 export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], enabled: boolean): SpotifyLyricsSync {
   // Whether Learn shows, told by focus events into a ref: the focus hook drew the whole of Learn again on
   // leaving it, right as the next screen opened
   const navigation = useContext(NavigationContext);
   const focusedRef = useRef(navigation?.isFocused() ?? true);
-  const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
+  const [playback, setPlayback] = useState<MusicPlayback | null>(null);
   const [lrc, setLrc] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const active = enabled && !!song;
+  const source = MUSIC_SOURCES[useStore((s) => s.musicSource)];
 
   const isThisSong = !!song && !!playback && isSameTrack(song.songName, song.artistName ?? '', playback.trackName, playback.artists);
 
   const refresh = useCallback(async () => {
     try {
-      const next = await getSpotifyPlayback();
+      const next = await getPlayback();
       // A poll that tells nothing new keeps the last one, so Learn doesn't draw again every poll
       setPlayback((prev) => (samePlayback(prev, next) ? prev : next));
       setError(null);
     } catch (e) {
-      setError(spotifyErrorMessage(e));
+      setError(musicErrorMessage(e));
       if (e instanceof SpotifyError && e.kind === 'signed-out') setPlayback(null);
     }
   }, []);
 
-  // What Spotify plays, every couple of seconds while Learn is open and shown
+  // Another source plays something else
+  useEffect(() => setPlayback(null), [source]);
+
+  // What's playing, every couple of seconds while Learn is open and shown
   useEffect(() => {
     if (!active) return;
     let timer: ReturnType<typeof setInterval> | null = null;
     const start = () => {
       if (timer) return;
       void refresh();
-      timer = setInterval(() => void refresh(), POLL_MS);
+      timer = setInterval(() => void refresh(), source.id === 'spotify' ? POLL_MS : LOCAL_POLL_MS);
     };
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -121,10 +127,10 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       offFocus?.();
       offBlur?.();
     };
-  }, [active, refresh, navigation]);
+  }, [active, refresh, navigation, source]);
 
   // The song's synced lyrics, looked up once Spotify's track gives its length, or right away
-  const durationMs = isThisSong ? playback?.durationMs : undefined;
+  const durationMs = (isThisSong && playback?.durationMs) || undefined;
   const lookedUpRef = useRef<string | null>(null);
   useEffect(() => {
     if (!active || !song || lookedUpRef.current === song.id) return;
@@ -145,9 +151,9 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
 
   const progress = playback ? playbackProgressAt(playback, now) : 0;
   const currentLine = isThisSong && times.length ? lineAtTime(times, progress) : null;
-  const lineProgress = lineProgressAt(times, currentLine, progress, playback?.durationMs);
+  const lineProgress = lineProgressAt(times, currentLine, progress, durationMs);
   const lineProgressAtNow = (at: number) =>
-    playback && currentLine !== null ? lineProgressAt(times, currentLine, playbackProgressAt(playback, at), playback.durationMs) : 0;
+    playback && currentLine !== null ? lineProgressAt(times, currentLine, playbackProgressAt(playback, at), durationMs) : 0;
 
   // Looping a line: back to its start whenever it ends, so it can be sung along to
   const [loopLine, setLoopLine] = useState<number | null>(null);
@@ -161,18 +167,18 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   }, [song?.id]);
   useEffect(() => {
     if (stopAfterLine === null || !isThisSong || !playback?.isPlaying) return;
-    const end = lineEndTime(times, stopAfterLine, playback.durationMs);
+    const end = lineEndTime(times, stopAfterLine, durationMs);
     if (end === null || progress < end - 150) return;
     setStopAfterLine(null);
-    void run(() => pauseSpotify());
+    void run(() => pauseMusic());
   });
   useEffect(() => {
     if (loopLine === null || !isThisSong || !playback?.isPlaying) return;
     const start = times[loopLine];
-    const end = lineEndTime(times, loopLine, playback.durationMs);
+    const end = lineEndTime(times, loopLine, durationMs);
     if (start == null || end === null) return;
     const outside = progress >= end - 150 || progress < start - 1000;
-    // Spotify reports the seek a moment later, so one seek at a time
+    // The player reports the seek a moment later, so one seek at a time
     if (!outside || Date.now() - loopSeekRef.current < 1500) return;
     loopSeekRef.current = Date.now();
     setLoopCount((count) => count + 1);
@@ -201,15 +207,22 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       await action();
       setError(null);
     } catch (e) {
-      setError(spotifyErrorMessage(e));
+      setError(musicErrorMessage(e));
     }
-    // Spotify takes a moment to report the change
+    // It takes a moment to report the change
     setTimeout(() => void refresh(), 300);
   };
 
   const [startingSong, setStartingSong] = useState(false);
   const playSong = async () => {
     if (!song || startingSong) return;
+    if (source.id === 'youtube' && !song.youtube) return useYouTubePicker.getState().open(song.id);
+    if (source.id !== 'spotify') {
+      setStartingSong(true);
+      await run(() => playSongFrom(song.songName, song.artistName ?? '', 0, true));
+      setStartingSong(false);
+      return;
+    }
     setStartingSong(true);
     let uri: string | null = null;
     try {
@@ -229,13 +242,13 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
             break;
           }
         } catch (retry) {
-          setError(spotifyErrorMessage(retry));
+          setError(musicErrorMessage(retry));
         }
       } else if (uri && e instanceof SpotifyError && e.kind === 'premium') {
         // Without Premium the app can't start it, but the Spotify app can
         await openSpotifyTrack(uri);
       } else {
-        setError(spotifyErrorMessage(e));
+        setError(musicErrorMessage(e));
       }
     } finally {
       setStartingSong(false);
@@ -262,7 +275,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       }
       setError(null);
     } catch (e) {
-      setError(spotifyErrorMessage(e));
+      setError(musicErrorMessage(e));
     }
     setTimeout(() => void refresh(), 500);
   };
@@ -272,10 +285,10 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     if (time === null || time === undefined || !song) return;
     await run(async () => {
       if (isThisSong) {
-        await seekSpotify(time);
-        if (!playback?.isPlaying) await resumeSpotify();
+        await seekMusic(time);
+        if (!playback?.isPlaying) await resumeMusic();
       } else {
-        await playSongOnSpotify(song.songName, song.artistName ?? '', time);
+        await playSongFrom(song.songName, song.artistName ?? '', time, true);
       }
       // Shows the line right away instead of after the next poll
       setPlayback((prev) => (prev ? { ...prev, progressMs: time, readAt: Date.now(), isPlaying: true } : prev));
@@ -283,6 +296,8 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   };
 
   return {
+    source,
+    appName: playback?.appName,
     isThisSong,
     isPlaying: isThisSong && !!playback?.isPlaying,
     timings: lrc === undefined ? 'loading' : lrc && times.some((t) => t !== null) ? 'ready' : 'none',
@@ -301,7 +316,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       const target = stepLine(times, from, step);
       if (target !== null) await seekToLine(target);
     },
-    togglePlay: () => run(() => (playback?.isPlaying ? pauseSpotify() : resumeSpotify())),
+    togglePlay: () => run(() => (playback?.isPlaying ? pauseMusic() : resumeMusic())),
     loopLine,
     loopCount,
     toggleLoop: (lineIndex) => {
@@ -328,7 +343,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     repeating: isThisSong && playback?.repeat === 'track',
     toggleRepeat: async () => {
       const next = playback?.repeat === 'track' ? 'off' : 'track';
-      await run(() => setSpotifyRepeat(next));
+      await run(() => setMusicRepeat(next === 'track'));
       // Shows it right away instead of after the next poll
       setPlayback((prev) => (prev ? { ...prev, repeat: next } : prev));
     },

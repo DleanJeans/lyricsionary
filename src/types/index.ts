@@ -29,6 +29,8 @@ export interface Song {
   lineLanguages?: Record<string, string>;
   /** Hidden from the Songs list, with its words kept */
   archivedAt?: number;
+  /** The YouTube video picked for it, and how much later than the synced lyrics' times its lines are sung */
+  youtube?: { videoId: string; title?: string; offsetMs?: number };
 }
 
 export interface ExtraOriginal {

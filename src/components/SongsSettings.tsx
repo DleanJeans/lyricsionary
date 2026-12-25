@@ -2,14 +2,18 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { ui } from '../constants/theme';
 import BrowserExtension from './BrowserExtension';
-import SpotifyConnect from './SpotifyConnect';
+import MusicSourcePicker from './MusicSourcePicker';
+import MusicToggles from './MusicToggles';
 
-/** The sidebar's Songs tab (LYR-368): Spotify with its switches, and on web the browser extension */
+/** The sidebar's Songs tab (LYR-368): what plays songs, Autoplay and Song mode, and on web the browser extension */
 export default function SongsSettings() {
   return (
     <>
       <View style={styles.card}>
-        <SpotifyConnect />
+        <MusicSourcePicker />
+      </View>
+      <View style={styles.card}>
+        <MusicToggles />
       </View>
       {Platform.OS === 'web' && (
         <View style={styles.card}>

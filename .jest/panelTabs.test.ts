@@ -20,14 +20,15 @@ describe('sidebar tabs', () => {
     expect(pane('progress')).toMatch(/<ProgressStats \/>[\s\S]*<UsageTime \/>/);
   });
 
-  it('Songs has Spotify and the browser extension (LYR-368)', () => {
+  it('Songs has what plays songs, its switches and the browser extension (LYR-368, LYR-164)', () => {
     expect(pane('songs')).toContain('<SongsSettings />');
     const songs = read('src/components/SongsSettings.tsx');
-    expect(songs).toContain('<SpotifyConnect />');
+    expect(songs).toMatch(/<MusicSourcePicker \/>[\s\S]*<MusicToggles \/>/);
+    expect(read('src/components/MusicSourcePicker.tsx')).toContain("{id === 'spotify' && <SpotifyConnect />}");
     expect(songs).toContain('<BrowserExtension />');
   });
 
-  it('Songs has an orange warning while Spotify is disconnected (LYR-368)', () => {
+  it('Songs has an orange warning while the picked source cannot play (LYR-368)', () => {
     expect(panel).toContain("key === 'songs' && !connected && { warning: true");
     expect(read('src/components/TabSwitch.tsx')).toContain('{o.warning ? <Ionicons name="warning" size={12} color={Colors.orange} />');
   });

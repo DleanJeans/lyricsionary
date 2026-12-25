@@ -9,7 +9,7 @@ describe('Learn line hover buttons (LYR-106)', () => {
   it('LearnScreen gives the view an edit button, and a play button only for synced lyrics', () => {
     const src = read('screens/LearnScreen.tsx');
     expect(src).toContain('onEditLine={');
-    expect(src).toMatch(/onPlayLine=\{spotifyConnected && spotify\.timings === 'ready'/);
+    expect(src).toMatch(/onPlayLine=\{musicOn && spotify\.timings === 'ready'/);
   });
   it('the line view wraps each original line in LineHoverActions, which only shows on web while hovered', () => {
     expect(read('components/LearnLyricsView.tsx')).toContain('<LineHoverActions');

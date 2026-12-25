@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
+import { MUSIC_SOURCES, musicReady } from '../utils/musicSources';
 import { isSidebarTab, SIDEBAR_TAB_ICONS_WIDTH, SIDEBAR_TAB_KEY, SIDEBAR_TABS, type SidebarTab } from '../utils/panelTabs';
 import ProgressStats from './ProgressStats';
 import SidebarStreaks from './SidebarStreaks';
@@ -20,12 +21,13 @@ function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (
   const width = useSidebarWidth(sidebarWidthOf);
   // The phone's drawer is too narrow for three icons beside the names
   const names = !isWide || width < SIDEBAR_TAB_ICONS_WIDTH;
-  const connected = useStore((s) => s.spotifyConnected);
+  const connected = useStore(musicReady);
+  const sourceName = useStore((s) => MUSIC_SOURCES[s.musicSource].name);
   const options = SIDEBAR_TABS.map(({ key, label, icon }) => ({
     key,
     label,
     icon: names ? undefined : icon,
-    ...(key === 'songs' && !connected && { warning: true, accessibilityLabel: 'Songs, Spotify disconnected' }),
+    ...(key === 'songs' && !connected && { warning: true, accessibilityLabel: `Songs, ${sourceName} disconnected` }),
   }));
   return (
     <TabSwitch

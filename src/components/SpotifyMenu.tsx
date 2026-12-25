@@ -1,33 +1,37 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+import { playingOn } from '../utils/musicSources';
 import { spotifyMenuStatus } from '../utils/spotifyMenu';
+import MusicSourceIcon, { musicAccent } from './MusicSourceIcon';
 import Popover, { usePopover } from './Popover';
 import SpotifyButton from './SpotifyButton';
 import { Text } from './Text';
 
 /**
- * Learn's Song tab, at the right end of the song/artist row: a Spotify icon that opens a dropdown with
- * Play and Queue (or Pause and On repeat once Spotify plays a song with no synced lyrics) and a line
+ * Learn's Song tab, at the right end of the song/artist row: the icon of what plays songs, that opens a dropdown with
+ * Play and Queue (or Pause and On repeat once it plays a song with no synced lyrics) and a line
  * saying why the full controls aren't there.
  */
 export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
   const { ref, anchor, open, close } = usePopover();
-  const status = spotifyMenuStatus(sync);
+  const { source } = sync;
+  const accent = musicAccent(source.id);
+  const status = spotifyMenuStatus(sync, playingOn(source, sync.appName));
 
   return (
     <>
       <TouchableOpacity
         ref={ref}
-        style={[styles.icon, sync.isThisSong && styles.iconActive]}
+        style={[styles.icon, sync.isThisSong && { borderColor: `${accent}99`, backgroundColor: `${accent}24` }]}
         onPress={open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel="Spotify: play or queue this song"
+        accessibilityLabel={`${source.name}: play ${source.queue ? 'or queue ' : ''}this song`}
       >
-        <MaterialCommunityIcons name="spotify" size={20} color={Colors.spotify} />
+        <MusicSourceIcon source={source.id} size={20} />
       </TouchableOpacity>
       <Popover anchor={anchor} onClose={close}>
         {status ? (
@@ -44,19 +48,19 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
         <View style={styles.buttons}>
           {!sync.isThisSong ? (
             <>
-              <SpotifyButton
+              {source.queue && <SpotifyButton
                 outline
                 icon={sync.queued ? 'play-skip-forward' : 'list'}
-                iconColor={sync.queued ? Colors.spotify : undefined}
+                iconColor={sync.queued ? accent : undefined}
                 label={sync.queued ? 'Play now' : 'Queue'}
                 accessibilityLabel={sync.queued ? 'Skip to this song in the Spotify queue' : 'Add this song to the Spotify queue'}
                 onPress={() => void sync.queueSong()}
-              />
+              />}
               {!sync.queued && (
                 <SpotifyButton
                   icon="play"
                   label={sync.startingSong ? 'Starting...' : 'Play'}
-                  accessibilityLabel="Play this song on Spotify"
+                  accessibilityLabel={`Play this song on ${source.name}`}
                   disabled={sync.startingSong}
                   onPress={() => {
                     close();
@@ -68,7 +72,7 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
           ) : (
             <>
               <SpotifyButton icon={sync.isPlaying ? 'pause' : 'play'} label={sync.isPlaying ? 'Pause' : 'Play'} onPress={() => void sync.togglePlay()} />
-              <SpotifyButton outline icon="infinite" label="On repeat" selected={!!sync.repeating} onPress={() => void sync.toggleRepeat()} />
+              {source.repeat && <SpotifyButton outline icon="infinite" label="On repeat" selected={!!sync.repeating} onPress={() => void sync.toggleRepeat()} />}
             </>
           )}
         </View>
@@ -79,7 +83,6 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
 
 const styles = StyleSheet.create({
   icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
-  iconActive: { borderColor: 'rgba(29,185,84,0.6)', backgroundColor: 'rgba(29,185,84,0.14)' },
   statusRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   status: { flex: 1, fontSize: 13, color: Colors.textSecondary, lineHeight: 18 },
   buttons: { flexDirection: 'row', gap: 8 },

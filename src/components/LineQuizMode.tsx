@@ -5,7 +5,8 @@ import BusyTouchable from './BusyTouchable';
 import { Colors, ui, Radius } from '../constants/theme';
 import { isRomanized } from '../constants/languages';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
-import { pauseQuizSong, playQuizSong } from '../services/spotify';
+import { pauseQuizSong, playQuizSong } from '../services/music';
+import { playingOn } from '../utils/musicSources';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
@@ -90,7 +91,7 @@ export default function LineQuizMode({
         words,
         asked: asked.current,
         counts: wayCounts.current,
-        canDictate: spotify.isThisSong && spotify.times[at] != null,
+        canDictate: spotify.source.listening && spotify.isThisSong && spotify.times[at] != null,
         hasTranslation: !!translationOf(at),
         englishTranslation: lines[at]?.translations.find((t) => t.language === 'English' && t.text.trim())?.text.trim(),
         isIgnored: (word) => ignored(word, finder.languageOf(word) ?? songLanguage),
@@ -178,7 +179,7 @@ export default function LineQuizMode({
             {syncedLine !== null && (
               <View style={styles.following}>
                 <Ionicons name="musical-note" size={12} color={Colors.spotify} />
-                <Text style={styles.followingText}>Following Spotify</Text>
+                <Text style={styles.followingText}>{`Following ${playingOn(spotify.source, spotify.appName)}`}</Text>
               </View>
             )}
           </View>

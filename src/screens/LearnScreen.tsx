@@ -74,7 +74,8 @@ import { getRomanceBaseWord } from '../languages/romance';
 import { romanizeLine } from '../utils/romanize';
 import { buildLyricQuiz, buildMeaningQuiz, followsElision, isTricky, quizKindFor } from '../utils/wordQuiz';
 import { buildSongReview, canReview, dueWords, lineWords, songDueWords } from '../utils/reviewQuiz';
-import { getSpotifyPlayback } from '../services/spotify';
+import { getPlayback } from '../services/music';
+import { SPOTIFY_SONG_MODE_KEY } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import HostedReviewPane, { HostedReviewSession } from '../components/HostedReviewPane';
@@ -98,6 +99,9 @@ import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
 import SpotifyMenu from '../components/SpotifyMenu';
+import YouTubePicker from '../components/YouTubePicker';
+import YouTubeVideo, { LyricsTiming, PickVideoButton, YouTubePanel } from '../components/YouTubeVideo';
+import { musicReady } from '../utils/musicSources';
 import { showsSpotifyBar, showsSpotifyMenu } from '../utils/spotifyMenu';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { setLyricsShown, setStudyLanguage } from '../services/usageTime';
@@ -601,8 +605,10 @@ export default function LearnScreen() {
     setScrollToLine({ index: spot.lineIndex, key: Date.now() });
   };
 
-  // Spotify: follows the song while it plays, highlighting and scrolling to its line, and seeks by line
-  const spotifyConnected = useStore((s) => s.spotifyConnected);
+  // What plays songs (Spotify, the phone's player or YouTube): follows the song while it plays, highlighting and scrolling to its line, and seeks by line
+  const musicOn = useStore(musicReady);
+  const musicSource = useStore((s) => s.musicSource);
+  const [songModeSet] = usePersistedState(SPOTIFY_SONG_MODE_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const wideWordSpacing = useStore((s) => s.wideWordSpacing);
   const annotationGap = useStore((s) => s.annotationGap);
   const cycleAnnotationGap = useStore((s) => s.cycleAnnotationGap);
@@ -616,7 +622,7 @@ export default function LearnScreen() {
   const toggleAutoPlayAudio = useStore((s) => s.toggleAutoPlayAudio);
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
-  const spotify = useSpotifyLyricsSync(song, originalLines, spotifyConnected);
+  const spotify = useSpotifyLyricsSync(song, originalLines, musicOn);
   const nextLine = useNextLineToLearn(song, originalLines);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
   // A long press on a line's word copies the line with its translations, to share it
@@ -719,7 +725,7 @@ export default function LearnScreen() {
     }
     setMode('quiz');
     setSelectedWord(null);
-    // With no song selected, the song Spotify is playing opens. Otherwise one opens only to hold the
+    // With no song selected, the song playing opens. Otherwise one opens only to hold the
     // screen (so the review isn't started over when Learn shows a song), and shows no names until a
     // quiz is asked (placeholderSong)
     if (!activeSongId) {
@@ -732,8 +738,8 @@ export default function LearnScreen() {
         reviewDrivenSong.current = holder;
         navigation.setParams({ songId: holder, byReview: true } as any);
       }
-      if (useStore.getState().spotifyConnected) {
-        void getSpotifyPlayback()
+      if (musicReady(useStore.getState())) {
+        void getPlayback()
           .then((playing) => {
             if (!playing?.isPlaying || getSongsReview()?.key !== hostedReview.key) return;
             const match = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', playing.trackName, playing.artists));
@@ -2225,7 +2231,7 @@ export default function LearnScreen() {
       line={sayLineText}
       language={lineLanguagesOf(sayLineText)?.[0] ?? song?.originalLanguages?.[0] ?? ''}
       findEntry={(word) => ctxFor(wordLanguagesOf(sayLineText, word)).findSavedEntry(word)}
-      onPlay={spotifyConnected && spotify.timings === 'ready' ? () => void spotify.playLine(sayLineIndex) : undefined}
+      onPlay={musicOn && spotify.timings === 'ready' ? () => void spotify.playLine(sayLineIndex) : undefined}
       onSaid={(ids) => void recordLineAnswer(SAY_LINE_TYPE, ids.map((id) => ({ id, correct: true })), sayLineText)}
       onClose={() => setSayLineIndex(null)}
     />
@@ -2403,7 +2409,7 @@ export default function LearnScreen() {
     setLineByLine(next);
   };
   // Swipe the chip row up to fold it away under the title, swipe the title down to bring it back
-  // Swiping down brings back the nearest hidden bar: the chip row, then the Spotify bar
+  // Swiping down brings back the nearest hidden bar: the chip row, then the music bar
   const markBar = <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />;
   const headerInfo = namesHidden ? null : (
     <View style={styles.headerInfo}>
@@ -2443,10 +2449,14 @@ export default function LearnScreen() {
     <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
   ) : null;
 
+  // The song's video, kept out of a quiz unless Song mode plays it there
+  const videoShown = musicSource === 'youtube' && !!song.youtube && !namesHidden && !writing && (!inQuiz || songModeSet);
+  const videoNote = spotify.timings === 'none' ? 'No synced lyrics found for this song, so the lines can\'t follow the video.' : undefined;
+
   const lyricsView = (
     <>
-      {Platform.OS !== 'web' && namesHidden && spotifyConnected && (
-        // No song selected: what Spotify plays that isn't saved, as in Songs, with its lyrics to get
+      {Platform.OS !== 'web' && namesHidden && musicOn && (
+        // No song selected: what's playing that isn't saved, as in Songs, with its lyrics to get
         <View style={styles.nowPlayingWrap}>
           <SpotifyNowPlaying
             onOpen={(opened) => {
@@ -2458,11 +2468,17 @@ export default function LearnScreen() {
           />
         </View>
       )}
-      {spotifyConnected && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
+      {videoShown && !isWide && (
+        <View style={styles.videoWrap}>
+          <YouTubeVideo song={song} note={videoNote} />
+        </View>
+      )}
+      {musicOn && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}
           sync={spotify}
+          folded={videoShown && !isWide && selectedWord !== null}
           selectedLineIndex={selectedLineIndex}
           follow={followSpotify}
           onToggleFollow={() => setFollowSpotify(!followSpotify)}
@@ -2473,7 +2489,13 @@ export default function LearnScreen() {
             void spotify.playLine(lineIndex);
           }}
           onSayLine={inQuiz ? undefined : openSayLine}
-        />
+        >
+          {videoShown && !isWide && (
+            <View style={styles.timingRow}>
+              <LyricsTiming song={song} />
+            </View>
+          )}
+        </SpotifyBar>
       )}
       {hostedReview && !inQuiz && !stripDismissed && !!reviewStatus?.item && (
         <Animated.View exiting={SlideOutUp.duration(220)} style={styles.reviewStripWrap}>
@@ -2565,7 +2587,7 @@ export default function LearnScreen() {
           if (languages.length === 1) navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now(), translationLanguage: languages[0] });
           else setHeldLine(lineIndex);
         }}
-        onPlayLine={spotifyConnected && spotify.timings === 'ready' ? (lineIndex) => void spotify.playLine(lineIndex) : undefined}
+        onPlayLine={musicOn && spotify.timings === 'ready' ? (lineIndex) => void spotify.playLine(lineIndex) : undefined}
         playingLineIndex={spotify.currentLine}
         dictationLineIndex={dictation && !dictation.checked ? dictation.lineIndex : null}
         foundLineIndex={foundLine}
@@ -2606,8 +2628,12 @@ export default function LearnScreen() {
 
   const headerMove = LinearTransition.duration(250);
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
-  // Song tab with Spotify connected and no full controls bar: the Spotify icon opens Play / Queue
-  const spotifyMenu = spotifyConnected && !namesHidden && !inQuiz && showsSpotifyMenu(spotify) ? <SpotifyMenu sync={spotify} /> : null;
+  // Song tab with no full controls bar: the icon of what plays songs opens Play / Queue. On YouTube, the button to
+  // pick the song's video (the right panel has it once there's one, on wide screens)
+  const musicMenu =
+    !musicOn || namesHidden || inQuiz ? null
+    : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
+    : showsSpotifyMenu(spotify) ? <SpotifyMenu sync={spotify} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {
@@ -2626,7 +2652,7 @@ export default function LearnScreen() {
   };
   const headerButtons = (
     <View style={styles.headerRight}>
-      {menuInButtons && spotifyMenu}
+      {menuInButtons && musicMenu}
       {!inQuiz && (
       <TouchableOpacity
         style={[styles.headerBtn, searchOpen && styles.headerBtnOn]}
@@ -2761,7 +2787,7 @@ export default function LearnScreen() {
                 </View>
                 {/* Song mode: why the quiz's song isn't playing, with a way to start it */}
                 {inQuiz && <QuizSongPill songName={song.songName} artistName={song.artistName} />}
-                {!menuInButtons && spotifyMenu}
+                {!menuInButtons && musicMenu}
               </View>
             )}
           </Animated.View>
@@ -2894,7 +2920,9 @@ export default function LearnScreen() {
           </View>
         )}
         {isWide && (
-          <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), lookupParams && learnSplitStyles.rightLookup]}>
+          <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), learnSplitStyles.rightLookup]}>
+            {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} />}
+            <View style={[styles.wideRightStack, !lookupParams && styles.wideRightPad]}>
             {/* While writing, Write mode (over this) shows Word Details in its own panel */}
             {lookupParams && !writing ? (
               <View style={styles.wideRightStack}>
@@ -2905,6 +2933,7 @@ export default function LearnScreen() {
             ) : wordPanel ?? (
               <LearnWordPlaceholder />
             )}
+            </View>
           </View>
         )}
         {/* ── Narrow: the word opens in a sheet sliding over the bottom of the lyrics, so nothing above them moves */}
@@ -2943,6 +2972,7 @@ export default function LearnScreen() {
           </View>
         )}
       </View>
+      <YouTubePicker />
       {markedToast && (
         <View style={styles.toastStack} pointerEvents="box-none">
           <Toast message={markedToast} />
@@ -3073,7 +3103,8 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
-  wideRightStack: { flex: 1 },
+  wideRightStack: { flex: 1, minHeight: 0 },
+  wideRightPad: { padding: 16 },
   wideRightStackLookup: { flex: 1 },
   reviewStrip: {
     flexDirection: 'row',
@@ -3091,6 +3122,8 @@ const styles = StyleSheet.create({
   reviewStripText: { flex: 1, fontSize: 13, color: Colors.primaryLight },
   reviewStripStrong: { flex: 0, fontWeight: '700', color: Colors.text },
   quizPane: { flex: 1 },
+  videoWrap: { marginHorizontal: 16, marginTop: 4 },
+  timingRow: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
   // Review's Songs | Books, pulled up under the mode switch's row

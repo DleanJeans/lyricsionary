@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { MusicSourceId } from '../utils/musicSources';
 import { createListeners } from '../utils/listeners';
 import { isSameTrack } from '../utils/syncedLyrics';
 
@@ -38,6 +39,22 @@ export function pillForState(state: QuizSongStatus['state'], paused = false): { 
   if (state === 'playing') return { label: 'Playing', tone: 'ok', busy: false };
   if (state === 'signed-out') return { label: 'Connect to autoplay', tone: 'disconnected', busy: false };
   return { label: "Can't play", tone: 'warn', busy: false };
+}
+
+/** What the pill says when tapped, by what plays songs */
+export function pillReason(source: MusicSourceId, { state, songName, artistName }: QuizSongStatus): { title: string; why: string } {
+  const cant = `${songName} can't play`;
+  const by = `${songName}${artistName ? ` by ${artistName}` : ''}`;
+  if (source === 'phone') {
+    if (state === 'signed-out') return { title: "Phone's player isn't allowed yet", why: "Allow it in the sidebar's Songs tab and Lyricsionary plays each quiz's song for you." };
+    if (state === 'not-found') return { title: cant, why: `The music app didn't start ${by} when asked. Open it on the song, or play it there yourself.` };
+    return { title: cant, why: 'No music app is open on this phone. Open one and Lyricsionary starts the song.' };
+  }
+  if (source === 'youtube') return state === 'not-found' ? { title: 'No video yet', why: `Pick a YouTube video for ${by}. It is saved with the song.` } : { title: cant, why: "The song's video isn't on screen." };
+  if (state === 'signed-out') return { title: "Spotify isn't connected", why: "Connect it and Lyricsionary plays each quiz's song for you." };
+  if (state === 'not-found') return { title: `${songName} isn't on Spotify`, why: `Spotify has no match for ${by}. Search for it there and play it yourself.` };
+  if (state === 'premium') return { title: cant, why: 'Spotify only lets apps start songs with Spotify Premium.' };
+  return { title: cant, why: "Spotify isn't open on any device. Open it and Lyricsionary starts the song when you come back." };
 }
 
 export function setQuizSongStatus(status: QuizSongStatus | null) {

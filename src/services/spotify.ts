@@ -1,4 +1,5 @@
 import type { Song } from '../types';
+import type { MusicPlayback } from '../utils/musicSources';
 import { createListeners } from '../utils/listeners';
 import { playQuizTrackVia } from '../utils/quizTrackPlayback';
 import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
@@ -37,21 +38,7 @@ interface SpotifyAuth {
   scope?: string;
 }
 
-export interface SpotifyPlayback {
-  isPlaying: boolean;
-  progressMs: number;
-  durationMs: number;
-  trackName: string;
-  artists: string;
-  /** The playing track's Spotify URI */
-  trackUri: string;
-  /** Whether Spotify repeats the track, its playlist, or nothing */
-  repeat: 'off' | 'track' | 'context';
-  /** The playlist, album or other context the track plays from, or null when it plays on its own */
-  contextType: string | null;
-  /** When progressMs was read, to move it along between polls */
-  readAt: number;
-}
+export type SpotifyPlayback = MusicPlayback;
 
 export class SpotifyError extends Error {
   constructor(
@@ -482,7 +469,7 @@ void songModeOn();
  * Where to start the song so the quizzed line isn't played: just after it, by its synced time, else
  * estimated from its place among the lines (also when LRCLIB takes longer than `lrcWaitMs`). A line that comes back (a chorus) starts from the beginning.
  */
-async function startAfterLine(song: Song, line: string, durationMs: number, lrcWaitMs?: number): Promise<number> {
+export async function startAfterLine(song: Song, line: string, durationMs: number, lrcWaitMs?: number): Promise<number> {
   try {
     const norm = (text: string) => text.trim().toLowerCase();
     const target = norm(line);
@@ -514,7 +501,7 @@ async function startAfterLine(song: Song, line: string, durationMs: number, lrcW
 const FADE_OUT_STEPS = 3;
 const FADE_IN_STEPS = 4;
 /** How long the song waits for LRCLIB's synced lyrics before starting from the estimated time */
-const LRC_WAIT_MS = 1200;
+export const LRC_WAIT_MS = 1200;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const setSpotifyVolume = (percent: number) =>

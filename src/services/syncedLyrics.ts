@@ -51,3 +51,15 @@ export async function forgetSyncedLyrics(songId: string): Promise<void> {
   delete cache[songId];
   await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(cache));
 }
+
+/** How long the recording is that LRCLIB's synced lyrics were timed to, to tell which video fits them; null when not known */
+export async function getLyricsDuration(song: Song): Promise<number | null> {
+  try {
+    const params = new URLSearchParams({ track_name: song.songName, artist_name: song.artistName ?? '' });
+    const exact = (await fetchLrclib(`/get?${params}`)) as { syncedLyrics?: string; duration?: number } | null;
+    const timed = exact?.syncedLyrics ? exact : ((await fetchLrclib(`/search?${params}`)) as { syncedLyrics?: string; duration?: number }[] | null)?.find((r) => r.syncedLyrics);
+    return timed?.duration ? timed.duration * 1000 : null;
+  } catch {
+    return null;
+  }
+}

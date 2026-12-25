@@ -3,9 +3,13 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SPOTIFY_SONG_MODE_KEY, getSpotifyPlayback, pauseSpotify, resumeSpotify, openSpotifyAndPlayQuizSong, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
-import { pillForState, pillTapAction, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
+import { getPlayback, openAndPlayQuizSong, pauseMusic, resumeMusic } from '../services/music';
+import { SPOTIFY_SONG_MODE_KEY, searchSpotifyForSong, startSpotifySignIn } from '../services/spotify';
+import { useYouTubePicker } from '../services/youtubePlayer';
+import { useStore } from '../store/useStore';
+import { pillForState, pillReason, pillTapAction, skipQuizSong, useQuizSongStatus } from '../services/quizSongStatus';
 import { isSameTrack } from '../utils/syncedLyrics';
+import { useMusicAccent } from './MusicSourceIcon';
 import Popover, { usePopover } from './Popover';
 import SpotifyButton from './SpotifyButton';
 import { Text } from './Text';
@@ -14,11 +18,13 @@ const DISCONNECTED_ORANGE = '#ff9f43';
 
 /**
  * Song mode, at the right end of Learn's song header in Quiz mode: "Starting song…" while the quiz's song is being started, then a red "Can't play" pill if it
- * couldn't start on Spotify. Tapping it says why and offers to open Spotify and play it (or search
- * for it); then it shows "Opening", and "Playing" for a moment once the song is on.
+ * couldn't start. Tapping it says why and offers to open Spotify (or the music app) and play it, search
+ * for it or pick its video; then it shows "Opening", and "Playing" for a moment once the song is on.
  */
 export default function QuizSongPill({ songName, artistName }: { songName: string; artistName?: string }) {
   const status = useQuizSongStatus();
+  const source = useStore((s) => s.musicSource);
+  const accent = useMusicAccent();
   const popover = usePopover();
   const [paused, setPaused] = useState(false);
   const isPlayingState = status?.state === 'playing';
@@ -29,7 +35,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
     }
     let alive = true;
     const check = () =>
-      getSpotifyPlayback().then(
+      getPlayback().then(
         (p) => alive && setPaused(!!p && !p.isPlaying),
         () => {},
       );
@@ -47,7 +53,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
     if (state === 'playing') {
       const next = pillTapAction(paused) === 'pause';
       setPaused(next);
-      (next ? pauseSpotify() : resumeSpotify()).catch(() => setPaused(!next));
+      (next ? pauseMusic() : resumeMusic()).catch(() => setPaused(!next));
       return;
     }
     if (state === 'starting' || state === 'opening') return;
@@ -60,25 +66,24 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
     look.tone === 'busy'
       ? { style: styles.pillOpening, color: Colors.warning, label: look.label }
       : look.tone === 'ok'
-        ? { style: styles.pillPlaying, color: Colors.spotify, label: look.label }
+        ? { style: { backgroundColor: `${accent}24`, borderColor: `${accent}66` }, color: accent, label: look.label }
         : look.tone === 'disconnected' && state === 'playing'
           ? { style: styles.pillDisconnected, color: Colors.textSecondary, label: look.label }
         : look.tone === 'disconnected'
           ? { style: styles.pillDisconnected, color: DISCONNECTED_ORANGE, label: look.label }
           : { style: styles.pillOff, color: Colors.danger, label: look.label };
-  const why =
-    state === 'signed-out'
-      ? 'Connect it and Lyricsionary plays each quiz\'s song for you.'
-      : state === 'not-found'
-      ? `Spotify has no match for ${status.songName}${status.artistName ? ` by ${status.artistName}` : ''}. Search for it there and play it yourself.`
-      : state === 'premium'
-        ? 'Spotify only lets apps start songs with Spotify Premium.'
-        : 'Spotify isn\'t open on any device. Open it and Lyricsionary starts the song when you come back.';
+  const { title, why } = pillReason(source, status);
 
-  // What the green button does about it; without Premium there is nothing to do
+  // What the button does about it; without Premium there is nothing to do
+  const pickVideo = () => {
+    const song = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', status.songName, status.artistName));
+    if (song) useYouTubePicker.getState().open(song.id);
+  };
   const fix =
     state === 'signed-out'
-      ? {
+      ? source !== 'spotify'
+        ? null
+        : {
           icon: 'link' as const,
           label: 'Connect Spotify',
           run: () => {
@@ -87,11 +92,13 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
             void startSpotifySignIn().catch(() => {});
           },
         }
-      : state === 'no-device'
-        ? { icon: 'play' as const, label: 'Open Spotify & play', run: () => void openSpotifyAndPlayQuizSong() }
-        : state === 'not-found'
-          ? { icon: 'search' as const, label: 'Search on Spotify', run: () => void searchSpotifyForSong(status.songName, status.artistName).catch(() => {}) }
-          : null;
+      : source === 'youtube'
+        ? { icon: 'logo-youtube' as const, label: 'Pick a video', run: pickVideo }
+        : state === 'no-device' || (state === 'not-found' && source === 'phone')
+          ? { icon: 'play' as const, label: source === 'spotify' ? 'Open Spotify & play' : 'Open music app & play', run: () => void openAndPlayQuizSong() }
+          : state === 'not-found'
+            ? { icon: 'search' as const, label: 'Search on Spotify', run: () => void searchSpotifyForSong(status.songName, status.artistName).catch(() => {}) }
+            : null;
 
   return (
     <>
@@ -101,7 +108,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
         onPress={open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening Spotify' : state === 'playing' ? (paused ? 'Paused, tap to play' : 'Playing, tap to pause') : state === 'signed-out' ? 'Spotify isn\'t connected' : 'The song can\'t play on Spotify'}
+        accessibilityLabel={state === 'starting' ? 'Starting the song' : state === 'opening' ? 'Opening the music app' : state === 'playing' ? (paused ? 'Paused, tap to play' : 'Playing, tap to pause') : title}
       >
         {look.busy ? (
           <ActivityIndicator size={12} color={pill.color} />
@@ -112,7 +119,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
       </TouchableOpacity>
       <Popover anchor={popover.anchor} onClose={close}>
         <Text style={styles.popTitle}>
-          {state === 'signed-out' ? 'Spotify isn\'t connected' : state === 'not-found' ? `${status.songName} isn't on Spotify` : `${status.songName} can't play`}
+          {title}
         </Text>
         <Text style={styles.popText}>{why}</Text>
         {fix && (
@@ -155,7 +162,6 @@ const styles = StyleSheet.create({
   pillOff: { backgroundColor: 'rgba(255,107,107,0.14)', borderColor: 'rgba(255,107,107,0.4)' },
   pillOpening: { backgroundColor: 'rgba(253,203,110,0.12)', borderColor: 'rgba(253,203,110,0.4)' },
   pillDisconnected: { backgroundColor: 'rgba(255,159,67,0.14)', borderColor: 'rgba(255,159,67,0.4)' },
-  pillPlaying: { backgroundColor: 'rgba(29,185,84,0.14)', borderColor: 'rgba(29,185,84,0.4)' },
   pillText: { fontWeight: '800' },
   popTitle: { color: Colors.text, fontSize: 14, fontWeight: '700' },
   popText: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, marginTop: -4 },

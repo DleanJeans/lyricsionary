@@ -3,11 +3,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Colors } from '../constants/theme';
-import { getSpotifyPlayback, type SpotifyPlayback } from '../services/spotify';
+import { getPlayback } from '../services/music';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
+import { MUSIC_SOURCES, musicReady, playingOn, type MusicPlayback } from '../utils/musicSources';
 import { isSameTrack, samePlayback } from '../utils/syncedLyrics';
 import MarqueeRow from './MarqueeRow';
+import { useMusicAccent } from './MusicSourceIcon';
 import { Text } from './Text';
 
 const POLL_MS = 10_000;
@@ -19,7 +21,7 @@ const useWhileShown: (effect: () => void | (() => void)) => void = isWeb
   : useFocusEffect;
 
 /**
- * What Spotify is playing, opened in Learn when saved, or its lyrics fetched when not. Above the songs on
+ * What Spotify, or the phone's music app, is playing, opened in Learn when saved, or its lyrics fetched when not. Above the songs on
  * phones; in the sidebar on web (SidebarSpotify)
  */
 export default function SpotifyNowPlaying({
@@ -34,10 +36,13 @@ export default function SpotifyNowPlaying({
   inSidebar?: boolean;
   /** The collapsed sidebar: only the note, as a button */
   compact?: boolean;
-  /** Out of sight (the phone browser's closed drawer): Spotify isn't asked */
+  /** Out of sight (the phone browser's closed drawer): it isn't asked */
   paused?: boolean;
 }) {
-  const connected = useStore((s) => s.spotifyConnected);
+  const source = useStore((s) => s.musicSource);
+  // YouTube only plays a song already open in Learn
+  const connected = useStore((s) => musicReady(s) && s.musicSource !== 'youtube');
+  const accent = useMusicAccent();
   const songs = useStore((s) => s.songs);
   // The sidebar's widths, to tell whether Open / Get lyrics fits beside "Playing on Spotify"
   const [widths, setWidths] = useState({ row: 0, title: 0, action: 0 });
@@ -45,7 +50,9 @@ export default function SpotifyNowPlaying({
     const { width } = e.nativeEvent.layout;
     setWidths((prev) => (prev[part] === width ? prev : { ...prev, [part]: width }));
   };
-  const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
+  const [playback, setPlayback] = useState<MusicPlayback | null>(null);
+  // Another source plays something else
+  useEffect(() => setPlayback(null), [source]);
 
   // While the screen shows (a focus effect, so leaving it draws nothing); a poll that tells nothing new
   // keeps the last one
@@ -55,7 +62,7 @@ export default function SpotifyNowPlaying({
       const refresh = () => {
         // A browser tab left in the background doesn't ask
         if (isWeb && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        return getSpotifyPlayback().then(
+        return getPlayback().then(
           (next) => setPlayback((prev) => (samePlayback(prev, next) ? prev : next)),
           () => setPlayback(null),
         );
@@ -63,26 +70,26 @@ export default function SpotifyNowPlaying({
       void refresh();
       const timer = setInterval(() => void refresh(), POLL_MS);
       return () => clearInterval(timer);
-    }, [connected, paused]),
+    }, [connected, paused, source]),
   );
 
   if (!connected || !playback?.isPlaying || !playback.trackName) return null;
   const saved = songs.find((s) => isSameTrack(s.songName, s.artistName ?? '', playback.trackName, playback.artists));
-  // Spotify lists every artist; the first one is what a lyrics search needs
+  // It lists every artist; the first one is what a lyrics search needs
   const firstArtist = playback.artists.split(', ')[0] ?? '';
 
   const open = () => (saved ? onOpen(saved) : onFetch(playback.trackName, firstArtist));
   const label = saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`;
   if (compact) {
     return (
-      <TouchableOpacity style={[styles.banner, styles.square]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
-        <Ionicons name="musical-note" size={18} color={Colors.spotify} />
+      <TouchableOpacity style={[styles.banner, { borderColor: `${accent}66` }, styles.square]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
+        <Ionicons name="musical-note" size={18} color={accent} />
       </TouchableOpacity>
     );
   }
 
   const action = <Text style={styles.action}>{saved ? (isWeb ? 'Open' : 'Learn') : 'Get lyrics'}</Text>;
-  const spotifyLabel = <Text style={styles.label}>Playing on Spotify</Text>;
+  const spotifyLabel = <Text style={[styles.label, { color: accent }]}>{`Playing on ${playingOn(MUSIC_SOURCES[source], playback.appName)}`}</Text>;
   const track = (
     <Text style={styles.track}>
       {playback.trackName} · {playback.artists}
@@ -95,10 +102,10 @@ export default function SpotifyNowPlaying({
     const beside = widths.row > 0 && widths.title + HEAD_GAP + widths.action <= widths.row;
     const measuredAction = <View onLayout={measure('action')}>{action}</View>;
     return (
-      <TouchableOpacity style={[styles.banner, styles.inSidebar]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
+      <TouchableOpacity style={[styles.banner, { borderColor: `${accent}66` }, styles.inSidebar]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
         <View style={styles.sidebarHead} onLayout={measure('row')}>
           <View style={styles.sidebarTitle} onLayout={measure('title')}>
-            <Ionicons name="musical-note" size={14} color={Colors.spotify} />
+            <Ionicons name="musical-note" size={14} color={accent} />
             {spotifyLabel}
           </View>
           {beside && measuredAction}
@@ -114,12 +121,12 @@ export default function SpotifyNowPlaying({
 
   return (
     <TouchableOpacity
-      style={styles.banner}
+      style={[styles.banner, { borderColor: `${accent}66` }]}
       onPress={open}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name="musical-note" size={18} color={Colors.spotify} />
+      <Ionicons name="musical-note" size={18} color={accent} />
       <View style={styles.text}>
         {spotifyLabel}
         <MarqueeRow style={styles.marquee}>{track}</MarqueeRow>
@@ -141,8 +148,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(29, 185, 84, 0.4)',
-  },
+      },
   // The sidebar's footer spaces its own parts, and is narrower
   inSidebar: { flexDirection: 'column', alignItems: 'stretch', gap: 2, marginBottom: 0, paddingHorizontal: 10 },
   sidebarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -152,7 +158,7 @@ const styles = StyleSheet.create({
   square: { width: 40, height: 40, alignSelf: 'center', justifyContent: 'center', marginBottom: 0, paddingHorizontal: 0, paddingVertical: 0 },
   text: { flex: 1, minWidth: 0 },
   marquee: { flex: 0 },
-  label: { fontSize: 11, color: Colors.spotify, fontWeight: '600' },
+  label: { fontSize: 11, fontWeight: '600' },
   track: { fontSize: 14, color: Colors.text },
   action: { fontSize: 13, color: Colors.primaryLight, fontWeight: '600' },
 });

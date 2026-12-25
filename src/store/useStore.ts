@@ -21,6 +21,8 @@ import type { PortugueseVariant } from '../languages/portuguese';
 import { answerEvent, levelChangeEvent, rekeyHistory, withWordEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
 import { setLineTypingEnv } from '../utils/lineTyping';
+import { canPlayLinesByEar, type MusicSourceId } from '../utils/musicSources';
+import { setCurrentMusicSource } from '../services/musicSource';
 import type { PageAnswer } from '../utils/vocabTest';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
@@ -302,6 +304,12 @@ interface AppState {
   /** Signed in to Spotify, for seeking it by lyric line in Learn */
   spotifyConnected: boolean;
   setSpotifyConnected: (connected: boolean) => void;
+  /** What plays songs on this device, picked in the sidebar's Songs tab. Whether it can play: musicReady (utils/musicSources) */
+  musicSource: MusicSourceId;
+  setMusicSource: (source: MusicSourceId) => void;
+  /** Android lets the app see the phone's music apps (notification access) */
+  phonePlayerAllowed: boolean;
+  setPhonePlayerAllowed: (allowed: boolean) => void;
 
   // Ignore list actions
   loadIgnoredWords: () => Promise<void>;
@@ -929,6 +937,14 @@ export const useStore = create<AppState>((set, get) => ({
   spotifyConnected: false,
   setSpotifyConnected: (connected) => set({ spotifyConnected: connected }),
 
+  musicSource: 'spotify',
+  setMusicSource: (source) => {
+    setCurrentMusicSource(source);
+    set({ musicSource: source });
+  },
+  phonePlayerAllowed: false,
+  setPhonePlayerAllowed: (allowed) => set({ phonePlayerAllowed: allowed }),
+
   setReviewReminder: async (on) => {
     set({ reviewReminder: on });
     await persist(REVIEW_REMINDER_KEY, () => JSON.stringify(on));
@@ -1287,17 +1303,18 @@ export const useStore = create<AppState>((set, get) => ({
 
 }));
 
-// Review's whole-line typing quizzes read the ignored words and whether Spotify can play a line
+// Review's whole-line typing quizzes read the ignored words and whether the music source can play a line
 let lineEnvIgnored: IgnoredWord[] | null = null;
-let lineEnvSpotify: boolean | null = null;
+let lineEnvByEar: boolean | null = null;
 const syncLineTypingEnv = (state: AppState) => {
   if (state.ignoredWords !== lineEnvIgnored) {
     lineEnvIgnored = state.ignoredWords;
     setLineTypingEnv({ isIgnored: makeIgnoredWordChecker(state.ignoredWords) });
   }
-  if (state.spotifyConnected !== lineEnvSpotify) {
-    lineEnvSpotify = state.spotifyConnected;
-    setLineTypingEnv({ spotifyConnected: state.spotifyConnected });
+  const byEar = canPlayLinesByEar(state);
+  if (byEar !== lineEnvByEar) {
+    lineEnvByEar = byEar;
+    setLineTypingEnv({ linesByEar: byEar });
   }
 };
 syncLineTypingEnv(useStore.getState());

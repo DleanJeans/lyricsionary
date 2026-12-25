@@ -5,6 +5,8 @@ import FoldAway, { useSwipe } from './FoldAway';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { Colors } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+import { playingOn } from '../utils/musicSources';
+import MusicSourceIcon, { useMusicAccent } from './MusicSourceIcon';
 import { Text } from './Text';
 
 const PROGRESS_TICK_MS = 250;
@@ -53,9 +55,10 @@ function TogglePill({
   compact?: boolean;
   badge?: string;
 }) {
+  const color = useMusicAccent();
   return (
     <TouchableOpacity
-      style={[styles.pill, compact && styles.pillCompact, on && styles.pillOn, accent && styles.pillAccent]}
+      style={[styles.pill, compact && styles.pillCompact, on && { backgroundColor: color, borderColor: color }, accent && styles.pillAccent]}
       onPress={onPress}
       hitSlop={4}
       accessibilityRole="button"
@@ -90,6 +93,7 @@ function LineProgress({ value: drawnValue, line, playing, progressAt }: { value:
     }, PROGRESS_TICK_MS);
     return () => clearInterval(timer);
   }, [drawnValue, line, playing]);
+  const accent = useMusicAccent();
   const value = progressAt ? tickValue : drawnValue;
   const anim = useRef(new Animated.Value(value)).current;
   const prev = useRef({ value, line });
@@ -105,12 +109,12 @@ function LineProgress({ value: drawnValue, line, playing, progressAt }: { value:
   }, [value, line, playing, anim]);
   return (
     <View style={styles.track}>
-      <Animated.View style={[styles.trackFill, { width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+      <Animated.View style={[styles.trackFill, { backgroundColor: accent, width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
     </View>
   );
 }
 
-/** Spotify controls above the lyrics in Learn: play the song, then replay, step and play by line */
+/** The music controls above the lyrics in Learn: play the song, then replay, step and play by line */
 function SpotifyBarBody({
   sync,
   selectedLineIndex,
@@ -119,6 +123,8 @@ function SpotifyBarBody({
   onDictation,
   onSayLine,
   onHide,
+  folded,
+  children,
 }: {
   sync: SpotifyLyricsSync;
   /** The line of the tapped word, to play from */
@@ -132,10 +138,16 @@ function SpotifyBarBody({
   /** The song's due words, to review from the bar while it plays */
   /** A second swipe up, on the already folded bar, slides the whole bar away */
   onHide: () => void;
+  /** Shown as icons for now, whatever was picked, e.g. to leave room for the word card under a video */
+  folded?: boolean;
+  /** More under the controls, folded away with them */
+  children?: React.ReactNode;
 }) {
+  const accent = useMusicAccent();
+  const { source } = sync;
   // full: everything; icons: header, progress and the buttons as icons. Remembered across launches
   const [mode, setMode] = usePersistedState<BarMode>('@lyricsionary_spotify_bar_mode', 'full', (v): v is BarMode => v === 'full' || v === 'icons');
-  const collapsed = mode !== 'full';
+  const collapsed = folded || mode !== 'full';
   // 1 with the transport out, 0 folded away: it slides and fades with it
   const open = useRef(new Animated.Value(1)).current;
   const [controlsHeight, setControlsHeight] = React.useState<number | null>(null);
@@ -147,12 +159,12 @@ function SpotifyBarBody({
     () => (mode === 'full' ? setMode('icons') : onHide()),
     () => setMode('full')
   );
-  // Line, dictation and loop only work once Spotify plays this song
+  // Line, dictation and loop only work once this song plays
   const canPlaySelected = sync.isThisSong && selectedLineIndex !== null && sync.times[selectedLineIndex] != null;
   // Loops the tapped word's line, or else the one playing
   const lineToLoop = canPlaySelected ? selectedLineIndex : sync.isThisSong ? sync.currentLine : null;
   const looping = sync.loopLine !== null;
-  // Only the error shows here; every other state (no synced lyrics, not playing) lives in the header's Spotify menu
+  // Only the error shows here; every other state (no synced lyrics, not playing) lives in the header's music menu
   const status = sync.error;
   return (
     <View style={styles.container}>
@@ -174,18 +186,18 @@ function SpotifyBarBody({
               onPress={() => setMode(mode === 'full' ? 'icons' : 'full')}
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel={mode === 'full' ? 'Fold the Spotify controls to icons' : 'Show the Spotify controls'}
+              accessibilityLabel={mode === 'full' ? 'Fold the music controls to icons' : 'Show the music controls'}
             >
-              <Ionicons name="musical-note" size={14} color={Colors.spotify} />
+              {source.id === 'spotify' ? <Ionicons name="musical-note" size={14} color={Colors.spotify} /> : <MusicSourceIcon source={source.id} size={16} />}
               <Text style={[styles.headText, { flex: 1 }]} numberOfLines={1}>
                 {sync.currentLine !== null ? `Line ${sync.currentLine + 1} of ${sync.times.length}` : 'Between lines'}
               </Text>
-              <Text style={styles.headState}>{looping ? `Looping ×${sync.loopCount}` : sync.isPlaying ? 'Playing' : 'Paused'}</Text>
+              <Text style={styles.headState}>{looping ? `Looping ×${sync.loopCount}` : `${sync.isPlaying ? 'Playing' : 'Paused'}${source.id === 'phone' ? ` on ${playingOn(source, sync.appName)}` : ''}`}</Text>
               <Ionicons name={mode === 'full' ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textSecondary} />
             </TouchableOpacity>
             {collapsed && (
               <TouchableOpacity
-                style={styles.miniPlay}
+                style={[styles.miniPlay, { backgroundColor: accent }]}
                 onPress={() => void sync.togglePlay()}
                 hitSlop={6}
                 accessibilityRole="button"
@@ -212,7 +224,7 @@ function SpotifyBarBody({
             <LabeledButton icon="play-skip-back" label="Prev line" onPress={() => void sync.stepLine(-1)} />
             <LabeledButton icon="refresh" label="Restart line" onPress={() => void sync.replayLine()} disabled={sync.currentLine === null} />
             <TouchableOpacity
-              style={styles.big}
+              style={[styles.big, { backgroundColor: accent }]}
               onPress={() => void sync.togglePlay()}
               accessibilityRole="button"
               accessibilityLabel={sync.isPlaying ? 'Pause' : 'Play'}
@@ -234,12 +246,13 @@ function SpotifyBarBody({
                 onPress={() => sync.toggleLoop(lineToLoop)}
               />
             )}
-            <TogglePill compact={collapsed} icon="infinite" label="On repeat" on={sync.repeating} onPress={() => void sync.toggleRepeat()} />
+            {source.repeat && <TogglePill compact={collapsed} icon="infinite" label="On repeat" on={sync.repeating} onPress={() => void sync.toggleRepeat()} />}
             <TogglePill compact={collapsed} icon={follow ? 'locate' : 'locate-outline'} label="Auto-scroll" on={follow} onPress={onToggleFollow} />
             {canPlaySelected && <TogglePill compact={collapsed} icon="play" label="Play line" onPress={() => void sync.seekToLine(selectedLineIndex!)} accent />}
-            {canPlaySelected && onDictation && <TogglePill compact={collapsed} icon="create-outline" label="Dictate" onPress={() => onDictation(selectedLineIndex!)} accent />}
+            {canPlaySelected && onDictation && source.listening && <TogglePill compact={collapsed} icon="create-outline" label="Dictate" onPress={() => onDictation(selectedLineIndex!)} accent />}
             {canPlaySelected && onSayLine && <TogglePill compact={collapsed} icon="mic-outline" label="Say line" onPress={() => onSayLine(selectedLineIndex!)} accent />}
           </View>
+          {!collapsed && children}
         </View>
       )}
     </View>
@@ -298,19 +311,18 @@ const styles = StyleSheet.create({
   controlsMeasured: { position: 'absolute', left: 0, right: 0, top: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headTouch: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  miniPlay: { width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.spotify, alignItems: 'center', justifyContent: 'center' },
+  miniPlay: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   headText: { fontSize: 12, fontWeight: '700', color: Colors.text },
   headState: { fontSize: 12, color: Colors.textSecondary },
   track: { marginTop: 10, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  trackFill: { height: 4, backgroundColor: Colors.spotify },
+  trackFill: { height: 4 },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22 },
   labeled: { alignItems: 'center', gap: 2, minWidth: 56 },
   caption: { fontSize: 10, color: Colors.textSecondary },
-  big: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.spotify, alignItems: 'center', justifyContent: 'center' },
+  big: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   toggles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: Colors.border },
   pillCompact: { paddingHorizontal: 9, paddingVertical: 7, minWidth: 36, justifyContent: 'center' },
-  pillOn: { backgroundColor: Colors.spotify, borderColor: Colors.spotify },
   pillAccent: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   pillText: { fontSize: 12, fontWeight: '700', color: Colors.text },
   repeatOn: { backgroundColor: Colors.spotify, borderRadius: 999 },

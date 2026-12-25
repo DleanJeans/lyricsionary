@@ -89,12 +89,12 @@ export function checkLineTyping(line: string, typed: string, graded: LineTypingW
 }
 
 // What Review reads from the app's state to pick lines, set by the store as it changes: the ignored
-// words (by song language) and whether Spotify is signed in to play a line
+// words (by song language) and whether what plays songs can play a line on its own
 let ignoredChecker: (word: string, language: string) => boolean = () => false;
-let spotifyOn = false;
-export function setLineTypingEnv(env: { isIgnored?: (word: string, language: string) => boolean; spotifyConnected?: boolean }) {
+let linesByEar = false;
+export function setLineTypingEnv(env: { isIgnored?: (word: string, language: string) => boolean; linesByEar?: boolean }) {
   if (env.isIgnored) ignoredChecker = env.isIgnored;
-  if (env.spotifyConnected !== undefined) spotifyOn = env.spotifyConnected;
+  if (env.linesByEar !== undefined) linesByEar = env.linesByEar;
 }
 export const isIgnoredForLines = (word: string, language: string) => ignoredChecker(word, language);
-export const canListenToLines = () => spotifyOn;
+export const canListenToLines = () => linesByEar;

@@ -1,5 +1,7 @@
 # Currently Playing Song Reader Feature
 
+Playing songs from Learn, Songs and quizzes (Spotify, the phone's player, YouTube) is in [music-sources.md](music-sources.md).
+
 ## Overview
 This feature allows users to automatically fill in song name and artist name fields in the Editor screen by reading information from currently playing media on their Android device (Spotify, YouTube, etc.).
 

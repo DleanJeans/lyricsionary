@@ -16,7 +16,7 @@ describe('the web sidebar holds the Spotify playing bar', () => {
   it('is web only there, and phone only above the songs and in Learn', () => {
     expect(read('components/SidebarSpotify.tsx')).toContain("if (Platform.OS !== 'web') return null;");
     expect(read('screens/SongsScreen.tsx')).toMatch(/Platform\.OS !== 'web' && \(\s*<SpotifyNowPlaying/);
-    expect(read('screens/LearnScreen.tsx')).toContain("Platform.OS !== 'web' && namesHidden && spotifyConnected");
+    expect(read('screens/LearnScreen.tsx')).toContain("Platform.OS !== 'web' && namesHidden && musicOn");
   });
 
   it('puts the song and the artist on their own lines, the artist in gray', () => {

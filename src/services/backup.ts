@@ -13,6 +13,8 @@ const DEVICE_ONLY_KEYS = [
   // A Spotify sign-in is for this install, and its tokens shouldn't travel in a backup file
   '@lyricsionary_spotify_auth',
   '@lyricsionary_spotify_pending',
+  // What plays songs: a phone's own player isn't there on other devices
+  '@lyricsionary_music_source',
   // When this install last exported, for the sidebar's nudge to back up
   '@lyricsionary_last_backup',
   // Time spent in the app is counted per install

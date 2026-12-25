@@ -37,6 +37,7 @@ import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
+import MoreBelowScroll from './MoreBelowScroll';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
@@ -1311,7 +1312,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <ScrollView style={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <MoreBelowScroll arrow={nextShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -1411,7 +1412,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               )}
               </QuizResumedContext.Provider>
             )}
-          </ScrollView>
+          </MoreBelowScroll>
           {session && finished && !onDone && (
             <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
                 {moreCount > 0 && (

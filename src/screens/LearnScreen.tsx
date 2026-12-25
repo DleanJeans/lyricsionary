@@ -1783,6 +1783,7 @@ export default function LearnScreen() {
   }, [song, ctxFor, words, isListedWord]);
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
+  const [wideHeaderHeight, setWideHeaderHeight] = useState(0);
   // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names
   const [headerCompact, setHeaderCompact] = usePersistedState('@lyricsionary_learn_header_compact', false, (v): v is boolean => typeof v === 'boolean');
   const revealMore = () => {
@@ -2805,19 +2806,11 @@ export default function LearnScreen() {
 
       {launchCover}
 
-      {/* Loading overlay - positioned below header */}
-      {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.loadingText}>Loading song...</Text>
-        </View>
-      )}
-
       {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
           stay mounted when a browser window is resized across the breakpoint */}
       <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
         <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
-          {isWide && learnHeader}
+          {isWide && <View onLayout={(e) => setWideHeaderHeight(e.nativeEvent.layout.height)}>{learnHeader}</View>}
           {inQuiz ? null : markMode ? markBar : actionBar}
           {levelBar}
           {lyricsView}
@@ -2868,6 +2861,14 @@ export default function LearnScreen() {
           >
             {settingsPanel}
           </WordSheet>
+        )}
+        {/* Loading overlay: starts under the header, whose height grows with the switch and long names.
+            Phones have the header above this view; wide layouts have it inside, so it is measured */}
+        {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
+          <View style={[styles.loadingOverlay, isWide && { top: wideHeaderHeight }]}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.loadingText}>Loading song...</Text>
+          </View>
         )}
       </View>
       {markedToast && (
@@ -2981,7 +2982,7 @@ const styles = StyleSheet.create({
   launchOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 30 },
   loadingOverlay: {
     position: 'absolute',
-    top: 60,  // Position below the header
+    top: 0,
     left: 0,
     right: 0,
     bottom: 0,

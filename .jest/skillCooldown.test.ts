@@ -1,10 +1,11 @@
 import { carryFromLevel, skillType, type Skill } from '../src/utils/skills';
 import type { WordEntry } from '../src/types';
-import { answerChanges, dueTypes, isDue, isSkillCoolingDown, nextDue, otherSkillsToday, skillRestedAt, type QuizStats } from '../src/utils/wordQuiz';
+import { answerChanges, dueTypes, isDue, isSkillCoolingDown, nextDue, otherSkillsToday, PAIRED_SKILL, skillDueAt, skillRestedAt, type QuizStats } from '../src/utils/wordQuiz';
 import { dueWords, tallyBySkills } from '../src/utils/reviewQuiz';
 import { mergeWordEntries } from '../src/utils/wordForms';
 
-// LYR-209: each skill has its own 4 hour cooldown, and a quiz of any skill holds the others off for 1 hour
+// LYR-209: each skill has its own 4 hour cooldown. LYR-390: a quiz holds only its paired skill off for 1 hour
+// (Meaning/Writing, Listening/Speaking), and Review waits the hour before asking the word again about any skill
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const now = new Date(2026, 11, 21, 15).getTime();
@@ -26,16 +27,27 @@ const quizAt = (at: number, skillAt?: QuizStats['skillAt']): QuizStats => ({ str
 const skillsOf = (w: WordEntry, at: number) => [...new Set(dueTypes(w, at).map((t) => t.skills[0]))];
 
 describe('skillRestedAt', () => {
-  it('waits 4 hours on the skill asked and 1 hour on the others', () => {
+  it('waits 4 hours on the skill asked, 1 hour on its pair, and not at all on the other pair', () => {
+    for (const asked of ['meaning', 'writing', 'listening', 'speaking'] as Skill[]) {
+      const quiz = quizAt(now, { [asked]: now });
+      for (const s of ['meaning', 'writing', 'listening', 'speaking'] as Skill[]) {
+        expect(skillRestedAt(quiz, s)).toBe(s === asked ? now + 4 * HOUR : s === PAIRED_SKILL[asked] ? now + HOUR : 0);
+      }
+    }
+  });
+  it('keeps the word from being due about any skill for an hour', () => {
     const quiz = quizAt(now, { meaning: now });
-    expect(skillRestedAt(quiz, 'meaning')).toBe(now + 4 * HOUR);
-    expect(skillRestedAt(quiz, 'listening')).toBe(now + HOUR);
+    expect(isSkillCoolingDown(quiz, 'speaking', now)).toBe(false);
+    expect(skillDueAt(quiz, 'speaking')).toBe(now + HOUR);
+    expect(skillDueAt(quiz, 'meaning')).toBe(now + 4 * HOUR);
+    expect(skillDueAt(undefined, 'speaking')).toBe(0);
   });
   it('keeps a skill on its own cooldown after another skill is asked', () => {
     const quiz = quizAt(now, { meaning: now - 2 * HOUR, listening: now });
     expect(skillRestedAt(quiz, 'meaning')).toBe(now + 2 * HOUR);
     expect(skillRestedAt(quiz, 'listening')).toBe(now + 4 * HOUR);
-    expect(skillRestedAt(quiz, 'writing')).toBe(now + HOUR);
+    expect(skillRestedAt(quiz, 'speaking')).toBe(now + HOUR);
+    expect(skillRestedAt(quiz, 'writing')).toBe(now - HOUR);
   });
   it('cools every skill 4 hours for a word last answered before skills had their own times', () => {
     const quiz = quizAt(now);
@@ -97,6 +109,10 @@ describe('otherSkillsToday', () => {
   it('lists the other skills quizzed earlier today, oldest first', () => {
     const quiz = quizAt(now, { writing: now - HOUR, meaning: now - 3 * HOUR, listening: now });
     expect(otherSkillsToday(quiz, 'listening', now)).toEqual(['meaning', 'writing']);
+  });
+  it('leaves out Speaking said right after the answer (LYR-390)', () => {
+    const quiz = quizAt(now, { meaning: now, speaking: now + 5000 });
+    expect(otherSkillsToday(quiz, 'meaning', now + 6000)).toEqual([]);
   });
   it('leaves out yesterday', () => {
     const quiz = quizAt(now, { meaning: now - 20 * HOUR, listening: now });

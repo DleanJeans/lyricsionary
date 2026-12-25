@@ -5,7 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Colors, Radius } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
-import { sayItPoints, TYPE_POINTS } from '../utils/skills';
+import { sayItGain, sayItPoints } from '../utils/skills';
 import HintButton from './HintButton';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
@@ -22,6 +22,8 @@ const HINTS: { hint: SayItHint; icon: string; label: string }[] = [
 export interface SayItState {
   hints: SayItHint[];
   said: boolean;
+  /** The Speaking points saying it added */
+  earned?: number;
   /** The line's other saved words said on their own after it (LYR-374) */
   others?: string[];
   /** What saying the whole line earned, once every word was right */
@@ -29,14 +31,14 @@ export interface SayItState {
 }
 
 /**
- * After a right review answer (LYR-205): say the word into the mic for Speaking points, so Say the word
- * needn't be asked on its own later. The same mic as the Say the word quizzes (SpeakWord.tsx), small, in
+ * After a right review answer (LYR-205): say the word into the mic for its next Speaking quiz's points, so
+ * that quiz needn't be asked on its own later. The same mic as the Say the word quizzes (SpeakWord.tsx), small, in
  * one row. The word's IPA and recording stay hidden until it's said; a hint shows one for 5 points.
  */
 export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry: WordEntry; ipa?: string; state: SayItState; onHint: (hint: SayItHint) => void; onSaid: () => void }) {
   const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: state.said, onRight: onSaid });
-  const points = sayItPoints(state.hints.length);
   if (state.said) {
+    const points = state.earned ?? sayItPoints(state.hints.length);
     return (
       <Animated.View entering={FadeIn.duration(250)} style={styles.done} accessible accessibilityLabel={`Said it, ${points} Speaking points`}>
         <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
@@ -46,6 +48,9 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
     );
   }
   if (speech.off) return null;
+  const now = Date.now();
+  const points = sayItGain(entry, state.hints.length, now);
+  const clean = sayItGain(entry, 0, now);
   const shownIpa = state.hints.includes('ipa') && ipa ? formatIpa(ipa, true) : null;
   return (
     <View style={styles.box}>
@@ -59,7 +64,7 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
           <Text style={styles.status}>{speech.mode === 'dictation' ? speech.note ?? 'Dictate it in the box below' : speakStatus(speech)}</Text>
         </View>
         <View style={styles.points} accessible accessibilityLabel={`Earns ${points} points`}>
-          {state.hints.length ? <Text style={[styles.pointsText, styles.struck]}>+{TYPE_POINTS}</Text> : null}
+          {clean > points ? <Text style={[styles.pointsText, styles.struck]}>+{clean}</Text> : null}
           <Text style={styles.pointsText}>+{points}</Text>
         </View>
       </View>

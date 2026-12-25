@@ -1,7 +1,7 @@
 import type { WordEntry } from '../types';
 import { isCjkWord } from './cjkWords';
 import { lineWordsAt } from './lineQuiz';
-import { afterLineAnswer, afterSayBonus, countsSkill, skillPoints } from './skills';
+import { afterLineAnswer, afterSayBonus, afterTypeAnswer, countsSkill, skillPoints } from './skills';
 import { checkSpokenAnswer, isSkillCoolingDown, skillRestedAt } from './wordQuiz';
 
 /**
@@ -57,6 +57,15 @@ export function sayLineEarn(entry: WordEntry | undefined, now: number): Pick<Say
   const points = Math.round(after - before);
   return points > 0 ? { earn: 'points', points } : { earn: 'full', points: 0 };
 }
+
+/**
+ * Whether a right review answer (of quiz type `typeId`) offers to say the word for Speaking (LYR-205):
+ * whenever Speaking has points left to earn and isn't resting, however often it was said before
+ * (LYR-390). Locked Speaking (Meaning under 50%) only keeps its quizzes from being asked on their own;
+ * the row shows even at 0%.
+ */
+export const offersSayIt = (entry: WordEntry, typeId: string | undefined, now: number): boolean =>
+  sayLineEarn({ ...entry, ...afterTypeAnswer(entry, typeId, true, false, now) }, now).earn === 'points';
 
 /**
  * The line's words to say, in order, each with what saying it earns. A saved word that comes up twice

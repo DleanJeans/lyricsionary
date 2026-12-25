@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { carryFromLevel } from '../src/utils/skills';
 import type { WordEntry } from '../src/types';
 import { joinAnd, nextQuizNote } from '../src/utils/nextQuizNote';
-import { answerChanges } from '../src/utils/wordQuiz';
+import { answerChanges, sayItChanges } from '../src/utils/wordQuiz';
 
 // LYR-209: the Review result says when the word's next quiz counts, and which other skills it had today
 const HOUR = 60 * 60 * 1000;
@@ -28,6 +28,16 @@ describe('nextQuizNote', () => {
     const note = nextQuizNote(after, 'meaning', now);
     expect(note.next?.label).toBe('Next quiz in 1 hour');
     expect(note.next?.skill).not.toBe('meaning');
+    expect(note.earlier).toBeUndefined();
+  });
+
+  it('names Speaking after a Meaning quiz, then the next skill once Speaking was said (LYR-390)', () => {
+    const w = word({ audio: [], skillCarry: { meaning: { easy: 2 }, writing: { easy: 2, hard: 2 } } });
+    const after = answered(w, 'meaning-ipa', now);
+    expect(nextQuizNote(after, 'meaning', now).next).toEqual({ label: 'Next quiz in 1 hour', skill: 'speaking' });
+    const said = { ...after, ...sayItChanges(after, 0, now + 5000) };
+    const note = nextQuizNote(said, 'meaning', now + 6000);
+    expect(note.next?.label).not.toBe('Next quiz in 1 hour');
     expect(note.earlier).toBeUndefined();
   });
 

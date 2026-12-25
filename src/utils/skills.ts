@@ -902,28 +902,28 @@ export function migrateToSkills<W extends SkillWord & { masteryLevel?: MasteryLe
   return { ...w, masteryLevel: scoreLevel(wordScore(w)) };
 }
 
-// ---- Say it for Speaking (LYR-205): after a right review answer, saying the word counts as Say the word ----
+// ---- Say it for Speaking (LYR-205): after a right review answer, saying the word counts as its next Speaking quiz ----
 
-/** The quiz type a word said after a review answer counts as: Say the word, the easy one */
+/** The first quiz type a word said after a review answer counts as: Say the word, the easy one */
 export const SAY_IT_TYPE = 'say-word';
 
-/**
- * Whether a right review answer offers to say the word for Speaking: Speaking is on for its language and
- * Say the word isn't ticked off yet, so saying it now saves that quiz its own turn later. Locked Speaking
- * (Meaning under 50%) only keeps Say the word from being asked on its own; the row shows even at 0%.
- */
-export function offersSayIt(word: SkillWord): boolean {
-  if (!hasNeed(word, 'speak')) return false;
-  return !word.quizTypes?.[SAY_IT_TYPE]?.correct;
-}
+/** The quiz type saying the word counts as now (LYR-390): its next Speaking type not ticked off yet, Say the word first */
+export const sayItType = (word: SkillWord, now: number): string => nextTypeFor(word, 'speaking', now)?.id ?? SAY_IT_TYPE;
 
-/** The points saying it is worth: Say the word's 25, less 5 for each hint taken (the IPA, the recording) */
+/** What the quiz type said keeps: its 25 points, less 5 for each hint taken (the IPA, the recording) */
 export const sayItPoints = (hints: number) => hintedTypePoints(hints);
 
-/** What saying the word after a review answer changes: Say the word ticked off, or with hints the points kept */
+/**
+ * What saying the word after a review answer changes: its next Speaking type ticked off, or with hints the
+ * points kept. A type that counts toward Meaning too gives no single meaning of several its points, as saying a line does.
+ */
 export function afterSayIt(word: SkillWord, hints: number, now: number): SkillChanges {
-  return afterTypeAnswer(word, SAY_IT_TYPE, true, hints > 0, now, undefined, hints > 0 ? sayItPoints(hints) : 0);
+  return typeAnswer(word, sayItType(word, now), true, hints > 0, now, undefined, hints > 0 ? sayItPoints(hints) : 0);
 }
+
+/** The Speaking points saying the word now adds, with that many hints taken */
+export const sayItGain = (word: SkillWord, hints: number, now: number): number =>
+  Math.max(0, Math.round((skillPoints({ ...word, ...afterSayIt(word, hints, now) }, 'speaking') ?? 0) - (skillPoints(word, 'speaking') ?? 0)));
 
 // ---- Quick right answers skip ahead (LYR-285) ----
 

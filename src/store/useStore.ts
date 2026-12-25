@@ -11,7 +11,7 @@ import { languagesOrGuess } from '../utils/guessSongLanguage';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, AnswerDetails, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
-import { answerChanges, lineAnswerChanges, localDay, QuizKind } from '../utils/wordQuiz';
+import { answerChanges, lineAnswerChanges, localDay, QuizKind, sayItChanges } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, savedWordFinder, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
@@ -28,7 +28,7 @@ import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWor
 import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
-import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, afterSayIt, SAY_IT_TYPE, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -809,8 +809,9 @@ export const useStore = create<AppState>((set, get) => ({
     const before = get().words.find((w) => w.id === id);
     if (!before) return;
     const now = Date.now();
-    const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type: SAY_IT_TYPE, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, SAY_IT_TYPE) }));
-    await get().updateWordEntry(id, { ...afterSayIt(before, hints, now), ...answered });
+    const type = sayItType(before, now);
+    const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, type) }));
+    await get().updateWordEntry(id, { ...sayItChanges(before, hints, now), ...answered });
   },
 
   recordWordSaid: async (id) => {

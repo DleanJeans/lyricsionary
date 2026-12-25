@@ -24,8 +24,9 @@ import { endReview, getHostedReview, startReview } from '../navigation/reviewHos
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
+import { offersSayIt } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, offersSayIt, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, sayItGain, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1705,10 +1706,12 @@ function ReviewQuestion({
   const [sayHints, setSayHints] = useState<SayHint[]>(kept?.sayHints ?? []);
   // "I can't say it": the word shows and plays, and saying it after hearing it earns nothing but isn't a miss
   const [cantSay, setCantSay] = useState(!!kept?.cantSay);
-  // After a right answer, saying the word counts as Say the word (LYR-205): offered once the answer is in,
+  // After a right answer, saying the word counts as its next Speaking quiz (LYR-205, LYR-390): offered once the answer is in,
   // for a quiz that neither asked for speech nor played or showed the word's sound (listening, IPA)
   const [sayIt, setSayIt] = useState<SayItState | null>(kept?.sayIt ?? null);
-  const offersSay = !practice && !speak && !listen && !ipa && offersSayIt(entry) && canAskSpeaking();
+  // The saved word, not the one queued: its Speaking may have been earned in an earlier question's line
+  const sayable = useMemo(() => !practice && !speak && !listen && !ipa && offersSayIt(useStore.getState().words.find((w) => w.id === entry.id) ?? entry, item.typeId, Date.now()), [entry, ipa, item.typeId, listen, practice, speak]);
+  const offersSay = sayable && canAskSpeaking();
   const [lineOpen, setLineOpen] = useState(false);
   // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
   const sayItOpen = !!sayIt && !sayIt.said;
@@ -1718,9 +1721,10 @@ function ReviewQuestion({
   };
   // A listening quiz's recording played through once: from here the answer is timed (LYR-279)
   const [heard, setHeard] = useState(false);
-  const saidIt = () => {
+  const saidIt = (word: WordEntry) => {
     const hints = sayIt?.hints.length ?? 0;
-    setSayIt((was) => (was ? { ...was, said: true } : was));
+    const earned = sayItGain(word, hints, Date.now());
+    setSayIt((was) => (was ? { ...was, said: true, earned } : was));
     // The answer itself is saved first, so saying it adds to it rather than being written over
     void flushPendingQuizSaves().then(() => useStore.getState().recordSayIt(entry.id, hints));
   };
@@ -2161,7 +2165,7 @@ function ReviewQuestion({
           // Say it for Speaking, under the kept options (LYR-205)
           bottom: correct && sayIt ? (
             <>
-              {lineOpen ? null : <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={saidIt} />}
+              {lineOpen ? null : <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
               {/* Once the word is said, the rest of its line can be too (LYR-374) */}
               {sayIt.said && line ? (
                 <SayMore

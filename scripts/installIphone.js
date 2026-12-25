@@ -30,6 +30,12 @@ function iphonesFrom(json) {
     }));
 }
 
+/** The same from `xctrace list devices`, in case a newer Xcode writes the list above another way. */
+function iphonesFromTrace(text) {
+  const [, plugged = ''] = text.split(/^== Devices ==$/m);
+  return [...plugged.split(/^== /m)[0].matchAll(/^(.+) \([\d.]+\) \(([0-9A-Fa-f-]{20,})\)$/gm)].map(([, name, udid]) => ({ udid, name, paired: true, reachable: true }));
+}
+
 /** The one to install on, or why there isn't one. */
 function reachable(phones) {
   const ready = phones.filter((phone) => phone.reachable);
@@ -98,7 +104,8 @@ function listIphones() {
   try {
     const run = spawnSync('xcrun', ['devicectl', 'list', 'devices', '--timeout', '10', '--json-output', file], { encoding: 'utf8' });
     if (!fs.existsSync(file)) throw new Stop(`Xcode couldn't list iPhones. If it's in Applications, run: sudo xcode-select -s /Applications/Xcode.app\n${run.stderr ?? ''}`);
-    return iphonesFrom(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const phones = iphonesFrom(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return phones.length ? phones : iphonesFromTrace(spawnSync('xcrun', ['xctrace', 'list', 'devices'], { encoding: 'utf8' }).stdout ?? '');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -189,7 +196,7 @@ async function main() {
   open(phone.udid);
 }
 
-module.exports = { iphonesFrom, reachable, teamsFrom, buildArgs, buildHint };
+module.exports = { iphonesFrom, iphonesFromTrace, reachable, teamsFrom, buildArgs, buildHint };
 
 if (require.main === module) {
   main().catch((error) => {

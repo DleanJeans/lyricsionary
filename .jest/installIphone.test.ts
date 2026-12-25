@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const { buildHint, iphonesFrom, reachable, teamsFrom } = require('../scripts/installIphone.js');
+const { buildHint, iphonesFrom, iphonesFromTrace, reachable, teamsFrom } = require('../scripts/installIphone.js');
 const fixture = (name: string) => path.join(__dirname, 'fixtures/iphone', name);
 
 // The shape `xcrun devicectl list devices --json-output` writes; Xcode 27 also lists simulators there
@@ -26,6 +26,22 @@ describe('finding the iPhone', () => {
       ),
     );
     expect(reachable(phones).map((phone: { udid: string }) => phone.udid)).toEqual(['HERE']);
+  });
+
+  it('reads the other list Xcode has, without the Mac, offline iPhones and simulators', () => {
+    const list = [
+      '== Devices ==',
+      'My MacBook (5B0D2C1E-1111-2222-3333-444455556666)',
+      "Test iPhone (27.3.1) (00008130-001A2B3C4D5E6F70)",
+      '',
+      '== Devices Offline ==',
+      'Old iPhone (26.1) (00008101-000A2B3C4D5E6F70)',
+      '',
+      '== Simulators ==',
+      'iPhone 18 Pro Simulator (27.1) (F852F897-E237-4900-A00E-504F5C61EED1)',
+    ].join('\n');
+    expect(iphonesFromTrace(list)).toEqual([{ udid: '00008130-001A2B3C4D5E6F70', name: "Test iPhone", paired: true, reachable: true }]);
+    expect(iphonesFromTrace('')).toEqual([]);
   });
 
   it('says what to do when there is none, or it does not trust the Mac', () => {
@@ -60,7 +76,7 @@ describe('the whole run, with stand-ins for Apple\'s tools', () => {
     writeFileSync(path.join(dir, 'devices.json'), JSON.stringify(list));
     const stubs = {
       security: `case "$1" in find-identity) cat "${fixture('identities.txt')}";; *) cat "${fixture('certificates.txt')}";; esac`,
-      xcrun: 'echo "xcrun $*" >> "$CALLS/calls"\ncase "$*" in *"list devices"*) for last; do :; done; cp "$CALLS/devices.json" "$last";; esac',
+      xcrun: 'echo "xcrun $*" >> "$CALLS/calls"\ncase "$*" in *"devicectl list devices"*) for last; do :; done; cp "$CALLS/devices.json" "$last";; esac',
       xcodebuild: `echo "xcodebuild $*" >> "$CALLS/calls"\n${xcodebuild}`,
       plutil: 'echo com.dleanjeans.lyricsionary.free',
     };

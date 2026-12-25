@@ -1,39 +1,47 @@
 name: iOS test build
 
-# Feasibility check: builds an unsigned iOS simulator app on a GitHub macOS runner.
-# Needs no Apple Developer account. Run it from the Actions tab.
+# Temporary, on this branch only: checks the free iPhone version without an Apple account
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  APP_VARIANT: free
+  EXPO_NO_TELEMETRY: 1
+
 jobs:
-  ios-simulator:
-    name: Build iOS simulator app
-    runs-on: macos-26
+  simulator:
+    name: Open in simulator (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup environment
-        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
-        with:
-          expo-token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Build simulator app
-        run: eas build --platform ios --profile ios-simulator --local --non-interactive --output ./lyricsionary-ios-simulator.tar.gz
-
-      - name: Upload build
-        uses: actions/upload-artifact@v4
-        with:
-          name: lyricsionary-ios-simulator
-          path: ./lyricsionary-ios-simulator.tar.gz
-
-      - name: Notify
-        if: ${{ always() }}
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          OK: ${{ job.status == 'success' }}
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: xcodebuild -version; sw_vers
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec expo prebuild --platform ios --clean
+        env: { CI: 1 }
+      - name: Build
         run: |
-          [[ -z "$NTFY_TOPIC" ]] && exit 0
-          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          if [[ "$OK" == "true" ]]; then title="lyricsionary: iOS simulator build ready"; else title="lyricsionary: iOS simulator build FAILED"; fi
-          curl -fsS -H "Title: $title" -H "Click: $run_url" -d "iOS test build" "https://ntfy.sh/$NTFY_TOPIC" || true
+          xcodebuild -workspace ios/Lyricsionary.xcworkspace -scheme Lyricsionary -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build > build.log 2>&1 || { grep -nE "error:" build.log | head -40; tail -60 build.log; exit 1; }
+      - name: Open
+        run: |
+          app=build/Build/Products/Release-iphonesimulator/Lyricsionary.app; id=com.dleanjeans.lyricsionary.free
+          dev=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|test("^iPhone [0-9]+( Pro)?$"))][-1].udid')
+          xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b > /dev/null; xcrun simctl install "$dev" "$app"; uptime
+          shot() { xcrun simctl io "$dev" screenshot $1.png >/dev/null 2>&1; echo "shot $1 $(date +%T)"; }
+          pid() { xcrun simctl spawn "$dev" launchctl list | grep "$id" | awk '{print $1}'; }
+          echo "first $(date +%T)"; xcrun simctl launch "$dev" $id; sleep 12; shot a; sample $(pid) 2 -file s1.txt >/dev/null 2>&1 || true; sleep 15; shot b; sample $(pid) 2 -file s2.txt >/dev/null 2>&1 || true; sleep 60; shot c
+          echo "second $(date +%T)"; xcrun simctl terminate "$dev" $id; xcrun simctl launch "$dev" $id; sleep 15; shot d; sample $(pid) 2 -file s3.txt >/dev/null 2>&1 || true; sleep 25; shot e; uptime
+          for s in s1 s2 s3; do echo "== $s"; awk '/AsyncFunctionQueue|main-thread/{f=1} /Thread_/&&!/AsyncFunctionQueue|main-thread/{f=0} /Total number|Binary Images/{exit} f' $s.txt | cut -c1-240 | head -90; done
+          echo "== log"; xcrun simctl spawn "$dev" log show --last 4m --style compact --predicate '(process == "Lyricsionary" AND (eventMessage CONTAINS[c] "font" OR messageType == error OR messageType == fault)) OR process CONTAINS "font"' | cut -c1-260 | awk '!s[substr($0,60)]++' | head -120 || true
+          for n in a b c d e; do sips -Z 600 -s format jpeg -s formatOptions 40 $n.png --out $n.jpg >/dev/null; echo "BEGIN $n"; base64 -i $n.jpg | fold -w 200; echo "END $n"; done

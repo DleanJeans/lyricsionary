@@ -25,6 +25,13 @@ describe('the web sidebar holds the Spotify playing bar', () => {
     expect(src).toContain("sidebarArtist: { fontSize: 13, color: Colors.textSecondary }");
   });
 
+  it('puts Open / Get lyrics beside the heading when it fits, else centered at the bottom', () => {
+    const src = read('components/SpotifyNowPlaying.tsx');
+    expect(src).toContain('widths.title + HEAD_GAP + widths.action <= widths.row');
+    expect(src).toMatch(/\{beside && measuredAction\}[\s\S]*\{!beside && <View style=\{styles\.sidebarAction\}>/);
+    expect(src).toContain("sidebarAction: { alignSelf: 'center' }");
+  });
+
   it('says Open on web and Learn on phones', () => {
     expect(read('components/SpotifyNowPlaying.tsx')).toContain("isWeb ? 'Open' : 'Learn'");
   });

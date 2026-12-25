@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getSpotifyPlayback, type SpotifyPlayback } from '../services/spotify';
 import { useStore } from '../store/useStore';
@@ -11,6 +11,7 @@ import MarqueeRow from './MarqueeRow';
 import { Text } from './Text';
 
 const POLL_MS = 10_000;
+const HEAD_GAP = 8;
 const isWeb = Platform.OS === 'web';
 // The web sidebar isn't a screen, so there's no focus to follow: it reads while it's there
 const useWhileShown: (effect: () => void | (() => void)) => void = isWeb
@@ -38,6 +39,12 @@ export default function SpotifyNowPlaying({
 }) {
   const connected = useStore((s) => s.spotifyConnected);
   const songs = useStore((s) => s.songs);
+  // The sidebar's widths, to tell whether Open / Get lyrics fits beside "Playing on Spotify"
+  const [widths, setWidths] = useState({ row: 0, title: 0, action: 0 });
+  const measure = (part: keyof typeof widths) => (e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout;
+    setWidths((prev) => (prev[part] === width ? prev : { ...prev, [part]: width }));
+  };
   const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
 
   // While the screen shows (a focus effect, so leaving it draws nothing); a poll that tells nothing new
@@ -82,19 +89,25 @@ export default function SpotifyNowPlaying({
     </Text>
   );
 
-  // The sidebar is narrow: the song and the artist each get a line of its whole width, and wrap
+  // The sidebar is narrow: the song and the artist each get a line of its whole width, and wrap. Open / Get
+  // lyrics sits beside "Playing on Spotify" when there's room, else centered at the bottom
   if (inSidebar) {
+    const beside = widths.row > 0 && widths.title + HEAD_GAP + widths.action <= widths.row;
+    const measuredAction = <View onLayout={measure('action')}>{action}</View>;
     return (
       <TouchableOpacity style={[styles.banner, styles.inSidebar]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
-        <View style={styles.sidebarHead}>
-          <Ionicons name="musical-note" size={14} color={Colors.spotify} />
-          {spotifyLabel}
+        <View style={styles.sidebarHead} onLayout={measure('row')}>
+          <View style={styles.sidebarTitle} onLayout={measure('title')}>
+            <Ionicons name="musical-note" size={14} color={Colors.spotify} />
+            {spotifyLabel}
+          </View>
+          {beside && measuredAction}
         </View>
         <View>
           <Text style={styles.track}>{playback.trackName}</Text>
           <Text style={styles.sidebarArtist}>{playback.artists}</Text>
         </View>
-        <View style={styles.sidebarAction}>{action}</View>
+        {!beside && <View style={styles.sidebarAction}>{measuredAction}</View>}
       </TouchableOpacity>
     );
   }
@@ -132,9 +145,10 @@ const styles = StyleSheet.create({
   },
   // The sidebar's footer spaces its own parts, and is narrower
   inSidebar: { flexDirection: 'column', alignItems: 'stretch', gap: 2, marginBottom: 0, paddingHorizontal: 10 },
-  sidebarHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sidebarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sidebarTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sidebarArtist: { fontSize: 13, color: Colors.textSecondary },
-  sidebarAction: { alignSelf: 'flex-end' },
+  sidebarAction: { alignSelf: 'center' },
   square: { width: 40, height: 40, alignSelf: 'center', justifyContent: 'center', marginBottom: 0, paddingHorizontal: 0, paddingVertical: 0 },
   text: { flex: 1, minWidth: 0 },
   marquee: { flex: 0 },

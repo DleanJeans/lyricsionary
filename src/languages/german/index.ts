@@ -6,7 +6,8 @@ import { hasLanguage } from '..';
 // - separableVerbs.ts: verbs whose particle sits apart (hört … auf -> aufhören)
 // - ipa.ts: IPA put together for forms Wiktionary gives none (gewartet, Tage, kauf')
 // - spelling.ts: Swiss ss spellings looked up as ß (heiss -> heiß)
-// - nouns.ts: nouns are written with a capital, so a typed answer must start with one
+// - nouns.ts: nouns are written with a capital, so a typed answer must start with one, and a lowercase
+//   one suggests its capitalized form (traum -> Traum)
 
 /** Whether any of a song's (or a word's) languages is German, as a name or code */
 export function isGermanLanguage(languages?: readonly (string | null | undefined)[] | null): boolean {

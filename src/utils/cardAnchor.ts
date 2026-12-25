@@ -9,6 +9,15 @@ export interface CardAnchor {
   offset: number;
 }
 
+/** Room left over the looked-up line's card, for the "Contexts" label */
+export const START_OFFSET = 36;
+/** A card this far down the screen at most (part of its height) is in view already, so the page isn't scrolled to it */
+const NEAR_TOP = 0.3;
+
+export function isNearTop(cardY: number, viewportHeight: number): boolean {
+  return cardY <= viewportHeight * NEAR_TOP;
+}
+
 interface AnchorableBlock {
   uid: number;
   context: string;

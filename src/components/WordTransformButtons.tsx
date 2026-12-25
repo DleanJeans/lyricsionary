@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Colors, ui, Radius } from '../constants/theme';
 import { getLowercaseVersion, getWordTransforms, hasHyphenInMiddle, isCapitalized } from '../utils/wordTransform';
 import { getCachedWiktionaryEntry, hasWiktionaryEntry } from '../utils/wiktionary';
+import { findCapitalizedNoun } from '../languages/german/nouns';
 
 interface WordTransformButtonsProps {
   word: string;
@@ -66,6 +67,20 @@ export default function WordTransformButtons({
     };
   }, [lowercaseWord]);
 
+  // A German noun typed in lowercase (traum) finds nothing, so its capitalized form is suggested instead
+  const wordLanguage = language || originalLanguages?.[0];
+  const [capitalizedNoun, setCapitalizedNoun] = useState<string | null>(null);
+  useEffect(() => {
+    setCapitalizedNoun(null);
+    let cancelled = false;
+    findCapitalizedNoun(word, wordLanguage).then((noun) => {
+      if (!cancelled) setCapitalizedNoun(noun);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [word, wordLanguage]);
+
   // Get all transformed versions of the word
   // A phrase's own words, e.g. give and up in "give up", hört and auf in "hört … auf"
   const phraseWords = /\s/.test(word.trim())
@@ -78,7 +93,7 @@ export default function WordTransformButtons({
     : [];
   const transforms = [
     ...new Set([
-      ...(isPhrase ? [] : getWordTransforms(word, language || originalLanguages?.[0])),
+      ...(isPhrase ? [] : getWordTransforms(word, wordLanguage)),
       ...phraseWords,
       ...hyphenParts,
       ...extraWords,
@@ -103,25 +118,38 @@ export default function WordTransformButtons({
     }, { navigation });
   };
 
-  if (compact && wordsToShow.length === 0) return null;
+  const renderButton = (lookupWord: string, index: number) => (
+    <TouchableOpacity
+      key={`${lookupWord}-${index}`}
+      accessibilityLabel={`Look up ${lookupWord}`}
+      style={compact ? styles.buttonCompact : styles.button}
+      onPress={() => handleLookup(lookupWord)}
+    >
+      {(!compact || lookupWord === word) && <Ionicons name="search" size={16} color={Colors.primaryLight} />}
+      {lookupWord !== word && (
+        <Text style={compact ? styles.buttonTextCompact : styles.buttonText}>{lookupWord}</Text>
+      )}
+    </TouchableOpacity>
+  );
+  const rowGap = { marginTop: compact ? 10 : 12 };
+
+  if (compact && wordsToShow.length === 0 && !capitalizedNoun) return null;
 
   return (
-    <View style={[styles.container, wordsToShow.length > 0 && { marginTop: compact ? 10 : 12 }]}>
-      {compact && <Text style={styles.label}>ALSO LOOK UP</Text>}
-      {wordsToShow.map((transformedWord, index) => (
-        <TouchableOpacity
-          key={`${transformedWord}-${index}`}
-          accessibilityLabel={`Look up ${transformedWord}`}
-          style={compact ? styles.buttonCompact : styles.button}
-          onPress={() => handleLookup(transformedWord)}
-        >
-          {(!compact || transformedWord === word) && <Ionicons name="search" size={16} color={Colors.primaryLight} />}
-          {transformedWord !== word && (
-            <Text style={compact ? styles.buttonTextCompact : styles.buttonText}>{transformedWord}</Text>
-          )}
-        </TouchableOpacity>
-      ))}
-    </View>
+    <>
+      {capitalizedNoun && (
+        <View style={[styles.container, rowGap]}>
+          <Text style={styles.label}>TRY LOOK UP:</Text>
+          {renderButton(capitalizedNoun, 0)}
+        </View>
+      )}
+      {(wordsToShow.length > 0 || !capitalizedNoun) && (
+        <View style={[styles.container, wordsToShow.length > 0 && rowGap]}>
+          {compact && <Text style={styles.label}>ALSO LOOK UP</Text>}
+          {wordsToShow.map(renderButton)}
+        </View>
+      )}
+    </>
   );
 }
 

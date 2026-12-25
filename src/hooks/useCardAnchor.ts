@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from 'react-native';
-import { anchorScroll, findAnchorBlock, type CardAnchor } from '../utils/cardAnchor';
+import { anchorScroll, findAnchorBlock, isNearTop, START_OFFSET, type CardAnchor } from '../utils/cardAnchor';
 import type { WordSenseData } from '../components/WordSenseList';
 
 /** How long a new page is kept on its card while what loads above it moves it about */
 const HOLD_MS = 5000;
-
-/** Room left over the looked-up line's card, for the "Contexts" label */
-const START_OFFSET = 36;
-/** A card this far down the screen at most (part of its height) is in view already, so the page isn't scrolled to it */
-const NEAR_TOP = 0.3;
 
 const NO_PAD = { key: '', spacer: 0, minHeight: 0 };
 
@@ -30,7 +25,7 @@ export function useCardAnchor(
   /** Whether the cards show now: they are in one of Word Details' tabs (LYR-332). Hidden, they can't be measured */
   shown = true,
 ) {
-  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean; isStart?: boolean; placed?: boolean } | null>(null);
+  const target = useRef<{ key: string; anchor: CardAnchor; until: number; touched: boolean; isStart?: boolean; placed?: boolean; nearTop?: boolean } | null>(null);
   const started = useRef('');
   const startKey = `${lookupKey}\u0001${visit}`;
   if (start && started.current !== startKey) {
@@ -67,10 +62,13 @@ export function useCardAnchor(
     if (!card || !contentRef.current) return;
     card.measureLayout(contentRef.current, (_x, y) => {
       if (target.current !== held || !latest.current.shown) return;
-      // Near the top already: it stays there, under the meanings, rather than scrolling them away
-      if (held.isStart && !held.placed && viewportHeight.current > 0) {
+      // Near the top already: it stays there, under the meanings, rather than scrolling them away. What loads
+      // above it later, e.g. Try look up, then moves it down instead of going up out of view
+      if (held.isStart && viewportHeight.current > 0) {
+        const near = isNearTop(y, viewportHeight.current);
+        if (!held.placed) held.nearTop = near;
         held.placed = true;
-        if (y > START_OFFSET && y <= viewportHeight.current * NEAR_TOP) held.anchor = { ...held.anchor, offset: y };
+        if (held.nearTop && near) held.anchor = { ...held.anchor, offset: Math.max(START_OFFSET, y) };
       }
       const next = anchorScroll(y, held.anchor.offset, viewportHeight.current);
       setPad((p) =>

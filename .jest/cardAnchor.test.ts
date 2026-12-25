@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { anchorScroll, findAnchorBlock } from '../src/utils/cardAnchor';
+import { anchorScroll, findAnchorBlock, isNearTop, START_OFFSET } from '../src/utils/cardAnchor';
 import { openWordDetails, useEmbeddedLookup } from '../src/navigation/embeddedLookup';
 
 describe('keeping a context card in place across a lookup (LYR-259)', () => {
@@ -39,6 +39,15 @@ describe('Word Details opens at the looked-up line\'s card (LYR-268)', () => {
     const screen = fs.readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     expect(screen).toContain('scrollContentRef, startLine, opens');
     expect(screen).toContain('lyricsLine ? { context: lyricsLine, songId, bookId, occurrence: routeOccurrence } : undefined');
+  });
+
+  it('keeps what loads above a card near the top in view (LYR-401)', () => {
+    expect(isNearTop(START_OFFSET, 700)).toBe(true);
+    expect(isNearTop(400, 700)).toBe(false);
+    // The card moves down with the row that loaded, so the page isn't scrolled
+    expect(anchorScroll(START_OFFSET + 40, START_OFFSET + 40, 700).scrollY).toBe(0);
+    const hook = fs.readFileSync('src/hooks/useCardAnchor.ts', 'utf8');
+    expect(hook).toContain('if (held.nearTop && near) held.anchor');
   });
 
   it('counts every opening, in the panel or as a screen', () => {

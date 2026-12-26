@@ -116,6 +116,8 @@ export interface LyricLineInput {
   /** What the book prints in italics, bold or small capitals in the line (LYR-358), and whether all of it is bold */
   spans?: BookTextSpan[];
   bold?: boolean;
+  /** The Google font a book is read in (LYR-482) */
+  fontFamily?: string;
   /** The line's rows are centered, e.g. under Review's centered speaking prompt (LYR-201) */
   centered?: boolean;
   /** A row's height as a multiple of the font size, 1.6 unless set, e.g. tighter in Review's speaking quiz */
@@ -163,7 +165,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     return (
       <Text
         onLongPress={onLongPress}
-        style={{ fontSize, lineHeight: lineH, color: Colors.textMuted }}
+        style={{ ...spanFont(undefined, input.bold, input.fontFamily), fontSize, lineHeight: lineH, color: Colors.textMuted }}
       >
         {text}
       </Text>
@@ -203,9 +205,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     onWordHold && Platform.OS === 'web' ? webHoldProps(press, () => onWordHold(at)) : { onPress: press, onLongPress: holdAt(at) };
   const startOf = (i: number) => tokenEnds[i] - textWords[i].length;
   // A word's font in a book that prints it in italics, bold or small capitals
-  const fontOf = (i: number) => (input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - textWords[i].length, tokenEnds[i]), input.bold) : undefined);
-  const tailFont = (i: number) =>
-    input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - tails.get(i)!.length, tokenEnds[i]), input.bold) : undefined;
+  const styled = !!(input.spans || input.bold || input.fontFamily);
+  const fontOf = (i: number) => (styled ? spanFont(spanOver(input.spans, tokenEnds[i] - textWords[i].length, tokenEnds[i]), input.bold, input.fontFamily) : undefined);
+  const tailFont = (i: number) => (styled ? spanFont(spanOver(input.spans, tokenEnds[i] - tails.get(i)!.length, tokenEnds[i]), input.bold, input.fontFamily) : undefined);
   // Each footnote mark follows the word it was written after
   const marksAfter = new Map<number, NonNullable<LyricLineInput['notes']>>();
   for (const note of input.notes ?? []) {

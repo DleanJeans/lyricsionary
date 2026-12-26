@@ -1,5 +1,6 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 import type { BookChapter, BookParagraphStyle, BookTextSpan } from '../../types';
+import { bookFontStyle } from './bookFonts';
 
 /** How the reader draws a paragraph's style from its book (LYR-358): sizes, the box around a quote and the space around it */
 
@@ -76,8 +77,10 @@ export const wordsAlign = (style: BookParagraphStyle | undefined): ViewStyle | n
   style?.align === 'center' ? { justifyContent: 'center' } : style?.align === 'right' ? { justifyContent: 'flex-end' } : null;
 
 /** The font of a piece of text. Italics are a font of their own, since a phone doesn't slant one that has none */
-export function spanFont(span: Pick<BookTextSpan, 'italic' | 'bold' | 'caps'> | undefined, bold = false): TextStyle | undefined {
+export function spanFont(span: Pick<BookTextSpan, 'italic' | 'bold' | 'caps'> | undefined, bold = false, family?: string): TextStyle | undefined {
   const heavy = bold || !!span?.bold;
+  // An added font (LYR-482) draws every word, not only the ones the book sets apart
+  if (family) return { ...bookFontStyle(family, { bold: heavy, italic: !!span?.italic }), ...(span?.caps ? { fontVariant: ['small-caps' as const] } : {}) };
   if (!heavy && !span?.italic && !span?.caps) return undefined;
   return {
     ...(heavy ? { fontFamily: 'GoogleSans-Bold', ...(span?.italic ? { fontStyle: 'italic' as const } : {}) } : span?.italic ? { fontFamily: 'GoogleSans-Italic' } : {}),

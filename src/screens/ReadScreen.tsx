@@ -40,6 +40,9 @@ import { buildDueReview, canReview, dueWords } from '../utils/reviewQuiz';
 import { chapterWords, WARM_UP_SIZE } from '../utils/warmUp';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
+import FontTryBar from '../components/FontTryBar';
+import { useReadingFonts } from '../hooks/useReadingFonts';
+import { bookFontStyle } from '../utils/books/bookFonts';
 import { SidePanelView, useSidePanel } from '../components/SidePanel';
 import NewWordsPanel from '../components/NewWordsPanel';
 import { newWordsOnPage } from '../utils/books/newWords';
@@ -450,6 +453,7 @@ export default function ReadScreen() {
   const loadBookSettings = useBookSettings((s) => s.load);
   useEffect(() => void loadBookSettings(), [loadBookSettings]);
   const fontSize = useBookSettings((s) => s.fontSize);
+  const { bookFamily, versionFamily } = useReadingFonts(languages[0], beside?.languages[0], () => listRef.current?.keepPlace());
   const justifyText = useBookSettings((s) => s.justifyText);
   const blurTranslation = useBookSettings((s) => s.blurTranslation);
   const lineSpacing = useBookSettings((s) => s.lineSpacing);
@@ -752,7 +756,7 @@ export default function ReadScreen() {
     if (!sentence) return null;
     const key = `${p}.${s}`;
     // Blurred in place, so nothing moves when it is revealed
-    if (blurTranslation && !revealed.has(key) && !saidBeside.has(key)) return <React.Fragment key={key}>{lead}<Text style={styles.blurred}>{sentence}</Text></React.Fragment>;
+    if (blurTranslation && !revealed.has(key) && !saidBeside.has(key)) return <React.Fragment key={key}>{lead}<Text style={[styles.blurred, versionFamily ? bookFontStyle(versionFamily) : undefined]}>{sentence}</Text></React.Fragment>;
     const spans = besideLooks.get(p)?.spans?.filter((span) => span.sentence === s);
     const pieces = splitBySpans(markedPieces(sentence, besideMeaning?.get(key)), spans);
     const hovered = hoveredBeside.has(key) || saidBeside.has(key);
@@ -768,7 +772,7 @@ export default function ReadScreen() {
               <SpanText key={i} style={styles.besideMark} onPress={() => setVersionFootnote(piece.note)} accessibilityRole="button" accessibilityLabel={`Footnote ${piece.note.label}`}>
                 {raisedMark(piece.note.label)}
               </SpanText>
-            ) : piece.marked || piece.span ? <SpanText key={i} style={[bookSpanFont(piece.span, besideLooks.get(p)?.bold), piece.marked && styles.besideMeaning]}>{piece.text}</SpanText> : piece.text,
+            ) : piece.marked || piece.span ? <SpanText key={i} style={[bookSpanFont(piece.span, besideLooks.get(p)?.bold, versionFamily), piece.marked && styles.besideMeaning]}>{piece.text}</SpanText> : piece.text,
           )}
         </SpanText>
       </React.Fragment>
@@ -779,7 +783,7 @@ export default function ReadScreen() {
     const refs = besideRefsOf(line);
     if (refs.length) return refs.map((r, k) => versionSentence(r.p, r.s, k > 0 ? ' ' : ''));
     const text = pairedSentence.get(line) ?? '';
-    return blurTranslation && selected?.line !== line && listening.line !== line ? <Text style={styles.blurred}>{text}</Text> : text;
+    return blurTranslation && selected?.line !== line && listening.line !== line ? <Text style={[styles.blurred, versionFamily ? bookFontStyle(versionFamily) : undefined]}>{text}</Text> : text;
   };
 
   // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
@@ -1011,6 +1015,7 @@ export default function ReadScreen() {
       fittingMeaning: (entry, wordCtx) => fittingMeaning(entry, wordCtx, translation, peekWiktionaryDefinitions(entry.word, entry.language) ?? []),
       settings: looks.get(paragraph)?.size ? { ...settings, fontSize: styledFontSize(looks.get(paragraph), fontSize) } : settings,
       spans: looks.get(paragraph)?.spans?.filter((span) => span.sentence === s),
+      fontFamily: bookFamily,
       bold: looks.get(paragraph)?.bold,
       flagsOn: false,
       said: listening.line === bookLineIndex(paragraph, s),
@@ -1056,14 +1061,14 @@ export default function ReadScreen() {
     return <GestureDetector gesture={paragraphDrag(p, only === undefined ? sentences : sentences.map((t, i) => (i === only ? t : '')))}>{child}</GestureDetector>;
   };
   // The version's text: plain, but the same font size and line height as the book's own text, so the two columns match (LYR-246)
-  const translationStyle = [versionTextStyle(fontSize, lineSpacing, Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0), justifyText && styles.justifiedText];
+  const translationStyle = [versionTextStyle(fontSize, lineSpacing, Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0), justifyText && styles.justifiedText, versionFamily ? bookFontStyle(versionFamily) : undefined];
   // The version's paragraphs keep their own book's look, and the space around them
   const versionStyle = (p: number) => {
     const look = besideLooks.get(p);
     if (!look) return translationStyle;
     const size = styledFontSize(look, fontSize);
     const extra = Platform.OS === 'web' ? annotationExtra(showIpa, showMeaning) : 0;
-    return [translationStyle, { fontSize: size, lineHeight: Math.round(size * styledLineRatio(look, lineHeightRatio) + extra) }, look.align && { textAlign: look.align }, look.bold && styles.boldText];
+    return [translationStyle, { fontSize: size, lineHeight: Math.round(size * styledLineRatio(look, lineHeightRatio) + extra) }, look.align && { textAlign: look.align }, look.bold && styles.boldText, look.bold && versionFamily ? bookFontStyle(versionFamily, { bold: true }) : undefined];
   };
   const frameOf = (ps: number[]) => [styles.bookBox, paragraphFrame(looks, ps, paragraphGap, fontSize)];
   const besideFrame = (p: number, gap = paragraphGap) => [styles.bookBox, paragraphFrame(besideLooks, [p], gap, fontSize)];
@@ -1646,7 +1651,7 @@ export default function ReadScreen() {
   const drawKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
+    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside), bookFamily, versionFamily],
   );
   const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden, saidLine: listening.line, saidBeside });
   const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden, listening.line, saidBeside]);
@@ -1840,9 +1845,12 @@ export default function ReadScreen() {
   );
 
   const rightContent = settingsOpen ? (
-    <ScrollView contentContainerStyle={styles.settingsPanelContent}>
-      <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
-    </ScrollView>
+    <View style={styles.settingsColumn}>
+      <ScrollView contentContainerStyle={styles.settingsPanelContent}>
+        <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
+      </ScrollView>
+      <FontTryBar />
+    </View>
   ) : keptPanel && !(lookupParams && place === 'right') ? (
     <NewWordsPanel
       words={newWords}
@@ -2081,7 +2089,7 @@ export default function ReadScreen() {
                   ref={besideListRef}
                   data={besideParagraphs}
                   keyExtractor={(_, i) => String(i)}
-                  extraData={[saidBeside, hitBeside, besideLooks, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside, blurTranslation, revealed]}
+                  extraData={[saidBeside, hitBeside, besideLooks, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside, blurTranslation, revealed, versionFamily]}
                   initialNumToRender={10}
                   windowSize={7}
                   onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -2229,6 +2237,11 @@ export default function ReadScreen() {
           <BookSettingsPanel book={book} onClose={() => setSettingsClosing(true)} onEditBook={() => setEditOpen(true)} />
         </WordSheet>
       )}
+      {!isWide && settingsOpen && !settingsClosing && (
+        <View style={[styles.fontTryBar, { bottom: sheetBottomInset }]}>
+          <FontTryBar />
+        </View>
+      )}
 
       {!isWide && selected && !markMode && (
         <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} onHeight={setSheetHeight} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
@@ -2358,8 +2371,9 @@ export default function ReadScreen() {
 }
 
 /** The font of a piece of the version's text, a plain span that gets nothing from the app's Text */
-function bookSpanFont(span: BookTextSpan | undefined, bold?: boolean) {
-  const font = spanFont(span, bold);
+function bookSpanFont(span: BookTextSpan | undefined, bold?: boolean, family?: string) {
+  // A plain piece keeps the font of the text around it
+  const font = span || bold ? spanFont(span, bold, family) : undefined;
   return font?.fontFamily && Platform.OS === 'web' ? { ...font, fontFamily: withFlagFont(font.fontFamily) } : font;
 }
 
@@ -2424,7 +2438,9 @@ const styles = StyleSheet.create({
   resultChapter: { fontSize: 12, color: Colors.textMuted },
   resultText: { fontSize: 15, color: Colors.text, lineHeight: 22 },
   resultMatch: { backgroundColor: 'rgba(253, 203, 110, 0.3)', fontWeight: '600' },
+  settingsColumn: { flex: 1 },
   settingsPanelContent: { paddingTop: 8, paddingBottom: 24 },
+  fontTryBar: { position: 'absolute', left: 0, right: 0, zIndex: 60, elevation: 60 },
   paragraph: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
   // A paragraph pair (LYR-217): this book on the left, the version on the right, sharing one row so they line up
   pairRow: { flexDirection: 'row', gap: 28 },

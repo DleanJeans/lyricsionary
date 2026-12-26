@@ -9,6 +9,7 @@ import { clampMargin, MARGIN_SLIDERS, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS, type Pa
 import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
 import { validGoal } from './readingSession';
 import { LISTEN_PAUSES, LISTEN_RATES } from './listen';
+import { findBookFont } from './bookFonts';
 
 export type LineSpacing = 'compact' | 'normal' | 'roomy';
 
@@ -40,6 +41,10 @@ export interface BookSettings extends PageMarginSettings {
   wordDetailsPlace: WordDetailsPlace;
   /** LYR-473: wide screens keep the right panel open with nothing in it to show, so the text doesn't move */
   keepPanel: boolean;
+  /** LYR-482: the Google font a book's text is drawn in, '' for the app's own */
+  font: string;
+  /** LYR-482: the fonts added from Google Fonts; each device downloads their files itself */
+  fonts: string[];
   /** LYR-357: the session timer's goal in minutes, 0 for none */
   timerGoal: number;
   /** LYR-357: the session timer stays in the corner while the menus are hidden */
@@ -96,14 +101,14 @@ export const BOOK_FONT_MAX = 32;
 export const ANNOTATION_GAP_STEPS = [0, 1.5, 3, 6];
 
 /** Settings Learn doesn't have, which start at their own defaults */
-type BookOnlySetting = 'justifyText' | 'blurTranslation' | 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace' | 'timerGoal' | 'timerWhenHidden' | 'timerFace' | 'listenRate' | 'listenPause' | 'listenVersion' | 'listenNextChapter' | 'keepPanel';
-const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'blurTranslation', 'lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden', 'timerFace', 'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'keepPanel'];
+type BookOnlySetting = 'justifyText' | 'blurTranslation' | 'lineSpacing' | 'tapToHideMenus' | 'hideButtonDelay' | 'splitRatio' | keyof PageMarginSettings | 'wordDetailsPlace' | 'timerGoal' | 'timerWhenHidden' | 'timerFace' | 'listenRate' | 'listenPause' | 'listenVersion' | 'listenNextChapter' | 'keepPanel' | 'font' | 'fonts';
+const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'blurTranslation', 'lineSpacing', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio', 'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden', 'timerFace', 'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'keepPanel', 'font', 'fonts'];
 
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'justifyText', 'blurTranslation', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
   'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
   'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden', 'timerFace',
-  'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'keepPanel',
+  'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'keepPanel', 'font', 'fonts',
 ];
 
 /** A justified paragraph's word spaces are gaps between its words, so none is left at a line's end (LYR-274) */
@@ -118,7 +123,7 @@ export const nextAnnotationGap = (gap: number) => ANNOTATION_GAP_STEPS[(ANNOTATI
 
 /** The book settings Learn's values give, for a first open */
 export function bookSettingsFromLearn(learn: Omit<BookSettings, BookOnlySetting>): BookSettings {
-  const settings = { lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true, timerFace: 'clock', listenRate: 1, listenPause: 0, listenVersion: false, listenNextChapter: true, keepPanel: false } as BookSettings;
+  const settings = { lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: HIDE_BUTTON_DELAY_DEFAULT, splitRatio: SPLIT_RATIO_DEFAULT, ...PAGE_MARGIN_DEFAULTS, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true, timerFace: 'clock', listenRate: 1, listenPause: 0, listenVersion: false, listenNextChapter: true, keepPanel: false, font: '', fonts: [] as string[] } as BookSettings;
   for (const key of KEYS) if (!BOOK_ONLY.includes(key as BookOnlySetting)) (settings as any)[key] = learn[key as keyof typeof learn];
   return settings;
 }
@@ -147,6 +152,8 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
   if (!TIMER_FACES.some((f) => f.value === out.timerFace)) out.timerFace = 'clock';
   if (!LISTEN_RATES.includes(out.listenRate)) out.listenRate = 1;
   if (!LISTEN_PAUSES.includes(out.listenPause)) out.listenPause = 0;
+  out.fonts = Array.isArray(out.fonts) ? [...new Set(out.fonts.filter((f) => !!findBookFont(f)))] : [];
+  if (out.font && !findBookFont(out.font)) out.font = '';
   out.fontSize = clampBookFontSize(out.fontSize);
   out.hideButtonDelay = clampHideButtonDelay(out.hideButtonDelay);
   out.splitRatio = clampSplitRatio(out.splitRatio);

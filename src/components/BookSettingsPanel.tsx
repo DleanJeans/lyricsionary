@@ -5,6 +5,8 @@ import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
 import { Colors } from '../constants/theme';
 import Chip from './Chip';
+import BookFontSection from './BookFontSection';
+import BookFontsPage from './BookFontsPage';
 import SwitchRow from './SwitchRow';
 import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { getFlagForLanguage } from '../constants/languages';
@@ -31,15 +33,20 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
   const portugueseVariant = useStore((st) => st.portugueseVariant);
   const setPortugueseVariant = useStore((st) => st.setPortugueseVariant);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [fontsOpen, setFontsOpen] = useState(false);
   // Where Word Editor opens is a choice on wide web screens only; phones keep the sheet (LYR-247)
   const placeChoice = isWide && Platform.OS === 'web';
   const language = book.languages[0] ?? '';
   const sizeShare = (s.fontSize - BOOK_FONT_MIN) / (BOOK_FONT_MAX - BOOK_FONT_MIN);
 
+  if (fontsOpen) return <BookFontsPage language={language} onBack={() => setFontsOpen(false)} />;
+
   return (
     <View>
       <SettingsHeader title="Book Display Settings" closeLabel="Close Book display settings" onClose={onClose} />
       <View style={styles.body}>
+        <BookFontSection language={language} onManage={() => setFontsOpen(true)} />
+
         <Text style={styles.section}>Text size</Text>
         <View style={styles.sizeRow}>
           <TouchableOpacity

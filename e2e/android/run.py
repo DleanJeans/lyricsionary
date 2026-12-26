@@ -261,8 +261,8 @@ def main():
         notes.clear()
         started = time.time()
         try:
-            # Each test but the first two starts in the book
-            if name in ('read header', 'phrase', 'frame'):
+            # These two reopen the book; frame carries on in the one already open
+            if name in ('read header', 'phrase'):
                 device.stop()
                 device.launch('lyricsionary://books')
                 open_book()

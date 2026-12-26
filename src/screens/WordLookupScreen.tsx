@@ -136,7 +136,7 @@ function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { ic
 
 /** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
 export default function WordLookupScreen({ embedded = false, placeSwitch = false, onListen }: { embedded?: boolean; placeSwitch?: boolean; /** Beside a book: the voice starts at the word's sentence (LYR-419) */ onListen?: () => void }) {
-  usePerfRender(embedded ? 'Word Details panel' : 'Word Details');
+  usePerfRender(embedded ? 'Word Editor panel' : 'Word Editor');
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
   const hostedParams = useEmbeddedLookup((s) => s.params);
@@ -1322,7 +1322,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           onPress={() => setSheetUp(false)}
           style={styles.sheetDownButton}
           accessibilityRole="button"
-          accessibilityLabel="Back to the word's details"
+          accessibilityLabel="Back to the Word Editor"
         >
           <Ionicons name="chevron-down" size={22} color={Colors.text} />
         </TouchableOpacity>
@@ -1517,7 +1517,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     </TouchableOpacity>
   );
   const detailsLoading = (
-    <View style={styles.detailsLoading} accessibilityLabel="Loading the word's details">
+    <View style={styles.detailsLoading} accessibilityLabel="Loading the Word Editor">
       <ActivityIndicator size="large" color={Colors.primary} />
     </View>
   );

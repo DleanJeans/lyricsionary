@@ -30,7 +30,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
   const portugueseVariant = useStore((st) => st.portugueseVariant);
   const setPortugueseVariant = useStore((st) => st.setPortugueseVariant);
   const [languageOpen, setLanguageOpen] = useState(false);
-  // Where Word Details opens is a choice on wide web screens only; phones keep the sheet (LYR-247)
+  // Where Word Editor opens is a choice on wide web screens only; phones keep the sheet (LYR-247)
   const placeChoice = isWide && Platform.OS === 'web';
   const language = book.languages[0] ?? '';
   const sizeShare = (s.fontSize - BOOK_FONT_MIN) / (BOOK_FONT_MAX - BOOK_FONT_MIN);
@@ -117,7 +117,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
 
         {placeChoice && (
           <>
-            <Text style={styles.section}>Word Details opens</Text>
+            <Text style={styles.section}>Word Editor opens</Text>
             <View style={styles.chips}>
               {WORD_DETAILS_PLACES.map((p) => (
                 <Chip

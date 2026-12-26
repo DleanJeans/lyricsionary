@@ -9,7 +9,7 @@ import { Colors } from '../constants/theme';
 import { useBookSettings } from '../store/useBookSettings';
 import { WORD_DETAILS_PLACES, type WordDetailsPlace } from '../utils/books/readSettings';
 
-/** LYR-247: the icon beside each place Word Details can open in */
+/** LYR-247: the icon beside each place Word Editor can open in */
 export const PLACE_ICONS: Record<WordDetailsPlace, keyof typeof Ionicons.glyphMap> = {
   right: 'arrow-forward-circle-outline',
   popover: 'chatbox-ellipses-outline',
@@ -17,7 +17,7 @@ export const PLACE_ICONS: Record<WordDetailsPlace, keyof typeof Ionicons.glyphMa
 };
 
 /**
- * LYR-288: the header button in the book reader's Word Details that shows where it opens now, with the three
+ * LYR-288: the header button in the book reader's Word Editor that shows where it opens now, with the three
  * places in a small menu to move it at once. Web only: the menu closes on a press outside it or on Esc.
  */
 export default function WordDetailsPlaceSwitch() {
@@ -50,14 +50,14 @@ export default function WordDetailsPlaceSwitch() {
     <View ref={box}>
       {withTooltip(
         !open,
-        'Where Word Details opens',
-        <TouchableOpacity onPress={() => setOpen((o) => !o)} style={styles.button} accessibilityRole="button" accessibilityLabel="Where Word Details opens">
+        'Where Word Editor opens',
+        <TouchableOpacity onPress={() => setOpen((o) => !o)} style={styles.button} accessibilityRole="button" accessibilityLabel="Where Word Editor opens">
           <Ionicons name={PLACE_ICONS[current]} size={20} color={open ? Colors.text : Colors.textSecondary} />
         </TouchableOpacity>,
       )}
       {open && (
         <View style={styles.menu}>
-          <Text style={styles.title}>Word Details opens</Text>
+          <Text style={styles.title}>Word Editor opens</Text>
           {WORD_DETAILS_PLACES.map((p) => (
             <Chip
               key={p.value}

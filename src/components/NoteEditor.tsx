@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors } from '../constants/theme';
+import { typing } from '../utils/inUse';
 
 interface NoteEditorProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -25,7 +26,7 @@ export default function NoteEditor({ icon, note, placeholder, label, onSave, sty
       <TextInput
         style={styles.input}
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={typing(setDraft)}
         placeholder={placeholder}
         placeholderTextColor={Colors.textMuted}
         autoFocus

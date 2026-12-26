@@ -3,9 +3,9 @@ import { AppState, Platform } from 'react-native';
 import type { ReaderListHandle } from '../components/ReaderList';
 import type { LyricLineLayout } from '../components/LyricLineWords';
 import { canSpeak, hasTextToSpeech, speak } from '../services/textToSpeech';
-import { markTouched } from '../services/usageTime';
 import { useBookSettings } from '../store/useBookSettings';
 import type { BookText } from '../types';
+import { countWhileReadingAloud } from '../utils/inUse';
 import type { ParagraphPair } from '../utils/books/align';
 import { createBookListener, NOT_LISTENING, placeAt, placeLine, shareOfRow, spokenLines, tokenAt, type ListenPlace, type ListenState } from '../utils/books/listen';
 import { keepScreenOn } from '../utils/keepAwake';
@@ -70,8 +70,6 @@ export function useBookListening(reader: Reader) {
       speak,
       pieceLength: PIECE_LENGTH,
       onChange: (next) => {
-        // Hearing counts as reading in the session's time, though nothing is touched
-        if (next.status === 'playing') markTouched();
         if (next.place) stoppedAt.current = next.place;
         setState(next);
       },
@@ -106,6 +104,8 @@ export function useBookListening(reader: Reader) {
 
   const playing = state.status === 'playing';
   useEffect(() => (playing ? keepScreenOn() : undefined), [playing]);
+  // Hearing counts as reading in the session's time, though nothing is touched
+  useEffect(() => (playing ? countWhileReadingAloud() : undefined), [playing]);
   // Another screen of the app, or another app on a phone: it waits. A browser's tab goes on in the background
   useEffect(() => {
     if (!reader.focused) listener.pause();

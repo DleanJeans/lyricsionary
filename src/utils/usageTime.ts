@@ -83,8 +83,20 @@ export function languageTotals(log: LanguageUsageLog, now: number): LanguageTota
 /** What a language's time was spent on, shown under its row (LYR-221) */
 export type StudyKind = 'books' | 'lyrics';
 
-/** How long without a touch still counts. A page of a book is read for longer than a song's lines are (LYR-357) */
-export const idleAfter = (kind: StudyKind | null) => (kind === 'books' ? 3 * 60_000 : 60_000);
+/**
+ * How long after the last tap, scroll, typing or speaking time still counts (LYR-428). A page of a book
+ * is read for longer than a song's line is, and everywhere else, quizzes too, the next tap comes soon
+ */
+export const idleAfter = (kind: StudyKind | null) => (kind === 'books' ? 30_000 : kind === 'lyrics' ? 15_000 : 10_000);
+
+/** The most one count takes, so a phone that slept with the app open doesn't count its sleep */
+const MOST_COUNTED_MS = 10_000;
+
+/** How much of the time from `from` to `to` counts: up to idleAfter past the last touch, or all of it while a book is read aloud */
+export function countedTime(from: number, to: number, lastTouch: number, kind: StudyKind | null, readingAloud: boolean): number {
+  const end = readingAloud ? to : Math.min(to, lastTouch + idleAfter(kind));
+  return Math.max(0, Math.min(end - from, MOST_COUNTED_MS));
+}
 
 /** A language's time by what it was spent on. Time saved before LYR-221, or spent elsewhere, is in neither */
 export type KindUsageLog = Partial<Record<StudyKind, LanguageUsageLog>>;

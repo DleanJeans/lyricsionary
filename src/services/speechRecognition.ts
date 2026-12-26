@@ -1,4 +1,5 @@
 import { LANGUAGES } from '../constants/languages';
+import { markTouched } from '../utils/inUse';
 
 // The native module only exists in an APK built with expo-speech-recognition, so an app updated over
 // the air onto an older APK has to cope without it
@@ -234,6 +235,8 @@ export function listenWith(
         module.addListener('result', (event: any) => {
           const alternatives: string[] = (event?.results ?? []).map((r: any) => r?.transcript).filter(Boolean);
           if (!alternatives.length) return;
+          // Speaking is using the app, as a tap is
+          markTouched();
           if (event?.isFinal === false) partial = alternatives;
           else final = alternatives;
           if (!finished) how.onPartial?.(alternatives[0]);

@@ -4,6 +4,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { DICTATION_SETTLE_MS, dictationKeys, isBlockedInput, isTypingKey, releaseDictation } from '../utils/osDictation';
 import { Text } from './Text';
+import { typing } from '../utils/inUse';
 
 /**
  * Say the word in a browser without speech recognition: the computer's Dictation types it here. Typed
@@ -76,7 +77,7 @@ export default function DictationBox({ onHeard, onLive, onStart, heard, note }: 
         <TextInput
           ref={inputRef}
           value={text}
-          onChangeText={onChange}
+          onChangeText={typing(onChange)}
           placeholder={heard ?? 'Dictate here'}
           placeholderTextColor={heard ? Colors.textSecondary : Colors.textMuted}
           autoCorrect={false}

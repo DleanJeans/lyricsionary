@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { baseOf, linkedForms, mergeCandidates, similarWords } from '../utils/wordForms';
 import { shownDefinition } from '../utils/partOfSpeech';
+import { typing } from '../utils/inUse';
 
 const firstDefinition = (word: WordEntry) => {
   const context = word.contexts.find((c) => c.definition);
@@ -150,7 +151,7 @@ export default function WordForms({ entry, words, onLink, onCreateBase, onSplit,
             <TextInput
               style={styles.search}
               value={query}
-              onChangeText={setQuery}
+              onChangeText={typing(setQuery)}
               placeholder={mode === 'base' ? 'Find this word’s base form...' : 'Find a word to add as a form...'}
               placeholderTextColor={Colors.textMuted}
               autoFocus

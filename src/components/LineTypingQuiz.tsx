@@ -18,6 +18,7 @@ import { lineQuickNote } from '../utils/wordQuiz';
 import SwitchQuizButton from './SwitchQuizButton';
 import { Text } from './Text';
 import { LevelTrack } from './WordQuiz';
+import { markTouched } from '../utils/inUse';
 
 interface LineTypingQuizProps {
   line: string;
@@ -101,6 +102,7 @@ export default function LineTypingQuiz({
     );
   }, [quickBonus, practice, result, words, setup, mode, line]);
   const changeTyped = (text: string) => {
+    markTouched();
     // Writing stops the clock, deleting doesn't (LYR-406)
     if (text.trim() && text.length >= typed.length) timer.wrote();
     setTyped(text);

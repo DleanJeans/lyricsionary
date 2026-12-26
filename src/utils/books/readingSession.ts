@@ -13,7 +13,7 @@ export interface ReadingSession {
 /** After this long away from the reader, opening it again is a new session */
 export const NEW_SESSION_AFTER_MS = 10 * 60_000;
 /** How often the time is counted (usageTime's tick); the clock runs on by itself for up to this long in between */
-export const SESSION_TICK_MS = 5_000;
+export const SESSION_TICK_MS = 1_000;
 
 export const SESSION_GOALS = [0, 10, 20, 30, 45];
 export const validGoal = (minutes: number) => (SESSION_GOALS.includes(minutes) ? minutes : 0);

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { countReading, formatClock, goalPercent, goalReached, NEW_SESSION_AFTER_MS, readSession, sessionMs, sessionWords, setSessionPaused, spokenTime } from '../src/utils/books/readingSession';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import { readerBackStep } from '../src/utils/books/readerHeader';
-import { idleAfter } from '../src/utils/usageTime';
 
 const T = 1_800_000_000_000;
 const MIN = 60_000;
@@ -27,18 +26,18 @@ describe('reading session (LYR-357)', () => {
 
   it('stays paused while the reader is in use, and goes on from the same time', () => {
     let s = countReading(countReading(null, 0, T), 5000, T + 5000);
-    s = setSessionPaused(s, true, T + 7000);
-    expect(s.ms).toBe(7000);
-    for (let t = 1; t <= 30; t++) s = countReading(s, 5000, T + 7000 + t * MIN);
-    expect(s).toMatchObject({ startedAt: T, ms: 7000, paused: true });
+    s = setSessionPaused(s, true, T + 5700);
+    expect(s.ms).toBe(5700);
+    for (let t = 1; t <= 30; t++) s = countReading(s, 5000, T + 5700 + t * MIN);
+    expect(s).toMatchObject({ startedAt: T, ms: 5700, paused: true });
     s = setSessionPaused(s, false, s.lastAt + 1000);
-    expect(countReading(s, 5000, s.lastAt + 3000).ms).toBe(10_000);
+    expect(countReading(s, 5000, s.lastAt + 3000).ms).toBe(8700);
   });
 
   it('runs the clock between counts and never jumps back', () => {
     const s = { startedAt: T, ms: MIN, lastAt: T, paused: false };
-    expect(sessionMs(s, T + 3000)).toBe(MIN + 3000);
-    expect(sessionMs(s, T + 2 * MIN)).toBe(MIN + 5000);
+    expect(sessionMs(s, T + 600)).toBe(MIN + 600);
+    expect(sessionMs(s, T + 2 * MIN)).toBe(MIN + 1000);
     expect(countReading(s, 5000, T + 2 * MIN).ms).toBe(MIN + 5000);
   });
 
@@ -81,9 +80,4 @@ describe('reading session (LYR-357)', () => {
     expect(readerBackStep({ timerOpen: true, settingsOpen: false, settingsClosing: false, selected: false, markMode: true, searchOpen: false })).toBe('timer');
   });
 
-  it('counts a book for 3 minutes without a touch, anything else for one', () => {
-    expect(idleAfter('books')).toBe(3 * MIN);
-    expect(idleAfter('lyrics')).toBe(MIN);
-    expect(idleAfter(null)).toBe(MIN);
-  });
 });

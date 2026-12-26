@@ -5,6 +5,7 @@ import LinePanel from './LinePanel';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
 import { checkDictation, type DictationMark, type DictationResult } from '../utils/dictation';
+import { typing } from '../utils/inUse';
 
 interface DictationProps {
   /** The hidden line */
@@ -72,7 +73,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
             ref={inputRef}
             style={styles.input}
             value={typed}
-            onChangeText={setTyped}
+            onChangeText={typing(setTyped)}
             placeholder="Type the line..."
             placeholderTextColor={Colors.textMuted}
             autoCapitalize="none"

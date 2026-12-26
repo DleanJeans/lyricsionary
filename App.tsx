@@ -542,8 +542,8 @@ function AppContent() {
         }}>
           <AppNavigator />
         </NavigationContainer>
-        </View>
         <BackToQuizPill />
+        </View>
         <CoverShrinker />
       </SafeAreaProvider>
     </GestureHandlerRootView>

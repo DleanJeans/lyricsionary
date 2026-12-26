@@ -50,6 +50,7 @@ import WriteWords from './WriteWords';
 import { Text } from './Text';
 import Toast from './Toast';
 import { signed, StepBar } from './WordQuiz';
+import { typing } from '../utils/inUse';
 
 /** The saved words a checked sentence gave Writing and Meaning points to, each with a row per skill (as Quiz's Also got points) */
 function WritePoints({ gains, understood = false }: { gains: WriteGain[]; understood?: boolean }) {
@@ -816,7 +817,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         <TextInput
           style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
           value={source}
-          onChangeText={setSource}
+          onChangeText={typing(setSource)}
           onBlur={() => source.trim() && setEditingSource(false)}
           onKeyPress={onKeyPress}
           multiline
@@ -831,7 +832,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         <TextInput
           style={[styles.input, styles.linkInput]}
           value={link}
-          onChangeText={setLink}
+          onChangeText={typing(setLink)}
           onBlur={() => setLinkOpen(false)}
           onSubmitEditing={() => setLinkOpen(false)}
           autoFocus
@@ -872,7 +873,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       <TextInput
         style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
         value={source}
-        onChangeText={setSource}
+        onChangeText={typing(setSource)}
         onKeyPress={onKeyPress}
         multiline
         autoFocus={!source}
@@ -921,7 +922,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           ref={guessRef}
           style={[styles.input, sideBySide && styles.inputSide, compact && styles.inputCompact]}
           value={guess}
-          onChangeText={setGuess}
+          onChangeText={typing(setGuess)}
           onKeyPress={onKeyPress}
           multiline
           autoCapitalize="sentences"

@@ -95,6 +95,12 @@ export function rowOfBeside(rows: ParagraphPair[], besideParagraph: number): num
   return best;
 }
 
+/** The book's paragraph for one of the version's, e.g. a heading picked from its list; the nearest before it when it has no pair */
+export function bookParagraphFor(rows: ParagraphPair[], besideParagraph: number): number {
+  for (let r = rowOfBeside(rows, besideParagraph); r >= 0; r--) if (rows[r]?.a.length) return rows[r].a[0];
+  return 0;
+}
+
 /**
  * The book's chapter for a chapter picked from the version's list: the one paired with it, else the last book
  * chapter paired with an earlier chapter of the version (so a version-only chapter, like a foreword, lands near)

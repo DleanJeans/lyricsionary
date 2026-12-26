@@ -79,6 +79,7 @@ import { insertMarks, raisedMark } from '../utils/books/footnotes';
 import { canJustifyStyled, paragraphFrame, spanFont, splitBySpans, styledFontSize, styledLineRatio, stylesByParagraph, wordsAlign } from '../utils/books/paragraphLook';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
+import ChapterListDialog from '../components/ChapterListDialog';
 import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
 import ReaderList, { type ReaderListHandle } from '../components/ReaderList';
@@ -102,7 +103,7 @@ import { sentenceShare } from '../utils/books/peek';
 import { releaseReviewFromLook } from '../navigation/reviewResume';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
-import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
@@ -1162,11 +1163,17 @@ export default function ReadScreen() {
   useEffect(() => {
     if (!split) closeVSearch();
   }, [split]);
-  // A chapter picked from the version's list: the book goes to the chapter paired with it
-  const pickVersionChapter = (versionChapter: number) => {
+  // A chapter picked from the version's list: the book goes to the chapter paired with it, and for a heading to the
+  // paragraph paired with that (LYR-415)
+  const pickVersionChapter = (versionChapter: number, paragraph?: number) => {
     setVersionChaptersOpen(false);
-    if (!chapterPairs) return;
+    if (!text || !versionText || !chapterPairs) return;
     const next = bookChapterFor(chapterPairs, versionChapter);
+    if (paragraph !== undefined && chapterPairs[next] === versionChapter) {
+      const pairs = pairedRows(text.chapters[next].paragraphs, versionText.chapters[versionChapter].paragraphs, ratio);
+      goToChapter(next, bookParagraphFor(pairs, paragraph));
+      return;
+    }
     if (next !== chapter) goToChapter(next);
   };
   // Dragging the bar between the panes resizes them; the size is kept in Book settings
@@ -1938,37 +1945,29 @@ export default function ReadScreen() {
         <Text style={dialogStyles.hint}>To link more versions, hold a book in Books and pick Link as a version of.</Text>
       </Dialog>
 
-      <Dialog visible={versionChaptersOpen} title={beside ? `Chapters of ${beside.title}` : 'Chapters'} onClose={() => setVersionChaptersOpen(false)} closeButton>
-        <Text style={dialogStyles.hint}>The book above goes to the chapter that pairs with the one you pick.</Text>
-        <ScrollView>
-          {(versionText?.chapters ?? []).map((c, i) => (
-            <TouchableOpacity
-              key={i}
-              style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === besideChapter && styles.chapterRowOn]}
-              onPress={() => pickVersionChapter(i)}
-            >
-              <Text style={[styles.chapterRowText, i === besideChapter && styles.chapterRowTextOn]}>{c.title}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </Dialog>
+      <ChapterListDialog
+        visible={versionChaptersOpen}
+        title={beside ? `Chapters of ${beside.title}` : 'Chapters'}
+        hint="The book above goes to the place that pairs with the one you pick."
+        chapters={versionText?.chapters}
+        chapter={besideChapter ?? 0}
+        paragraph={visible?.besideFrom ?? 0}
+        onPick={pickVersionChapter}
+        onClose={() => setVersionChaptersOpen(false)}
+      />
 
-      <Dialog visible={chapterListOpen} title="Chapters" onClose={() => setChapterListOpen(false)} closeButton>
-        <ScrollView>
-          {(text?.chapters ?? []).map((c, i) => (
-            <TouchableOpacity
-              key={i}
-              style={[styles.chapterRow, !!c.level && { marginLeft: 16 * c.level }, i === chapter && styles.chapterRowOn]}
-              onPress={() => {
-                setChapterListOpen(false);
-                goToChapter(i);
-              }}
-            >
-              <Text style={[styles.chapterRowText, i === chapter && styles.chapterRowTextOn]}>{c.title}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </Dialog>
+      <ChapterListDialog
+        visible={chapterListOpen}
+        title="Chapters"
+        chapters={text?.chapters}
+        chapter={chapter}
+        paragraph={visible?.from ?? 0}
+        onPick={(next, paragraph) => {
+          setChapterListOpen(false);
+          goToChapter(next, paragraph);
+        }}
+        onClose={() => setChapterListOpen(false)}
+      />
     </ScreenWrapper>
   );
 }
@@ -2091,7 +2090,6 @@ const styles = StyleSheet.create({
   lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   // LYR-247: Word Details on the left, in the sidebar's place, from the window's edge
   leftPanel: { width: 440, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },
-  chapterRow: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 8 },
   chapterRowOn: { backgroundColor: Colors.surfaceLight },
   chapterRowText: { color: Colors.textSecondary, fontSize: 15 },
   chapterRowTextOn: { color: Colors.text, fontWeight: '600' },

@@ -304,7 +304,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         {React.cloneElement(drawn as ReactElement<{ onLayout?: unknown }>, { onLayout: undefined })}
         {marks.map((mark, k) => (
           <Pressable key={k} onPress={mark.onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Footnote ${mark.label}`} style={{ height: lineH, paddingHorizontal: 2 }}>
-            <Text style={{ fontSize: fontSize * 0.65, lineHeight: fontSize, color: Colors.primary }}>{mark.label}</Text>
+            <Text style={{ fontSize: fontSize * 0.65, lineHeight: fontSize, color: Colors.primaryLight }}>{mark.label}</Text>
           </Pressable>
         ))}
         {tails.has(i) && (

@@ -2290,7 +2290,7 @@ function bookSpanFont(span: BookTextSpan | undefined, bold?: boolean) {
 
 const styles = StyleSheet.create({
   pageTap: { outlineStyle: 'none' } as any,
-  besideMark: { color: Colors.primary },
+  besideMark: { color: Colors.primaryLight },
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },

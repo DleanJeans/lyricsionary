@@ -671,6 +671,8 @@ export default function LearnScreen() {
   useEffect(() => setSayLineIndex(null), [song?.id]);
   const openSayLine = (lineIndex: number) => {
     setSelectedWord(null);
+    // Word Details would cover the panel in the wide layout's right side
+    useEmbeddedLookup.getState().close();
     setDictation(null);
     setSayLineIndex(lineIndex);
   };
@@ -2484,6 +2486,7 @@ export default function LearnScreen() {
           onToggleFollow={() => setFollowSpotify(!followSpotify)}
           onDictation={inQuiz ? undefined : (lineIndex) => {
             setSelectedWord(null);
+            useEmbeddedLookup.getState().close();
             setSayLineIndex(null);
             setDictation({ lineIndex, checked: false });
             void spotify.playLine(lineIndex);

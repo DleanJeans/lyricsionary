@@ -26,7 +26,7 @@ export const BOOK_SETTINGS_KEY = '@lyricsionary_book_settings';
 /** The settings in each that aren't about the screen, so they stay the same on every device */
 export const SHARED_SETTINGS: Record<string, readonly string[]> = {
   [LEARN_SETTINGS_KEY]: ['autoPlayAudio', 'portugueseVariant'],
-  [BOOK_SETTINGS_KEY]: ['autoPlayAudio', 'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'timerGoal'],
+  [BOOK_SETTINGS_KEY]: ['autoPlayAudio', 'listenRate', 'listenPause', 'listenVersion', 'listenNextChapter', 'timerGoal', 'timerFace'],
 };
 
 export const deviceKey = (key: string): string => `${platformKey(key)}_device`;

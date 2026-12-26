@@ -77,6 +77,14 @@ describe('reading session (LYR-357)', () => {
     expect(readBookSettings(null, learn)).toMatchObject({ timerGoal: 0, timerWhenHidden: true });
     expect(readBookSettings('{"timerGoal":30,"timerWhenHidden":false}', learn)).toMatchObject({ timerGoal: 30, timerWhenHidden: false });
     expect(readBookSettings('{"timerGoal":7}', learn).timerGoal).toBe(0);
+  });
+
+  it('shows the timer as mm:ss unless Minutes was picked (LYR-478)', () => {
+    const learn: any = { fontSize: 18, annotationGap: 0 };
+    expect(readBookSettings(null, learn).timerFace).toBe('clock');
+    expect(readBookSettings('{"timerFace":"minutes"}', learn).timerFace).toBe('minutes');
+    expect(readBookSettings('{"timerFace":"words"}', learn).timerFace).toBe('clock');
+    expect(formatClock(42_000)).toBe('0:42');
     expect(readerBackStep({ timerOpen: true, settingsOpen: false, settingsClosing: false, selected: false, markMode: true, searchOpen: false })).toBe('timer');
   });
 

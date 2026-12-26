@@ -9,6 +9,7 @@ import { useLanguageUsage } from '../services/usageTime';
 import { useBookSettings } from '../store/useBookSettings';
 import { useReadingSession } from '../store/useReadingSession';
 import { useStore } from '../store/useStore';
+import { TIMER_FACES } from '../utils/books/readSettings';
 import type { Book } from '../types';
 import { formatClock, goalPercent, SESSION_GOALS, sessionMs, sessionWords, spokenTime } from '../utils/books/readingSession';
 import { buildReviewItems } from '../utils/reviewQuiz';
@@ -35,9 +36,10 @@ function GoalStopwatch({ percent }: { percent: number }) {
   );
 }
 
-/** The minutes read beside a stopwatch, or a pause icon while they don't count: paused, or idle (LYR-443) */
+/** The time read beside a stopwatch, or a pause icon while they don't count: paused, or idle (LYR-443) */
 function TimerFace() {
-  const minutes = useReadingSession((s) => formatUsage(sessionMs(s.session, Date.now())));
+  const face = useBookSettings((s) => s.timerFace);
+  const time = useReadingSession((s) => (face === 'minutes' ? formatUsage : formatClock)(sessionMs(s.session, Date.now())));
   const still = useReadingSession((s) => s.idle || !!s.session?.paused);
   const goal = useBookSettings((s) => s.timerGoal);
   const percent = useReadingSession((s) => Math.round(goalPercent(sessionMs(s.session, Date.now()), goal)));
@@ -52,7 +54,7 @@ function TimerFace() {
           <Ionicons name="stopwatch-outline" size={19} color={Colors.textSecondary} />
         )}
       </View>
-      <Text style={[styles.face, still && styles.faceStill]}>{minutes}</Text>
+      <Text style={[styles.face, still && styles.faceStill]}>{time}</Text>
     </>
   );
 }
@@ -123,6 +125,7 @@ function Clock() {
 export function SessionPanel({ language, onClose, inSheet }: { language: string | undefined; onClose: () => void; inSheet?: boolean }) {
   const goal = useBookSettings((s) => s.timerGoal);
   const whenHidden = useBookSettings((s) => s.timerWhenHidden);
+  const face = useBookSettings((s) => s.timerFace);
   const setSettings = useBookSettings((s) => s.set);
   const paused = useReadingSession((s) => !!s.session?.paused);
   const startedAt = useReadingSession((s) => s.session?.startedAt);
@@ -148,6 +151,14 @@ export function SessionPanel({ language, onClose, inSheet }: { language: string 
               on={goal === minutes}
               onPress={() => setSettings({ timerGoal: minutes })}
             />
+          ))}
+        </View>
+      </View>
+      <View style={styles.group}>
+        <Text style={dialogStyles.label}>Timer shows</Text>
+        <View style={styles.wrap}>
+          {TIMER_FACES.map(({ value, label }) => (
+            <Chip key={value} label={label} accessibilityLabel={`Timer shows ${label}`} on={face === value} onPress={() => setSettings({ timerFace: value })} />
           ))}
         </View>
       </View>
@@ -269,7 +280,7 @@ function Summary({ ended, book, chapter, chapterCount }: { ended: { startedAt: n
 const styles = StyleSheet.create({
   face: { fontSize: 14, fontWeight: '700', color: Colors.text, fontVariant: ['tabular-nums'] },
   faceStill: { color: Colors.textSecondary },
-  // The same width for every icon, so the minutes stay where they are when it changes
+  // The same width for every icon, so the time stay where they are when it changes
   faceIcon: { width: 19, alignItems: 'center' },
   watch: { width: 19, height: 20, alignItems: 'center', justifyContent: 'flex-end' },
   watchCrown: { position: 'absolute', top: 0, width: 5, height: 2, borderRadius: 1, backgroundColor: Colors.textSecondary },

@@ -905,6 +905,9 @@ export const REVIEW_SIZES = [5, 10, 20];
 /** How many words the Review done screen's "more" button adds */
 export const MORE_REVIEW_SIZE = REVIEW_SIZES[0];
 
+/** The Review done button's label */
+export const moreWordsLabel = (count: number) => `${count} more ${count === 1 ? 'word' : 'words'}`;
+
 /** How many words "more words" asks: the size of the round just done, even under 5 (5 only when nothing says) */
 export function moreRoundSize(sessionLength: number, startSize: number, pickedSize: number): number {
   return Math.max(sessionLength, startSize, pickedSize) || MORE_REVIEW_SIZE;

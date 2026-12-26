@@ -22,7 +22,7 @@ import { reviewAsksSetup, setupOnly, stillDueIn } from '../utils/dueReviewSetup'
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
-import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
+import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, moreWordsLabel, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
@@ -1453,10 +1453,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                     style={[styles.button, styles.moreButton]}
                     onPress={startMore}
                     accessibilityRole="button"
-                    accessibilityLabel={`${moreCount} more words`}
+                    accessibilityLabel={moreWordsLabel(moreCount)}
                   >
                     <Ionicons name="add" size={18} color={Colors.white} />
-                    <Text style={styles.buttonText}>{`${moreCount} more words`}</Text>
+                    <Text style={styles.buttonText}>{moreWordsLabel(moreCount)}</Text>
                   </BusyTouchable>
                 )}
                 {/* Back to setup and Line by line (or Done) share one row under the primary, to save height */}

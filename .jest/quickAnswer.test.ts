@@ -50,6 +50,15 @@ describe('quick right answers (LYR-285)', () => {
     expect(skillPoints(answer(word(), 'lyric-typed', 8), 'meaning')).toBeLessThan(50);
   });
 
+  it('takes Type the word to 100 too, which shows only the meaning (LYR-285 step 7)', () => {
+    const half = word({ skillCarry: { meaning: { easy: 2, hard: 0 } } } as Partial<WordEntry>);
+    expect(skillPoints(half, 'meaning')).toBe(50);
+    const after = answer(half, 'meaning-typed', 1.7);
+    expect(skillPoints(after, 'meaning')).toBe(100);
+    expect(skillPoints(after, 'writing')).toBe(100);
+    expect(answerQuickNote(half, 'meaning-typed', true, false, NOW, 1.7)).toBe('Quick answer: Writing +100%, Meaning +50%');
+  });
+
   it('moves only the meaning asked about', () => {
     const w = word({ contexts: [{ context: 'La fenêtre est ouverte', definition: 'window' }, { context: 'Une fenêtre de tir', definition: 'opportunity' }] } as Partial<WordEntry>);
     const [first, second] = meaningKeys(w);

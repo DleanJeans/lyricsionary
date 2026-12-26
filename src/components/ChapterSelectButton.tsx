@@ -10,8 +10,8 @@ import { Text } from './Text';
 export default function ChapterSelectButton({ label, accessibilityLabel, onPress, hug, shortcutKey }: { label: string; accessibilityLabel: string; onPress: () => void; hug?: boolean; shortcutKey?: string }) {
   const [width, setWidth] = useState(0);
   return (
-    <TouchableOpacity {...(shortcutKey && shortcut(shortcutKey))} style={[styles.button, hug && styles.buttonHug]} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
-      <Text style={[styles.text, hug && styles.textHug, chapterLabelFont(label.length, width, PixelRatio.getFontScale())]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <TouchableOpacity {...(shortcutKey && shortcut(shortcutKey))} style={[styles.button, hug ? styles.buttonHug : styles.fill]} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+      <Text style={[styles.text, hug ? styles.textHug : styles.fill, chapterLabelFont(label.length, width, PixelRatio.getFontScale())]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {label}
       </Text>
       <Ionicons name="chevron-down" size={14} color={Colors.textSecondary} />
@@ -20,8 +20,11 @@ export default function ChapterSelectButton({ label, accessibilityLabel, onPress
 }
 
 const styles = StyleSheet.create({
-  button: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 8, backgroundColor: Colors.surface, flex: 1 },
-  text: { color: Colors.textSecondary, flex: 1 },
+  button: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 8, backgroundColor: Colors.surface },
+  // Never under `hug`: on the phone `flex` still sets the basis to 0 when flexBasis says 'auto', unlike the web, and
+  // the button shrank to nothing with its name a letter a line (LYR-477)
+  fill: { flex: 1 },
+  text: { color: Colors.textSecondary },
   buttonHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minWidth: 0, minHeight: 32, paddingHorizontal: 10 },
   textHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', color: Colors.text },
 });

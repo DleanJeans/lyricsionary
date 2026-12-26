@@ -20,6 +20,6 @@ describe('chapter selector label (LYR-356)', () => {
   it('shows the whole name, with the chevron at the right edge', () => {
     const src = readFileSync('src/components/ChapterSelectButton.tsx', 'utf8');
     expect(src).not.toMatch(/numberOfLines|ellipsizeMode/);
-    expect(src).toMatch(/text: \{[^}]*flex: 1/);
+    expect(src).toMatch(/fill: \{ flex: 1 \}/);
   });
 });

@@ -1,6 +1,10 @@
-import type { ReviewItem } from './reviewQuiz';
+import { QUIZ_TYPES, type ReviewItem } from './reviewQuiz';
 import { wordMeaning, type ReviewLog, type ReviewLogItem, type ReviewLogLine } from './reviewLog';
 import { reviewResultTarget, type ReviewResultTarget } from './reviewResult';
+import { skillType } from './skills';
+
+/** A quiz type's name on a card: the ones Review can't be asked to pick, e.g. line quizzes, go by their skill type's */
+export const doneQuizLabel = (type?: string) => (type ? QUIZ_TYPES.find((t) => t.id === type)?.label ?? skillType(type)?.name ?? type : undefined);
 
 /** One word's card on Review done, live or opened from Review history (LYR-122) */
 export interface ReviewDoneCard {

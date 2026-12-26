@@ -4,12 +4,11 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
-import { filterDoneCards, signedPoints, type ReviewDoneCard, type ReviewDoneFilter } from '../utils/reviewDone';
+import { doneQuizLabel, filterDoneCards, signedPoints, type ReviewDoneCard, type ReviewDoneFilter } from '../utils/reviewDone';
 import type { SourceGain } from '../utils/reviewGains';
 import type { GoalMet } from '../utils/reviewGoal';
 import type { LanguageLevelRows } from '../utils/reviewLevels';
 import { REPEAT_TAG_MIN, timesAskedThisWeek } from '../utils/reviewLog';
-import { QUIZ_TYPES } from '../utils/reviewQuiz';
 import type { ReviewResultTarget } from '../utils/reviewResult';
 import Chip from './Chip';
 import ReviewGains from './ReviewGains';
@@ -40,13 +39,12 @@ export interface ReviewDoneViewProps {
   onOpenWord: (card: ReviewDoneCard) => void;
 }
 
-const quizLabel = (type?: string) => (type ? QUIZ_TYPES.find((t) => t.id === type)?.label ?? type : undefined);
 
 /** One reviewed word: green when right the first time, red when not, with its meaning, the line it was asked from, its quiz and points */
 function DoneCardBox({ card, asked, onOpenLine, onOpenWord }: { card: ReviewDoneCard; asked: number; onOpenLine: (t: ReviewResultTarget) => void; onOpenWord: (c: ReviewDoneCard) => void }) {
   const { target, line, wordAt, correct } = card;
   const color = correct ? Colors.success : Colors.danger;
-  const quiz = quizLabel(card.type);
+  const quiz = doneQuizLabel(card.type);
   const points = card.points ? signedPoints(card.points) : '';
   return (
     <TouchableOpacity

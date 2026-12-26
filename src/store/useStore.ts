@@ -29,8 +29,7 @@ import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
 import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
-import { readPlatformSetting } from '../services/platformSettings';
-import { platformKey } from '../utils/platformKeys';
+import { LEARN_SETTINGS_KEY, readDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
 
 const SONGS_KEY = '@lyricsionary_songs';
 export const WORDS_KEY = '@lyricsionary_words';
@@ -70,7 +69,6 @@ const VOCAB_RESULTS_KEY = '@lyricsionary_vocab_results';
 const BARE_KNOWN_MOVED_KEY = '@lyricsionary_bare_known_moved';
 const EXCLUDED_LANGUAGES_KEY = '@lyricsionary_excluded_languages';
 const COMPOUND_SPLITS_KEY = '@lyricsionary_compound_splits';
-const LEARN_SETTINGS_KEY = '@lyricsionary_learn_settings';
 const ACTIVITY_KEY = '@lyricsionary_activity';
 const REVIEW_REMINDER_KEY = '@lyricsionary_review_reminder';
 const AUTO_UPDATE_KEY = '@lyricsionary_auto_update_on_resume';
@@ -346,7 +344,7 @@ function pickLearnSettings(state: LearnSettings): LearnSettings {
 
 function setLearnSettings(settings: Partial<LearnSettings>) {
   useStore.setState(settings);
-  persist(platformKey(LEARN_SETTINGS_KEY), () => JSON.stringify(pickLearnSettings(useStore.getState()))).catch((e) =>
+  writeDisplaySettings(LEARN_SETTINGS_KEY, () => pickLearnSettings(useStore.getState()), settings).catch((e) =>
     console.error('Failed to save Learn settings', e)
   );
 }
@@ -545,7 +543,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   loadLearnSettings: async () => {
     try {
-      const json = await readPlatformSetting(LEARN_SETTINGS_KEY);
+      const json = await readDisplaySettings(LEARN_SETTINGS_KEY);
       if (!json) return;
       const saved = JSON.parse(json) as Partial<LearnSettings>;
       const defaults = pickLearnSettings(get());

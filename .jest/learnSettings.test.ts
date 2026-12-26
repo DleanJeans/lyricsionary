@@ -8,7 +8,7 @@ vi.mock('@react-native-async-storage/async-storage', async () => ({
 // uuid ships ES modules only, which Jest doesn't transform
 vi.mock('uuid', () => ({ v4: () => 'id' }));
 
-const KEY = '@lyricsionary_learn_settings';
+const KEY = '@lyricsionary_learn_settings_device';
 // Saves wait a moment before they're written
 const flush = () => flushWrites();
 

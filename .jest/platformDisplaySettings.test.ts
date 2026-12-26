@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { readPlatformSetting } from '../src/services/platformSettings';
+import { deviceKey, keepDeviceSettings, readDisplaySettings, readPlatformSetting, writeDisplaySettings } from '../src/services/platformSettings';
 import { flushWrites } from '../src/services/storageWrites';
 import { mergeBooks, SYNCED_KEYS } from '../src/services/sync/records';
 import { versionPickChanges } from '../src/utils/books/splitView';
@@ -59,5 +59,52 @@ describe('display settings per platform', () => {
     expect(mergeBooks(web, app)).toMatchObject({ besideVersionId: NO_VERSION, webBesideVersionId: 'en' });
     onApp();
     expect(mergeBooks(app, web)).toMatchObject({ besideVersionId: NO_VERSION, webBesideVersionId: 'en' });
+  });
+});
+
+// LYR-446: display settings are each device's own; settings that aren't about the screen still sync
+describe('display settings per device', () => {
+  const KEY = '@lyricsionary_book_settings';
+  const read = async (key: string) => JSON.parse((await AsyncStorage.getItem(key)) ?? 'null');
+  const synced = (settings: object) => AsyncStorage.setItem(KEY, JSON.stringify(settings));
+
+  beforeEach(async () => {
+    onApp();
+    await AsyncStorage.clear();
+  });
+  afterEach(onApp);
+
+  it('starts a device from the synced settings once, then keeps its own', async () => {
+    await synced({ fontSize: 22, listenRate: 1 });
+    expect(JSON.parse((await readDisplaySettings(KEY))!)).toEqual({ fontSize: 22, listenRate: 1 });
+    await flushWrites();
+    // Another device, or an older app, syncs other settings
+    await synced({ fontSize: 30, listenRate: 1.25 });
+    expect(JSON.parse((await readDisplaySettings(KEY))!)).toEqual({ fontSize: 22, listenRate: 1.25 });
+    expect(SYNCED_KEYS.map((k) => `@lyricsionary_${k}`)).not.toContain(deviceKey(KEY));
+  });
+
+  it('sends only the settings that are not about the screen', async () => {
+    await synced({ fontSize: 22, listenRate: 1 });
+    await readDisplaySettings(KEY);
+    await writeDisplaySettings(KEY, () => ({ fontSize: 26, listenRate: 1 }), { fontSize: 26 });
+    expect(await read(KEY)).toEqual({ fontSize: 22, listenRate: 1 });
+    await writeDisplaySettings(KEY, () => ({ fontSize: 26, listenRate: 1.5 }), { listenRate: 1.5 });
+    expect(await read(KEY)).toEqual({ fontSize: 22, listenRate: 1.5 });
+    expect(await read(deviceKey(KEY))).toEqual({ fontSize: 26, listenRate: 1.5 });
+  });
+
+  it('lets a new device with nothing saved start from what syncs later', async () => {
+    expect(await readDisplaySettings(KEY)).toBeNull();
+    await keepDeviceSettings(KEY);
+    await flushWrites();
+    await synced({ fontSize: 24 });
+    expect(JSON.parse((await readDisplaySettings(KEY))!)).toEqual({ fontSize: 24 });
+  });
+
+  it('keeps the web and the app copy apart, so a backup from one leaves the other alone', () => {
+    expect(deviceKey(KEY)).toBe('@lyricsionary_book_settings_device');
+    onWeb();
+    expect(deviceKey(KEY)).toBe('@lyricsionary_book_settings_web_device');
   });
 });

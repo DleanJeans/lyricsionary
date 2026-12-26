@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BOOK_SETTINGS_KEY, keepDeviceSettings, LEARN_SETTINGS_KEY } from '../platformSettings';
+import { useBookSettings } from '../../store/useBookSettings';
 import { AppState, Platform } from 'react-native';
 import {
   collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
@@ -261,6 +263,9 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
     await useBooks.getState().applyRemoteBooks(books.map((r) => ({ id: r.id, book: r.data === null ? null : (JSON.parse(r.data) as Book) })));
   }
   if (keys.length > 0) {
+    // This device keeps its own display settings before the synced ones change
+    await keepDeviceSettings(LEARN_SETTINGS_KEY);
+    await keepDeviceSettings(BOOK_SETTINGS_KEY);
     await flushWrites();
     for (const r of keys) {
       if (r.data === null) await AsyncStorage.removeItem(KEY_PREFIX + r.id);
@@ -274,6 +279,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
       store.loadExcludedLanguages(),
       store.loadCompoundSplits(),
       store.loadLearnSettings(),
+      keys.some((r) => r.id.startsWith('book_settings')) ? useBookSettings.getState().reload() : undefined,
       store.loadActivity(),
       reloadUsage(),
       reloadPersistedKeys(keys.map((r) => KEY_PREFIX + r.id)),

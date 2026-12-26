@@ -56,7 +56,7 @@ describe('book reading settings', () => {
     expect(useBookSettings.getState().fontSize).toBe(24);
     expect(useStore.getState().fontSize).not.toBe(24);
     await new Promise((r) => setTimeout(r, 600));
-    const stored = JSON.parse((await AsyncStorage.getItem(BOOK_SETTINGS_KEY)) ?? '{}');
+    const stored = JSON.parse((await AsyncStorage.getItem(`${BOOK_SETTINGS_KEY}_device`)) ?? '{}');
     expect(stored.fontSize).toBe(24);
     expect(stored.showMeaning).toBe(!useStore.getState().showMeaning);
     expect(stored).not.toHaveProperty('loaded');

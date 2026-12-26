@@ -46,7 +46,8 @@ export const SYNCED_KEYS = [
   'excluded_languages',
   'compound_splits',
   'learn_settings',
-  // Display settings are the web's own (LYR-300): platformKey
+  // The web's own (LYR-300): platformKey. Since LYR-446 display settings are each device's own (platformSettings.ts);
+  // these two keys, and book_settings', carry the other settings and what a new device starts from
   'learn_settings_web',
   'activity',
   // Time in the app by day, and by language by day

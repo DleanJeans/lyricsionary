@@ -21,7 +21,7 @@ describe('more below arrow', () => {
 
   it('floats up and down, and shows on the answered review quiz', () => {
     expect(read('MoreBelowScroll.tsx')).toContain('withRepeat(withTiming(');
-    expect(read('ReviewSession.tsx')).toMatch(/<MoreBelowScroll arrow=\{nextShown\}/);
+    expect(read('ReviewSession.tsx')).toMatch(/<MoreBelowScroll arrow=\{nextShown \|\| \(finished && !onDone\)\}/);
   });
 });
 
@@ -62,7 +62,7 @@ describe('arrow and elements shown in part', () => {
   });
 
   it('knows every element a review answer can end on', () => {
-    expect(read('ReviewSession.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
+    expect(read('ReviewSession.tsx').match(/<BelowMark \/>/g)).toHaveLength(3);
     expect(read('WordQuiz.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
     expect(read('SayMore.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
     expect(read('SayItRow.tsx')).toContain('<BelowMark />');
@@ -118,5 +118,24 @@ describe('the next quiz starts at its top', () => {
     expect(session).toContain('const shownQuiz = `${index} ${item?.entry.id} ${finished}`;');
     expect(session).toContain('useLayoutEffect(() => below.current?.toTop(), [shownQuiz]);');
     expect(read('MoreBelowScroll.tsx')).toContain('scroll.current?.scrollTo({ y: 0, animated: false });');
+  });
+});
+
+// LYR-429: Review done's buttons come after the words and scroll with them, with the same floating arrow
+describe('Review done buttons', () => {
+  const session = read('ReviewSession.tsx');
+  const scrolled = session.slice(session.indexOf('<MoreBelowScroll arrow='), session.indexOf('</MoreBelowScroll>'));
+
+  it('are inside the scroll view, after the words, not docked under it', () => {
+    expect(scrolled.indexOf('<ReviewDoneView')).toBeGreaterThan(-1);
+    expect(scrolled.indexOf('<ReviewDoneView')).toBeLessThan(scrolled.indexOf('styles.finishedActions'));
+    for (const label of ['moreWordsLabel(moreCount)', 'Back to setup</Text>', 'Line by line</Text>', '>Done</Text>']) {
+      expect(scrolled).toContain(label);
+    }
+    expect(session).not.toContain('finishedDock');
+  });
+
+  it('keep the arrow up until their last row shows', () => {
+    expect(scrolled).toMatch(/<View style=\{styles\.dockRow\}>\s*<BelowMark \/>/);
   });
 });

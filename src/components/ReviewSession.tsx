@@ -1349,7 +1349,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <MoreBelowScroll arrow={nextShown} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -1407,6 +1407,54 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   <Text style={styles.historyLinkText}>See all past reviews</Text>
                   <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
                 </TouchableOpacity>
+                {/* After the words, scrolling with them; the padding keeps them clear of the navigation bar (LYR-429) */}
+                <View style={[styles.finishedActions, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
+                  {moreCount > 0 && (
+                    <BusyTouchable spinnerColor={Colors.white}
+                      style={[styles.button, styles.moreButton]}
+                      onPress={startMore}
+                      accessibilityRole="button"
+                      accessibilityLabel={moreWordsLabel(moreCount)}
+                    >
+                      <Ionicons name="add" size={18} color={Colors.white} />
+                      <Text style={styles.buttonText}>{moreWordsLabel(moreCount)}</Text>
+                    </BusyTouchable>
+                  )}
+                  {/* Back to setup and Line by line (or Done) share one row under the primary, to save height */}
+                  <View style={styles.dockRow}>
+                    <BelowMark />
+                    <BusyTouchable spinnerColor={moreCount > 0 ? Colors.primary : Colors.white}
+                      style={[styles.button, styles.moreButton, styles.dockRowButton, moreCount > 0 && styles.outlineButton]}
+                      onPress={chooseAgain}
+                      accessibilityRole="button"
+                      accessibilityLabel={onChoose ? 'Back to setup: choose languages and how many again' : 'Back to setup: choose how many again'}
+                    >
+                      <Ionicons name="arrow-undo-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
+                      <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText} numberOfLines={1}>Back to setup</Text>
+                    </BusyTouchable>
+                    {onLineByLine && (
+                      <BusyTouchable spinnerColor={Colors.primary}
+                        style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
+                        onPress={onLineByLine}
+                        accessibilityRole="button"
+                        accessibilityLabel="Quiz this song line by line"
+                      >
+                        <Ionicons name="school-outline" size={18} color={Colors.primary} />
+                        <Text style={styles.outlineText} numberOfLines={1}>Line by line</Text>
+                      </BusyTouchable>
+                    )}
+                    {!inline && (
+                      <BusyTouchable spinnerColor={Colors.primary}
+                        style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
+                        onPress={onClose}
+                        accessibilityRole="button"
+                        accessibilityLabel="Done"
+                      >
+                        <Text style={styles.outlineText} numberOfLines={1}>Done</Text>
+                      </BusyTouchable>
+                    )}
+                  </View>
+                </View>
               </View>
             ) : (
               // The question a review was picked up at was seen before, so it isn't timed
@@ -1450,54 +1498,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </QuizResumedContext.Provider>
             )}
           </MoreBelowScroll>
-          {session && finished && !onDone && (
-            <View style={[styles.finishedDock, { paddingBottom: inline ? 6 : Math.max(insets.bottom, 48) / 2 + 8 }]}>
-                {moreCount > 0 && (
-                  <BusyTouchable spinnerColor={Colors.white}
-                    style={[styles.button, styles.moreButton]}
-                    onPress={startMore}
-                    accessibilityRole="button"
-                    accessibilityLabel={moreWordsLabel(moreCount)}
-                  >
-                    <Ionicons name="add" size={18} color={Colors.white} />
-                    <Text style={styles.buttonText}>{moreWordsLabel(moreCount)}</Text>
-                  </BusyTouchable>
-                )}
-                {/* Back to setup and Line by line (or Done) share one row under the primary, to save height */}
-                <View style={styles.dockRow}>
-                  <BusyTouchable spinnerColor={moreCount > 0 ? Colors.primary : Colors.white}
-                    style={[styles.button, styles.moreButton, styles.dockRowButton, moreCount > 0 && styles.outlineButton]}
-                    onPress={chooseAgain}
-                    accessibilityRole="button"
-                    accessibilityLabel={onChoose ? 'Back to setup: choose languages and how many again' : 'Back to setup: choose how many again'}
-                  >
-                    <Ionicons name="arrow-undo-outline" size={18} color={moreCount > 0 ? Colors.primary : Colors.white} />
-                    <Text style={moreCount > 0 ? styles.outlineText : styles.buttonText} numberOfLines={1}>Back to setup</Text>
-                  </BusyTouchable>
-                  {onLineByLine && (
-                    <BusyTouchable spinnerColor={Colors.primary}
-                      style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
-                      onPress={onLineByLine}
-                      accessibilityRole="button"
-                      accessibilityLabel="Quiz this song line by line"
-                    >
-                      <Ionicons name="school-outline" size={18} color={Colors.primary} />
-                      <Text style={styles.outlineText} numberOfLines={1}>Line by line</Text>
-                    </BusyTouchable>
-                  )}
-                  {!inline && (
-                    <BusyTouchable spinnerColor={Colors.primary}
-                      style={[styles.button, styles.moreButton, styles.dockRowButton, styles.outlineButton]}
-                      onPress={onClose}
-                      accessibilityRole="button"
-                      accessibilityLabel="Done"
-                    >
-                      <Text style={styles.outlineText} numberOfLines={1}>Done</Text>
-                    </BusyTouchable>
-                  )}
-                </View>
-            </View>
-          )}
           {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
           {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item!.entry.id}-${isRetry}`} {...pickCheck.bonus} /> : null}
           {(checkShown || nextShown) && (
@@ -2640,7 +2640,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
-  finishedDock: { gap: 8, paddingTop: 8 },
+  finishedActions: { alignSelf: 'stretch', gap: 8 },
   dockRow: { flexDirection: 'row', gap: 8 },
   dockRowButton: { flex: 1, paddingHorizontal: 8 },
   summary: {

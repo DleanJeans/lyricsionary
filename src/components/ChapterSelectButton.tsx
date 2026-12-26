@@ -22,7 +22,7 @@ export default function ChapterSelectButton({ label, accessibilityLabel, onPress
 const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, paddingVertical: 2, borderRadius: 8, backgroundColor: Colors.surface },
   // Never under `hug`: on the phone `flex` still sets the basis to 0 when flexBasis says 'auto', unlike the web, and
-  // the button shrank to nothing with its name a letter a line (LYR-477)
+  // the button shrank to nothing with its name a letter a line (LYR-479)
   fill: { flex: 1 },
   text: { color: Colors.textSecondary },
   buttonHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minWidth: 0, minHeight: 32, paddingHorizontal: 10 },

@@ -759,11 +759,13 @@ export function* reviewItems(
       return ready;
     };
     // The first plan the word can be asked: its way is one it has, with the line it needs
-    const plan = plans.find((p) => {
+    let plan = plans.find((p) => {
       const { ways } = prepared(p.kind);
       // Typed from the meaning alone, which every word here has
       return (p.way === 'word' || ways.includes(p.way)) && (!p.needsLine || !!wordAt);
     });
+    // With one or two saved words there are too few others to pick from, so the word is typed (LYR-420)
+    if (!plan && !force && !prepared('meaning').built && !prepared('lyric').built) plan = typedPlan();
     if (!plan) continue;
     const { kind, way } = plan;
     counts.set(way, (counts.get(way) ?? 0) + 1);
@@ -1081,6 +1083,9 @@ const planOf = (type: QuizType): QuizPlan => ({
   noTranslation: type.noTranslation,
   blindAudio: type.blindAudio,
 });
+
+/** Type the word: the one quiz that needs no other words */
+const typedPlan = () => planOf(ALL_QUIZ_TYPES.find((q) => q.id === 'meaning-typed')!);
 
 const ALL_QUIZ_TYPES: QuizType[] = [
   { id: 'meaning', label: 'Pick the meaning', description: 'See the word, pick what it means', icon: 'list-outline', way: 'meaning', kind: 'meaning' },

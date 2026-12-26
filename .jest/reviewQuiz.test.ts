@@ -61,10 +61,10 @@ describe('buildReviewItems', () => {
     expect(items[1].quiz.options).toContain('cœur');
   });
 
-  it('leaves out a word with no meaning or too few other words to quiz with', () => {
+  it('leaves out a word with no meaning, and types one with too few other words to pick from', () => {
     const blank = word('rien', '');
     const lonely = { ...word('hola', 'hello'), language: 'es' };
-    expect(buildReviewItems([blank, lonely], [blank, lonely, ...others])).toEqual([]);
+    expect(buildReviewItems([blank, lonely], [blank, lonely, ...others]).map((i) => [i.entry.word, i.typeId])).toEqual([['hola', 'meaning-typed']]);
   });
 
   it('only picks due words', () => {

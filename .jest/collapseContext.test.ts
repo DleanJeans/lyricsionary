@@ -45,7 +45,7 @@ describe('the arrow on the context card', () => {
 
   it('is drawn open and folded, over the same corner', () => {
     expect(card.match(/^\s+\{arrow\}$/gm)).toHaveLength(2);
-    expect(card).toMatch(/arrow: \{\s*position: 'absolute',\s*right: 8,\s*bottom: 8,/);
+    expect(card).toMatch(/arrow: \{\s*position: 'absolute',\s*right: 10,\s*bottom: 10,/);
   });
 
   it('leaves the header its own tap, to open the song or book', () => {
@@ -55,7 +55,7 @@ describe('the arrow on the context card', () => {
   });
 
   it('never covers the last row: the buttons, a folded meaning or a note keep clear of it', () => {
-    expect(card).toMatch(/actionRow: \{[^}]*paddingHorizontal: ARROW_SIZE/);
+    expect(card).toMatch(/actionRow: \{[^}]*paddingRight: ARROW_SIZE/);
     expect(card).toMatch(/foldedSummary: \{[^}]*paddingRight: ARROW_SIZE/);
     expect(card).toMatch(/foldedNote: \{[^}]*paddingRight: ARROW_SIZE/);
     expect(card).toContain('arrow && !hasActions && styles.bodyOverArrow');

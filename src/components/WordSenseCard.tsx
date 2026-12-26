@@ -684,8 +684,8 @@ const styles = StyleSheet.create({
   },
   arrow: {
     position: 'absolute',
-    right: 8,
-    bottom: 8,
+    right: 10,
+    bottom: 10,
     width: ARROW_SIZE,
     height: ARROW_SIZE,
     borderRadius: ARROW_SIZE / 2,
@@ -849,8 +849,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
     columnGap: 16,
-    // Clear of the arrow, and still centered
-    paddingHorizontal: ARROW_SIZE,
+    // Centered in the room beside the arrow, so two buttons still fit one row on a phone
+    paddingRight: ARROW_SIZE,
   },
   undoButton: {
     flexDirection: 'row',

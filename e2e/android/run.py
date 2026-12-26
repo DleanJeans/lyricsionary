@@ -236,9 +236,14 @@ def test_reimport():
     _, words, new_text = book_state()
     assert new_text == wants_new, f'the reimport of {name} did not change the text'
     assert len(words) == count, f'saved words lost in the reimport: {len(words)} of {count}'
+    device.stop()
+    started = time.time()
     device.launch('lyricsionary://words')
-    time.sleep(8)
-    device.screenshot('16-words-after-reimport')
+    time.sleep(5)
+    device.screenshot('16-words-loading')
+    wait(r'Test[a-z]{3}.*', 180)
+    note(f'the Words screen listed the {count} words about {time.time() - started:.0f} s after the app opened')
+    device.screenshot('17-words-after-reimport')
     alive('the Words screen with many saved words')
 
 

@@ -1,5 +1,102 @@
+diff --git a/lib/module/components/Categories.js b/lib/module/components/Categories.js
+index 9076d946aa938c7c737ffba18e48a0bc809afb87..295c063a40dd3495a4e662cd2fd052103ecac2d8 100644
+--- a/lib/module/components/Categories.js
++++ b/lib/module/components/Categories.js
+@@ -1,5 +1,5 @@
+ import * as React from 'react';
+-import { Animated, FlatList, StyleSheet, View } from 'react-native';
++import { Animated, FlatList, StyleSheet, View, Platform } from 'react-native';
+ import { KeyboardContext } from '../contexts/KeyboardContext';
+ import { CATEGORIES_NAVIGATION } from '../types';
+ import { CategoryItem } from './CategoryItem';
+@@ -39,7 +39,7 @@ export const Categories = p => {
+   React.useEffect(() => {
+     Animated.spring(scrollNav, {
+       toValue: activeCategoryIndex * CATEGORY_ELEMENT_WIDTH,
+-      useNativeDriver: true
++      useNativeDriver: Platform.OS !== 'web'
+     }).start();
+   }, [activeCategoryIndex, scrollNav]);
+   const activeIndicator = React.useCallback(() => /*#__PURE__*/React.createElement(Animated.View, {
+diff --git a/lib/module/components/ModalWithBackdrop.js b/lib/module/components/ModalWithBackdrop.js
+index 2e2b55e0883c430a04c08975bfb9eab8e0487325..8a5abf40741cb765663b1b947d71c9a6005bf922 100644
+--- a/lib/module/components/ModalWithBackdrop.js
++++ b/lib/module/components/ModalWithBackdrop.js
+@@ -1,6 +1,6 @@
+ function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+ import * as React from 'react';
+-import { Modal, Animated, useWindowDimensions, StyleSheet, TouchableOpacity, View } from 'react-native';
++import { Modal, Animated, useWindowDimensions, StyleSheet, TouchableOpacity, View, Platform } from 'react-native';
+ import { KeyboardContext } from '../contexts/KeyboardContext';
+ import { useTimeout } from '../hooks/useTimeout';
+ import { IsSafeAreaWrapper } from './ConditionalContainer';
+@@ -23,13 +23,13 @@ export const ModalWithBackdrop = _ref => {
+   React.useEffect(() => {
+     Animated.spring(translateY, {
+       toValue: isOpen ? 0 : screenHeight,
+-      useNativeDriver: true
++      useNativeDriver: Platform.OS !== 'web'
+     }).start();
+   }, [isOpen, screenHeight, translateY]);
+   const handleClose = () => {
+     Animated.spring(translateY, {
+       toValue: screenHeight,
+-      useNativeDriver: true
++      useNativeDriver: Platform.OS !== 'web'
+     }).start();
+     handleTimeout(() => backdropPress(), 200);
+   };
+diff --git a/src/components/Categories.tsx b/src/components/Categories.tsx
+index f6f5df8bc6eb8d7ce63c821f8b661904fc0a2945..65d718dc213ccbc37a44d67d418e0db365699b06 100644
+--- a/src/components/Categories.tsx
++++ b/src/components/Categories.tsx
+@@ -1,5 +1,5 @@
+ import * as React from 'react'
+-import { Animated, FlatList, StyleSheet, View, type ViewStyle } from 'react-native'
++import { Animated, FlatList, Platform, StyleSheet, View, type ViewStyle } from 'react-native'
+ import { KeyboardContext } from '../contexts/KeyboardContext'
+ import { CATEGORIES_NAVIGATION, type CategoryNavigationItem } from '../types'
+ import { CategoryItem } from './CategoryItem'
+@@ -46,7 +46,7 @@ export const Categories = (p: Props) => {
+   React.useEffect(() => {
+     Animated.spring(scrollNav, {
+       toValue: activeCategoryIndex * CATEGORY_ELEMENT_WIDTH,
+-      useNativeDriver: true,
++      useNativeDriver: Platform.OS !== 'web',
+     }).start()
+   }, [activeCategoryIndex, scrollNav])
+ 
+diff --git a/src/components/ModalWithBackdrop.tsx b/src/components/ModalWithBackdrop.tsx
+index b1aad6d53751b8563bf74530a88bb64ff6e8df27..3ac1599cafcb48c7fcc1eb0c959cf0cbac635e49 100644
+--- a/src/components/ModalWithBackdrop.tsx
++++ b/src/components/ModalWithBackdrop.tsx
+@@ -2,6 +2,7 @@ import * as React from 'react'
+ import {
+   Modal,
+   Animated,
++  Platform,
+   useWindowDimensions,
+   StyleSheet,
+   TouchableOpacity,
+@@ -32,14 +33,14 @@ export const ModalWithBackdrop = ({
+   React.useEffect(() => {
+     Animated.spring(translateY, {
+       toValue: isOpen ? 0 : screenHeight,
+-      useNativeDriver: true,
++      useNativeDriver: Platform.OS !== 'web',
+     }).start()
+   }, [isOpen, screenHeight, translateY])
+ 
+   const handleClose = () => {
+     Animated.spring(translateY, {
+       toValue: screenHeight,
+-      useNativeDriver: true,
++      useNativeDriver: Platform.OS !== 'web',
+     }).start()
+     handleTimeout(() => backdropPress(), 200)
+   }
 diff --git a/src/hooks/useKeyboard.ts b/src/hooks/useKeyboard.ts
-index d4ff949d67c44c3630345b2b41dc4d950a17779b..a99e9e4683b38fb62be7e8aa7bdb6e9b4f5e5ee9 100644
+index d4ff949d67c44c3630345b2b41dc4d950a17779b..a99e9e478f3d7d4d249da4d4cd44e58ef7ddba9e 100644
 --- a/src/hooks/useKeyboard.ts
 +++ b/src/hooks/useKeyboard.ts
 @@ -1,11 +1,11 @@

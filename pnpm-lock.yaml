@@ -165,7 +165,7 @@ settings:
 patchedDependencies:
   expo@55.0.19: 7fe86fc55d45f27720ff0ec76fc0c3667f9efe01186cec2f8ed1add239c54c67
   react-native-reanimated@4.2.1: b8e710fbbbf1c093c0cf61165baf4ba678d5a237c5d93bd8a52f26dcbe061446
-  rn-emoji-keyboard@1.7.0: c39960100f20af8d8b0875110119024297093047d70633d8693e10c16a3ebddb
+  rn-emoji-keyboard@1.7.0: ddfbedbd111ca38641db22a844152480c6f13fb9d4d82f62ac173340671c3877
 
 importers:
 
@@ -299,7 +299,7 @@ importers:
         version: 0.7.4(@babel/core@7.29.0(supports-color@8.1.1))(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)(supports-color@8.1.1)
       rn-emoji-keyboard:
         specifier: ^1.7.0
-        version: 1.7.0(patch_hash=c39960100f20af8d8b0875110119024297093047d70633d8693e10c16a3ebddb)(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)
+        version: 1.7.0(patch_hash=ddfbedbd111ca38641db22a844152480c6f13fb9d4d82f62ac173340671c3877)(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)
       ts-fsrs:
         specifier: 6.0.1
         version: 6.0.1
@@ -8637,7 +8637,7 @@ snapshots:
     dependencies:
       glob: 7.2.3
 
-  rn-emoji-keyboard@1.7.0(patch_hash=c39960100f20af8d8b0875110119024297093047d70633d8693e10c16a3ebddb)(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0):
+  rn-emoji-keyboard@1.7.0(patch_hash=ddfbedbd111ca38641db22a844152480c6f13fb9d4d82f62ac173340671c3877)(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0):
     dependencies:
       react: 19.2.0
       react-native: 0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1)

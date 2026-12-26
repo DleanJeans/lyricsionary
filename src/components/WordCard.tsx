@@ -19,6 +19,7 @@ import { brAndPt, isPortugueseLanguage } from '../languages/portuguese';
 import { findSearchMatches } from '../utils/search';
 import { nextDueAt } from '../utils/wordQuiz';
 import { emojisByCategory } from 'rn-emoji-keyboard';
+import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 import { isGermanLanguage } from '../languages/german';
 import AlsoInSongs from './AlsoInSongs';
 import WordTransformButtons from './WordTransformButtons';
@@ -432,6 +433,7 @@ function WordCard({
       ref={swipeableRef}
       renderRightActions={renderDeleteActions}
       overshootRight={false}
+      useNativeAnimations={USE_NATIVE_DRIVER}
       waitFor={wordDragRef}
     >
       {card}

@@ -74,3 +74,14 @@ export function pickResultOptions(
     return { text, state, note: note || undefined, ...(ipa ? { ipa } : {}) };
   });
 }
+
+/**
+ * The answer's option with the IPA it shows: none while the word waits to be said (LYR-205), else its saved one,
+ * else the one looked up for the quiz word (LYR-410). A line's other form of the word doesn't get the word's IPA.
+ */
+export function answerOptionIpa(option: PickResultOption, kind: QuizKind, word: string, hidden: boolean, ipa: string | undefined): PickResultOption {
+  if (hidden) return { ...option, ipa: undefined };
+  if (option.ipa || !ipa) return option;
+  const isWord = kind === 'meaning' || option.text.trim().toLowerCase() === word.trim().toLowerCase();
+  return isWord ? { ...option, ipa } : option;
+}

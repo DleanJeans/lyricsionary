@@ -64,6 +64,7 @@ import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { type AnswerDetails, type Song, type WordEntry } from '../types';
 import { QuizResumedContext } from '../hooks/useAnswerTimer';
+import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
@@ -1683,7 +1684,8 @@ function ReviewQuestion({
   const speakIpa = speak && kind === 'meaning' && !item.forced ? reviewIpa(entry, context) : undefined;
   lookUpRef.current = () => onLookUp(entry, line, songId, songName);
   // The word card's IPA and meaning once answered
-  const answerIpa = ipa ?? reviewIpa(entry, context);
+  const savedIpa = ipa ?? reviewIpa(entry, context);
+  const answerIpa = useAnswerIpa(entry.word, entry.language, savedIpa);
   const meaning = item.target?.answer ?? context?.definition ?? unsaved?.definition ?? (kind === 'meaning' ? item.quiz.options[item.quiz.answerIndex] : undefined);
   // Saves the other song's line as one of the word's contexts, with the meaning it was asked for
   const saveLine = () => {
@@ -2089,6 +2091,7 @@ function ReviewQuestion({
         onRestoreChange={onQuizStateChange}
         onAnswered={answeredRight}
         hideAnswerIpa={sayItOpen}
+        answerIpa={answerIpa}
         isWide={isWide}
         practice={practice}
         typed={(!!ipa && kind === 'lyric') || !!item.typed}
@@ -2194,7 +2197,7 @@ function ReviewQuestion({
           // Say it for Speaking, under the kept options (LYR-205)
           bottom: correct && sayIt ? (
             <>
-              {lineOpen ? null : <SayItRow entry={current} ipa={answerIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
+              {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
               {/* Once the word is said, the rest of its line can be too (LYR-374) */}
               {sayIt.said && line ? (
                 <SayMore

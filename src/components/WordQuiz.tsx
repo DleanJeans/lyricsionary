@@ -22,7 +22,7 @@ import { unlogReviewAnswer } from '../utils/reviewLog';
 import { answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges, answerQuickNote } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
 import { wordMeanings } from '../utils/wordMeanings';
-import { pickResultOptions, type PickResultOption } from '../utils/pickResult';
+import { answerOptionIpa, pickResultOptions, type PickResultOption } from '../utils/pickResult';
 import { heldOptionWord } from '../utils/heldOption';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
@@ -141,6 +141,8 @@ interface WordQuizProps {
   belowSpeak?: ReactNode;
   /** Once answered, the answer's kept option leaves out the word's IPA, e.g. until it's said for Speaking (LYR-205) */
   hideAnswerIpa?: boolean;
+  /** The word's IPA as its card shows it, for the answer's kept option when the word was saved without one (LYR-410) */
+  answerIpa?: string;
 }
 
 /** What renderAnswered draws: above the options (the word card) and below them (e.g. the line card) */
@@ -220,7 +222,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -586,7 +588,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
         // Once answered, all options stay: the answer ticked, a wrong pick crossed, the rest dimmed
         const isSelected = !answered && selected === index;
         // The answer's IPA is the word's: left out while the word waits to be said (LYR-205)
-        const result = grown?.[index] && isAnswer && hideAnswerIpa ? { ...grown[index], ipa: undefined } : grown?.[index];
+        const result = grown?.[index] && isAnswer ? answerOptionIpa(grown[index], kind, entry.word, hideAnswerIpa, answerIpa) : grown?.[index];
         const held = heldOptionWord(kind, optionLabels[index] ?? option, result?.note);
         return (
           <AnimatedTouchable

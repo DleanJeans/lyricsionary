@@ -7,6 +7,7 @@ import { Colors } from '../constants/theme';
 import { findDefinitionHighlight, findDefinitionHighlightAt, findDefinitionOccurrences, withWordForms } from '../utils/definitionHighlight';
 import { splitDashedWords } from '../utils/cleanLyrics';
 import { partWordRect, solidRunBoxes } from '../utils/solidRunBoxes';
+import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 
 interface SelectableTranslationProps {
   translation: string;
@@ -53,7 +54,9 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   // Each word with its start offset in the translation, to map a highlight onto words.
   // Words split at spaces and dashes, so "desk chair" can be picked from "desk chair—even"
   const tokens = useMemo(() => splitDashedWords(translation), [translation]);
-  const rects = useRef<(WordRect | undefined)[]>([]);
+  const rects = useRef<(MeasuredRect | undefined)[]>([]);
+  // Where the words are drawn now: on web a reflow moves them without a new onLayout (utils/liveRects)
+  const placed = (at: Parameters<typeof liveRects>[1]) => (rects.current = liveRects(rects.current, at));
   // Where the highlighted piece of a partly highlighted word is drawn inside it
   const pieces = useRef<({ x: number; width: number } | undefined)[]>([]);
   const dragStart = useRef(-1);
@@ -76,7 +79,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     .runOnJS(true)
     .onEnd((event, success) => {
       if (!success) return;
-      const index = findWordIndex(rects.current, event.x, event.y);
+      const index = findWordIndex(placed(event), event.x, event.y);
       if (index < 0) return;
       commit(index, index);
     });
@@ -87,19 +90,19 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     .activeOffsetX([-8, 8])
     .failOffsetY([-12, 12])
     .onStart((event) => {
-      const index = findWordIndex(rects.current, event.x - event.translationX, event.y - event.translationY);
+      const index = findWordIndex(placed(event), event.x - event.translationX, event.y - event.translationY);
       dragStart.current = index;
       if (index >= 0) setDragging(true);
-      if (index >= 0) setSelection([index, Math.max(findWordIndex(rects.current, event.x, event.y), 0)]);
+      if (index >= 0) setSelection([index, Math.max(findWordIndex(placed(event), event.x, event.y), 0)]);
     })
     .onUpdate((event) => {
       if (dragStart.current < 0) return;
-      const index = findWordIndex(rects.current, event.x, event.y);
+      const index = findWordIndex(placed(event), event.x, event.y);
       if (index >= 0) setSelection([dragStart.current, index]);
     })
     .onEnd((event) => {
       if (dragStart.current < 0) return;
-      const index = findWordIndex(rects.current, event.x, event.y);
+      const index = findWordIndex(placed(event), event.x, event.y);
       commit(dragStart.current, index >= 0 ? index : dragStart.current);
     })
     .onFinalize(() => {
@@ -166,7 +169,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
             <View
               key={index}
               onLayout={(event) => {
-                const next = event.nativeEvent.layout;
+                const next = measuredRect(event);
                 const old = rects.current[index];
                 rects.current[index] = next;
                 if (!old || old.x !== next.x || old.y !== next.y || old.width !== next.width || old.height !== next.height) setLayoutTick((tick) => tick + 1);

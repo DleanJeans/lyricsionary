@@ -7,7 +7,8 @@ import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp }
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
+import { findWordIndex } from '../components/SelectableTranslation';
+import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 import { draggedPhrase } from '../utils/cjkWords';
 import { bookDraggedPhrase } from '../utils/books/dragPhrase';
 import { renderLyricLine, type LyricLineLayout } from '../components/LyricLineWords';
@@ -818,20 +819,23 @@ export default function ReadScreen() {
   const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
   // Dragging across words selects them as a phrase, as in Learn (LYR-222): where each sentence's words are laid
   // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
-  const wordRects = useRef<Record<string, (WordRect | undefined)[]>>({});
+  const wordRects = useRef<Record<string, (MeasuredRect | undefined)[]>>({});
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
 
   const paragraphDrag = (index: number, sentences: string[]) => {
     const rectsOf = (s: number) => sentences[s] ? (wordRects.current[`${index}:${s}`] ?? []) : [];
-    const usable = (s: number) => {
+    type At = Parameters<typeof liveRects>[1];
+    const usable = (s: number, at: At) => {
       const layout = sentenceLayouts.current[`${index}:${s}`]?.layout;
-      return rectsOf(s).map((r, i) => (layout && layout.textWords[i]?.trim() && cleanLyricWord(layout.textWords[i]) ? r : undefined));
+      return liveRects(rectsOf(s), at).map((r, i) => (layout && layout.textWords[i]?.trim() && cleanLyricWord(layout.textWords[i]) ? r : undefined));
     };
-    const wordAt = (x: number, y: number) => {
+    // `at` is the gesture event, which places the view its x and y are in; x and y may be where the drag began
+    const wordAt = (x: number, y: number, at: At) => {
       let best: { sentence: number; token: number; dist: number } | null = null;
       sentences.forEach((_, s) => {
-        const token = findWordIndex(usable(s), x, y);
-        const r = token >= 0 ? usable(s)[token] : undefined;
+        const rects = usable(s, at);
+        const token = findWordIndex(rects, x, y);
+        const r = token >= 0 ? rects[token] : undefined;
         if (!r) return;
         const dy = y < r.y ? r.y - y : y > r.y + r.height ? y - r.y - r.height : 0;
         const dx = x < r.x ? r.x - x : x > r.x + r.width ? x - r.x - r.width : 0;
@@ -840,12 +844,12 @@ export default function ReadScreen() {
       });
       return best as { sentence: number; token: number; dist: number } | null;
     };
-    const rangeTo = (x: number, y: number) => {
+    const rangeTo = (at: At) => {
       const start = dragStart.current;
       const sentenceLayout = start && sentenceLayouts.current[`${index}:${start.sentence}`];
       if (!start || !sentenceLayout) return null;
       // A drag stays in the sentence it started in
-      const end = findWordIndex(usable(start.sentence), x, y);
+      const end = findWordIndex(usable(start.sentence, at), at.x, at.y);
       if (end < 0) return null;
       return { sentence: start.sentence, ...sentenceLayout, end };
     };
@@ -854,23 +858,23 @@ export default function ReadScreen() {
       .activeOffsetX([-8, 8])
       .failOffsetY([-12, 12])
       .onStart((event) => {
-        const hit = wordAt(event.x - event.translationX, event.y - event.translationY);
+        const hit = wordAt(event.x - event.translationX, event.y - event.translationY, event);
         dragStart.current = hit ? { sentence: hit.sentence, token: hit.token } : null;
-        const r = rangeTo(event.x, event.y);
+        const r = rangeTo(event);
         if (r && dragStart.current) {
           const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
           picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to });
         }
       })
       .onUpdate((event) => {
-        const r = rangeTo(event.x, event.y);
+        const r = rangeTo(event);
         if (!r || !dragStart.current) return;
         const p = draggedPhrase(r.layout.textWords, dragStart.current.token, r.end);
         picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to });
       })
       .onEnd((event) => {
         const start = dragStart.current;
-        const r = rangeTo(event.x, event.y);
+        const r = rangeTo(event);
         if (!start) return;
         const info = sentenceLayouts.current[`${index}:${start.sentence}`];
         if (!info) return;
@@ -938,7 +942,7 @@ export default function ReadScreen() {
       justifyGap: gapOf(paragraph),
       lineHeightRatio: styledLineRatio(looks.get(paragraph), lineHeightRatio),
       onWordLayout: (i) => (event) => {
-        (wordRects.current[`${paragraph}:${s}`] ??= [])[i] = event.nativeEvent.layout;
+        (wordRects.current[`${paragraph}:${s}`] ??= [])[i] = measuredRect(event);
       },
       wrap: (drawn, layout) => {
         sentenceLayouts.current[`${paragraph}:${s}`] = { text: sentence, layout };

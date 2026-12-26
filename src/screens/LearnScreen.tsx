@@ -43,7 +43,8 @@ import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
 import { Colors, Radius, ui } from '../constants/theme';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { findWordIndex, type WordRect } from '../components/SelectableTranslation';
+import { findWordIndex } from '../components/SelectableTranslation';
+import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
 import { useAppActive } from '../hooks/useAppActive';
@@ -1145,7 +1146,7 @@ export default function LearnScreen() {
   };
 
   // Where each word of each line is laid out, to find the words a drag goes across
-  const wordRectsRef = useRef<Record<number, (WordRect | undefined)[]>>({});
+  const wordRectsRef = useRef<Record<number, (MeasuredRect | undefined)[]>>({});
   // The words being dragged across show selected until the finger lifts (picks.drag)
   const dragStartRef = useRef(-1);
   // Characters of the word a drag started on that it leaves out, e.g. 2 for a drag starting on aurai of j'aurai
@@ -1448,15 +1449,18 @@ export default function LearnScreen() {
       isLoadingWord: (word, occurrence) => loadingWords.has(loadingWordKey(word, lineIndex, occurrence)),
       isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
       onWordLayout: (i) => (event: LayoutChangeEvent) => {
-        rects[i] = event.nativeEvent.layout;
+        rects[i] = measuredRect(event);
       },
       // Dragging across words selects them as one, Chinese, Japanese or Thai characters as a word, e.g. 二人,
       // others as a phrase, e.g. "give up". Vertical drags fall through to scrolling
       wrap: (drawn, { textWords, occurrenceMap, tokenEnds }) => {
-        const wordAt = (x: number, y: number) =>
-          findWordIndex(textWords.map((w, i) => (w.trim() && cleanLyricWord(w) ? rects[i] : undefined)), x, y);
-        const dragTo = (x: number, y: number) => {
-          const end = wordAt(x, y);
+        // `at` is the gesture event, which places the view its x and y are in (utils/liveRects)
+        const wordAt = (x: number, y: number, at: Parameters<typeof liveRects>[1]) => {
+          const now = liveRects(rects, at);
+          return findWordIndex(textWords.map((w, i) => (w.trim() && cleanLyricWord(w) ? now[i] : undefined)), x, y);
+        };
+        const dragTo = (at: Parameters<typeof liveRects>[1]) => {
+          const end = wordAt(at.x, at.y, at);
           return end < 0 ? null : draggedPhrase(textWords, dragStartRef.current, end);
         };
         const drag = Gesture.Pan()
@@ -1464,28 +1468,28 @@ export default function LearnScreen() {
           .activeOffsetX([-8, 8])
           .failOffsetY([-12, 12])
           .onStart((event) => {
-            dragStartRef.current = wordAt(event.x - event.translationX, event.y - event.translationY);
+            dragStartRef.current = wordAt(event.x - event.translationX, event.y - event.translationY, event);
             if (dragStartRef.current < 0) return;
             // A drag starting on the rest of an elided word, e.g. aurai of j'aurai, leaves the start out
             dragCutRef.current = 0;
             const startToken = textWords[dragStartRef.current];
-            const startRect = rects[dragStartRef.current];
+            const startRect = liveRects(rects, event)[dragStartRef.current];
             const startCut = startToken.search(/['’]/) + 1;
             if (startRect && startCut > 0 && startCut < startToken.length && hasContractedPrefix(cleanLyricWord(startToken).replace(/’/g, "'"))) {
               const x = event.x - event.translationX;
               if (x > startRect.x + startRect.width * (startCut / startToken.length)) dragCutRef.current = startCut;
             }
-            const range = dragTo(event.x, event.y);
+            const range = dragTo(event);
             if (range) picks.drag({ line: lineIndex, from: range.from, to: range.to });
           })
           .onUpdate((event) => {
             if (dragStartRef.current < 0) return;
-            const range = dragTo(event.x, event.y);
+            const range = dragTo(event);
             if (range) picks.drag({ line: lineIndex, from: range.from, to: range.to });
           })
           .onEnd((event) => {
             if (dragStartRef.current < 0) return;
-            const range = dragTo(event.x, event.y) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
+            const range = dragTo(event) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
             if (range.from === range.to) handleWordPress(picks.isActive() ? lineCtx.pickTargetOf(textWords[range.from]) : textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);
             else if (picks.isActive()) {
               for (let j = range.from; j <= range.to; j++) pickWord(lineCtx.pickTargetOf(textWords[j]), text, lineIndex, occurrenceMap[j] || 1, false);
@@ -1495,7 +1499,7 @@ export default function LearnScreen() {
               tokens[0] = tokens[0].slice(cut);
               // A drag ending on the start of an elided word, e.g. j' of j'aurai, leaves the rest out
               const endToken = tokens[tokens.length - 1];
-              const endRect = rects[range.to];
+              const endRect = liveRects(rects, event)[range.to];
               const endCut = endToken.search(/['’]/) + 1;
               let endTrim = 0;
               if (tokens.length > 1 && dragStartRef.current === range.from && endRect && endCut > 0 && endCut < endToken.length &&

@@ -118,7 +118,7 @@ jobs:
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
           zip -qr "run-$GITHUB_RUN_ID.zip" e2e-results
           gh release view emulator-results >/dev/null 2>&1 || gh release create emulator-results --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "Emulator test results" --notes "Screenshots and logs of the last Android emulator test runs (docs/emulator-test.md). Made-up data only."
+            --title "Emulator test results" --notes "Screenshots and logs of the last Android emulator test runs (docs/emulator-test.md). Made-up data only."
           gh release upload emulator-results "run-$GITHUB_RUN_ID.zip" --clobber
           gh release view emulator-results --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[10:] | .[].name' |
             while read -r old; do gh release delete-asset emulator-results "$old" --yes; done

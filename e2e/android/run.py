@@ -65,9 +65,13 @@ def pick_file(name):
     raise AssertionError(f'{name} not found in the file picker')
 
 
+# A book's card on the phone is one button, read as its title, author and place together
+BOOK_CARD = rf'.*{fixtures.BOOK_TITLE}, Test Autor.*'
+
+
 def open_book():
     tap(r'Books')
-    tap(rf'Open {fixtures.BOOK_TITLE}', 30)
+    tap(BOOK_CARD, 30)
     wait(r'Chapters', 90)
     time.sleep(3)
 
@@ -177,7 +181,7 @@ def book_state():
 
 def start_reimport():
     device.launch('lyricsionary://books')
-    card = wait(rf'Open {fixtures.BOOK_TITLE}', 60)
+    card = wait(BOOK_CARD, 60)
     device.hold_at(*card.center)
     tap(r'Reimport from another file.*', 20)
     pick_file('testbuch-zwei.epub')
@@ -206,7 +210,7 @@ def test_reimport():
     assert len(words) == count, f'saved words lost: {len(words)} of {count}'
 
     device.launch('lyricsionary://books')
-    wait(rf'Open {fixtures.BOOK_TITLE}', 90)
+    wait(BOOK_CARD, 90)
     device.screenshot('13-books-after-reload')
     assert not find(r'Reimporting….*'), 'the card still says Reimporting after the reload'
     open_book()

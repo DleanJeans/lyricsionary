@@ -37,7 +37,7 @@ import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
-import MoreBelowScroll, { BelowMark } from './MoreBelowScroll';
+import MoreBelowScroll, { BelowMark, FollowedCards } from './MoreBelowScroll';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
@@ -2198,7 +2198,7 @@ function ReviewQuestion({
           ),
           // Say it for Speaking, under the kept options (LYR-205)
           bottom: correct && sayIt ? (
-            <>
+            <FollowedCards style={styles.sayCards}>
               {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
               {/* Once the word is said, the rest of its line can be too (LYR-374) */}
               {sayIt.said && line ? (
@@ -2214,7 +2214,7 @@ function ReviewQuestion({
                   onLine={(earned) => setSayIt((was) => (was ? { ...was, lineEarned: earned } : was))}
                 />
               ) : null}
-            </>
+            </FollowedCards>
           ) : undefined,
         })}
       />
@@ -2681,6 +2681,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
+  // The answered quiz's own gap
+  sayCards: { gap: 10 },
   skillsDock: { alignSelf: 'stretch' },
   // Under Check or Look up / Next: the card's gap plus this margin makes the space between them (LYR-153, LYR-163)
   skillsDockUnderButtons: { marginTop: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },

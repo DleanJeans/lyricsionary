@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { hasMoreBelow, isStillBelow, pointsBelow } from '../src/utils/moreBelow';
+import { followTo, hasMoreBelow, isStillBelow, pointsBelow } from '../src/utils/moreBelow';
 
 const at = (offset: number, viewport: number, content: number) => ({ offset, viewport, content });
 const read = (path: string) => readFileSync(join(__dirname, '../src/components', path), 'utf8');
@@ -67,5 +67,30 @@ describe('arrow and elements shown in part', () => {
     expect(read('SayMore.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
     expect(read('SayItRow.tsx')).toContain('<BelowMark />');
     expect(read('LineTypingQuiz.tsx')).toContain('<BelowMark />');
+  });
+});
+
+// LYR-412: the bottom cards shrink while the mic listens and expand after, and the scroll follows them
+describe('following the bottom cards', () => {
+  it('goes back to the bottom when it was there', () => {
+    // Listening: 45 px shorter, so the scroll was pulled back to 45; then what was heard makes them 55 px taller
+    expect(followTo({ top: 194, height: 157 }, true, at(45, 251, 351))).toBe(100);
+  });
+
+  it('shows the cards down to their bottom edge when it was not', () => {
+    expect(followTo({ top: 300, height: 100 }, false, at(100, 250, 600))).toBe(150);
+  });
+
+  it('stays put when they already show', () => {
+    expect(followTo({ top: 300, height: 100 }, false, at(200, 250, 600))).toBeNull();
+    expect(followTo({ top: 100, height: 100 }, true, at(0, 250, 200))).toBeNull();
+  });
+
+  it('never scrolls the top of tall cards off screen', () => {
+    expect(followTo({ top: 200, height: 500 }, true, at(150, 250, 700))).toBe(192);
+  });
+
+  it('follows the bonus Speaking quiz and what comes after it', () => {
+    expect(read('ReviewSession.tsx')).toMatch(/bottom: correct && sayIt \? \(\s*<FollowedCards[^>]*>[\s\S]*<SayItRow[\s\S]*<SayMore[\s\S]*<\/FollowedCards>/);
   });
 });

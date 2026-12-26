@@ -26,6 +26,42 @@ export function isStillBelow(top: number, sizes: ScrollSizes): boolean {
   return !!sizes.viewport && top > scrolledTo(sizes) + sizes.viewport - PEEK;
 }
 
+/** Where the cards being followed sit in the content (LYR-412) */
+export interface CardsPlace {
+  top: number;
+  height: number;
+}
+
+/** Whether the followed cards show down to their bottom edge */
+export function showsWhole({ top, height }: CardsPlace, sizes: ScrollSizes): boolean {
+  return top + height <= scrolledTo(sizes) + sizes.viewport + SLACK;
+}
+
+/** Whether the scroll view is at the bottom, with something above to have scrolled past */
+export function isAtEnd(sizes: ScrollSizes): boolean {
+  return sizes.content > sizes.viewport && sizes.offset > 0 && !hasMoreBelow(sizes);
+}
+
+/**
+ * Where to scroll once the followed cards changed size (LYR-412): back to the bottom when that's where it was,
+ * else just far enough to show them down to their bottom edge. Never so far that their top goes off screen,
+ * and never back up. null when nothing has to move.
+ */
+export function followTo({ top, height }: CardsPlace, atEnd: boolean, sizes: ScrollSizes): number | null {
+  const end = Math.max(0, sizes.content - sizes.viewport);
+  const from = scrolledTo(sizes);
+  const to = Math.min(end, atEnd ? end : top + height - sizes.viewport, Math.max(0, top - SLACK));
+  return to > from + 1 ? to : null;
+}
+
+/**
+ * Whether the followed cards are on screen, in part at least. Showing them slides the skills panel down, which only
+ * makes the view taller, so asking the view as it is can't make the panel flip back and forth (LYR-413).
+ */
+export function cardsOnScreen({ top }: CardsPlace, sizes: ScrollSizes): boolean {
+  return !isStillBelow(top, sizes);
+}
+
 /**
  * Whether to point down: only while an element is wholly off screen, not for the rest of one that already
  * shows in part (LYR-409). With no element's top known, any content left to scroll to counts.

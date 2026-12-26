@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { isStillBelow, pointsBelow } from '../utils/moreBelow';
+import { cardsOnScreen, followTo, isAtEnd, isStillBelow, pointsBelow, showsWhole, type CardsPlace } from '../utils/moreBelow';
 import { Text } from './Text';
 
 const BOB_MS = 650;
@@ -11,12 +11,29 @@ const BOB_PX = 6;
 
 /** Layout animations (the options growing, the cards popping in) are over by then */
 const SETTLE_MS = 700;
+/** A scroll that follows the cards is over by then */
+const FOLLOW_MS = 500;
+/** How long after a wheel or touch move, or the end of a drag, a scroll still comes from it */
+const HAND_MS = 300;
+// The browser would move the scroll by itself, without a tween, when the cards grow
+const WEB_STYLE = { overflowAnchor: 'none' } as unknown as ViewStyle;
+/** The arrow waits this long, so it doesn't flash while cards change and before the scroll follows them */
+const APPEAR_MS = 200;
 
 /** An element of the scroll view that may start under its bottom edge; `points` for a bonus Speaking quiz */
 type Mark = { node: View; points?: number };
 
 /** Lets the elements inside the scroll view say where they are (LYR-400, LYR-409) */
-const BelowContext = createContext<{ add: (mark: Mark) => () => void; locate: () => void } | null>(null);
+const BelowContext = createContext<{
+  add: (mark: Mark) => () => void;
+  locate: () => void;
+  /** The cards to follow, null once they're gone */
+  setCards: (node: View | null) => void;
+  /** They changed size */
+  cardsChanged: () => void;
+  /** They were pressed */
+  cardsPressed: () => void;
+} | null>(null);
 
 /**
  * For an element's own View: the arrow shows only while an element marked with this is wholly off screen.
@@ -38,6 +55,35 @@ export function useBelowMark(points?: number) {
 /** Marks the element it's put in, at its top. Any element that can be the last one in a MoreBelowScroll needs it. */
 export function BelowMark() {
   return <View {...useBelowMark()} style={styles.mark} pointerEvents="none" />;
+}
+
+/**
+ * The cards at the bottom that shrink and expand as they're used (the bonus Speaking quiz and what comes after it):
+ * the scroll follows them, so they don't end up cut off (LYR-412). One per MoreBelowScroll.
+ */
+export function FollowedCards({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const scroll = useContext(BelowContext);
+  const height = useRef<number | null>(null);
+  return (
+    <View
+      ref={scroll?.setCards}
+      collapsable={false}
+      style={style}
+      onLayout={(e) => {
+        const was = height.current;
+        height.current = e.nativeEvent.layout.height;
+        // Not when they first show: the answer above them is what's read first
+        if (was !== null && Math.abs(was - height.current) > 1) scroll?.cardsChanged();
+      }}
+      // Only listens: the press goes on to what's in the cards
+      onStartShouldSetResponderCapture={() => {
+        scroll?.cardsPressed();
+        return false;
+      }}
+    >
+      {children}
+    </View>
+  );
 }
 
 /** The circled down arrow, floating up and down; a pill when it points at a bonus Speaking quiz */
@@ -77,23 +123,73 @@ type Props = ScrollViewProps & {
   /** Whether to point at what's below; the arrow still shows only while an element is wholly below */
   arrow: boolean;
   wrapStyle?: StyleProp<ViewStyle>;
+  /** Told when the FollowedCards are scrolled onto the screen and when they leave it (LYR-413) */
+  onCardsShown?: (shown: boolean) => void;
 };
 
 /** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
-export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }: Props) {
+export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, children, ...props }: Props) {
   const scroll = useRef<ScrollView>(null);
   const sizes = useRef({ offset: 0, viewport: 0, content: 0 });
   // Each marked element's top in the content, once measured; scrolling doesn't change it
   const marks = useRef(new Map<Mark, number | undefined>());
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cards = useRef<{ node: View; place?: CardsPlace } | null>(null);
+  const cardsShown = useRef(false);
+  const atEnd = useRef(false);
+  // Scrolled by hand to where the cards' bottom doesn't show: they're left alone until pressed
+  const away = useRef(false);
+  // Until when a scroll counts as done by hand: the content shrinking and our own scrolls send scroll events too
+  const handUntil = useRef(0);
+  const following = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const appear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
-  const check = useCallback(() => {
-    const placed = [...marks.current].filter((m): m is [Mark, number] => m[1] !== undefined);
-    setMore(pointsBelow(placed.map(([, top]) => top), sizes.current));
-    setBonus(placed.find(([mark, top]) => mark.points !== undefined && isStillBelow(top, sizes.current))?.[0].points ?? null);
+  const showCards = useCallback(
+    (shown: boolean) => {
+      if (cardsShown.current === shown) return;
+      cardsShown.current = shown;
+      onCardsShown?.(shown);
+    },
+    [onCardsShown],
+  );
+  const point = useCallback((down: boolean) => {
+    if (down) {
+      appear.current ??= setTimeout(() => {
+        appear.current = undefined;
+        setMore(true);
+      }, APPEAR_MS);
+      return;
+    }
+    clearTimeout(appear.current);
+    appear.current = undefined;
+    setMore(false);
   }, []);
-  const place = useCallback(() => {
+  const check = useCallback(() => {
+    const at = cards.current?.place;
+    if (at && !cardsOnScreen(at, sizes.current)) showCards(false);
+    if (isAtEnd(sizes.current)) atEnd.current = true;
+    if (at && showsWhole(at, sizes.current)) away.current = false;
+    // No arrow for what the scroll is already on its way to
+    if (following.current) return;
+    const placed = [...marks.current].filter((m): m is [Mark, number] => m[1] !== undefined);
+    point(pointsBelow(placed.map(([, top]) => top), sizes.current));
+    setBonus(placed.find(([mark, top]) => mark.points !== undefined && isStillBelow(top, sizes.current))?.[0].points ?? null);
+  }, [point, showCards]);
+  const follow = useCallback(() => {
+    const at = cards.current?.place;
+    if (!at || away.current || !cardsOnScreen(at, sizes.current)) return;
+    const y = followTo(at, atEnd.current, sizes.current);
+    if (y === null) return;
+    scroll.current?.scrollTo({ y, animated: true });
+    point(false);
+    clearTimeout(following.current);
+    following.current = setTimeout(() => {
+      following.current = undefined;
+      check();
+    }, FOLLOW_MS);
+  }, [check, point]);
+  const place = useCallback((then?: () => void) => {
     const content = (scroll.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
     if (!content) return;
     for (const mark of marks.current.keys()) {
@@ -103,16 +199,32 @@ export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }
         check();
       });
     }
+    const card = cards.current;
+    card?.node.measureLayout(content, (_x, top, _w, height) => {
+      if (cards.current !== card) return;
+      card.place = { top, height };
+      check();
+      then?.();
+    });
   }, [check]);
   // Now, and again once what's animating has settled
   const locate = useCallback(() => {
     place();
     clearTimeout(settle.current);
-    settle.current = setTimeout(place, SETTLE_MS);
+    settle.current = setTimeout(() => place(), SETTLE_MS);
   }, [place]);
-  useEffect(() => () => clearTimeout(settle.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(settle.current);
+      clearTimeout(following.current);
+      clearTimeout(appear.current);
+    },
+    [],
+  );
   const update = (next: Partial<typeof sizes.current>) => {
-    Object.assign(sizes.current, next);
+    const s = Object.assign(sizes.current, next);
+    // What Android does by itself when the content gets shorter, not always saying so
+    if (next.offset === undefined) s.offset = Math.min(s.offset, Math.max(0, s.content - s.viewport));
     check();
   };
   const below = useMemo(
@@ -126,10 +238,38 @@ export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }
         };
       },
       locate,
+      setCards: (node: View | null) => {
+        cards.current = node ? { node } : null;
+        atEnd.current = false;
+        away.current = false;
+        if (node) locate();
+        else showCards(false);
+      },
+      // Measured first; a frame later the content's new height is known too
+      cardsChanged: () => place(() => requestAnimationFrame(follow)),
+      cardsPressed: () => {
+        away.current = false;
+        handUntil.current = 0;
+      },
     }),
-    [check, locate],
+    [check, follow, locate, place, showCards],
   );
-  const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => update({ offset: e.nativeEvent.contentOffset.y });
+  const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    update({ offset: e.nativeEvent.contentOffset.y });
+    const at = cards.current?.place;
+    if (!at) return;
+    if (sizes.current.offset > 0 && cardsOnScreen(at, sizes.current)) showCards(true);
+    if (Date.now() > handUntil.current) return;
+    atEnd.current = isAtEnd(sizes.current);
+    away.current = !showsWhole(at, sizes.current);
+  };
+  const grabbed = (ms: number) => {
+    handUntil.current = Date.now() + ms;
+    clearTimeout(following.current);
+    following.current = undefined;
+  };
+  // Web has no drag events; React Native's types don't know its wheel
+  const webHand = Platform.OS === 'web' ? { onWheel: () => grabbed(HAND_MS), onTouchMove: () => grabbed(HAND_MS) } : undefined;
   // To the Speaking quiz's top when that's what's pointed at, else to the end
   const onArrow = () => {
     const quiz = bonus === null ? undefined : [...marks.current].find(([mark]) => mark.points !== undefined)?.[1];
@@ -140,20 +280,35 @@ export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }
     <View style={[styles.wrap, wrapStyle]}>
       <ScrollView
         {...props}
+        {...webHand}
+        style={[Platform.OS === 'web' && WEB_STYLE, props.style]}
         ref={scroll}
         scrollEventThrottle={16}
         onScroll={scrolled}
-        onScrollEndDrag={scrolled}
-        onMomentumScrollEnd={scrolled}
+        onScrollBeginDrag={() => grabbed(Infinity)}
+        onScrollEndDrag={(e) => {
+          scrolled(e);
+          handUntil.current = Date.now() + HAND_MS;
+        }}
+        // The fling that follows a drag is by hand too, an animated scroll isn't
+        onMomentumScrollBegin={() => {
+          if (Date.now() <= handUntil.current) handUntil.current = Infinity;
+        }}
+        onMomentumScrollEnd={(e) => {
+          scrolled(e);
+          handUntil.current = 0;
+        }}
         onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
         onContentSizeChange={(_, content) => {
           update({ content });
           locate();
+          // Something above the cards grew: the bottom stays the bottom
+          if (atEnd.current) place(() => requestAnimationFrame(follow));
         }}
       >
         <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
       </ScrollView>
-      {arrow && (more || bonus !== null) ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
+      {arrow && more ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
     </View>
   );
 }

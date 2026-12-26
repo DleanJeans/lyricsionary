@@ -103,6 +103,17 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
     }
   };
 
+  // The update button: restarts into the downloaded update and comes back to the open song or book (LYR-367)
+  const handleUpdateRestart = async () => {
+    if (Platform.OS === 'web') return handleRestart();
+    try {
+      await reloadForUpdate();
+    } catch (error) {
+      say('restartFailed');
+      console.error('Error restarting app:', error);
+    }
+  };
+
   const handleRestart = async () => {
     await saveBeforeReload();
     if (Platform.OS === 'web') {
@@ -138,7 +149,7 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
     const label = 'Update available. Reload to update.';
     return (
       <View style={[styles.container, compact && styles.column]}>
-        <TouchableOpacity ref={restartRef} style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
+        <TouchableOpacity ref={restartRef} style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleUpdateRestart} accessibilityRole="button" accessibilityLabel={label}>
           <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
           {!compact && <Text style={styles.buttonText}>{label}</Text>}
         </TouchableOpacity>

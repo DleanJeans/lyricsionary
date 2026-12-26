@@ -12,9 +12,28 @@ import { DARK_RELOAD } from './darkReload';
 const KEY = '@lyricsionary_ota_resume';
 const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'BookLearn', 'Read'];
 
+/**
+ * The screen to come back to: the one shown, or, over it (Word Details, Settings, Review history), the tab it
+ * was opened from, so a book's word doesn't come back as a song
+ */
+function openScreen(): { name: string; params?: object } | undefined {
+  if (!navigationRef.isReady()) return undefined;
+  const route = navigationRef.getCurrentRoute();
+  if (route && SCREENS.includes(route.name)) return route;
+  let state: any = navigationRef.getRootState();
+  while (state) {
+    for (let i = (state.history?.length ?? 0) - 1; i >= 0; i--) {
+      const behind = state.routes.find((r: any) => r.key === state.history[i].key);
+      if (behind && SCREENS.includes(behind.name)) return behind;
+    }
+    state = state.routes[state.index ?? 0]?.state;
+  }
+  return route;
+}
+
 /** Whether Learn is showing a song to read, not a review's quiz (its route says so, see learnAddressParams) */
 function readingSong(): boolean {
-  const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
+  const route = openScreen();
   return route?.name === 'Learn' && !(route.params as { byReview?: boolean } | undefined)?.byReview && !!useStore.getState().currentSongId;
 }
 
@@ -32,7 +51,7 @@ export async function rememberReadSong() {
 export async function reloadForUpdate({ resume = true }: { resume?: boolean } = {}) {
   try {
     const songId = useStore.getState().currentSongId;
-    const name = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
+    const name = openScreen()?.name;
     // A quiz running in Learn comes back as a quiz, not as the song that only held its screen; a song being read
     // while a review waits comes back as that song (LYR-367)
     if (!resume || (getHostedReview() && !readingSong())) await AsyncStorage.removeItem(KEY);

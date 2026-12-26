@@ -19,7 +19,7 @@ import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { useReadingFocus } from './src/store/useReadingFocus';
 import { wordPathFromState, songPathFromState, peekPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
-import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
+import { restoreLookupScreenPath, startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
 import { findSavedSong } from './src/utils/nowPlaying';
@@ -68,6 +68,8 @@ SplashScreen.preventAutoHideAsync();
 
 // Back from Spotify's sign-in: the page it was started from, before anything reads the address
 restoreSpotifyReturnPath();
+// Web: a reload with Word Details beside a song or a book comes back to it, not to Words
+restoreLookupScreenPath();
 
 // Web: the address a reload came back to, without a trailing slash ('' is the home page)
 const webPath = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : undefined);

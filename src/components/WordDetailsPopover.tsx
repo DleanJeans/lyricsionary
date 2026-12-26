@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -30,18 +30,22 @@ export default function WordDetailsPopover({
   area,
   anchor,
   onClose,
+  fitHeight,
   children,
 }: {
   area: React.RefObject<View | null>;
   anchor: DomBox | null;
   onClose: () => void;
+  /** As tall as what it holds, the quiz before the Word Editor (LYR-444), instead of the size it was dragged to */
+  fitHeight?: number;
   children: React.ReactNode;
 }) {
   const [place, setPlace] = useState<PopoverPlace | null>(null);
   const [savedSize, saveSize] = usePersistedState<PopoverSize>(SIZE_KEY, {}, isPopoverSize);
   // While an edge is being dragged; saved once on release
   const [draft, setDraft] = useState<PopoverSize | null>(null);
-  const size = draft ?? savedSize;
+  const dragged = draft ?? savedSize;
+  const size = useMemo(() => (fitHeight ? { ...dragged, height: fitHeight } : dragged), [dragged, fitHeight]);
   // Set by a drag, so the edge opposite the dragged one stays where it was
   const keptLeft = useRef<number | undefined>(undefined);
   const areaBox = () => (area.current as unknown as DomBox | null)?.getBoundingClientRect();
@@ -126,7 +130,7 @@ export default function WordDetailsPopover({
         ]}
       />
       <View style={styles.inner}>{children}</View>
-      {popoverEdges(place.below).map((edge) => (
+      {popoverEdges(place.below).filter((edge) => !fitHeight || !edge.y).map((edge) => (
         <ResizeHandle
           key={`${edge.x}-${edge.y}`}
           edge={edge}

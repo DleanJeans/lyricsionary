@@ -34,7 +34,8 @@ import LaunchLoading from '../components/LaunchLoading';
 import { launchReviewShown, launchSongShown, useLaunchCoverShown, useLaunchPhase } from '../navigation/launchLoading';
 import TappedWordCard from '../components/TappedWordCard';
 import MeaningGuess from '../components/MeaningGuess';
-import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { useLookupQuiz } from '../hooks/useLookupQuiz';
+import LookupQuizPanel from '../components/LookupQuizPanel';
 import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
 import FoldAway, { useSwipe } from '../components/FoldAway';
@@ -1374,9 +1375,20 @@ export default function LearnScreen() {
 
   // No meaning quiz while the answer is in sight: the meanings above the words or the line's translation
   const quizGivenAway = meaningQuizHidden(showMeaning, selectedTranslationSeen, lookedUpTap === selectedTap);
-  const guess = useMeaningGuess({ entry: guessEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide, coolingDown: quizCooling || quizGivenAway });
+  // Wide: the quiz comes before the Word Editor, in the right panel (LYR-444)
+  const guess = useLookupQuiz({
+    entry: guessEntry,
+    sense: guessMeaningOf,
+    tap: selectedTap,
+    isWide,
+    enabled: !isWide || !(inQuiz || writing),
+    coolingDown: quizCooling || quizGivenAway,
+    givenAway: quizGivenAway,
+    unsavable: selectedWordIgnored || (!!selectedWord && isListedWord(selectedWord, song?.originalLanguages?.[0] ?? '')),
+    loading: !!selectedWord && fetchingWord === selectedWord,
+  });
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
-  const guessHidden = !isWide && selectedWord && ((!selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
+  const guessHidden = selectedWord && ((isWide ? guess.step === 'loading' : !selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
 
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
   changePickedRef.current = changePicked;
@@ -2173,6 +2185,23 @@ export default function LearnScreen() {
     );
   })() : null;
 
+  const meaningGuess = guess.active && guessMeaningOf && selectedWordEntry ? (
+    <MeaningGuess
+      key={`${selectedWordEntry.id}-${selectedTap}`}
+      entry={selectedWordEntry}
+      sense={guessMeaningOf}
+      songId={song.id}
+      excludeWords={isGermanSong ? getCompoundParts(selectedWordEntry.word, compoundSplits, knownGermanWords)?.map((p) => p.lemma) : undefined}
+      result={guess.result}
+      onOpenEditor={isWide ? guess.openEditor : undefined}
+      onAnswer={(points, given) => {
+        // Not asked again by the meaning quiz on this word's next tap
+        setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
+        guess.answer(points, given);
+      }}
+    />
+  ) : undefined;
+
   // Wide layouts (web) have no word card: tapping a word opens Word Details on the right
   const wordCardPanel = isWide ? null : (
     selectedWord ? (
@@ -2194,21 +2223,7 @@ export default function LearnScreen() {
         stepper={!isWide && wordSpots.length > 1 ? (
           <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
         ) : undefined}
-        quiz={guess.active && guessMeaningOf && selectedWordEntry ? (
-          <MeaningGuess
-            key={`${selectedWordEntry.id}-${selectedTap}`}
-            entry={selectedWordEntry}
-            sense={guessMeaningOf}
-            songId={song.id}
-            excludeWords={isGermanSong ? getCompoundParts(selectedWordEntry.word, compoundSplits, knownGermanWords)?.map((p) => p.lemma) : undefined}
-            result={guess.result}
-            onAnswer={(points, given) => {
-              // Not asked again by the meaning quiz on this word's next tap
-              setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
-              guess.answer(points, given);
-            }}
-          />
-        ) : selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined}
+        quiz={meaningGuess ?? (selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined)}
         quizPending={guess.active ? guess.pending : meaningQuizPending}
         quizAnswered={guess.active ? !guess.pending : meaningQuizAnswered}
         justSaved={!!selectedWordEntry && justSavedWord?.toLowerCase() === selectedWordEntry.word.toLowerCase()}
@@ -2931,7 +2946,20 @@ export default function LearnScreen() {
               <View style={styles.wideRightStack}>
                 {/* "Part of hört … auf?" and a dragged phrase's words to leave out stay above Word Details */}
                 {lookupDirectly && splitPhraseHint}
-                <View style={styles.wideRightStackLookup}><WordLookupScreen embedded /></View>
+                <View style={styles.wideRightStackLookup}>
+                  {guess.step === 'editor' || !lookupDirectly || !selectedWord ? (
+                    <WordLookupScreen embedded />
+                  ) : (
+                    <LookupQuizPanel
+                      word={isSplitPhrase(selectedWord) ? splitPhraseParts(selectedWord).join(' ') : selectedWord}
+                      entry={selectedWordEntry}
+                      language={ignoreLanguage}
+                      quiz={meaningGuess}
+                      onSkip={guess.openEditor}
+                      onRemoved={(entry) => setRemovedWord({ entry })}
+                    />
+                  )}
+                </View>
               </View>
             ) : wordPanel ?? (
               <LearnWordPlaceholder />

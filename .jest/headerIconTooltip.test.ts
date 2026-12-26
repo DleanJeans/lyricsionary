@@ -6,8 +6,8 @@ const path = require('path');
 
 describe('Word Details header icons', () => {
   it('show their name as a hover tooltip through withTooltip (a title prop on the touchable is dropped on web)', () => {
-    const source: string = fs.readFileSync(path.join(__dirname, '../src/screens/WordLookupScreen.tsx'), 'utf8');
-    const icon = source.slice(source.indexOf('function HeaderIcon'), source.indexOf('export default function WordLookupScreen'));
+    const source: string = fs.readFileSync(path.join(__dirname, '../src/components/HeaderIcon.tsx'), 'utf8');
+    const icon = source.slice(source.indexOf('function HeaderIcon'));
     expect(icon).toContain('withTooltip(');
     expect(icon).not.toContain('title:');
   });

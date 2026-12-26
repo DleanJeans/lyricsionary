@@ -16,7 +16,8 @@ import WordDetailsPopover from '../components/WordDetailsPopover';
 import { wordDetailsPlaceIn } from '../utils/books/wordDetailsPlace';
 import TappedWordCard from '../components/TappedWordCard';
 import MeaningGuess from '../components/MeaningGuess';
-import { useMeaningGuess } from '../hooks/useMeaningGuess';
+import { useLookupQuiz } from '../hooks/useLookupQuiz';
+import LookupQuizPanel from '../components/LookupQuizPanel';
 import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
 import LemmaMergeHint from '../components/LemmaMergeHint';
@@ -513,6 +514,8 @@ export default function ReadScreen() {
   const pageAreaRef = useRef<View>(null);
   const lastPressed = useRef<unknown>(null);
   const [popoverAnchor, setPopoverAnchor] = useState<any>(null);
+  // The quiz's popover is as tall as the quiz; about this tall until it's measured (LYR-444)
+  const [quizHeight, setQuizHeight] = useState(380);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const onDown = (e: Event) => {
@@ -550,6 +553,7 @@ export default function ReadScreen() {
   const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
   const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
+  const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
   // A new word's card asks for its meaning before showing it (LYR-335)
   const selectedTap = selected ? tapKey(selected.word, selected.line, selected.occurrence) : null;
   const guessMeaningOf = selectedEntry ? guessSense(selectedEntry, selectedSentence, selected?.occurrence) : null;
@@ -558,9 +562,20 @@ export default function ReadScreen() {
   // No meaning quiz while the answer is in sight: the meanings above the words, or the version beside,
   // whose matching sentence is readable once a word is tapped, blurred or not
   const quizGivenAway = meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false);
-  const guess = useMeaningGuess({ entry: selectedEntry, sense: guessMeaningOf, tap: selectedTap, enabled: !isWide && !markMode, coolingDown: quizCooling || quizGivenAway });
+  // Wide: the quiz comes before the Word Editor, in its place (LYR-444)
+  const guess = useLookupQuiz({
+    entry: selectedEntry,
+    sense: guessMeaningOf,
+    tap: selectedTap,
+    isWide,
+    enabled: !markMode,
+    coolingDown: quizCooling || quizGivenAway,
+    givenAway: quizGivenAway,
+    unsavable: !!selected && (isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown') || isListed(selected.word, languages[0] ?? '')),
+    loading: !!selected && loadingWords.has(tapKey(selected.word, selected.line, selected.occurrence)),
+  });
   // Its meaning and emoji stay off the page until then, and while it's first looked up
-  const guessHidden = !isWide && !markMode && selected && ((!selectedEntry && !quizGivenAway) || guess.pending) ? selected.word : null;
+  const guessHidden = !markMode && selected && ((isWide ? guess.step === 'loading' : !selectedEntry && !quizGivenAway) || guess.pending) ? selected.word : null;
 
   // Word Details reads what the linked version says for the tapped sentence, and what to pick another from (LYR-237)
   const setBesideLookup = useBesideSentences((s) => s.setLookup);
@@ -712,7 +727,6 @@ export default function ReadScreen() {
   const selectedWordRef = useRef<string | null>(null);
   selectedWordRef.current = selected?.word ?? null;
   const autoSavedWordRef = useRef<string | null>(null);
-  const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
   const { fetchingWord, justSavedWord } = useTapAutoSave({
     word: selected?.word ?? null,
     line: selectedSentence,
@@ -1636,11 +1650,38 @@ export default function ReadScreen() {
 
   const listenSettings = { language: bookLanguage, hasVersion: shownPaired, noVoice: listening.noVoice, onChanged: listener.changed };
 
+  const meaningGuess = guess.active && guessMeaningOf && selectedEntry ? (
+    <MeaningGuess
+      key={`${selectedEntry.id}-${selectedTap}`}
+      entry={selectedEntry}
+      sense={guessMeaningOf}
+      result={guess.result}
+      onAnswer={guess.answer}
+      onOpenEditor={isWide ? guess.openEditor : undefined}
+    />
+  ) : undefined;
+  // Wide: in the right panel, on the left or in the popover
+  const wordEditor = guess.step === 'editor' || !selected ? (
+    <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+  ) : (
+    <LookupQuizPanel
+      word={selected.word}
+      entry={selectedEntry}
+      language={languages[0] || 'unknown'}
+      quiz={meaningGuess}
+      onSkip={guess.openEditor}
+      onRemoved={setRemovedWord}
+      placeSwitch={placeSwitch}
+      onListen={listenFromWord}
+      onHeight={setQuizHeight}
+    />
+  );
+
   return (
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
       {leftOpen && (
         <View style={styles.leftPanel}>
-          <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+          {wordEditor}
         </View>
       )}
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
@@ -1922,13 +1963,13 @@ export default function ReadScreen() {
                   <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
                 </ScrollView>
               ) : (
-                <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+                wordEditor
               )}
             </View>
           )}
           {popoverOpen && (
-            <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup}>
-              <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+            <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup} fitHeight={guess.step === 'editor' ? undefined : quizHeight}>
+              {wordEditor}
             </WordDetailsPopover>
           )}
           </View>
@@ -2024,15 +2065,7 @@ export default function ReadScreen() {
             justSaved={!!selectedEntry && justSavedWord?.toLowerCase() === selectedEntry.word.toLowerCase()}
             loading={fetchingWord === selected.word}
             onListen={listenFromWord}
-            quiz={guess.active && guessMeaningOf && selectedEntry ? (
-              <MeaningGuess
-                key={`${selectedEntry.id}-${selectedTap}`}
-                entry={selectedEntry}
-                sense={guessMeaningOf}
-                result={guess.result}
-                onAnswer={guess.answer}
-              />
-            ) : undefined}
+            quiz={meaningGuess}
             quizPending={guess.pending}
             quizAnswered={guess.active && !guess.pending}
           />
@@ -2060,7 +2093,7 @@ export default function ReadScreen() {
         </View>
       ) : isWide && !replacesVersion && lookupParams && place === 'right' ? (
         <View style={styles.lookupPanel}>
-          <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+          {wordEditor}
         </View>
       ) : null}
 

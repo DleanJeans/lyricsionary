@@ -39,11 +39,11 @@ import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
 import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
-import { withTooltip } from '../components/SpotifyConnect';
 import { ListenFromHere } from '../components/ListenBar';
 import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
 import TabPane from '../components/TabPane';
 import WordDetailsLine from '../components/WordDetailsLine';
+import HeaderIcon from '../components/HeaderIcon';
 import { useWordTab } from '../store/useWordTab';
 import { WORD_TABS } from '../utils/panelTabs';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
@@ -121,18 +121,6 @@ const isNumberWord = (word: string) => /^\p{N}+(?:[.,]\p{N}+)*$/u.test(word);
 // Google's AI overview gives a number written out with its IPA, e.g. zweiundvierzig /ˈt͡svaɪ̯ʊntˌfiːɐ̯t͡sɪç/
 const googleNumberUrl = (number: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`how is the number ${number} written out in ${language} words, with IPA pronunciation`)}`;
-
-/** A header action as an icon, with its name as a tooltip on hover (web) */
-function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; color?: string }) {
-  // On web the name shows on hover through a native title on a layout-neutral div (a title on the touchable is dropped)
-  return withTooltip(
-    true,
-    label,
-    <TouchableOpacity onPress={onPress} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={20} color={color} />
-    </TouchableOpacity>,
-  );
-}
 
 /** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
 export default function WordLookupScreen({ embedded = false, placeSwitch = false, onListen }: { embedded?: boolean; placeSwitch?: boolean; /** Beside a book: the voice starts at the word's sentence (LYR-419) */ onListen?: () => void }) {
@@ -2161,9 +2149,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: 'auto',
     marginHorizontal: 0,
-  },
-  headerIcon: {
-    padding: 6,
   },
   compoundParts: {
     color: Colors.textSecondary,

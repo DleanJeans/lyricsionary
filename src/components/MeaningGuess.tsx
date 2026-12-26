@@ -1,11 +1,13 @@
-import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import type { GuessResult } from '../hooks/useMeaningGuess';
 import { guessMatches, shownGuess, type GuessSense } from '../utils/meaningGuess';
+import { enterGoesNext, quizKeyAction } from '../utils/quizKeys';
 import { buildMeaningQuiz } from '../utils/wordQuiz';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { LevelTrack } from './WordQuiz';
@@ -18,13 +20,15 @@ interface Props {
   excludeWords?: string[];
   result: GuessResult | null;
   onAnswer: (points: 0 | 50 | 100, given: string) => void;
+  /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
+  onOpenEditor?: () => void;
 }
 
 /**
  * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
  * 50%, and the meaning shows only once answered
  */
-export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer }: Props) {
+export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor }: Props) {
   const [typed, setTyped] = useState('');
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -57,10 +61,53 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     onAnswer(right ? 100 : 0, typed.trim());
   };
 
+  const checkPick = () => {
+    if (quiz && picked !== null) onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked]);
+  };
+
+  const keyed = Platform.OS === 'web' && !!onOpenEditor;
+  const rootRef = useRef<View>(null);
+  const answeredAt = useRef(0);
+  const answered = !!result;
+  useEffect(() => {
+    if (answered) answeredAt.current = Date.now();
+  }, [answered]);
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKeyRef.current = (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    const inField = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    // Kept mounted but hidden (display none), it has no offsetParent
+    const root = rootRef.current as unknown as HTMLElement | null;
+    if (!root || root.offsetParent === null) return;
+    // Enter on a button of the quiz reached with Tab presses that button
+    if (e.key === 'Enter' && target?.closest?.('[role="button"]') && root.contains(target)) return;
+    const act = (run: () => void) => {
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    };
+    if (answered) {
+      if (enterGoesNext({ key: e.key, repeat: e.repeat, inField, answered, blocked: false, msSinceAnswer: Date.now() - answeredAt.current })) act(() => onOpenEditor?.());
+      return;
+    }
+    if (!picking || !quiz || inField) return;
+    const action = quizKeyAction(e.key, quiz.options.length);
+    if (action?.type === 'pick') act(() => setPicked(action.index));
+    else if (action && picked !== null && !e.repeat) act(checkPick);
+  };
+  useEffect(() => {
+    if (!keyed || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => onKeyRef.current(e);
+    // Capture: the word clicked on the page keeps the focus, and Enter would press it again
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [keyed]);
+
   if (result) {
     const right = result.points > 0;
     return (
-      <View style={styles.container}>
+      <View style={styles.container} ref={rootRef}>
         <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
           <Text style={styles.verdictText}>
             {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
@@ -75,13 +122,19 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             <Text style={styles.overrideText}>My answer was right</Text>
           </TouchableOpacity>
         )}
+        {onOpenEditor && (
+          <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={onOpenEditor} accessibilityRole="button">
+            <Text style={styles.checkText}>Open Word Editor</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.white} />
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
 
   const canPick = !!quiz && quiz.options.length > 1;
   return (
-    <View style={styles.container}>
+    <View style={styles.container} ref={rootRef}>
       <Text style={styles.prompt}>
         What does <Text style={[styles.prompt, styles.word]}>{entry.word}</Text> mean here?
       </Text>
@@ -91,19 +144,20 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             {quiz.options.map((option, i) => (
               <TouchableOpacity
                 key={option}
-                style={[styles.option, picked === i && styles.optionOn]}
+                style={[styles.option, keyed && styles.optionKeyed, picked === i && styles.optionOn]}
                 onPress={() => setPicked(i)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: picked === i }}
               >
-                <Text style={styles.optionText}>{option}</Text>
+                {keyed && <Text style={styles.optionKey}>{i + 1}</Text>}
+                <Text style={[styles.optionText, keyed && styles.optionTextKeyed]}>{option}</Text>
               </TouchableOpacity>
             ))}
           </View>
           <TouchableOpacity
             style={[styles.check, styles.checkFull, picked === null && styles.disabled]}
             disabled={picked === null}
-            onPress={() => picked !== null && onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked])}
+            onPress={checkPick}
             accessibilityRole="button"
             accessibilityLabel="Check answer"
           >
@@ -149,11 +203,25 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       <TouchableOpacity style={styles.link} onPress={() => onAnswer(0, '')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the meaning">
         <Text style={styles.linkText}>I don't remember</Text>
       </TouchableOpacity>
+      {onOpenEditor && <SkipButton onPress={onOpenEditor} />}
     </View>
   );
 }
 
+/** Opens the Word Editor without answering, which changes no score */
+export function SkipButton({ onPress }: { onPress: () => void }) {
+  return (
+    <TouchableOpacity style={[styles.skip, styles.next]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Skip">
+      <Text style={styles.skipText}>Skip</Text>
+      <Ionicons name="chevron-forward" size={16} color={Colors.text} />
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
+  next: { flexDirection: 'row', gap: 6 },
+  skip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surface, paddingVertical: 11, marginTop: 4 },
+  skipText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   container: { marginTop: 12, gap: 8 },
   prompt: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' },
   word: { color: Colors.text, fontWeight: '700' },
@@ -182,6 +250,9 @@ const styles = StyleSheet.create({
   option: { flexBasis: '45%', flexGrow: 1, justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 10, paddingHorizontal: 12 },
   optionOn: { borderColor: Colors.primary },
   optionText: { color: Colors.text, fontSize: 15, textAlign: 'center' },
+  optionKeyed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8 },
+  optionKey: { minWidth: 20, paddingVertical: 2, borderRadius: 6, overflow: 'hidden', backgroundColor: Colors.background, color: Colors.textSecondary, fontSize: 12, textAlign: 'center' },
+  optionTextKeyed: { flexShrink: 1, minWidth: 0, textAlign: 'left' },
   link: { alignSelf: 'center', paddingVertical: 4 },
   linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },
   overrideText: { color: Colors.primaryLight, fontSize: 13, textDecorationLine: 'underline' },

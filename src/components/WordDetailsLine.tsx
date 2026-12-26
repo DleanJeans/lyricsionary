@@ -19,7 +19,8 @@ export default function WordDetailsLine({ badge, language, pronunciation, loadin
   pronunciation: string;
   /** The IPA is still being looked for */
   loading: boolean;
-  onOpenWord: () => void;
+  /** Left out while the word is quizzed: the flag and IPA are then only shown */
+  onOpenWord?: () => void;
   audio: WiktionaryAudio[];
   wordId?: string;
   speechText?: string;
@@ -33,12 +34,13 @@ export default function WordDetailsLine({ badge, language, pronunciation, loadin
       <TouchableOpacity
         style={styles.word}
         onPress={onOpenWord}
+        disabled={!onOpenWord}
         hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={`${language}${ipa ? `, ${ipa}` : ', no IPA'}. Open the Word tab`}
+        accessibilityRole={onOpenWord ? 'button' : 'text'}
+        accessibilityLabel={!onOpenWord ? `${language}${ipa ? `, ${ipa}` : ''}` : `${language}${ipa ? `, ${ipa}` : ', no IPA'}. Open the Word tab`}
       >
         <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>
-        {ipa ? <Text style={styles.ipa}>{ipa}</Text> : loading ? <ActivityIndicator size="small" color={Colors.primary} /> : <Text style={styles.add}>Add IPA</Text>}
+        {ipa ? <Text style={styles.ipa}>{ipa}</Text> : loading ? <ActivityIndicator size="small" color={Colors.primary} /> : onOpenWord ? <Text style={styles.add}>Add IPA</Text> : null}
       </TouchableOpacity>
       {/* Play and the mic stay side by side, whatever wraps above them */}
       <View style={styles.buttons}>

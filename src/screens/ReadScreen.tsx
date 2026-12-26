@@ -1667,7 +1667,7 @@ export default function ReadScreen() {
             <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
-            <ChapterSelectButton label={`${readingTitle} · ${chapter + 1}/${chapterCount}`} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
+            <ChapterSelectButton label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
             <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
@@ -1806,7 +1806,7 @@ export default function ReadScreen() {
                       <BookCover book={beside} width={SPLIT_COVER_WIDTH} />
                     </TouchableOpacity>
                     <ChapterSelectButton
-                      label={`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`} · ${besideChapter + 1}/${versionText.chapters.length}`}
+                      label={`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`}`}
                       accessibilityLabel={`Chapters of ${beside.title}`}
                       onPress={() => setVersionChaptersOpen(true)}
                     />

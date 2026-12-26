@@ -58,6 +58,13 @@ describe('chapterSections', () => {
     expect([0, 1, 2, 3, 6].map((p) => sectionAt(sections, p)?.title)).toEqual([undefined, 'Un', 'Un', 'Deux', 'Deux']);
   });
 
+  it('leaves the chapter count off the Read screen\'s chapter buttons', () => {
+    const src = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
+    const labels = src.split('\n').filter((line) => /label=\{(readingTitle|`\$\{besideFlag)/.test(line));
+    expect(labels).toHaveLength(2);
+    for (const line of labels) expect(line).not.toContain(' · ');
+  });
+
   it('has none for a book imported before its looks were saved', () => {
     expect(chapterSections({ title: 'x', paragraphs: [['A'], ['B']] })).toEqual([]);
   });

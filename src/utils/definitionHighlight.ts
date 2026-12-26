@@ -233,13 +233,18 @@ function withoutInfinitiveTo(definition: string): string {
   return definition.replace(/(^|[,;/]\s*)to\s+/gi, '$1');
 }
 
+// Longer verbs stressed on their last syllable, which double like short ones: control -> controlling
+const DOUBLES_LAST = /^(?:abet|abhor|acquit|admit|annul|begin|commit|compel|concur|confer|control|defer|deter|dispel|distil|emit|enrol|equip|excel|expel|extol|forget|fulfil|incur|infer|instil|occur|omit|outrun|outwit|patrol|permit|prefer|propel|quit|rebel|recur|refer|regret|remit|repel|rerun|reset|submit|transfer|transmit|unwrap|unzip|upset)$/;
+
+// One short vowel then one consonant doubles it (run, stop, sit), but not w, x or y (show, fix, play)
+const doublesLast = (word: string) => /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(word) || DOUBLES_LAST.test(word);
+
 // English -ing form of a verb: talk -> talking, make -> making, die -> dying, run -> running
 export function toGerund(verb: string): string {
   const word = verb.toLowerCase();
   if (word.endsWith('ie')) return `${verb.slice(0, -2)}ying`;
   if (/[^aeiouy]e$/.test(word) && word !== 'be') return `${verb.slice(0, -1)}ing`;
-  // One short vowel then one consonant doubles it (run, stop, sit), but not w, x or y (show, fix, play)
-  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(word)) return `${verb}${verb.slice(-1)}ing`;
+  if (doublesLast(word)) return `${verb}${verb.slice(-1)}ing`;
   return `${verb}ing`;
 }
 
@@ -275,7 +280,7 @@ export function toPast(verb: string): string[] {
   if (irregular) return irregular;
   if (word.endsWith('e')) return [`${verb}d`];
   if (/[^aeiou]y$/.test(word)) return [`${verb.slice(0, -1)}ied`];
-  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(word)) return [`${verb}${verb.slice(-1)}ed`];
+  if (doublesLast(word)) return [`${verb}${verb.slice(-1)}ed`];
   return [`${verb}ed`];
 }
 

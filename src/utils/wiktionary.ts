@@ -1,3 +1,4 @@
+import { toGerund } from './definitionHighlight';
 import { isGivenNameDefinition, nameMeaning } from './givenName';
 import { isLanguage } from '../languages';
 import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, parseChineseSeeTarget } from '../languages/chinese';
@@ -162,7 +163,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 11;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 12;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -430,6 +431,8 @@ export interface WiktionaryEntry {
    * e.g. wissen and weißen for weiß, alongside its adjective "white"
    */
   lemmasWithoutGloss: string[];
+  /** Verbs this word is the present participle of, so their meanings are suggested in -ing */
+  participleLemmas?: string[];
   /** Base forms this word is a plural of, e.g. Bein for Beinen, so their meanings are suggested as plurals */
   pluralLemmas?: string[];
   /** Verbs this word is a compound of with a pronoun, e.g. amare -> "yourself" for amati or dare -> "me" for dammi, so their meanings get it added */
@@ -549,6 +552,7 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
           // form's meanings are used; with one, the base form still says what word this is a form of
           if (lemma && !entry.lemmas.includes(lemma)) entry.lemmas.push(lemma);
           if (lemma && !formOfGloss && !entry.lemmasWithoutGloss.includes(lemma)) entry.lemmasWithoutGloss.push(lemma);
+          if (lemma && isPresentParticiple(definition)) (entry.participleLemmas ??= []).push(lemma);
           // Italian chiami lists its forms under "inflection of chiamare:", the "you" present among them
           if (lemma && isItalianYouPresent(definition, language)) {
             (entry.youLemmas ??= []).push(lemma);
@@ -572,6 +576,7 @@ export function parseEntry(response: unknown, language: string): WiktionaryEntry
         if (plainLemma) {
           if (!entry.lemmas.includes(plainLemma)) entry.lemmas.push(plainLemma);
           if (!entry.lemmasWithoutGloss.includes(plainLemma)) entry.lemmasWithoutGloss.push(plainLemma);
+          if (isPresentParticiple(definition)) (entry.participleLemmas ??= []).push(plainLemma);
           continue;
         }
         for (const gloss of getShortGlosses(definition)) add(entry.glosses, partOfSpeech, gloss);
@@ -626,6 +631,25 @@ export function pluralizeGloss(gloss: string): string {
   return words.join(' ') + tail;
 }
 
+const isPresentParticiple = (html: string) => /\bpresent participle\b/i.test(stripDefinitionHtml(html));
+
+// Modals have no -ing form, e.g. "can" of pouvant
+const NO_GERUND = /^(?:can|could|may|might|must|shall|should|will|would|used)\b/;
+
+/** A verb's meaning in -ing, e.g. "to control" -> "controlling" and "check or examine" -> "checking or examining" */
+export function gerundGloss(gloss: string): string {
+  const text = gloss.replace(/^to\s+/i, '');
+  if (!/^[a-z]/.test(text) || NO_GERUND.test(text)) return gloss;
+  // Two verbs sharing what follows, e.g. "check or examine", "cut or chop wood"
+  const both = text.match(/^([a-z-]+) or (?:to )?([a-z-]+)(.*)$/);
+  if (both) return `${toGerund(both[1])} or ${toGerund(both[2])}${both[3]}`;
+  return text.replace(/^[a-z-]+/, toGerund).replace(/([;,]\s*|\sor\s)to ([a-z-]+)/g, (_, gap, verb) => `${gap}${toGerund(verb)}`);
+}
+
+function gerundDefinition(d: WiktionaryDefinition): WiktionaryDefinition {
+  return d.partOfSpeech.toLowerCase() === 'verb' ? { ...d, text: gerundGloss(d.text) } : d;
+}
+
 function pluralizeDefinition(d: WiktionaryDefinition): WiktionaryDefinition {
   return d.partOfSpeech.toLowerCase() === 'noun' ? { ...d, text: pluralizeGloss(d.text) } : d;
 }
@@ -663,6 +687,11 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
       if (entry.youLemmas?.includes(lemma)) {
         const verb = list.find((d) => d.partOfSpeech.toLowerCase() === 'verb');
         lemmaLists.push(verb ? [{ ...verb, text: addPersonPrefix(verb.text, 'you') }, ...list] : list);
+        continue;
+      }
+      // Not in English itself, whose meanings describe the verb in sentences
+      if (entry.participleLemmas?.includes(lemma) && getWiktionaryLanguage(language) !== 'English') {
+        lemmaLists.push(list.map(gerundDefinition));
         continue;
       }
       lemmaLists.push(entry.pluralLemmas?.includes(lemma) ? list.map(pluralizeDefinition) : list);

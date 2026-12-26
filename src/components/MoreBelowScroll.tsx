@@ -17,6 +17,10 @@ const FOLLOW_MS = 500;
 const HAND_MS = 300;
 // The browser would move the scroll by itself, without a tween, when the cards grow
 const WEB_STYLE = { overflowAnchor: 'none' } as unknown as ViewStyle;
+/** After the cards change size, how long layout news still coming in (on a phone it can be late, in any order) makes the scroll follow again */
+const LATE_MS = 2000;
+/** How long the cards must be off screen to count as gone: a scroll event can come before the view's new height */
+const GONE_MS = 250;
 /** The arrow waits this long, so it doesn't flash while cards change and before the scroll follows them */
 const APPEAR_MS = 200;
 
@@ -136,17 +140,22 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cards = useRef<{ node: View; place?: CardsPlace } | null>(null);
   const cardsShown = useRef(false);
+  const gone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const atEnd = useRef(false);
   // Scrolled by hand to where the cards' bottom doesn't show: they're left alone until pressed
   const away = useRef(false);
   // Until when a scroll counts as done by hand: the content shrinking and our own scrolls send scroll events too
   const handUntil = useRef(0);
+  // When the cards last changed size
+  const changedAt = useRef(0);
   const following = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const appear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
   const showCards = useCallback(
     (shown: boolean) => {
+      clearTimeout(gone.current);
+      gone.current = undefined;
       if (cardsShown.current === shown) return;
       cardsShown.current = shown;
       onCardsShown?.(shown);
@@ -167,7 +176,12 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
   }, []);
   const check = useCallback(() => {
     const at = cards.current?.place;
-    if (at && !cardsOnScreen(at, sizes.current)) showCards(false);
+    if (at && cardsShown.current) {
+      if (cardsOnScreen(at, sizes.current)) {
+        clearTimeout(gone.current);
+        gone.current = undefined;
+      } else gone.current ??= setTimeout(() => showCards(false), GONE_MS);
+    }
     if (isAtEnd(sizes.current)) atEnd.current = true;
     if (at && showsWhole(at, sizes.current)) away.current = false;
     // No arrow for what the scroll is already on its way to
@@ -182,13 +196,14 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
     const y = followTo(at, atEnd.current, sizes.current);
     if (y === null) return;
     scroll.current?.scrollTo({ y, animated: true });
+    showCards(true);
     point(false);
     clearTimeout(following.current);
     following.current = setTimeout(() => {
       following.current = undefined;
       check();
     }, FOLLOW_MS);
-  }, [check, point]);
+  }, [check, point, showCards]);
   const place = useCallback((then?: () => void) => {
     const content = (scroll.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
     if (!content) return;
@@ -209,15 +224,20 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
   }, [check]);
   // Now, and again once what's animating has settled
   const locate = useCallback(() => {
-    place();
+    // A frame later the content's new height is mostly known too; when it comes later still, this runs again
+    const then = () => {
+      if (atEnd.current || Date.now() - changedAt.current < LATE_MS) requestAnimationFrame(follow);
+    };
+    place(then);
     clearTimeout(settle.current);
-    settle.current = setTimeout(() => place(), SETTLE_MS);
-  }, [place]);
+    settle.current = setTimeout(() => place(then), SETTLE_MS);
+  }, [follow, place]);
   useEffect(
     () => () => {
       clearTimeout(settle.current);
       clearTimeout(following.current);
       clearTimeout(appear.current);
+      clearTimeout(gone.current);
     },
     [],
   );
@@ -245,14 +265,19 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
         if (node) locate();
         else showCards(false);
       },
-      // Measured first; a frame later the content's new height is known too
-      cardsChanged: () => place(() => requestAnimationFrame(follow)),
+      cardsChanged: () => {
+        changedAt.current = Date.now();
+        locate();
+      },
       cardsPressed: () => {
         away.current = false;
         handUntil.current = 0;
+        // In use without having scrolled to them: they need the room as much
+        const at = cards.current?.place;
+        if (at && !showsWhole(at, sizes.current)) showCards(true);
       },
     }),
-    [check, follow, locate, place, showCards],
+    [check, locate, showCards],
   );
   const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     update({ offset: e.nativeEvent.contentOffset.y });
@@ -265,6 +290,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
   };
   const grabbed = (ms: number) => {
     handUntil.current = Date.now() + ms;
+    changedAt.current = 0;
     clearTimeout(following.current);
     following.current = undefined;
   };
@@ -302,8 +328,6 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
         onContentSizeChange={(_, content) => {
           update({ content });
           locate();
-          // Something above the cards grew: the bottom stays the bottom
-          if (atEnd.current) place(() => requestAnimationFrame(follow));
         }}
       >
         <BelowContext.Provider value={below}>{children}</BelowContext.Provider>

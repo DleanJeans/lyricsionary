@@ -30,6 +30,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
       </View>
       <ProgressPanel
         inset={20}
+        onLeave={() => props.navigation.closeDrawer()}
         onOpenWord={(songId, focus) => {
           props.navigation.closeDrawer();
           props.navigation.navigate('Tabs', { screen: 'Learn', params: { songId, focus } });

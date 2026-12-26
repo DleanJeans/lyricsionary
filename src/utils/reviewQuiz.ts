@@ -682,7 +682,7 @@ export function* reviewItems(
   counts: Map<ReviewWay, number> = new Map(),
   songs: ReviewSong[] = [],
   force?: QuizPlan,
-  { lines = true, keepOrder = false, skills }: { lines?: boolean; keepOrder?: boolean; skills?: readonly Skill[] } = {}
+  { lines = true, keepOrder = false, skills, types }: { lines?: boolean; keepOrder?: boolean; skills?: readonly Skill[]; /** Only these quiz types, with no typed fallback (the sidebar's Quick quiz, LYR-480) */ types?: readonly string[] } = {}
 ): Generator<ReviewItem, void, undefined> {
   const now = Date.now();
   // keepOrder: the words come already in the order to ask them (e.g. the review picker's Prioritize)
@@ -694,7 +694,7 @@ export function* reviewItems(
     if (covered.has(entry.id)) continue;
     // The quiz types to try, best first: the one forced, or the ones its skills ask next (skills.ts)
     // Skills still cooling down (LYR-209) come last, so a due word is asked about a skill that's rested
-    const allAskable = force ? [] : askableTypes(entry, now, skills);
+    const allAskable = force ? [] : askableTypes(entry, now, skills).filter((t) => !types || types.includes(t.id));
     const askable = [
       ...allAskable.filter((t) => !isSkillCoolingDown(entry.quiz, t.skills[0], now)),
       ...allAskable.filter((t) => isSkillCoolingDown(entry.quiz, t.skills[0], now)),
@@ -765,7 +765,7 @@ export function* reviewItems(
       return (p.way === 'word' || ways.includes(p.way)) && (!p.needsLine || !!wordAt);
     });
     // With one or two saved words there are too few others to pick from, so the word is typed (LYR-420)
-    if (!plan && !force && !prepared('meaning').built && !prepared('lyric').built) plan = typedPlan();
+    if (!plan && !force && !types && !prepared('meaning').built && !prepared('lyric').built) plan = typedPlan();
     if (!plan) continue;
     const { kind, way } = plan;
     counts.set(way, (counts.get(way) ?? 0) + 1);

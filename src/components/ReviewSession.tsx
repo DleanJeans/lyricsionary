@@ -24,6 +24,7 @@ import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, la
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, moreWordsLabel, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
+import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
@@ -1011,6 +1012,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     [listed?.entry.id, isRetry, index]
   );
   shownItem.current = item;
+  // The sidebar's Quick quiz leaves out what's being asked here, so it gives nothing away (LYR-480)
+  useEffect(() => {
+    if (!item) return;
+    return holdReviewingWords([item.entry.id, ...(item.lineTyping?.graded.map((g) => g.entry.id) ?? [])]);
+  }, [item?.entry.id]);
   const answered = answers.length > index;
   // Quiz timing: when the shown quiz changes, mark it on screen and drawn
   React.useLayoutEffect(() => {

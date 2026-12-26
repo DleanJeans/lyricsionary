@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore';
 import { MUSIC_SOURCES, musicReady } from '../utils/musicSources';
 import { isSidebarTab, SIDEBAR_TAB_ICONS_WIDTH, SIDEBAR_TAB_KEY, SIDEBAR_TABS, type SidebarTab } from '../utils/panelTabs';
 import ProgressStats from './ProgressStats';
+import QuickQuiz from './QuickQuiz';
 import SidebarStreaks from './SidebarStreaks';
 import SongsSettings from './SongsSettings';
 import TabPane from './TabPane';
@@ -42,12 +43,12 @@ function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (
 }
 
 /**
- * The sidebar's tabs, the same on the phone's drawer and the wide sidebar (LYR-306): Today has each language's streak
- * and the word of the day; Progress has the week, words by score, vocabulary level and time in the app; Songs has the
+ * The sidebar's tabs, the same on the phone's drawer and the wide sidebar (LYR-306): Today has each language's streak,
+ * the Quick quiz and the word of the day; Progress has the week, words by score, vocabulary level and time in the app; Songs has the
  * Songs settings (LYR-368). The tabs stay in place and only what's under them scrolls. Other settings live on their
  * own screen.
  */
-export default function ProgressPanel({ onOpenWord, inset }: { onOpenWord: OpenWord; /** Room left and right */ inset: number }) {
+export default function ProgressPanel({ onOpenWord, onLeave, inset }: { onOpenWord: OpenWord; /** The phone's drawer closes before another screen opens */ onLeave?: () => void; /** Room left and right */ inset: number }) {
   const [tab, setTab] = usePersistedState<SidebarTab>(SIDEBAR_TAB_KEY, 'today', isSidebarTab);
   const content = [styles.content, { paddingHorizontal: inset }];
   return (
@@ -58,6 +59,7 @@ export default function ProgressPanel({ onOpenWord, inset }: { onOpenWord: OpenW
       <TabPane shown={tab === 'today'}>
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
           <SidebarStreaks />
+          <QuickQuiz onLeave={onLeave} />
           <WordOfTheDay onOpen={onOpenWord} />
         </ScrollView>
       </TabPane>

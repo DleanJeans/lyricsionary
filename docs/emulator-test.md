@@ -18,7 +18,7 @@ gh api -X POST repos/DleanJeans/lyricsionary/actions/workflows/emulator.yml/disp
 gh api 'repos/DleanJeans/lyricsionary/actions/workflows/emulator.yml/runs?per_page=3' --jq '.workflow_runs[]|[.id,.status,.conclusion]|@tsv'
 ```
 `inputs[ref]` is the app to test; the test itself comes from `ref`. `inputs[tests]` picks some of
-`screens header phrase reimport` (empty: all).
+`screens header phrase frame reimport` (empty: all).
 
 ## Reading the results
 Screenshots, `summary.md` and `logcat.txt` are on the `emulator-results` prerelease as `run-<run id>.zip` (Actions

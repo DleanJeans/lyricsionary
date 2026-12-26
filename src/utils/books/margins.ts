@@ -66,6 +66,24 @@ export function pageMarginStyles(
   };
 }
 
+/** Room past the text for a selected word's frame (WordOutline), which reaches out of its word (LYR-463) */
+export const FRAME_BLEED = 4;
+
+/**
+ * The book's page: the same margins, with the list that much wider and padded back in. A list clips what it draws at
+ * its own edge, which cut the frame of a word that starts or ends a line. The text stays where it was.
+ */
+export function framedPage({ sides, content }: ReturnType<typeof pageMarginStyles>) {
+  return {
+    sides: { marginLeft: sides.marginLeft - FRAME_BLEED, marginRight: sides.marginRight - FRAME_BLEED },
+    content: {
+      ...content,
+      maxWidth: content.maxWidth === '100%' ? content.maxWidth : content.maxWidth + 2 * FRAME_BLEED,
+      paddingHorizontal: FRAME_BLEED,
+    },
+  };
+}
+
 /**
  * How far a centered page column moves sideways when a panel takes `panel` off the page's right (LYR-459).
  * `room` is the width for the column without the panel. A full-width page keeps its left edge, so it doesn't move.

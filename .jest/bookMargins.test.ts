@@ -1,4 +1,4 @@
-import { marginMax, PAGE_MARGIN_DEFAULTS, pageMarginStyles } from '../src/utils/books/margins';
+import { FRAME_BLEED, framedPage, marginMax, PAGE_MARGIN_DEFAULTS, pageMarginStyles } from '../src/utils/books/margins';
 import { readBookSettings } from '../src/utils/books/readSettings';
 
 // Page width and margins in Book Display Settings (LYR-264)
@@ -12,6 +12,17 @@ describe('page margins', () => {
       sides: { marginLeft: 0, marginRight: 0 },
       content: { maxWidth: 820, paddingTop: 0, paddingBottom: 80 },
     });
+  });
+
+  it('leaves the frame of a selected word room past the text, which stays where it was (LYR-463)', () => {
+    for (const settings of [PAGE_MARGIN_DEFAULTS, { ...PAGE_MARGIN_DEFAULTS, pageWidth: 'full' as const, marginLeft: 0 }]) {
+      const margins = pageMarginStyles(settings, page);
+      const framed = framedPage(margins);
+      expect(framed.sides.marginLeft + framed.content.paddingHorizontal).toBe(margins.sides.marginLeft);
+      expect(framed.sides.marginRight + framed.content.paddingHorizontal).toBe(margins.sides.marginRight);
+      const width = margins.content.maxWidth;
+      expect(framed.content.maxWidth).toBe(width === '100%' ? width : width + 2 * FRAME_BLEED);
+    }
   });
 
   it('takes the text to both edges with Full width and no side margins', () => {

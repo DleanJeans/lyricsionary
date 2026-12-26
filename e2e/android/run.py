@@ -153,6 +153,20 @@ def test_phrase():
     alive('holding a word')
 
 
+def test_frame():
+    """LYR-463: the frame of a tapped word that starts a line isn't cut off at the page margin."""
+    width, height = device.size()
+    words = [(x, y, text) for text, x, y in device.words_on_screen() if len(text) > 3 and height * 0.25 < y < height * 0.55]
+    assert words, 'no word read off the screen'
+    x, y, text = min(words)
+    device.tap_at(x, y)
+    time.sleep(5)
+    note(f'tapped "{text}", the first word of its line, at {x},{y}')
+    device.screenshot('17-frame-at-margin')
+    alive('tapping a word at the margin')
+    device.back()
+
+
 def book_state():
     rows = device.read_storage()
     book = json.loads(rows['@lyricsionary_books'])[0]
@@ -238,7 +252,7 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('reimport', test_reimport)]
+    tests = [('screens', test_screens), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport)]
     results, failed = [], False
     seed()
     for name, test in tests:
@@ -248,7 +262,7 @@ def main():
         started = time.time()
         try:
             # Each test but the first two starts in the book
-            if name in ('read header', 'phrase'):
+            if name in ('read header', 'phrase', 'frame'):
                 device.stop()
                 device.launch('lyricsionary://books')
                 open_book()

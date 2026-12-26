@@ -43,7 +43,7 @@ import BookSettingsPanel from '../components/BookSettingsPanel';
 import { SidePanelView, useSidePanel } from '../components/SidePanel';
 import NewWordsPanel from '../components/NewWordsPanel';
 import { newWordsOnPage } from '../utils/books/newWords';
-import { columnShift, pageMarginStyles } from '../utils/books/margins';
+import { columnShift, pageMarginStyles, framedPage } from '../utils/books/margins';
 import Dialog, { dialogStyles } from '../components/Dialog';
 import BookEditDialog from '../components/BookEditDialog';
 import { useBookSettings } from '../store/useBookSettings';
@@ -1059,6 +1059,7 @@ export default function ReadScreen() {
   // Beside the page, the panel narrows it; over the version's column, it moves nothing
   const inColumn = rightSlide.sliding === 'out' ? layout === 'columns' : replacesVersion;
   const pushed = inColumn ? 0 : SIDE_PANEL_WIDTH;
+  const bookPage = framedPage(margins);
   const sideRoom = margins.sides.marginLeft + margins.sides.marginRight;
   // The page's room without the panel, as measured before this slide changed it
   const openRoom = (rightSlide.measured?.room ?? 0) + (rightSlide.sliding === 'out' ? pushed : 0) - sideRoom;
@@ -1967,8 +1968,8 @@ export default function ReadScreen() {
                 onRowsShown={onRowsShown}
                 onScroll={onPageScroll}
                 onHand={listening.onHand}
-                style={margins.sides}
-                contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
+                style={bookPage.sides}
+                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred]}
                 empty={endLink}
               />
               </Animated.View>
@@ -2069,8 +2070,8 @@ export default function ReadScreen() {
             onRowsShown={onRowsShown}
             onScroll={onPageScroll}
             onHand={listening.onHand}
-                style={margins.sides}
-                contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
+                style={bookPage.sides}
+                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred]}
             empty={endLink}
           />
           {inColumn && (

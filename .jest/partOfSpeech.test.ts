@@ -1,4 +1,4 @@
-import { fillPartsOfSpeech, findPartOfSpeech, normalizePartOfSpeech, savedTypeOf, shownDefinition, typedDefinition, typedOver } from '../src/utils/partOfSpeech';
+import { fillPartsOfSpeech, findPartOfSpeech, groupByType, normalizePartOfSpeech, savedTypeOf, shownDefinition, typedDefinition, typedOver } from '../src/utils/partOfSpeech';
 
 const verb = (text: string) => ({ partOfSpeech: 'Verb', text });
 const noun = (text: string) => ({ partOfSpeech: 'Noun', text });
@@ -113,5 +113,30 @@ describe('typedDefinition', () => {
     expect(typedDefinition('', 'to take', 'verb')).toBe('');
     expect(typedDefinition('heartbeat', 'heart', 'noun')).toBe('heartbeat');
     expect(typedDefinition('r', '', 'verb')).toBe('r');
+  });
+});
+
+describe('groupByType', () => {
+  const grouped = (items: { partOfSpeech?: string; text: string }[]) =>
+    groupByType(items).map((group) => [group.type, group.items.map((item) => item.text)]);
+
+  it('names each type once, in the order the types first come up', () => {
+    const cloche = [noun('bell'), noun('oaf'), { partOfSpeech: 'Adjective', text: 'stupid' }, noun('steeple'), verb('to limp'), verb('to wobble')];
+    expect(grouped(cloche)).toEqual([
+      ['noun', ['bell', 'oaf', 'steeple']],
+      ['adjective', ['stupid']],
+      ['verb', ['to limp', 'to wobble']],
+    ]);
+  });
+
+  it('puts narrower headings with their main type, and meanings with no type last', () => {
+    expect(grouped([{ text: 'untyped' }, { partOfSpeech: 'Proper noun', text: 'Paris' }, noun('city')])).toEqual([
+      ['noun', ['Paris', 'city']],
+      [undefined, ['untyped']],
+    ]);
+  });
+
+  it('has no groups for no meanings', () => {
+    expect(groupByType([])).toEqual([]);
   });
 });

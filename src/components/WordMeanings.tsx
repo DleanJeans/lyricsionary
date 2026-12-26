@@ -6,24 +6,13 @@ import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../util
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
 import MarqueeRow from './MarqueeRow';
+import WordTypeGroups from './WordTypeGroups';
 
 /** How long a set bar offers Undo */
 const UNDO_MS = 5000;
 
-const SHORT_TYPES: Record<string, string> = {
-  noun: 'n.',
-  verb: 'v.',
-  adjective: 'adj.',
-  adverb: 'adv.',
-  pronoun: 'pron.',
-  preposition: 'prep.',
-  conjunction: 'conj.',
-  determiner: 'det.',
-  interjection: 'interj.',
-  numeral: 'num.',
-  particle: 'part.',
-  phrase: 'phr.',
-};
+/** A pill's height */
+const PILL_HEIGHT = 36;
 
 interface WordMeaningsProps {
   saved: SavedMeaning[];
@@ -68,8 +57,6 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
   if (saved.length === 0 && suggested.length === 0) return null;
   const nameWidth = pillColumnWidth(saved.flatMap((m) => pillWidths[m.key] || []), rowWidth);
   const nameStyle = [styles.name, nameWidth !== undefined && { width: nameWidth }];
-  // A type only tells meanings apart when the word has more than one
-  const showTypes = new Set(suggested.map((s) => s.partOfSpeech).filter(Boolean)).size > 1;
   return (
     <View style={styles.section}>
       <View style={styles.header}>
@@ -184,18 +171,9 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
         </View>
       )}
       {suggested.length > 0 && (
-        <View style={styles.pills}>
-          {suggested.map((meaning) => {
-            const label = (
-              <>
-                <Text style={styles.dashedText} numberOfLines={1}>
-                  {meaning.text}
-                </Text>
-                {showTypes && meaning.partOfSpeech && SHORT_TYPES[meaning.partOfSpeech] ? (
-                  <Text style={styles.type}>{SHORT_TYPES[meaning.partOfSpeech]}</Text>
-                ) : null}
-              </>
-            );
+        <WordTypeGroups items={suggested} chipHeight={PILL_HEIGHT}>
+          {(meaning) => {
+            const label = <Text style={styles.dashedText}>{meaning.text}</Text>;
             if (!meaning.unsavedKey) {
               return (
                 <View key={meaning.key} style={[styles.pill, styles.dashed]} accessibilityLabel={`Wiktionary meaning: ${meaning.text}`}>
@@ -218,8 +196,8 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
                 <Ionicons name="arrow-down" size={13} color={Colors.primaryLight} />
               </TouchableOpacity>
             );
-          })}
-        </View>
+          }}
+        </WordTypeGroups>
       )}
     </View>
   );
@@ -242,11 +220,6 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: 11,
     color: Colors.textSecondary,
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
   rows: { gap: 2 },
   measure: { height: 0, overflow: 'hidden' },
@@ -279,7 +252,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: PILL_HEIGHT,
     maxWidth: '100%',
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -329,10 +302,5 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: Colors.textSecondary,
     fontSize: 14,
-  },
-  type: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontStyle: 'italic',
   },
 });

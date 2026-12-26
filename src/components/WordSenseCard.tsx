@@ -12,6 +12,7 @@ import type { BookPlace, Song } from '../types';
 import { peekParams } from '../utils/books/peek';
 import { holdReviewForLook } from '../navigation/reviewResume';
 import { getLineNote } from '../utils/lineNotes';
+import WordTypeGroups from './WordTypeGroups';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import { suggestEmoji } from '../utils/emojiSuggestion';
@@ -158,6 +159,9 @@ export default function WordSenseCard({
   // The chosen type, otherwise the one saving would find from the definition
   const shownType = partOfSpeech ?? findPartOfSpeech(definition, definitionSuggestions ?? []);
   const shown = shownDefinition(definition, shownType);
+
+  // The Wiktionary meanings to pick from, without the one already in the field
+  const otherSuggestions = isRemoved ? [] : (definitionSuggestions ?? []).filter((s) => (s.description ?? s.text) !== definition);
 
   const open = expanded || isRemoved;
   // The line's note lives on the song, so it shows on every word's card for this line and under it in Learn
@@ -509,29 +513,26 @@ export default function WordSenseCard({
         </View>
       ) : null}
       {isRemoved && noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
-      {!isRemoved && definitionSuggestions && definitionSuggestions.some((s) => (s.description ?? s.text) !== definition) && (
-        <Text style={styles.suggestionsLabel}>Wiktionary</Text>
-      )}
-      {!isRemoved && definitionSuggestions && definitionSuggestions.length > 0 && (
-        <View style={styles.suggestionsRow}>
-          {definitionSuggestions
-            .filter((suggestion) => (suggestion.description ?? suggestion.text) !== definition)
-            .map((suggestion) => (
-              <TouchableOpacity
-                key={`${suggestion.partOfSpeech}-${suggestion.description ?? suggestion.text}`}
-                style={styles.suggestionButton}
-                onPress={() => onDefinitionChange(suggestion.text)}
-                accessibilityLabel={`Use definition: ${shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech)}`}
-              >
-                <Text style={styles.suggestionText} numberOfLines={2}>
-                  {suggestion.partOfSpeech ? (
-                    <Text style={styles.suggestionPartOfSpeech}>{suggestion.partOfSpeech.toLowerCase()} </Text>
-                  ) : null}
-                  {shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-        </View>
+      {otherSuggestions.length > 0 && (
+        <>
+          <Text style={styles.suggestionsLabel}>Wiktionary</Text>
+          <WordTypeGroups items={otherSuggestions} chipHeight={SUGGESTION_HEIGHT}>
+            {(suggestion) => {
+              const text = shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech);
+              return (
+                <TouchableOpacity
+                  key={`${suggestion.partOfSpeech}-${suggestion.description ?? suggestion.text}`}
+                  style={styles.suggestionButton}
+                  onPress={() => onDefinitionChange(suggestion.text)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use definition: ${text}`}
+                >
+                  <Text style={styles.suggestionText}>{text}</Text>
+                </TouchableOpacity>
+              );
+            }}
+          </WordTypeGroups>
+        </>
       )}
 
       {hasActions ? (
@@ -577,6 +578,7 @@ export default function WordSenseCard({
 
 const ROW_HEIGHT = 44;
 const ARROW_SIZE = 32;
+const SUGGESTION_HEIGHT = 36;
 
 const styles = StyleSheet.create({
   typeRow: {
@@ -827,12 +829,9 @@ const styles = StyleSheet.create({
   emojiSuggested: {
     opacity: 0.4,
   },
-  suggestionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   suggestionButton: {
+    minHeight: SUGGESTION_HEIGHT,
+    justifyContent: 'center',
     backgroundColor: Colors.background,
     borderRadius: Radius.button,
     paddingHorizontal: 12,
@@ -844,11 +843,6 @@ const styles = StyleSheet.create({
   suggestionText: {
     color: Colors.text,
     fontSize: 14,
-  },
-  suggestionPartOfSpeech: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    fontStyle: 'italic',
   },
   actionRow: {
     flexDirection: 'row',

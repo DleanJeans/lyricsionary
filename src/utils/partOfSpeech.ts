@@ -44,6 +44,20 @@ export function normalizePartOfSpeech(heading?: string): PartOfSpeech | undefine
   return HEADING_TYPES[lower] ?? 'other';
 }
 
+/** Items by word type, types in the order they first come up; those with no type come last, under undefined */
+export function groupByType<T extends { partOfSpeech?: string }>(items: T[]): { type?: PartOfSpeech; items: T[] }[] {
+  const groups = new Map<PartOfSpeech | undefined, T[]>();
+  for (const item of items) {
+    const type = normalizePartOfSpeech(item.partOfSpeech);
+    const group = groups.get(type);
+    if (group) group.push(item);
+    else groups.set(type, [item]);
+  }
+  return [...groups]
+    .map(([type, grouped]) => ({ type, items: grouped }))
+    .sort((a, b) => Number(!a.type) - Number(!b.type));
+}
+
 // The meanings of a definition, without a verb's "to", e.g. "to liberate; to free" -> liberate, free
 export const meanings = (text: string): string[] =>
   text

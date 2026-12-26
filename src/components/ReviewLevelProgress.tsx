@@ -5,9 +5,10 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { cefrColor } from '../utils/cefr';
-import { gainBarAt, levelsMoved, signedWords, type LanguageLevelRows, type LevelGainRow } from '../utils/reviewLevels';
+import { gainBarAt, hasKnown, levelsMoved, signedWords, type LanguageLevelRows, type LevelGainRow } from '../utils/reviewLevels';
 import { SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
 import { CefrPill } from './CefrLevel';
+import ReviewLevelGraphs from './ReviewLevelGraphs';
 import { Text } from './Text';
 
 /** When the bars start moving, after the screen has come in, and how long they take (ms) */
@@ -95,10 +96,12 @@ function LanguageRow({ gain, wordsOnly }: { gain: LanguageLevelRows; wordsOnly?:
 
 /**
  * Review done: each language of the review with its quizzed skills' levels and the average, moving from
- * before to now. `wordsOnly` is for past reviews saved before their levels were kept (LYR-122): just the words gained.
+ * before to now, as growth graphs (LYR-432). Past reviews that didn't keep their words have the bars instead.
+ * `wordsOnly` is for past reviews saved before their levels were kept (LYR-122): just the words gained.
  */
-export default function ReviewLevelProgress({ gains, wordsOnly }: { gains: LanguageLevelRows[]; wordsOnly?: boolean }) {
+export default function ReviewLevelProgress({ gains, wordsOnly, until }: { gains: LanguageLevelRows[]; wordsOnly?: boolean; /** When a past review ended */ until?: number }) {
   if (!gains.length) return null;
+  if (!wordsOnly && hasKnown(gains)) return <ReviewLevelGraphs gains={gains} until={until} />;
   return (
     <View style={styles.box}>
       <View style={styles.header}>

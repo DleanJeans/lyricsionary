@@ -52,6 +52,8 @@ export const SYNCED_KEYS = [
   'usage_time',
   'usage_languages',
   'usage_kinds',
+  // Words by language and skill at the end of each day, for the growth graphs (LYR-432)
+  'level_history',
   // Words a day per language for streaks, and the languages whose streak is hidden
   'streak_goals',
   'hidden_streaks',
@@ -288,7 +290,7 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'key' && local.id === 'beside_sentence_picks') {
       return { kind: local.kind, id: local.id, data: JSON.stringify({ ...JSON.parse(remote.data), ...JSON.parse(local.data) }) };
     }
-    if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages' || local.id === 'usage_kinds')) {
+    if (local.kind === 'key' && (local.id === 'usage_time' || local.id === 'usage_languages' || local.id === 'usage_kinds' || local.id === 'level_history')) {
       return { kind: local.kind, id: local.id, data: JSON.stringify(mergeUsage(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
   } catch {

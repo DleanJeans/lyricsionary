@@ -29,6 +29,8 @@ export interface ReviewDoneViewProps {
   levels: LanguageLevelRows[];
   /** Past reviews saved before levels were kept: the words gained, with no level bars */
   levelsWordsOnly?: boolean;
+  /** When a past review ended, where its graphs end; none right after a review */
+  endedAt?: number;
   /** The streak goals the review met, and the songs and books whose words it moved up (LYR-370) */
   goals?: GoalMet[];
   gains?: SourceGain[];
@@ -93,7 +95,7 @@ function DoneCardBox({ card, asked, onOpenLine, onOpenWord }: { card: ReviewDone
  * when a past one is opened from Review history. The host adds its own header and buttons.
  */
 export default function ReviewDoneView(props: ReviewDoneViewProps) {
-  const { right, total, retries, points, leveledUp, dropped, dueLeft, levels, levelsWordsOnly, goals, gains, cards, onOpenLine, onOpenWord } = props;
+  const { right, total, retries, points, leveledUp, dropped, dueLeft, levels, levelsWordsOnly, endedAt, goals, gains, cards, onOpenLine, onOpenWord } = props;
   const [filter, setFilter] = useState<ReviewDoneFilter>('all');
   const words = useStore((s) => s.words);
   const byId = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
@@ -134,7 +136,7 @@ export default function ReviewDoneView(props: ReviewDoneViewProps) {
       </View>
       {goals?.map((g) => <GoalMetCard key={g.language} met={g} />)}
       {!!gains?.length && <ReviewGains gains={gains} />}
-      <ReviewLevelProgress gains={levels} wordsOnly={levelsWordsOnly} />
+      <ReviewLevelProgress gains={levels} wordsOnly={levelsWordsOnly} until={endedAt} />
       {cards.length > 1 && wrong > 0 && wrong < cards.length && (
         <View style={styles.chips}>
           <Chip label={`All ${cards.length}`} on={filter === 'all'} onPress={() => setFilter('all')} />

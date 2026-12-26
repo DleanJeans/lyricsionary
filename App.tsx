@@ -46,6 +46,7 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
 import { adoptOrphanedContexts } from './src/services/adoptContexts';
+import { startLevelRecorder } from './src/services/levelRecorder';
 import { startDriveBooks } from './src/services/driveBooks';
 import CoverShrinker from './src/components/CoverShrinker';
 import { loadDeviceVoices } from './src/services/deviceVoices';
@@ -305,6 +306,7 @@ function AppContent() {
       startOpened('start');
       // Syncs with the cloud once the saved data is loaded, when signed in
       startCloudSync();
+      startLevelRecorder();
       // Books' text and covers in Google Drive, and the Drive import folder (LYR-219)
       startDriveBooks();
     }

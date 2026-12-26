@@ -36,7 +36,7 @@ describe('shared UI pieces', () => {
   });
 
   it('has one slider track, back header, note box, line panel and chip', () => {
-    expect(filesWith(/accessibilityRole="adjustable"/)).toEqual(['components/SliderTrack.tsx']);
+    expect(filesWith(/accessibilityRole="adjustable"/)).toEqual(['components/DayRangeBar.tsx', 'components/SliderTrack.tsx']);
     expect(filesWith(/name="chevron-back" size=\{24\}/)).toEqual(['components/BackHeader.tsx']);
     expect(filesWith(/<NoteEditor/)).toEqual(['components/LineNote.tsx', 'components/QuickNote.tsx']);
     expect(filesWith(/<LinePanel/)).toEqual(['components/Dictation.tsx', 'components/SayLine.tsx']);

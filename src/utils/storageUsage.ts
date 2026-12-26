@@ -13,7 +13,7 @@ const GROUPS: { label: string; keys: string[] }[] = [
   { label: 'Words', keys: ['words'] },
   { label: 'Known words', keys: ['known_lists', 'known_batches', 'vocab_results'] },
   { label: 'Writing', keys: ['write_entries'] },
-  { label: 'Activity', keys: ['activity'] },
+  { label: 'Activity', keys: ['activity', 'level_history'] },
   { label: 'Cache', keys: ['synced_lyrics', 'preloaded_ipa', 'perf_log', 'scroll_positions', 'sync_state', 'last_crash'] },
 ];
 const OTHER = 'Settings and other';

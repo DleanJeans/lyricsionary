@@ -8,9 +8,10 @@ import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import { CEFR_LEVELS, cefrColor, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
-import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES } from '../utils/skills';
+import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
+import LanguageGrowth, { GrowthGain, useGrowth } from './LanguageGrowth';
 import ProgressRing from './ProgressRing';
 import VocabTest from './VocabTest';
 import SwitchRow from './SwitchRow';
@@ -201,6 +202,12 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
   // The Meaning level as it is now, e.g. after a vocabulary test marked words known with the sheet open
   const progress = bySkill.skills.find((p) => p.skill === 'meaning') ?? opened;
   const { scale, mastered, parts } = progress;
+  // The skill the growth graph shows, picked in the skill rows under it (LYR-432)
+  const growth = useGrowth(opened.language);
+  const [graphSkill, setGraphSkill] = React.useState<Skill | 'average'>('meaning');
+  const shownProgress = [...bySkill.skills, bySkill.average].find((p) => p.skill === graphSkill) ?? progress;
+  const shownSkill = shownProgress.skill;
+  const shownLevel = shownProgress.level;
   const top = scale.words[scale.words.length - 1];
   const barEnd = Math.max(progress.next ? progress.to : top, mastered, 1);
   // Whole and half words' share of the bar, whole ones first
@@ -245,21 +252,23 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
                 </View>
               ))}
             </View>
-            <KnownWordList language={progress.language} />
+            <LanguageGrowth language={opened.language} skill={shownSkill} level={shownLevel} growth={growth} />
             <Text style={styles.skillsTitle}>Skills</Text>
             {[...bySkill.skills, bySkill.average].map((p) => (
-              <View key={p.skill}>
+              <TouchableOpacity key={p.skill} style={[styles.skillPick, p.skill === shownSkill && styles.skillPicked]} onPress={() => setGraphSkill(p.skill)} accessibilityRole="button" accessibilityState={{ selected: p.skill === shownSkill }} accessibilityLabel={`${p.skill === 'average' ? 'Average' : SKILL_NAMES[p.skill]}: show its growth`}>
               <View style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
                 <Ionicons name={(p.skill === 'average' ? 'stats-chart-outline' : SKILL_ICONS[p.skill]) as any} size={16} color={Colors.primaryLight} />
                 <Text style={[styles.skillName, p.skill === 'average' && { fontWeight: '700' }]}>{p.skill === 'average' ? 'Average' : SKILL_NAMES[p.skill]}</Text>
                 <CefrPill level={p.level} small />
                 <Text style={styles.skillWords}>{`${n(p.mastered)} ${p.mastered === 1 ? "word" : "words"}`}</Text>
+                <GrowthGain gained={growth.gained(p.skill)} style={styles.skillGain} />
               </View>
               <View style={styles.skillBar}>
                 <CefrMiniBar progress={p} />
               </View>
-              </View>
+              </TouchableOpacity>
             ))}
+            <KnownWordList language={progress.language} />
             <SwitchRow
               label={`Practice speaking in ${languageName(progress.language)}`}
               hint="Off leaves Speaking out of word scores and levels, and skips speaking quizzes."
@@ -462,6 +471,9 @@ const styles = StyleSheet.create({
   skillAverage: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 2, paddingTop: 8 },
   skillName: { flex: 1, fontSize: 13, color: Colors.text },
   skillWords: { width: 80, textAlign: 'right', fontSize: 12, color: Colors.textSecondary },
+  skillPick: { paddingHorizontal: 8, borderRadius: 10 },
+  skillPicked: { backgroundColor: Colors.surfaceLight },
+  skillGain: { minWidth: 48, textAlign: 'right', fontSize: 13 },
   speakHint: { fontSize: 12, color: Colors.textMuted, marginBottom: 8 },
   rung: {
     flexDirection: 'row',

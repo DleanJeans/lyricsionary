@@ -268,6 +268,7 @@ function ReviewDetail({ review }: { review: ReviewLog }) {
         dropped={review.result?.dropped}
         levels={levels}
         levelsWordsOnly={!kept}
+        endedAt={review.endedAt}
         goals={review.result?.goals}
         gains={review.result?.gains}
         cards={cards}

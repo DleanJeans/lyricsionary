@@ -36,7 +36,20 @@ export const signedWords = (words: number) => {
 };
 
 /** Where a level bar stands: the level reached and how far toward the next one (0 to 1) */
-export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'>;
+export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'> & {
+  /** Whole and half words, right after a review */
+  parts?: CefrProgress['parts'];
+  /** Those added up, as a past review keeps them (LYR-432); older ones don't have it */
+  known?: number;
+};
+
+/** The words a level bar or graph stands at, unrounded */
+export const knownIn = (p: LevelPoint): number => p.known ?? (p.parts ? p.parts.whole + p.parts.half : 0);
+/** The words the review moved a skill's level by: half at 50 points, whole at 100 */
+export const knownGained = (r: Pick<LevelGainRow, 'before' | 'after'>): number => knownIn(r.after) - knownIn(r.before);
+/** Whether every row kept its words, so it can be drawn as graphs */
+export const hasKnown = (gains: LanguageLevelRows[]): boolean =>
+  gains.every((g) => [...g.skills, g.average].every((r) => [r.before, r.after].every((p) => p.known !== undefined || !!p.parts)));
 
 /** A Level progress row as Review done draws it, and as a past review keeps it (LYR-122) */
 export interface LevelGainRow {
@@ -117,7 +130,11 @@ export function reviewLevelGains(
   });
 }
 
-const point = (p: LevelPoint): LevelPoint => ({ level: p.level, fraction: Math.round(p.fraction * 1000) / 1000 });
+const point = (p: LevelPoint): LevelPoint => ({
+  level: p.level,
+  fraction: Math.round(p.fraction * 1000) / 1000,
+  ...(p.known !== undefined || p.parts ? { known: Math.round(knownIn(p) * 1000) / 1000 } : {}),
+});
 const row = (r: LevelGainRow): LevelGainRow => ({ skill: r.skill, before: point(r.before), after: point(r.after), points: r.points, words: r.words });
 
 /** Level progress rows with only what the bars need, small enough to keep with each past review */

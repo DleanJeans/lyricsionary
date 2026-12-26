@@ -1,18 +1,24 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, StyleProp, TextStyle } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, TouchableOpacity, StyleSheet, Platform, StyleProp, TextStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
+import type { HighlightPart } from '../types';
 import { Colors } from '../constants/theme';
-import { findDefinitionHighlight, findDefinitionHighlightAt, findDefinitionOccurrences, withWordForms } from '../utils/definitionHighlight';
+import { findDefinitionHighlight, findDefinitionOccurrences, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
 import { splitDashedWords } from '../utils/cleanLyrics';
 import { partWordRect, solidRunBoxes } from '../utils/solidRunBoxes';
 import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 
 interface SelectableTranslationProps {
   translation: string;
-  // The picked words and where they start in the translation
-  onSelect: (text: string, at: number) => void;
+  // The picked words and where they start in the translation: one part, or more for words apart.
+  // `added` when a single word was added or dropped, leaving the others
+  onSelect: (parts: HighlightPart[], added?: boolean) => void;
+  // Words picked to highlight that aren't `value` as one piece
+  highlight?: HighlightPart[];
+  // A pick that's there more than once was moved to its next match
+  onMove?: (part: HighlightPart) => void;
   // The current definition, highlighted where it appears in the translation.
   value?: string;
   // Where the definition was picked, so a word that's there twice highlights the one tapped
@@ -29,6 +35,7 @@ export interface WordRect {
 
 // The space inside each side of a word's box
 const WORD_PADDING = 2;
+const HOLD_MS = 400;
 
 const EDGE_PUNCTUATION = /^[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+|[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+$/g;
 
@@ -49,8 +56,9 @@ export function findWordIndex(rects: (WordRect | undefined)[], x: number, y: num
   return best;
 }
 
-// Tap a word, or drag across several, to pick it as the definition.
-export default function SelectableTranslation({ translation, onSelect, value, valueAt, style }: SelectableTranslationProps) {
+// Tap a word, or drag across several, to pick it as the definition. Holding a word (or Ctrl/⌘-clicking
+// it) adds or drops just that one, so words apart can be picked together.
+export default function SelectableTranslation({ translation, onSelect, value, valueAt, highlight, onMove, style }: SelectableTranslationProps) {
   // Each word with its start offset in the translation, to map a highlight onto words.
   // Words split at spaces and dashes, so "desk chair" can be picked from "desk chair—even"
   const tokens = useMemo(() => splitDashedWords(translation), [translation]);
@@ -65,15 +73,44 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   // Bumped when a word's box moves, so the solid highlight boxes are drawn again from the new positions
   const [, setLayoutTick] = useState(0);
 
-  const commit = (start: number, end: number) => {
-    const [from, to] = start <= end ? [start, end] : [end, start];
+  // The words from one to another as a part, without the punctuation around them
+  const partOf = (from: number, to: number): HighlightPart | null => {
     // As written between the words, so "chair—even" isn't picked as "chair— even"
     const joined = translation.slice(tokens[from].start, tokens[to].start + tokens[to].text.length).replace(/\s+/g, ' ');
     const text = joined.replace(EDGE_PUNCTUATION, '');
     // Skip the punctuation cut off the front, like the quote in "“the"
     const leading = joined.length - joined.replace(/^[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+/, '').length;
-    if (text) onSelect(text, tokens[from].start + leading);
+    return text ? { at: tokens[from].start + leading, text } : null;
   };
+
+  const commit = (start: number, end: number) => {
+    const part = partOf(Math.min(start, end), Math.max(start, end));
+    if (part) onSelect([part]);
+  };
+
+  // Adds or drops one word, keeping the other highlighted ones
+  const toggle = (index: number) => {
+    const picked = new Set(
+      tokens.map((token, i) => i).filter((i) => highlights?.some(([start, stop]) => start < tokens[i].start + tokens[i].text.length && stop > tokens[i].start))
+    );
+    if (!picked.delete(index)) picked.add(index);
+    const runs: [number, number][] = [];
+    for (const i of [...picked].sort((a, b) => a - b)) {
+      const last = runs[runs.length - 1];
+      if (last && i === last[1] + 1) last[1] = i;
+      else runs.push([i, i]);
+    }
+    onSelect(runs.map(([from, to]) => partOf(from, to)).filter((part): part is HighlightPart => !!part), true);
+  };
+
+  // The gesture events don't say which keys are down
+  const modifier = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const note = (event: PointerEvent) => { modifier.current = event.ctrlKey || event.metaKey; };
+    window.addEventListener('pointerdown', note, true);
+    return () => window.removeEventListener('pointerdown', note, true);
+  }, []);
 
   const tap = Gesture.Tap()
     .runOnJS(true)
@@ -81,7 +118,16 @@ export default function SelectableTranslation({ translation, onSelect, value, va
       if (!success) return;
       const index = findWordIndex(placed(event), event.x, event.y);
       if (index < 0) return;
-      commit(index, index);
+      if (modifier.current) toggle(index);
+      else commit(index, index);
+    });
+
+  const hold = Gesture.LongPress()
+    .runOnJS(true)
+    .minDuration(HOLD_MS)
+    .onStart((event) => {
+      const index = findWordIndex(rects.current, event.x, event.y);
+      if (index >= 0) toggle(index);
     });
 
   // Horizontal drags select; vertical ones fall through to the scroll view.
@@ -116,22 +162,23 @@ export default function SelectableTranslation({ translation, onSelect, value, va
         tokens[Math.min(selection[0], selection[1])].start,
         tokens[Math.max(selection[0], selection[1])].start + tokens[Math.max(selection[0], selection[1])].text.length,
       ]]
-    : value
-      ? (valueAt !== undefined ? findDefinitionHighlightAt(translation, value, valueAt) : null) ??
-        findDefinitionHighlight(translation, withWordForms([value]))
-      : null;
+    : findPickedHighlight(translation, { definition: value, definitionAt: valueAt, highlight }) ??
+      (value ? findDefinitionHighlight(translation, withWordForms([value])) : null);
   // Every word gets the same fixed line height, so the boxes of neighboring highlighted words are as
   // tall as each other. Without it Android sizes each word's text by its own glyphs (LYR-86).
   const baseStyle: TextStyle = StyleSheet.flatten([styles.text, style]) as TextStyle;
   const flatStyle = { ...baseStyle, lineHeight: baseStyle.lineHeight ?? Math.round((baseStyle.fontSize ?? 13) * 1.4), includeFontPadding: false };
 
   // A pick that appears more than once (the 's of "It's" and "there's") can move to its next match
-  const occurrences = value && !dragging ? findDefinitionOccurrences(translation, value) : [];
+  const movable = highlight?.length ? (highlight.length === 1 ? highlight[0].text : undefined) : value;
+  const occurrences = movable && !dragging ? findDefinitionOccurrences(translation, movable) : [];
   const currentStart = highlights && !dragging ? highlights[0][0] : -1;
   const matchNext = () => {
-    if (!value || occurrences.length < 2) return;
+    if (!movable || occurrences.length < 2) return;
     const next = occurrences.find((at) => at > currentStart) ?? occurrences[0];
-    onSelect(value, next);
+    const part = { at: next, text: movable };
+    if (onMove) onMove(part);
+    else onSelect([part]);
   };
 
   // One solid box behind each run of highlighted words on a line, so two or more selected words read as
@@ -152,8 +199,8 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   );
 
   return (
-    <GestureDetector gesture={Gesture.Race(pan, tap)}>
-      <View style={styles.container} accessibilityHint="Tap or drag across words to use them as the definition">
+    <GestureDetector gesture={Gesture.Race(pan, hold, tap)}>
+      <View style={styles.container} accessibilityHint="Tap or drag across words to use them as the definition, hold a word to add or drop it">
         {runBoxes.map((box, index) => (
           <View key={`run${index}`} pointerEvents="none" style={[styles.runBox, { left: box.x, top: box.y, width: box.width, height: box.height }]} />
         ))}
@@ -208,7 +255,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
             style={styles.matchNext}
             onPress={matchNext}
             accessibilityRole="button"
-            accessibilityLabel={`Match the other "${value}" in the translation`}
+            accessibilityLabel={`Match the other "${movable}" in the translation`}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons name="swap-horizontal" size={14} color={Colors.textSecondary} />

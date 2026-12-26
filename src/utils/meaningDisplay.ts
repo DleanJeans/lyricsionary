@@ -92,6 +92,7 @@ export function pickWordContext(contexts: WordContext[] | undefined, songId: str
     definition: found.definition,
     partOfSpeech: found.partOfSpeech,
     definitionAt: full ? found.definitionAt : undefined,
+    highlight: full ? found.highlight : undefined,
     hideAbove: found.hideAbove,
   };
 }

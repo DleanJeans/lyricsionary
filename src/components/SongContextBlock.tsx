@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { View, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
+import type { HighlightPart } from '../types';
 import SelectableTranslation from './SelectableTranslation';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import ContextLyricLine from './ContextLyricLine';
@@ -18,9 +19,11 @@ interface SongContextBlockProps {
   /** The site icon of each line of the translation, when it has several translations */
   translationIcons?: (string | null)[];
   showSongName?: boolean;
-  onTranslationSelect?: (text: string, at: number) => void;
+  onTranslationSelect?: (parts: HighlightPart[], added?: boolean) => void;
+  onTranslationMove?: (part: HighlightPart) => void;
   selectedTranslation?: string;
   selectedTranslationAt?: number;
+  selectedHighlight?: HighlightPart[];
   /** The song's languages: the line is then drawn as in Learn, with colors, meanings, IPA and tappable words */
   languages?: string[];
   /** The line's song, so its words are in the languages, and use the contexts, Learn draws them with */
@@ -44,6 +47,8 @@ export default function SongContextBlock({
   onTranslationSelect,
   selectedTranslation,
   selectedTranslationAt,
+  selectedHighlight,
+  onTranslationMove,
   languages,
   song,
   onWordPress,
@@ -130,7 +135,11 @@ export default function SongContextBlock({
           const start = offset;
           offset += row.length + 1;
           const icon = translationIcons?.[i];
-          const inRow = selectedTranslationAt === undefined || (selectedTranslationAt >= start && selectedTranslationAt <= start + row.length);
+          const isInRow = (at: number) => at >= start && at <= start + row.length;
+          const shift = (part: HighlightPart) => ({ ...part, at: part.at + start });
+          const rowHighlight = selectedHighlight?.filter((part) => isInRow(part.at)).map((part) => ({ ...part, at: part.at - start }));
+          const at = selectedHighlight?.[0]?.at ?? selectedTranslationAt;
+          const inRow = at === undefined || isInRow(at);
           return (
             <View key={i} style={styles.translationRow}>
               {icon ? <Image source={{ uri: icon }} style={styles.translationIcon} /> : null}
@@ -139,7 +148,9 @@ export default function SongContextBlock({
                   <View style={styles.translationSelectable}>
                     <SelectableTranslation
                       translation={row}
-                      onSelect={(text, at) => onTranslationSelect(text, at + start)}
+                      onSelect={(parts, added) => onTranslationSelect(parts.map(shift), added)}
+                      onMove={onTranslationMove && ((part) => onTranslationMove(shift(part)))}
+                      highlight={rowHighlight?.length ? rowHighlight : undefined}
                       value={inRow ? selectedTranslation : undefined}
                       valueAt={selectedTranslationAt !== undefined ? selectedTranslationAt - start : undefined}
                       style={styles.translationText}

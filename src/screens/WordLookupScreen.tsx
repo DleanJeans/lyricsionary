@@ -72,6 +72,7 @@ import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/save
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { placeAfterChange, placeToSave } from '../utils/translationPick';
 import { fullFormsFor } from '../utils/phraseEntry';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { emojiData } from '../utils/emojiData';
@@ -510,6 +511,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             ...senseTranslation(c.songId, c.context, c.translation || (c.songId === songId && c.context === lyricsLine ? translationLine : undefined)),
             partOfSpeech: c.partOfSpeech,
             definitionAt: c.definitionAt,
+            highlight: c.highlight,
             hideAbove: c.hideAbove,
           });
 
@@ -566,7 +568,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     if (savedSnapshot !== null) return snapshotChanges(formKey, savedSnapshot);
     const existing = findExistingWord();
     if (!existing) return none;
-    const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.bookId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}|${s.hideAbove ? 1 : ''}`;
+    const normalizeSense = (s: any) => `${s.context || ''}|${s.emoji || ''}|${s.ipa || ''}|${s.definition || ''}|${s.songId || ''}|${s.bookId || ''}|${s.occurrence || 1}|${s.partOfSpeech || ''}|${s.definitionAt ?? ''}|${s.highlight ? JSON.stringify(s.highlight) : ''}|${s.hideAbove ? 1 : ''}`;
     const currentNormalized = wordSenses
       .filter(b => b.context || b.emoji || b.ipa || b.definition)
       .map(normalizeSense)
@@ -870,20 +872,20 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   }, [menuOpen, sheetUp, embedded]);
 
   // `at` is where a definition was picked in the line's translation, `partOfSpeech` the type a typed one keeps
-  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech']) => {
+  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech'], highlight?: WordSenseData['highlight'] | null) => {
     setUndoData(null);
     if (field === 'definition') setNote((current) => withAbbreviationNote(current, String(value)));
     setWordSenses(prev => prev.map((b, i) => {
       if (i !== index) return b;
       if (field !== 'definition') return { ...b, [field]: value };
       const definition = String(value);
-      // Picked again elsewhere in the translation, or typed: keep the place only when just the case changed
+      // Picked again in the translation, or typed: the words picked before then stay highlighted
       const onlyCase = definition.toLowerCase() === b.definition.toLowerCase();
-      const definitionAt = at ?? (onlyCase ? b.definitionAt : undefined);
+      const place = placeAfterChange(b, definition, at, highlight);
       // Another definition can be another type of word, found again when saving
       return definition !== b.definition
-        ? { ...b, definition, definitionAt, partOfSpeech: partOfSpeech ?? (onlyCase ? b.partOfSpeech : undefined) }
-        : { ...b, definitionAt };
+        ? { ...b, definition, ...place, partOfSpeech: partOfSpeech ?? (onlyCase ? b.partOfSpeech : undefined) }
+        : { ...b, ...place };
     }));
   };
 
@@ -942,7 +944,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         fromSong: b.fromSong ?? false,
         occurrence: b.occurrence || 1,
         translation: b.translation || undefined,
-        definitionAt: b.definition ? b.definitionAt : undefined,
+        ...placeToSave(b),
         hideAbove: b.hideAbove && b.definition ? true : undefined,
         partOfSpeech: b.definition
           ? b.partOfSpeech ?? findPartOfSpeech(b.definition, definitionSuggestions)

@@ -629,8 +629,7 @@ export default function ReadScreen() {
         ...(selectedEntry.definitions ?? []).map((d) => d.text),
       ].filter((d): d is string => !!d?.trim()),
     );
-    const pick = wordCtx?.definition && wordCtx.definitionAt !== undefined ? { definition: wordCtx.definition, at: wordCtx.definitionAt } : undefined;
-    const ranges = findPickedHighlight(text, pick) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);
+    const ranges = findPickedHighlight(text, wordCtx) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);
     return ranges?.length ? spreadRanges(refs, besideParagraphs, ranges) : null;
   }, [selected, selectedEntry, selectedSentence, paired, besideRefsOf, besideParagraphs, guess.pending]);
   // Web: the mouse over a sentence of the book marks the version's sentences that say it (LYR-237)

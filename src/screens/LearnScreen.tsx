@@ -54,7 +54,7 @@ import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
-import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
+import { MasteryLevel, RootTabParamList, WordContext, WordEntry, HighlightPart } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
@@ -473,6 +473,7 @@ export default function LearnScreen() {
     partOfSpeech?: PartOfSpeech;
     /** Where the definition was picked in the line's translation; only for this line's own context */
     definitionAt?: number;
+    highlight?: HighlightPart[];
     hideAbove?: boolean;
   } | null => {
     return pickWordContext(wordEntry.contexts, song?.id, line, occurrence);
@@ -2044,8 +2045,8 @@ export default function LearnScreen() {
 
   // Where the selected word's meaning was picked in the translation (not saved before: highlights the first match)
   const pickedContext = selectedLine !== null && selectedWordEntry ? findWordContext(selectedWordEntry, selectedLine, selectedOccurrence) : null;
-  const selectedPick = !guess.pending && pickedContext?.definition && pickedContext.definitionAt !== undefined
-    ? { definition: pickedContext.definition, at: pickedContext.definitionAt }
+  const selectedPick = !guess.pending && pickedContext?.definition && (pickedContext.definitionAt !== undefined || pickedContext.highlight)
+    ? { definition: pickedContext.definition, definitionAt: pickedContext.definitionAt, highlight: pickedContext.highlight }
     : undefined;
 
   // The meaning asked about: the definition saved for this line, otherwise any saved definition

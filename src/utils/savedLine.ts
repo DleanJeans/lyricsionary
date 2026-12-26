@@ -59,6 +59,7 @@ function withCopy(book: WordContext, copy: WordContext): WordContext {
     definition: copy.definition,
     partOfSpeech: copy.partOfSpeech,
     definitionAt: copy.definitionAt,
+    highlight: copy.highlight,
     hideAbove: copy.hideAbove,
   };
   return {

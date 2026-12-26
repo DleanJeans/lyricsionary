@@ -328,7 +328,7 @@ function LineQuestion({
 
   // The word's meaning in the translation, in bold like the word in its line
   // (exactly where it was picked, when the word's saved context for this line remembers it)
-  const picked = entry.contexts?.find((c) => c.definition === meaning && c.definitionAt !== undefined && c.context.trim() === line.trim());
+  const picked = entry.contexts?.find((c) => c.definition === meaning && (c.definitionAt !== undefined || c.highlight) && c.context.trim() === line.trim());
   const hintRanges =
     hint && hint === translation && meaning
       ? findPickedHighlight(hint, picked) ??

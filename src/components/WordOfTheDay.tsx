@@ -92,7 +92,7 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
             {translation ? (
               // Highlights the meaning shown above; taps pass through to the card
               <View pointerEvents="none">
-                <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} style={styles.translation} />
+                <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} valueAt={context.definitionAt} highlight={context.highlight} style={styles.translation} />
               </View>
             ) : null}
             <Text style={styles.song} numberOfLines={1}>{song!.songName}</Text>

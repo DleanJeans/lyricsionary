@@ -51,6 +51,12 @@ export interface Translation {
   sourceUrlTitle?: string;
 }
 
+/** A run of words picked in a translation: `at` is where it starts in the line's translations joined by newlines */
+export interface HighlightPart {
+  at: number;
+  text: string;
+}
+
 export interface WordContext {
   context: string;
   emoji?: string;
@@ -65,6 +71,8 @@ export interface WordContext {
   translation?: string;
   /** Where the definition was picked in the translation, so a word that's there twice keeps the one picked */
   definitionAt?: number;
+  /** The translation words picked to highlight when they aren't the meaning as one piece: "been my truth" for "be true", or words apart (LYR-461) */
+  highlight?: HighlightPart[];
   /** The type of word this sense is, e.g. "noun" for Leben "life" and "verb" for Leben "to live" */
   partOfSpeech?: PartOfSpeech;
   /** A context from a book (Books mode, LYR-187): `context` is its one sentence, and fromSong stays true */

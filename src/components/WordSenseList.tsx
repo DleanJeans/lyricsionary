@@ -12,7 +12,7 @@ import { useStore } from '../store/useStore';
 import { Colors } from '../constants/theme';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
-import type { BookPlace } from '../types';
+import type { BookPlace, HighlightPart } from '../types';
 import { meaningKey } from '../utils/wordMeanings';
 import { openContextUid } from '../utils/openContext';
 
@@ -34,6 +34,7 @@ export interface WordSenseData {
   occurrence?: number;
   // Where the definition was picked in the translation
   definitionAt?: number;
+  highlight?: HighlightPart[];
   // The saved or chosen word type; left out, it's found from the definition when saving
   partOfSpeech?: PartOfSpeech;
   /** Not shown above the lyrics, still used by quizzes */
@@ -65,7 +66,7 @@ interface WordSenseListProps {
   wordIpas?: string[];
   isNewWord: boolean;
   definitionSuggestions?: WiktionaryDefinition[];
-  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech']) => void;
+  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech'], highlight?: WordSenseData['highlight'] | null) => void;
   onEmojiPress: (index: number) => void;
   onRemoveWordSense: (index: number) => void;
   onUndoRemove: () => void;
@@ -320,8 +321,9 @@ export default function WordSenseList({
               ipaPlaceholder={ipaPlaceholder}
               wordIpas={wordIpas}
               definition={block.definition}
-              onDefinitionChange={(value, at, partOfSpeech) => onUpdateWordSense(currentSenseIndex, 'definition', value, at, partOfSpeech)}
+              onDefinitionChange={(value, at, partOfSpeech, highlight) => onUpdateWordSense(currentSenseIndex, 'definition', value, at, partOfSpeech, highlight)}
               definitionAt={block.definitionAt}
+              highlight={block.highlight}
               definitionSuggestions={definitionSuggestions}
               partOfSpeech={block.partOfSpeech}
               onPartOfSpeechChange={(value) => onUpdateWordSense(currentSenseIndex, 'partOfSpeech', value)}

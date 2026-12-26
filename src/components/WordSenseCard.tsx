@@ -9,7 +9,9 @@ import { Colors, Radius, ui } from '../constants/theme';
 import MarqueeRow from './MarqueeRow';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
-import type { BookPlace, Song } from '../types';
+import type { BookPlace, HighlightPart, Song } from '../types';
+import { findPickedHighlight } from '../utils/definitionHighlight';
+import { labelOfPick, pickedParts, wordsOfPick } from '../utils/translationPick';
 import { peekParams } from '../utils/books/peek';
 import { holdReviewForLook } from '../navigation/reviewResume';
 import { getLineNote } from '../utils/lineNotes';
@@ -33,8 +35,10 @@ interface WordSenseCardProps {
   definition: string;
   // `at` is where the definition was picked in the translation, when it was picked there
   /** `partOfSpeech` is the type that stays with it; without one the type is found again */
-  onDefinitionChange: (value: string, at?: number, partOfSpeech?: PartOfSpeech) => void;
+  /** `highlight` is the words picked when they aren't the meaning as one piece; null drops them */
+  onDefinitionChange: (value: string, at?: number, partOfSpeech?: PartOfSpeech, highlight?: HighlightPart[] | null) => void;
   definitionAt?: number;
+  highlight?: HighlightPart[];
   definitionSuggestions?: WiktionaryDefinition[];
   partOfSpeech?: PartOfSpeech;
   onPartOfSpeechChange?: (value: PartOfSpeech) => void;
@@ -103,6 +107,7 @@ export default function WordSenseCard({
   definition,
   onDefinitionChange,
   definitionAt,
+  highlight,
   definitionSuggestions,
   partOfSpeech,
   onPartOfSpeechChange,
@@ -160,6 +165,55 @@ export default function WordSenseCard({
   // The chosen type, otherwise the one saving would find from the definition
   const shownType = partOfSpeech ?? findPartOfSpeech(definition, definitionSuggestions ?? []);
   const shown = shownDefinition(definition, shownType);
+
+  // The meaning a pick in the translation replaced, offered back inside the meaning box (LYR-461).
+  // Undefined until something is picked
+  const [replaced, setReplaced] = useState<{ definition: string; partOfSpeech?: PartOfSpeech }>();
+  const picked = pickedParts({ definition, definitionAt, highlight });
+  // The picked words aren't the meaning itself
+  const ownHighlight = !!picked && wordsOfPick(picked).toLowerCase() !== definition.toLowerCase();
+  const offered = picked && replaced?.definition && replaced.definition.toLowerCase() !== definition.toLowerCase() ? replaced : undefined;
+  const pickWords = (parts: HighlightPart[], added?: boolean) => {
+    // Adding a word to the highlight of a typed meaning keeps the meaning
+    if (added && ownHighlight) {
+      onDefinitionChange(definition, undefined, partOfSpeech, parts.length ? parts : null);
+      return;
+    }
+    if (!replaced) setReplaced({ definition, partOfSpeech });
+    onDefinitionChange(wordsOfPick(parts), parts[0]?.at, undefined, parts.length > 1 ? parts : null);
+  };
+  const moveWords = (part: HighlightPart) => {
+    if (ownHighlight) onDefinitionChange(definition, undefined, partOfSpeech, [part]);
+    else onDefinitionChange(definition, part.at);
+  };
+  const takeBack = () => {
+    if (!offered || !picked) return;
+    setReplaced(undefined);
+    onDefinitionChange(offered.definition, undefined, offered.partOfSpeech, picked);
+  };
+  const missing = ownHighlight && !!translation && !translation.split('\n').some((row) => findPickedHighlight(row, { highlight: picked }));
+  const pickedCount = picked ? wordsOfPick(picked).split(/\s+/).length : 0;
+  const pickNotes = !isRemoved && translation && picked ? (
+    <>
+      {pickedCount >= HINT_WORDS && !missing ? <Text style={styles.pickHint}>Hold another word to add it, hold a picked one to drop it</Text> : null}
+      {ownHighlight && !offered ? (
+        <View style={styles.ownRow}>
+          <Text style={[styles.ownText, missing && styles.ownMissing]}>
+            {missing ? `Your highlight “${labelOfPick(picked)}” isn’t in this translation` : 'Your highlight'}
+          </Text>
+          <TouchableOpacity
+            style={styles.typeChip}
+            onPress={() => onDefinitionChange(definition, undefined, partOfSpeech, null)}
+            accessibilityRole="button"
+            accessibilityLabel={missing ? 'Remove your highlight' : 'Highlight automatically'}
+          >
+            {missing ? null : <Ionicons name="close" size={12} color={Colors.textSecondary} />}
+            <Text style={styles.typeChipText}>{missing ? 'Remove' : 'Automatic'}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </>
+  ) : null;
 
   // The Wiktionary meanings to pick from, without the one already in the field
   const otherSuggestions = isRemoved ? [] : (definitionSuggestions ?? []).filter((s) => (s.description ?? s.text) !== definition);
@@ -312,9 +366,11 @@ export default function WordSenseCard({
               song={song}
               fromBook={fromBook}
               onWordPress={isRemoved || !onWordPress ? undefined : (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, song?.id)}
-              onTranslationSelect={isRemoved ? undefined : onDefinitionChange}
+              onTranslationSelect={isRemoved ? undefined : pickWords}
+              onTranslationMove={moveWords}
               selectedTranslation={definition}
               selectedTranslationAt={definitionAt}
+              selectedHighlight={highlight}
             />
             {besideNote && translation ? (
               <View style={styles.besideNote}>
@@ -347,15 +403,18 @@ export default function WordSenseCard({
             <View style={styles.translationSelectable}>
               <SelectableTranslation
                 translation={translation}
-                onSelect={onDefinitionChange}
+                onSelect={pickWords}
+                onMove={moveWords}
                 value={definition}
                 valueAt={definitionAt}
+                highlight={highlight}
                 style={styles.translationText}
               />
             </View>
           )
         ) : null}
       </View>
+      {pickNotes}
       <View style={styles.contextRow}>
         {suggestedEmoji ? (
           <TouchableOpacity
@@ -384,6 +443,7 @@ export default function WordSenseCard({
             value={shown}
             onChangeText={(typed) => {
               const next = typedOver(typed, definition, shownType, definitionSuggestions);
+              setReplaced(undefined);
               onDefinitionChange(next.definition, undefined, next.partOfSpeech);
             }}
             placeholder="Definition"
@@ -400,6 +460,12 @@ export default function WordSenseCard({
             </TouchableOpacity>
           )}
         </View>
+        {offered ? (
+          <TouchableOpacity style={styles.takeBack} onPress={takeBack} accessibilityRole="button" accessibilityLabel={`Keep "${offered.definition}" and only highlight the picked words`}>
+            <Ionicons name="arrow-undo" size={12} color={Colors.primaryLight} />
+            <Text style={styles.takeBackText}>{offered.definition}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       {!isRemoved ? (
         <View style={styles.typeRow}>
@@ -583,6 +649,8 @@ export default function WordSenseCard({
 const ROW_HEIGHT = 44;
 const ARROW_SIZE = 32;
 const SUGGESTION_HEIGHT = 36;
+// The hold hint shows from this many highlighted words
+const HINT_WORDS = 3;
 
 const styles = StyleSheet.create({
   typeRow: {
@@ -767,7 +835,9 @@ const styles = StyleSheet.create({
   // The emoji button and the definition share one box
   contextRow: {
     flexDirection: 'row',
-    height: ROW_HEIGHT,
+    // A long meaning offered back wraps to its own row rather than being cut
+    flexWrap: 'wrap',
+    minHeight: ROW_HEIGHT,
     backgroundColor: Colors.background,
     borderRadius: 10,
     borderWidth: 1,
@@ -799,10 +869,52 @@ const styles = StyleSheet.create({
   },
   contextDefinitionField: {
     flex: 1,
+    minWidth: 120,
+    height: ROW_HEIGHT - 2,
     justifyContent: 'center',
   },
   fieldInputWithButton: {
     paddingRight: 40,
+  },
+  takeBack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 4,
+    flexShrink: 1,
+    marginLeft: 'auto',
+    marginRight: 6,
+    marginVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.badge,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.primary,
+    backgroundColor: Colors.surfaceLight,
+  },
+  takeBackText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: Colors.primaryLight,
+  },
+  pickHint: {
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  ownRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ownText: {
+    flexShrink: 1,
+    fontSize: 12,
+    color: Colors.primaryLight,
+  },
+  ownMissing: {
+    color: Colors.warning,
   },
   lowercaseButton: {
     position: 'absolute',

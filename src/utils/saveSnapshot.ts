@@ -10,14 +10,14 @@ export interface SaveFormState {
   note: string;
   senses: {
     context?: string; emoji?: string; ipa?: string; definition?: string; songId?: string;
-    occurrence?: number; partOfSpeech?: string; definitionAt?: number; hideAbove?: boolean; ownerId?: string;
+    occurrence?: number; partOfSpeech?: string; definitionAt?: number; highlight?: { at: number; text: string }[]; hideAbove?: boolean; ownerId?: string;
   }[];
 }
 
 export function saveSnapshotKey(form: SaveFormState): string {
   const senses = form.senses
     .filter((s) => s.context || s.emoji || s.ipa || s.definition)
-    .map((s) => [s.context || '', s.emoji || '', s.ipa || '', s.definition || '', s.songId || '', s.occurrence || 1, s.partOfSpeech || '', s.definitionAt ?? '', s.hideAbove ? 1 : '', s.ownerId || ''].join('|'))
+    .map((s) => [s.context || '', s.emoji || '', s.ipa || '', s.definition || '', s.songId || '', s.occurrence || 1, s.partOfSpeech || '', s.definitionAt ?? '', s.highlight ? JSON.stringify(s.highlight) : '', s.hideAbove ? 1 : '', s.ownerId || ''].join('|'))
     .sort();
   return JSON.stringify([form.language, form.pronunciation, form.pronunciationPT, form.note.trim(), senses]);
 }

@@ -1,3 +1,4 @@
+import type { HighlightPart } from '../types';
 import type { WiktionaryDefinition } from './wiktionary';
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -187,16 +188,33 @@ export function findDefinitionHighlightAt(text: string, definition: string, at: 
   return indexOfWhole(normalize(text), needle, at) === at ? [[at, at + needle.length]] : null;
 }
 
-// The meaning the user picked in the translation, where they picked it (WordContext.definitionAt, an
-// offset into the line's translations joined by newlines); `start` is where the text sits in that
-// join. Falls back to the first match for old data without a place, or when the text has changed.
+// Each picked part where it was picked, or, once the translation has changed, the parts found again in order
+function findParts(text: string, parts: HighlightPart[], start: number): Array<[number, number]> | null {
+  const inText = parts.filter((part) => part.at >= start && part.at < start + text.length);
+  const placed = inText.map((part) => findDefinitionHighlightAt(text, part.text, part.at - start)?.[0]);
+  if (inText.length === parts.length && placed.every(Boolean)) return placed as Array<[number, number]>;
+  const haystack = normalize(text);
+  const found: Array<[number, number]> = [];
+  for (const part of parts) {
+    const needle = normalize(part.text.trim());
+    const at = needle ? indexOfWhole(haystack, needle, found.length ? found[found.length - 1][1] : 0) : -1;
+    if (at < 0) return null;
+    found.push([at, at + needle.length]);
+  }
+  return found.length ? found : null;
+}
+
+// The words the user picked in the translation, where they picked them (WordContext.highlight, or the
+// meaning at WordContext.definitionAt; offsets into the line's translations joined by newlines); `start`
+// is where the text sits in that join. Null for data without a place, or when the text has changed.
 export function findPickedHighlight(
   text: string,
-  pick: { definition?: string; at?: number } | null | undefined,
+  pick: { definition?: string; definitionAt?: number; highlight?: HighlightPart[] } | null | undefined,
   start = 0
 ): Array<[number, number]> | null {
-  if (!pick?.definition || pick.at === undefined) return null;
-  return findDefinitionHighlightAt(text, pick.definition, pick.at - start);
+  if (pick?.highlight?.length) return findParts(text, pick.highlight, start);
+  if (!pick?.definition || pick.definitionAt === undefined) return null;
+  return findDefinitionHighlightAt(text, pick.definition, pick.definitionAt - start);
 }
 
 // Every place the whole definition appears in the translation, for stepping a pick to its next match.

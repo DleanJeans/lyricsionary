@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { Text } from './Text';
 import LineHoverActions from './LineHoverActions';
 import { lineBlockHover } from '../utils/lineBlockHover';
+import type { WordContext } from '../types';
 import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
@@ -63,7 +64,7 @@ interface LearnLyricsViewProps {
   highlightOccurrence?: number;
   // Where the selected word's meaning was picked in the translation, so a meaning that's there twice
   // ("to ... to") highlights the one picked
-  highlightPick?: { definition: string; at: number };
+  highlightPick?: Pick<WordContext, 'definition' | 'definitionAt' | 'highlight'>;
   // Box and label the song's sections, like the verses and chorus
   showSections?: boolean;
   /** Translations show and each original line is blurred until tapped, to recall it from the meaning */
@@ -116,7 +117,7 @@ function TranslationLine({
   onPress: () => void;
   highlightDefinitions?: string[][];
   highlightOccurrence?: number;
-  highlightPick?: { definition: string; at: number };
+  highlightPick?: Pick<WordContext, 'definition' | 'definitionAt' | 'highlight'>;
   /** Where this translation starts among the line's translations joined by newlines */
   pickStart?: number;
 }) {

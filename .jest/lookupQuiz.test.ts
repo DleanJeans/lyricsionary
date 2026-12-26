@@ -33,6 +33,15 @@ describe('the meaning quiz before the Word Editor on wide screens (LYR-444)', ()
     expect(src('screens/LearnScreen.tsx')).toContain('<LookupQuizPanel');
   });
 
+  it('opens the Word Editor on Meanings once answered, by button or Enter (LYR-470)', () => {
+    const quiz = src('components/MeaningGuess.tsx');
+    expect(quiz).toMatch(/const openMeanings = \(\) => \{\s*useWordTab\.getState\(\)\.set\('meanings'\);\s*onOpenEditor\?\.\(\);/);
+    expect(quiz).toContain('act(openMeanings)');
+    expect(quiz).toContain('onPress={openMeanings}');
+    // Skip keeps the tab used last
+    expect(quiz).toContain('<SkipButton onPress={onOpenEditor} />');
+  });
+
   it('has a button that just says Skip', () => {
     expect(src('components/MeaningGuess.tsx')).toContain('>Skip</Text>');
   });

@@ -5,6 +5,7 @@ import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
 import { useStore } from '../store/useStore';
+import { useWordTab } from '../store/useWordTab';
 import type { WordEntry } from '../types';
 import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
 import { guessMatches, matchedMeaning, shownGuess, type GuessSense } from '../utils/meaningGuess';
@@ -86,6 +87,12 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     if (wide && !result && !typingSomewhere()) inputRef.current?.focus();
   }, []);
 
+  // Once answered, the Word Editor opens where the meaning just guessed is, not on the tab used last (Skip does that)
+  const openMeanings = () => {
+    useWordTab.getState().set('meanings');
+    onOpenEditor?.();
+  };
+
   const keyed = Platform.OS === 'web' && !!onOpenEditor;
   const rootRef = useRef<View>(null);
   const answeredAt = useRef(0);
@@ -109,7 +116,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       run();
     };
     if (answered) {
-      if (enterGoesNext({ key: e.key, repeat: e.repeat, inField, answered, blocked: false, msSinceAnswer: Date.now() - answeredAt.current })) act(() => onOpenEditor?.());
+      if (enterGoesNext({ key: e.key, repeat: e.repeat, inField, answered, blocked: false, msSinceAnswer: Date.now() - answeredAt.current })) act(openMeanings);
       return;
     }
     if (!picking || !quiz || inField) return;
@@ -146,7 +153,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           </TouchableOpacity>
         )}
         {onOpenEditor && (
-          <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={onOpenEditor} accessibilityRole="button">
+          <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={openMeanings} accessibilityRole="button">
             <Text style={styles.checkText}>Open Word Editor</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.white} />
           </TouchableOpacity>

@@ -37,7 +37,7 @@ import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
-import MoreBelowScroll from './MoreBelowScroll';
+import MoreBelowScroll, { BelowMark } from './MoreBelowScroll';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
@@ -2142,6 +2142,7 @@ function ReviewQuestion({
                 accessibilityLabel={`Open ${songName ?? 'the song'} at this line`}
                 style={styles.lineCard}
               >
+                <BelowMark />
                 <Text style={styles.cardLine}>
                   {lineWord && wordAt ? (
                     <>
@@ -2315,6 +2316,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
   const shownMeaning = meaning && !options ? shownDefinition(meaning, partOfSpeech) : '';
   return (
     <View style={[styles.wordCard, answered && (verdict?.close ? styles.wordCardClose : correct ? styles.wordCardRight : styles.wordCardWrong)]}>
+      <BelowMark />
       <View style={styles.wordCardTop}>
         <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(level) }]}>
           <Text style={styles.levelChipText}>{`${wordScore(entry)}%`}</Text>

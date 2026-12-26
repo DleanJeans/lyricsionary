@@ -7,7 +7,7 @@ import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
 import { sayItGain, sayItPoints } from '../utils/skills';
 import HintButton from './HintButton';
-import { useBonusBelow } from './MoreBelowScroll';
+import { BelowMark, useBelowMark } from './MoreBelowScroll';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
 import { AnswerAudio } from './WordQuiz';
@@ -41,11 +41,12 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
   const now = Date.now();
   const points = sayItGain(entry, state.hints.length, now);
   // Below the fold, the arrow over Look up and Next names this and its points (LYR-400)
-  const below = useBonusBelow(points);
+  const below = useBelowMark(points);
   if (state.said) {
     const earned = state.earned ?? sayItPoints(state.hints.length);
     return (
       <Animated.View entering={FadeIn.duration(250)} style={styles.done} accessible accessibilityLabel={`Said it, ${earned} Speaking points`}>
+        <BelowMark />
         <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
         <Text style={styles.doneText}>Said it</Text>
         <Text style={styles.donePoints}>+{earned} Speaking</Text>

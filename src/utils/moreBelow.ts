@@ -1,18 +1,35 @@
 /** Less than this left to scroll is padding or rounding, not something to point at */
 const SLACK = 8;
 
-/** Whether a scroll view still has content under its bottom edge */
-export function hasMoreBelow(offset: number, viewport: number, content: number): boolean {
-  if (!viewport || !content) return false;
-  // Shrinking content pulls the offset back without always saying so
-  const at = Math.min(offset, Math.max(0, content - viewport));
-  return content - viewport - at > SLACK;
+/** A scroll view's position and heights */
+export interface ScrollSizes {
+  offset: number;
+  viewport: number;
+  content: number;
 }
 
-/** How much of the Speaking quiz must show before the scroll view counts as scrolled to it */
-const PEEK = 48;
+/** Shrinking content pulls the offset back without always saying so */
+const scrolledTo = ({ offset, viewport, content }: ScrollSizes) => Math.min(offset, Math.max(0, content - viewport));
 
-/** Whether what starts at `top` is still under the scroll view's bottom edge (both in window coordinates) */
-export function isStillBelow(top: number, viewportBottom: number): boolean {
-  return top > viewportBottom - PEEK;
+/** Whether a scroll view still has content under its bottom edge */
+export function hasMoreBelow(sizes: ScrollSizes): boolean {
+  const { viewport, content } = sizes;
+  if (!viewport || !content) return false;
+  return content - viewport - scrolledTo(sizes) > SLACK;
+}
+
+/** An element showing less than this is only its border and padding, so it still counts as off screen */
+const PEEK = 16;
+
+/** Whether an element starting at `top` in the content is wholly under the scroll view's bottom edge */
+export function isStillBelow(top: number, sizes: ScrollSizes): boolean {
+  return !!sizes.viewport && top > scrolledTo(sizes) + sizes.viewport - PEEK;
+}
+
+/**
+ * Whether to point down: only while an element is wholly off screen, not for the rest of one that already
+ * shows in part (LYR-409). With no element's top known, any content left to scroll to counts.
+ */
+export function pointsBelow(tops: number[], sizes: ScrollSizes): boolean {
+  return hasMoreBelow(sizes) && (!tops.length || tops.some((top) => isStillBelow(top, sizes)));
 }

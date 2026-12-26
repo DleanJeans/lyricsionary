@@ -7,6 +7,7 @@ import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/langua
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
+import { BelowMark } from './MoreBelowScroll';
 import QuickBonusBar from './QuickBonusBar';
 import { bonusLabel, lineBonusSkips } from '../utils/quickBonus';
 import { easyLimit } from '../utils/skills';
@@ -187,6 +188,7 @@ export default function LineTypingQuiz({
           const now = words.find((w) => w.id === entry.id) ?? entry;
           return (
             <View key={entry.id} style={styles.wordBlock}>
+              <BelowMark />
               {i > 0 && <View style={[styles.divider, styles.softDivider]} />}
               <View style={styles.wordHeader}>
                 <Ionicons name={correct ? 'checkmark-circle-outline' : 'close-circle-outline'} size={18} color={color} />

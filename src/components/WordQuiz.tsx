@@ -13,6 +13,7 @@ import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/them
 import { useStore } from '../store/useStore';
 import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
+import { BelowMark } from './MoreBelowScroll';
 import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
 import { bonusLabel, bonusSkips } from '../utils/quickBonus';
 import { easyLimit } from '../utils/skills';
@@ -615,6 +616,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             accessibilityLabel={optionLabels[index] ?? option}
             accessibilityState={{ disabled: answered && !held, selected: answered ? index === chosen : isSelected, checked: isSelected }}
           >
+            {index === quiz.options.length - 1 ? <BelowMark /> : null}
             {keyed && (
               <View style={[styles.optionKey, isSelected && styles.optionKeySelected]}>
                 <Text style={styles.optionKeyText}>{index + 1}</Text>
@@ -966,6 +968,7 @@ export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; en
 export function BoostedWords({ gains }: { gains: LineBoostGain[] }) {
   return (
     <View style={styles.boostBox} accessible accessibilityLabel={`Also got points: ${gains.map((g) => `${g.entry.word} Meaning ${g.from} → ${g.to}/100`).join(', ')}`}>
+      <BelowMark />
       <View style={styles.boostHeader}>
         <Text style={styles.boostTitle}>Also got points</Text>
         <Text style={styles.boostSubtitle} numberOfLines={1}>other saved words in this line</Text>

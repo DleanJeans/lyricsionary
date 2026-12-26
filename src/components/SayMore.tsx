@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
 import { restsIn, SAY_LINE_TYPE, sayLineWords, type SayLineWord } from '../utils/sayLine';
+import { BelowMark } from './MoreBelowScroll';
 import { useLinePlayback } from './PlayLineButton';
 import SayLine from './SayLine';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
@@ -74,6 +75,7 @@ export default function SayMore({ entry, line, song, open, onOpen, others, lineE
     <>
       {lineEarned !== undefined ? (
         <View style={styles.done} accessible accessibilityLabel={`Said the whole line, ${lineEarned} Speaking points`}>
+          <BelowMark />
           <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
           <Text style={styles.doneText}>Said the whole line</Text>
           {lineEarned > 0 ? <Text style={styles.donePoints}>+{lineEarned} Speaking</Text> : null}
@@ -113,6 +115,7 @@ export default function SayMore({ entry, line, song, open, onOpen, others, lineE
           accessibilityRole="button"
           accessibilityLabel={toEarn > 0 ? `Say the whole line, ${toEarn} Speaking points` : 'Say the whole line'}
         >
+          <BelowMark />
           <Ionicons name="mic-outline" size={16} color={Colors.primaryLight} />
           <Text style={styles.wholeText}>Say the whole line</Text>
           {toEarn > 0 ? (

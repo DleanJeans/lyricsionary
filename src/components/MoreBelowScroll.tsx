@@ -3,27 +3,41 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { hasMoreBelow, isStillBelow } from '../utils/moreBelow';
+import { isStillBelow, pointsBelow } from '../utils/moreBelow';
 import { Text } from './Text';
 
 const BOB_MS = 650;
 const BOB_PX = 6;
 
-type Target = { node: View; points: number };
+/** Layout animations (the options growing, the cards popping in) are over by then */
+const SETTLE_MS = 700;
 
-/** Lets a bonus Speaking quiz inside the scroll view say where it is (LYR-400) */
-const BonusBelowContext = createContext<{ set: (target: Target | null) => void; check: () => void } | null>(null);
+/** An element of the scroll view that may start under its bottom edge; `points` for a bonus Speaking quiz */
+type Mark = { node: View; points?: number };
 
-/** For the Speaking quiz's box: while it's below the fold, the arrow widens into a pill naming its points */
-export function useBonusBelow(points: number) {
-  const hint = useContext(BonusBelowContext);
+/** Lets the elements inside the scroll view say where they are (LYR-400, LYR-409) */
+const BelowContext = createContext<{ add: (mark: Mark) => () => void; locate: () => void } | null>(null);
+
+/**
+ * For an element's own View: the arrow shows only while an element marked with this is wholly off screen.
+ * With `points`, for the Speaking quiz's box, the arrow then widens into a pill naming them.
+ */
+export function useBelowMark(points?: number) {
+  const scroll = useContext(BelowContext);
+  const remove = useRef<(() => void) | undefined>(undefined);
   const ref = useCallback(
     (node: View | null) => {
-      hint?.set(node ? { node, points } : null);
+      remove.current?.();
+      remove.current = node ? scroll?.add({ node, points }) : undefined;
     },
-    [hint, points],
+    [scroll, points],
   );
-  return { ref, onLayout: hint?.check, collapsable: false };
+  return { ref, onLayout: scroll?.locate, collapsable: false };
+}
+
+/** Marks the element it's put in, at its top. Any element that can be the last one in a MoreBelowScroll needs it. */
+export function BelowMark() {
+  return <View {...useBelowMark()} style={styles.mark} pointerEvents="none" />;
 }
 
 /** The circled down arrow, floating up and down; a pill when it points at a bonus Speaking quiz */
@@ -60,59 +74,70 @@ function FloatingArrow({ bonus, onPress }: { bonus: number | null; onPress: () =
 }
 
 type Props = ScrollViewProps & {
-  /** Whether to point at what's below; the arrow still shows only while something is */
+  /** Whether to point at what's below; the arrow still shows only while an element is wholly below */
   arrow: boolean;
   wrapStyle?: StyleProp<ViewStyle>;
 };
 
-/** A ScrollView with a floating arrow over its bottom edge while there's more to scroll to (LYR-399) */
+/** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
 export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }: Props) {
-  const wrap = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
-  const target = useRef<Target | null>(null);
   const sizes = useRef({ offset: 0, viewport: 0, content: 0 });
+  // Each marked element's top in the content, once measured; scrolling doesn't change it
+  const marks = useRef(new Map<Mark, number | undefined>());
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
-  // Runs `use` with how far down the window the quiz and the scroll view's edges are
-  const measure = useCallback((use: (t: Target, top: number, wrapTop: number, wrapBottom: number) => void) => {
-    const t = target.current;
-    if (!t) return;
-    wrap.current?.measureInWindow((_x, wrapTop, _w, height) => {
-      t.node.measureInWindow((_tx, top) => {
-        if (target.current === t) use(t, top, wrapTop, wrapTop + height);
-      });
-    });
-  }, []);
   const check = useCallback(() => {
-    if (!target.current) setBonus(null);
-    else measure((t, top, _wrapTop, bottom) => setBonus(isStillBelow(top, bottom) ? t.points : null));
-  }, [measure]);
-  const update = useCallback(
-    (next: Partial<typeof sizes.current>) => {
-      const s = Object.assign(sizes.current, next);
-      setMore(hasMoreBelow(s.offset, s.viewport, s.content));
-      check();
-    },
-    [check],
-  );
-  const hint = useMemo(
-    () => ({
-      set: (t: Target | null) => {
-        target.current = t;
+    const placed = [...marks.current].filter((m): m is [Mark, number] => m[1] !== undefined);
+    setMore(pointsBelow(placed.map(([, top]) => top), sizes.current));
+    setBonus(placed.find(([mark, top]) => mark.points !== undefined && isStillBelow(top, sizes.current))?.[0].points ?? null);
+  }, []);
+  const place = useCallback(() => {
+    const content = (scroll.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
+    if (!content) return;
+    for (const mark of marks.current.keys()) {
+      mark.node.measureLayout(content, (_x, top) => {
+        if (!marks.current.has(mark)) return;
+        marks.current.set(mark, top);
         check();
+      });
+    }
+  }, [check]);
+  // Now, and again once what's animating has settled
+  const locate = useCallback(() => {
+    place();
+    clearTimeout(settle.current);
+    settle.current = setTimeout(place, SETTLE_MS);
+  }, [place]);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  const update = (next: Partial<typeof sizes.current>) => {
+    Object.assign(sizes.current, next);
+    check();
+  };
+  const below = useMemo(
+    () => ({
+      add: (mark: Mark) => {
+        marks.current.set(mark, undefined);
+        locate();
+        return () => {
+          marks.current.delete(mark);
+          check();
+        };
       },
-      check,
+      locate,
     }),
-    [check],
+    [check, locate],
   );
   const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => update({ offset: e.nativeEvent.contentOffset.y });
   // To the Speaking quiz's top when that's what's pointed at, else to the end
   const onArrow = () => {
-    if (bonus === null) scroll.current?.scrollToEnd({ animated: true });
-    else measure((_t, top, wrapTop) => scroll.current?.scrollTo({ y: sizes.current.offset + top - wrapTop - 8, animated: true }));
+    const quiz = bonus === null ? undefined : [...marks.current].find(([mark]) => mark.points !== undefined)?.[1];
+    if (quiz === undefined) scroll.current?.scrollToEnd({ animated: true });
+    else scroll.current?.scrollTo({ y: quiz - 8, animated: true });
   };
   return (
-    <View ref={wrap} collapsable={false} style={[styles.wrap, wrapStyle]}>
+    <View style={[styles.wrap, wrapStyle]}>
       <ScrollView
         {...props}
         ref={scroll}
@@ -121,9 +146,12 @@ export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }
         onScrollEndDrag={scrolled}
         onMomentumScrollEnd={scrolled}
         onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
-        onContentSizeChange={(_, content) => update({ content })}
+        onContentSizeChange={(_, content) => {
+          update({ content });
+          locate();
+        }}
       >
-        <BonusBelowContext.Provider value={hint}>{children}</BonusBelowContext.Provider>
+        <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
       </ScrollView>
       {arrow && (more || bonus !== null) ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
     </View>
@@ -133,6 +161,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, children, ...props }
 const styles = StyleSheet.create({
   // What a ScrollView takes on its own, so wrapping one doesn't change the layout
   wrap: { flexGrow: 1, flexShrink: 1 },
+  mark: { position: 'absolute', top: 0, left: 0, width: 1, height: 1 },
   spot: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
   circle: {
     width: 36,

@@ -946,6 +946,8 @@ export const isHardSaid = (typeId: string | undefined) => !!typeId && SAID_TYPES
 /** A skill a quick answer took further than the answer alone would have */
 export interface Skip {
   skill: Skill;
+  /** Its points before the answer */
+  from: number;
   to: 50 | 100;
 }
 
@@ -989,7 +991,7 @@ export function easyChanges(before: SkillWord, after: SkillWord, typeId: string,
       if ((singlePoints(word, skill) ?? 0) >= to) continue;
       word = raised(word, skill, to);
     }
-    skips.push({ skill, to });
+    skips.push({ skill, to, from: skill === 'meaning' && key ? sensePoints(before, key) : skillPoints(before, skill) ?? 0 });
   }
   if (!skips.length) return { changes: unchanged, skips };
   return { changes: { quizTypes: word.quizTypes, skillCarry: word.skillCarry, refresh: nextRefresh(after, word, false, false, now), senses: word.senses }, skips };
@@ -1003,15 +1005,20 @@ export interface SkippedSense {
 }
 
 /**
- * "Quick answer: Writing and Meaning skip to 100%", or undefined when being quick added nothing. On a
- * word with several meanings only the asked one skips, so it's named, with what Meaning comes to (LYR-392)
+ * "Quick answer: Writing and Meaning +100%", what the answer and being quick added (LYR-393), each skill
+ * on its own when they gained differently; undefined when being quick added nothing. On a word with
+ * several meanings only the asked one skips, so it's named, with what Meaning comes to
  */
 export function quickNote(skips: Skip[], sense?: SkippedSense): string | undefined {
   if (!skips.length) return undefined;
   const moved = sense && skips.some((s) => s.skill === 'meaning') ? sense : undefined;
-  const names = skips.map((s) => (s.skill === 'meaning' && moved ? `${SKILL_NAMES.meaning} “${moved.text}”` : SKILL_NAMES[s.skill]));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  const note = `Quick answer: ${list} ${names.length > 1 ? 'skip' : 'skips'} to ${skips[0].to}%`;
+  const byGain = new Map<number, string[]>();
+  for (const { skill, from, to } of skips) {
+    const name = skill === 'meaning' && moved ? `${SKILL_NAMES.meaning} “${moved.text}”` : SKILL_NAMES[skill];
+    byGain.set(to - from, [...(byGain.get(to - from) ?? []), name]);
+  }
+  const parts = [...byGain].map(([gain, names]) => `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} +${gain}%`);
+  const note = `Quick answer: ${parts.join(', ')}`;
   return moved ? `${note} (Meaning is ${moved.average}% over ${moved.count} meanings)` : note;
 }
 

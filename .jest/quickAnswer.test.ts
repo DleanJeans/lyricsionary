@@ -60,20 +60,25 @@ describe('quick right answers (LYR-285)', () => {
 
   it('names the meaning that skipped, with what Meaning comes to over all of them (LYR-392)', () => {
     const w = word({ contexts: [{ context: 'La fenêtre est ouverte', definition: 'window' }, { context: 'Une fenêtre de tir', definition: 'opportunity' }] } as Partial<WordEntry>);
-    expect(answerQuickNote(w, 'meaning', true, false, NOW, 3, 'window')).toBe('Quick answer: Meaning “window” skips to 50% (Meaning is 25% over 2 meanings)');
+    expect(answerQuickNote(w, 'meaning', true, false, NOW, 3, 'window')).toBe('Quick answer: Meaning “window” +50% (Meaning is 25% over 2 meanings)');
   });
 
   it('says what skipped ahead, and nothing when being quick added nothing', () => {
-    expect(answerQuickNote(word(), 'lyric-typed-blind', true, false, NOW, 3)).toBe('Quick answer: Writing and Meaning skip to 100%');
-    expect(answerQuickNote(word(), 'meaning', true, false, NOW, 3)).toBe('Quick answer: Meaning skips to 50%');
+    expect(answerQuickNote(word(), 'lyric-typed-blind', true, false, NOW, 3)).toBe('Quick answer: Writing and Meaning +100%');
+    expect(answerQuickNote(word(), 'meaning', true, false, NOW, 3)).toBe('Quick answer: Meaning +50%');
     expect(answerQuickNote(word(), 'meaning', true, false, NOW, 30)).toBeUndefined();
     expect(answerQuickNote(answer(word(), 'lyric-typed-blind', 3), 'meaning', true, false, NOW, 3)).toBeUndefined();
+  });
+
+  it('says only what was added when a skill already had points (LYR-393)', () => {
+    const quarter = word({ skillCarry: { meaning: { easy: 1, hard: 0 } } } as Partial<WordEntry>);
+    expect(answerQuickNote(quarter, 'lyric-typed-blind', true, false, NOW, 3)).toBe('Quick answer: Writing +100%, Meaning +75%');
   });
 
   it('counts for a whole line typed quickly', () => {
     const after = { ...word(), ...lineAnswerChanges(word(), 'line-translate', true, NOW, undefined, 4) };
     expect(skillPoints(after, 'writing')).toBe(100);
-    expect(lineQuickNote(word(), 'line-translate', true, NOW, 4)).toBe('Quick answer: Writing and Meaning skip to 100%');
+    expect(lineQuickNote(word(), 'line-translate', true, NOW, 4)).toBe('Quick answer: Writing and Meaning +100%');
     expect(skillPoints({ ...word(), ...lineAnswerChanges(word(), 'line-translate', true, NOW) }, 'writing')).toBeLessThan(100);
   });
 

@@ -67,6 +67,8 @@ interface WordSenseCardProps {
   /** Folded, the card shows only its line, translation and meaning; tap it to open it */
   expanded?: boolean;
   onExpand?: () => void;
+  /** Folds the open card, with the arrow in its bottom right corner (LYR-426) */
+  onCollapse?: () => void;
   /** The language of the word, for the line's colors and IPA when its song isn't known */
   language?: string;
   /** Another word of the line was tapped, to look it up */
@@ -125,6 +127,7 @@ export default function WordSenseCard({
   song,
   expanded = true,
   onExpand,
+  onCollapse,
   language,
   onWordPress,
   onExplain,
@@ -228,6 +231,24 @@ export default function WordSenseCard({
     </Header>
   );
 
+  // In the same corner open and folded
+  const toggle = open ? onCollapse : onExpand;
+  const arrow =
+    toggle && !isRemoved ? (
+      <TouchableOpacity
+        style={styles.arrow}
+        onPress={toggle}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={open ? 'Collapse context' : 'Expand context'}
+        accessibilityState={{ expanded: open }}
+      >
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.primaryLight} />
+      </TouchableOpacity>
+    ) : null;
+  const line = context.trim();
+  const hasActions = !isRemoved && !!((onExplain && word && line) || (onTranslate && line) || (translation && onDeleteTranslation) || (onPickSentence && line));
+
   if (!open) {
     return (
       <View style={containerStyle}>
@@ -248,11 +269,10 @@ export default function WordSenseCard({
           )}
           <View style={styles.foldedSummary}>
             {emoji ? <Text style={styles.foldedEmoji}>{emoji}</Text> : null}
-            <Text style={[styles.foldedDefinition, !definition && styles.foldedDefinitionEmpty]} numberOfLines={1}>
+            <Text style={[styles.foldedDefinition, !definition && styles.foldedDefinitionEmpty]}>
               {shown || 'No definition yet'}
             </Text>
             {shownType ? <Text style={styles.foldedType}>{shownType}</Text> : null}
-            <Ionicons name="chevron-down" size={16} color={Colors.textMuted} />
           </View>
           {lineNote ? (
             <View style={styles.foldedNote}>
@@ -261,6 +281,7 @@ export default function WordSenseCard({
             </View>
           ) : null}
         </TouchableOpacity>
+        {arrow}
       </View>
     );
   }
@@ -268,7 +289,7 @@ export default function WordSenseCard({
   return (
     <View style={containerStyle}>
       {header}
-      <View style={styles.body}>
+      <View style={[styles.body, arrow && !hasActions && styles.bodyOverArrow]}>
       <View style={styles.field}>
         {fromSong && context ? (
           <View style={styles.contextDisplay}>
@@ -513,7 +534,7 @@ export default function WordSenseCard({
         </View>
       )}
 
-      {!isRemoved && ((onExplain && word && context.trim()) || (onTranslate && context.trim()) || (translation && onDeleteTranslation) || (onPickSentence && context.trim())) ? (
+      {hasActions ? (
         <View style={styles.actionRow}>
           {onExplain && word && context.trim() ? (
             <TouchableOpacity style={styles.undoButton} onPress={() => onExplain(context.trim())} accessibilityRole="button" accessibilityLabel="Explain in Google">
@@ -549,11 +570,13 @@ export default function WordSenseCard({
         </TouchableOpacity>
       )}
       </View>
+      {arrow}
     </View>
   );
 }
 
 const ROW_HEIGHT = 44;
+const ARROW_SIZE = 32;
 
 const styles = StyleSheet.create({
   typeRow: {
@@ -657,6 +680,21 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  arrow: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    width: ARROW_SIZE,
+    height: ARROW_SIZE,
+    borderRadius: ARROW_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceLight,
+  },
+  // With no buttons in its last row, the open card keeps a row for the arrow
+  bodyOverArrow: {
+    paddingBottom: ARROW_SIZE + 12,
+  },
   foldedContext: {
     fontSize: 15,
     color: Colors.text,
@@ -667,11 +705,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginTop: 2,
+    minHeight: 30,
+    paddingRight: ARROW_SIZE + 4,
   },
   foldedNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 6,
+    paddingRight: ARROW_SIZE + 4,
   },
   foldedNoteText: {
     flex: 1,
@@ -814,6 +855,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
     columnGap: 16,
+    // Clear of the arrow, and still centered
+    paddingHorizontal: ARROW_SIZE,
   },
   undoButton: {
     flexDirection: 'row',

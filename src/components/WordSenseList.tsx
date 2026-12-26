@@ -14,6 +14,7 @@ import type { WiktionaryDefinition } from '../utils/wiktionary';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import type { BookPlace } from '../types';
 import { meaningKey } from '../utils/wordMeanings';
+import { openContextUid } from '../utils/openContext';
 
 export interface WordSenseData {
   uid: number;
@@ -78,6 +79,8 @@ interface WordSenseListProps {
   cardRef?: (uid: number, view: View | null) => void;
   /** A card moved or changed size */
   onCardLayout?: () => void;
+  /** A card was folded with its arrow (LYR-426) */
+  onFold?: (uid: number) => void;
   /** A sentence of the version beside a book was picked as a context's translation (LYR-237), to keep on the saved word */
   onTranslationPicked?: (block: WordSenseData, text: string) => void;
 }
@@ -121,6 +124,7 @@ export default function WordSenseList({
   anchorUid,
   cardRef,
   onCardLayout,
+  onFold,
   onTranslationPicked,
 }: WordSenseListProps) {
   const songs = useStore((s) => s.songs);
@@ -190,16 +194,19 @@ export default function WordSenseList({
     setPickingUid(null);
   };
 
-  const [openUid, setOpenUid] = useState<number | null>(null);
+  const [openUid, setOpenUid] = useState<number | undefined>();
+  const [foldedUid, setFoldedUid] = useState<number | undefined>();
+  const openCard = (uid: number) => {
+    setOpenUid(uid);
+    setFoldedUid(undefined);
+  };
+  const foldCard = (uid: number) => {
+    setFoldedUid(uid);
+    onFold?.(uid);
+  };
   const isHidden = (block: WordSenseData) => isHiddenBlank(block) || isHiddenBare(block, wordSenses);
   const shownSenses = wordSenses.filter((b) => !isHidden(b));
-  const shownOpenUid = wordSenses.some((b) => b.uid === openUid)
-    ? openUid
-    : anchorUid !== undefined
-      ? anchorUid
-      : openByDefault
-      ? (shownSenses.find((b) => b.isNew) ?? shownSenses[0])?.uid
-      : undefined;
+  const shownOpenUid = openContextUid(wordSenses, shownSenses, { openUid, foldedUid, anchorUid, openByDefault });
   // Open a context as soon as it's added
   const previousCount = useRef(wordSenses.length);
   useEffect(() => {
@@ -344,8 +351,9 @@ export default function WordSenseList({
               besideMissing={beside && !shownTranslation ? `No sure match in ${besideTitle} for this sentence.` : undefined}
               onPickSentence={beside ? () => setPickingUid(block.uid) : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
-              expanded={(openByDefault && shownSenses.length === 1) || block.uid === shownOpenUid}
-              onExpand={!openByDefault || shownSenses.length > 1 ? () => setOpenUid(block.uid) : undefined}
+              expanded={block.uid === shownOpenUid}
+              onExpand={() => openCard(block.uid)}
+              onCollapse={() => foldCard(block.uid)}
             />
           </View>
         );

@@ -113,6 +113,15 @@ export function useCardAnchor(
         () => done(undefined),
       );
     },
+    /** A card folded from its bottom corner (LYR-426) may start above the screen: the page goes back up to it */
+    showTop(uid: number) {
+      const card = cards.current.get(uid);
+      if (!card || !contentRef.current) return;
+      card.measureLayout(contentRef.current, (_x, y) => {
+        const top = y + latest.current.spacer;
+        if (top < scrollY.current) scrollRef.current?.scrollTo({ y: Math.max(0, top - START_OFFSET), animated: true });
+      });
+    },
     /** The next page to open is to show this card at its old place */
     aim(key: string, next: CardAnchor) {
       target.current = { key, anchor: next, until: Date.now() + HOLD_MS, touched: false };

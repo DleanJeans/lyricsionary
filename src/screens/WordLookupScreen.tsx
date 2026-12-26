@@ -1882,6 +1882,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             anchorUid={cardAnchor.openUid}
             cardRef={cardAnchor.cardRef}
             onCardLayout={cardAnchor.hold}
+            onFold={cardAnchor.showTop}
             onTranslationPicked={(block, text) => {
               // Kept on the saved word at once, unless other edits wait for Save, which then keeps it with them
               if (hasChanges) return;

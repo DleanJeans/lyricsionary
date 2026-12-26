@@ -229,7 +229,8 @@ const styles = StyleSheet.create({
   name: { width: '36%', alignItems: 'flex-start' },
   pillRolls: { alignSelf: 'stretch' },
   roll: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  scale: { marginBottom: -2 },
+  // Pulled down to sit just above the bars, which have room above them for a thumb
+  scale: { marginBottom: -16 },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   scaleText: { flex: 1, textAlign: 'right', fontSize: 10, color: Colors.textMuted },
   // Taller than the track, so a thumb finds it

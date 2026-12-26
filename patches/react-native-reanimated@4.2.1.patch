@@ -1,0 +1,48 @@
+diff --git a/lib/module/layoutReanimation/web/animationsManager.js b/lib/module/layoutReanimation/web/animationsManager.js
+index ba896aaf4532577b08ca53b0293165cd590290b0..5a30dede54362e737ef61403fc0ae01a1c37fb91 100644
+--- a/lib/module/layoutReanimation/web/animationsManager.js
++++ b/lib/module/layoutReanimation/web/animationsManager.js
+@@ -102,13 +102,13 @@ export function tryActivateLayoutTransition(props, element, snapshot) {
+   }
+   const enteringAnimation = props.layout.enteringV?.presetName;
+   const exitingAnimation = props.layout.exitingV?.presetName;
+-  const deltaX = (snapshot.width - rect.width) / 2;
+-  const deltaY = (snapshot.height - rect.height) / 2;
++  // Lyricsionary: no scaling. Stock Reanimated scales the element from its old size to the new one,
++  // which stretches its text and icons. Only its top-left corner moves to the new place.
+   const transitionData = {
+-    translateX: snapshot.x - rect.x + deltaX,
+-    translateY: snapshot.y - rect.y + deltaY,
+-    scaleX: snapshot.width / rect.width,
+-    scaleY: snapshot.height / rect.height,
++    translateX: snapshot.x - rect.x,
++    translateY: snapshot.y - rect.y,
++    scaleX: 1,
++    scaleY: 1,
+     reversed: false,
+     // This field is used only in `SequencedTransition`, so by default it will be false
+     easingX: props.layout.easingXV?.[EasingNameSymbol] ?? 'ease',
+diff --git a/src/layoutReanimation/web/animationsManager.ts b/src/layoutReanimation/web/animationsManager.ts
+index c202a2584b2b076a94c62c7db1141e81ac33823a..272c82ed856f2aedd3014c5712084b5e090b8198 100644
+--- a/src/layoutReanimation/web/animationsManager.ts
++++ b/src/layoutReanimation/web/animationsManager.ts
+@@ -234,13 +234,13 @@ export function tryActivateLayoutTransition<
+     ?.presetName;
+   const exitingAnimation = (props.layout as CustomConfig).exitingV?.presetName;
+ 
+-  const deltaX = (snapshot.width - rect.width) / 2;
+-  const deltaY = (snapshot.height - rect.height) / 2;
++  // Lyricsionary: no scaling. Stock Reanimated scales the element from its old size to the new one,
++  // which stretches its text and icons. Only its top-left corner moves to the new place.
+   const transitionData: TransitionData = {
+-    translateX: snapshot.x - rect.x + deltaX,
+-    translateY: snapshot.y - rect.y + deltaY,
+-    scaleX: snapshot.width / rect.width,
+-    scaleY: snapshot.height / rect.height,
++    translateX: snapshot.x - rect.x,
++    translateY: snapshot.y - rect.y,
++    scaleX: 1,
++    scaleY: 1,
+     reversed: false, // This field is used only in `SequencedTransition`, so by default it will be false
+     easingX:
+       (props.layout as CustomConfig).easingXV?.[EasingNameSymbol] ?? 'ease',

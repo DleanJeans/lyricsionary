@@ -1,5 +1,6 @@
 import type { WordEntry } from '../types';
 import { canReview, dueWords, orderDueWords, type ReviewSong } from './reviewQuiz';
+import type { Skill } from './skills';
 
 /**
  * A review setup for every due word (LYR-290): each language's due count, and its words in the order
@@ -66,6 +67,15 @@ export function dueReviewSetup(
   const setup: DueReviewSetup = { dueItems: [], dueTotals, wordsForLanguage };
   kept = { state: { words: state.words, songs: state.songs, excludedLanguages: state.excludedLanguages }, filter, at: now, setup };
   return setup;
+}
+
+/**
+ * The words of a setup's list still due, as they are saved now. The list is made when the review opens,
+ * so Back to setup would otherwise ask the words just answered again (LYR-66)
+ */
+export function stillDueIn(list: WordEntry[], words: WordEntry[], now: number, skills?: readonly Skill[]): WordEntry[] {
+  const due = new Map(dueWords(words, now, words, skills).map((w) => [w.id, w]));
+  return list.flatMap((w) => due.get(w.id) ?? []);
 }
 
 /** How many words are due in all, from the setup's counts */

@@ -18,7 +18,7 @@ import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
-import { reviewAsksSetup, setupOnly } from '../utils/dueReviewSetup';
+import { reviewAsksSetup, setupOnly, stillDueIn } from '../utils/dueReviewSetup';
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
@@ -563,7 +563,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
       await songModeOn();
       const counts = new Map();
       const queues = langs.map((l) => {
-        const ordered = prioritizeItems(props.wordsForLanguage!(l).filter(suits).map((entry) => ({ entry })), { ...priority, most }, state.songs, state.words).map((o) => o.entry);
+        const listed = stillDueIn(props.wordsForLanguage!(l), state.words, Date.now(), skills);
+        const ordered = prioritizeItems(listed.filter(suits).map((entry) => ({ entry })), { ...priority, most }, state.songs, state.words).map((o) => o.entry);
         const items = reviewItems(ordered, state.words, Math.random, counts, state.songs, undefined, { keepOrder: true, skills });
         return { items, left: goal ? ask[l] : Infinity };
       });

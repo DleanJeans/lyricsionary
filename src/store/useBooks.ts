@@ -7,7 +7,7 @@ import { deleteBookFileRef, deleteBookText, loadBookText, saveBookText } from '.
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
-import { chapterList, placeRemapper, sharedText } from '../utils/books/remap';
+import { chapterList, hasNewerText, placeRemapper, sharedText, textFields } from '../utils/books/remap';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
@@ -162,8 +162,10 @@ export const useBooks = create<BooksState>((set, get) => ({
       }
       // What's only about this device stays: whether the text is here, and an old book's cover kept in its record.
       // A book whose chapters were rebuilt on another device (LYR-227) downloads its new text again
-      const rebuilt = !!mine && (book.textAt ?? 0) > (mine.textAt ?? 0);
-      byId.set(id, mine ? { ...book, notHere: mine.notHere || rebuilt, ...(mine.cover ? { cover: mine.cover } : {}) } : { ...book, notHere: true });
+      const rebuilt = !!mine && hasNewerText(book, mine);
+      // Reimported here while the sync ran: the record is of the text before that (LYR-442)
+      const keepText = mine && hasNewerText(mine, book) ? textFields(mine) : {};
+      byId.set(id, mine ? { ...book, ...keepText, notHere: mine.notHere || rebuilt, ...(mine.cover ? { cover: mine.cover } : {}) } : { ...book, notHere: true });
     }
     const books = [...byId.values()];
     const currentBookId = get().currentBookId;

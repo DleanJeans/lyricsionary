@@ -13,7 +13,8 @@ import { persist } from './storageWrites';
 import { useSyncStatus } from './sync/cloudSync';
 import { canUseDrive, driveToken, forgetDriveToken, prepareDriveAuth } from './driveAuth';
 import { deleteFile, DriveError, fileExists, listAppFiles, listFiles, readFileBytes, readFileText, saveAppFile, type DriveFile } from './drive';
-import { hashBytes, parseEpub } from '../utils/books/epub';
+import { countBookWords, hashBytes, parseEpub } from '../utils/books/epub';
+import { chapterList } from '../utils/books/remap';
 import {
   APPDATA_SCOPE, coverFileName, DRIVE_SEEN_KEY, DRIVE_SETTINGS_KEY, driveWork, foldersQuery, inboxQuery, needsSaving, newInboxFiles,
   READONLY_SCOPE, readDriveSettings, scopesFor, textFileName, type DriveBooksSettings,
@@ -137,6 +138,8 @@ export async function allowDrive(): Promise<void> {
   const ok = await withToken(scopesFor(settings), true, async () => true).catch(() => null);
   if (!ok) return;
   if (settings.keep) await saveBooksToDrive();
+  refreshed.clear();
+  await refreshRebuiltBooks();
   await shrinkDriveCovers();
   if (settings.folder) await checkImportFolder();
 }
@@ -183,13 +186,15 @@ async function saveBook(token: string, byName: Map<string, DriveFile>, book: Boo
   const work = driveWork(book);
   const updates: Partial<Book> = {};
   if (work.text) {
+    // From before the text is read: one rebuilt while this uploads goes again (LYR-442)
+    const readAt = Date.now();
     const text = await loadBookText(book.id);
     // No text here: nothing to send (it may be on its way from another device)
     if (!text) return;
     const json = JSON.stringify(text);
     const saved = await saveAppFile(token, textFileName(book.id), json, 'application/json', byName.get(textFileName(book.id))?.id);
     byName.set(saved.name ?? textFileName(book.id), saved);
-    updates.driveAt = Date.now();
+    updates.driveAt = readAt;
     updates.textBytes = Number(saved.size) || json.length;
   }
   if (work.cover) {
@@ -240,13 +245,62 @@ const setDownloading = (id: string, part: number | null) => {
   useDriveBooks.setState({ downloading });
 };
 
+/** The new texts already asked for without a click, by book and when Drive got them, so each sync doesn't ask again */
+const refreshed = new Set<string>();
+
+/**
+ * Books imported again on another device whose old text is still here (LYR-442): their new text, with its
+ * formatting, comes by itself. Never asks Google: without a token (often on the web) the book waits for a click.
+ */
+export async function refreshRebuiltBooks(): Promise<void> {
+  for (const book of useBooks.getState().books) {
+    if (!book.notHere || !canRefresh(book)) continue;
+    // Never downloaded here, or removed from this device: not wanted here
+    if (!(await loadBookText(book.id).catch(() => null))) continue;
+    if (!(await driveToken([APPDATA_SCOPE], { interactive: false, email: useSyncStatus.getState().user?.email }).catch(() => null))) return;
+    refreshed.add(refreshKey(book));
+    await downloadBook(book.id, { interactive: false });
+  }
+}
+
+const refreshKey = (book: Book) => `${book.id}:${book.driveAt}`;
+/** Drive has the book's newest text, and it wasn't tried yet */
+const canRefresh = (book: Book) => driveAvailable() && !!book.driveAt && (book.textAt ?? 0) <= book.driveAt && !refreshed.has(refreshKey(book));
+
+/** Set once books with a lost reimport were looked for; only about this device */
+export const DRIVE_RESTAMPED_KEY = '@lyricsionary_drive_texts_restamped';
+/** When EPUB formatting shipped (LYR-358): a text saying it's from before can't have any */
+const FORMATTING_SINCE = Date.UTC(2026, 11, 24, 18, 0);
+
+/**
+ * A reimport another device's older record had overwritten (before LYR-442): the text here has formatting, but its
+ * record says it's from before there was any, so Drive never got it. Once, such a text counts as rebuilt now.
+ */
+export async function restampLostReimports(): Promise<void> {
+  if (await AsyncStorage.getItem(DRIVE_RESTAMPED_KEY)) return;
+  for (const { id, notHere, driveAt, textAt, importedAt } of useBooks.getState().books) {
+    if (notHere || !driveAt || Math.max(textAt ?? 0, importedAt) >= FORMATTING_SINCE) continue;
+    const text = await loadBookText(id).catch(() => null);
+    if (!text?.chapters.some((c) => c.styles?.length)) continue;
+    const position = useBooks.getState().books.find((b) => b.id === id)?.position ?? { chapter: 0, paragraph: 0 };
+    const chapter = Math.min(position.chapter, text.chapters.length - 1);
+    useBooks.getState().updateBook(id, {
+      textAt: Date.now(),
+      chapters: chapterList(text.chapters),
+      wordCount: countBookWords(text.chapters).words,
+      position: { chapter, paragraph: Math.min(position.paragraph, Math.max(0, text.chapters[chapter].paragraphs.length - 1)) },
+    });
+  }
+  await AsyncStorage.setItem(DRIVE_RESTAMPED_KEY, '1');
+}
+
 /** Brings a book's text and cover from Drive to this device (the Download button) */
-export async function downloadBook(bookId: string): Promise<boolean> {
+export async function downloadBook(bookId: string, { interactive = true }: { interactive?: boolean } = {}): Promise<boolean> {
   if (useDriveBooks.getState().downloading[bookId] !== undefined) return false;
   setDownloading(bookId, 0);
   useDriveBooks.setState({ error: null });
   try {
-    const done = await withToken([APPDATA_SCOPE], true, async (token) => {
+    const done = await withToken([APPDATA_SCOPE], interactive, async (token) => {
       const files = await listAppFiles(token);
       const text = files.find((f) => f.name === textFileName(bookId));
       if (!text) throw new Error("This book's text isn't in Drive yet. Open the app on the device it came from to save it.");
@@ -264,6 +318,8 @@ export async function downloadBook(bookId: string): Promise<boolean> {
       void adoptOrphanedContexts();
       return true;
     });
+    // The click's token brings the other books' new texts too
+    if (done && interactive) void refreshRebuiltBooks();
     if (!done) useDriveBooks.setState({ error: "Google Drive wasn't allowed, so the book couldn't download." });
     return !!done;
   } catch (e) {
@@ -467,8 +523,12 @@ let lastRun = 0;
 async function catchUp() {
   if (!driveAvailable()) return;
   lastRun = Date.now();
+  refreshed.clear();
   const settings = await loadDriveSettings();
+  await useBooks.getState().loadBooks();
+  await restampLostReimports();
   if (settings.keep) await saveBooksToDrive();
+  await refreshRebuiltBooks();
   await fetchMissingCovers();
   await shrinkDriveCovers();
   if (settings.folder) await checkImportFolder({ interactive: false });
@@ -489,7 +549,7 @@ export function startDriveBooks(): void {
     if (!syncedOnce && state.lastSyncAt && state.lastSyncAt !== prev.lastSyncAt) {
       syncedOnce = true;
       void catchUp().catch(() => {});
-    }
+    } else if (syncedOnce && state.lastSyncAt !== prev.lastSyncAt) void refreshRebuiltBooks().catch(() => {});
   });
   AppState.addEventListener('change', (appState) => {
     if (appState === 'active' && syncedOnce && Date.now() - lastRun > RECHECK_MS) void catchUp().catch(() => {});

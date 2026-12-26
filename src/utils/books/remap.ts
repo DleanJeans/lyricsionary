@@ -1,4 +1,4 @@
-import type { BookChapter, BookPlace } from '../../types';
+import type { Book, BookChapter, BookPlace } from '../../types';
 
 /** A paragraph as it's matched between two imports: footnote numbers left in the text by an older one, and their brackets (LYR-358), don't count */
 export const paragraphKey = (sentences: string[]) => sentences.join(' ').replace(/[\d*†‡]+/g, '').replace(/\s*(\[\s*\]|\(\s*\))/g, '');
@@ -61,6 +61,17 @@ export function placeRemapper(
 /** A book's chapter list as its record keeps it: titles, sizes and the table of contents' nesting */
 export const chapterList = (chapters: BookChapter[]): { title: string; paragraphs: number; level?: number }[] =>
   chapters.map((c) => (c.level ? { title: c.title, paragraphs: c.paragraphs.length, level: c.level } : { title: c.title, paragraphs: c.paragraphs.length }));
+
+/** Whether `a`'s text was rebuilt (LYR-227) after `b`'s */
+export const hasNewerText = (a: Pick<Book, 'textAt'>, b: Pick<Book, 'textAt'>) => (a.textAt ?? 0) > (b.textAt ?? 0);
+
+/**
+ * What a book's record says about its text, taken along whole when that text is the newer one (LYR-442). The place
+ * goes with it, since it counts that text's chapters
+ */
+export const textFields = ({ textAt, chapters, wordCount, position, fileHash }: Book): Pick<Book, 'textAt' | 'chapters' | 'wordCount' | 'position' | 'fileHash'> => ({
+  textAt, chapters, wordCount, position, fileHash,
+});
 
 /** How much of a book's old text (its paragraphs) is still in the new text, 0 to 1, to tell the same book from another */
 export function sharedText(oldChapters: BookChapter[], newChapters: BookChapter[]): number {

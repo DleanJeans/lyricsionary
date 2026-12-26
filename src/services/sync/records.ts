@@ -1,6 +1,7 @@
 import type { Book, Song, WordEntry, WordEvent } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
 import { APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS } from '../../utils/books/versions';
+import { hasNewerText, textFields } from '../../utils/books/remap';
 import { mergeMemory } from '../../utils/memory';
 import { isWeb } from '../../utils/platformKeys';
 
@@ -120,13 +121,21 @@ export function mergeBooks(local: Book, remote: Book): Book {
   }
   if ((other.driveCoverAt ?? 0) > (merged.driveCoverAt ?? 0)) merged.driveCoverAt = other.driveCoverAt;
   // Chapters rebuilt from the file (LYR-227): the newer text's chapters and place, since the old place counts old chapters
-  if ((other.textAt ?? 0) > (merged.textAt ?? 0)) {
-    merged.textAt = other.textAt;
-    merged.chapters = other.chapters;
-    merged.wordCount = other.wordCount;
-    merged.position = other.position;
-  }
+  if (hasNewerText(other, merged)) Object.assign(merged, textFields(other));
   return merged;
+}
+
+/**
+ * Whether the cloud's record of a book is of an older text than this device's (LYR-442): another device sent it
+ * before it heard of the reimport here. Taking it as it is would forget the new text, so it never reached the others
+ */
+function losesNewerText(mine: SyncRecord, remote: SyncRecord): boolean {
+  if (mine.kind !== 'book' || mine.data === null || remote.data === null) return false;
+  try {
+    return hasNewerText(JSON.parse(mine.data) as Book, JSON.parse(remote.data) as Book);
+  } catch {
+    return false;
+  }
 }
 
 /** Firestore document ids can't have a slash */
@@ -339,7 +348,7 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
     // would keep the "edit" and bring the deleted record back.
     if (lastHash === remoteHash) continue;
     const changedHere = lastHash !== myHash;
-    const keep = changedHere ? mergeRecord(mine, r) : r;
+    const keep = changedHere || losesNewerText(mine, r) ? mergeRecord(mine, r) : r;
     if (hashText(keep.data) !== myHash) {
       apply.push(keep);
       if (keep.data === null) final.delete(id);

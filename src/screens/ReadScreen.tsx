@@ -158,9 +158,9 @@ export default function ReadScreen() {
 
   const [text, setText] = useState<BookText | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // A book from another device (LYR-219): its text comes from Drive, then the reader reads it again
-  const [textVersion, setTextVersion] = useState(0);
   const downloadingHere = useDriveBooks((s) => (bookId ? s.downloading[bookId] !== undefined : false));
+  const driveError = useDriveBooks((s) => s.error);
+  const downloadingBeside = useDriveBooks((s) => (besideId ? s.downloading[besideId] !== undefined : false));
   const [chapter, setChapter] = useState(book?.position.chapter ?? 0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
   const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number } | null>(null);
@@ -267,7 +267,10 @@ export default function ReadScreen() {
   const textOf = useRef<string | null>(null);
 
   // The text, read once per book and again when it's rebuilt (LYR-227); the reader opens where it was left, or at the place asked for
-  const textAt = books.find((b) => b.id === bookId)?.textAt;
+  const textAt = book?.textAt;
+  // Its text is only in Drive (LYR-219), or the one here is from before a reimport on another device (LYR-442): the
+  // old one isn't shown, since the reading place counts the new one's chapters. Read again once it's downloaded
+  const notHere = !!book?.notHere;
   useEffect(() => {
     if (!bookId) return;
     let cancelled = false;
@@ -279,14 +282,15 @@ export default function ReadScreen() {
       .then((loaded) => {
         if (cancelled) return;
         if (!loaded) setLoadError("This book's text isn't on this device.");
+        else if (notHere) setLoadError('This book was imported again on another device. Download its new text to go on reading.');
         textOf.current = bookId;
-        setText(loaded);
+        setText(notHere ? null : loaded);
       })
       .catch((e) => !cancelled && setLoadError(`The book couldn't be opened: ${e instanceof Error ? e.message : String(e)}`));
     return () => {
       cancelled = true;
     };
-  }, [bookId, textVersion, textAt]);
+  }, [bookId, notHere, textAt]);
   // The linked version: its text, read once per version, then paired with the book's
   const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
   useEffect(() => {
@@ -298,7 +302,7 @@ export default function ReadScreen() {
     return () => {
       cancelled = true;
     };
-  }, [sourceId, source?.textAt]);
+  }, [sourceId, source?.textAt, source?.notHere]);
   // The page waits only for a version it draws
   const besideLoading = !!besideId && besideText?.id !== besideId;
   const versionText = sourceId && besideText?.id === sourceId ? besideText.text : null;
@@ -1692,6 +1696,15 @@ export default function ReadScreen() {
               )}
             </View>
           )}
+          {!!beside?.notHere && !!versionText && (
+            // The version was imported again on another device (LYR-442): its old text shows until this is tapped
+            <View style={styles.besideUpdate}>
+              <Text style={[styles.besideLabel, styles.besideUpdateText]}>{driveError ?? `${beside.title} has new text in Drive.`}</Text>
+              <TouchableOpacity style={styles.besideUpdateButton} disabled={downloadingBeside} onPress={() => void downloadBook(beside.id)} accessibilityRole="button">
+                {downloadingBeside ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.downloadText}>Download</Text>}
+              </TouchableOpacity>
+            </View>
+          )}
           {searchOpen && (
             <View>
               <FindBar
@@ -1754,11 +1767,12 @@ export default function ReadScreen() {
         ) : loadError ? (
           <View style={styles.center}>
             <Text style={styles.emptyText}>{loadError}</Text>
+            {book?.notHere && !!driveError && <Text style={styles.emptyText}>{driveError}</Text>}
             {book?.notHere && (
               <TouchableOpacity
                 style={styles.downloadButton}
                 disabled={downloadingHere}
-                onPress={() => void downloadBook(book.id).then((ok) => ok && setTextVersion((v) => v + 1))}
+                onPress={() => void downloadBook(book.id)}
                 accessibilityRole="button"
               >
                 {downloadingHere ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.downloadText}>Download from Drive</Text>}
@@ -2055,6 +2069,7 @@ export default function ReadScreen() {
                   style={styles.versionPick}
                   onPress={() => {
                     updateBook(book.id, versionPickChanges(beside?.id, v.id));
+                    if ('notHere' in v && v.notHere) void downloadBook(v.id);
                     setVersionsOpen(false);
                   }}
                   accessibilityRole="radio"
@@ -2075,6 +2090,8 @@ export default function ReadScreen() {
                       // Reads that version instead, with this book beside it
                       updateBook(v.id, besideChanges(book.id));
                       setVersionsOpen(false);
+                      // From the click, so the web can ask Google for Drive
+                      if ('notHere' in v && v.notHere) void downloadBook(v.id);
                       openBook(v.id);
                       navigation.navigate('Read', { bookId: v.id, openKey: Date.now() });
                     }}
@@ -2198,6 +2215,9 @@ const styles = StyleSheet.create({
   // The line around a quote the book prints in a box (LYR-358); its widths come from paragraphFrame
   bookBox: { borderColor: Colors.textMuted },
   lastLineFill: { flexGrow: 1 },
+  besideUpdate: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  besideUpdateText: { flexShrink: 1 },
+  besideUpdateButton: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   besideRow: { flexDirection: 'row', gap: 28 },
   // The split (LYR-229): no panel, the lower pane sits on the page under a thin line with the grip and the bar
   split: { flex: 1, minHeight: 0 },

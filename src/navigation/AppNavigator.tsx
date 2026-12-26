@@ -13,6 +13,7 @@ import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
+import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
 import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
@@ -127,6 +128,7 @@ function TabsScreen() {
 
 export default function AppNavigator() {
   const isWide = useIsWide();
+  useWebShortcuts();
   // One tree for every width (see layoutNav): swapping navigators at the breakpoint would rebuild every
   // screen, losing the open tab and an ongoing review or Write session
   return (

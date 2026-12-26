@@ -92,6 +92,7 @@ export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, 
       short={short}
       options={(['song', 'quiz', 'write'] as const).filter((m) => !hiddenModes.includes(m)).map((m) => ({
         key: m,
+        shortcut: { song: '1', quiz: '2', write: '3' }[m],
         label: MODE_LABELS[m],
         icon: learnModeIcon(m, MODE_ICONS[m], disabledModes.includes(m), noSongOpen),
         badge: m === 'quiz' ? quizBadge : 0,

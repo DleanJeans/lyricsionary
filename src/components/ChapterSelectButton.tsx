@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { PixelRatio, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
@@ -6,10 +7,10 @@ import { chapterLabelFont } from '../utils/books/chapterLabel';
 import { Text } from './Text';
 
 // A book's chapter button with the chapter's full name: as wide as its row with the chevron at the right edge, or with `hug` only as wide as the name (the Read header, LYR-443)
-export default function ChapterSelectButton({ label, accessibilityLabel, onPress, hug }: { label: string; accessibilityLabel: string; onPress: () => void; hug?: boolean }) {
+export default function ChapterSelectButton({ label, accessibilityLabel, onPress, hug, shortcutKey }: { label: string; accessibilityLabel: string; onPress: () => void; hug?: boolean; shortcutKey?: string }) {
   const [width, setWidth] = useState(0);
   return (
-    <TouchableOpacity style={[styles.button, hug && styles.buttonHug]} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+    <TouchableOpacity {...(shortcutKey && shortcut(shortcutKey))} style={[styles.button, hug && styles.buttonHug]} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
       <Text style={[styles.text, hug && styles.textHug, chapterLabelFont(label.length, width, PixelRatio.getFontScale())]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {label}
       </Text>

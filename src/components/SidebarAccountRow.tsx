@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -62,7 +63,7 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false }: {
         </View>
         )}
       </Pressable>
-      <TouchableOpacity style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel="Settings">
+      <TouchableOpacity {...shortcut(',')} style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={20} color={Colors.primaryLight} />
       </TouchableOpacity>
     </View>

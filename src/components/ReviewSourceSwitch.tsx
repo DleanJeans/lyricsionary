@@ -16,6 +16,7 @@ export default function ReviewSourceSwitch({ current }: { current: ReviewSource 
   if (!useAllScreensSidebar()) return null;
   return (
     <TabSwitch
+      cycleKey="X"
       options={[{ key: 'all', label: 'All', icon: 'layers-outline' }, ...SOURCE_OPTIONS]}
       selected={current}
       onSelect={(source) => {

@@ -1,4 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { ActivityIndicator, Animated as SlideAnimated, AppState, BackHandler, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -1641,13 +1642,13 @@ export default function ReadScreen() {
   const chapterRow = (
     <Animated.View style={styles.chapterRow} layout={rightSlide.sliding ? undefined : LinearTransition.duration(220)}>
       <View style={styles.chapterNav}>
-        <TouchableOpacity style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityRole="button" accessibilityLabel="Previous chapter">
+        <TouchableOpacity {...shortcut('J')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityRole="button" accessibilityLabel="Previous chapter">
           <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityRole="button" accessibilityLabel="Next chapter">
+        <TouchableOpacity {...shortcut('K')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityRole="button" accessibilityLabel="Next chapter">
           <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
         </TouchableOpacity>
-        <ChapterSelectButton hug label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
+        <ChapterSelectButton hug shortcutKey="C" label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
       </View>
       {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
@@ -1656,6 +1657,7 @@ export default function ReadScreen() {
     <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, rightSlide.pushedStyle(pushed)]}>
       <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
       <TouchableOpacity
+        {...shortcut('H')}
         style={[styles.pill, styles.listenPill, listening.on && styles.pillOn]}
         hitSlop={6}
         onPress={toggleListening}
@@ -1667,6 +1669,7 @@ export default function ReadScreen() {
       </View>
       {versions.length > 0 && (
         <TouchableOpacity
+          {...shortcut('V')}
           style={[styles.pill, styles.headerPill, !!beside && styles.pillOn]}
           hitSlop={6}
           onPress={() => setVersionsOpen(true)}
@@ -1678,6 +1681,7 @@ export default function ReadScreen() {
       )}
       {quick && (
         <TouchableOpacity
+          {...shortcut('U')}
           style={[styles.pill, styles.quickPill, styles.headerQuickPill, quick.on && styles.pillOn]}
           hitSlop={6}
           onPress={() => updateBook(book.id, quick.on ? versionPickChanges(quick.version.id, NO_VERSION) : besideChanges(quick.version.id))}
@@ -1689,6 +1693,7 @@ export default function ReadScreen() {
         </TouchableOpacity>
       )}
       <TouchableOpacity
+        {...shortcut(searchOpen ? 'Esc' : 'Find')}
         style={[styles.pill, styles.headerPill, searchOpen && styles.pillOn]}
         hitSlop={6}
         onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
@@ -1698,6 +1703,7 @@ export default function ReadScreen() {
         <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
       <TouchableOpacity
+        {...shortcut('P')}
         style={[styles.pill, styles.headerPill, markMode && styles.pillOn]}
         hitSlop={6}
         onPress={markMode ? exitMarkMode : startMarkMode}
@@ -1707,6 +1713,7 @@ export default function ReadScreen() {
         <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
       <TouchableOpacity
+        {...shortcut('O')}
         style={[styles.pill, styles.headerPill, settingsOpen && !settingsClosing && styles.pillOn]}
         hitSlop={6}
         onPress={openSettings}
@@ -1715,7 +1722,7 @@ export default function ReadScreen() {
       >
         <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
-      <TouchableOpacity style={[styles.pill, styles.headerPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
+      <TouchableOpacity {...shortcut('Z')} style={[styles.pill, styles.headerPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
         <Ionicons name="expand-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>
       {headerParts.timer === 'pills' && timerButton}
@@ -1770,7 +1777,7 @@ export default function ReadScreen() {
           <Animated.View style={[styles.corner, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'box-none'}>
             {listening.on && <ListenCorner listener={listener} playing={listening.playing} />}
             {timerWhenHidden && <SessionTimerCorner onPress={() => setUiHidden(false)} />}
-            <TouchableOpacity style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
+            <TouchableOpacity {...shortcut('Z')} style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
               <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
             </TouchableOpacity>
           </Animated.View>

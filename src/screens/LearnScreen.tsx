@@ -1,4 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
+import { shortcut } from '../utils/webShortcuts';
 import { afterPaint } from '../utils/afterPaint';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { reviewBadgePosition } from '../utils/quizBadge';
@@ -2698,6 +2699,7 @@ export default function LearnScreen() {
       {menuInButtons && musicMenu}
       {!inQuiz && (
       <TouchableOpacity
+        {...shortcut(searchOpen ? 'Esc' : 'Find')}
         style={[styles.headerBtn, searchOpen && styles.headerBtnOn]}
         hitSlop={6}
         onPress={searchOpen ? closeSearch : () => setSearchOpen(true)}
@@ -2709,6 +2711,7 @@ export default function LearnScreen() {
       )}
       {!inQuiz && !lyricQuiz && (
         <TouchableOpacity
+          {...shortcut('P')}
           style={[styles.headerBtn, markMode && styles.headerBtnOn]}
           hitSlop={6}
           onPress={markMode ? exitMarkMode : startMarkMode}
@@ -2719,6 +2722,7 @@ export default function LearnScreen() {
         </TouchableOpacity>
       )}
       <TouchableOpacity
+        {...shortcut('O')}
         style={[styles.headerBtn, settingsShown && styles.headerBtnOn]}
         hitSlop={6}
         onPress={toggleSettings}
@@ -2789,13 +2793,13 @@ export default function LearnScreen() {
               {buttonsCollapsed && (
                 <HeaderMenu
                   items={[
-                    { label: 'Search lyrics', icon: 'search-outline', on: searchOpen, onPress: searchOpen ? closeSearch : () => {
+                    { label: 'Search lyrics', shortcut: 'Find', icon: 'search-outline', on: searchOpen, onPress: searchOpen ? closeSearch : () => {
                       setSearchOpen(true);
                       // The closing menu hands focus back to the ⋮ button, after the field has taken it
                       setTimeout(() => searchInputRef.current?.focus(), 400);
                     } },
-                    { label: 'Pick words', icon: 'checkmark-done-outline', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
-                    { label: 'Display settings', icon: 'settings-outline', on: settingsShown, onPress: toggleSettings },
+                    { label: 'Pick words', shortcut: 'P', icon: 'checkmark-done-outline', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
+                    { label: 'Display settings', shortcut: 'O', icon: 'settings-outline', on: settingsShown, onPress: toggleSettings },
                   ]}
                 />
               )}

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -24,6 +25,7 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
   return (
     <>
       <TouchableOpacity
+        {...shortcut('M')}
         ref={ref}
         style={[styles.icon, sync.isThisSong && { borderColor: `${accent}99`, backgroundColor: `${accent}24` }]}
         onPress={open}

@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
@@ -1575,11 +1576,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         {/* Both sides grow alike, so the word is centred over the line under it (LYR-336); a long word takes their spare room */}
         <View style={styles.headerSide}>
           {embedded ? (
-            <TouchableOpacity onPress={closeEmbedded} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Close">
+            <TouchableOpacity {...shortcut('Esc')} onPress={closeEmbedded} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <TouchableOpacity {...shortcut('Esc')} onPress={handleCancel} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
               <Ionicons name="arrow-back" size={24} color={Colors.text} />
             </TouchableOpacity>
           )}
@@ -1598,15 +1599,15 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           {placeSwitch && <WordDetailsPlaceSwitch />}
           {actionsAsIcons && (
             <>
-              {showSplit && !split.editing && <HeaderIcon icon="cut-outline" label="Split compound word" onPress={split.start} />}
-              {!!currentUrl && <HeaderIcon icon="open-outline" label={isWebApp ? 'Open in new tab' : 'Open in Web tab'} onPress={openInWebTab} />}
-              <HeaderIcon icon="copy-outline" label="Copy word" onPress={copyWord} />
+              {showSplit && !split.editing && <HeaderIcon shortcutKey="⇧S" icon="cut-outline" label="Split compound word" onPress={split.start} />}
+              {!!currentUrl && <HeaderIcon shortcutKey="⇧O" icon="open-outline" label={isWebApp ? 'Open in new tab' : 'Open in Web tab'} onPress={openInWebTab} />}
+              <HeaderIcon shortcutKey="⇧C" icon="copy-outline" label="Copy word" onPress={copyWord} />
               {!!displayWord && (
-                <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
+                <HeaderIcon shortcutKey="⇧X" icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
               )}
               {existingWord && (
                 <View ref={trashRef} collapsable={false}>
-                  <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => askUnsave(trashRef)} />
+                  <HeaderIcon shortcutKey="⇧U" icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => askUnsave(trashRef)} />
                 </View>
               )}
             </>
@@ -1614,6 +1615,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           {hasOverflow && (
             <TouchableOpacity
               ref={moreRef}
+              {...(!actionsAsIcons && shortcutMenu(...[showSplit && !split.editing && '⇧S', !!currentUrl && '⇧O', '⇧C', !!displayWord && '⇧X', !!existingWord && '⇧U'].filter((k): k is string => !!k)))}
               onPress={() => setMenuOpen((open) => !open)}
               style={styles.backButton}
               accessibilityRole="button"
@@ -1659,7 +1661,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           underline
           selected={tab ?? 'meanings'}
           onSelect={setTab}
-          options={WORD_TABS.map((t) => ({ ...t, dot: t.key !== 'skills' && unsaved[t.key] }))}
+          options={WORD_TABS.map((t, i) => ({ ...t, shortcut: `⇧${i + 1}`, dot: t.key !== 'skills' && unsaved[t.key] }))}
         />
       </View>
       {/* Word and Skills start at their top for each word; only the open tab is built, the others once opened */}
@@ -2037,25 +2039,26 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} accessibilityLabel="Close menu" />
           <View style={[styles.menu, { top: insets.top + 56 }]}>
             {!actionsAsIcons && showSplit && !split.editing && (
-              <TouchableOpacity style={styles.menuItem} onPress={() => { setMenuOpen(false); split.start(); }} accessibilityRole="menuitem">
+              <TouchableOpacity {...shortcut('⇧S')} style={styles.menuItem} onPress={() => { setMenuOpen(false); split.start(); }} accessibilityRole="menuitem">
                 <Ionicons name="cut-outline" size={18} color={Colors.text} />
                 <Text style={styles.menuText}>Split compound word</Text>
               </TouchableOpacity>
             )}
             {!actionsAsIcons && !!currentUrl && (
-              <TouchableOpacity style={styles.menuItem} onPress={openInWebTab} accessibilityRole="menuitem">
+              <TouchableOpacity {...shortcut('⇧O')} style={styles.menuItem} onPress={openInWebTab} accessibilityRole="menuitem">
                 <Ionicons name="open-outline" size={18} color={Colors.text} />
                 <Text style={styles.menuText}>{isWebApp ? (embedded ? 'Open in new tab' : 'Open page in new tab') : (embedded ? 'Open in Web tab' : 'Open page in Web tab')}</Text>
               </TouchableOpacity>
             )}
             {!actionsAsIcons && (
-            <TouchableOpacity style={styles.menuItem} onPress={copyWord} accessibilityRole="menuitem">
+            <TouchableOpacity {...shortcut('⇧C')} style={styles.menuItem} onPress={copyWord} accessibilityRole="menuitem">
               <Ionicons name="copy-outline" size={18} color={Colors.text} />
               <Text style={styles.menuText}>Copy word</Text>
             </TouchableOpacity>
             )}
             {!actionsAsIcons && !!displayWord && (
               <TouchableOpacity
+                {...shortcut('⇧X')}
                 style={styles.menuItem}
                 onPress={() => {
                   setMenuOpen(false);
@@ -2094,7 +2097,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               </TouchableOpacity>
             )}
             {!actionsAsIcons && existingWord && (
-              <TouchableOpacity
+              <TouchableOpacity {...shortcut('⇧U')}
                 style={styles.menuItem}
                 onPress={() => {
                   setMenuOpen(false);

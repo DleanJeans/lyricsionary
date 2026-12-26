@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { shortcut } from '../utils/webShortcuts';
 import { shuffle } from '../utils/shuffle';
 import SliderTrack from './SliderTrack';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
@@ -636,7 +637,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
             {/* A dialog would stay over the history, so only the inline review (Learn) offers it */}
             {props.inline && <HistoryButton onPress={openReviewHistory} />}
             {!props.inline && (
-              <TouchableOpacity onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+              <TouchableOpacity {...shortcut('A')} onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </TouchableOpacity>
             )}
@@ -1301,12 +1302,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               {!session && <HistoryButton onPress={() => { stepAside(); openReviewHistory(); }} />}
               {!inline && (
-                <TouchableOpacity onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+                <TouchableOpacity {...shortcut('A')} onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}
               {showsCancelReview(inline, !!session, finished) && (
-                <TouchableOpacity onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose, !!onDone)}>
+                <TouchableOpacity {...shortcut('A')} onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose, !!onDone)}>
                   <Ionicons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               )}
@@ -1572,7 +1573,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
 /** Opens Review history (LYR-67) from the review's setup */
 function HistoryButton({ onPress }: { onPress: () => void }) {
   return (
-    <TouchableOpacity onPress={onPress} hitSlop={8} style={styles.historyButton} accessibilityRole="button" accessibilityLabel="Review history">
+    <TouchableOpacity {...shortcut('Y')} onPress={onPress} hitSlop={8} style={styles.historyButton} accessibilityRole="button" accessibilityLabel="Review history">
       <Ionicons name="time-outline" size={20} color={Colors.primaryLight} />
     </TouchableOpacity>
   );

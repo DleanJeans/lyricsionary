@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -261,6 +262,7 @@ export default function BooksScreen() {
         <Text style={styles.title}>Books</Text>
         {canCheckFolder && (
           <TouchableOpacity
+            {...shortcut('C')}
             style={styles.checkButton}
             onPress={() => {
               setNotice(null);
@@ -276,11 +278,12 @@ export default function BooksScreen() {
             <Text style={styles.checkText}>Check folder</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
+        <TouchableOpacity {...shortcut('I')} style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
           {busy && !pending ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
           <Text style={styles.importText}>{wide ? 'Import EPUB' : 'Import'}</Text>
         </TouchableOpacity>
         <TouchableOpacity
+          {...shortcut('V')}
           style={styles.viewToggle}
           onPress={() => setView(otherBooksView(view))}
           accessibilityRole="button"

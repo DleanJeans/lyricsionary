@@ -1001,6 +1001,7 @@ export default function WordsScreen() {
   const allLanguagesCount = Object.values(languageCounts).reduce((sum, n) => sum + n, 0);
   const languageMenu = (
     <Dropdown
+      shortcutKey="G"
       plain
       icon={
         cefrSelected ? (
@@ -1150,6 +1151,7 @@ export default function WordsScreen() {
     <IconButton
       icon={showSearch ? 'close' : 'search'}
       label={showSearch ? 'Close word search' : 'Open word search'}
+      shortcutKey={showSearch ? 'Esc' : 'Find'}
       onPress={toggleSearch}
     />
   );
@@ -1165,9 +1167,9 @@ export default function WordsScreen() {
       selected={showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved'}
       onSelect={selectView}
       options={[
-        { key: 'saved', label: 'Saved', icon: 'bookmark-outline', accessibilityLabel: 'Saved words' },
-        { key: 'top', label: 'Top', icon: 'trending-up-outline', accessibilityLabel: 'Top words' },
-        { key: 'unsaved', label: 'Unsaved', icon: 'add-circle-outline', accessibilityLabel: 'Unsaved words' },
+        { key: 'saved', shortcut: '1', label: 'Saved', icon: 'bookmark-outline', accessibilityLabel: 'Saved words' },
+        { key: 'top', shortcut: '2', label: 'Top', icon: 'trending-up-outline', accessibilityLabel: 'Top words' },
+        { key: 'unsaved', shortcut: '3', label: 'Unsaved', icon: 'add-circle-outline', accessibilityLabel: 'Unsaved words' },
       ]}
     />
   );
@@ -1418,6 +1420,7 @@ export default function WordsScreen() {
           {languageMenu}
           {source && (
             <TabSwitch
+              cycleKey="X"
               options={SOURCE_OPTIONS}
               selected={source}
               onSelect={(mode) => {

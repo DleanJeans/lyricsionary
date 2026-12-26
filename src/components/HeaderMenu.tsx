@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import React from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
@@ -11,6 +12,8 @@ export interface HeaderMenuItem {
   /** The mode it opens is on: its row is highlighted and the ⋮ button lights up */
   on: boolean;
   onPress: () => void;
+  /** Web: Alt and this key press it, opening the menu (LYR-474) */
+  shortcut?: string;
 }
 
 /** Learn's header buttons as one ⋮ button with a dropdown, where the pane is too narrow for them beside the switch (LYR-383) */
@@ -21,6 +24,7 @@ export default function HeaderMenu({ items }: { items: HeaderMenuItem[] }) {
     <>
       <TouchableOpacity
         ref={ref}
+        {...shortcutMenu(...items.flatMap((i) => (i.shortcut ? [i.shortcut] : [])))}
         style={[styles.button, lit && styles.on]}
         hitSlop={6}
         onPress={open}
@@ -33,6 +37,7 @@ export default function HeaderMenu({ items }: { items: HeaderMenuItem[] }) {
         {items.map((item) => (
           <TouchableOpacity
             key={item.label}
+            {...(item.shortcut && shortcut(item.shortcut))}
             style={[styles.item, item.on && styles.on]}
             onPress={() => {
               close();

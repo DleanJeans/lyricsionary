@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, ui } from '../constants/theme';
@@ -60,7 +61,7 @@ function TimerFace() {
 export const SessionTimerButton = React.forwardRef<View, { on: boolean; onPress: () => void }>(function SessionTimerButton({ on, onPress }, ref) {
   return (
     <View ref={ref} collapsable={false} style={styles.anchor}>
-      <TouchableOpacity style={[styles.button, on && styles.buttonOn]} onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel="Reading timer" accessibilityState={{ expanded: on }}>
+      <TouchableOpacity {...shortcut('T')} style={[styles.button, on && styles.buttonOn]} onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel="Reading timer" accessibilityState={{ expanded: on }}>
         <TimerFace />
       </TouchableOpacity>
     </View>

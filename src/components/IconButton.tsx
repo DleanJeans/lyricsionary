@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { Colors, Opacity } from '../constants/theme';
@@ -13,6 +14,8 @@ interface IconButtonProps {
   selected?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Web: Alt and this key press it (LYR-474) */
+  shortcutKey?: string;
 }
 
 export default function IconButton({
@@ -23,9 +26,11 @@ export default function IconButton({
   selected = false,
   disabled = false,
   style,
+  shortcutKey,
 }: IconButtonProps) {
   return (
     <Pressable
+      {...(shortcutKey && shortcut(shortcutKey))}
       style={({ pressed }) => [
         styles.button,
         selected && styles.selected,

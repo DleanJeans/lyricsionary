@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
@@ -51,7 +52,7 @@ export default function WordDetailsPlaceSwitch() {
       {withTooltip(
         !open,
         'Where Word Editor opens',
-        <TouchableOpacity onPress={() => setOpen((o) => !o)} style={styles.button} accessibilityRole="button" accessibilityLabel="Where Word Editor opens">
+        <TouchableOpacity {...shortcut('⇧P')} onPress={() => setOpen((o) => !o)} style={styles.button} accessibilityRole="button" accessibilityLabel="Where Word Editor opens">
           <Ionicons name={PLACE_ICONS[current]} size={20} color={open ? Colors.text : Colors.textSecondary} />
         </TouchableOpacity>,
       )}

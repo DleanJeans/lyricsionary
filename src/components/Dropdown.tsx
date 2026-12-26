@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React, { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors, Opacity, Radius } from '../constants/theme';
@@ -21,12 +22,14 @@ interface DropdownProps {
   buttonStyle?: StyleProp<ViewStyle>;
   /** The ⋮ icon's color, with a custom buttonStyle */
   iconColor?: string;
+  /** Web: Alt and this key open it (LYR-474) */
+  shortcutKey?: string;
   /** The menu's items; `close` closes the menu */
   children: (close: () => void) => React.ReactNode;
 }
 
 /** A small button with a ▾ that opens its menu right under it */
-export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, children }: DropdownProps) {
+export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, shortcutKey, children }: DropdownProps) {
   const buttonRef = useRef<View>(null);
   // The anchor outlives `shown`: the menu keeps its place while the Modal fades out (LYR-324)
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -47,6 +50,7 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
     <>
       <Pressable
         ref={buttonRef}
+        {...(shortcutKey && shortcut(shortcutKey))}
         onPress={open}
         style={({ pressed }) => [
           plain ? styles.plainButton : link ? styles.linkButton : styles.button,

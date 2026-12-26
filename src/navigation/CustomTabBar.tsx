@@ -1,4 +1,5 @@
 import { useBooks } from '../store/useBooks';
+import { shortcut } from '../utils/webShortcuts';
 import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
 import { SIDEBAR_CHILDREN, tabInMode, tabInSidebar } from '../utils/appMode';
 import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
@@ -84,49 +85,58 @@ const TAB_META: Record<
     icon: IoniconName;
     iconFocused: IoniconName;
     label: string;
+    key: string;
   }
 > = {
   Editor: {
     icon: 'create-outline',
     iconFocused: 'create',
     label: 'Editor',
+    key: 'E',
   },
   Web: {
     icon: 'globe-outline',
     iconFocused: 'globe',
     label: 'Web',
+    key: '',
   },
   Learn: {
     icon: 'school-outline',
     iconFocused: 'school',
     label: 'Learn',
+    key: 'L',
   },
   Songs: {
     icon: 'musical-notes-outline',
     iconFocused: 'musical-notes',
     label: 'Songs',
+    key: 'S',
   },
   Words: {
     icon: 'book-outline',
     iconFocused: 'book',
     label: 'Words',
+    key: 'W',
   },
   // Books mode (LYR-187): Books in Songs' place
   Books: {
     icon: 'library-outline',
     iconFocused: 'library',
     label: 'Books',
+    key: 'B',
   },
   // Learn's Review and Write in Books mode (LYR-267), in the middle of the bar as in Songs mode
   BookLearn: {
     icon: 'school-outline',
     iconFocused: 'school',
     label: 'Learn',
+    key: 'L',
   },
   Read: {
     icon: 'reader-outline',
     iconFocused: 'reader',
     label: 'Read',
+    key: 'R',
   },
 };
 
@@ -198,6 +208,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           {/* A narrow sidebar gets a smaller name, so it stays whole beside the button */}
           {!collapsed && <Text style={[styles.appName, sidebarWidth < 215 && styles.appNameSmall]}>{appName}</Text>}
           <Pressable
+            {...shortcut('\\')}
             style={({ pressed }) => [styles.collapseButton, pressed && styles.itemPressed]}
             onPress={() => setCollapsed(!collapsed)}
             accessibilityRole="button"
@@ -222,6 +233,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           return (
             <Pressable
               key={route.key}
+              {...(meta.key && shortcut(meta.key))}
               style={({ pressed }) => [
                 styles.sideItem,
                 child && styles.sideItemChild,
@@ -304,6 +316,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         return (
           <Pressable
             key={route.key}
+            {...(meta.key && shortcut(meta.key))}
             style={({ pressed }) => [
               styles.bottomItem,
               focused && styles.bottomItemActive,

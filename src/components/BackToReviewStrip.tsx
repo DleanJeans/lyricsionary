@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React, { useEffect } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -51,7 +52,7 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
           <Animated.View style={[styles.fill, fill]} />
         </View>
       </View>
-      <TouchableOpacity style={styles.back} onPress={goBackToReview} accessibilityRole="button" accessibilityLabel="Back to review">
+      <TouchableOpacity {...shortcut('Q')} style={styles.back} onPress={goBackToReview} accessibilityRole="button" accessibilityLabel="Back to review">
         <Ionicons name="arrow-undo" size={16} color="#fff" />
         <Text style={[styles.backLabel, { fontSize: 14 }]}>Back</Text>
       </TouchableOpacity>

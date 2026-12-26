@@ -649,15 +649,16 @@ export default function SongsScreen() {
   );
 
   const closeSearchButton = (
-    <IconButton icon="close" label="Close song search" onPress={toggleSearch} />
+    <IconButton shortcutKey="Esc" icon="close" label="Close song search" onPress={toggleSearch} />
   );
 
   const searchToggleButton = (
-    <IconButton icon="search" label="Open song search" onPress={toggleSearch} />
+    <IconButton shortcutKey="Find" icon="search" label="Open song search" onPress={toggleSearch} />
   );
 
   const languageTabsToggle = (
     <IconButton
+      shortcutKey="G"
       icon="language-outline"
       label={showLanguageTabs ? 'Hide language filters' : 'Show language filters'}
       onPress={() => setShowLanguageTabs(!showLanguageTabs)}

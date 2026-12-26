@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
@@ -60,7 +61,7 @@ export default function LookupQuizPanel({ word, entry, language, quiz, onSkip, o
       <View style={styles.top} onLayout={(e) => setTopHeight(e.nativeEvent.layout.height)}>
         <View style={styles.header}>
           <View style={styles.side}>
-            <TouchableOpacity onPress={close} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
+            <TouchableOpacity {...shortcut('Esc')} onPress={close} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
           </View>
@@ -73,8 +74,9 @@ export default function LookupQuizPanel({ word, entry, language, quiz, onSkip, o
             {placeSwitch && <WordDetailsPlaceSwitch />}
             {entry && (
               <>
-                <HeaderIcon icon="eye-off-outline" label="Ignore" onPress={() => void ignoreAndDropAutoSaved(entry.word, language, entry, () => toggleIgnoredWord(entry.word, language), deleteWord)} />
+                <HeaderIcon shortcutKey="⇧X" icon="eye-off-outline" label="Ignore" onPress={() => void ignoreAndDropAutoSaved(entry.word, language, entry, () => toggleIgnoredWord(entry.word, language), deleteWord)} />
                 <HeaderIcon
+                  shortcutKey="⇧U"
                   icon="trash-outline"
                   label="Unsave word"
                   color={Colors.danger}

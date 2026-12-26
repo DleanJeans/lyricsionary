@@ -1,4 +1,5 @@
 import { quizBadgeText } from '../utils/quizBadge';
+import { shortcut } from '../utils/webShortcuts';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,10 +19,12 @@ export interface TabSwitchOption<K extends string> {
   /** With underline: a yellow dot, for a tab with unsaved edits (LYR-332) */
   dot?: boolean;
   accessibilityLabel?: string;
+  /** Web: Alt and this key pick the tab (LYR-474) */
+  shortcut?: string;
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false, cycleKey }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
@@ -37,7 +40,11 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   compact?: boolean;
   /** With underline: each icon above its name, so Settings' six tabs fit a phone (LYR-306) */
   stacked?: boolean;
+  /** Web: Alt and this key pick the tab after the open one, round the row (LYR-474) */
+  cycleKey?: string;
 }) {
+  const next = options[(options.findIndex((o) => o.key === selected) + 1) % options.length]?.key;
+  const keyOf = (o: TabSwitchOption<K>) => o.shortcut ?? (cycleKey && o.key === next ? cycleKey : undefined);
   if (underline) {
     return (
       <View style={styles.lineRow} accessibilityRole="tablist">
@@ -46,6 +53,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           return (
             <TouchableOpacity
               key={o.key}
+              {...(keyOf(o) && shortcut(keyOf(o)!))}
               style={[styles.lineTab, stacked && styles.lineTabStacked, on && styles.lineTabOn, o.disabled && styles.optionOff]}
               onPress={() => onSelect(o.key)}
               disabled={o.disabled}
@@ -76,6 +84,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
         return (
           <TouchableOpacity
             key={o.key}
+            {...(keyOf(o) && shortcut(keyOf(o)!))}
             style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}

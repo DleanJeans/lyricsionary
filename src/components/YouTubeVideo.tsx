@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import { NavigationContext } from '@react-navigation/native';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -67,7 +68,7 @@ export function PickVideoButton({ song }: { song: Song }) {
   const open = useYouTubePicker((s) => s.open);
   const label = song.youtube ? 'Change video' : 'Pick a video';
   return (
-    <TouchableOpacity style={styles.pick} onPress={() => open(song.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
+    <TouchableOpacity {...shortcut('M')} style={styles.pick} onPress={() => open(song.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
       <Text style={styles.pickText}>{label}</Text>
     </TouchableOpacity>
   );

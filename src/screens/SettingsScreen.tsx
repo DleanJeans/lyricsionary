@@ -53,7 +53,7 @@ function SettingsTabs({ selected, onSelect }: { selected: SettingsTab; onSelect:
   const pills = settingsTabsAsPills(width - (useIsWide() ? sidebar : 0) - SCREEN_PADDING * 2);
   return (
     <View style={[styles.tabs, pills && styles.tabsPills]}>
-      <TabSwitch options={[...SETTINGS_TABS]} selected={selected} onSelect={onSelect} underline={!pills} stacked={!pills} />
+      <TabSwitch options={SETTINGS_TABS.map((t, i) => ({ ...t, shortcut: String(i + 1) }))} selected={selected} onSelect={onSelect} underline={!pills} stacked={!pills} />
     </View>
   );
 }

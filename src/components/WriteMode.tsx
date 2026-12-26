@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { shortcut } from '../utils/webShortcuts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -696,6 +697,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
         <TouchableOpacity
+          {...shortcut('X')}
           style={styles.swap}
           onPress={() => {
             setTab('new');
@@ -715,6 +717,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       </View>
       {compact && (
         <TouchableOpacity
+          {...shortcut('V')}
           style={[styles.langPill, tab === 'saved' && styles.pillOn]}
           onPress={() => setTab(tab === 'saved' ? 'new' : 'saved')}
           accessibilityRole="button"

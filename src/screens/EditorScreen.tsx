@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { shortcut } from '../utils/webShortcuts';
 import { askExtensionToRead } from '../utils/extensionAutoRead';
 import { keepsFormLanguages, namesForImport, versionForImport, type LyricsRequest } from '../utils/extensionImport';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -1050,6 +1051,7 @@ export default function EditorScreen() {
       <View style={[styles.header, { justifyContent: buttonDisplayPositions }]}>
         {!isEditMode && currentSongId && (
           <TouchableOpacity
+            {...shortcut('Esc')}
             style={styles.iconButton}
             onPress={handleBack}
             accessibilityRole="button"
@@ -1073,6 +1075,7 @@ export default function EditorScreen() {
         <View style={styles.headerRight}>
           {isEditMode && (
             <TouchableOpacity
+              {...shortcut('N')}
               style={styles.iconButton}
               onPress={handleNew}
               accessibilityRole="button"
@@ -1277,7 +1280,7 @@ export default function EditorScreen() {
       <View style={styles.wideHeaderTop}>
       <View style={[styles.wideLead, isEditingMetadata && styles.wideLeadEditing]}>
         {!isEditMode && currentSongId && (
-          <TouchableOpacity style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
+          <TouchableOpacity {...shortcut('Esc')} style={styles.iconButton} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back to song">
             <Ionicons name="arrow-back" size={22} color={Colors.primary} />
           </TouchableOpacity>
         )}
@@ -1313,7 +1316,7 @@ export default function EditorScreen() {
         {isEditMode && (
           <View style={styles.wideNewGroup}>
             <View style={styles.wideDivider} />
-            <TouchableOpacity style={styles.wideNew} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
+            <TouchableOpacity {...shortcut('N')} style={styles.wideNew} onPress={handleNew} accessibilityRole="button" accessibilityLabel="Create new song">
               <Ionicons name="add" size={18} color={Colors.primary} />
               <Text style={styles.wideNewText}>New</Text>
             </TouchableOpacity>

@@ -20,6 +20,7 @@ export default function ModeSwitch({ current }: { current: AppMode }) {
   return (
     <View style={[styles.row, !fill && styles.small]}>
       <TabSwitch
+        cycleKey="X"
         fill={fill}
         options={[
           { key: 'songs', label: 'Songs', icon: 'musical-notes-outline' },

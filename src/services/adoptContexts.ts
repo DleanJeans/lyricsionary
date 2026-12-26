@@ -3,6 +3,7 @@ import { useStore, WORDS_KEY } from '../store/useStore';
 import { loadBookText } from './bookText';
 import { persist } from './storageWrites';
 import { moveToBook, orphanedBooks, sentenceFinder, titleKey } from '../utils/books/adopt';
+import { foldBookLineCopies } from '../utils/savedLine';
 import type { Book, BookPlace, WordContext } from '../types';
 
 interface Options {
@@ -16,7 +17,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /**
  * Moves words saved from a book that is no longer listed to the listed book with the same title that holds their
- * sentences (LYR-405). Runs after an import or reimport, at start, and after cloud sync brings words or books.
+ * sentences (LYR-405), then folds saved copies of a book's sentence into it (LYR-408). Runs after an import or reimport, at start, and after cloud sync brings words or books.
  */
 export function adoptOrphanedContexts(options: Options = {}): Promise<void> {
   const next = queue.then(() => adopt(options)).catch((e) => console.warn('Moving words to the reimported book failed', e));
@@ -53,4 +54,10 @@ async function adopt({ imported, booksShared }: Options): Promise<void> {
     useStore.setState({ words: moved });
     await persist(WORDS_KEY, () => JSON.stringify(useStore.getState().words));
   }
+  // Copies of a book's sentence that Look up saved without their book (LYR-408), after any move above
+  const words = useStore.getState().words;
+  const folded = foldBookLineCopies(words);
+  if (folded.every((w, i) => w === words[i])) return;
+  useStore.setState({ words: folded });
+  await persist(WORDS_KEY, () => JSON.stringify(useStore.getState().words));
 }

@@ -3,6 +3,7 @@ import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
+import { savedLineIndex } from '../utils/savedLine';
 import { withContextTranslation } from '../utils/books/besideSentence';
 import { HAS_WEB_TAB } from '../utils/webTab';
 import { withAbbreviationNote } from '../utils/abbreviationNote';
@@ -482,9 +483,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         const allContexts = withGroupContexts(existingWord);
         const uidFor = senseUidPicker(isNewLookup && !reopened ? [] : wordSensesRef.current, mkUid);
         if (allContexts.length > 0) {
-          const exactMatchIndex = allContexts.findIndex(({ c }) =>
-            c.songId === songId && c.bookId === bookId && c.context === lyricsLine && (c.occurrence || 1) === (routeOccurrence || 1)
-          );
+          const exactMatchIndex = savedLineIndex(allContexts.map(({ c }) => c), { context: lyricsLine || '', songId, bookId, occurrence: routeOccurrence });
           const hasNewContextFromLearn = (source === 'Learn' || quizLine) && lyricsLine && exactMatchIndex < 0;
 
           const mapContext = ({ c, ownerId }: { c: WordContext; ownerId?: string }): WordSenseData => ({
@@ -1769,6 +1768,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               songId={songId}
               songName={songName}
               artistName={artistName}
+              book={bookId ? { bookId, bookTitle, bookAt } : undefined}
               lyricsLine={lyricsLine}
               translationLine={translationLine}
               originalLanguages={originalLanguages}

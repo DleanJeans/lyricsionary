@@ -45,6 +45,7 @@ import { useReviewLog } from '../hooks/useReviewLog';
 import ReviewDoneView from './ReviewDoneView';
 import { currentScreenName, openReviewHistory, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
 import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../navigation/embeddedLookup';
+import { withSavedPlace } from '../utils/savedLine';
 import { lineWordsOf } from '../utils/lineWords';
 import { clearReviewResume, resumeReview, setReviewResume, type ReviewAside } from '../navigation/reviewResume';
 import PlayLineButton, { useLinePlayback } from './PlayLineButton';
@@ -971,7 +972,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   useEffect(() => () => clearReviewResume(show), [show]);
   // Look up: in the right panel when wide (LYR-123), the inline review staying put; a review dialog steps
   // aside until the panel closes. Else it steps aside for Look Up's own screen.
-  const lookUp = (params: LookupParams) => {
+  const lookUp = (asked: LookupParams) => {
+    // The quiz's line may be a book's sentence: Look up opens on that saved context, not a second one (LYR-408)
+    const params = withSavedPlace(asked, useStore.getState().words.find((w) => w.id === asked.wordId)?.contexts);
     if (openWordDetails(params, { beforeScreen: () => stepAside() }) === 'screen' || inline) return;
     stepAside();
     const stop = useEmbeddedLookup.subscribe((state) => {

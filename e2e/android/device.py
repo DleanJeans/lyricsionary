@@ -112,8 +112,8 @@ def screenshot(name):
     return path
 
 
-def words_on_screen():
-    """Where each drawn word is, read off a screenshot: the app draws a paragraph as one view."""
+def words_on_screen(widths=False):
+    """Each drawn word and its middle, read off a screenshot: the app draws a paragraph as one view."""
     with tempfile.TemporaryDirectory() as folder:
         shot = os.path.join(folder, 's.png')
         with open(shot, 'wb') as f:
@@ -125,12 +125,21 @@ def words_on_screen():
         cells = line.split('\t')
         if len(cells) == 12 and cells[11].strip():
             left, top, width, height = (int(c) for c in cells[6:10])
-            words.append((cells[11].strip().strip('.,!?'), left + width // 2, top + height // 2))
+            word = (cells[11].strip().strip('.,!?'), left + width // 2, top + height // 2)
+            words.append((*word, width) if widths else word)
     if not words:
         with open(os.path.join(OUT, 'ocr-debug.txt'), 'a') as f:
             f.write(f'{read.stderr.decode(errors="replace")[:2000]}\noutput ({len(tsv)} characters):\n{tsv[:2000]}\n')
         screenshot('unread')
     return words
+
+
+def word_at(word):
+    """The middle of a word on screen, or None. Frames drawn around words make tesseract read neighbors as one."""
+    for text, x, y, width in words_on_screen(widths=True):
+        start = text.find(word)
+        if start >= 0:
+            return x - width // 2 + int(width * (start + len(word) / 2) / len(text)), y
 
 
 def pid():

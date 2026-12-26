@@ -141,9 +141,9 @@ def test_read_header():
 
 
 def locate(word):
-    found = [(x, y) for text, x, y in device.words_on_screen() if text == word]
+    found = device.word_at(word)
     assert found, f'"{word}" not read off the screen: {[w for w, _, _ in device.words_on_screen()][:60]}'
-    return found[0]
+    return found
 
 
 def test_phrase():

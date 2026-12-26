@@ -37,6 +37,7 @@ import HoldToDeleteButton from './HoldToDeleteButton';
 import PronunciationAudio from './PronunciationAudio';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
+import LowercaseIcon from './LowercaseIcon';
 import { hasSenses, meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { wordsLineContext } from '../utils/wordsSource';
@@ -260,7 +261,7 @@ function WordCard({
                     accessibilityRole="button"
                     accessibilityLabel="Lowercase word and meanings"
                   >
-                    <Ionicons name="text-outline" size={20} color={Colors.textSecondary} />
+                    <LowercaseIcon size={20} color={Colors.textSecondary} />
                   </TouchableOpacity>
                 )}
                 {onRemove && (

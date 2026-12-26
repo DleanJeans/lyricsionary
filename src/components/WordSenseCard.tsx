@@ -9,6 +9,7 @@ import { Colors, Radius, ui } from '../constants/theme';
 import MarqueeRow from './MarqueeRow';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
+import LowercaseIcon from './LowercaseIcon';
 import type { BookPlace, HighlightPart, Song } from '../types';
 import { findPickedHighlight } from '../utils/definitionHighlight';
 import { labelOfPick, pickedParts, wordsOfPick } from '../utils/translationPick';
@@ -437,26 +438,36 @@ export default function WordSenseCard({
           </TouchableOpacity>
         )}
         <View style={styles.contextDefinitionField}>
-          <TextInput
-            {...ENTER_SAVES}
-            style={[styles.rowInput, canLowercase && styles.fieldInputWithButton]}
-            value={shown}
-            onChangeText={(typed) => {
-              const next = typedOver(typed, definition, shownType, definitionSuggestions);
-              setReplaced(undefined);
-              onDefinitionChange(next.definition, undefined, next.partOfSpeech);
-            }}
-            placeholder="Definition"
-            numberOfLines={1}
-            placeholderTextColor={Colors.textMuted}
-          />
+          {/* Sized to the meaning, so the lowercase button follows it: an invisible copy of the text sets the size
+              and the input fills it. A long meaning wraps, so the input is multiline but takes no line breaks */}
+          <View style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill]}>
+            <Text style={styles.meaningMeasure}>{shown || 'Definition'}</Text>
+            <TextInput
+              {...ENTER_SAVES}
+              style={styles.meaningInput}
+              value={shown}
+              onChangeText={(text) => {
+                const next = typedOver(text.replace(/\s*\n\s*/g, ' '), definition, shownType, definitionSuggestions);
+                setReplaced(undefined);
+                onDefinitionChange(next.definition, undefined, next.partOfSpeech);
+              }}
+              placeholder="Definition"
+              placeholderTextColor={Colors.textMuted}
+              onKeyPress={(e) => { if (e.nativeEvent.key === 'Enter') (e as any).preventDefault?.(); }}
+              multiline
+              blurOnSubmit
+              scrollEnabled={false}
+            />
+          </View>
           {canLowercase && (
             <TouchableOpacity
               style={styles.lowercaseButton}
               onPress={() => onDefinitionChange(definition.toLowerCase())}
+              hitSlop={8}
+              accessibilityRole="button"
               accessibilityLabel="Make definition lowercase"
             >
-              <Text style={styles.lowercaseButtonText}>aa</Text>
+              <LowercaseIcon size={18} color={Colors.primaryLight} />
             </TouchableOpacity>
           )}
         </View>
@@ -651,6 +662,9 @@ const ARROW_SIZE = 32;
 const SUGGESTION_HEIGHT = 36;
 // The hold hint shows from this many highlighted words
 const HINT_WORDS = 3;
+const LOWERCASE_HEIGHT = 28;
+// The meaning and its invisible copy must lay out alike
+const MEANING_TEXT = { fontSize: 15, lineHeight: 20, paddingVertical: (ROW_HEIGHT - 2 - 20) / 2 };
 
 const styles = StyleSheet.create({
   typeRow: {
@@ -844,13 +858,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     overflow: 'hidden',
   },
-  rowInput: {
-    flex: 1,
-    paddingVertical: 0,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    color: Colors.text,
-  },
   ipaInput: {
     width: 130,
     paddingVertical: 2,
@@ -870,11 +877,36 @@ const styles = StyleSheet.create({
   contextDefinitionField: {
     flex: 1,
     minWidth: 120,
-    height: ROW_HEIGHT - 2,
-    justifyContent: 'center',
+    minHeight: ROW_HEIGHT - 2,
+    flexDirection: 'row',
+    // The button stays by the last line of a wrapped meaning
+    alignItems: 'flex-end',
+    paddingLeft: 12,
+    paddingRight: 8,
   },
-  fieldInputWithButton: {
-    paddingRight: 40,
+  meaningWrap: {
+    flexShrink: 1,
+    // Room for the caret, so the input doesn't wrap before its invisible copy does
+    paddingRight: 2,
+  },
+  meaningWrapFill: {
+    flexGrow: 1,
+  },
+  meaningMeasure: {
+    ...MEANING_TEXT,
+    opacity: 0,
+  },
+  meaningInput: {
+    ...MEANING_TEXT,
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 0,
+    color: Colors.text,
+    textAlignVertical: 'top',
+    overflow: 'hidden',
   },
   takeBack: {
     flexDirection: 'row',
@@ -917,19 +949,16 @@ const styles = StyleSheet.create({
     color: Colors.warning,
   },
   lowercaseButton: {
-    position: 'absolute',
-    right: 6,
+    marginLeft: 8,
+    marginBottom: (ROW_HEIGHT - 2 - LOWERCASE_HEIGHT) / 2,
+    height: LOWERCASE_HEIGHT,
+    minWidth: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.surfaceLight,
     borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  lowercaseButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.primaryLight,
   },
   emojiButton: {
     width: ROW_HEIGHT,

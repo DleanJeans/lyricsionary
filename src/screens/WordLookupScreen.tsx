@@ -37,6 +37,7 @@ import { getWiktionaryBaseForm, getWiktionaryDefinitions, getWiktionaryLanguage,
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
+import LowercaseIcon from '../components/LowercaseIcon';
 import WordTransformButtons from '../components/WordTransformButtons';
 import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../components/CompoundSplitEditor';
 import { isGermanLanguage } from '../languages/german';
@@ -1872,7 +1873,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             accessibilityRole="button"
             accessibilityLabel="Lowercase word and meanings"
           >
-            <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
+            <LowercaseIcon size={16} color={Colors.primaryLight} />
             <Text style={styles.lowercaseText}>Lowercase “{existingWord.word}” and its meanings</Text>
           </TouchableOpacity>
         )}
@@ -1887,7 +1888,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             accessibilityRole="button"
             accessibilityLabel="Lowercase word"
           >
-            <Ionicons name="text-outline" size={16} color={Colors.primaryLight} />
+            <LowercaseIcon size={16} color={Colors.primaryLight} />
             <Text style={styles.lowercaseText}>Lowercase “{displayWord}”</Text>
           </TouchableOpacity>
         )}

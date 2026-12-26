@@ -15,6 +15,8 @@ export interface ElementLook {
   bold: boolean;
   italic: boolean;
   caps: boolean;
+  /** Raised above the line by the stylesheet, as a footnote's number is in books that don't use <sup> (LYR-314) */
+  raised?: boolean;
   align?: 'center' | 'right';
   /** The bordered element around the text: the same object for all the text in one box */
   box?: object;
@@ -48,7 +50,7 @@ interface Rule {
 type RuleIndex = Map<string, Rule[]>;
 
 const PLAIN: ElementLook = { size: 1, bold: false, italic: false, caps: false, inset: false };
-const USED = /^(font|font-size|font-weight|font-style|font-variant|font-variant-caps|text-align|margin|margin-left|border|border-(top|right|bottom|left)|border-(style|width)|border-(top|right|bottom|left)-(style|width))$/;
+const USED = /^(font|font-size|font-weight|font-style|font-variant|font-variant-caps|vertical-align|top|text-align|margin|margin-left|border|border-(top|right|bottom|left)|border-(style|width)|border-(top|right|bottom|left)-(style|width))$/;
 const HEADING_SIZES: Record<string, number> = { h1: 2, h2: 1.5, h3: 1.17, h4: 1, h5: 0.83, h6: 0.67 };
 const ITALIC_TAGS = new Set(['i', 'em', 'cite', 'dfn', 'var']);
 const BOLD_TAGS = new Set(['b', 'strong', 'th']);
@@ -217,6 +219,10 @@ function lookOf(tag: string, d: Declarations, attribs: Record<string, string>, p
   if (d['font-style'] && d['font-style'] !== 'inherit') look.italic = /^(italic|oblique)/.test(d['font-style']);
   const variant = d['font-variant-caps'] ?? d['font-variant'];
   if (variant && variant !== 'inherit') look.caps = /small-caps/.test(variant);
+
+  // A table cell's vertical-align: top raises nothing
+  const vertical = d['vertical-align'];
+  if (vertical === 'super' || ((tag === 'a' || tag === 'span' || tag === 'sup') && (/^(top|text-top)$/.test(vertical ?? '') || /^0*\.?0*[1-9][\d.]*(em|ex|px|pt|%)$/.test(vertical ?? '') || /^-0*\.?0*[1-9]/.test(d.top ?? '')))) look.raised = true;
 
   const align = d['text-align'] ?? (tag === 'center' ? 'center' : attribs.align?.toLowerCase());
   if (align && align !== 'inherit') look.align = align === 'center' ? 'center' : align === 'right' || align === 'end' ? 'right' : undefined;

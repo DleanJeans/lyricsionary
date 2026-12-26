@@ -204,12 +204,22 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const startOf = (i: number) => tokenEnds[i] - textWords[i].length;
   // A word's font in a book that prints it in italics, bold or small capitals
   const fontOf = (i: number) => (input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - textWords[i].length, tokenEnds[i]), input.bold) : undefined);
+  const tailFont = (i: number) =>
+    input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - tails.get(i)!.length, tokenEnds[i]), input.bold) : undefined;
   // Each footnote mark follows the word it was written after
   const marksAfter = new Map<number, NonNullable<LyricLineInput['notes']>>();
   for (const note of input.notes ?? []) {
     let token = textWords.findIndex((w, i) => !!w.trim() && tokenEnds[i] >= note.at);
     if (token < 0) token = textWords.length - 1;
     marksAfter.set(token, [...(marksAfter.get(token) ?? []), note]);
+  }
+  // Punctuation a mark came before in its word, e.g. the ) of trailhead¹): drawn after the mark, in its own font
+  const tails = new Map<number, string>();
+  for (const [token, notes] of marksAfter) {
+    const start = tokenEnds[token] - textWords[token].length;
+    const cut = Math.max(...notes.map((note) => note.at)) - start;
+    const tail = textWords[token].slice(cut);
+    if (cut > 0 && tail && !/[\p{L}\p{N}]/u.test(tail)) tails.set(token, tail);
   }
   // Words of a phrase that sit apart, e.g. hört and auf of hört … auf, show and select as the phrase
   const wordOccurrences = { ...occurrenceMap };
@@ -252,16 +262,16 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
         if (input.justifyGap !== undefined) {
           if (!word.trim()) return null;
-          const drawn = withMarks(withBand(renderWord(word, i), i), i);
+          const drawn = drawWord(word, i);
           // Words with no space between them, e.g. "Ich—" "du", take back the parent's gap
           if (textWords[i + 1]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
           return drawn;
         }
-        if (!runStart && !runEnd) return <React.Fragment key={i}>{withMarks(withBand(renderWord(word, i), i), i)}</React.Fragment>;
+        if (!runStart && !runEnd) return <React.Fragment key={i}>{drawWord(word, i)}</React.Fragment>;
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             {!!runStart && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runStart)}</Text>}
-            {withMarks(withBand(renderWord(word, i), i), i)}
+            {drawWord(word, i)}
             {!!runEnd && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runEnd)}</Text>}
           </View>
         );
@@ -269,6 +279,10 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     </View>
   );
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
+  function drawWord(word: string, i: number): ReactElement<{ style?: any }> {
+    const tail = tails.get(i);
+    return withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i);
+  }
   // The band behind a word of the sentence being said: under its text only, so it's one even strip whatever sits above the words
   function withBand(drawn: ReactElement<{ style?: any; children?: ReactNode }>, i: number): ReactElement<{ style?: any }> {
     // The band's place is kept in a line that isn't said, or its words would be built again as the voice comes and goes
@@ -293,6 +307,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             <Text style={{ fontSize: fontSize * 0.65, lineHeight: fontSize, color: Colors.primary }}>{mark.label}</Text>
           </Pressable>
         ))}
+        {tails.has(i) && (
+          <Text style={{ ...tailFont(i), fontSize, lineHeight: lineH, color: lastWordColor }}>{tails.get(i)}</Text>
+        )}
       </View>
     );
   }

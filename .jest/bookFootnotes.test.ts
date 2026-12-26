@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { insertMarks, raisedMark } from '../src/utils/books/footnotes';
-import { parseEpub } from '../src/utils/books/epub';
+import { parseEpub, PARSER_VERSION } from '../src/utils/books/epub';
 import { cleanLyricWord, splitEdgePunctuation } from '../src/utils/cleanLyrics';
 import { placeRemapper, sharedText } from '../src/utils/books/remap';
 
@@ -94,4 +94,44 @@ describe('bracketed footnote numbers', () => {
     expect(splitEdgePunctuation('foutu[10].”')).toEqual({ leading: '', core: 'foutu', trailing: '[10].”' });
     expect(splitEdgePunctuation('(mich?)')).toEqual({ leading: '(', core: 'mich', trailing: '?)' });
   });
+});
+
+// Each way an EPUB writes a mark, with made-up text (LYR-314)
+describe('shapes of a footnote mark', () => {
+  const note = '<p id="n1"><a href="c.xhtml#gone">1</a>.\u2002A made-up note.</p>';
+  const one = (chapter: string, notes = note, head = '') => {
+    const c = chapterOf(`${head}<p>${chapter}</p>`, notes);
+    return { text: c.paragraphs.map((p) => p.join(' ')).join('|'), labels: (c.notes ?? []).map((n) => n.label) };
+  };
+  const found = { text: 'Say (in English doorstep) now.', labels: ['1'] };
+
+  it.each([
+    ['a link after an empty anchor, raised by a class', '<span class="i">doorstep</span><span id="a1"></span><a href="notes.xhtml#n1" class="up">1</a>', '<style>.up { vertical-align: 70%; font-size: 0.6em }</style>'],
+    ['a bare link against the word', 'doorstep<a href="notes.xhtml#n1">1</a>', ''],
+    ['inside em', '<em>doorstep<a href="notes.xhtml#n1">1</a></em>', ''],
+    ['right after em', '<em>doorstep</em><a href="notes.xhtml#n1">1</a>', ''],
+    ['sup inside the link', 'doorstep<a href="notes.xhtml#n1"><sup>1</sup></a>', ''],
+    ['the link inside sup', 'doorstep<sup><a href="notes.xhtml#n1">1</a></sup>', ''],
+    ['raised by the class of a span around the link', 'doorstep <span class="up"><a href="notes.xhtml#n1">1</a></span>', '<style>.up { vertical-align: super }</style>'],
+    ['raised by the class of a span inside the link', 'doorstep <a href="notes.xhtml#n1"><span class="up">1</span></a>', '<style>.up { position: relative; top: -0.5em }</style>'],
+    ['with brackets', 'doorstep<span>[</span><a href="notes.xhtml#n1">1</a><span>]</span>', ''],
+    ['in parentheses inside the link', 'doorstep<sup><a href="notes.xhtml#n1">(1)</a></sup>', ''],
+    ['role noteref', 'doorstep<a role="doc-noteref" href="notes.xhtml#n1">1</a>', ''],
+    ['epub:type noteref', 'doorstep <a epub:type="noteref" href="notes.xhtml#n1">1</a>', ''],
+    ['a link to the notes page as a whole', 'doorstep<a href="notes.xhtml">1</a>', ''],
+    ['a spaced link to a notes page whose note starts with the number', 'doorstep <a href="notes.xhtml#n1">1</a>', ''],
+  ])('%s', (_, mark, head) => {
+    expect(one(`Say (in English ${mark}) now.`, note, head)).toEqual(found);
+  });
+
+  it('leaves ordinary numbers and links as text', () => {
+    expect(one('H<sub>2</sub>O and H<a href="notes.xhtml#n1">2</a>O on the 2<sup>nd</sup> day.').text).toBe('H2O and H2O on the 2nd day.');
+    expect(one('See chapter <a href="notes.xhtml#h">3</a>, or ch<a href="notes.xhtml#h">4</a>.', '<div><h1 id="h">3. A chapter</h1></div>')).toEqual({ text: 'See chapter 3, or ch4.', labels: [] });
+    expect(one('See page <a href="notes.xhtml#p9">9</a>.', '<p id="p9">Page nine text.</p>')).toEqual({ text: 'See page 9.', labels: [] });
+    expect(one('In 1995<a href="http://x.org/#a">1</a> it was.').labels).toEqual([]);
+  });
+});
+
+it('has a new importer version, so books read before are read again', () => {
+  expect(PARSER_VERSION).toBeGreaterThan(1);
 });

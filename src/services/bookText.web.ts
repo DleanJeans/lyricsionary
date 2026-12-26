@@ -59,6 +59,13 @@ type PermissionHandle = BookFileRef & {
   requestPermission?: (d: ReadPermission) => Promise<PermissionState>;
 };
 
+/** Whether the browser still allows reading the file without asking */
+export async function canReadQuietly(ref: BookFileRef): Promise<boolean> {
+  const handle = ref as PermissionHandle;
+  if (!handle.queryPermission) return true;
+  return (await handle.queryPermission({ mode: 'read' }).catch(() => 'denied')) === 'granted';
+}
+
 /** The bytes of a file picked before; throws when it was moved or deleted, or the browser doesn't allow it */
 export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
   const handle = ref as PermissionHandle;

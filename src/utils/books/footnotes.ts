@@ -16,10 +16,15 @@ export interface NoteLink {
   sup: boolean;
   /** A number in square brackets, e.g. [10] (LYR-467) */
   bracketed?: boolean;
+  /** Right after a word or its punctuation, with no space between, e.g. trailhead1 */
+  glued?: boolean;
 }
 
 /** The note a link points to, or undefined when the link isn't a footnote's */
 export type NoteResolver = (link: NoteLink, label: string) => string | undefined;
+
+/** Whether a link's file is one of the book's notes pages */
+export const isNotesFile = (href: string) => NOTE_FILE.test(href.split('#')[0].split('/').pop()!.replace(/\.x?html?$/i, ''));
 
 const MAX_NOTE_LENGTH = 4000;
 /** 1, [12], (a), *, † ... */
@@ -27,6 +32,9 @@ const MARK = /^\s*[[(]?\s*(\d{1,4}|[*†‡§¶]{1,3}|[a-z]|[ivxl]{1,5})\s*[\])]
 /** An arrow back to the text */
 const BACK_ARROW = /^\s*[[(]?\s*[↩↑⤴^←]\uFE0E?\s*[\])]?\s*$/;
 const NOTE_NAMES = /note|(^|[^a-z])(fn|ftn|edn)[-_]?\d|[-_](ftn|edn)|_ftn|_edn/i;
+/** A file that holds the book's notes, by its name */
+const NOTE_FILE = /(foot|end|rear)?notes?([-_.\d]|$)|(^|[-_])(fn|ftn)[-_.\d]/i;
+const HEADING = /^h[1-6]$/;
 const NOTE_BLOCKS = new Set(['p', 'li', 'aside', 'div', 'dd', 'dt', 'td', 'blockquote', 'section', 'tr']);
 const LINE_TAGS = new Set(['p', 'li', 'div', 'br', 'tr', 'dd', 'dt', 'blockquote']);
 
@@ -75,6 +83,12 @@ function cleanNote(text: string, label: string): string {
   return out.length > MAX_NOTE_LENGTH ? `${out.slice(0, out.lastIndexOf(' ', MAX_NOTE_LENGTH))} …` : out;
 }
 
+/** Whether a note's text begins with its own number, typed or as a link back */
+const startsWithLabel = (node: Node, label: string) => {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^\\s*[[(]?\\s*${escaped}(?![\\p{L}\\p{N}])`, 'u').test(rawText(node));
+};
+
 /** Whether something in `block` links back to the element `id` */
 const linksBack = (block: Node, id: string): boolean =>
   (block.name === 'a' && block.attribs?.href?.split('#')[1] === id) || (block.children ?? []).some((c) => linksBack(c, id));
@@ -95,10 +109,33 @@ export function noteFinder(read: (path: string) => string | undefined, resolve: 
     }
     return ids;
   };
+  const isHeading = (node: Node): boolean => {
+    for (let n: Node | null | undefined = node; n; n = n.parent) if (HEADING.test(tagName(n))) return true;
+    const first = node.children?.find((c) => c.type === 'tag' || c.data?.trim());
+    return !!first && HEADING.test(tagName(first));
+  };
+  const noteStarting = (path: string, label: string): string | undefined => {
+    const xhtml = read(path);
+    if (!xhtml) return undefined;
+    let found: string | undefined;
+    const visit = (node: Node) => {
+      if (found !== undefined) return;
+      const inner = node.children?.some((c) => c.type === 'tag' && NOTE_BLOCKS.has(tagName(c)));
+      if (node.type === 'tag' && NOTE_BLOCKS.has(tagName(node)) && !inner && startsWithLabel(node, label)) {
+        found = cleanNote(rawText(node).replace(/\s+/g, ' '), label) || undefined;
+        return;
+      }
+      node.children?.forEach(visit);
+    };
+    visit(parseDocument(xhtml) as unknown as Node);
+    return found;
+  };
   return (basePath: string): NoteResolver =>
     (link, label) => {
       const hash = link.href.indexOf('#');
-      if (hash < 0 || /^[a-z]+:/i.test(link.href)) return undefined;
+      if (/^[a-z]+:/i.test(link.href)) return undefined;
+      // A link to a notes page as a whole: its note is the one that starts with the mark's number
+      if (hash < 0) return isNotesFile(link.href) ? noteStarting(resolve(basePath, link.href), label) : undefined;
       const anchor = decodeURIComponent(link.href.slice(hash + 1));
       const path = hash === 0 ? basePath : resolve(basePath, link.href);
       const target = idsOf(path).get(anchor);
@@ -117,7 +154,13 @@ export function noteFinder(read: (path: string) => string | undefined, resolve: 
 
       const named = NOTE_NAMES.test(`${anchor} ${link.className ?? ''}`) || /note/i.test(block.attribs?.['epub:type'] ?? block.attribs?.role ?? '');
       // A plain link with a number (a contents page, a page reference) isn't a footnote unless the note links back
-      if (!link.noteref && !link.sup && !link.bracketed && !named && !(link.id && linksBack(block, link.id))) return undefined;
+      const marked = link.noteref || link.sup || link.bracketed || named || !!(link.id && linksBack(block, link.id));
+      if (!marked) {
+        // A link into a heading leads to a chapter, not a note
+        if (isHeading(target) || isHeading(block)) return undefined;
+        const ownNumber = isNotesFile(link.href) && startsWithLabel(block, label);
+        if (!link.glued && !ownNumber) return undefined;
+      }
       return cleanNote(noteText(block), label) || undefined;
     };
 }

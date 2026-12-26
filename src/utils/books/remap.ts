@@ -69,8 +69,8 @@ export const hasNewerText = (a: Pick<Book, 'textAt'>, b: Pick<Book, 'textAt'>) =
  * What a book's record says about its text, taken along whole when that text is the newer one (LYR-442). The place
  * goes with it, since it counts that text's chapters
  */
-export const textFields = ({ textAt, chapters, wordCount, position, fileHash }: Book): Pick<Book, 'textAt' | 'chapters' | 'wordCount' | 'position' | 'fileHash'> => ({
-  textAt, chapters, wordCount, position, fileHash,
+export const textFields = ({ textAt, chapters, wordCount, position, fileHash, parser }: Book): Pick<Book, 'textAt' | 'chapters' | 'wordCount' | 'position' | 'fileHash' | 'parser'> => ({
+  textAt, chapters, wordCount, position, fileHash, ...(parser ? { parser } : {}),
 });
 
 /** How much of a book's old text (its paragraphs) is still in the new text, 0 to 1, to tell the same book from another */

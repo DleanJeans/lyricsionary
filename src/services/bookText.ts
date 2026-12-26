@@ -77,6 +77,11 @@ export async function deleteBookFileRef(bookId: string): Promise<void> {
   if (gone !== undefined) await AsyncStorage.setItem(FILES_KEY, JSON.stringify(rest));
 }
 
+/** Android keeps access to a picked file, so reading it asks nothing */
+export async function canReadQuietly(_ref: BookFileRef): Promise<boolean> {
+  return true;
+}
+
 /** The bytes of a file picked before; throws when it was moved or deleted */
 export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
   const { File } = fileSystem();

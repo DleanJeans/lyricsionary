@@ -9,6 +9,7 @@ import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
 import { chapterList, hasNewerText, placeRemapper, sharedText, textFields } from '../utils/books/remap';
+import { PARSER_VERSION } from '../utils/books/epub';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
@@ -102,6 +103,7 @@ export const useBooks = create<BooksState>((set, get) => ({
       languages: details.languages,
       format: 'epub',
       fileHash: details.fileHash,
+      parser: PARSER_VERSION,
       ...(details.driveFileId ? { driveFileId: details.driveFileId } : {}),
       chapters: chapterList(parsed.chapters),
       wordCount: countBookWords(parsed.chapters).words,
@@ -125,6 +127,7 @@ export const useBooks = create<BooksState>((set, get) => ({
     const old = book.notHere ? null : await loadBookText(id).catch(() => null);
     if (old && JSON.stringify(old.chapters) === JSON.stringify(parsed.chapters)) {
       if (newFile.fileHash) get().updateBook(id, newFile);
+      if (book.parser !== PARSER_VERSION) get().patchBook(id, { parser: PARSER_VERSION });
       return null;
     }
     // Another file picked by mistake (say, the book's translation) would scatter its place and contexts
@@ -145,6 +148,7 @@ export const useBooks = create<BooksState>((set, get) => ({
       position: { chapter: position.chapter, paragraph: position.paragraph },
       // Drive gets the new text, and other devices download it again
       textAt: Date.now(),
+      parser: PARSER_VERSION,
       notHere: false,
     });
     return remap;

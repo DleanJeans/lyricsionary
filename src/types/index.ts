@@ -190,6 +190,8 @@ export interface Book {
   updatedAt?: number;
   /** When the book's text was last rebuilt from its file imported again (LYR-227), to save it to Drive again and download it on other devices */
   textAt?: number;
+  /** The importer's version its text was made with, so an older one is read again from its file (LYR-314) */
+  parser?: number;
   /** When the book's text was saved to the app's Google Drive folder, so other devices can download it (LYR-219) */
   driveAt?: number;
   /** The coverAt of the cover saved to Drive, to save it again once it's replaced */

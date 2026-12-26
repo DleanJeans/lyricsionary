@@ -3,9 +3,12 @@ import { Parser } from 'htmlparser2';
 import { getLanguageNameFromCode } from '../../constants/languages';
 import type { BookChapter, BookNote, BookParagraphStyle } from '../../types';
 import { lookFinder, type ElementLook, type LookReader } from './epubStyles';
-import { markLabel, noteFinder, typedNoteFinder, type NoteLink, type NoteResolver } from './footnotes';
+import { isNotesFile, markLabel, noteFinder, typedNoteFinder, type NoteLink, type NoteResolver } from './footnotes';
 import { paragraphStyles, runsOf, TITLE_SIZE, type ParagraphLook } from './paragraphStyles';
 import { splitSentences } from './sentences';
+
+/** Raised when the importer reads books differently, so books already here are read again (services/refreshOldBooks) */
+export const PARSER_VERSION = 2;
 
 /**
  * Reads an EPUB (a zip of XHTML chapters) into a book's text for Books mode (LYR-187): its title, author and
@@ -115,7 +118,7 @@ export function xhtmlParagraphs(
 ): { heading?: string; paragraphs: string[]; anchors: Map<string, number>; notes: (ParagraphNote[] | undefined)[]; looks: ParagraphLook[] } {
   const paragraphs: string[] = [];
   const notes: (ParagraphNote[] | undefined)[] = [];
-  const marks: { label: string; text: string }[] = [];
+  const marks: { label: string; text: string; weak?: boolean }[] = [];
   // The link being read that may be a footnote's mark, and how deep in <sup> we are
   let link: (NoteLink & { from: number; headingFrom: number; depth: number }) | null = null;
   let supDepth = 0;
@@ -163,8 +166,17 @@ export function xhtmlParagraphs(
       if (dropped.has(i)) continue;
       const mark = marks[current.charCodeAt(i) - MARK_BASE];
       if (mark) {
+        const { weak, ...note } = mark;
+        // Only its place said it was a note, and letters go on after it: part of the word, as the 2 of H2O
+        if (weak && /\p{L}/u.test(current[i + 1] ?? '')) {
+          for (const c of mark.label) {
+            text += c;
+            textLooks.push(currentLooks[i]);
+          }
+          continue;
+        }
         dropSpace();
-        found.push({ at: text.length, ...mark });
+        found.push({ at: text.length, ...note });
         continue;
       }
       const space = /\s/.test(current[i]);
@@ -195,8 +207,10 @@ export function xhtmlParagraphs(
         const noteref = !!attrs['epub:type']?.includes('noteref') || attrs.role === 'doc-noteref';
         if (name === 'sup') supDepth++;
         if (name === 'sup' && link) link.sup = true;
-        if (name === 'a' && !link && (attrs.href?.includes('#') || noteref)) {
-          link = { href: attrs.href ?? '', id: attrs.id ?? attrs.name, className: attrs.class, noteref, sup: supDepth > 0, from: current.length, headingFrom: headingText.length, depth: 0 };
+        const raised = !!open[open.length - 1]?.raised;
+        if (link && raised) link.sup = true;
+        if (name === 'a' && !link && attrs.href !== undefined && (attrs.href.includes('#') || noteref || isNotesFile(attrs.href))) {
+          link = { href: attrs.href ?? '', id: attrs.id ?? attrs.name, className: attrs.class, noteref, sup: supDepth > 0 || raised, from: current.length, headingFrom: headingText.length, depth: 0 };
         } else if (noteref && name !== 'a') {
           skipDepth++;
           return;
@@ -240,7 +254,11 @@ export function xhtmlParagraphs(
           // A mark follows the text it's about: a number at a paragraph's start is the note's own, linking back
           const follows = !!current.slice(0, link.from).trim();
           const bracketed = !!label && /^\d+$/.test(label) && (/^\s*\[/.test(marked) || /\[\s*$/.test(current.slice(0, link.from)));
-          const text = label && follows ? resolveNote?.({ ...link, bracketed }, label) : undefined;
+          const glued = !!label && /^\d+$/.test(label) && /[\p{L}\p{M}\p{N}.,;:!?»”’"')\]]$/u.test(current.slice(0, link.from));
+          const resolved = label && follows ? resolveNote?.({ ...link, bracketed, glued }, label) : undefined;
+          // Would it still be a note with a space before it? If not, it's one only when the word ends at it
+          const weak = !!resolved && glued && !resolveNote?.({ ...link, bracketed, glued: false }, label!);
+          const text = resolved;
           if (text || link.noteref) {
             current = current.slice(0, link.from);
             currentLooks.length = current.length;
@@ -249,7 +267,7 @@ export function xhtmlParagraphs(
           if (text && label) {
             current += String.fromCharCode(MARK_BASE + marks.length);
             currentLooks.push(seen.length - 1);
-            marks.push({ label, text });
+            marks.push({ label, text, weak });
           }
           link = null;
         } else if (link && link.depth > 0) link.depth--;

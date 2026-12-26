@@ -420,8 +420,8 @@ export async function listDriveFolders(parentId = 'root'): Promise<DriveFile[] |
  * The bytes of the Drive file a book was imported from (LYR-359), or null when it's gone or Drive can't be used
  * here (signed out, not allowed). Call it from a click. Throws when Drive fails otherwise, e.g. offline.
  */
-export async function readDriveFolderFile(fileId: string): Promise<Uint8Array | null> {
-  return withToken([APPDATA_SCOPE, READONLY_SCOPE], true, async (token) => ((await fileExists(token, fileId)) ? readFileBytes(token, fileId) : null));
+export async function readDriveFolderFile(fileId: string, { interactive = true } = {}): Promise<Uint8Array | null> {
+  return withToken([APPDATA_SCOPE, READONLY_SCOPE], interactive, async (token) => ((await fileExists(token, fileId)) ? readFileBytes(token, fileId) : null));
 }
 
 /** Sets or clears the import folder; a new folder is checked at once */

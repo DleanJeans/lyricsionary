@@ -48,6 +48,7 @@ import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
 import { adoptOrphanedContexts } from './src/services/adoptContexts';
 import { startLevelRecorder } from './src/services/levelRecorder';
 import { startDriveBooks } from './src/services/driveBooks';
+import { refreshOldBooks } from './src/services/refreshOldBooks';
 import CoverShrinker from './src/components/CoverShrinker';
 import { loadDeviceVoices } from './src/services/deviceVoices';
 import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
@@ -313,6 +314,8 @@ function AppContent() {
       startLevelRecorder();
       // Books' text and covers in Google Drive, and the Drive import folder (LYR-219)
       startDriveBooks();
+      // Books an older importer read are read again from their files (LYR-314), once the first screen has settled
+      setTimeout(() => void refreshOldBooks().catch(() => {}), 3000);
     }
     // The loading screen gets a frame to show its words before the review is built
     const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));

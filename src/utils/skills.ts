@@ -237,11 +237,22 @@ export function skillScores(word: SkillWord): Partial<Record<Skill, number>> {
   return result;
 }
 
+/** Whether only an extra type gives the word this skill, e.g. Writing from Type the word on a word with no line or IPA */
+const onlyExtra = (word: SkillWord, skill: Skill) => {
+  const own = availableTypes(word).filter((t) => t.skills[0] === skill);
+  return own.length > 0 && own.every((t) => t.extra);
+};
+
+const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
 /** The word's score, 0 to 100: the average of its skills */
 export function wordScore(word: SkillWord): number {
-  const scores = Object.values(skillScores(word));
+  const scores = Object.entries(skillScores(word)) as [Skill, number][];
   if (!scores.length) return 0;
-  return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  // A skill only an extra type gives joins the average once it doesn't pull it down (LYR-297)
+  const base = scores.filter(([skill]) => !onlyExtra(word, skill)).map(([, points]) => points);
+  const without = base.length ? average(base) : 0;
+  return Math.round(average(scores.filter(([skill, points]) => !onlyExtra(word, skill) || points >= without).map(([, points]) => points)));
 }
 
 /** The old level a score stands for, so its colors and filters keep working: under 25, under 50, under 100, 100 */

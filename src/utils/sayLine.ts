@@ -1,5 +1,6 @@
 import type { WordEntry } from '../types';
 import { isCjkWord } from './cjkWords';
+import { splitLyricTokens } from './cleanLyrics';
 import { lineWordsAt } from './lineQuiz';
 import { afterLineAnswer, afterSayBonus, afterTypeAnswer, countsSkill, skillPoints } from './skills';
 import { checkSpokenAnswer, isSkillCoolingDown, skillRestedAt } from './wordQuiz';
@@ -91,6 +92,64 @@ export function heardWord(alternatives: string[], word: string): boolean {
 /** The indexes of the line's words said in this try that weren't said before */
 export function newlySaid(words: { text: string }[], alternatives: string[], said: ReadonlySet<number>): number[] {
   return words.flatMap((word, i) => (!said.has(i) && heardWord(alternatives, word.text) ? [i] : []));
+}
+
+/** The most heard pieces one word of the line can be split over: a saved phrase, or "j ai" for "j'ai" */
+const MAX_HEARD_PIECES = 8;
+/** What was already compared for a line's words: each guess repeats most of the one before it, several times a second */
+const compared = new WeakMap<object, Map<string, boolean>>();
+
+/**
+ * The indexes of the line's words heard so far while the line is still being said (LYR-411), to turn
+ * them green right away. Unlike the check once it's over, the words have to come in the line's order,
+ * each piece heard counting for one word only, so a word that comes up twice turns green one at a time.
+ * Words may be skipped, since a next try can say just the missed ones: where a heard word fits more
+ * than one spot, one not said yet (`said`) goes first, then the earliest.
+ */
+export function liveSaid(words: { text: string }[], heardSoFar: string, said: ReadonlySet<number>): number[] {
+  const pieces = heardSoFar.split(/\s+/).flatMap((t) => splitLyricTokens(t)).filter((t) => /[\p{L}\p{N}]/u.test(t));
+  const known = compared.get(words) ?? new Map<string, boolean>();
+  compared.set(words, known);
+  const fits = (word: string, heard: string) => {
+    const key = `${word}\n${heard}`;
+    let fit = known.get(key);
+    if (fit === undefined) known.set(key, (fit = isCjkWord(word) ? heard === word : checkSpokenAnswer([heard], word)));
+    return fit;
+  };
+  // How many pieces from piece j on make up word i: 0 when they aren't it
+  const span = (i: number, j: number) => {
+    const word = words[i].text;
+    for (let n = 1, heard = ''; n <= MAX_HEARD_PIECES && j + n <= pieces.length; n++) {
+      heard += pieces[j + n - 1];
+      // Already longer than the word could be misheard as
+      if (heard.length > word.length + 4) return 0;
+      if (fits(word, heard)) return n;
+    }
+    return 0;
+  };
+  // Most words matched, then most not said before: the best from word i and piece j on
+  const best = Array.from({ length: words.length + 1 }, () => new Array<number>(pieces.length + 1).fill(0));
+  const take = words.map(() => new Array<number>(pieces.length).fill(0));
+  const worth = (i: number) => words.length + 1 + (said.has(i) ? 0 : 1);
+  for (let i = words.length - 1; i >= 0; i--) {
+    for (let j = pieces.length - 1; j >= 0; j--) {
+      const n = span(i, j);
+      const skip = Math.max(best[i][j + 1], best[i + 1][j]);
+      const match = n ? worth(i) + best[i + 1][j + n] : 0;
+      if (n && match >= skip) take[i][j] = n;
+      best[i][j] = Math.max(skip, match);
+    }
+  }
+  const found: number[] = [];
+  for (let i = 0, j = 0; i < words.length && j < pieces.length; ) {
+    if (take[i][j]) {
+      found.push(i);
+      j += take[i][j];
+      i++;
+    } else if (best[i][j + 1] >= best[i + 1][j]) j++;
+    else i++;
+  }
+  return found;
 }
 
 /** "in 3 h" or "in 40 min": how long a resting word's Speaking still rests */

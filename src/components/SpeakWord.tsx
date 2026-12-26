@@ -32,6 +32,8 @@ export interface SpeakWord {
   heard: (alternatives: string[], wrongNote: string) => void;
   /** Dictation started typing into its box */
   start: () => void;
+  /** What Dictation has typed so far */
+  hearLive: (text: string) => void;
 }
 
 export function useSpeakWord({
@@ -44,6 +46,7 @@ export function useSpeakWord({
   onStart,
   line = false,
   onHeard,
+  onLive,
 }: {
   word: string;
   language: string;
@@ -59,6 +62,8 @@ export function useSpeakWord({
   line?: boolean;
   /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
   onHeard?: (alternatives: string[]) => boolean;
+  /** A whole line: what's been heard so far, each time more comes in, empty as a new try starts (LYR-411) */
+  onLive?: (text: string) => void;
 }): SpeakWord {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
@@ -72,14 +77,20 @@ export function useSpeakWord({
   }, [mode]);
   const [heardTry, setHeardTry] = useState<string | null>(null);
   const [live, setLive] = useState<string | null>(null);
+  const liveRef = useRef('');
   const stopListening = useRef<(() => void) | null>(null);
   useEffect(() => () => stopListening.current?.(), []);
   // Answered another way while the mic is on ("I can't say it"): it stops, so it isn't still on for what follows
   useEffect(() => {
     if (done) stopListening.current?.();
   }, [done]);
-  const latest = useRef({ word, done, onRight, onHeard });
-  latest.current = { word, done, onRight, onHeard };
+  const latest = useRef({ word, done, onRight, onHeard, onLive });
+  latest.current = { word, done, onRight, onHeard, onLive };
+  const hearLive = (text: string) => {
+    liveRef.current = text;
+    setLive(text || null);
+    latest.current.onLive?.(text);
+  };
 
   const heard = (alternatives: string[], wrongNote: string) => {
     const now = latest.current;
@@ -103,7 +114,7 @@ export function useSpeakWord({
     onStart?.();
     setNote(null);
     setHeardTry(null);
-    setLive(null);
+    hearLive('');
     setListening(true);
     setHearing(false);
     stopListening.current = listenForWord(
@@ -117,14 +128,24 @@ export function useSpeakWord({
         if (outcome.type === 'denied') return setNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
         if (outcome.type === 'unavailable') return setMode(speechFallbackMode());
         if (outcome.type === 'nothing') return setNote("Didn't catch that. Tap the mic and try again.");
+        // Counted here, so stopping doesn't count it a second time
+        liveRef.current = '';
         heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
       },
       () => setHearing(true),
-      line ? { line: true, onPartial: setLive } : undefined
+      line ? { line: true, onPartial: hearLive } : undefined
     );
   };
 
-  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, listen, stop: () => stopListening.current?.(), heard };
+  // Stopped by hand partway through a line: what was heard by then still counts, as its words are already green
+  const stop = () => {
+    stopListening.current?.();
+    const soFar = line ? liveRef.current : '';
+    liveRef.current = '';
+    if (soFar) heard([soFar], 'Not quite. Tap the mic and try again.');
+  };
+
+  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, listen, stop, heard, hearLive };
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */
@@ -162,7 +183,7 @@ export function HeardTry({ speech }: { speech: SpeakWord }) {
 /** Dictation's box, for a browser without speech recognition */
 export function SpeakDictation({ speech }: { speech: SpeakWord }) {
   if (speech.mode !== 'dictation') return null;
-  return <DictationBox onStart={speech.start} onHeard={(text) => speech.heard([text], 'Not quite.')} heard={speech.heardTry} note={speech.note} />;
+  return <DictationBox onStart={speech.start} onLive={speech.hearLive} onHeard={(text) => speech.heard([text], 'Not quite.')} heard={speech.heardTry} note={speech.note} />;
 }
 
 /** A speaking quiz's big mic with its status line and what was heard, centered (LYR-201) */

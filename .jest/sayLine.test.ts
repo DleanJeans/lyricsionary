@@ -3,7 +3,7 @@ import { join } from 'path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { listenOptions, listenWith } from '../src/services/speechRecognition';
 import type { WordEntry } from '../src/types';
-import { heardWord, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
+import { heardWord, liveSaid, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
 import { afterTypeAnswer, setSpeakingOff, skillPoints, skillType, type SkillWord } from '../src/utils/skills';
 import { lineAnswerChanges } from '../src/utils/wordQuiz';
 
@@ -58,6 +58,69 @@ describe('Say the line (LYR-211)', () => {
     expect(newlySaid(words, ['steh im regen'], new Set([0]))).toEqual([1, 2]);
     // A line written without spaces is found inside what was heard
     expect(heardWord(['我 爱 你'], '爱')).toBe(true);
+  });
+
+  describe('words turn green while the line is being said (LYR-411)', () => {
+    const live = (line: string, heard: string, said: number[] = [], saved: string[] = []) =>
+      liveSaid(sayLineWords(line, (w) => (saved.includes(w) ? word(w) : undefined), now), heard, new Set(said));
+
+    it('adds words one by one as more is heard', () => {
+      expect(live(LINE, '')).toEqual([]);
+      expect(live(LINE, 'steh')).toEqual([0]);
+      expect(live(LINE, 'steh im')).toEqual([0, 1]);
+      expect(live(LINE, 'steh im Regen und')).toEqual([0, 1, 2, 3]);
+      expect(live(LINE, 'steh im Regen und rauch')).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it('turns a word that comes up twice green one spot at a time', () => {
+      const line = 'Ich will, was ich will';
+      expect(live(line, 'ich')).toEqual([0]);
+      expect(live(line, 'ich will')).toEqual([0, 1]);
+      expect(live(line, 'ich will was ich')).toEqual([0, 1, 2, 3]);
+      expect(live('la la la', 'la la')).toEqual([0, 1]);
+    });
+
+    it('goes on after a word it misheard or that was skipped', () => {
+      expect(live(LINE, 'steh ihm Regen')).toEqual([0, 2]);
+      expect(live(LINE, 'Regen und rauch')).toEqual([2, 3, 4]);
+      // Out of the line's order: only the longer run counts for now
+      expect(live(LINE, 'und steh im Regen')).toEqual([0, 1, 2]);
+    });
+
+    it('fills in a missed word on the next try, even one said before at another spot', () => {
+      const line = 'Ich will, was ich will';
+      expect(live(line, 'ich', [0, 1, 2])).toEqual([3]);
+      expect(live(line, 'ich will was ich will', [0, 1, 2])).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it('takes words heard in pieces, saved phrases, and lines written without spaces', () => {
+      expect(live("j'ai tout dit", 'j ai tout')).toEqual([0, 1]);
+      expect(live('tout à fait vrai', 'tout à', [], ['tout à fait'])).toEqual([]);
+      expect(live('tout à fait vrai', 'tout à fait', [], ['tout à fait'])).toEqual([0]);
+      expect(live('我爱你', '我爱')).toEqual([0, 1]);
+      expect(live('二人だけ', '二人だ', [], ['二人'])).toEqual([0, 1]);
+    });
+
+    it('only marks what the check at the end would count too', () => {
+      for (const heard of ['steh im', 'im regen und raus', 'rauch', 'stehen im segen']) {
+        const words = sayLineWords(LINE, () => undefined, now);
+        const end = newlySaid(words, [heard], new Set());
+        expect(liveSaid(words, heard, new Set()).every((i) => end.includes(i))).toBe(true);
+      }
+    });
+
+    it('is fed what is heard so far, from the mic and from Dictation, and keeps a green word green', () => {
+      const speak = src('components/SpeakWord.tsx');
+      expect(speak).toMatch(/onPartial: hearLive/);
+      expect(speak).toMatch(/onLive=\{speech\.hearLive\}/);
+      // Stopped by hand, what was heard counts, but only once when the recognizer also reports it
+      expect(speak).toMatch(/stopListening\.current\?\.\(\);\s+const soFar = line \? liveRef\.current : '';\s+liveRef\.current = '';/);
+      const panel = src('components/SayLine.tsx');
+      expect(panel).toMatch(/said=\{said\.has\(i\) \|\| live\.has\(i\)\}/);
+      // Added to, never taken from, while listening; then counted when the try ends
+      expect(panel).toMatch(/new Set\(\[\.\.\.liveRef\.current, \.\.\.fresh\]\)/);
+      expect(panel).toMatch(/newlySaid\(words, alternatives, saidRef\.current\), \.\.\.liveRef\.current/);
+    });
   });
 
   it('counts a right say like a whole-line answer: Speaking ticked off and rested', () => {

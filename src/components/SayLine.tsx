@@ -4,7 +4,7 @@ import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } fr
 import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
-import { newlySaid, restsIn, sayLineWords, type SayLineWord } from '../utils/sayLine';
+import { liveSaid, newlySaid, restsIn, sayLineWords, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
@@ -30,7 +30,7 @@ interface Props {
 
 /**
  * Learn's Say the line (LYR-211): the whole lyric line said into the mic. Each of its words turns green
- * once it's heard, and each saved word earns its Speaking points the first time; missed words stay open
+ * as it's heard, while the line is still being said (LYR-411), and once the try ends each saved word earns its Speaking points the first time; missed words stay open
  * for the next try, so saying just those is enough. Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
@@ -40,6 +40,18 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const words = useMemo(() => sayLineWords(line, findEntry, opened, review?.said), [line]);
   const [said, setSaid] = useState<ReadonlySet<number>>(new Set());
+  // Green so far in the try going on. A word stays green even if the recognizer changes its mind about it, and counts when the try ends
+  const [live, setLive] = useState<ReadonlySet<number>>(new Set());
+  const liveRef = useRef(live);
+  const setLiveSaid = (next: ReadonlySet<number>) => {
+    liveRef.current = next;
+    setLive(next);
+  };
+  const onLive = (text: string) => {
+    if (!text) return setLiveSaid(new Set());
+    const fresh = liveSaid(words, text, saidRef.current).filter((i) => !saidRef.current.has(i) && !liveRef.current.has(i));
+    if (fresh.length) setLiveSaid(new Set([...liveRef.current, ...fresh]));
+  };
   const [tries, setTries] = useState(0);
   // Say it again, once the whole line was said: practice, nothing more to earn
   const [practice, setPractice] = useState(false);
@@ -49,7 +61,8 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
 
   const done = words.length > 0 && said.size === words.length;
   const onHeard = (alternatives: string[]) => {
-    const fresh = newlySaid(words, alternatives, saidRef.current);
+    const fresh = [...new Set([...newlySaid(words, alternatives, saidRef.current), ...liveRef.current])].filter((i) => !saidRef.current.has(i));
+    setLiveSaid(new Set());
     const next = new Set([...saidRef.current, ...fresh]);
     saidRef.current = next;
     setSaid(next);
@@ -65,7 +78,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     }
     return next.size === words.length;
   };
-  const speech = useSpeakWord({ word: line, language, active: true, done, onRight: () => {}, line: true, onHeard });
+  const speech = useSpeakWord({ word: line, language, active: true, done, onRight: () => {}, line: true, onHeard, onLive });
 
   const toEarn = words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0);
   // The bonus comes only with the whole line, so until then only each word's own points count as earned
@@ -90,7 +103,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     <LinePanel title={review ? 'Say the whole line' : 'Say the line'} onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line" style={style}>
       <View style={styles.chips}>
         {words.map((word, i) => (
-          <WordChip key={i} word={word} said={said.has(i)} missed={tries > 0 && !said.has(i)} practice={practice} now={opened} />
+          <WordChip key={i} word={word} said={said.has(i) || live.has(i)} missed={tries > 0 && !said.has(i) && !live.has(i)} practice={practice} now={opened} />
         ))}
       </View>
       {done ? (

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   heardGuesses,
   type ListenOutcome,
@@ -150,5 +152,14 @@ describe('LYR-143: hearing a single word in the speaking quiz', () => {
     expect(onDone).toHaveBeenCalledWith({
       type: 'nothing',
     });
+  });
+});
+
+describe('live Heard for a single word (LYR-438)', () => {
+  it('shows each partial guess in the Heard box while listening', () => {
+    const speak = readFileSync(join(__dirname, '..', 'src', 'components', 'SpeakWord.tsx'), 'utf8');
+    expect(speak).toMatch(/\{ line, onPartial: hearLive \}/);
+    expect(speak).toMatch(/liveWord: line \? null : live/);
+    expect(speak).toMatch(/speech\.listening \? speech\.liveWord : speech\.heardTry/);
   });
 });

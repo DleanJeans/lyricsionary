@@ -26,6 +26,8 @@ export interface SpeakWord {
   heardTry: string | null;
   /** A whole line (LYR-211): what's been heard so far while listening */
   live: string | null;
+  /** A single word: what's been heard so far, shown in the Heard box while listening (LYR-438) */
+  liveWord: string | null;
   listen: () => void;
   stop: () => void;
   /** What was said (heard or dictated): right calls onRight, wrong can be tried again */
@@ -133,7 +135,7 @@ export function useSpeakWord({
         heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
       },
       () => setHearing(true),
-      line ? { line: true, onPartial: hearLive } : undefined
+      { line, onPartial: hearLive }
     );
   };
 
@@ -145,7 +147,7 @@ export function useSpeakWord({
     if (soFar) heard([soFar], 'Not quite. Tap the mic and try again.');
   };
 
-  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, listen, stop, heard, hearLive };
+  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, liveWord: line ? null : live, listen, stop, heard, hearLive };
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */
@@ -169,13 +171,14 @@ export function MicButton({ speech, small = false, what = 'word' }: { speech: Sp
 export const speakStatus = (speech: SpeakWord, idle = 'Tap the mic and say it') =>
   speech.listening ? (speech.hearing ? 'Listening… say it now' : 'Getting ready…') : speech.note ?? idle;
 
-/** The closest thing the recognizer heard on the last wrong try */
+/** What the recognizer hears as a word is said, then the closest thing it heard on a wrong try */
 export function HeardTry({ speech }: { speech: SpeakWord }) {
-  if (speech.listening || !speech.heardTry || speech.mode !== 'recognizer') return null;
+  const text = speech.listening ? speech.liveWord : speech.heardTry;
+  if (!text || speech.mode !== 'recognizer') return null;
   return (
     <View style={styles.heardBox}>
       <Text style={styles.heardLabel}>Heard</Text>
-      <Text style={styles.heardText}>{speech.heardTry}</Text>
+      <Text style={styles.heardText}>{text}</Text>
     </View>
   );
 }

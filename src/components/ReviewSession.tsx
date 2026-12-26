@@ -3,7 +3,7 @@ import { shuffle } from '../utils/shuffle';
 import SliderTrack from './SliderTrack';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, unduckQuizSong } from '../services/music';
 import { songModeOn, songModeOnNow } from '../services/spotify';
 import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
@@ -63,7 +63,7 @@ import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
-import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
+import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, QUIZ_GAP, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { type AnswerDetails, type Song, type WordEntry } from '../types';
 import { QuizResumedContext } from '../hooks/useAnswerTimer';
 import { useAnswerIpa } from '../hooks/useAnswerIpa';
@@ -1077,6 +1077,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
       setIndex(index + 1);
     }
   };
+  // The next quiz starts at its top: the scroll carries over from the result before it, so a shorter quiz
+  // opened at its end, with the line it asks about scrolled away (LYR-427)
+  const shownQuiz = `${index} ${item?.entry.id} ${finished}`;
+  useLayoutEffect(() => below.current?.toTop(), [shownQuiz]);
   if (answered && !enterState.current.answered) answeredAt.current = Date.now();
   enterState.current = { answered, blocked: waitingForQuiz || finished || !!typePicker || !session, next: goNext };
   useEffect(() => {
@@ -2012,7 +2016,7 @@ function ReviewQuestion({
           </View>
         ) : undefined}
         aboveGiveUp={sayHintsOpen.length ? (
-          <DelayedReveal shown={hintsReady}>
+          <DelayedReveal shown={hintsReady} gap={QUIZ_GAP}>
           <View style={styles.hintSection}>
             <View style={styles.hintLabelRow} accessible accessibilityLabel={sayHintCosts ? `Hints. This answer earns ${sayPoints} points of ${TYPE_POINTS}` : 'Hints'}>
               <Text style={styles.hintLabelTitle}>Hints</Text>
@@ -2038,7 +2042,7 @@ function ReviewQuestion({
           </View>
           </DelayedReveal>
         ) : nextHint || showPickHint ? (
-        <DelayedReveal shown={hintsReady}>
+        <DelayedReveal shown={hintsReady} gap={QUIZ_GAP}>
         <View style={styles.hintSection}>
           <View style={styles.hintLabelRow} accessible accessibilityLabel={hintCostLabel(hintSectionCost)}>
             <Text style={styles.hintLabelTitle}>Hints</Text>

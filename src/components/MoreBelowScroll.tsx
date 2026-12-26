@@ -135,6 +135,8 @@ type Props = ScrollViewProps & {
 export interface MoreBelowHandle {
   /** While the arrow shows, scrolls to the bottom and says so; else does nothing (LYR-418) */
   toBottomIfMore: () => boolean;
+  /** Back to the top at once, for what takes the content's place (LYR-427) */
+  toTop: () => void;
 }
 
 /** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
@@ -165,6 +167,15 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
       toBottomIfMore: () => {
         if (pointing) scroll.current?.scrollToEnd({ animated: true });
         return pointing;
+      },
+      toTop: () => {
+        clearTimeout(following.current);
+        following.current = undefined;
+        atEnd.current = false;
+        away.current = false;
+        changedAt.current = 0;
+        sizes.current.offset = 0;
+        scroll.current?.scrollTo({ y: 0, animated: false });
       },
     }),
     [pointing],

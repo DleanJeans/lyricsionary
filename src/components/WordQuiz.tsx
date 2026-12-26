@@ -228,6 +228,9 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
+/** Between an unanswered quiz's parts, which what's drawn above "I don't remember" closes up while hidden (LYR-427) */
+export const QUIZ_GAP = 8;
+
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
 export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
@@ -1022,7 +1025,7 @@ const styles = StyleSheet.create({
   segSetTextOn: { color: Colors.white },
   container: {
     marginTop: 12,
-    gap: 8,
+    gap: QUIZ_GAP,
   },
   answeredContainer: {
     gap: 10,

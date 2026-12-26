@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import PullDown from './PullDown';
 
 /** How long a Review quiz is on screen before its hints show */
 export const HINT_DELAY_MS = 10_000;
@@ -16,14 +15,11 @@ export function useDelayed(ms: number, now = false): boolean {
   return done || now;
 }
 
-/** Keeps its place, unseen and untappable, until `shown`, then fades up into it, so nothing under it moves */
-export default function DelayedReveal({ shown, children }: { shown: boolean; children: React.ReactNode }) {
-  if (!shown) {
-    return (
-      <View style={{ opacity: 0 }} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {children}
-      </View>
-    );
-  }
-  return <Animated.View entering={FadeInDown.duration(450)}>{children}</Animated.View>;
+/** Takes no room until `shown`, then opens up and fades in, pushing what's under it down (LYR-427). `gap` is its parent's. */
+export default function DelayedReveal({ shown, gap, children }: { shown: boolean; gap?: number; children: React.ReactNode }) {
+  return (
+    <PullDown down={!shown} gap={gap} duration={450}>
+      {children}
+    </PullDown>
+  );
 }

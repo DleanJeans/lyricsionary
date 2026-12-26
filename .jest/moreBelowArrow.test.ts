@@ -110,3 +110,13 @@ describe('Next with more below', () => {
     expect(session).toContain('next: goNext }');
   });
 });
+
+// LYR-427: a speaking quiz opened scrolled to the end of the result before it, its line out of sight
+describe('the next quiz starts at its top', () => {
+  it('scrolls back up when another quiz takes its place', () => {
+    const session = read('ReviewSession.tsx');
+    expect(session).toContain('const shownQuiz = `${index} ${item?.entry.id} ${finished}`;');
+    expect(session).toContain('useLayoutEffect(() => below.current?.toTop(), [shownQuiz]);');
+    expect(read('MoreBelowScroll.tsx')).toContain('scroll.current?.scrollTo({ y: 0, animated: false });');
+  });
+});

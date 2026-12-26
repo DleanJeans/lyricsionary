@@ -4,6 +4,7 @@ import React, { ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useR
 import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
+import { CoveredByStage, FULL_ICONS, SkillStage, TrackConfetti, useTrackCelebration } from './Celebration';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, FadeIn, LinearTransition, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -735,7 +736,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           )}
           {!practice && !hideLevelTrack && (
             <Reveal delay={REVEAL.skills}>
-              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} />
+              <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} celebrate={correct && !restored} />
             </Reveal>
           )}
           {!practice && !undone && gains.length > 0 && (
@@ -788,7 +789,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             </BusyTouchable>
           )}
           {answered && <WordFacts entry={current} onLookUpWord={onLookUpWord} />}
-          {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} />}
+          {answered && !practice && !hideLevelTrack && <LevelTrack from={unanswered} entry={current} tested={{ type: quizType, correct }} quick={undone ? undefined : quick} celebrate={correct && !restored} />}
           {answered && !practice && !undone && gains.length > 0 && <BoostedWords gains={gains} />}
         </>
       )}
@@ -914,10 +915,11 @@ export function QuickNote({ note, bare = false, children }: { note: string; /** 
 }
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
-export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; entry: WordEntry; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
+export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { from: WordEntry; entry: WordEntry; /** A right answer just given: skills it takes to 100% are celebrated over the rows (LYR-430) */ celebrate?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
   const before = skillScores(from);
   const after = skillScores(entry);
   const setWordSkill = useStore((s) => s.setWordSkill);
+  const party = useTrackCelebration(from, entry, celebrate);
   // The skill whose 0 / 50 / 100% buttons are showing, after holding its row
   const [editing, setEditing] = useState<Skill | null>(null);
   const testedType = skillType(tested?.type);
@@ -939,13 +941,17 @@ export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; en
   return (
     <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${quick ? `${quick} · ` : ''}${changes}`}>
       {quick ? <QuickNote note={quick} /> : null}
+      <View>
+      <CoveredByStage skills={party.playing?.skills ?? null} style={styles.gainRows}>
       {moved.map(({ skill, was, now }) => {
         const same = now === was;
         const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
         return (
           <View key={skill}>
           <TouchableOpacity activeOpacity={0.7} style={styles.gainRow} onLongPress={() => setEditing((e) => (e === skill ? null : skill))} delayLongPress={350} accessibilityLabel={`${nameOf(skill)} ${now}%. Hold to set it`}>
-            <Ionicons name={SKILL_ICONS[skill] as any} size={16} color={color} />
+            <View ref={(node) => { party.icons.current[skill] = node; }} collapsable={false}>
+              <Ionicons name={now >= 100 && !party.waiting.includes(skill) ? FULL_ICONS[skill] : (SKILL_ICONS[skill] as any)} size={16} color={color} />
+            </View>
             <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${nameOf(skill)} ${now}%`}</Text>
             <StepBar before={was} after={now} />
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
@@ -953,7 +959,7 @@ export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; en
           {editing === skill && (
             <View style={styles.segSet}>
               {SKILL_SETTINGS.map((v, i) => (
-                <TouchableOpacity key={v} style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, v === now && styles.segSetItemOn]} onPress={() => { void setWordSkill(entry.id, skill, v, skill === 'meaning' ? sense?.key : undefined); setEditing(null); }} accessibilityRole="button" accessibilityState={{ selected: v === now }} accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
+                <TouchableOpacity key={v} style={[styles.segSetItem, i > 0 && styles.segSetItemDivider, v === now && styles.segSetItemOn]} onPress={() => { party.byHand(); void setWordSkill(entry.id, skill, v, skill === 'meaning' ? sense?.key : undefined); setEditing(null); }} accessibilityRole="button" accessibilityState={{ selected: v === now }} accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}>
                   <Text style={[styles.segSetText, v === now && styles.segSetTextOn]}>{`${v}%`}</Text>
                 </TouchableOpacity>
               ))}
@@ -968,6 +974,10 @@ export function LevelTrack({ from, entry, tested, quick }: { from: WordEntry; en
         <Text style={[styles.gainName, { color: Colors.textSecondary }]} numberOfLines={1}>{`Score ${scoreAfter}%`}</Text>
         <ScoreBar from={scoreBefore} to={scoreAfter} />
         <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
+      </View>
+      </CoveredByStage>
+      {party.playing ? <SkillStage skills={party.playing.skills} word={entry.word} meaning={sense?.text ?? from.contexts?.find((c) => c.definition?.trim())?.definition ?? from.definitions?.[0]?.text} icons={party.icons} /> : null}
+      {party.word ? <TrackConfetti /> : null}
       </View>
     </View>
   );
@@ -993,7 +1003,7 @@ export function BoostedWords({ gains }: { gains: LineBoostGain[] }) {
               <Text style={styles.boostFromTo}>{`${from}→${to}/100`}</Text>
             </View>
             <View style={styles.gainRow}>
-              <Ionicons name={SKILL_ICONS.meaning as any} size={16} color={Colors.success} />
+              <Ionicons name={to >= 100 ? FULL_ICONS.meaning : (SKILL_ICONS.meaning as any)} size={16} color={Colors.success} />
               <Text style={[styles.gainName, { color: Colors.success }]} numberOfLines={1}>{`${SKILL_NAMES.meaning} ${to}%`}</Text>
               <StepBar before={from} after={to} />
               <Text style={[styles.gainChip, { color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.15)' }]}>{signed(to - from)}</Text>
@@ -1232,6 +1242,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     gap: 10,
   },
+  gainRows: { gap: 10 },
   gainRow: {
     flexDirection: 'row',
     alignItems: 'center',

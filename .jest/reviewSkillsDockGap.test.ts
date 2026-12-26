@@ -29,7 +29,7 @@ describe('review skills strip dock', () => {
     const strip = src.indexOf('<ReviewSkillsStrip entry=');
     expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
     expect(strip).toBeGreaterThan(src.indexOf('<Text style={styles.outlineText}>Look up</Text>'));
-    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<PullDown [^>]*>[\s\S]{0,140}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<PanelPullDown [^>]*>[\s\S]{0,140}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
   });
 
   it('is never hidden and popped back in', async () => {

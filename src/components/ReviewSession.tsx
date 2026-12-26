@@ -26,7 +26,7 @@ import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySk
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { isTicked, askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, sayItGain, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -52,7 +52,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
 import DelayedReveal, { HINT_DELAY_MS, useDelayed } from './DelayedReveal';
-import PullDown from './PullDown';
+import { CardRings, CelebrationProvider, HoppingWord, PanelPullDown, Pop, useCelebrating, useCelebrations, useStage, WordCelebration } from './Celebration';
 import SayItRow from './SayItRow';
 import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
@@ -980,6 +980,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // Look up: in the right panel when wide (LYR-123), the inline review staying put; a review dialog steps
   // aside until the panel closes. Else it steps aside for Look Up's own screen.
   const lookUp = (asked: LookupParams) => {
+    // What's set by hand there isn't earned
+    celebrations.disarm();
     // The quiz's line may be a book's sentence: Look up opens on that saved context, not a second one (LYR-408)
     const params = withSavedPlace(asked, useStore.getState().words.find((w) => w.id === asked.wordId)?.contexts);
     if (openWordDetails(params, { beforeScreen: () => stepAside() }) === 'screen' || inline) return;
@@ -1225,6 +1227,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const onAnswered = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
     if (answeredItem.current === item) return;
     answeredItem.current = item;
+    // The points it earns are celebrated where they take a skill or the word to 100% (LYR-430)
+    if (correct && !isRetry && !preview && item) celebrations.arm('answer', shownEntry?.id === item.entry.id ? shownEntry : item.entry);
     if (partial) setPartials((prev) => ({ ...prev, [answers.length]: partial }));
     setAnswers((prev) => [...prev, correct]);
     if (!correct && isRetry && !preview && item?.typeId) void useStore.getState().recordRetryMiss(item.entry.id, item.typeId, item.kind, item.target?.answer, details);
@@ -1248,6 +1252,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const [shown, setShown] = useState<{ entry: WordEntry; quick?: string } | null>(null);
   const shownEntry = shown?.entry ?? null;
   const onShownEntry = useCallback((entry: WordEntry, quick?: string) => setShown({ entry, quick }), []);
+  const celebrations = useCelebrations(shownEntry, `${index}-${item?.entry.id}-${isRetry}`);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
   const buildingShown = session && !finished && !typePicker && !preview && growing;
@@ -1263,6 +1268,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const dockTouching = skillsDocked && !checkShown && !nextShown && !buildingShown;
   const bottomPad = !inline && buildingShown ? { paddingBottom: Math.max(insets.bottom, 48) / 2 } : null;
   return (
+    <CelebrationProvider stage={celebrations}>
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           {session && langProgress.length > 1 && (
             <View style={styles.langPills}>
@@ -1549,15 +1555,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {skillsDocked && (
             // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
             <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
-              <PullDown down={sayShown}>
+              <PanelPullDown down={sayShown}>
                 {/* Its space under the buttons goes with it, so they end up close to the bottom (LYR-413) */}
                 <View style={(checkShown || nextShown) && styles.skillsDockSpace}>
                   <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
                 </View>
-              </PullDown>
+              </PanelPullDown>
             </View>
           )}
+          {skillsDocked ? <WordCelebration counted={SKILLS.filter((s) => countsSkill(shownEntry?.id === item.entry.id ? shownEntry : item.entry, s))} /> : null}
     </Shell>
+    </CelebrationProvider>
   );
 }
 
@@ -1797,7 +1805,11 @@ function ReviewQuestion({
   };
   // A listening quiz's recording played through once: from here the answer is timed (LYR-279)
   const [heard, setHeard] = useState(false);
+  const stage = useStage();
+  // The word as it was before its line was opened to be said: each word of the line earns on the way
+  const beforeLine = useRef<WordEntry | null>(null);
   const saidIt = (word: WordEntry) => {
+    stage?.arm('said', word);
     const hints = sayIt?.hints.length ?? 0;
     const earned = sayItGain(word, hints, Date.now());
     setSayIt((was) => (was ? { ...was, said: true, earned } : was));
@@ -2090,7 +2102,10 @@ function ReviewQuestion({
         </View>
         </DelayedReveal>
         ) : null}
-        onShownEntry={onShownEntry}
+        onShownEntry={(word, quick) => {
+          if (!lineOpen) beforeLine.current = word;
+          onShownEntry?.(word, quick);
+        }}
         awaitsAudio={listen && !heard}
         onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
@@ -2264,7 +2279,10 @@ function ReviewQuestion({
                   others={sayIt.others ?? []}
                   lineEarned={sayIt.lineEarned}
                   onOther={(id) => setSayIt((was) => (was ? { ...was, others: [...(was.others ?? []), id] } : was))}
-                  onLine={(earned) => setSayIt((was) => (was ? { ...was, lineEarned: earned } : was))}
+                  onLine={(earned) => {
+                    stage?.arm('line', beforeLine.current);
+                    setSayIt((was) => (was ? { ...was, lineEarned: earned } : was));
+                  }}
                 />
               ) : null}
             </FollowedCards>
@@ -2368,13 +2386,24 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
   const missedMeaning = given && verdict?.part === 'meaning' ? given : undefined;
   // The options already show each meaning
   const shownMeaning = meaning && !options ? shownDefinition(meaning, partOfSpeech) : '';
+  // At 100%, the score waits for the skills to fly into the word, then both light up (LYR-430)
+  const stage = useStage();
+  const now = useCelebrating();
+  useLayoutEffect(() => stage?.check(entry), [entry, stage]);
+  const celebrated = now.active?.word && now.active.entryId === entry.id ? now.active : null;
+  const lit = !!celebrated && now.lit;
+  const score = celebrated && !lit ? celebrated.from : wordScore(entry);
+  const chip = (
+    <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(celebrated ? scoreLevel(score) : level) }]}>
+      <Text style={styles.levelChipText}>{`${score}%`}</Text>
+    </View>
+  );
   return (
     <View style={[styles.wordCard, answered && (verdict?.close ? styles.wordCardClose : correct ? styles.wordCardRight : styles.wordCardWrong)]}>
       <BelowMark />
+      {lit ? <CardRings radius={14} /> : null}
       <View style={styles.wordCardTop}>
-        <View style={[styles.levelChip, { backgroundColor: getMasteryLevelColor(level) }]}>
-          <Text style={styles.levelChipText}>{`${wordScore(entry)}%`}</Text>
-        </View>
+        {lit ? <Pop style={styles.chipPop}>{chip}</Pop> : chip}
         {answered && (
           <View style={[styles.verdictPill, verdict?.close ? styles.verdictPillClose : correct ? styles.verdictPillRight : styles.verdictPillWrong]}>
             <Ionicons name={correct ? 'checkmark' : 'close'} size={14} color={verdict?.close ? Colors.warning : correct ? Colors.success : Colors.danger} />
@@ -2387,9 +2416,13 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
       </View>
       <View style={styles.wordRow}>
         {missedWord && !diff ? <Text style={styles.missedWord}>{missedWord}</Text> : null}
+        <View ref={stage?.word} collapsable={false} style={styles.cardWordBox}>
+        {lit && !diff ? <HoppingWord word={entry.word} style={styles.cardWord} /> : (
         <Text style={styles.cardWord} onPress={onLookUp} suppressHighlighting accessibilityRole={onLookUp ? 'link' : undefined} accessibilityLabel={onLookUp ? `Look up ${entry.word}` : undefined}>
           {diff ? <TypedDiff ops={diff} side="answer" fontSize={24} bold /> : entry.word}
         </Text>
+        )}
+        </View>
         {ipa ? <Text style={styles.cardIpa}>{formatIpa(ipa, true)}</Text> : null}
       </View>
       {diff ? (
@@ -2446,6 +2479,9 @@ const styles = StyleSheet.create({
   levelChip: { borderRadius: Radius.badge, paddingHorizontal: 7, paddingVertical: 3 },
   levelChipText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4, color: Colors.background },
   wordRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 },
+  // Over what's beside it while it pops
+  chipPop: { zIndex: 1 },
+  cardWordBox: { flexShrink: 1 },
   cardWord: { fontSize: 24, fontWeight: '700', color: Colors.text },
   cardIpa: { fontSize: 15, color: Colors.textSecondary },
   cardMeaning: { fontSize: 15, color: Colors.text },

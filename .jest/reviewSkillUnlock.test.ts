@@ -42,7 +42,7 @@ describe('review skills strip locked line', () => {
   it('shows it in place of the bar and the points, under the name when names show', () => {
     expect(src).toContain('<UnlockLine at={r.unlockAt} />');
     expect(src).toContain('<UnlockLine at={r.unlockAt} below />');
-    expect(src).toContain('{r.unlockAt === null && <SkillValue row={r} named={named} />}');
+    expect(src).toContain('{r.unlockAt === null && <SkillValue row={r} named={named} full={full} />}');
     // No lock icon in the points column any more
     expect(src).not.toContain('lock-closed');
   });

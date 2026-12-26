@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
 import { restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
+import { SaidStage } from './Celebration';
 import { BelowMark } from './MoreBelowScroll';
 import { useLinePlayback } from './PlayLineButton';
 import SayLine from './SayLine';
@@ -81,9 +82,11 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
       {lineEarned !== undefined ? (
         <View style={styles.done} accessible accessibilityLabel={`Said the whole line, ${lineEarned} Speaking points`}>
           <BelowMark />
-          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
-          <Text style={styles.doneText}>Said the whole line</Text>
-          {lineEarned > 0 ? <Text style={styles.donePoints}>+{lineEarned} Speaking</Text> : null}
+          <SaidStage origin="line" style={styles.doneRow}>
+            <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+            <Text style={styles.doneText}>Said the whole line</Text>
+            {lineEarned > 0 ? <Text style={styles.donePoints}>+{lineEarned} Speaking</Text> : null}
+          </SaidStage>
         </View>
       ) : picked ? (
         <SayOne
@@ -205,7 +208,8 @@ const styles = StyleSheet.create({
   wholeText: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
   pill: { marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: Colors.surfaceLight },
   pillText: { fontSize: 12, fontWeight: '700', color: Colors.primaryLight },
-  done: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderColor: Colors.success, backgroundColor: Colors.surface },
+  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  done: { alignSelf: 'stretch', paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderColor: Colors.success, backgroundColor: Colors.surface },
   doneText: { fontSize: 14, fontWeight: '600', color: Colors.success },
   donePoints: { marginLeft: 'auto', fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
 });

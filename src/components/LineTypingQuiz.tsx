@@ -13,6 +13,7 @@ import { bonusLabel, lineBonusSkips } from '../utils/quickBonus';
 import { easyLimit } from '../utils/skills';
 import type { WordEntry } from '../types';
 import { checkLineTyping, LINE_TYPE_IDS, type LineTypingMode, type LineTypingResult, type LineTypingSetup } from '../utils/lineTyping';
+import { celebrationFor } from '../utils/celebration';
 import { definitionInLine, SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/skills';
 import { lineQuickNote } from '../utils/wordQuiz';
 import SwitchQuizButton from './SwitchQuizButton';
@@ -74,6 +75,9 @@ export default function LineTypingQuiz({
   // The line's box, for the special letter keys to type at its cursor
   const inputRef = useRef<TextInput>(null);
   const [result, setResult] = useState<LineTypingResult | null>(saved?.result ?? null);
+  // Answered here and now, not brought back answered
+  const live = useRef(!saved?.result);
+  const celebrated = useRef<string | undefined>(undefined);
   // Each scored word as it was before the answer, where its rows start
   const [before, setBefore] = useState<Record<string, WordEntry> | null>(saved?.before ?? null);
   // Each word's note that being quick skipped it ahead (LYR-285)
@@ -154,6 +158,11 @@ export default function LineTypingQuiz({
     const right = result.verdicts.filter((v) => v.correct).length;
     const all = right === result.verdicts.length;
     const verdictOf = new Map(result.verdicts.map((v) => [v.id, v.correct]));
+    // One word at a time, however many the line took to 100%: the others just get their solid icon (LYR-430)
+    celebrated.current ??= setup.graded.find(({ entry }) => {
+      const now = words.find((w) => w.id === entry.id);
+      return !!verdictOf.get(entry.id) && !!now && !!celebrationFor(before[entry.id] ?? entry, now);
+    })?.entry.id;
     return (
       <View style={styles.container}>
         <View style={[styles.banner, all ? styles.bannerRight : right > 0 ? styles.bannerSome : styles.bannerWrong]}>
@@ -197,7 +206,7 @@ export default function LineTypingQuiz({
                 <Text style={[styles.wordName, { color }]} numberOfLines={1}>{entry.word}</Text>
                 {!correct && missedNote && !practice ? <Text style={styles.wordNote}>{missedNote}</Text> : null}
               </View>
-              {practice ? null : <LevelTrack from={before[entry.id] ?? entry} entry={now} quick={quick[entry.id]} />}
+              {practice ? null : <LevelTrack from={before[entry.id] ?? entry} entry={now} quick={quick[entry.id]} celebrate={correct && live.current && entry.id === celebrated.current} />}
             </View>
           );
         })}

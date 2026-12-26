@@ -69,7 +69,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           </Text>
         </View>
         {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}
-        <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} />
+        <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} />
         {!right && !!result.given && (
           <TouchableOpacity style={styles.link} onPress={() => onAnswer(100, result.given)} hitSlop={8} accessibilityRole="button" accessibilityLabel="My answer was right">
             <Text style={styles.overrideText}>My answer was right</Text>

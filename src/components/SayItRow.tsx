@@ -7,6 +7,7 @@ import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
 import type { SayItHint, SayItState } from '../utils/sayLine';
 import { sayItGain, sayItPoints } from '../utils/skills';
+import { SaidStage } from './Celebration';
 import HintButton from './HintButton';
 import { BelowMark, useBelowMark } from './MoreBelowScroll';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
@@ -34,9 +35,12 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
     return (
       <Animated.View entering={FadeIn.duration(250)} style={styles.done} accessible accessibilityLabel={`Said it, ${earned} Speaking points`}>
         <BelowMark />
-        <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
-        <Text style={styles.doneText}>Said it</Text>
-        <Text style={styles.donePoints}>+{earned} Speaking</Text>
+        {/* Speaking at 100% plays right here: the skills panel is away while this row shows (LYR-430) */}
+        <SaidStage origin="said" style={styles.doneRow}>
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.doneText}>Said it</Text>
+          <Text style={styles.donePoints}>+{earned} Speaking</Text>
+        </SaidStage>
       </Animated.View>
     );
   }
@@ -90,7 +94,8 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through', color: Colors.textMuted },
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   audio: { alignItems: 'flex-start' },
-  done: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderColor: Colors.success, backgroundColor: Colors.surface },
+  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  done: { alignSelf: 'stretch', paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderColor: Colors.success, backgroundColor: Colors.surface },
   doneText: { fontSize: 14, fontWeight: '600', color: Colors.success },
   donePoints: { marginLeft: 'auto', fontSize: 14, fontWeight: '600', color: Colors.primaryLight },
 });

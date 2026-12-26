@@ -202,20 +202,26 @@ export interface PickCheck {
   bonus?: QuickBonus;
 }
 
-/** Full-width Check for a pick quiz; the spinner shows at once, as the result can take a moment while other quizzes build */
+/**
+ * Full-width Check for a pick quiz; the spinner shows at once, as the result can take a moment while other quizzes build.
+ * It shows once an option is selected (LYR-406), holding its place until then so nothing moves under the finger.
+ */
 export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any }) {
   const off = pick.selected === null;
   return (
     <TouchableOpacity
-      style={[styles.pickCheck, off && styles.pickCheckOff, pick.checking && styles.pickCheckBusy, style]}
+      style={[styles.pickCheck, pick.checking && styles.pickCheckBusy, style, off && styles.pickCheckHidden]}
       onPress={pick.check}
       disabled={off || pick.checking}
       accessibilityRole="button"
       accessibilityLabel={pick.checking ? 'Checking the answer' : 'Check answer'}
       accessibilityState={{ disabled: off, busy: pick.checking }}
+      accessibilityElementsHidden={off}
+      importantForAccessibility={off ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={off}
     >
-      {pick.checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="checkmark" size={18} color={off ? Colors.textMuted : Colors.white} />}
-      <Text style={[styles.checkButtonText, off && { color: Colors.textMuted }]}>{pick.checking ? 'Checking…' : 'Check'}</Text>
+      {pick.checking ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="checkmark" size={18} color={Colors.white} />}
+      <Text style={styles.checkButtonText}>{pick.checking ? 'Checking…' : 'Check'}</Text>
     </TouchableOpacity>
   );
 }
@@ -1190,8 +1196,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: Colors.primary,
   },
-  pickCheckOff: {
-    backgroundColor: Colors.surfaceLight,
+  pickCheckHidden: {
+    opacity: 0,
   },
   pickCheckBusy: {
     opacity: 0.85,

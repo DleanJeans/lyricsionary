@@ -103,6 +103,7 @@ import { sentenceShare } from '../utils/books/peek';
 import { releaseReviewFromLook } from '../navigation/reviewResume';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
+import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
@@ -1049,6 +1050,12 @@ export default function ReadScreen() {
     };
   }, [navigation, placeSaver]);
 
+  // The headings inside this chapter, for the chapter button to name the one being read (LYR-423)
+  const sections = useMemo(() => {
+    const open = text?.chapters[chapter];
+    return open ? chapterSections(open) : [];
+  }, [text, chapter]);
+
   // The page is drawn from the paragraph the book was left at (ReaderList). A new chapter, place or version beside
   // opens it again: with another version (or none) the rows change, so it opens at the paragraph that was at the top
   const pageKey = `${openedFor}:${chapter}:${shownPaired ? besideId : ''}`;
@@ -1430,6 +1437,9 @@ export default function ReadScreen() {
 
   const chapterTitle = text?.chapters[chapter]?.title ?? book.chapters[chapter]?.title ?? `Chapter ${chapter + 1}`;
 
+  // Scrolled into a heading of the chapter, the button names it instead of the chapter (LYR-423)
+  const readingTitle = sectionAt(sections, openParagraph)?.title ?? chapterTitle;
+
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
   const quick = quickToggle(books, book.id, beside);
@@ -1546,7 +1556,7 @@ export default function ReadScreen() {
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
-            <ChapterSelectButton label={`${chapterTitle} · ${chapter + 1}/${chapterCount}`} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
+            <ChapterSelectButton label={`${readingTitle} · ${chapter + 1}/${chapterCount}`} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
             <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>

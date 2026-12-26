@@ -115,6 +115,13 @@ export function chapterEntries(chapters: BookText['chapters']): ChapterEntry[] {
   return out;
 }
 
+/** The heading of a chapter being read: the last one at or before the paragraph, none before the first */
+export function sectionAt(sections: ChapterSection[], paragraph: number): ChapterSection | undefined {
+  let at: ChapterSection | undefined;
+  for (const s of sections) if (s.paragraph <= paragraph) at = s;
+  return at;
+}
+
 /** The row being read: the last heading of the chapter at or before the paragraph, else the chapter */
 export function currentEntry(entries: ChapterEntry[], chapter: number, paragraph: number): ChapterEntry | undefined {
   let at: ChapterEntry | undefined;

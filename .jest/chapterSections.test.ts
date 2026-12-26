@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 import type { BookChapter } from '../src/types';
 import { parseEpub } from '../src/utils/books/epub';
-import { chapterEntries, chapterSections, currentEntry, isOpen, shownEntries } from '../src/utils/books/chapterSections';
+import { chapterEntries, chapterSections, currentEntry, isOpen, sectionAt, shownEntries } from '../src/utils/books/chapterSections';
 import { bookParagraphFor } from '../src/utils/books/splitView';
 
 // The Chapters dialog lists the headings inside each chapter, and rows with others under them fold (LYR-415)
@@ -51,6 +51,11 @@ describe('chapterSections', () => {
 
   it('keeps small headings right under each other', () => {
     expect(titles(chapterOf(`${TEXT}<h3>Un</h3><h4>Deux</h4>`))).toEqual(['Un', '>Deux']);
+  });
+
+  it('names the heading being read, and none before the first one', () => {
+    const sections = chapterSections(chapterOf(`${TEXT}<h2>Un</h2>${TEXT}<h2>Deux</h2>`));
+    expect([0, 1, 2, 3, 6].map((p) => sectionAt(sections, p)?.title)).toEqual([undefined, 'Un', 'Un', 'Deux', 'Deux']);
   });
 
   it('has none for a book imported before its looks were saved', () => {

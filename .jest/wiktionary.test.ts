@@ -502,3 +502,27 @@ describe('getPlainFormOfLemma', () => {
     expect(entry.lemmasWithoutGloss).toEqual(['umdrehen']);
   });
 });
+
+describe('a form of a word with more meanings than the room kept for base forms', () => {
+  const link = (t: string) => `<a rel="mw:WikiLink" href="/wiki/${t}" title="${t}">${t}</a>`;
+  const form = '<span class="form-of-definition use-with-mention">inflection of <span class="form-of-definition-link"><a href="/wiki/clocher#French" title="clocher">clocher</a></span></span>';
+  const fr = (sections: [string, string[]][]) => ({ fr: sections.map(([partOfSpeech, definitions]) =>
+    ({ partOfSpeech, language: 'French', definitions: definitions.map((definition) => ({ definition })) })) });
+  // The REST API's French sections for cloche and clocher, abridged
+  const pages: Record<string, unknown> = {
+    cloche: fr([['Noun', [link('bell'), `a ${link('clumsy')} person, an ${link('oaf')}`]], ['Adjective', [`${link('clumsy')}, ${link('stupid')}`]], ['Verb', [form]]]),
+    clocher: fr([['Noun', [`${link('bell tower')}, ${link('steeple')}`]], ['Verb', [`to ${link('ring')} a ${link('bell')}`]],
+      ['Verb', [`to ${link('limp')}`, `to ${link('wobble')}`, `to be ${link('wrong')}`]]]),
+  };
+  const originalFetch = global.fetch;
+  afterEach(() => { global.fetch = originalFetch; });
+
+  it("suggests cloche's own meanings and then all of clocher's", async () => {
+    global.fetch = vi.fn(async (url: string) => {
+      const page = pages[decodeURIComponent(url.split('/').pop()!)];
+      return { status: page ? 200 : 404, ok: !!page, json: async () => page };
+    }) as unknown as typeof fetch;
+    const texts = (await getWiktionaryDefinitions('cloche', 'French'))!.map((d) => d.text);
+    expect(texts).toEqual(['bell', 'clumsy', 'oaf', 'stupid', 'bell tower', 'steeple', 'ring a bell', 'limp', 'wobble', 'wrong']);
+  });
+});

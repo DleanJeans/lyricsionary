@@ -162,7 +162,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 10;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 11;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -670,39 +670,40 @@ async function getDefinitionsForTitle(title: string, language: string, depth: nu
   }
   // Base forms are secondary to the page's own senses, so they can't crowd them out, e.g. reichen's
   // "suffice" and "be enough" next to the adjective reich's meanings; a base form that is the only source
-  // (reicht -> reichen) keeps everything
-  const sources = entry.glosses.length > 0 || lemmaLists.filter((list) => list.length > 0).length > 1
-    ? [entry.glosses, ...lemmaLists.map((list) => list.slice(0, MAX_LEMMA_SUGGESTIONS))]
-    : [entry.glosses, ...lemmaLists];
-  const suggestions = mergeSuggestions(sources.filter((list) => list.length > 0));
+  // (reicht -> reichen) keeps everything. Room nothing else fills goes back to the base forms, e.g.
+  // clocher's "wobble" and "wrong" after cloche's own few meanings
+  const limitLemmas = entry.glosses.length > 0 || lemmaLists.filter((list) => list.length > 0).length > 1;
+  const sources = [{ list: entry.glosses, limit: Infinity }, ...lemmaLists.map((list) => ({ list, limit: limitLemmas ? MAX_LEMMA_SUGGESTIONS : Infinity }))];
+  const suggestions = mergeSuggestions(sources.filter(({ list }) => list.length > 0));
   const own = suggestions.length > 0 ? suggestions : entry.definitions.slice(0, MAX_DEFINITIONS);
   const older = OLDER_LANGUAGES[getWiktionaryLanguage(language)];
   if (own.length > 0 || !older) return own;
   const lists = await Promise.all(older.map((name) => getDefinitionsForTitle(title, name, depth)));
-  return mergeSuggestions(lists.filter((list) => list.length > 0));
+  return mergeSuggestions(lists.filter((list) => list.length > 0).map((list) => ({ list })));
 }
 
 /**
- * Up to MAX_DEFINITIONS suggestions, in order, with each list (an etymology's meanings or a base form's)
- * getting a fair share first so a long one can't push the others out; spare room goes to the longer ones
+ * Up to MAX_DEFINITIONS different suggestions, in order, with each list (an etymology's meanings or a base
+ * form's) getting a fair share first so a long one can't push the others out; spare room goes to the longer
+ * ones, and only then to those past their limit
  */
-function mergeSuggestions(lists: WiktionaryDefinition[][]): WiktionaryDefinition[] {
-  if (lists.length === 0) return [];
-  const share = Math.max(1, Math.floor(MAX_DEFINITIONS / lists.length));
-  const taken = lists.map((list) => Math.min(list.length, share));
-  let room = MAX_DEFINITIONS - taken.reduce((sum, n) => sum + n, 0);
-  for (let i = 0; i < lists.length && room > 0; i++) {
-    const extra = Math.min(lists[i].length - taken[i], room);
-    taken[i] += extra;
-    room -= extra;
-  }
-  const merged: WiktionaryDefinition[] = [];
-  lists.forEach((list, i) => {
-    for (const definition of list.slice(0, taken[i])) {
-      if (!merged.some((d) => d.text === definition.text)) merged.push(definition);
+function mergeSuggestions(sources: { list: WiktionaryDefinition[]; limit?: number }[]): WiktionaryDefinition[] {
+  const share = Math.max(1, Math.floor(MAX_DEFINITIONS / Math.max(1, sources.length)));
+  const chosen = sources.map(() => [] as WiktionaryDefinition[]);
+  const texts = new Set<string>();
+  const take = (max: (limit: number) => number) => sources.forEach(({ list, limit = Infinity }, i) => {
+    for (const definition of list) {
+      if (texts.size >= MAX_DEFINITIONS || chosen[i].length >= max(limit)) return;
+      if (texts.has(definition.text)) continue;
+      texts.add(definition.text);
+      chosen[i].push(definition);
     }
   });
-  return merged.slice(0, MAX_DEFINITIONS);
+  take((limit) => Math.min(share, limit));
+  take((limit) => limit);
+  take(() => Infinity);
+  // Each list's meanings stay together and in the page's order
+  return sources.flatMap(({ list }, i) => list.filter((d) => chosen[i].includes(d)));
 }
 
 // A grammatical form of a word ("inflection of", "plural of", "past participle of"), not another spelling,

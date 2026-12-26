@@ -5,6 +5,7 @@ import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
 import { Colors } from '../constants/theme';
 import Chip from './Chip';
+import SwitchRow from './SwitchRow';
 import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { getFlagForLanguage } from '../constants/languages';
 import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
@@ -132,6 +133,17 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
           </>
         )}
 
+        {isWide && (
+          <View style={styles.keepRow}>
+            <SwitchRow
+              label="Keep right panel open"
+              hint="The text stays in place when you close settings or Word Editor"
+              value={s.keepPanel}
+              onValueChange={(keepPanel) => s.set({ keepPanel })}
+            />
+          </View>
+        )}
+
         <Text style={styles.section}>Above words</Text>
         <View style={styles.chips}>
           <Chip label="Emoji" icon={<Ionicons name="happy-outline" size={18} color={chipIconColor(s.showEmoji)} />} on={s.showEmoji} onPress={() => s.toggle('showEmoji')} />
@@ -229,5 +241,6 @@ const styles = StyleSheet.create({
   sizeFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
   sizeValue: { minWidth: 32, flexShrink: 0, textAlign: 'center', color: Colors.text, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 },
+  keepRow: { marginTop: 18 },
   marginLabel: { minWidth: 56, color: Colors.text, fontSize: 15 },
 });

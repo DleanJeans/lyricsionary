@@ -41,6 +41,8 @@ import { chapterWords, WARM_UP_SIZE } from '../utils/warmUp';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
 import { SidePanelView, useSidePanel } from '../components/SidePanel';
+import NewWordsPanel from '../components/NewWordsPanel';
+import { newWordsOnPage } from '../utils/books/newWords';
 import { columnShift, pageMarginStyles } from '../utils/books/margins';
 import Dialog, { dialogStyles } from '../components/Dialog';
 import BookEditDialog from '../components/BookEditDialog';
@@ -115,7 +117,7 @@ import { releaseReviewFromLook } from '../navigation/reviewResume';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
 import { chapterSections, sectionAt } from '../utils/books/chapterSections';
-import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, panelKept, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The side panels' width; with its margins the right one takes this much off the page */
@@ -498,12 +500,26 @@ export default function ReadScreen() {
   const { drawn: drawnLookups, changePicked } = usePickedChange(picks, lookups);
 
   const [nativeLanguages] = useNativeLanguages();
+  // LYR-473: the right panel stays open, listing the page's new words while nothing else is in it
+  const keepPanel = useBookSettings((s) => s.keepPanel);
+  const keptPanel = panelKept({ keep: keepPanel, isWide, layout: readerLayout({ paired: shownPaired, isWide }) });
+  const newWords =
+    keptPanel && visible
+      ? newWordsOnPage(
+          paragraphs,
+          visible,
+          languages[0] ?? '',
+          (word) => !!ctx.findSavedEntry(word),
+          (word) => isIgnored(word, languages[0] ?? 'unknown') || isListed(word, languages[0] ?? ''),
+        )
+      : [];
   const preload = useBookPreload({
+    also: newWords.map((w) => w.word),
     nativeLanguages,
     paragraphs,
     visible,
     languages,
-    enabled: cacheLoaded && (showIpa || showMeaning) && navigation.isFocused(),
+    enabled: cacheLoaded && (showIpa || showMeaning || keptPanel) && navigation.isFocused(),
     isSaved: (word) => !!ctx.findSavedEntry(word),
     isQuiet: (word) => quietKnownWords && isListed(word, languages[0] ?? ''),
     isKnown: (word) => isListed(word, languages[0] ?? ''),
@@ -1029,7 +1045,7 @@ export default function ReadScreen() {
   // Word Details share the right one, so one taking the other's place doesn't move. What it pushes aside (the
   // header's buttons, the page) glides over from where it was
   const rightSlide = useSidePanel(
-    isWide && (settingsOpen || (!!lookupParams && place === 'right')),
+    keptPanel || (isWide && (settingsOpen || (!!lookupParams && place === 'right'))),
     () => ({ room: pageRoom.current, restore: listRef.current?.keepPlace() }),
     ({ restore }) => restore?.(),
   );
@@ -1762,6 +1778,14 @@ export default function ReadScreen() {
     <ScrollView contentContainerStyle={styles.settingsPanelContent}>
       <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
     </ScrollView>
+  ) : keptPanel && !(lookupParams && place === 'right') ? (
+    <NewWordsPanel
+      words={newWords}
+      language={languages[0]}
+      translationOf={(line) => pairedSentence.get(line)}
+      isPending={preload.isPending}
+      onPress={(item) => pressWord(item.paragraph, item.sentence, item.word, 1)}
+    />
   ) : (
     wordEditor
   );

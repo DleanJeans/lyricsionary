@@ -50,6 +50,7 @@ export function useBookPreload({
   isQuiet,
   isKnown,
   nativeLanguages = [],
+  also = [],
 }: {
   paragraphs: string[][];
   visible: { from: number; to: number } | null;
@@ -61,7 +62,10 @@ export function useBookPreload({
   isKnown: (word: string) => boolean;
   /** Words in these languages are never preloaded */
   nativeLanguages?: string[];
+  /** Looked up first, e.g. océan of l'océan, which the paragraphs only have joined (LYR-473) */
+  also?: string[];
 }) {
+  const alsoKey = also.join(' ');
   const [version, setVersion] = useState(0);
   const pending = useRef(new Set<string>());
   const requested = useRef(new Set<string>());
@@ -101,7 +105,7 @@ export function useBookPreload({
     const preloadOf = (first: number, last: number, isSkipped: (word: string) => boolean) =>
       wordsToPreload(paragraphs.slice(first, last + 1), (w) => isSavedRef.current(w), (w) => isQuietRef.current(w) || isSkipped(w));
     const words = [...preloadOf(from, shownTo, () => false), ...preloadOf(shownTo + 1, to, (w) => isKnownRef.current(w))];
-    queue.current = [...new Map(words.map((word) => [word.toLowerCase(), word])).values()]
+    queue.current = [...new Map([...(alsoKey ? alsoKey.split(' ') : []), ...words].map((word) => [word.toLowerCase(), word])).values()]
       .map((word) => ({ key: preloadedIpaKey(language, word), word, language }))
       .filter((job) => !hasPreloadedIpa(job.key) && !requested.current.has(job.key));
 
@@ -159,7 +163,7 @@ export function useBookPreload({
       flushSoon();
     }
     pump();
-  }, [enabled, visible, paragraphs, language, nativeLanguages]);
+  }, [enabled, visible, paragraphs, language, nativeLanguages, alsoKey]);
 
   return {
     version,

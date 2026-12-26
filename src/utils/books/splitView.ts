@@ -132,3 +132,8 @@ export function splitBarParts(s: { uiHidden: boolean; searchOpen: boolean }): { 
 export function panelReplacesVersion(s: { layout: ReaderLayout; panelOpen: boolean; bookResultsShown: boolean }): boolean {
   return s.layout === 'columns' && s.panelOpen && !s.bookResultsShown;
 }
+
+/** LYR-473: whether the right panel stays with nothing opened in it. Two columns already fill that side */
+export function panelKept(s: { keep: boolean; isWide: boolean; layout: ReaderLayout }): boolean {
+  return s.keep && s.isWide && s.layout !== 'columns';
+}

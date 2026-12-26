@@ -159,13 +159,10 @@ def test_phrase():
 
 def test_frame():
     """LYR-463: the frame of a tapped word that starts a line isn't cut off at the page margin."""
-    width, height = device.size()
-    words = [(x, y, text) for text, x, y in device.words_on_screen() if len(text) > 3 and height * 0.25 < y < height * 0.55]
-    assert words, 'no word read off the screen'
-    x, y, text = min(words)
+    x, y = locate('meinen')  # the first word of the book's second line
     device.tap_at(x, y)
     time.sleep(5)
-    note(f'tapped "{text}", the first word of its line, at {x},{y}')
+    note(f'tapped "meinen", at {x},{y}')
     device.screenshot('17-frame-at-margin')
     alive('tapping a word at the margin')
     device.back()

@@ -89,7 +89,14 @@ describe('update buttons', () => {
   it('read Check updates on phone and web alike, each with an icon (LYR-253)', () => {
     expect(src).toContain('>Check updates<');
     expect(src).not.toContain('Check for updates<');
-    expect(src).toContain('cloud-download-outline');
+  });
+  it('keep the download cloud for a ready update only (LYR-447)', () => {
+    const [ready, idle] = src.split('if (updateReady) {')[1].split('\n  return (');
+    expect(ready).toContain('name="cloud-download-outline"');
+    expect(idle).not.toContain('cloud-download-outline');
+    expect(idle).toContain('name="sync-outline"');
+    expect(idle).toContain('name="power-outline"');
+    expect(src).not.toContain('reload-outline');
   });
   it('restart reads Reload on web and Restart on phone', () => {
     expect(src).toMatch(/RESTART_LABEL = Platform\.OS === 'web' \? 'Reload' : 'Restart'/);

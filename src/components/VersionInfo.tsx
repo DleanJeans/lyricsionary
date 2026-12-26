@@ -110,7 +110,7 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
     return (
       <View style={[styles.container, compact && styles.column]}>
         <TouchableOpacity style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
-          <Ionicons name="reload-outline" size={ICON_SIZE} color={Colors.text} />
+          <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
           {!compact && <Text style={styles.buttonText}>{label}</Text>}
         </TouchableOpacity>
       </View>
@@ -129,14 +129,14 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
         {isChecking ? (
           <ActivityIndicator size="small" color={Colors.text} style={styles.spinner} />
         ) : (
-          <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
+          <Ionicons name="sync-outline" size={ICON_SIZE} color={Colors.text} />
         )}
         {!compact && <Text style={styles.buttonText}>Check updates</Text>}
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
       <TouchableOpacity style={[styles.button, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
-        <Ionicons name={Platform.OS === 'web' ? 'reload-outline' : 'power-outline'} size={ICON_SIZE} color={Colors.text} />
+        <Ionicons name="power-outline" size={ICON_SIZE} color={Colors.text} />
         {!compact && <Text style={styles.buttonText}>{RESTART_LABEL}</Text>}
       </TouchableOpacity>
     </View>

@@ -206,11 +206,14 @@ export default function ReadScreen() {
   const hideButtonDelay = useBookSettings((s) => s.hideButtonDelay);
   const cornerOpacity = useSharedValue(1);
   const [cornerFaded, setCornerFaded] = useState(false);
+  const listeningOn = useRef(false);
   const cornerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wakeCornerButton = useCallback(() => {
     if (cornerTimer.current) clearTimeout(cornerTimer.current);
     cornerOpacity.value = withTiming(1, { duration: 200 });
     setCornerFaded((faded) => (faded ? false : faded));
+    // Pause stays in reach while the voice reads (LYR-419)
+    if (listeningOn.current) return;
     cornerTimer.current = setTimeout(() => {
       cornerOpacity.value = withTiming(0, { duration: 400 });
       setCornerFaded(true);
@@ -644,6 +647,10 @@ export default function ReadScreen() {
     onFail: () => setToast('The voice stopped. Press Play to try again.'),
   });
   const { listener } = listening;
+  useEffect(() => {
+    listeningOn.current = listening.on;
+    if (useReadingFocus.getState().hidden) wakeCornerButton();
+  }, [listening.on, wakeCornerButton]);
   const openListenSettings = useRef(() => {});
   useListenKeys(listener, listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !listenPopover.anchor && !timerPopover.anchor);
   const saidBeside = useMemo(() => new Set(listening.line === null || !shownPaired ? [] : besideRefsOf(listening.line).map(refKey)), [listening.line, shownPaired, besideRefsOf]);
@@ -1904,7 +1911,7 @@ export default function ReadScreen() {
           </View>
           )
         )}
-        {listening.on && listening.away && <BackToVoice onPress={listening.backToVoice} />}
+        {listening.on && listening.away && <BackToVoice onPress={listening.backToVoice} bottom={uiHidden ? sheetBottomInset + 56 : 10} />}
         {listening.on && !uiHidden && (
           <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} />
         )}
@@ -1922,7 +1929,7 @@ export default function ReadScreen() {
       <Popover anchor={timerPopover.anchor} onClose={timerPopover.close} width={340}>
         <SessionPanel language={languages[0]} onClose={timerPopover.close} />
       </Popover>
-      <Popover anchor={listenPopover.anchor ?? noVoicePopover.anchor} onClose={closeListen} width={340} above={!!listenPopover.anchor}>
+      <Popover anchor={listenPopover.anchor ?? noVoicePopover.anchor} onClose={closeListen} width={340} above={listenPopover.anchor ? 48 : undefined}>
         <ListenSettings {...listenSettings} onClose={closeListen} />
       </Popover>
       {!isWide && listenSheet && (

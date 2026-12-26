@@ -254,7 +254,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
   // The band behind a word of the sentence being said: under its text only, so it's one even strip whatever sits above the words
   function withBand(drawn: ReactElement<{ style?: any; children?: ReactNode }>, i: number): ReactElement<{ style?: any }> {
-    if (!input.said || !picks) return drawn;
+    // The band's place is kept in a line that isn't said, or its words would be built again as the voice comes and goes
+    const kept = input.said !== undefined && !!picks && !!textWords[i].trim();
+    if (!input.said || !picks) return kept ? React.cloneElement(drawn, undefined, null, drawn.props.children) : drawn;
     if (!textWords[i].trim()) {
       const { marginHorizontal, ...style } = drawn.props.style;
       return React.cloneElement(drawn, { style: { ...style, paddingHorizontal: marginHorizontal, backgroundColor: Tint.selected } });

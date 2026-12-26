@@ -69,10 +69,10 @@ export function ListenCorner({ listener, playing }: { listener: BookListener; pl
 }
 
 /** Shown while the page is somewhere else than the voice */
-export function BackToVoice({ onPress }: { onPress: () => void }) {
+export function BackToVoice({ onPress, bottom }: { onPress: () => void; bottom: number }) {
   return (
     <View style={styles.backRow} pointerEvents="box-none">
-      <TouchableOpacity style={styles.back} onPress={onPress} accessibilityRole="button">
+      <TouchableOpacity style={[styles.back, { bottom }]} onPress={onPress} accessibilityRole="button">
         <Ionicons name="headset-outline" size={16} color={Colors.white} />
         <Text style={styles.backText}>Back to the voice</Text>
       </TouchableOpacity>
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   corner: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary },
   // Takes no room, so the page doesn't move as it comes and goes
   backRow: { height: 0, alignItems: 'center', justifyContent: 'flex-end', zIndex: 15 },
-  back: { position: 'absolute', bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: Colors.primary, elevation: 6 },
+  back: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: Colors.primary, elevation: 6 },
   backText: { fontSize: 14, fontWeight: '600', color: Colors.white },
   fromHere: ui.outlineButton,
   panel: { gap: 14 },

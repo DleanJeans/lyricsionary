@@ -80,7 +80,7 @@ describe('withWordForms', () => {
     expect(find('Loving you', ['to cherish; to love'])).toEqual(['Loving']);
     expect(find('I want to love you', ['to love'])).toEqual(['to love']);
     expect(find('All my worries', ['worry; care'])).toEqual(['worries']);
-    expect(withWordForms(['love'])).toEqual(['love', 'loves', 'loving']);
+    expect(withWordForms(['love'])).toEqual(['love', 'loves', 'loving', 'loved']);
     expect(find('Without ever impressing her', ['impress'])).toEqual(['impressing']);
     expect(find('You keep making me cry', ['make'])).toEqual(['making']);
     expect(find('Keep running away', ['run'])).toEqual(['running']);
@@ -209,5 +209,24 @@ describe('a two-word meaning said back to front (LYR-452)', () => {
     expect(marked('become stronger', 'The stronger ones become stronger')).toEqual(['become stronger']);
     expect(marked('become stronger', 'Stronger, they become')).toBeNull();
     expect(marked('give up', 'Up we give')).toBeNull();
+  });
+});
+
+describe('a one-word meaning in another form, noun or verb (LYR-460)', () => {
+  const line = 'Jonathan Van Ness tried and failed at drug rehab several times.';
+  const marked = (definition: string, text = line) =>
+    findDefinitionHighlight(text, withWordForms([definition]))?.map(([start, end]) => text.slice(start, end)) ?? null;
+
+  it('matches the other forms of the word', () => {
+    expect(marked('tries')).toEqual(['tried']);
+    expect(marked('try')).toEqual(['tried']);
+    expect(marked('trying')).toEqual(['tried']);
+    expect(marked('falls', 'He fell')).toEqual(['fell']);
+  });
+
+  it('keeps the closer match first, and does not cut words that only look inflected', () => {
+    expect(marked('tries', 'He tried both tries')).toEqual(['tries']);
+    expect(marked('news', 'A new day')).toBeNull();
+    expect(marked('evening', 'Not even close')).toBeNull();
   });
 });

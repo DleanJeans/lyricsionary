@@ -366,10 +366,26 @@ function pastFormsOf(definition: string): string[] {
   });
 }
 
+// Words that only look like a form of a shorter one
+const NOT_INFLECTED = new Set(['news', 'evening', 'herring', 'inning']);
+
+// Every form of a one-word meaning's stem, as noun or verb: the noun "tries" also as "try", "tried" and
+// "trying". A translation can turn the noun into a verb, or the other way round.
+function relativesOf(definition: string): string[] {
+  return partsOf(definition)
+    .filter((part) => !/\s/.test(part))
+    .flatMap((part) => {
+      const word = normalize(part);
+      const bases = NOT_INFLECTED.has(word) ? [word] : baseForms(word);
+      return bases.flatMap((base) => [base, toThirdPerson(base), toGerund(base), ...toPast(base)]);
+    });
+}
+
 // Definitions plus the forms they take in a translation, for highlighting saved definitions: a verb
 // "to love" also as "love", "loving" and "loved", anything else also as a plural, e.g. "worries" for
 // "worry". A meaning saved without its "to" ("impress") may be a verb too, so it also gets its -ing form
-// ("impressing"). The definitions themselves still match first.
+// ("impressing"). A one-word meaning also takes its stem's other forms, e.g. "tried" for "tries".
+// The definitions themselves still match first.
 export function withWordForms(definitions: string[]): string[] {
   const forms = definitions.flatMap((definition) =>
     /^to\s/i.test(definition.trim())
@@ -379,7 +395,8 @@ export function withWordForms(definitions: string[]): string[] {
       ? [...thirdPersonsOf(definition), ...gerundsOf(definition), ...pastFormsOf(definition), ...futuresOf(definition)]
       : [...pluralsOf(definition), ...gerundsOf(definition)]
   );
-  return [...new Set([...definitions, ...forms])];
+  // Last, so that a closer form wins
+  return [...new Set([...definitions, ...forms, ...definitions.flatMap(relativesOf)])];
 }
 
 // Of a word's saved meanings, the one a line's translation has, also in another form, e.g. "truck" in

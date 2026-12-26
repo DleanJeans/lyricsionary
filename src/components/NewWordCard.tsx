@@ -1,3 +1,4 @@
+import { ListenFromHere } from './ListenBar';
 import LanguagePill from './LanguagePill';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +43,8 @@ interface NewWordCardProps {
   inSheet?: boolean;
   /** Its skill bars were opened or closed: the saved word's card that takes this one's place keeps them so */
   onLevelOpenChange?: (open: boolean) => void;
+  /** The reader: the voice starts at the word's sentence (LYR-419) */
+  onListen?: () => void;
 }
 
 export default function NewWordCard({
@@ -59,6 +62,7 @@ export default function NewWordCard({
   loading = false,
   inSheet = false,
   onLevelOpenChange,
+  onListen,
 }: NewWordCardProps) {
   const navigation = useNavigation<any>();
   const addOrUpdateWord = useStore((s) => s.addOrUpdateWord);
@@ -209,6 +213,7 @@ export default function NewWordCard({
       )}
 
       <View style={styles.actionRow}>
+        {onListen && <ListenFromHere onPress={onListen} style={styles.listen} />}
         <TouchableOpacity
           accessibilityLabel="Search New Word"
           style={[styles.chip, styles.chipFilled, styles.chipGrow]}
@@ -358,6 +363,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   chip: ui.outlineButtonCompact,
+  listen: { minHeight: 32, flexGrow: 1 },
   chipFilled: ui.buttonOn,
   chipGrow: {
     flex: 1,

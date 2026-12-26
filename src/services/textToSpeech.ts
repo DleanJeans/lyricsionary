@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
-import { canSpeakWith, voiceFor } from '../utils/speechFallback';
+import { canSpeakWith, voiceFor, type SpeakOptions, type SpeechEnd } from '../utils/speechFallback';
 import { warnIfQuiet } from '../utils/volumeWarning';
 
 // Android and iPhone: the phone's own text-to-speech through expo-speech. Loaded lazily, so an app updated over the
@@ -63,32 +63,45 @@ export async function canSpeak(lang: string): Promise<boolean> {
 
 let stopCurrent: (() => void) | null = null;
 
-/** Says the text and calls onDone when it ends or fails. Returns a function that stops it without calling onDone. */
-export function speak(text: string, lang: string, onDone: () => void): () => void {
+/** Says the text and calls onDone when it ends, fails or another text cuts it off. Returns a function that stops it without calling onDone. */
+export function speak(text: string, lang: string, onDone: (why: SpeechEnd) => void, { rate, onWord, onStart, quiet }: SpeakOptions = {}): () => void {
   const module = speechModule();
   if (!module) {
-    onDone();
+    onDone('error');
     return () => {};
   }
   // The one speaking before is cut off, and its button told it ended
   stopCurrent?.();
   let done = false;
-  const finish = () => {
+  const finish = (why: SpeechEnd) => {
     if (done) return;
     done = true;
     if (stopCurrent === stop) stopCurrent = null;
-    onDone();
+    onDone(why);
   };
   const stop = () => {
-    finish();
+    finish('stopped');
     void module.stop();
   };
   stopCurrent = stop;
-  void warnIfQuiet();
+  if (!quiet) void warnIfQuiet();
   void voices(module).then((list) => {
     if (done) return;
     const voice = voiceFor(list, lang);
-    module.speak(text, { language: voice?.language ?? lang, onDone: finish, onStopped: finish, onError: finish });
+    module.speak(text, {
+      language: voice?.language ?? lang,
+      ...(rate && { rate }),
+      ...(onStart && { onStart: () => { if (!done) onStart(); } }),
+      // Sent for each word on both phones, though expo-speech's types leave out what it holds
+      ...(onWord && {
+        onBoundary: ((e: { charIndex?: number } | undefined) => {
+          if (!done && typeof e?.charIndex === 'number') onWord(e.charIndex);
+        }) as () => void,
+      }),
+      onDone: () => finish('done'),
+      onStopped: () => finish('stopped'),
+      onError: () => finish('error'),
+    });
   });
   return () => {
     done = true;

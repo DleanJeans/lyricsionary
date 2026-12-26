@@ -36,6 +36,8 @@ interface TappedWordCardProps {
   justSaved?: boolean;
   /** Its meaning and IPA are still being fetched from Wiktionary */
   loading?: boolean;
+  /** The reader: the voice starts at the word's sentence (LYR-419) */
+  onListen?: () => void;
 }
 
 /**
@@ -63,6 +65,7 @@ export default function TappedWordCard({
   quizAnswered,
   justSaved,
   loading,
+  onListen,
 }: TappedWordCardProps) {
   const deleteWord = useStore((s) => s.deleteWord);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -87,6 +90,7 @@ export default function TappedWordCard({
         occurrence={occurrence}
         loading={loading}
         inSheet={!isWide}
+        onListen={onListen}
         onLevelOpenChange={(open) => (skillsOpenFor.current = open ? word : null)}
       />
     );
@@ -130,6 +134,7 @@ export default function TappedWordCard({
         quizPending={quizPending}
         quizAnswered={quizAnswered}
         justSaved={justSaved}
+        onListen={onListen}
         levelOpen={skillsOpenFor.current === word}
       />
       {/* Kept for a saved word with an apostrophe (l'envers), to look up and save the part after it */}

@@ -47,6 +47,6 @@ describe('each chapter keeps its reading place (LYR-355)', () => {
     const screen = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
     expect(screen).toContain('noteChapterPlace(currentBook.current.id, currentBook.current.textAt, chapter, visible.from)');
     expect(screen).toContain('chapterPlace(book.id, book.textAt, next)');
-    expect(screen).toContain('goToChapter(chapter + 1, 0)');
+    expect(screen).toContain('pickChapter(chapter + 1, 0)');
   });
 });

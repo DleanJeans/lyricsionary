@@ -18,6 +18,11 @@ const isWeb = Platform.OS === 'web';
 export interface ReaderListHandle {
   /** `offset`: that much further down the row, from the row's height */
   scrollToRow: (row: number, options?: { animated?: boolean; viewPosition?: number; offset?: (rowHeight: number) => number }) => void;
+  /**
+   * Where a row is on the page: how far its top is under the page's top, its height and the page's (LYR-419). A row not
+   * drawn yet is infinitely far above or below. Null while the page isn't laid out.
+   */
+  rowPlace: (row: number) => { top: number; height: number; page: number } | null;
 }
 
 interface Props {
@@ -38,6 +43,8 @@ interface Props {
   extraData: unknown;
   /** While the page scrolls, about ten times a second */
   onScroll?: () => void;
+  /** The reader's own hand on the page: a drag, the wheel or the scroll bar, not a jump of the app's */
+  onHand?: () => void;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
   /** Shown for a chapter without text */
@@ -57,7 +64,7 @@ export default function ReaderList(props: Props) {
   return <OpenedList key={opening.id} {...props} openAt={opening.row} reopen={reopen} />;
 }
 
-function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, style, contentContainerStyle, empty, reopen }: Props & { reopen: (row: number) => void }) {
+function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, onHand, style, contentContainerStyle, empty, reopen }: Props & { reopen: (row: number) => void }) {
   const [drawn, setDrawn] = useState<DrawnRows>(() => openingRows(lengths, openAt, page));
   // The rows drawn in full; the others drawn once are blanks of the same height
   const [kept, setKept] = useState<DrawnRows>({ first: 0, last: Infinity });
@@ -174,7 +181,28 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
       target.current = { row, animated, viewPosition, offset };
       go();
     },
+    rowPlace: (row) => {
+      if (!opened.current || !allMeasured()) return null;
+      const { first, last } = latest.current.drawn;
+      const page = pageHeight.current;
+      if (row < first || row > last) return { top: row < first ? -Infinity : Infinity, height: 0, page };
+      return { top: top.current + heightOf(first, row - 1) - offset.current, height: heights.current[row] ?? 0, page };
+    },
   }));
+
+  // The browser says when a page scrolls, not who scrolled it, so the wheel, a finger and the scroll bar are listened for
+  const handRef = useRef(onHand);
+  handRef.current = onHand;
+  useEffect(() => {
+    const node = isWeb ? (scrollRef.current?.getScrollableNode() as HTMLElement | null) : null;
+    if (!node) return;
+    const onNode = () => handRef.current?.();
+    const kinds = ['wheel', 'touchmove', 'pointerdown'] as const;
+    for (const kind of kinds) node.addEventListener(kind, onNode, { passive: true });
+    return () => {
+      for (const kind of kinds) node.removeEventListener(kind, onNode);
+    };
+  }, []);
 
   const children = useMemo(() => {
     const out: React.ReactNode[] = [];
@@ -204,6 +232,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
         pageHeight.current = e.nativeEvent.layout.height;
         layoutChanged.current();
       }}
+      onScrollBeginDrag={isWeb ? undefined : onHand}
       onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
         offset.current = e.nativeEvent.contentOffset.y;
         const now = Date.now();

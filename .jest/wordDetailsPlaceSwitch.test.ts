@@ -8,7 +8,7 @@ describe('Word Details quick switch', () => {
   it('is on every place the book reader shows Word Details', () => {
     const reader = read('src/screens/ReadScreen.tsx');
     expect(reader.match(/<WordLookupScreen embedded/g)).toHaveLength(4);
-    expect(reader.match(/<WordLookupScreen embedded placeSwitch=\{placeSwitch\} \/>/g)).toHaveLength(4);
+    expect(reader.match(/<WordLookupScreen embedded placeSwitch=\{placeSwitch\} onListen=\{listenFromWord\} \/>/g)).toHaveLength(4);
     expect(reader).toContain("const placeSwitch = isWide && Platform.OS === 'web';");
   });
 

@@ -19,7 +19,8 @@ describe('Read header pills on a narrow phone (LYR-252)', () => {
     // 360 screen less the 16 padding each side, the mini-cover and the two gaps around the spacer
     const room = 360 - 32 - coverBox(1).width - 2 * 10;
     const quickPill = 64;
-    const narrowest = 5 * HEADER_PILL.minWidth + quickPill + 5 * 6;
+    // Listen, versions, search, pick words, settings and hide menus
+    const narrowest = 6 * HEADER_PILL.minWidth + quickPill + 6 * 6;
     expect(HEADER_PILL.flexShrink).toBe(1);
     expect(narrowest).toBeLessThanOrEqual(room);
   });

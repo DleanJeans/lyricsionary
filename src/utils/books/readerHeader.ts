@@ -18,11 +18,12 @@ export function titleFitsBeside(title: string, room: number, fontSize: number, f
 export const TITLE_COVER_WIDTH = 34;
 export const TITLE_GAP = 10;
 export const PILLS_WIDTH = 3 * 44 + 2 * 6;
-/** pills: how many pills the header shows (search, pick, settings, hide menus, and versions for a book that has them, LYR-217) */
-export const titleRoomBeside = (rowWidth: number, pills = 4) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
+/** pills: how many pills the header shows (listen, search, pick, settings, hide menus, and versions for a book that has them, LYR-217) */
+export const titleRoomBeside = (rowWidth: number, pills = 5) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
 
 /** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
-export function readerBackStep(s: { timerOpen?: boolean; settingsOpen: boolean; settingsClosing: boolean; selected: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'timer' | 'settings' | 'word' | 'menus' | 'pick' | 'search' | 'books' {
+export function readerBackStep(s: { listenOpen?: boolean; timerOpen?: boolean; settingsOpen: boolean; settingsClosing: boolean; selected: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'listen' | 'timer' | 'settings' | 'word' | 'menus' | 'pick' | 'search' | 'books' {
+  if (s.listenOpen) return 'listen';
   if (s.timerOpen) return 'timer';
   if (s.settingsOpen && !s.settingsClosing) return 'settings';
   if (s.selected) return 'word';
@@ -46,5 +47,5 @@ export function coverBox(mini: number): { width: number; height: number; scale: 
   return { width: COVER_FULL_WIDTH * scale, height: fullH * scale, scale };
 }
 
-/** An icon pill of the Read header: 44 wide, narrower (down to 34) when the row has no room for all of them (LYR-252) */
-export const HEADER_PILL = { width: 44, minWidth: 34, flexShrink: 1, paddingHorizontal: 0 } as const;
+/** An icon pill of the Read header: 44 wide, narrower (down to 30) when the row has no room for all of them (LYR-252) */
+export const HEADER_PILL = { width: 44, minWidth: 30, flexShrink: 1, paddingHorizontal: 0 } as const;

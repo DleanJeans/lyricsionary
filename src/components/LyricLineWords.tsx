@@ -2,13 +2,13 @@ import React, { type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
 import { Text } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Tint } from '../constants/theme';
 import type { BookTextSpan, WordEntry } from '../types';
 import { spanFont, spanOver } from '../utils/books/paragraphLook';
 import type { LangCtx } from '../utils/langCtx';
 import type { WordLookups } from '../utils/lineLookups';
 import type { WordPicks } from '../utils/wordPicks';
-import PickInk from './PickInk';
+import PickInk, { SaidBand } from './PickInk';
 import { lineFlagRuns, runFlagBox } from '../utils/lineFlags';
 import { cleanLyricWord, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -106,6 +106,8 @@ export interface LyricLineInput {
   justifyGap?: number;
   /** A token that stands for a quiz's blanked-out word, drawn as the gap, e.g. "_____" in Review's speaking quiz (LYR-201) */
   gapToken?: string;
+  /** The voice reading the book is at this line (LYR-419): its words get a band behind them, solid under the one being said */
+  said?: boolean;
   /** Raised footnote marks in the line (LYR-314): `at` is how many of its characters come before each */
   notes?: { at: number; label: string; onPress: () => void }[];
   /** What the book prints in italics, bold or small capitals in the line (LYR-358), and whether all of it is bold */
@@ -142,7 +144,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const compoundPartsOf = lookups.compound as (word: string) => ReturnType<typeof getCompoundParts>;
   const savedSplitPhrases = lookups.splits() as string[];
   // The colored part of a token: drawn by `draw`, and again on its own when the word it goes with is picked or dragged over
-  const inked = (ink: Ink, draw: (lit: boolean) => ReactNode): ReactNode =>
+  const inked = (ink: Ink, draw: (lit: boolean, said?: boolean) => ReactNode): ReactNode =>
     picks ? <PickInk picks={picks} word={ink.word} line={lineIndex} token={ink.token} draw={draw} /> : draw(false);
   const hidden = input.hideMeaningOf?.toLowerCase();
   const guessing = (word: string) => !!hidden && word.toLowerCase() === hidden;
@@ -233,16 +235,16 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
         if (input.justifyGap !== undefined) {
           if (!word.trim()) return null;
-          const drawn = withMarks(renderWord(word, i), i);
+          const drawn = withMarks(withBand(renderWord(word, i), i), i);
           // Words with no space between them, e.g. "Ich—" "du", take back the parent's gap
           if (textWords[i + 1]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
           return drawn;
         }
-        if (!runStart && !runEnd) return <React.Fragment key={i}>{withMarks(renderWord(word, i), i)}</React.Fragment>;
+        if (!runStart && !runEnd) return <React.Fragment key={i}>{withMarks(withBand(renderWord(word, i), i), i)}</React.Fragment>;
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             {!!runStart && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runStart)}</Text>}
-            {withMarks(renderWord(word, i), i)}
+            {withMarks(withBand(renderWord(word, i), i), i)}
             {!!runEnd && <Text style={[styles.runFlag, runFlagBox(fontSize)]}>{getFlagForLanguage(runEnd)}</Text>}
           </View>
         );
@@ -250,6 +252,15 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     </View>
   );
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
+  // The band behind a word of the sentence being said: under its text only, so it's one even strip whatever sits above the words
+  function withBand(drawn: ReactElement<{ style?: any; children?: ReactNode }>, i: number): ReactElement<{ style?: any }> {
+    if (!input.said || !picks) return drawn;
+    if (!textWords[i].trim()) {
+      const { marginHorizontal, ...style } = drawn.props.style;
+      return React.cloneElement(drawn, { style: { ...style, paddingHorizontal: marginHorizontal, backgroundColor: Tint.selected } });
+    }
+    return React.cloneElement(drawn, undefined, <SaidBand key="said" picks={picks} line={lineIndex} token={i} height={lineH} />, drawn.props.children);
+  }
   // The word with its footnote marks, kept together so a line never starts with a mark. The pair takes over the
   // word's layout report, which a drag across words reads
   function withMarks(drawn: ReactElement<{ style?: unknown }>, i: number): ReactElement<{ style?: unknown }> {
@@ -416,8 +427,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   return (
                     // Picking words picks the part tapped, e.g. Amérique of l'Amérique (LYR-334)
                     <React.Fragment key={pi}>
-                      {inked(partInks[pi], (lit) => {
-                        const partColor = lit ? Colors.primary : partColors[pi];
+                      {inked(partInks[pi], (lit, said) => {
+                        const partColor = inkColor(lit, said, partColors[pi]);
                         return (
                           <>
                             {pi === 0 && renderEdge(leading, partColor, fontSize, lineH, font)}
@@ -605,8 +616,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       onLongPress={onLongPress}
                       style={{ ...font, fontSize, lineHeight: lineH, color: Colors.text }}
                     >
-                      {inked(ink, (lit) => {
-                        const wordColor = lit ? Colors.primary : baseColor;
+                      {inked(ink, (lit, said) => {
+                        const wordColor = inkColor(lit, said, baseColor);
                         return (
                           <>
                             {pi === 0 && renderEdge(edgePunctuation.leading, wordColor, fontSize, lineH, font)}
@@ -688,13 +699,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 color: Colors.text,
               }}
             >
-              {inked(ink, (lit) => compoundParts && compoundStart >= 0 ? (
+              {inked(ink, (lit, said) => compoundParts && compoundStart >= 0 ? (
                 <>
                   {word.slice(0, compoundStart)}
                   {compoundParts.map((part, pi) => {
                     const partEntry = compoundEntries?.[pi];
-                    const partColor = isSelected || lit
-                      ? Colors.primary
+                    const partColor = !!isSelected || lit || said
+                      ? inkColor(true, said, Colors.primary)
                       : highlightNewWords
                       ? (partEntry ? Colors.textMuted : Colors.text)
                       : (showMasteryLevelColors && partEntry?.masteryLevel)
@@ -720,11 +731,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
               ) : (
                 // The punctuation around the word takes its color, e.g. the brackets in (Amore) and the question mark in mich?
                 <>
-                  {renderEdge(edgePunctuation.leading, lit ? Colors.primary : baseColor, fontSize, lineH, font)}
+                  {renderEdge(edgePunctuation.leading, inkColor(lit, said, baseColor), fontSize, lineH, font)}
                   <Text
                     style={[
                       {
-                        color: lit ? Colors.primary : baseColor,
+                        color: inkColor(lit, said, baseColor),
                         ...font,
                         fontSize,
                         lineHeight: lineH,
@@ -733,13 +744,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       isPhrase && !!wordEntry && {
                         textDecorationLine: 'underline',
                         textDecorationStyle: 'solid',
-                        textDecorationColor: lit ? Colors.primary : baseColor,
+                        textDecorationColor: inkColor(lit, said, baseColor),
                       },
                     ]}
                   >
                     {stressedWord}
                   </Text>
-                  {renderEdge(edgePunctuation.trailing, lit ? Colors.primary : baseColor, fontSize, lineH, font)}
+                  {renderEdge(edgePunctuation.trailing, inkColor(lit, said, baseColor), fontSize, lineH, font)}
                 </>
               ))}
             </Text>
@@ -747,6 +758,9 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         );
   }
 }
+
+/** A word's own color, unless it's picked, or white on the band of the word being said */
+const inkColor = (lit: boolean, said: boolean | undefined, own: string): string => (said ? Colors.white : lit ? Colors.primary : own);
 
 // The selected word is told apart by color only, never bold: bold is wider and re-wraps the paragraph around it
 

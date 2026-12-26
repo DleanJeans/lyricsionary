@@ -14,7 +14,7 @@ describe('One word sheet for songs and books (LYR-224)', () => {
 
   it('the reader tells its sheets that the screen already sits in', () => {
     const read = src('screens/ReadScreen.tsx');
-    expect(read.match(/<WordSheet\s+parentInset=\{SCREEN_PADDING\}/g)?.length).toBe(3);
+    expect(read.match(/<WordSheet\s+parentInset=\{SCREEN_PADDING\}/g)?.length).toBe(4);
     // Learn's screen has no padding, so its sheet takes the inset itself
     expect(src('screens/LearnScreen.tsx')).not.toContain('parentInset=');
   });
@@ -55,7 +55,7 @@ describe('Word sheet skill list (LYR-224)', () => {
 describe('Reader sheet clears the system navbar (LYR)', () => {
   it('the reader gives its sheets a bottom inset, at least 48 when the menus are hidden', () => {
     const read = src('screens/ReadScreen.tsx');
-    expect(read.match(/bottomInset=\{sheetBottomInset\}/g)?.length).toBe(3);
+    expect(read.match(/bottomInset=\{sheetBottomInset\}/g)?.length).toBe(4);
     expect(read).toContain('Math.max(safeBottom, 48)');
     expect(read).toContain('setNavigationBarHidden(uiHidden)');
     expect(src('components/WordSheet.tsx')).toContain('8 + bottomInset');

@@ -34,6 +34,9 @@ export interface WordPicks<T> {
   drag: (range: DraggedWords | null) => void;
   /** Whether a word is drawn as picked or dragged over: the word itself, and which token of its line it is */
   isLit: (word: string, line: number, token: number) => boolean;
+  /** The voice reading the page (LYR-419) is at this token of a line, or, with null, at no word */
+  say: (word: { line: number; token: number } | null) => void;
+  isSaid: (line: number, token: number) => boolean;
   /** Calls back when the word may be lit or not any more */
   onWord: (word: string, line: number, listener: () => void) => () => void;
   /** Calls back when the picked words change */
@@ -64,6 +67,7 @@ export function createWordPicks<T>(): WordPicks<T> {
   /** Let go, still lit until the change made to them is drawn */
   let held: ReadonlySet<string> = new Set();
   let dragged: DraggedWords | null = null;
+  let said: { line: number; token: number } | null = null;
   const byWord = new Map<string, Listeners>();
   const byLine = new Map<number, Listeners>();
   const onChange: Listeners = new Set();
@@ -126,6 +130,14 @@ export function createWordPicks<T>(): WordPicks<T> {
       if (before) call(byLine.get(before.line));
       if (range && range.line !== before?.line) call(byLine.get(range.line));
     },
+    say: (word) => {
+      const before = said;
+      if (before === word || (before && word && before.line === word.line && before.token === word.token)) return;
+      said = word;
+      if (before) call(byLine.get(before.line));
+      if (word && word.line !== before?.line) call(byLine.get(word.line));
+    },
+    isSaid: (line, token) => !!said && said.line === line && said.token === token,
     isLit: (word, line, token) =>
       (!!word && (picked.has(word) || held.has(word))) || (!!dragged && dragged.line === line && token >= dragged.from && token <= dragged.to),
     onWord: (word, line, listener) => {

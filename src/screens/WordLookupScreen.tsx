@@ -40,6 +40,7 @@ import CompoundSplitEditor, { SplitButton, useCompoundSplit } from '../component
 import { isGermanLanguage } from '../languages/german';
 import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { withTooltip } from '../components/SpotifyConnect';
+import { ListenFromHere } from '../components/ListenBar';
 import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
 import TabPane from '../components/TabPane';
 import WordDetailsLine from '../components/WordDetailsLine';
@@ -133,7 +134,7 @@ function HeaderIcon({ icon, label, onPress, color = Colors.textSecondary }: { ic
 }
 
 /** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
-export default function WordLookupScreen({ embedded = false, placeSwitch = false }: { embedded?: boolean; placeSwitch?: boolean }) {
+export default function WordLookupScreen({ embedded = false, placeSwitch = false, onListen }: { embedded?: boolean; placeSwitch?: boolean; /** Beside a book: the voice starts at the word's sentence (LYR-419) */ onListen?: () => void }) {
   usePerfRender(embedded ? 'Word Details panel' : 'Word Details');
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
@@ -1564,6 +1565,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           onSay={canAskSpeaking() ? () => setSayFor(lookupKey) : undefined}
         />
       )}
+      {embedded && !!bookId && !!onListen && <ListenFromHere onPress={onListen} style={styles.listen} />}
       {embedded && showSplit && !split.editing && split.parts && (
         <Text style={styles.compoundParts}>{split.parts.map((part) => part.text).join(' · ')}</Text>
       )}
@@ -2151,6 +2153,7 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
+  listen: { marginHorizontal: 16, marginTop: 8 },
   splitEditor: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.surface },
   // One surface with the header and the word's line above them
   tabs: { backgroundColor: Colors.surface },

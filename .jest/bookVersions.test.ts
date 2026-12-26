@@ -71,8 +71,8 @@ describe('linking versions', () => {
     expect(besideVersion(books, 'de')?.id).toBe('fr');
   });
 
-  it('leaves room for a fourth header pill on a book with versions', () => {
-    expect(titleRoomBeside(500, 5)).toBe(titleRoomBeside(500) - 50);
+  it('leaves room for one more header pill on a book with versions', () => {
+    expect(titleRoomBeside(500, 6)).toBe(titleRoomBeside(500) - 50);
   });
 });
 

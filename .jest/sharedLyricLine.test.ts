@@ -18,7 +18,7 @@ vi.mock('../src/utils/preloadedIpa', () => ({
 }));
 
 import { renderLyricLine, type LyricLineInput } from '../src/components/LyricLineWords';
-import PickInk from '../src/components/PickInk';
+import PickInk, { SaidBand } from '../src/components/PickInk';
 import { createWordPicks } from '../src/utils/wordPicks';
 import { buildLangCtx } from '../src/utils/langCtx';
 import { pickWordContext } from '../src/utils/meaningDisplay';
@@ -225,5 +225,27 @@ describe('picked and dragged words (LYR-330)', () => {
     picks.drag(null);
     picks.toggle('envers', '');
     expect(colors()).toBe('envers|,');
+  });
+});
+
+describe('the sentence a voice is reading (LYR-419)', () => {
+  it('has a band behind every word, and its spaces, only while it is said', () => {
+    const picks = createWordPicks<string>();
+    const count = (node: any): number[] => {
+      let bands = 0;
+      let spaces = 0;
+      const walk = (n: any): void => {
+        if (Array.isArray(n)) return n.forEach(walk);
+        if (!React.isValidElement(n)) return;
+        const { type, props } = n as any;
+        if (type === SaidBand) bands++;
+        else if (props.children === ' ' && props.style?.backgroundColor) spaces++;
+        walk(props.children);
+      };
+      walk(node);
+      return [bands, spaces];
+    };
+    expect(count(draw([], { picks, inline: true, said: true }))).toEqual([5, 4]);
+    expect(count(draw([], { picks, inline: true }))).toEqual([0, 0]);
   });
 });

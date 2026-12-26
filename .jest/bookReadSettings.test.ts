@@ -23,8 +23,8 @@ const learn = {
 // LYR-214: the Read screen's own settings, started from Learn's
 describe('book reading settings', () => {
   it('start from Learn values with normal line spacing', () => {
-    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true });
-    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true });
+    expect(bookSettingsFromLearn(learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true, listenRate: 1, listenPause: 0, listenVersion: false, listenNextChapter: true });
+    expect(readBookSettings(null, learn)).toEqual({ ...learn, lineSpacing: 'normal', justifyText: false, blurTranslation: false, tapToHideMenus: true, hideButtonDelay: 1.5, splitRatio: 0.58, pageWidth: 'column', marginTop: 0, marginBottom: 80, marginLeft: 16, marginRight: 16, wordDetailsPlace: 'right', timerGoal: 0, timerWhenHidden: true, listenRate: 1, listenPause: 0, listenVersion: false, listenNextChapter: true });
   });
 
   it('keep saved values and take Learn values for missing or broken ones', () => {

@@ -77,6 +77,7 @@ import FootnoteDialog from '../components/FootnoteDialog';
 import { withFlagFont } from '../utils/flagFont';
 import { insertMarks, raisedMark } from '../utils/books/footnotes';
 import { canJustifyStyled, paragraphFrame, spanFont, splitBySpans, styledFontSize, styledLineRatio, stylesByParagraph, wordsAlign } from '../utils/books/paragraphLook';
+import { placeAt } from '../utils/books/listen';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
 import ChapterListDialog from '../components/ChapterListDialog';
@@ -96,6 +97,9 @@ import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { markReading, setStudyLanguage } from '../services/usageTime';
+import ListenBar, { BackToVoice, ListenCorner, ListenSettings } from '../components/ListenBar';
+import { useBookListening } from '../hooks/useBookListening';
+import { useListenKeys } from '../hooks/useListenKeys';
 import { SessionGoalNotice, SessionPanel, SessionSummary, SessionTimerButton, SessionTimerCorner } from '../components/SessionTimer';
 import Popover, { usePopover } from '../components/Popover';
 import { createPlaceSaver } from '../utils/books/placeSaver';
@@ -176,6 +180,11 @@ export default function ReadScreen() {
   // The session timer's panel (LYR-357): a sheet on phones, a popover on wide layouts
   const [timerSheet, setTimerSheet] = useState<'open' | 'closing' | null>(null);
   const timerPopover = usePopover();
+  // Listening's settings (LYR-419), the same way
+  const [listenSheet, setListenSheet] = useState<'open' | 'closing' | null>(null);
+  const listenPopover = usePopover();
+  // The same popover under the headset, when the voice can't read the book and has no player to point at
+  const noVoicePopover = usePopover();
   // Where the chapter select ends, which the settings sheet stops under (LYR-258)
   const [mainTop, setMainTop] = useState(0);
   const [headerTop, setHeaderTop] = useState(0);
@@ -214,7 +223,6 @@ export default function ReadScreen() {
     };
   }, [uiHidden, wakeCornerButton]);
   const cornerStyle = useAnimatedStyle(() => ({ opacity: cornerOpacity.value }));
-  const onPageScroll = uiHidden ? wakeCornerButton : undefined;
   const [versionsOpen, setVersionsOpen] = useState(false);
   // Side by side as a top/bottom split (LYR-229): the lower pane's chapter list and search, and the bar being dragged
   const [versionChaptersOpen, setVersionChaptersOpen] = useState(false);
@@ -614,16 +622,51 @@ export default function ReadScreen() {
     return byKey;
   }, [versionText, besideChapter]);
   const besideLooks = useMemo(() => stylesByParagraph(besideChapter !== null ? versionText?.chapters[besideChapter] : undefined), [versionText, besideChapter]);
+  // The voice that reads the book aloud (LYR-419). Its sentence is lit, and so is what the version beside says for it
+  const sentenceLayouts = useRef<Record<string, { text: string; layout: LyricLineLayout }>>({});
+  const toChapterRef = useRef<(next: number, at?: number) => void>(() => {});
+  const listening = useBookListening({
+    opening: openedFor && `${openedFor}@${textAt ?? ''}`,
+    text: openedFor ? text : null,
+    chapter,
+    language: bookLanguage,
+    versionLanguage: shownPaired ? beside?.languages[0] : undefined,
+    versionOf: (line) => (shownPaired ? pairedSentence.get(line) ?? null : null),
+    focused,
+    openChapter: (next) => toChapterRef.current(next, 0),
+    picks,
+    layoutOf: (line) => sentenceLayouts.current[`${Math.floor(line / 1000)}:${line % 1000}`]?.layout,
+    listRef,
+    rows,
+    rowOf,
+    topParagraph: visible?.from ?? 0,
+    onNoVoice: () => openListenSettings.current(),
+    onFail: () => setToast('The voice stopped. Press Play to try again.'),
+  });
+  const { listener } = listening;
+  const openListenSettings = useRef(() => {});
+  useListenKeys(listener, listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !listenPopover.anchor && !timerPopover.anchor);
+  const saidBeside = useMemo(() => new Set(listening.line === null || !shownPaired ? [] : besideRefsOf(listening.line).map(refKey)), [listening.line, shownPaired, besideRefsOf]);
+  // A tapped word quiets the voice, and it goes on once the word is closed
+  useEffect(() => {
+    if (!selected) listener.release();
+  }, [!selected, listener]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { onScroll: onListenScroll, isOwnScroll } = listening;
+  const onPageScroll = useCallback(() => {
+    onListenScroll();
+    // The page moving along with the voice doesn't bring the corner's buttons back
+    if (uiHidden && !isOwnScroll()) wakeCornerButton();
+  }, [onListenScroll, uiHidden, wakeCornerButton]); // eslint-disable-line react-hooks/exhaustive-deps
   // A sentence of the version as the reader draws it: the hovered match lit, the selected word's meaning marked
   const versionSentence = (p: number, s: number, lead = '') => {
     const sentence = besideParagraphs[p]?.[s];
     if (!sentence) return null;
     const key = `${p}.${s}`;
     // Blurred in place, so nothing moves when it is revealed
-    if (blurTranslation && !revealed.has(key)) return <React.Fragment key={key}>{lead}<Text style={styles.blurred}>{sentence}</Text></React.Fragment>;
+    if (blurTranslation && !revealed.has(key) && !saidBeside.has(key)) return <React.Fragment key={key}>{lead}<Text style={styles.blurred}>{sentence}</Text></React.Fragment>;
     const spans = besideLooks.get(p)?.spans?.filter((span) => span.sentence === s);
     const pieces = splitBySpans(markedPieces(sentence, besideMeaning?.get(key)), spans);
-    const hovered = hoveredBeside.has(key);
+    const hovered = hoveredBeside.has(key) || saidBeside.has(key);
     const notes = versionNotes.get(key);
     if (!hovered && !notes && !spans?.length && pieces.length === 1) return lead + sentence;
     return (
@@ -647,7 +690,7 @@ export default function ReadScreen() {
     const refs = besideRefsOf(line);
     if (refs.length) return refs.map((r, k) => versionSentence(r.p, r.s, k > 0 ? ' ' : ''));
     const text = pairedSentence.get(line) ?? '';
-    return blurTranslation && selected?.line !== line ? <Text style={styles.blurred}>{text}</Text> : text;
+    return blurTranslation && selected?.line !== line && listening.line !== line ? <Text style={styles.blurred}>{text}</Text> : text;
   };
 
   // A tapped word is looked up and saved at Seen with its sentence, once per tap, as in a song's Learn (LYR-224),
@@ -691,12 +734,14 @@ export default function ReadScreen() {
         picks.toggle(cleaned, { word: cleaned, line, occurrence });
         return;
       }
+      listener.hold();
       // A word takes the settings' place: the sheet on phones, the right panel on wide layouts
       if (settingsOpen) {
         if (isWide) setSettingsOpen(false);
         else setSettingsClosing(true);
       }
       setTimerSheet((shown) => shown && 'closing');
+      setListenSheet((shown) => shown && 'closing');
       autoSavedWordRef.current = null;
       clearAutoSaved();
       setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
@@ -728,7 +773,7 @@ export default function ReadScreen() {
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs, picks, settingsOpen, pairedSentence, place],
+    [book, chapter, isWide, languages, navigation, paragraphs, picks, settingsOpen, pairedSentence, place, listener],
   );
 
   // The rows call the latest press handlers, since a row kept from an earlier render holds its own (LYR-305)
@@ -742,7 +787,6 @@ export default function ReadScreen() {
   // Dragging across words selects them as a phrase, as in Learn (LYR-222): where each sentence's words are laid
   // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
   const wordRects = useRef<Record<string, (WordRect | undefined)[]>>({});
-  const sentenceLayouts = useRef<Record<string, { text: string; layout: LyricLineLayout }>>({});
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
 
   const paragraphDrag = (index: number, sentences: string[]) => {
@@ -850,6 +894,7 @@ export default function ReadScreen() {
       spans: looks.get(paragraph)?.spans?.filter((span) => span.sentence === s),
       bold: looks.get(paragraph)?.bold,
       flagsOn: false,
+      said: listening.line === bookLineIndex(paragraph, s),
       selectedWord: selected?.word ?? null,
       selectedLineIndex: selected?.line ?? null,
       selectedOccurrence: selected?.occurrence ?? 1,
@@ -1093,6 +1138,14 @@ export default function ReadScreen() {
       setPosition(book.id, { chapter: next, paragraph });
     }
   };
+  toChapterRef.current = goToChapter;
+  // The reader's own way to another chapter or heading takes the voice along
+  const pickChapter = (next: number, at?: number) => {
+    goToChapter(next, at);
+    if (text && listening.on && next >= 0 && next < text.chapters.length) {
+      listener.moveTo(placeAt(text.chapters, next, at ?? (next === chapter || !book ? 0 : chapterPlace(book.id, book.textAt, next))));
+    }
+  };
 
   // Search (LYR-214): this chapter steps through its sentences that have the text; the whole book lists them by chapter
   // The whole book is searched a moment after the typing, so a key is drawn first (LYR-305)
@@ -1121,7 +1174,7 @@ export default function ReadScreen() {
   const openMatch = (match: BookMatch) => {
     pendingFind.current = match;
     setSearchScope('chapter');
-    if (match.chapter !== chapter) goToChapter(match.chapter, match.paragraph);
+    if (match.chapter !== chapter) pickChapter(match.chapter, match.paragraph);
   };
   useEffect(() => {
     const want = pendingFind.current;
@@ -1178,10 +1231,10 @@ export default function ReadScreen() {
     const next = bookChapterFor(chapterPairs, versionChapter);
     if (paragraph !== undefined && chapterPairs[next] === versionChapter) {
       const pairs = pairedRows(text.chapters[next].paragraphs, versionText.chapters[versionChapter].paragraphs, ratio);
-      goToChapter(next, bookParagraphFor(pairs, paragraph));
+      pickChapter(next, bookParagraphFor(pairs, paragraph));
       return;
     }
-    if (next !== chapter) goToChapter(next);
+    if (next !== chapter) pickChapter(next);
   };
   // Dragging the bar between the panes resizes them; the size is kept in Book settings
   const splitDrag = useMemo(
@@ -1215,6 +1268,11 @@ export default function ReadScreen() {
     return () => clearTimeout(timer);
   }, [toast]);
   const closeTimer = () => setTimerSheet((shown) => shown && 'closing');
+  const closeListen = () => {
+    listenPopover.close();
+    noVoicePopover.close();
+    setListenSheet((shown) => shown && 'closing');
+  };
   const startMarkMode = () => {
     setSelected(null);
     setSettingsOpen(false);
@@ -1225,7 +1283,7 @@ export default function ReadScreen() {
   // A chapter just opened offers its due words first (LYR-370), while only its page shows
   const warmUp = useWarmUp(
     book && `book:${book.id}:${chapter}`,
-    focused && !!text && !!openedFor && !uiHidden && !selected && !lookupParams && !searchOpen && !vSearchOpen && !settingsOpen && !timerSheet && !markMode && !chapterListOpen && !versionsOpen,
+    focused && !!text && !!openedFor && !uiHidden && !selected && !lookupParams && !searchOpen && !vSearchOpen && !settingsOpen && !timerSheet && !listening.on && !listenSheet && !markMode && !chapterListOpen && !versionsOpen,
     () => {
       const { words: all, excludedLanguages } = useStore.getState();
       if (!book) return [];
@@ -1308,6 +1366,7 @@ export default function ReadScreen() {
     }
     exitMarkMode();
     closeTimer();
+    closeListen();
     if (!isWide && selected) setClosingCard(true);
     setSettingsClosing(false);
     setSettingsOpen(true);
@@ -1317,8 +1376,36 @@ export default function ReadScreen() {
     if (timerSheet === 'open') return closeTimer();
     exitMarkMode();
     if (settingsOpen) closeSettings();
+    closeListen();
     if (selected) setClosingCard(true);
     setTimerSheet('open');
+  };
+  const toggleListenSettings = () => {
+    if (isWide) return listening.on ? listenPopover.open() : noVoicePopover.open();
+    if (listenSheet === 'open') return closeListen();
+    exitMarkMode();
+    if (settingsOpen) closeSettings();
+    closeTimer();
+    if (selected) setClosingCard(true);
+    setListenSheet('open');
+  };
+  openListenSettings.current = toggleListenSettings;
+  const toggleListening = () => {
+    if (listening.on) return listener.stop();
+    // A word's own sentence, else where the voice was stopped, else the first sentence on screen
+    void listening.start(selected?.line);
+    if (!isWide && selected) setClosingCard(true);
+    // Space then plays and pauses instead of pressing this button again
+    if (typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur?.();
+  };
+  const listenFromWord = () => {
+    if (!selected) return;
+    // Closed once the voice is there, or closing would first send it on from where it was
+    if (isWide) void listening.start(selected.line).then(closeLookup);
+    else {
+      void listening.start(selected.line);
+      setClosingCard(true);
+    }
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
 
@@ -1326,6 +1413,7 @@ export default function ReadScreen() {
   const hideUi = () => {
     if (settingsOpen) closeSettings();
     closeTimer();
+    closeListen();
     if (searchOpen) closeSearch();
     closeVSearch();
     if (markMode) exitMarkMode();
@@ -1343,6 +1431,7 @@ export default function ReadScreen() {
     else if (!isWide && selected) setClosingCard(true);
     else if (settingsOpen && !settingsClosing) closeSettings();
     else if (timerSheet === 'open') closeTimer();
+    else if (listenSheet === 'open') closeListen();
     else if (uiHidden) setUiHidden(false);
     else hideUi();
   };
@@ -1352,21 +1441,22 @@ export default function ReadScreen() {
 
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
   // then goes back to the Books list rather than leaving Books mode
-  const backState = { timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
+  const backState = { listenOpen: listenSheet === 'open', timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;
   const closeBothSearches = () => {
     closeSearch();
     closeVSearch();
   };
-  const backActions = useRef({ closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
-  backActions.current = { closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
+  const backActions = useRef({ closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
+  backActions.current = { closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         const step = readerBackStep(backStateRef.current);
-        if (step === 'timer') backActions.current.closeTimer();
+        if (step === 'listen') backActions.current.closeListen();
+        else if (step === 'timer') backActions.current.closeTimer();
         else if (step === 'settings') backActions.current.closeSettings();
         else if (step === 'word') backActions.current.closeCard();
         else if (step === 'menus') useReadingFocus.getState().setHidden(false);
@@ -1395,8 +1485,8 @@ export default function ReadScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside)],
   );
-  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden });
-  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden]);
+  const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden, saidLine: listening.line, saidBeside });
+  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden, listening.line, saidBeside]);
   const lookupsRef = useRef(drawnLookups);
   lookupsRef.current = drawnLookups;
   const drawRowRef = useRef(renderRow);
@@ -1408,7 +1498,7 @@ export default function ReadScreen() {
   // The end of the chapter is drawn with its last paragraph, never as the list's footer: that sits under the rows drawn
   // so far, so a chapter still being drawn showed "Next chapter" in its middle (LYR-338)
   const chapterCount = text?.chapters.length ?? book?.chapters.length ?? 0;
-  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => goToChapter(chapter + 1, 0)} />;
+  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => pickChapter(chapter + 1, 0)} />;
   const endLinkRef = useRef(endLink);
   endLinkRef.current = endLink;
   const renderRowItem = useCallback(
@@ -1443,9 +1533,20 @@ export default function ReadScreen() {
   // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
   const quick = quickToggle(books, book.id, beside);
-  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, (versions.length ? 5 : 4) + (quick ? 1.4 : 0)), 20, PixelRatio.getFontScale());
+  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, (versions.length ? 6 : 5) + (quick ? 1.4 : 0)), 20, PixelRatio.getFontScale());
   const pills = (
     <View style={styles.pills}>
+      <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
+      <TouchableOpacity
+        style={[styles.pill, styles.listenPill, listening.on && styles.pillOn]}
+        hitSlop={6}
+        onPress={toggleListening}
+        accessibilityRole="button"
+        accessibilityLabel={listening.on ? 'Stop listening' : 'Listen to the book'}
+      >
+        <Ionicons name="headset-outline" size={17} color={listening.on ? Colors.white : Colors.textSecondary} />
+      </TouchableOpacity>
+      </View>
       {versions.length > 0 && (
         <TouchableOpacity
           style={[styles.pill, styles.headerPill, !!beside && styles.pillOn]}
@@ -1502,17 +1603,20 @@ export default function ReadScreen() {
     </View>
   );
 
+  const listenSettings = { language: bookLanguage, hasVersion: shownPaired, noVoice: listening.noVoice, onChanged: listener.changed };
+
   return (
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
       {leftOpen && (
         <View style={styles.leftPanel}>
-          <WordLookupScreen embedded placeSwitch={placeSwitch} />
+          <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
         </View>
       )}
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
           <Animated.View style={[styles.corner, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'box-none'}>
+            {listening.on && <ListenCorner listener={listener} playing={listening.playing} />}
             {timerWhenHidden && <SessionTimerCorner onPress={() => setUiHidden(false)} />}
             <TouchableOpacity style={styles.showUiButton} onPress={() => setUiHidden(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the menus">
               <Ionicons name="contract-outline" size={18} color={Colors.textSecondary} />
@@ -1553,11 +1657,11 @@ export default function ReadScreen() {
             {(pillsBeside || coverMini) && pills}
           </Animated.View>
           <View style={styles.controls} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-            <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
+            <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
               <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
             <ChapterSelectButton label={`${readingTitle} · ${chapter + 1}/${chapterCount}`} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
-            <TouchableOpacity style={styles.iconButton} onPress={() => goToChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
+            <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
               <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
             </TouchableOpacity>
             <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />
@@ -1680,6 +1784,7 @@ export default function ReadScreen() {
                 extraData={cellsKey}
                 onRowsShown={onRowsShown}
                 onScroll={onPageScroll}
+                onHand={listening.onHand}
                 style={margins.sides}
                 contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
                 empty={endLink}
@@ -1729,7 +1834,7 @@ export default function ReadScreen() {
                   ref={besideListRef}
                   data={besideParagraphs}
                   keyExtractor={(_, i) => String(i)}
-                  extraData={[hitBeside, besideLooks, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside, blurTranslation, revealed]}
+                  extraData={[saidBeside, hitBeside, besideLooks, vFound, vSearchText, fontSize, besideMeaning, hoveredBeside, blurTranslation, revealed]}
                   initialNumToRender={10}
                   windowSize={7}
                   onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -1775,6 +1880,7 @@ export default function ReadScreen() {
             extraData={cellsKey}
             onRowsShown={onRowsShown}
             onScroll={onPageScroll}
+            onHand={listening.onHand}
                 style={margins.sides}
                 contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
             empty={endLink}
@@ -1786,17 +1892,21 @@ export default function ReadScreen() {
                   <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
                 </ScrollView>
               ) : (
-                <WordLookupScreen embedded placeSwitch={placeSwitch} />
+                <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
               )}
             </View>
           )}
           {popoverOpen && (
             <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup}>
-              <WordLookupScreen embedded placeSwitch={placeSwitch} />
+              <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
             </WordDetailsPopover>
           )}
           </View>
           )
+        )}
+        {listening.on && listening.away && <BackToVoice onPress={listening.backToVoice} />}
+        {listening.on && !uiHidden && (
+          <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} />
         )}
         {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="chapter" side={SCREEN_PADDING} onSkip={warmUp.dismiss} onStart={startWarmUp} />}
       </View>
@@ -1807,11 +1917,28 @@ export default function ReadScreen() {
         </View>
       )}
 
-      <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : 16} />
+      <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : listening.on ? 112 : 16} />
       <SessionSummary book={book} chapter={chapter} chapterCount={chapterCount} />
       <Popover anchor={timerPopover.anchor} onClose={timerPopover.close} width={340}>
         <SessionPanel language={languages[0]} onClose={timerPopover.close} />
       </Popover>
+      <Popover anchor={listenPopover.anchor ?? noVoicePopover.anchor} onClose={closeListen} width={340} above={!!listenPopover.anchor}>
+        <ListenSettings {...listenSettings} onClose={closeListen} />
+      </Popover>
+      {!isWide && listenSheet && (
+        <WordSheet
+          parentInset={SCREEN_PADDING}
+          bottomInset={sheetBottomInset}
+          name="Listening settings"
+          resting={SESSION_SHEET.resting}
+          expandedTo={SESSION_SHEET.expandedTo}
+          closing={listenSheet === 'closing'}
+          onClose={closeListen}
+          onClosed={() => setListenSheet(null)}
+        >
+          <ListenSettings {...listenSettings} onClose={closeListen} inSheet />
+        </WordSheet>
+      )}
       {!isWide && timerSheet && (
         <WordSheet
           parentInset={SCREEN_PADDING}
@@ -1866,6 +1993,7 @@ export default function ReadScreen() {
             onLowercased={(kept) => setSelected((prev) => (prev ? { ...prev, word: kept.word } : prev))}
             justSaved={!!selectedEntry && justSavedWord?.toLowerCase() === selectedEntry.word.toLowerCase()}
             loading={fetchingWord === selected.word}
+            onListen={listenFromWord}
             quiz={guess.active && guessMeaningOf && selectedEntry ? (
               <MeaningGuess
                 key={`${selectedEntry.id}-${selectedTap}`}
@@ -1878,6 +2006,7 @@ export default function ReadScreen() {
             quizPending={guess.pending}
             quizAnswered={guess.active && !guess.pending}
           />
+          {listening.held && <Text style={styles.heldNote}>Paused. Close this and the voice goes on.</Text>}
         </WordSheet>
       )}
 
@@ -1901,7 +2030,7 @@ export default function ReadScreen() {
         </View>
       ) : isWide && !replacesVersion && lookupParams && place === 'right' ? (
         <View style={styles.lookupPanel}>
-          <WordLookupScreen embedded placeSwitch={placeSwitch} />
+          <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
         </View>
       ) : null}
 
@@ -1974,7 +2103,7 @@ export default function ReadScreen() {
         paragraph={visible?.from ?? 0}
         onPick={(next, paragraph) => {
           setChapterListOpen(false);
-          goToChapter(next, paragraph);
+          pickChapter(next, paragraph);
         }}
         onClose={() => setChapterListOpen(false)}
       />
@@ -2018,6 +2147,7 @@ const styles = StyleSheet.create({
   // On a narrow phone the pills get narrower instead of running off the screen (LYR-252)
   pills: { flexDirection: 'row', gap: 6, flexShrink: 1, minWidth: 0, paddingTop: 2 },
   headerPill: HEADER_PILL,
+  listenPill: { minWidth: 0, paddingHorizontal: 0 },
   headerQuickPill: { flexShrink: 0, paddingHorizontal: 8 },
   // Learn's header pills: the filter chip look (LYR-183)
   pill: {
@@ -2074,6 +2204,7 @@ const styles = StyleSheet.create({
   besideParagraph: { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'transparent' },
   besideParagraphHit: { borderLeftColor: Colors.primaryLight, color: Colors.text },
   // LYR-237: the version's sentences that say the hovered one, and the selected word's meaning in them
+  heldNote: { fontSize: 13, color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 8 },
   besideHovered: { color: Colors.text },
   besideMeaning: { color: Colors.primaryLight },
   sentenceHover: { display: 'contents' } as any,

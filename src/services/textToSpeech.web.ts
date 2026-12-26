@@ -1,4 +1,4 @@
-import { canSpeakWith, voiceFor } from '../utils/speechFallback';
+import { canSpeakWith, voiceFor, type SpeakOptions, type SpeechEnd } from '../utils/speechFallback';
 
 // Web: the browser's own speech synthesis
 const synth = (): SpeechSynthesis | null => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null);
@@ -27,24 +27,24 @@ export async function canSpeak(lang: string): Promise<boolean> {
 
 let stopCurrent: (() => void) | null = null;
 
-export function speak(text: string, lang: string, onDone: () => void): () => void {
+export function speak(text: string, lang: string, onDone: (why: SpeechEnd) => void, { rate = 1, onWord, onStart }: SpeakOptions = {}): () => void {
   const s = synth();
   if (!s) {
-    onDone();
+    onDone('error');
     return () => {};
   }
   stopCurrent?.();
   let done = false;
   let safety: ReturnType<typeof setTimeout> | undefined;
-  const finish = () => {
+  const finish = (why: SpeechEnd) => {
     if (done) return;
     done = true;
     clearTimeout(safety);
     if (stopCurrent === stop) stopCurrent = null;
-    onDone();
+    onDone(why);
   };
   const stop = () => {
-    finish();
+    finish('stopped');
     s.cancel();
   };
   stopCurrent = stop;
@@ -54,13 +54,17 @@ export function speak(text: string, lang: string, onDone: () => void): () => voi
     const voice = voiceFor(list, lang);
     utterance.lang = voice?.lang ?? lang;
     if (voice) utterance.voice = voice;
-    utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.rate = rate;
+    if (onStart) utterance.onstart = () => !done && onStart();
+    // Voices that live online, e.g. Chrome's Google ones, never report their words
+    if (onWord) utterance.onboundary = (e) => !done && e.name !== 'sentence' && onWord(e.charIndex);
+    utterance.onend = () => finish('done');
+    utterance.onerror = (e) => finish(e?.error === 'interrupted' || e?.error === 'canceled' ? 'stopped' : 'error');
     // Cancelling when nothing is speaking makes Firefox on macOS click, so only cut off a voice that is still going
     if (s.speaking || s.pending) s.cancel();
     s.speak(utterance);
     // Some browsers never fire onend, which would leave the button lit
-    safety = setTimeout(finish, 4000 + text.length * 150);
+    safety = setTimeout(() => finish('done'), 4000 + (text.length * 150) / Math.min(rate, 1));
   });
   return () => {
     done = true;

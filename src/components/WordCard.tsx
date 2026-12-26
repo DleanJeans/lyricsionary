@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
 import { Swipeable, type GestureType } from 'react-native-gesture-handler';
+import { ListenFromHere } from './ListenBar';
 import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
@@ -85,6 +86,8 @@ interface WordCardProps {
   rowUndo?: RowUndo;
   /** Starts with the skill bars open, as they were on the new word card (TappedWordCard) */
   levelOpen?: boolean;
+  /** The reader: the voice starts at the word's sentence (LYR-419) */
+  onListen?: () => void;
 }
 
 export interface RowUndo {
@@ -128,6 +131,7 @@ function WordCard({
   tableRow = false,
   rowUndo,
   levelOpen = false,
+  onListen,
 }: WordCardProps) {
   const navigation = useNavigation<any>();
   const setWordSkill = useStore((s) => s.setWordSkill);
@@ -351,16 +355,21 @@ function WordCard({
             <QuickNote entry={item} />
             {quiz}
             {/* Not while the quiz waits for an answer, since Look Up would give it away */}
-            {!quizPending && (
-              <TouchableOpacity
-                style={styles.lookUpButton}
-                onPress={handleCardPress}
-                accessibilityRole="button"
-                accessibilityLabel={`Look up ${item.word}`}
-              >
-                <Ionicons name="search" size={16} color={Colors.white} />
-                <Text style={styles.lookUpText}>Look up</Text>
-              </TouchableOpacity>
+            {(!quizPending || !!onListen) && (
+              <View style={styles.wordActions}>
+                {onListen && <ListenFromHere onPress={onListen} style={styles.listen} />}
+                {!quizPending && (
+                  <TouchableOpacity
+                    style={styles.lookUpButton}
+                    onPress={handleCardPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Look up ${item.word}`}
+                  >
+                    <Ionicons name="search" size={16} color={Colors.white} />
+                    <Text style={styles.lookUpText}>Look up</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             )}
             {/* A split compound's parts to look up on their own, e.g. Falsch and parker */}
             {!quizPending && !split.editing && (split.parts || /[\s-]/.test(item.word.trim().replace(/^-+|-+$/g, ''))) && (
@@ -782,7 +791,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textMuted,
   },
-  lookUpButton: { ...ui.buttonCompact, marginTop: 12 },
+  wordActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  listen: { minHeight: 36, flexGrow: 1 },
+  lookUpButton: { ...ui.buttonCompact, flexGrow: 1 },
   lookUpText: {
     color: Colors.white,
     fontSize: 14,

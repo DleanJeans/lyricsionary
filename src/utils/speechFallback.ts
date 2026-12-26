@@ -7,6 +7,19 @@ import type { WiktionaryAudio } from './wiktionary';
 
 const PREFIX = 'speech:';
 
+/** Why a voice went quiet: it said it all, it couldn't, or something else cut it off */
+export type SpeechEnd = 'done' | 'error' | 'stopped';
+
+export interface SpeakOptions {
+  /** 1 is the voice's own speed */
+  rate?: number;
+  /** Where in the text the word being said starts, from the voices that report it */
+  onWord?: (at: number) => void;
+  onStart?: () => void;
+  /** No toast about a muted phone, e.g. for each sentence of a book after its first */
+  quiet?: boolean;
+}
+
 /** The BCP 47 tag text-to-speech wants for a saved word's language, given as a name or a code */
 export function speechLang(language: string): string {
   const lower = language.trim().toLowerCase().replace(/_/g, '-');

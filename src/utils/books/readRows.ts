@@ -34,12 +34,17 @@ export function readRowSig(
     foundParagraph,
     loadingWords,
     hidden,
+    saidLine,
+    saidBeside,
   }: {
     selected: Selected;
     foundParagraph: number | null;
     loadingWords: ReadonlySet<string>;
     /** The word whose meaning is kept off the page while its card asks to guess it */
     hidden?: string | null;
+    /** The sentence the voice is at (LYR-419), and the version's sentences that say it (refKey) */
+    saidLine?: number | null;
+    saidBeside?: ReadonlySet<string>;
   },
 ): string {
   const parts: string[] = [];
@@ -49,6 +54,8 @@ export function readRowSig(
   }
   if (hidden && rowMayHave(row, paragraphs, hidden)) parts.push(`h${hidden}`);
   if (foundParagraph !== null && row.a.includes(foundParagraph)) parts.push('f');
+  if (typeof saidLine === 'number' && row.a.includes(Math.floor(saidLine / 1000))) parts.push(`v${saidLine}`);
+  for (const key of saidBeside ?? []) if (row.b.includes(Number(key.slice(0, key.indexOf('.'))))) parts.push(`b${key}`);
   // A word being looked up shows a spinner on its line; the key starts with the line (useTapAutoSave tapKey)
   for (const key of loadingWords) {
     const line = Number(key.slice(0, key.indexOf(':')));

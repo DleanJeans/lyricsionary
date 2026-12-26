@@ -103,7 +103,7 @@ def test_screens():
     time.sleep(5)
     device.screenshot('04-learn-song')
     alive('a song in Learn')
-    note(f'from closed, the Words screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with 20 saved words')
+    note(f'from closed on Words, the first screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with 20 saved words')
     width, height = device.size()
     time.sleep(2)
     # The sidebar is on the right. A swipe from the very edge is Android's Back, so it starts a little inside
@@ -248,7 +248,7 @@ def test_reimport():
     _, words, new_text = book_state()
     assert new_text == wants_new, f'the reimport of {name} did not change the text'
     assert len(words) == count, f'saved words lost in the reimport: {len(words)} of {count}'
-    note(f'from closed, the Words screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with {count} saved words')
+    note(f'from closed on Words, the first screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with {count} saved words')
     wait(r'Test[a-z]{3}.*', 180)
     device.screenshot('16-words-after-reimport')
     alive('the Words screen with many saved words')

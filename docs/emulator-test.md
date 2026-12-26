@@ -14,7 +14,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 ## What it checks, and how long it takes
 | Test | What it does |
 | --- | --- |
-| screens | Songs, Words, a song in Learn and the sidebar open; times how soon Words is drawn |
+| screens | Songs, Words, a song in Learn and the sidebar open; times how soon the first screen is drawn |
 | import | A big German book (120 chapters, made up) imports through Android's file picker |
 | header | The Read header's chapter button is neither a sliver nor stretched (LYR-479) |
 | phrase | A phrase dragged across loses a word when it's held, and gets it back (LYR-471) |

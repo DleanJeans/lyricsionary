@@ -184,6 +184,17 @@ def start_reimport(name):
     pick_file(name)
 
 
+def wait_reimported():
+    """Until the card is back without its bar. The screen often can't be read while a book is being parsed."""
+    end = time.time() + 300
+    while time.time() < end:
+        nodes = screen()
+        if find(BOOK_CARD, nodes) and not find(r'Reimporting….*', nodes):
+            return
+        time.sleep(3)
+    raise AssertionError('the reimport did not finish in 5 minutes')
+
+
 def test_reimport():
     """LYR-468 and LYR-475: a big book reimported, and the app closed half way through."""
     device.stop()
@@ -218,9 +229,7 @@ def test_reimport():
     name, wants_new = ('testbuch-eins.epub', False) if new_text else ('testbuch-zwei.epub', True)
     start_reimport(name)
     time.sleep(3)
-    end = time.time() + 300
-    while time.time() < end and find(r'Reimporting….*'):
-        time.sleep(3)
+    wait_reimported()
     device.screenshot('15-reimported')
     alive('the full reimport')
     device.stop()

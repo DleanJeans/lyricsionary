@@ -119,7 +119,7 @@ def words_on_screen():
         with open(shot, 'wb') as f:
             f.write(adb('exec-out', 'screencap', '-p'))
         subprocess.run(['convert', shot, '-colorspace', 'Gray', '-negate', '-resize', '200%', big], check=True)
-        read = subprocess.run(['tesseract', big, '-', '-l', 'deu', '--psm', '11', 'tsv'], capture_output=True, check=True)
+        read = subprocess.run(['tesseract', big, '-', '-l', 'deu', '--psm', '11', '-c', 'tessedit_create_tsv=1'], capture_output=True, check=True)
         tsv = read.stdout.decode()
     words = []
     for line in tsv.splitlines()[1:]:
@@ -128,7 +128,8 @@ def words_on_screen():
             left, top, width, height = (int(c) // 2 for c in cells[6:10])
             words.append((cells[11].strip().strip('.,!?'), left + width // 2, top + height // 2))
     if not words:
-        print(f'no words read: {len(tsv)} characters of output; {read.stderr.decode(errors="replace")[:500]}', flush=True)
+        with open(os.path.join(OUT, 'ocr-debug.txt'), 'a') as f:
+            f.write(f'{read.args}\n{read.stderr.decode(errors="replace")[:2000]}\noutput ({len(tsv)} characters):\n{tsv[:2000]}\n')
         screenshot('unread')
     return words
 

@@ -11,6 +11,11 @@ import {
   MAX_LETTERS,
   shortMeaning,
   STAGE_MS,
+  ART_MS,
+  BOOK_LETTERS,
+  BUBBLE_LETTERS,
+  PENCIL_MS,
+  skillStageMs,
   STAGE_STAGGER_MS,
   stillEarned,
   track,
@@ -97,6 +102,31 @@ describe('the timing of a celebration', () => {
     // After the bars are full: about 4 seconds in all, 1.5 for a skill
     expect(word.end).toBeLessThan(4000);
     expect(celebrationTimes({ skills: ['speaking'], word: false }).end).toBeLessThan(1500);
+  });
+});
+
+describe('long words get their time (Nhọm: "the animation ends before long words have enough time to spell out")', () => {
+  // When the last of n letters lands, from the skill's start
+  const landed = (n: number, { at, each, takes }: typeof BOOK_LETTERS) => ART_MS + at + (n - 1) * each + takes;
+
+  it('keeps the stage up until every letter has landed, and a while to read it', () => {
+    expect(skillStageMs('meaning', { meaning: 'neighborhood' })).toBeGreaterThan(landed(12, BOOK_LETTERS) + 300);
+    expect(skillStageMs('speaking', { text: 'Freundschaft' })).toBeGreaterThan(landed(12, BUBBLE_LETTERS) + 300);
+    expect(skillStageMs('writing', { text: 'Freundschaft' })).toBeGreaterThan(ART_MS + PENCIL_MS + 300);
+    // A meaning written in one piece is read for as long as it is
+    expect(skillStageMs('meaning', { meaning: 'to take something completely for granted' })).toBeGreaterThan(skillStageMs('meaning', { meaning: 'neighborhood' }));
+  });
+
+  it('leaves short words, the ear and three skills at once as quick as before', () => {
+    expect(skillStageMs('meaning', { meaning: 'sea' })).toBe(STAGE_MS);
+    expect(skillStageMs('listening', { text: 'Freundschaft' })).toBe(STAGE_MS);
+    expect(celebrationTimes({ skills: ['meaning', 'writing', 'speaking'], word: false, text: 'Freundschaft' }).stageEnd).toBe(STAGE_MS + 2 * STAGE_STAGGER_MS);
+  });
+
+  it('waits for the slowest of two skills, and only then for the word', () => {
+    const times = celebrationTimes({ skills: ['meaning', 'listening'], word: true, meaning: 'neighborhood' });
+    expect(times.stageEnd).toBe(skillStageMs('meaning', { meaning: 'neighborhood' }));
+    expect(times.hit).toBeGreaterThan(times.stageEnd);
   });
 });
 

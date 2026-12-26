@@ -35,7 +35,19 @@ export const stillEarned = (c: Celebration, word: SkillWord): boolean => {
   return c.skills.every((s) => (now[s] ?? 0) >= 100) && (!c.word || wordScore(word) >= 100);
 };
 
-/** One skill's time on the stage, and how much later each next one starts (ms) */
+/** What the skills' art writes out on the stage */
+export interface StageWords {
+  /** The word itself, written by the pencil and said by the mic */
+  text?: string;
+  /** The meaning that rises out of the book */
+  meaning?: string;
+}
+
+/** The meaning the book tells, unless the answer was about another one */
+export const stageMeaning = (entry: { contexts?: { definition?: string }[]; definitions?: { text: string }[] }): string | undefined =>
+  entry.contexts?.find((c) => c.definition?.trim())?.definition ?? entry.definitions?.[0]?.text;
+
+/** The least a skill has on the stage, and how much later each next one starts (ms) */
 export const STAGE_MS = 1230;
 export const STAGE_STAGGER_MS = 170;
 /** The icon going back to its place once its skill is done */
@@ -45,9 +57,39 @@ export const FLY_MS = 850;
 /** The word's own celebration after that */
 export const WORD_MS = 1750;
 
+/** A skill's art starts this long after the skill does */
+export const ART_MS = 230;
+/** The art's writing, from its start: when the first letter sets off, how far apart they are and how long each takes */
+export const BOOK_LETTERS = { at: 140, each: 55, takes: 430 };
+export const BUBBLE_LETTERS = { at: 420, each: 45, takes: 240 };
+/** When a text too long to take apart has arrived in one piece, and when the pencil's line is done */
+const BOOK_BLOCK_MS = 560;
+const BUBBLE_BLOCK_MS = 480;
+export const PENCIL_MS = 950;
+/** Longer meanings aren't written out at all */
+export const MAX_MEANING = 48;
+/** Time to read what was written before it goes: a little, and more for each letter */
+export const HOLD_MS = 100;
+export const READ_MS = 35;
+
+/** The longest text each of these widths and font sizes can take apart into letters, or null */
+export const bookLetters = (text: string) => (fitSize(text, 98, 24) ? lettersOf(text) : null);
+export const bubbleLetters = (word: string) => (fitSize(word, 92, 18) ? lettersOf(word) : null);
+
+/** A skill's time on the stage: long enough to write its text out and read it (LYR-430) */
+export function skillStageMs(skill: Skill, { text = '', meaning }: StageWords): number {
+  const written = skill === 'meaning' ? shortMeaning(meaning) : skill === 'listening' ? '' : text;
+  if (!written || (skill === 'meaning' && written.length > MAX_MEANING)) return STAGE_MS;
+  const spell = (letters: string[] | null, { at, each, takes }: typeof BOOK_LETTERS, block: number) => (letters ? at + (letters.length - 1) * each + takes : block);
+  const done = skill === 'meaning' ? spell(bookLetters(written), BOOK_LETTERS, BOOK_BLOCK_MS) : skill === 'speaking' ? spell(bubbleLetters(written), BUBBLE_LETTERS, BUBBLE_BLOCK_MS) : PENCIL_MS;
+  return Math.max(STAGE_MS, ART_MS + done + HOLD_MS + [...written].length * READ_MS);
+}
+
 /** When each part ends, from the start of the stage */
-export function celebrationTimes(c: Pick<Celebration, 'skills' | 'word'>, stage = true) {
-  const stageEnd = stage && c.skills.length ? STAGE_MS + (c.skills.length - 1) * STAGE_STAGGER_MS : 0;
+export function celebrationTimes(c: Pick<Celebration, 'skills' | 'word'> & StageWords, stage = true) {
+  // Three or four skills at once show their icons only, with nothing to write
+  const time = (skill: Skill) => (c.skills.length > 2 ? STAGE_MS : skillStageMs(skill, c));
+  const stageEnd = stage && c.skills.length ? Math.max(...c.skills.map((skill, i) => i * STAGE_STAGGER_MS + time(skill))) : 0;
   const hit = stageEnd + FLY_MS;
   return { stageEnd, hit, end: c.word ? hit + WORD_MS : stageEnd + STAGE_BACK_MS };
 }

@@ -24,9 +24,6 @@ function RevealLabel({ shown, width, children, style }: { shown: { value: number
   );
 }
 
-/** The word's meaning, as the book tells it */
-const meaningOf = (entry: WordEntry) => entry.contexts?.find((c) => c.definition?.trim())?.definition ?? entry.definitions?.[0]?.text;
-
 type Rows = ReturnType<typeof reviewSkillRows>;
 
 /** A skill's four-step bar, keyed by its change so each answer fills in from where the skill was */
@@ -95,7 +92,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
         </QuickNote>
       ) : null}
       <PullDown down={down}>
-      <CoveredByStage skills={playing?.skills ?? null}>
+      <CoveredByStage playing={playing}>
       <Pressable style={[styles.body, !!quick && styles.bodyUnderNote]} onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => {
         const full = r.points >= 100 && r.note === null && (played || !celebrated!.skills.includes(r.skill));
@@ -134,7 +131,7 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
       {playing ? (
         // Only over the skills, not over the quick answer's line above them
         <View style={[styles.stage, { height: bodyHeight + 20 }]} pointerEvents="none">
-          <SkillStage key={playing.key} skills={playing.skills} word={entry.word} meaning={meaningOf(entry)} icons={stage!.icons} box={stage!.box} flies={playing.word} />
+          <SkillStage key={playing.key} skills={playing.skills} word={playing.text} meaning={playing.meaning} icons={stage!.icons} box={stage!.box} flies={playing.word} />
         </View>
       ) : null}
     </View>

@@ -7,15 +7,23 @@ import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import {
   celebrationFor,
+  ART_MS,
+  BOOK_LETTERS,
+  bookLetters,
+  BUBBLE_LETTERS,
+  bubbleLetters,
   celebrationTimes,
   confetti,
   fallPoses,
   fitSize,
   FLY_MS,
   lettersOf,
+  MAX_MEANING,
+  PENCIL_MS,
   shortMeaning,
   STAGE_BACK_MS,
   STAGE_STAGGER_MS,
+  stageMeaning,
   stillEarned,
   textWidth,
   track,
@@ -23,6 +31,7 @@ import {
   type Celebration,
   type CelebrationOrigin,
   type Pose,
+  type StageWords,
 } from '../utils/celebration';
 import { SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
 import PullDown from './PullDown';
@@ -103,7 +112,7 @@ interface UnitProps {
 /** Pages turn and the meaning rises out of the book */
 function BookArt({ text, x, t, total }: { text: string; x: number; t: number; total: number }) {
   const size = fitSize(text, 98, 24);
-  const letters = size ? lettersOf(text) : null;
+  const letters = bookLetters(text);
   const color = SKILL_COLORS.meaning;
   let left = 0;
   return (
@@ -118,17 +127,17 @@ function BookArt({ text, x, t, total }: { text: string; x: number; t: number; to
       {letters ? (
         <View style={[styles.textRow, { left: x + 28, top: ICON_Y - size * 0.65 }]}>
           {letters.map((letter, i) => {
-            const at = t + 140 + i * 55;
+            const at = t + BOOK_LETTERS.at + i * BOOK_LETTERS.each;
             const dx = -left - 26;
             left += textWidth(letter, size);
             return (
-              <Piece key={i} total={total} moves={[[at, { x: dx, y: 6, r: -40, s: 0.1, o: 0 }, ease().out], [at + 200, { x: dx * 0.45, y: -22, r: -12, s: 0.8, o: 1 }, 'ease-in-out'], [at + 430, { x: 0, y: 0, r: 0, s: 1, o: 1 }]]}>
+              <Piece key={i} total={total} moves={[[at, { x: dx, y: 6, r: -40, s: 0.1, o: 0 }, ease().out], [at + 200, { x: dx * 0.45, y: -22, r: -12, s: 0.8, o: 1 }, 'ease-in-out'], [at + BOOK_LETTERS.takes, { x: 0, y: 0, r: 0, s: 1, o: 1 }]]}>
                 <Text style={[styles.artText, { fontSize: size, color }]}>{letter}</Text>
               </Piece>
             );
           })}
         </View>
-      ) : text && text.length <= 48 ? (
+      ) : text && text.length <= MAX_MEANING ? (
         <Piece total={total} style={[styles.block, { left: x + 26, top: ICON_Y - 24 }] as any} moves={[[t + 140, { x: -30, y: 4, s: 0.2, o: 0 }, ease().back], [t + 560, { x: 0, y: 0, s: 1, o: 1 }]]}>
           <Text style={[styles.blockText, { color }]}>{text}</Text>
         </Piece>
@@ -189,7 +198,7 @@ function PencilArt({ word, t, total }: { word: string; t: number; total: number 
         })}
       </View>
       {/* Grows from its left end: a line half as far left as it is short */}
-      <Piece total={total} style={{ position: 'absolute', left, top: ICON_Y + 17, width, height: 3, borderRadius: 2, backgroundColor: color }} moves={[[t + 740, { x: -width / 2, sx: 0.01, o: 0 }, 'ease-in-out'], [t + 741, { x: -width / 2, sx: 0.01, o: 1 }, 'ease-in-out'], [t + 950, { x: 0, sx: 1, o: 1 }]]} />
+      <Piece total={total} style={{ position: 'absolute', left, top: ICON_Y + 17, width, height: 3, borderRadius: 2, backgroundColor: color }} moves={[[t + 740, { x: -width / 2, sx: 0.01, o: 0 }, 'ease-in-out'], [t + 741, { x: -width / 2, sx: 0.01, o: 1 }, 'ease-in-out'], [t + PENCIL_MS, { x: 0, sx: 1, o: 1 }]]} />
     </>
   );
 }
@@ -198,7 +207,7 @@ function PencilArt({ word, t, total }: { word: string; t: number; total: number 
 function MicArt({ word, x, t, total }: { word: string; x: number; t: number; total: number }) {
   const color = SKILL_COLORS.speaking;
   const size = fitSize(word, 92, 18);
-  const letters = size ? lettersOf(word) : null;
+  const letters = bubbleLetters(word);
   return (
     <>
       {[0, 1].map((i) => (
@@ -210,7 +219,7 @@ function MicArt({ word, x, t, total }: { word: string; x: number; t: number; tot
           <View style={styles.bubbleTail} />
           {letters ? (
             letters.map((letter, i) => (
-              <Piece key={i} total={total} moves={[[t + 420 + i * 45, { y: 0 }, 'ease-in-out'], [t + 540 + i * 45, { y: -5 }, 'ease-in-out'], [t + 660 + i * 45, { y: 0 }]]}>
+              <Piece key={i} total={total} moves={[[t + BUBBLE_LETTERS.at + i * BUBBLE_LETTERS.each, { y: 0 }, 'ease-in-out'], [t + BUBBLE_LETTERS.at + BUBBLE_LETTERS.takes / 2 + i * BUBBLE_LETTERS.each, { y: -5 }, 'ease-in-out'], [t + BUBBLE_LETTERS.at + BUBBLE_LETTERS.takes + i * BUBBLE_LETTERS.each, { y: 0 }]]}>
                 <Text style={[styles.bubbleText, { fontSize: size }]}>{letter}</Text>
               </Piece>
             ))
@@ -230,7 +239,7 @@ function iconMoves(skill: Skill, t: number, word: string, iconOnly: boolean): Mo
     const moves: Moves = [];
     for (let k = 0; k <= 8; k++) moves.push([t + 20 + k * 70, { x: 12 + (width * k) / 8, y: -14 + (k % 2 ? -3 : 3) }, 'linear']);
     // Back to the start of the word, then along under it
-    return [...moves, [t + 620, { x: width + 12, y: -11 }, 'ease-in-out'], [t + 740, { x: 14, y: 3 }, 'ease-in-out'], [t + 950, { x: width + 16, y: 3 }]];
+    return [...moves, [t + 620, { x: width + 12, y: -11 }, 'ease-in-out'], [t + 740, { x: 14, y: 3 }, 'ease-in-out'], [t + PENCIL_MS, { x: width + 16, y: 3 }]];
   }
   if (skill === 'listening' || skill === 'writing') return [[t + 70, { s: 1 }, 'ease-in-out'], [t + 230, { r: -9, s: 1.06 }, 'ease-in-out'], [t + 400, { r: 7, s: 1.1 }, 'ease-in-out'], [t + 560, { r: -5, s: 1.08 }, 'ease-in-out'], [t + 780, { r: 0, s: 1.22 }, 'ease-in-out'], [t + 940, { s: 1 }]];
   if (skill === 'speaking') return [[t, { s: 1 }, 'ease-in-out'], [t + 150, { s: 1.22 }, 'ease-in-out'], [t + 310, { s: 1 }, 'ease-in-out'], [t + 460, { s: 1.14 }, 'ease-in-out'], [t + 620, { s: 1 }]];
@@ -260,7 +269,7 @@ function endsAt(skill: Skill, i: number, n: number, word: string, width: number,
 function Unit({ skill, word, meaning, total, start, end, home, flies, iconOnly, named }: UnitProps) {
   const color = SKILL_COLORS[skill];
   const x = iconX(skill, word, iconOnly);
-  const t = start + 230;
+  const t = start + ART_MS;
   const from: Pose = home ? { x: home.x - (x - MID), y: home.y, s: 0.4 } : { s: 0.4 };
   const own = iconMoves(skill, t, word, iconOnly);
   const last = own[own.length - 1][1];
@@ -329,7 +338,7 @@ export const SkillStage = React.memo(function SkillStage({ skills, word, meaning
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const { stageEnd } = celebrationTimes({ skills, word: false });
+  const { stageEnd } = celebrationTimes({ skills, word: false, text: word, meaning });
   const total = stageEnd + STAGE_BACK_MS;
   const iconOnly = skills.length > 2;
   const { low, scale, top } = unitPlace(place?.width ?? UNIT, place?.height ?? UNIT_HEIGHT, skills.length);
@@ -350,12 +359,12 @@ export const SkillStage = React.memo(function SkillStage({ skills, word, meaning
 });
 
 /** What the stage covers fades out for it and comes back as it ends. Its children stay as they are */
-export function CoveredByStage({ skills, style, children }: { /** Playing over it now */ skills: Skill[] | null; style?: object; children: React.ReactNode }) {
+export function CoveredByStage({ playing, style, children }: { /** What's on it now */ playing: (StageWords & { skills: Skill[] }) | null; style?: object; children: React.ReactNode }) {
   const anim = useMemo(() => {
-    if (!skills) return null;
-    const { stageEnd } = celebrationTimes({ skills, word: false });
+    if (!playing) return null;
+    const { stageEnd } = celebrationTimes({ ...playing, word: false });
     return track(stageEnd + STAGE_BACK_MS, [[0, { o: 1 }], [160, { o: 0 }], [stageEnd + 40, { o: 0 }], [stageEnd + STAGE_BACK_MS, { o: 1 }]]);
-  }, [skills]);
+  }, [playing]);
   return <Animated.View style={[style, anim as object]}>{children}</Animated.View>;
 }
 
@@ -413,6 +422,7 @@ interface Active extends Celebration {
   origin: CelebrationOrigin;
   /** The word itself */
   text: string;
+  meaning?: string;
 }
 
 interface StageState {
@@ -491,7 +501,7 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
       const found = celebrationFor(base, now);
       if (!found) return;
       armed = null;
-      if (!latest.current.reduced) start({ ...found, key: Date.now(), entryId: now.id, origin, text: now.word });
+      if (!latest.current.reduced) start({ ...found, key: Date.now(), entryId: now.id, origin, text: now.word, meaning: stageMeaning(now) });
     };
     return {
       store,
@@ -539,19 +549,19 @@ export function SaidStage({ origin, style, children }: { origin: CelebrationOrig
   const playing = active?.origin === origin && now && active.skills.length ? active : null;
   return (
     <>
-      <CoveredByStage skills={playing?.skills ?? null} style={style}>
+      <CoveredByStage playing={playing} style={style}>
         {children}
       </CoveredByStage>
-      {playing ? <SkillStage key={playing.key} skills={playing.skills} word={playing.text} box={stage?.box} flies={playing.word} /> : null}
+      {playing ? <SkillStage key={playing.key} skills={playing.skills} word={playing.text} meaning={playing.meaning} box={stage?.box} flies={playing.word} /> : null}
     </>
   );
 }
 
 /** An answer's rows outside the review's panel (Learn, a typed line, a guessed meaning): what they celebrate, once, as they first show it */
-export function useTrackCelebration(from: WordEntry, entry: WordEntry, on: boolean) {
+export function useTrackCelebration(from: WordEntry, entry: WordEntry, on: boolean, meaning?: string) {
   const reduced = useReducedMotion();
   const icons = useRef<SkillIcons>({});
-  const [state, setState] = useState<{ active: Celebration; part: 'wait' | 'skills' | 'word' } | null>(null);
+  const [state, setState] = useState<{ active: Celebration & StageWords; part: 'wait' | 'skills' | 'word' } | null>(null);
   // Points that come later, or by hand, aren't this answer's
   const open = useRef(!reduced);
   useEffect(() => {
@@ -564,7 +574,7 @@ export function useTrackCelebration(from: WordEntry, entry: WordEntry, on: boole
     const found = celebrationFor(from, entry);
     if (!found) return;
     open.current = false;
-    setState({ active: found, part: 'wait' });
+    setState({ active: { ...found, text: entry.word, meaning }, part: 'wait' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry, on]);
   const active = state?.active ?? null;

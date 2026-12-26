@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, Vi
 import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
 import { CoveredByStage, FULL_ICONS, SkillStage, TrackConfetti, useTrackCelebration } from './Celebration';
+import { stageMeaning } from '../utils/celebration';
 import Reveal, { REVEAL, REVEAL_MS, RevealInstant } from './Reveal';
 import Animated, { Easing, FadeIn, LinearTransition, SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -919,12 +920,12 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { 
   const before = skillScores(from);
   const after = skillScores(entry);
   const setWordSkill = useStore((s) => s.setWordSkill);
-  const party = useTrackCelebration(from, entry, celebrate);
   // The skill whose 0 / 50 / 100% buttons are showing, after holding its row
   const [editing, setEditing] = useState<Skill | null>(null);
   const testedType = skillType(tested?.type);
   // A word with several meanings: Meaning shows the meaning the answer counted for, with its own bar (LYR-80)
   const sense = movedSense(from, entry);
+  const party = useTrackCelebration(from, entry, celebrate, sense?.text ?? stageMeaning(from));
   const pointsOf = (skill: Skill) =>
     skill === 'meaning' && sense ? { was: sense.was, now: sense.now } : { was: before[skill] ?? 0, now: after[skill] ?? 0 };
   const nameOf = (skill: Skill) => (skill === 'meaning' && sense ? `Meaning · ${sense.text}` : SKILL_NAMES[skill]);
@@ -942,7 +943,7 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { 
     <View style={styles.gains} accessible accessibilityLabel={`${entry.word}: ${quick ? `${quick} · ` : ''}${changes}`}>
       {quick ? <QuickNote note={quick} /> : null}
       <View>
-      <CoveredByStage skills={party.playing?.skills ?? null} style={styles.gainRows}>
+      <CoveredByStage playing={party.playing} style={styles.gainRows}>
       {moved.map(({ skill, was, now }) => {
         const same = now === was;
         const color = same ? Colors.textSecondary : now > was ? Colors.success : Colors.danger;
@@ -976,7 +977,7 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { 
         <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
       </View>
       </CoveredByStage>
-      {party.playing ? <SkillStage skills={party.playing.skills} word={entry.word} meaning={sense?.text ?? from.contexts?.find((c) => c.definition?.trim())?.definition ?? from.definitions?.[0]?.text} icons={party.icons} /> : null}
+      {party.playing ? <SkillStage skills={party.playing.skills} word={party.playing.text ?? entry.word} meaning={party.playing.meaning} icons={party.icons} /> : null}
       {party.word ? <TrackConfetti /> : null}
       </View>
     </View>

@@ -1,0 +1,277 @@
+"""
+The emulator test: opens the main screens with made-up data, then the Read header, a dragged phrase and a big
+book's reimport. Run with an emulator up and the app installed; screenshots, the log and summary.md go to
+e2e-results/. Exits 1 when a check fails or the app crashes.
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import traceback
+
+import device
+import fixtures
+from device import find, screen, shell, tap, wait
+
+notes = []
+
+
+def note(text):
+    print(text, flush=True)
+    notes.append(f'  - {text}')
+
+
+def alive(where):
+    assert device.pid(), f'the app is not running after {where}'
+    crashed = find(r'(Something went wrong|The app crashed last time|.*keeps stopping|.*isn\'t responding)')
+    assert not crashed, f'crash screen after {where}: {crashed[0]}'
+
+
+def seed():
+    device.launch()
+    wait(r'(Books|Songs|Learn)', 120)
+    time.sleep(5)
+    device.stop()
+    device.write_storage(fixtures.song_storage())
+
+
+def push_books():
+    with tempfile.TemporaryDirectory() as folder:
+        for name, second in (('testbuch-eins.epub', False), ('testbuch-zwei.epub', True)):
+            path = os.path.join(folder, name)
+            fixtures.make_epub(path, second)
+            device.adb('push', path, f'/sdcard/Download/{name}')
+    shell('content call --uri content://media --method scan_volume --arg external_primary', check=False)
+
+
+def pick_file(name):
+    """Picks a file in Android's own file picker, going to Downloads when it opens elsewhere."""
+    end = time.time() + 60
+    while time.time() < end:
+        nodes = screen()
+        files = find(re.escape(name), nodes)
+        if files:
+            device.tap_at(*files[0].center)
+            time.sleep(2)
+            return
+        roots = find(r'Show roots', nodes)
+        if roots:
+            device.tap_at(*roots[0].center)
+            time.sleep(1)
+            tap(r'Downloads', 10)
+        time.sleep(1)
+    raise AssertionError(f'{name} not found in the file picker')
+
+
+def open_book():
+    tap(r'Books')
+    tap(rf'Open {fixtures.BOOK_TITLE}', 30)
+    wait(r'Chapters', 90)
+    time.sleep(3)
+
+
+def test_screens():
+    device.launch()
+    wait(r'Books', 120)
+    device.screenshot('01-books-empty')
+    alive('the start')
+    for url, name, shows in (('songs', '02-songs', fixtures.SONG_TITLE), ('words', '03-words', r'Test[a-z]{3}.*')):
+        device.launch(f'lyricsionary://{url}')
+        wait(shows, 60)
+        device.screenshot(name)
+        alive(name)
+    device.launch('lyricsionary://songs')
+    tap(rf'.*{fixtures.SONG_TITLE}.*')
+    time.sleep(5)
+    device.screenshot('04-learn-song')
+    alive('a song in Learn')
+    width, height = device.size()
+    device.launch('lyricsionary://words')
+    time.sleep(2)
+    # The sidebar is on the right
+    device.swipe(width - 5, height // 2, width // 4, height // 2, 300)
+    time.sleep(3)
+    device.screenshot('05-sidebar')
+    alive('the sidebar')
+    device.back()
+
+
+def test_import():
+    push_books()
+    device.launch('lyricsionary://books')
+    tap(r'Import( EPUB)?')
+    pick_file('testbuch-eins.epub')
+    wait(r'Import and open', 120)
+    device.screenshot('06-import-dialog')
+    started = time.time()
+    tap(r'Import and open')
+    wait(r'Chapters', 180)
+    note(f'importing the big book took about {time.time() - started:.0f} s')
+    time.sleep(5)
+    device.screenshot('07-read')
+    alive('the import')
+
+
+def test_read_header():
+    """LYR-479: the chapter button kept no width on phones and stretched the header over the screen."""
+    button = wait(r'Chapters', 30)
+    width, height = device.size()
+    device.screenshot('08-read-header')
+    note(f'chapter button {button.width}x{button.height} px on a {width}x{height} screen')
+    assert button.width > width * 0.2, f'the chapter button is a sliver: {button}'
+    assert button.height < height * 0.12, f'the chapter button is stretched: {button}'
+
+
+def locate(word):
+    found = [(x, y) for text, x, y in device.words_on_screen() if text == word]
+    assert found, f'"{word}" not read off the screen: {[w for w, _, _ in device.words_on_screen()][:60]}'
+    return found[0]
+
+
+def test_phrase():
+    """LYR-471: holding a word of a dragged phrase leaves it out, and holding it again puts it back."""
+    start, middle, end = locate('Hund'), locate('rennt'), locate('schnell')
+    device.swipe(*start, *end, 900)
+    time.sleep(6)
+    device.screenshot('09-phrase-dragged')
+    alive('dragging a phrase')
+    phrase = r'(?i).*hund rennt heute schnell.*'
+    wait(phrase, 20)
+    # The word may have moved, with the phrase's meaning now drawn above the line
+    device.hold_at(*locate('rennt'))
+    time.sleep(4)
+    device.screenshot('10-phrase-word-left-out')
+    left_out = r'(?i).*hund\s*…\s*heute schnell.*'
+    wait(left_out, 20)
+    device.hold_at(*locate('rennt'))
+    time.sleep(4)
+    device.screenshot('11-phrase-word-back')
+    wait(phrase, 20)
+    device.back()
+    alive('holding a word')
+
+
+def book_state():
+    rows = device.read_storage()
+    book = json.loads(rows['@lyricsionary_books'])[0]
+    words = json.loads(rows['@lyricsionary_words'])
+    text = device.read_file(f"books/{book['id']}.json")
+    return book, words, fixtures.NEW_MARKER in text
+
+
+def start_reimport():
+    device.launch('lyricsionary://books')
+    card = wait(rf'Open {fixtures.BOOK_TITLE}', 60)
+    device.hold_at(*card.center)
+    tap(r'Reimport from another file.*', 20)
+    pick_file('testbuch-zwei.epub')
+
+
+def test_reimport():
+    """LYR-468 and LYR-475: a big book reimported, and the app closed half way through."""
+    device.stop()
+    book = json.loads(device.read_storage()['@lyricsionary_books'])[0]
+    big = fixtures.big_words(book['id'])
+    note(f'saved words seeded: {len(big) / 1e6:.1f} MB in one value')
+    device.write_storage({'@lyricsionary_words': big})
+    count = len(json.loads(big))
+
+    start_reimport()
+    percent = 0
+    end = time.time() + 60
+    while percent < 20 and time.time() < end:
+        for node in find(r'Reimporting… \d+%.*'):
+            percent = int(re.search(r'(\d+)%', node.text or node.desc).group(1))
+    device.screenshot('12-reimporting')
+    device.stop()
+    book_after, words, new_text = book_state()
+    note(f'closed the app at {percent}%: the book has the {"new" if new_text else "old"} text, {len(words)} of {count} saved words')
+    assert book_after['id'] == book['id'], 'the book changed its id'
+    assert len(words) == count, f'saved words lost: {len(words)} of {count}'
+
+    device.launch('lyricsionary://books')
+    wait(rf'Open {fixtures.BOOK_TITLE}', 90)
+    device.screenshot('13-books-after-reload')
+    assert not find(r'Reimporting….*'), 'the card still says Reimporting after the reload'
+    open_book()
+    device.screenshot('14-read-after-reload')
+    alive('opening the book after the reload')
+
+    start_reimport()
+    wait(r'.*(reimported|updated|chapters).*|Reimporting….*', 60)
+    end = time.time() + 300
+    while time.time() < end:
+        time.sleep(5)
+        if not find(r'Reimporting….*'):
+            break
+    device.screenshot('15-reimported')
+    alive('the full reimport')
+    device.stop()
+    _, words, new_text = book_state()
+    assert new_text, 'the reimport finished without the new text'
+    assert len(words) == count, f'saved words lost in the reimport: {len(words)} of {count}'
+    device.launch('lyricsionary://words')
+    time.sleep(8)
+    device.screenshot('16-words-after-reimport')
+    alive('the Words screen with many saved words')
+
+
+def crashes(log):
+    """Lines of a native or JS crash of the app, or of it not responding."""
+    found = []
+    lines = log.splitlines()
+    for i, line in enumerate(lines):
+        if ('FATAL EXCEPTION' in line and any(device.PACKAGE in l for l in lines[i:i + 4])) or f'ANR in {device.PACKAGE}' in line \
+                or 'Unhandled JS Exception' in line or (f'>>> {device.PACKAGE} <<<' in line):
+            found.append('\n'.join(lines[i:i + 30]))
+    return found
+
+
+def main():
+    os.makedirs(device.OUT, exist_ok=True)
+    device.adb('root')
+    device.adb('wait-for-device')
+    for setting in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
+        shell(f'settings put global {setting} 0')
+    device.adb('logcat', '-G', '16M', check=False)
+    device.adb('logcat', '-c', check=False)
+    only = os.environ.get('E2E_TESTS', '').split()
+    tests = [('screens', test_screens), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('reimport', test_reimport)]
+    results, failed = [], False
+    seed()
+    for name, test in tests:
+        if only and name.split()[-1] not in only and name != 'import':
+            continue
+        notes.clear()
+        started = time.time()
+        try:
+            # Each test but the first two starts in the book
+            if name in ('read header', 'phrase'):
+                device.stop()
+                device.launch('lyricsionary://books')
+                open_book()
+            test()
+            results.append(f'- ✅ {name} ({time.time() - started:.0f} s)')
+        except Exception as error:
+            failed = True
+            traceback.print_exc()
+            device.screenshot(f'failed-{name.replace(" ", "-")}')
+            results.append(f'- ❌ {name}: {error}')
+        results.extend(notes)
+    log = device.adb('logcat', '-d', '-v', 'time', check=False).decode(errors='replace')
+    with open(os.path.join(device.OUT, 'logcat.txt'), 'w') as f:
+        f.write(log)
+    crashed = crashes(log)
+    if crashed:
+        failed = True
+        results.append(f'- ❌ {len(crashed)} crash or not-responding report(s) in the log:\n\n```\n{crashed[0][:3000]}\n```')
+    with open(os.path.join(device.OUT, 'summary.md'), 'a') as f:
+        f.write('\n'.join(results) + '\n')
+    print('\n'.join(results))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

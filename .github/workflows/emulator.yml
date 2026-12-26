@@ -1,0 +1,130 @@
+name: Android emulator test
+
+# Started by hand, by a person or a Claude thread (docs/emulator-test.md). Builds the given commit for an x86_64
+# emulator, runs e2e/android/run.py on it, and publishes screenshots and the device log to the
+# "emulator-results" prerelease. No secrets and no sign-in: the repo and the results are public.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag whose app to test (the test itself comes from the branch run on)
+        default: main
+      tests:
+        description: Which tests (screens header phrase reimport), empty for all
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: app
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Everything that ends up in the APK besides the JavaScript
+      - name: Key of the native code
+        id: native
+        run: |
+          cd app
+          hash=$({ git ls-files package.json pnpm-lock.yaml pnpm-workspace.yaml app.json app.config.js google-services.json plugins modules patches assets
+                   git ls-files src | grep -iE '\.(png|jpe?g|gif|webp|ttf|otf|mp3|wav)$' || true
+                 } | sort | xargs -d '\n' sha256sum | cat - ../e2e/android/build.sh | sha256sum | cut -c1-32)
+          echo "key=e2e-apk-$hash" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v4
+        id: apk
+        with:
+          path: apk-cache/base.apk
+          key: ${{ steps.native.outputs.key }}
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /usr/local/julia* /opt/az /opt/microsoft || true
+          df -h /
+
+      - name: Install CMake
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.apk.outputs.cache-hit != 'true'
+
+      - name: Build the APK
+        run: bash e2e/android/build.sh app "$PWD/apk-cache/base.apk"
+
+      - uses: actions/cache/save@v4
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: apk-cache/base.apk
+          key: ${{ steps.native.outputs.key }}
+
+      - name: Install screen reading tools
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y tesseract-ocr tesseract-ocr-deu imagemagick > /dev/null
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E_TESTS: ${{ inputs.tests }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -g e2e-test.apk
+            python3 e2e/android/run.py
+
+      - name: Publish the results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ inputs.ref }}
+        run: |
+          mkdir -p e2e-results
+          { echo "Tested $(git -C app rev-parse HEAD) ($TESTED), run $GITHUB_RUN_ID"; echo; cat e2e-results/summary.md 2>/dev/null || echo "The test did not get to run."; } > summary.md
+          cp summary.md e2e-results/summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          zip -qr "run-$GITHUB_RUN_ID.zip" e2e-results
+          gh release view emulator-results >/dev/null 2>&1 || gh release create emulator-results --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Emulator test results" --notes "Screenshots and logs of the last Android emulator test runs (docs/emulator-test.md). Made-up data only."
+          gh release upload emulator-results "run-$GITHUB_RUN_ID.zip" --clobber
+          gh release view emulator-results --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[10:] | .[].name' |
+            while read -r old; do gh release delete-asset emulator-results "$old" --yes; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results
+          path: e2e-results

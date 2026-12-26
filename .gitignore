@@ -48,3 +48,5 @@ test-results.xml
 # Claude scratch (patch scripts, sync bundles)
 .claude-improve/
 *.bundle
+e2e-results/
+__pycache__/

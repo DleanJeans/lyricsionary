@@ -1,0 +1,54 @@
+"""Made-up songs, words and books. The repository and the run's results are public: never put real data here."""
+import json
+import time
+import zipfile
+
+BOOK_TITLE = 'Emulator Testbuch'
+FIRST_CHAPTER = 'Kapitel 1: Der lange Weg in den Garten'
+FIRST_SENTENCE = 'Der alte Hund rennt heute schnell durch meinen Garten.'
+SONG_TITLE = 'Lied vom Testgarten'
+NEW_MARKER = 'Dies ist die zweite Fassung.'
+
+
+def make_epub(path, second=False, chapters=60, paragraphs=300):
+    """A big German book. `second` is the same book with a paragraph more in each chapter, for a reimport."""
+    names = [f'c{i}' for i in range(chapters)]
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('mimetype', 'application/epub+zip', compress_type=zipfile.ZIP_STORED)
+        z.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        items = ''.join(f'<item id="{n}" href="{n}.xhtml" media-type="application/xhtml+xml"/>' for n in names)
+        spine = ''.join(f'<itemref idref="{n}"/>' for n in names)
+        z.writestr('content.opf', f'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{BOOK_TITLE}</dc:title><dc:creator>Test Autor</dc:creator><dc:language>de</dc:language></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>')
+        for i, name in enumerate(names):
+            title = FIRST_CHAPTER if i == 0 else f'Kapitel {i + 1}'
+            body = [f'<p>{FIRST_SENTENCE}</p>'] if i == 0 else []
+            body += [f'<p>Am Morgen {i} {p} liest die Frau ein Buch. Der Junge spielt mit dem Ball im Hof. Alle warten auf den Sommer.</p>' for p in range(paragraphs)]
+            if second:
+                body.append(f'<p>{NEW_MARKER}</p>')
+            z.writestr(f'{name}.xhtml', f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1>{"".join(body)}</body></html>')
+
+
+def _word(index, context):
+    now = int(time.time() * 1000)
+    letters = 'abcdefghijklmnoprstu'
+    word = 'Test' + ''.join(letters[(index // 20 ** k) % 20] for k in range(3))
+    return {'id': f'word-{index}', 'word': word, 'language': 'German', 'pronunciation': '', 'savedAt': now, 'lastLookedUp': now,
+            'contexts': [{'context': f'{word} {FIRST_SENTENCE}', 'definition': f'made-up meaning {index}', 'fromSong': True, **context}]}
+
+
+def song_storage():
+    now = int(time.time() * 1000)
+    lyrics = '\n'.join(['Die Sonne scheint im Garten', 'Der Hund rennt durch das Gras', 'Wir singen heute leise', 'Und morgen wieder laut'] * 3)
+    song = {'id': 'song-1', 'songName': SONG_TITLE, 'artistName': 'Die Emulatoren', 'originalLyrics': lyrics, 'originalLanguages': ['German'],
+            'translations': [], 'createdAt': now, 'updatedAt': now, 'lastOpenedAt': now, 'openCount': 1}
+    return {
+        '@lyricsionary_songs': json.dumps([song]),
+        '@lyricsionary_words': json.dumps([_word(i, {'songId': 'song-1', 'songName': SONG_TITLE}) for i in range(20)]),
+        # Books mode starts without the launch review, which would cover the screens
+        '@lyricsionary_app_mode': 'books',
+    }
+
+
+def big_words(book_id, count=6000):
+    """Enough saved words from one book to pass 2 MB, Android's usual limit for one saved value (LYR-475)."""
+    return json.dumps([_word(i, {'bookId': book_id, 'bookTitle': BOOK_TITLE, 'bookAt': {'chapter': i % 50, 'paragraph': i % 200}}) for i in range(count)])

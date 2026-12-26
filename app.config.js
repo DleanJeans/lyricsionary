@@ -36,6 +36,8 @@ module.exports = {
     ),
     ...(isFree ? FREE_PLUGINS : []),
   ],
+  // The emulator test (docs/emulator-test.md) runs the code it built, never an update downloaded over it
+  ...(process.env.E2E ? { updates: { ...expo.updates, enabled: false } } : {}),
   // EAS sets a build's update channel; the free version isn't built there
   ...(isFree ? { updates: { ...expo.updates, requestHeaders: { 'expo-channel-name': 'preview' } } } : {}),
   ios: {

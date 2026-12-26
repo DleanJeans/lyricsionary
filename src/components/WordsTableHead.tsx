@@ -7,7 +7,7 @@ import { SKILLS_WIDTH, wordsTableColumns } from '../utils/wordsTable';
 import { Text } from './Text';
 
 /** The column names over Words' table while it shows a column per skill; the widths match WordsRowContent (LYR-437) */
-export default function WordsTableHead({ showLyricLine }: { showLyricLine: boolean }) {
+export default function WordsTableHead({ showLyricLine, books }: { showLyricLine: boolean; books: boolean }) {
   const cols = wordsTableColumns(showLyricLine, 'columns');
   const width = (w: number | string) => (typeof w === 'number' ? { width: w } : styles.flex);
   return (
@@ -23,8 +23,8 @@ export default function WordsTableHead({ showLyricLine }: { showLyricLine: boole
         ))}
       </View>
       <Text style={[styles.label, width(cols.meaning)]}>Translation</Text>
-      {cols.line && <Text style={[styles.label, styles.flex]}>Lyric line</Text>}
-      {cols.song && <Text style={[styles.label, styles.flex]}>Song</Text>}
+      {cols.line && <Text style={[styles.label, styles.flex]}>{books ? 'Sentence' : 'Lyric line'}</Text>}
+      {cols.song && <Text style={[styles.label, styles.flex]}>{books ? 'Book' : 'Song'}</Text>}
       <Text style={[styles.label, styles.due, width(cols.due)]}>Next quiz</Text>
       <View style={styles.trash} />
     </View>

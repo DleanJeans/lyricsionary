@@ -1101,7 +1101,7 @@ export default function WordsScreen() {
           <MenuItem kind="radio" icon="flash-outline" label="Due first" checked={sort === 'due'} onPress={() => setSort('due')} />
           <MenuDivider />
           <MenuHeader title="Cards" />
-          <MenuSwitch icon="musical-notes-outline" label="Lyric lines" value={showLyricLines} onValueChange={setShowLyricLines} />
+          <MenuSwitch icon={booksMode ? 'book-outline' : 'musical-notes-outline'} label={booksMode ? 'Sentences' : 'Lyric lines'} value={showLyricLines} onValueChange={setShowLyricLines} />
         </>
       )}
     </Dropdown>
@@ -1566,7 +1566,7 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} />}{savedList}</View>}
+      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} books={booksMode} />}{savedList}</View>}
       {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>

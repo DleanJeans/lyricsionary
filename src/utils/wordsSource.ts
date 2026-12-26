@@ -1,4 +1,4 @@
-import type { AppMode, WordEntry } from '../types';
+import type { AppMode, WordContext, WordEntry } from '../types';
 import { isBookWord } from './bookReview';
 
 /**
@@ -7,3 +7,8 @@ import { isBookWord } from './bookReview';
  */
 export const isWordOfSource = (word: WordEntry, source: AppMode) =>
   source === 'books' ? isBookWord(word) : !isBookWord(word) || !!word.contexts?.some((c) => c.songId);
+
+/** The saved line a Words row shows: the first from a song, or in Book mode the first from a book */
+export const wordsLineContext = (contexts: WordContext[] | undefined, books: boolean) =>
+  contexts?.find((c) => (books ? c.bookId : c.songId) && c.context?.trim()) ??
+  contexts?.find((c) => (books ? c.songId : c.bookId) && c.context?.trim());

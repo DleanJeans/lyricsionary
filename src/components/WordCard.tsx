@@ -10,6 +10,7 @@ import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
+import { useBooks } from '../store/useBooks';
 import { useBookSettings } from '../store/useBookSettings';
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
@@ -38,6 +39,7 @@ import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import { hasSenses, meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
+import { wordsLineContext } from '../utils/wordsSource';
 import { usesSwipeDelete, wordsTableColumns, SKILLS_WIDTH, type TableSkills } from '../utils/wordsTable';
 import type { BookRef } from '../types';
 import RowUndoButton from './RowUndoButton';
@@ -199,14 +201,18 @@ function WordCard({
   const allIpas = tagged.map((t) => t.ipa);
   // One IPA sits beside the word; several each get a box of their own below it
   const ipa = allIpas.length === 1 ? allIpas[0] : '';
+  const booksMode = useBooks((s) => s.appMode === 'books');
   // The emoji of the selected line's context in Learn, otherwise the first context's
   const context =
     item.contexts?.find((c) => c.songId === songId && c.context === lyricsLine && (c.occurrence || 1) === (occurrence || 1)) ??
     item.contexts?.find((c) => c.songId === songId && c.context === lyricsLine) ??
-    // Words: the first one from a song, for the lyric line on its card
-    (showClose ? undefined : item.contexts?.find((c) => c.songId && c.context?.trim())) ??
+    // Words: the line on its card, from a book in Book mode
+    (showClose ? undefined : wordsLineContext(item.contexts, booksMode)) ??
     item.contexts?.[0];
   const contextArtist = useStore((s) => (showClose || !context?.songId ? undefined : s.songs.find((song) => song.id === context.songId)?.artistName));
+  // A book's line names its book, by its current title, where a song's line names the song (LYR-466)
+  const lineBook = useBooks((s) => (showClose || !context?.bookId ? undefined : s.books.find((b) => b.id === context.bookId)));
+  const sourceName = context?.bookId ? lineBook?.title ?? context.bookTitle : context?.songName;
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
@@ -405,7 +411,8 @@ function WordCard({
             item={item}
             flag={flag}
             context={context}
-            artistName={contextArtist}
+            artistName={context?.bookId ? lineBook?.author : contextArtist}
+            sourceName={sourceName}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
             skills={tableSkills}
@@ -417,7 +424,8 @@ function WordCard({
             item={item}
             flag={flag}
             context={context}
-            artistName={contextArtist}
+            artistName={context?.bookId ? lineBook?.author : contextArtist}
+            sourceName={sourceName}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
             wordDragRef={wordDragRef}
@@ -464,6 +472,8 @@ interface WordsCardContentProps {
   flag: string;
   context: WordEntry['contexts'][number] | undefined;
   artistName: string | undefined;
+  /** The song or book the line is from */
+  sourceName: string | undefined;
   searchQuery: string;
   showLyricLine: boolean;
 }
@@ -520,21 +530,22 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
   const line = context?.context?.trim();
   // The word in its line: as saved, else one of its merged forms, e.g. jag for jagen
   const lineWord = line ? [item.word, ...(item.forms ?? [])].find((w) => findSearchMatches(line, w).length > 0) : undefined;
-  return { ipas, ipa, meaning, partOfSpeech, line, lineWord, due: shortDue(item, Date.now()) };
+  const sourceIcon: 'book' | 'musical-note' = context?.bookId ? 'book' : 'musical-note';
+  return { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due: shortDue(item, Date.now()) };
 }
 
 /** Words on wide web: one row across the width, with word + IPA, score, skills, meaning, lyric line, song and next quiz in columns */
-function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, skills, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; onDelete?: () => void; rowUndo?: RowUndo }) {
-  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
+function WordsRowContent({ item, flag, context, artistName, sourceName, searchQuery, showLyricLine, skills, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; onDelete?: () => void; rowUndo?: RowUndo }) {
+  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due } = wordsDetails(item, context);
   const cols = wordsTableColumns(showLyricLine, skills);
   const pending = !!rowUndo;
   // A deleted word's cells fade while its Undo shows
   const width = (w: number | 'flex' | null) => [w === 'flex' ? styles.rowFlex : { width: w ?? 0 }, pending && styles.rowPending];
-  const song = !!line && !!context?.songName && (
+  const song = !!line && !!sourceName && (
     <View style={styles.rowSong}>
-      <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
+      <Ionicons name={sourceIcon} size={11} color={Colors.textMuted} />
       <Text style={styles.wordsSong}>
-        {context.songName}{artistName ? ` · ${artistName}` : ''}
+        {sourceName}{artistName ? ` · ${artistName}` : ''}
       </Text>
     </View>
   );
@@ -608,8 +619,8 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
 }
 
 /** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, wordDragRef, showSkills }: WordsCardContentProps & { showSkills?: boolean; wordDragRef?: React.MutableRefObject<GestureType | undefined> }) {
-  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
+function WordsCardContent({ item, flag, context, artistName, sourceName, searchQuery, showLyricLine, wordDragRef, showSkills }: WordsCardContentProps & { showSkills?: boolean; wordDragRef?: React.MutableRefObject<GestureType | undefined> }) {
+  const { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due } = wordsDetails(item, context);
   const level = item.masteryLevel || 'Seen';
   return (
     <View>
@@ -641,11 +652,11 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
             highlightStyle={styles.wordsLineWord}
             numberOfLines={2}
           />
-          {!!context?.songName && (
+          {!!sourceName && (
             <View style={styles.wordsSongRow}>
-              <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
+              <Ionicons name={sourceIcon} size={11} color={Colors.textMuted} />
               <Text style={styles.wordsSong}>
-                {context.songName}{artistName ? ` · ${artistName}` : ''}
+                {sourceName}{artistName ? ` · ${artistName}` : ''}
               </Text>
             </View>
           )}

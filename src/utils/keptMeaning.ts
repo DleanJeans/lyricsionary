@@ -14,7 +14,7 @@ function isSameMeaning(from: string, to: string): boolean {
 }
 
 /**
- * A word's only meaning changed on its line, after some of it was learned (LYR-450): the line was translated
+ * A word's only meaning changed on its line, after some of it was learned (LYR-455): the line was translated
  * another way, so the old meaning stays as a meaning with no line, keeping its progress, and the new one
  * starts at 50% (less when the old one had less). Undefined when the change is only an edit of the meaning.
  */

@@ -937,7 +937,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     });
     const filled = (b: WordSenseData) => !!(b.context || b.emoji || b.ipa || b.definition);
     const contexts = wordSenses.filter((b) => filled(b) && !b.ownerId).map(toContext);
-    // The line's only meaning changed for another: the old one stays saved beside it (LYR-450)
+    // The line's only meaning changed for another: the old one stays saved beside it (LYR-455)
     const was = findExistingWord();
     const changed = was && keptMeaning(was, contexts);
     if (changed) contexts.push({ ...changed.kept, fromSong: false, occurrence: 1 });

@@ -46,7 +46,7 @@ describe("editing a word's only meaning", () => {
     expect(formMeaningBars([word], () => [context('keeps')]).keeps).toEqual({ points: 100 });
   });
 
-  // LYR-450: a line translated another way keeps the learned meaning and adds the new one at 50%
+  // LYR-455: a line translated another way keeps the learned meaning and adds the new one at 50%
   it('keeps the old meaning at its score and adds the new one at 50%', async () => {
     await useStore.getState().guessMeaning(saved().id, 100, 'keep');
     const changed = keptMeaning(saved(), [context('maintain')])!;

@@ -27,10 +27,17 @@ interface SidebarWidthState {
   /** True while the width change animates, so dragging and window resizes stay instant */
   animating: boolean;
   setCollapsed: (collapsed: boolean) => void;
+  /** Collapsed by itself to make room (Words with the Word Editor open); not saved, the user's choice is kept */
+  squeezed: boolean;
+  setSqueezed: (squeezed: boolean) => void;
 }
 
+/** Whether the sidebar shows as icons only, by the user's choice or to make room */
+export const isSidebarCollapsed = (s: Pick<SidebarWidthState, 'collapsed' | 'squeezed'>) => s.collapsed || s.squeezed;
+
 /** The room the sidebar takes right now */
-export const sidebarWidthOf = (s: Pick<SidebarWidthState, 'width' | 'collapsed'>) => (s.collapsed ? SIDE_NAV_COLLAPSED_WIDTH : s.width);
+export const sidebarWidthOf = (s: Pick<SidebarWidthState, 'width' | 'collapsed' | 'squeezed'>) =>
+  isSidebarCollapsed(s) ? SIDE_NAV_COLLAPSED_WIDTH : s.width;
 
 let animationTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,11 +54,19 @@ export const useSidebarWidth = create<SidebarWidthState>((set, get) => ({
   animating: false,
   setCollapsed: (collapsed) => {
     clearTimeout(animationTimer);
-    set({ collapsed, animating: true });
+    // The button wins over making room, so an expand while squeezed sticks
+    set({ collapsed, squeezed: false, animating: true });
     animationTimer = setTimeout(() => set({ animating: false }), SIDEBAR_ANIMATION_MS);
     AsyncStorage.setItem(SIDEBAR_COLLAPSED_KEY, JSON.stringify(collapsed)).catch((e) =>
       console.error('Failed to save the collapsed sidebar', e),
     );
+  },
+  squeezed: false,
+  setSqueezed: (squeezed) => {
+    if (get().squeezed === squeezed) return;
+    clearTimeout(animationTimer);
+    set({ squeezed, animating: true });
+    animationTimer = setTimeout(() => set({ animating: false }), SIDEBAR_ANIMATION_MS);
   },
 }));
 

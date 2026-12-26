@@ -16,7 +16,7 @@ import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
 import { sidebarRoutes } from './sidebarOrder';
 import { Colors, Radius, Tint } from '../constants/theme';
-import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
+import { isSidebarCollapsed, sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
@@ -140,7 +140,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const isWide = width >= WIDE_BREAKPOINT;
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
-  const collapsed = useSidebarWidth((s) => s.collapsed);
+  const collapsed = useSidebarWidth(isSidebarCollapsed);
   const animating = useSidebarWidth((s) => s.animating);
   const setCollapsed = useSidebarWidth((s) => s.setCollapsed);
   const widthTransition = useSidebarTransition('width');

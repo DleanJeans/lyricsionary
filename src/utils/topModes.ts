@@ -1,3 +1,4 @@
+import { SPLIT_MIN_LEFT, SPLIT_MIN_RIGHT } from './splitWidth';
 import type { MasteryLevel } from '../types';
 import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
@@ -80,17 +81,27 @@ export function listStartAbove(index: number, rowsAbove: number, loadedAbove = 0
 export const TOP_COLUMN_MIN_WIDTH = 190;
 /** Unsaved draws as one-line table rows, like Saved on a wide screen, from this list width */
 export const UNSAVED_TABLE_MIN_WIDTH = 600;
-/** The Word Details panel beside the list on wide screens (WordsScreen's lookupPanel) */
+/** The Word Editor beside the list on wide screens (WordsScreen's lookupPanel), at its full width */
 export const WORDS_LOOKUP_PANEL_WIDTH = 440;
+
+/** Whether the list and a full Word Editor don't both fit beside the expanded sidebar, which then collapses */
+export function wordsNeedsSidebarRoom(windowWidth: number, expandedSidebarWidth: number): boolean {
+  return windowWidth - 32 - expandedSidebarWidth - WORDS_LOOKUP_PANEL_WIDTH < SPLIT_MIN_LEFT;
+}
+
+/** The Word Editor's width: narrower when the list would get too thin even with the sidebar collapsed */
+export function wordsPanelWidth(windowWidth: number, sidebarWidth: number): number {
+  return Math.max(SPLIT_MIN_RIGHT, Math.min(WORDS_LOOKUP_PANEL_WIDTH, windowWidth - 32 - sidebarWidth - SPLIT_MIN_LEFT));
+}
 
 /**
  * How wide Words' list area is: the window less the screen's padding, the sidebar on wide screens and
- * the Word Details panel while it's open. Worked out from the window, so the first draw already has the
+ * the Word Editor while it's open. Worked out from the window, so the first draw already has the
  * right layout (a measured width would draw the one-tab layout first, then the columns)
  */
 export function wordsListWidth(windowWidth: number, { wide, sidebarWidth, panelOpen }: { wide: boolean; sidebarWidth: number; panelOpen: boolean }): number {
   const padding = 16 + 16 + (wide ? sidebarWidth : 0);
-  return Math.max(0, windowWidth - padding - (wide && panelOpen ? WORDS_LOOKUP_PANEL_WIDTH : 0));
+  return Math.max(0, windowWidth - padding - (wide && panelOpen ? wordsPanelWidth(windowWidth, sidebarWidth) : 0));
 }
 
 /** Top's columns: Common, Seen and Missed, then Unsaved as a fourth when there's room for it */

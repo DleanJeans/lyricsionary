@@ -42,6 +42,9 @@ export const useEmbeddedLookup = create<EmbeddedLookupState>((set) => ({
   dismiss: () => set((s) => ({ params: null, dismissals: s.dismissals + 1 })),
 }));
 
+/** Whether `name`'s right panel is showing the Word Editor */
+export const showsLookupIn = (s: Pick<EmbeddedLookupState, 'hosted' | 'params'>, name: string) => s.hosted === name && !!s.params;
+
 /** Runs `letGo` each time the user closes Word Details, so a screen unselects the word it showed there.
  * Every screen that highlights the tapped word subscribes; returns the unsubscribe */
 export function onLookupDismissed(letGo: () => void): () => void {

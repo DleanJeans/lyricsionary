@@ -15,6 +15,11 @@ export function wordsTableColumns(showLyricLine: boolean): WordsTableColumns {
     : { word: 240, score: 64, meaning: 'flex', line: null, song: null, due: 84 };
 }
 
+/** Whether Saved words fit as table rows: the fixed columns need this much, else they draw as cards rather than clip */
+export function wordsTableFits(listWidth: number, showLyricLine: boolean): boolean {
+  return listWidth >= (showLyricLine ? 960 : 600);
+}
+
 /** Words delete by swiping a card open, except in web's table rows, which have a trash button instead */
 export function usesSwipeDelete(tableRow: boolean, os: string): boolean {
   return !(tableRow && os === 'web');

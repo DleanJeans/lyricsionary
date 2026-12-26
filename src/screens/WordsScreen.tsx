@@ -26,7 +26,7 @@ import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { searchSavedWords } from '../utils/savedWordSearch';
 import WordLookupScreen from './WordLookupScreen';
-import { hostLookupWhile, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
+import { hostLookupWhile, showsLookupIn, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
 import WordCard, { type RowUndo } from '../components/WordCard';
@@ -62,9 +62,9 @@ import { useStableArray } from '../hooks/useStableArray';
 import { formatIpa } from '../utils/ipaDisplay';
 import {
   commonLanguage, isTopColumnSharesOf, isTopMode, listStartAbove, missedWords, resizeTopColumns, topColumnCount, topColumnsFor,
-  topColumnSharesDefault, topWordLevel, unsavedAsTable, wordsListWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
+  topColumnSharesDefault, topWordLevel, unsavedAsTable, wordsListWidth, wordsNeedsSidebarRoom, wordsPanelWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
-import { ROW_ACTIONS_SLOT_WIDTH } from '../utils/wordsTable';
+import { ROW_ACTIONS_SLOT_WIDTH, wordsTableFits } from '../utils/wordsTable';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
@@ -429,6 +429,16 @@ export default function WordsScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
   const listWidth = wordsListWidth(windowWidth, { wide: isWide, sidebarWidth, panelOpen: !!lookupParams });
+  // Words and the Word Editor don't both fit: the sidebar collapses until there is room or the editor closes.
+  // Judged by the expanded width, so expanding it by hand meanwhile stays expanded
+  const editorOpen = useEmbeddedLookup((s) => showsLookupIn(s, 'Words'));
+  const expandedSidebarWidth = useSidebarWidth((s) => s.width);
+  const needsSidebarRoom = isWide && editorOpen && wordsNeedsSidebarRoom(windowWidth, expandedSidebarWidth);
+  React.useEffect(() => {
+    if (!needsSidebarRoom) return;
+    useSidebarWidth.getState().setSqueezed(true);
+    return () => useSidebarWidth.getState().setSqueezed(false);
+  }, [needsSidebarRoom]);
   // Top's columns: Common, Seen and Missed, with Unsaved as a fourth when the width fits it
   const columnCount = topColumnCount(listWidth);
   const topColumns = columnCount > 1;
@@ -513,7 +523,8 @@ export default function WordsScreen() {
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
   // Web's table rows show Undo in the deleted word's row (LYR-188); elsewhere a toast does
-  const rowUndoOn = usesRowUndo(isWide, Platform.OS);
+  const savedAsTable = isWide && wordsTableFits(listWidth, showLyricLines);
+  const rowUndoOn = usesRowUndo(savedAsTable, Platform.OS);
   const rowUndoOnRef = useRef(rowUndoOn);
   rowUndoOnRef.current = rowUndoOn;
   // The row under the pointer: its wait stops meanwhile
@@ -1335,7 +1346,7 @@ export default function WordsScreen() {
         const card = (
           <WordCard
             item={item}
-            tableRow={isWide}
+            tableRow={savedAsTable}
             searchQuery={listQuery}
             showDelete={!selecting}
             showClose={false}
@@ -1352,7 +1363,7 @@ export default function WordsScreen() {
           <View style={styles.selectable}>
             {card}
             <TouchableOpacity
-              style={[styles.selectCover, isWide && styles.selectCoverRow, checked && styles.selectCoverChecked]}
+              style={[styles.selectCover, savedAsTable && styles.selectCoverRow, checked && styles.selectCoverChecked]}
               onPress={() =>
                 setSelectedIds((prev) => {
                   const next = new Set(prev);
@@ -1365,7 +1376,7 @@ export default function WordsScreen() {
               accessibilityState={{ checked }}
               accessibilityLabel={`Select ${item.word}`}
             >
-              {isWide ? (
+              {savedAsTable ? (
                 // Covers the row's next quiz time, so the two don't overlap
                 <View style={[styles.selectIconRow, checked && styles.selectIconRowChecked]}>
                   <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
@@ -1377,12 +1388,12 @@ export default function WordsScreen() {
           </View>
         );
       }}
-      contentContainerStyle={[styles.list, isWide && stableSearchedWords.length > 0 && styles.table]}
+      contentContainerStyle={[styles.list, savedAsTable && stableSearchedWords.length > 0 && styles.table]}
       showsVerticalScrollIndicator={false}
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, savedAsTable, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   return (
     <ScreenWrapper>
@@ -1647,7 +1658,7 @@ export default function WordsScreen() {
       </View>
       </View>
       {isWide && lookupParams && (
-        <View style={styles.lookupPanel}>
+        <View style={[styles.lookupPanel, { width: wordsPanelWidth(windowWidth, sidebarWidth) }]}>
           <WordLookupScreen embedded />
         </View>
       )}
@@ -1660,7 +1671,7 @@ const styles = StyleSheet.create({
   splitRow: { flex: 1, flexDirection: 'row' },
   splitMain: { flex: 1, minWidth: 0 },
   // Full-bleed to the right edge, past the screen's padding, like Learn's right panel
-  lookupPanel: { width: 440, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
+  lookupPanel: { marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   viewPane: {
     flex: 1,
   },
@@ -1735,7 +1746,7 @@ const styles = StyleSheet.create({
   // With the Songs | Books switch: both sides grow alike so the view switch stays centered while there's
   // room, and the row wraps rather than overlap when there isn't
   titleRowWrap: { flexWrap: 'wrap' },
-  titleSideWithSource: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 200, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  titleSideWithSource: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 236, flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleSideEnd: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 40 },
   titleCenterFit: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   // While searching, the sides take only their own width, so the box never covers the Songs | Books switch;

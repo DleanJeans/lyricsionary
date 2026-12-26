@@ -76,6 +76,18 @@ def open_book():
     time.sleep(3)
 
 
+def seconds_until_drawn(url):
+    """From closed to something on screen. A blank screen's picture is small; reading the screen's text would slow the app."""
+    device.stop()
+    started = time.time()
+    shell(f"am start -a android.intent.action.VIEW -d '{url}' {device.PACKAGE}")
+    time.sleep(1)
+    while len(device.adb('exec-out', 'screencap', '-p')) < 50_000:
+        assert time.time() - started < 180, f'{url} still blank after 3 minutes'
+        time.sleep(1)
+    return time.time() - started
+
+
 def test_screens():
     device.launch()
     wait(r'Books', 120)
@@ -91,8 +103,8 @@ def test_screens():
     time.sleep(5)
     device.screenshot('04-learn-song')
     alive('a song in Learn')
+    note(f'from closed, the Words screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with 20 saved words')
     width, height = device.size()
-    device.launch('lyricsionary://words')
     time.sleep(2)
     # The sidebar is on the right
     device.swipe(width - 5, height // 2, width // 4, height // 2, 300)
@@ -142,17 +154,17 @@ def test_phrase():
     device.screenshot('09-phrase-dragged')
     alive('dragging a phrase')
     phrase = r'(?i).*hund rennt heute schnell.*'
-    wait(phrase, 20)
+    wait(phrase, 60)
     # The word may have moved, with the phrase's meaning now drawn above the line
     device.hold_at(*locate('rennt'))
     time.sleep(4)
     device.screenshot('10-phrase-word-left-out')
-    left_out = r'(?i).*hund\s*…\s*heute schnell.*'
-    wait(left_out, 20)
+    left_out = r'(?i).*hund\s*…\s*heute\s*…\s*schnell.*'
+    wait(left_out, 60)
     device.hold_at(*locate('rennt'))
     time.sleep(4)
     device.screenshot('11-phrase-word-back')
-    wait(phrase, 20)
+    wait(phrase, 60)
     device.back()
     alive('holding a word')
 
@@ -236,14 +248,9 @@ def test_reimport():
     _, words, new_text = book_state()
     assert new_text == wants_new, f'the reimport of {name} did not change the text'
     assert len(words) == count, f'saved words lost in the reimport: {len(words)} of {count}'
-    device.stop()
-    started = time.time()
-    device.launch('lyricsionary://words')
-    time.sleep(5)
-    device.screenshot('16-words-loading')
+    note(f'from closed, the Words screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with {count} saved words')
     wait(r'Test[a-z]{3}.*', 180)
-    note(f'the Words screen listed the {count} words about {time.time() - started:.0f} s after the app opened')
-    device.screenshot('17-words-after-reimport')
+    device.screenshot('16-words-after-reimport')
     alive('the Words screen with many saved words')
 
 

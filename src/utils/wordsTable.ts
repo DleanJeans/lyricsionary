@@ -1,17 +1,18 @@
 /** Words on wide web: one table row per word. Widths of its columns, in order:
- * word + IPA, score, meaning, lyric line (flex), song, next quiz. Without lyric lines the meaning takes the rest. */
+ * word + IPA, score, meaning, lyric line (flex), song (flex), next quiz. The line and the song share the free width, so song and
+ * artist names have room; whatever still doesn't fit wraps. Without lyric lines the meaning takes the rest. */
 export interface WordsTableColumns {
   word: number;
   score: number;
   meaning: number | 'flex';
   line: 'flex' | null;
-  song: number | null;
+  song: 'flex' | null;
   due: number;
 }
 
 export function wordsTableColumns(showLyricLine: boolean): WordsTableColumns {
   return showLyricLine
-    ? { word: 240, score: 64, meaning: 210, line: 'flex', song: 170, due: 84 }
+    ? { word: 240, score: 64, meaning: 210, line: 'flex', song: 'flex', due: 84 }
     : { word: 240, score: 64, meaning: 'flex', line: null, song: null, due: 84 };
 }
 

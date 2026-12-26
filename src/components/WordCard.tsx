@@ -535,8 +535,8 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
         </View>
       </View>
       <View style={[styles.rowCell, width(cols.meaning)]}>
-        {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
-        {!!partOfSpeech && <Text style={styles.wordsPos} numberOfLines={1}>{partOfSpeech}</Text>}
+        {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} />}
+        {!!partOfSpeech && <Text style={styles.wordsPos}>{partOfSpeech}</Text>}
         {!!item.forms?.length && (
           <View style={styles.formsChip} accessibilityLabel={`Also ${item.forms.join(', ')}`}>
             <Text style={styles.formsChipText}>+{item.forms.length}</Text>
@@ -549,9 +549,8 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
             <HighlightedText
               text={line}
               query={lineWord ?? ''}
-              style={styles.wordsLineText}
+              style={[styles.wordsLineText, styles.rowText]}
               highlightStyle={styles.wordsLineWord}
-              numberOfLines={1}
             />
           )}
         </View>
@@ -561,7 +560,7 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
           {!!line && !!context?.songName && (
             <>
               <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
-              <Text style={styles.wordsSong} numberOfLines={1}>
+              <Text style={styles.wordsSong}>
                 {context.songName}{artistName ? ` · ${artistName}` : ''}
               </Text>
             </>
@@ -630,7 +629,7 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
           {!!context?.songName && (
             <View style={styles.wordsSongRow}>
               <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
-              <Text style={styles.wordsSong} numberOfLines={1}>
+              <Text style={styles.wordsSong}>
                 {context.songName}{artistName ? ` · ${artistName}` : ''}
               </Text>
             </View>
@@ -686,6 +685,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     overflow: 'hidden',
   },
+  rowText: { flexShrink: 1 },
   rowFlex: {
     flex: 1,
   },

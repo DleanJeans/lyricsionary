@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { ROW_ACTIONS_SLOT_WIDTH, wordsTableColumns } from '../src/utils/wordsTable';
 
 describe('Words table rows on wide web', () => {
@@ -5,7 +6,12 @@ describe('Words table rows on wide web', () => {
     const cols = wordsTableColumns(true);
     expect(cols.line).toBe('flex');
     expect(typeof cols.meaning).toBe('number');
-    expect(typeof cols.song).toBe('number');
+  });
+
+  it('lets song and artist names share the free width and never cuts them off (LYR-436)', () => {
+    expect(wordsTableColumns(true).song).toBe('flex');
+    const card = readFileSync('src/components/WordCard.tsx', 'utf8');
+    expect(card).not.toMatch(/styles\.wordsSong\}\s+numberOfLines/);
   });
 
   it('gives the free width to the meaning when lyric lines are hidden', () => {

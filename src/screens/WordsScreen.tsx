@@ -1391,7 +1391,7 @@ export default function WordsScreen() {
       <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
       <View style={[styles.titleRow, source && styles.titleRowWrap]}>
         {/* Same-width slots on both sides, so the view switch sits at the screen's center, over the Top sub-tabs */}
-        <View style={[styles.titleSide, source && styles.titleSideWithSource]}>
+        <View style={[styles.titleSide, source && styles.titleSideWithSource, source && showSearch && styles.titleSideBesideSearch]}>
           {languageMenu}
           {source && (
             <TabSwitch
@@ -1405,9 +1405,10 @@ export default function WordsScreen() {
             />
           )}
         </View>
-        {showSearch ? searchInput : <View style={[styles.titleCenter, source && styles.titleCenterFit]}>{viewSwitch}</View>}
+        {showSearch ? (source ? <View style={styles.searchBesideSource}>{searchInput}{openSearchButton}</View> : searchInput) : <View style={[styles.titleCenter, source && styles.titleCenterFit]}>{viewSwitch}</View>}
         {isWide && backToReviewShown && !showSearch && <BackToReviewStrip inline />}
-        <View style={[styles.titleSide, source && styles.titleSideEnd, { alignItems: 'flex-end' }]}>{openSearchButton}</View>
+        {/* Beside the switch, the close button travels with the search box, so the two never split over rows */}
+        {!(source && showSearch) && <View style={[styles.titleSide, source && styles.titleSideEnd, { alignItems: 'flex-end' }]}>{openSearchButton}</View>}
       </View>
 
       {lookUpWord && (
@@ -1737,6 +1738,10 @@ const styles = StyleSheet.create({
   titleSideWithSource: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 200, flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleSideEnd: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 40 },
   titleCenterFit: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  // While searching, the sides take only their own width, so the box never covers the Songs | Books switch;
+  // it takes a row of its own when less than this is left (LYR-422)
+  titleSideBesideSearch: { flexGrow: 0, flexBasis: 'auto', minWidth: 0 },
+  searchBesideSource: { flexGrow: 1, flexShrink: 1, flexBasis: 240, flexDirection: 'row', alignItems: 'center', gap: 6 },
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen

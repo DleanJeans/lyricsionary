@@ -5,7 +5,7 @@ import { moveChapterPlaces } from './chapterPlaces';
 import type { ParsedBook } from '../utils/books/epub';
 import { titleKey } from '../utils/books/adopt';
 import { sharedText } from '../utils/books/remap';
-import type { Book } from '../types';
+import type { Book, WordEntry } from '../types';
 
 /**
  * An EPUB imported again that is already a book (LYR-227): its text is rebuilt with today's import (chapters from
@@ -24,17 +24,16 @@ export async function rebuildBook(
   const remap = await useBooks.getState().rebuildBookText(bookId, parsed, fileHash);
   if (!remap) return false;
   await moveChapterPlaces(bookId, oldTextAt, textAt(), remap);
-  const here = (word: { contexts?: { bookId?: string; bookAt?: unknown }[] }) => !!word.contexts?.some((c) => c.bookId === bookId && c.bookAt);
-  const ids = useStore.getState().words.filter(here).map((w) => w.id);
-  for (const [i, id] of ids.entries()) {
-    onProgress?.(i / ids.length);
-    // Read again each time: another book's reimport may have just moved this word's other contexts (LYR-361)
-    const { words, updateWordEntry } = useStore.getState();
-    const word = words.find((w) => w.id === id);
-    if (!word?.contexts) continue;
-    const contexts = word.contexts.map((c) => (c.bookId === bookId && c.bookAt ? { ...c, bookAt: remap(c.bookAt) } : c));
-    await updateWordEntry(word.id, { contexts });
+  onProgress?.(0);
+  // All the words in one write: a write each took about half a second a word, so a book with many saved words
+  // stayed on its last percents for minutes (LYR-468)
+  const changes = new Map<string, Pick<WordEntry, 'contexts'>>();
+  for (const word of useStore.getState().words) {
+    if (!word.contexts?.some((c) => c.bookId === bookId && c.bookAt)) continue;
+    changes.set(word.id, { contexts: word.contexts.map((c) => (c.bookId === bookId && c.bookAt ? { ...c, bookAt: remap(c.bookAt) } : c)) });
   }
+  if (changes.size) await useStore.getState().updateWordEntries(changes);
+  onProgress?.(0.5);
   return true;
 }
 

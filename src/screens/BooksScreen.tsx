@@ -23,7 +23,7 @@ import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef } from
 import { forgetBookFile, readSavedBookFile } from '../services/savedBookFile';
 import { alreadyImported, rebuildBook } from '../services/rebuildBook';
 import { adoptOrphanedContexts } from '../services/adoptContexts';
-import { setReimportPart, useReimports } from '../store/useReimports';
+import { isReimporting, setReimportPart, useReimports } from '../store/useReimports';
 import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBook } from '../utils/books/epub';
 import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
@@ -210,6 +210,8 @@ export default function BooksScreen() {
   };
 
   const open = async (book: Book) => {
+    // Its card says it opens once the reimport is done (LYR-468)
+    if (isReimporting(book.id)) return;
     // A book from another device downloads first, then opens at its synced place
     if (book.notHere && !(await downloadBook(book.id))) return;
     openBook(book.id);
@@ -321,7 +323,7 @@ export default function BooksScreen() {
                 group={group}
                 width={tileWidth}
                 part={downloading[first.id]}
-                reimporting={reimporting[first.id]}
+                reimporting={reimporting}
                 onOpen={(b) => void open(b)}
                 onMenu={setMenuBook}
               />
@@ -612,7 +614,7 @@ const flagsOf = (book: Book) => book.languages.map((l) => getFlagForLanguage(l))
  * Drive), the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
  * version, with its flag and % read, opens that version.
  */
-function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: Book[]; width: number; part?: number; reimporting?: number; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
+function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: Book[]; width: number; part?: number; reimporting: Record<string, number>; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
   const [book] = group;
   const away = book.notHere && part === undefined;
   const progress = bookProgress(book);
@@ -650,7 +652,7 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
       </Pressable>
       <View style={styles.tileUnder}>
         <View style={styles.cardText}>
-          {reimporting !== undefined && <ReimportBar part={reimporting} />}
+          {reimporting[book.id] !== undefined && <ReimportBar part={reimporting[book.id]} />}
           <Text style={styles.tileTitle}>
             {book.title}
             {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
@@ -667,7 +669,7 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
                   accessibilityRole="button"
                   accessibilityLabel={`Open ${v.title}`}
                 >
-                  <Text style={styles.tilePillText}>{`${flagsOf(v)} ${v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
+                  <Text style={styles.tilePillText}>{`${flagsOf(v)} ${reimporting[v.id] !== undefined ? 'Reimporting' : v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -693,7 +695,7 @@ function ReimportBar({ part, thin }: { part: number; thin?: boolean }) {
   const percent = Math.round(part * 100);
   return (
     <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-      <Text style={styles.reimportText}>{`Reimporting… ${percent}%`}</Text>
+      <Text style={styles.reimportText}>{`Reimporting… ${percent}% · opens when done`}</Text>
       <View style={[styles.bar, thin && styles.thinBar]}>
         <View style={[styles.barFill, styles.reimportFill, { width: `${percent}%` }]} />
       </View>

@@ -21,10 +21,11 @@ vi.mock('../src/services/bookCover', () => ({
   loadBookCover: async () => null,
   deleteBookCover: async () => {},
 }));
-// Only the words and updateWordEntry, for word contexts that move with a rebuilt book
-const wordStore = create<{ words: { id: string; contexts: WordContext[] }[]; updateWordEntry: (id: string, changes: { contexts: WordContext[] }) => Promise<void> }>((set, get) => ({
+// Only the words and updateWordEntries, for word contexts that move with a rebuilt book
+const wordStore = create<{ words: { id: string; contexts: WordContext[] }[]; writes: number; updateWordEntries: (changes: Map<string, { contexts: WordContext[] }>) => Promise<void> }>((set, get) => ({
   words: [],
-  updateWordEntry: async (id, changes) => set({ words: get().words.map((w) => (w.id === id ? { ...w, ...changes } : w)) }),
+  writes: 0,
+  updateWordEntries: async (changes) => set({ words: get().words.map((w) => ({ ...w, ...changes.get(w.id) })), writes: get().writes + 1 }),
 }));
 vi.mock('../src/store/useStore', () => ({ useStore: wordStore }));
 
@@ -201,6 +202,8 @@ describe('a book imported again keeps its place (LYR-227)', () => {
     expect(wordStore.getState().words[0].contexts[0].bookAt).toEqual({ chapter: 2, paragraph: 2, sentence: 0 });
     expect(wordStore.getState().words[0].contexts[1]).toEqual({ context: 'a song line' });
     expect(wordStore.getState().words[1].contexts[0].bookAt).toEqual({ chapter: 4, paragraph: 0 });
+    // Both words in one write, so a book with many saved words doesn't stay on its last percents (LYR-468)
+    expect(wordStore.getState().writes).toBe(1);
     // Saved to Drive again, then another device sees newer text and downloads it
     expect(driveWork(rebuilt).text).toBe(true);
     expect(driveWork({ ...rebuilt, driveAt: (rebuilt.textAt ?? 0) + 1 }).text).toBe(false);

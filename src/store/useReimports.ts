@@ -9,3 +9,6 @@ export function setReimportPart(bookId: string, part: number | null): void {
   else parts[bookId] = part;
   useReimports.setState({ parts });
 }
+
+/** A book doesn't open while its text is being rebuilt (LYR-468). Kept in memory only, so closing the app lifts it */
+export const isReimporting = (bookId: string): boolean => useReimports.getState().parts[bookId] !== undefined;

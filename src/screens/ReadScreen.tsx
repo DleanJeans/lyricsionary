@@ -53,6 +53,7 @@ import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
+import { useReimports } from '../store/useReimports';
 import { useReadingFocus } from '../store/useReadingFocus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -155,6 +156,9 @@ export default function ReadScreen() {
   const setPosition = useBooks((s) => s.setPosition);
   const bookId = route.params?.bookId ?? currentBookId ?? undefined;
   const book = books.find((b) => b.id === bookId);
+  // A book being reimported doesn't open, from wherever it was asked for (LYR-468)
+  const reimportPart = useReimports((s) => (bookId ? s.parts[bookId] : undefined));
+  const reimporting = reimportPart !== undefined;
   const updateBook = useBooks((s) => s.updateBook);
   // The book's other versions (LYR-217) and the one shown beside it
   const versions = useMemo(() => (bookId ? versionsOf(books, bookId) : []), [books, bookId]);
@@ -266,10 +270,10 @@ export default function ReadScreen() {
   // The book named in the address or by Books becomes the current one
   // Not for a look from a saved context, which leaves the current book as it was
   useEffect(() => {
-    if (!route.params?.peek && route.params?.bookId && route.params.bookId !== currentBookId && books.some((b) => b.id === route.params?.bookId)) {
+    if (!reimporting && !route.params?.peek && route.params?.bookId && route.params.bookId !== currentBookId && books.some((b) => b.id === route.params?.bookId)) {
       openBook(route.params.bookId);
     }
-  }, [route.params?.peek, route.params?.bookId, currentBookId, books, openBook]);
+  }, [route.params?.peek, route.params?.bookId, currentBookId, books, openBook, reimporting]);
   // Whether the page shown is such a look: nothing about where it's scrolled to is saved
   const peeking = useRef(false);
   // Whose text is loaded: right after another book is asked for, the last one's is still here
@@ -287,6 +291,8 @@ export default function ReadScreen() {
     setVisible(null);
     setText(null);
     setLoadError(null);
+    // Read once the reimport is done, and opened at the place it moved to
+    if (reimporting) return;
     loadBookText(bookId)
       .then((loaded) => {
         if (cancelled) return;
@@ -299,7 +305,7 @@ export default function ReadScreen() {
     return () => {
       cancelled = true;
     };
-  }, [bookId, notHere, textAt]);
+  }, [bookId, notHere, textAt, reimporting]);
   // The linked version: its text, read once per version, then paired with the book's
   const [besideText, setBesideText] = useState<{ id: string; text: BookText | null } | null>(null);
   useEffect(() => {
@@ -1567,6 +1573,20 @@ export default function ReadScreen() {
         <View style={styles.center}>
           <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
           <Text style={styles.emptyText}>No book open. Pick one in Books.</Text>
+          <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Books')}>
+            <Text style={styles.primaryText}>Go to Books</Text>
+          </TouchableOpacity>
+        </View>
+      </ScreenWrapper>
+    );
+  }
+
+  if (reimporting) {
+    return (
+      <ScreenWrapper>
+        <View style={styles.center}>
+          <ActivityIndicator color={Colors.primary} />
+          <Text style={styles.emptyText}>{`Reimporting ${book.title}… ${Math.round(reimportPart * 100)}%\nIt opens here when it's done.`}</Text>
           <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Books')}>
             <Text style={styles.primaryText}>Go to Books</Text>
           </TouchableOpacity>

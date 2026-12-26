@@ -272,6 +272,8 @@ interface AppState {
   restoreWord: (entry: WordEntry) => Promise<void>;
   /** Changes saved word fields without counting it as a look up, e.g. a word type found later */
   updateWordEntry: (id: string, changes: Partial<Omit<WordEntry, 'id'>>) => Promise<void>;
+  /** Several words' changes, by id, saved with one write */
+  updateWordEntries: (changes: Map<string, Partial<Omit<WordEntry, 'id'>>>) => Promise<void>;
   /** Saves a word quiz answer, moving the word up a level when it has enough; returns the word before */
   /** `definition` is the meaning asked about, which gets the Meaning of a word with several (LYR-80) */
   /** A new word's meaning guessed on its card (LYR-335): 50 or 100 fills Meaning, 0 only notes the miss */
@@ -771,11 +773,14 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },
 
-  updateWordEntry: async (id, changes) => {
-    if (!get().words.some((w) => w.id === id)) return;
+  updateWordEntry: (id, changes) => get().updateWordEntries(new Map([[id, changes]])),
+
+  updateWordEntries: async (byId) => {
+    if (!get().words.some((w) => byId.has(w.id))) return;
     // A new IPA, line or recording changes which quiz types the word can take, so its score
     const words = get().words.map((w) => {
-      if (w.id !== id) return w;
+      const changes = byId.get(w.id);
+      if (!changes) return w;
       const next = { ...w, ...changes };
       // An edited definition keeps its meaning's progress (LYR-80)
       return withScoreLevel(changes.contexts ? keepEditedMeaning(w, next) : next);

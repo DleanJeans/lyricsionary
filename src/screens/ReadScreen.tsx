@@ -11,6 +11,8 @@ import { findWordIndex } from '../components/SelectableTranslation';
 import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 import { draggedPhrase } from '../utils/cjkWords';
 import { bookDraggedPhrase } from '../utils/books/dragPhrase';
+import { isSplitPhrase, joinLineWords, phraseOccurrenceAt } from '../utils/splitPhrases';
+import { isSelectedPhrase, phraseWordAt, toggleWord, TRIM_WORDS, trimPhrase, type TrimPhrase } from '../utils/phraseTrim';
 import { renderLyricLine, type LyricLineLayout } from '../components/LyricLineWords';
 import WordLookupScreen from './WordLookupScreen';
 import WordDetailsPopover from '../components/WordDetailsPopover';
@@ -764,7 +766,8 @@ export default function ReadScreen() {
   const pressWord = useCallback(
     (paragraph: number, sentence: number, tapped: string, occurrence: number) => {
       if (!book) return;
-      const cleaned = cleanLyricWord(tapped);
+      // Words apart, e.g. hört … auf, keep the … between them, which cleaning a single word takes out
+      const cleaned = isSplitPhrase(tapped) ? tapped : cleanLyricWord(tapped);
       if (!cleaned || !isTappableLyric(cleaned)) return;
       const line = bookLineIndex(paragraph, sentence);
       // Pick mode: a tap picks the word (or lets it go), every time it comes up
@@ -826,6 +829,26 @@ export default function ReadScreen() {
   // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
   const wordRects = useRef<Record<string, (MeasuredRect | undefined)[]>>({});
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
+
+  // The phrase last dragged across, to leave words out of it
+  const [dragSelection, setDragSelection] = useState<(TrimPhrase & { paragraph: number; sentence: number; text: string }) | null>(null);
+  const holdWord = (paragraph: number, sentence: number, at: number) => {
+    const held = dragSelection;
+    if (picks.isActive() || !held || held.paragraph !== paragraph || held.sentence !== sentence) return false;
+    // Another word tapped since, or the sentence is another chapter's: the drag is over
+    if (selected?.line !== bookLineIndex(paragraph, sentence) || held.text !== paragraphs[paragraph]?.[sentence] || !isSelectedPhrase(held, selected.word)) return false;
+    const index = phraseWordAt(held, at);
+    if (index < 0) return false;
+    const next = toggleWord(held, index);
+    if (next) {
+      const phrase = joinLineWords(next.kept);
+      setDragSelection({ ...held, dropped: next.dropped });
+      pressWordRef.current(paragraph, sentence, phrase, phraseOccurrenceAt(held.text, phrase, held.spans[next.kept[0].index][0]));
+    }
+    return true;
+  };
+  const holdWordRef = useRef(holdWord);
+  holdWordRef.current = holdWord;
 
   const paragraphDrag = (index: number, sentences: string[]) => {
     const rectsOf = (s: number) => sentences[s] ? (wordRects.current[`${index}:${s}`] ?? []) : [];
@@ -901,6 +924,9 @@ export default function ReadScreen() {
           }
         } else {
           pressWordRef.current(index, start.sentence, phrase.word, phrase.occurrence);
+          // Three or more words dragged across can leave some out by holding them, as in Learn (LYR-471)
+          const trim = trimPhrase(textWords.slice(phrase.from, phrase.to + 1), tokenEnds.slice(phrase.from, phrase.to + 1));
+          setDragSelection(trim.words.length >= TRIM_WORDS ? { ...trim, paragraph: index, sentence: start.sentence, text: info.text } : null);
         }
       })
       .onFinalize(() => {
@@ -943,6 +969,7 @@ export default function ReadScreen() {
       isPreloadPending: preload.isPending,
       picks,
       onWordPress: (word, occurrence) => pressWordRef.current(paragraph, s, word, occurrence),
+      onWordHold: (at) => holdWordRef.current(paragraph, s, at),
       inline: true,
       justifyGap: gapOf(paragraph),
       lineHeightRatio: styledLineRatio(looks.get(paragraph), lineHeightRatio),

@@ -1,5 +1,6 @@
 import React, { type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
+import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Platform, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
+import { webHoldProps } from '../utils/webHold';
 import { Text } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, Tint } from '../constants/theme';
@@ -91,6 +92,8 @@ export interface LyricLineInput {
   /** A word was tapped: the token (or phrase, or elided start) and which time it is in the line */
   onWordPress?: (word: string, occurrence: number, single?: { word: string; occurrence: number }) => void;
   onLongPress?: () => void;
+  /** A word was held: where it starts in the line. True when the screen used it, else `onLongPress` runs */
+  onWordHold?: (at: number) => boolean;
   onGapPress?: (gap: WordEntry, word: string, occurrence: number) => void;
   /** A tapped word still loading from Wiktionary, which shows a spinner where its IPA goes */
   isLoadingWord?: (cleanedWord: string, occurrence: number) => boolean;
@@ -129,7 +132,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   const {
     text, lineIndex, lineLanguages, wordLanguagesOf, lookups, lineTranslation, findWordContext, fittingMeaning,
     flagsOn, selectedWord, selectedLineIndex, selectedOccurrence, picks,
-    onWordPress, onLongPress, onGapPress, isLoadingWord: isWordLoading, isPreloadPending, onWordLayout,
+    onWordPress, onLongPress, onWordHold, onGapPress, isLoadingWord: isWordLoading, isPreloadPending, onWordLayout,
   } = input;
   const { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = input.settings;
   const { hasFrenchLanguage, hasItalianLanguage, isGermanSong, isStressSong, isRtlSong } = input.ctx;
@@ -192,6 +195,13 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
       occurrenceMap[i] = wordCountMap[cleaned.toLowerCase()];
     }
   });
+  // Holding a word, where it starts in the line
+  const holdAt = (at: number) =>
+    onLongPress || onWordHold ? () => { if (!onWordHold?.(at)) onLongPress?.(); } : undefined;
+  // What a word does when pressed and held. Web's Text takes no long press, so a hold there is timed by hand
+  const touch = (press: (() => void) | undefined, at: number): object =>
+    onWordHold && Platform.OS === 'web' ? webHoldProps(press, () => onWordHold(at)) : { onPress: press, onLongPress: holdAt(at) };
+  const startOf = (i: number) => tokenEnds[i] - textWords[i].length;
   // A word's font in a book that prints it in italics, bold or small capitals
   const fontOf = (i: number) => (input.spans || input.bold ? spanFont(spanOver(input.spans, tokenEnds[i] - textWords[i].length, tokenEnds[i]), input.bold) : undefined);
   // Each footnote mark follows the word it was written after
@@ -441,8 +451,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                           <>
                             {pi === 0 && renderEdge(leading, partColor, fontSize, lineH, font)}
                             <Text
-                              onPress={onWordPress && (() => onWordPress(part, startOccurrence))}
-                              onLongPress={onLongPress}
+                              {...touch(onWordPress && (() => onWordPress(part, startOccurrence)), startOf(i) + Math.max(0, textWords[i].indexOf(part)))}
                               style={{
                                 color: partColor,
                                 ...font,
@@ -621,8 +630,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       {!!ownIpas[pi] && <Text style={styles.wordAnnotation}>{ownIpas[pi]}</Text>}
                     </View>
                     <Text
-                      onPress={onWordPress && (() => onWordPress(word, occurrenceMap[i] || 1, single))}
-                      onLongPress={onLongPress}
+                      {...touch(onWordPress && (() => onWordPress(word, occurrenceMap[i] || 1, single)), startOf(i) + word.indexOf(pw))}
                       style={{ ...font, fontSize, lineHeight: lineH, color: Colors.text }}
                     >
                       {inked(ink, (said) => {
@@ -701,8 +709,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             )}
             <View>
             <Text
-              onPress={onWordPress && (() => onWordPress(split ? split.phrase : word, occurrenceMap[i] || 1, single))}
-              onLongPress={onLongPress}
+              {...touch(onWordPress && (() => onWordPress(split ? split.phrase : word, occurrenceMap[i] || 1, single)), startOf(i))}
               style={{
                 ...font,
                 fontSize,
@@ -759,7 +766,17 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                       },
                     ]}
                   >
-                    {stressedWord}
+                    {/* A phrase joined into one word still tells which of its words is held */}
+                    {onWordHold && /\s/.test(edgePunctuation.core)
+                      ? stressedWord.split(/(\s+)/).map((piece, pi, pieces) => (
+                          <Text
+                            key={pi}
+                            {...touch(onWordPress && (() => onWordPress(split ? split.phrase : word, occurrenceMap[i] || 1, single)), startOf(i) + edgePunctuation.leading.length + pieces.slice(0, pi).join('').length)}
+                          >
+                            {piece}
+                          </Text>
+                        ))
+                      : stressedWord}
                   </Text>
                   {renderEdge(edgePunctuation.trailing, inkColor(said, baseColor), fontSize, lineH, font)}
                 </>

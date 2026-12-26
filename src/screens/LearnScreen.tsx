@@ -140,6 +140,7 @@ import { learnOriginal, originalVersionName, translationNames } from '../utils/t
 import { isNativeLanguage, useNativeLanguages } from '../utils/nativeLanguages';
 import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaKey as preloadKey, getPreloadedWord, setPreloadedWord, type PreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, joinLineWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
+import { isSelectedPhrase, phraseWordAt, toggleWord, TRIM_WORDS, trimPhrase, type TrimPhrase } from '../utils/phraseTrim';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
 
 const PREVIEW_MAX_WORDS = 8;
@@ -1109,11 +1110,9 @@ export default function LearnScreen() {
   // Selects a word or phrase dragged across, e.g. 二人 or "give up", ending at `end` in the line. The word
   // a tap just saved inside it, e.g. 二, is replaced by it. A phrase of words written apart keeps it, since
   // the phrase is saved only when Wiktionary has it
-  const selectPhrase = (word: string, line: string, lineIndex: number, end: number, dragged?: { words: string[]; start: number }) => {
+  const selectPhrase = (word: string, line: string, lineIndex: number, end: number, dragged?: TrimPhrase) => {
     // Three or more words dragged across can leave the ones between out, e.g. hört all dieser Schmerz auf -> hört … auf
-    setDragSelection(dragged && dragged.words.length >= 3
-      ? { phrase: word, line, lineIndex, start: dragged.start, words: dragged.words, dropped: [] }
-      : null);
+    setDragSelection(dragged && dragged.words.length >= TRIM_WORDS ? { ...dragged, line, lineIndex } : null);
     // A word grown from the one just tapped, e.g. 二人 from 二, is saved instead of it
     const fetching = wordFetchRef.current;
     if (fetching && fetching.word === selectedWord && lineIndex === selectedLineIndex && !/\s/.test(word.trim()) && word.includes(fetching.word)) {
@@ -1133,9 +1132,7 @@ export default function LearnScreen() {
   };
 
   // The words of a phrase dragged across, to leave some of them out, and which are left out
-  const [dragSelection, setDragSelection] = useState<{
-    phrase: string; line: string; lineIndex: number; start: number; words: string[]; dropped: number[];
-  } | null>(null);
+  const [dragSelection, setDragSelection] = useState<(TrimPhrase & { line: string; lineIndex: number }) | null>(null);
 
   // Selects some words of a line as one: next to each other as a phrase, apart as hört … auf, one as itself
   const selectLineWords = (words: { word: string; index: number }[], line: string, lineIndex: number, start: number) => {
@@ -1252,8 +1249,23 @@ export default function LearnScreen() {
 
   // What each drawn line looked up about its words, by line and its text
   const lineLookupsRef = useRef(new Map<number, Map<string, LineLookupNotes>>());
-  const pressHandlersRef = useRef({ handleWordPress, selectPhrase });
-  pressHandlersRef.current = { handleWordPress, selectPhrase };
+  // Leaves a word of the dragged phrase out, or puts it back: tapped above its card, or held in the line
+  const toggleDragged = (index: number) => {
+    const next = dragSelection && toggleWord(dragSelection, index);
+    if (!dragSelection || !next) return;
+    setDragSelection({ ...dragSelection, dropped: next.dropped });
+    selectLineWords(next.kept, dragSelection.line, dragSelection.lineIndex, dragSelection.spans[0][0]);
+  };
+  const holdWord = (lineIndex: number, at: number) => {
+    if (picks.isActive() || !dragSelection || dragSelection.lineIndex !== lineIndex || selectedLineIndex !== lineIndex || !isSelectedPhrase(dragSelection, selectedWord)) return false;
+    const index = phraseWordAt(dragSelection, at);
+    if (index < 0) return false;
+    toggleDragged(index);
+    return true;
+  };
+
+  const pressHandlersRef = useRef({ handleWordPress, selectPhrase, holdWord });
+  pressHandlersRef.current = { handleWordPress, selectPhrase, holdWord };
   // The saved and ignored words of a language set (a song's, or a line set to another language): a
   // change to them redraws only the lines it changes
   const lookupsFor = useMemo(() => {
@@ -1443,6 +1455,7 @@ export default function LearnScreen() {
       ignoredLine: ignoredLineSet.has(lineIgnoreKey(text)),
       picks,
       onWordPress: (word, occurrence, single) => handleWordPress(word, text, lineIndex, occurrence, single),
+      onWordHold: (at) => pressHandlersRef.current.holdWord(lineIndex, at),
       onLongPress: () => setHeldLine(lineIndex),
       onGapPress: (gap, word, occurrence) => {
         setGapTarget({ entryId: gap.id, lineIndex, occurrence });
@@ -1510,9 +1523,9 @@ export default function LearnScreen() {
                 endTrim = endToken.length - endCut;
                 tokens[tokens.length - 1] = endToken.slice(0, endCut);
               }
-              const words = tokens.map(cleanLyricWord).filter(Boolean);
-              const start = tokenEnds[range.from] - textWords[range.from].length + cut;
-              selectPhrase(cut || endTrim ? cleanLyricWord(tokens.join('')) : range.word, text, lineIndex, tokenEnds[range.to] - endTrim, { words, start });
+              // Where each token ends, the first and last without what an elided start or rest left out
+              const ends = tokens.map((_, k) => tokenEnds[range.from + k] - (k === tokens.length - 1 ? endTrim : 0));
+              selectPhrase(cut || endTrim ? cleanLyricWord(tokens.join('')) : range.word, text, lineIndex, tokenEnds[range.to] - endTrim, trimPhrase(tokens, ends));
             }
           })
           .onFinalize(() => {
@@ -2313,20 +2326,10 @@ export default function LearnScreen() {
   })();
 
   // The words of a phrase dragged across, while it's selected, to leave some out
-  const draggedKept = dragSelection?.words.map((word, index) => ({ word, index })).filter((w) => !dragSelection.dropped.includes(w.index));
-  const phraseTrim = dragSelection && draggedKept && dragSelection.lineIndex === selectedLineIndex &&
-    selectedWord && joinLineWords(draggedKept).toLowerCase() === selectedWord.toLowerCase() ? {
+  const phraseTrim = dragSelection && dragSelection.lineIndex === selectedLineIndex && isSelectedPhrase(dragSelection, selectedWord) ? {
     words: dragSelection.words,
     dropped: dragSelection.dropped,
-    onToggle: (index: number) => {
-      const dropped = dragSelection.dropped.includes(index)
-        ? dragSelection.dropped.filter((i) => i !== index)
-        : [...dragSelection.dropped, index];
-      const kept = dragSelection.words.map((word, i) => ({ word, index: i })).filter((w) => !dropped.includes(w.index));
-      if (kept.length === 0) return;
-      setDragSelection({ ...dragSelection, dropped });
-      selectLineWords(kept, dragSelection.line, dragSelection.lineIndex, dragSelection.start);
-    },
+    onToggle: toggleDragged,
   } : undefined;
   const splitPhraseHint = separableVerb || phraseTrim
     ? <SplitPhraseHint suggestion={separableVerb ?? undefined} trim={phraseTrim} />

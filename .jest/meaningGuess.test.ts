@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { WordEntry } from '../src/types';
 import { useStore } from '../src/store/useStore';
-import { guessMatches, guessSense } from '../src/utils/meaningGuess';
+import { guessMatches, guessSense, matchedMeaning, takesGuessedMeaning } from '../src/utils/meaningGuess';
 import { guessedPoints, wordScore } from '../src/utils/skills';
 import { meaningKey } from '../src/utils/wordMeanings';
 import { selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
@@ -98,4 +98,28 @@ it("doesn't ask while the meaning or the translation is in sight, in songs and b
   const read = readFileSync(join(__dirname, '..', 'src/screens/ReadScreen.tsx'), 'utf8');
   expect(read).toContain('meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false)');
   for (const screen of [learn, read]) expect(screen).toContain('coolingDown: quizCooling || quizGivenAway');
+});
+
+describe('a right guess of another meaning (LYR-456)', () => {
+  const meanings = ['to arrive', 'to manage (to do something), to succeed'];
+
+  it('names the meaning typed', () => {
+    expect(matchedMeaning('manage', meanings)).toBe('to manage');
+    expect(matchedMeaning('managed', meanings)).toBe('to manage');
+    expect(matchedMeaning('leave', meanings)).toBeUndefined();
+  });
+
+  it("keeps it for the line unless the line's translation has the saved meaning instead", () => {
+    const line = (translation?: string) => ({ context: 'nous arrivons', definition: 'to arrive', translation }) as never;
+    expect(takesGuessedMeaning(line('we manage to'), 'to manage')).toBe(true);
+    expect(takesGuessedMeaning(line('we can'), 'to manage')).toBe(true);
+    expect(takesGuessedMeaning(line(), 'to manage')).toBe(true);
+    expect(takesGuessedMeaning(line('we arrive'), 'to manage')).toBe(false);
+  });
+
+  it("asks about the tapped line's own saved context", () => {
+    const entry = word([context('to arrive', 'nous arrivons')]);
+    expect(guessSense(entry, 'nous arrivons')?.context).toBe(entry.contexts[0]);
+    expect(guessSense(entry, 'another line')?.context).toBeUndefined();
+  });
 });

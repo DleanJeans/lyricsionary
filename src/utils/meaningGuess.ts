@@ -1,19 +1,24 @@
-import type { WordEntry } from '../types';
+import type { WordContext, WordEntry } from '../types';
 import { pickWordContext } from './meaningDisplay';
 import { normalizePartOfSpeech, shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { isSameEnglishWord, withWordForms } from './definitionHighlight';
+import { findDefinitionHighlight, isSameEnglishWord, withWordForms } from './definitionHighlight';
 
 /** The meaning a new word's card asks to guess (LYR-335), and its type */
 export interface GuessSense {
   answer: string;
   partOfSpeech?: PartOfSpeech;
+  /** The tapped line's own saved context, when the answer is its meaning */
+  context?: WordContext;
 }
 
 /** The meaning saved for the tapped line, otherwise any saved meaning; null with none to ask about */
 export function guessSense(entry: WordEntry, line: string | null | undefined, occurrence?: number, songId?: string): GuessSense | null {
   const here = line ? pickWordContext(entry.contexts, songId, line, occurrence) : null;
   const context = here?.definition?.trim() ? here : entry.contexts?.find((c) => c.definition?.trim());
-  if (context?.definition) return { answer: context.definition.trim(), partOfSpeech: normalizePartOfSpeech(context.partOfSpeech) };
+  if (context?.definition) {
+    const own = entry.contexts.find((c) => c.context === line && c.definition === context.definition);
+    return { answer: context.definition.trim(), partOfSpeech: normalizePartOfSpeech(context.partOfSpeech), ...(own ? { context: own } : {}) };
+  }
   const legacy = entry.definitions?.find((d) => d.text.trim());
   return legacy ? { answer: legacy.text.trim() } : null;
 }
@@ -41,17 +46,31 @@ function sameButForm(guess: string, meaning: string): boolean {
 }
 
 /**
- * Whether a typed guess is one of the word's meanings: any of them will do, on its own where one lists
- * several ("sinner; wrongdoer"), in any of its forms, ignoring case, accents and "to" or an article
+ * The meaning a typed guess is, or undefined: any of them will do, on its own where one lists several
+ * ("sinner; wrongdoer"), in any of its forms, ignoring case, accents and "to" or an article
  */
-export function guessMatches(typed: string, meanings: string[]): boolean {
+export function matchedMeaning(typed: string, meanings: string[]): string | undefined {
   const guess = plain(typed);
-  if (!guess) return false;
+  if (!guess) return undefined;
   const given = meanings.filter((m) => !!m?.trim());
   const parts = given.flatMap((m) => m.replace(/\([^)]*\)/g, ' ').split(/[,;/]|\sor\s/)).map((p) => p.trim()).filter(Boolean);
-  const listed = [...given, ...parts];
+  // A single meaning before the whole list it's in, so the one typed is the one named
+  const listed = [...parts, ...given];
   // Forms of the meanings as written only: going on from a built one reads "sing" for "singe", by way of "singing"
-  return listed.some((m) => sameButForm(guess, plain(m))) || withWordForms(listed).some((m) => plain(m) === guess);
+  return listed.find((m) => sameButForm(guess, plain(m))) ?? listed.find((m) => withWordForms([m]).some((f) => plain(f) === guess));
+}
+
+export const guessMatches = (typed: string, meanings: string[]) => matchedMeaning(typed, meanings) !== undefined;
+
+/**
+ * Whether a right guess of another meaning becomes the line's (LYR-456), e.g. "manage" typed for arrivons saved
+ * as "arrive": not when the line's translation has the saved one and not the typed one
+ */
+export function takesGuessedMeaning(context: WordContext, meaning: string): boolean {
+  const { definition, translation } = context;
+  if (!translation || !definition) return true;
+  const has = (text: string) => !!findDefinitionHighlight(translation, withWordForms([text]));
+  return has(meaning) || !has(definition);
 }
 
 export const shownGuess = (sense: GuessSense) => shownDefinition(sense.answer, sense.partOfSpeech);

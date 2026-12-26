@@ -3,13 +3,21 @@ import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { meaningKey } from '../utils/wordMeanings';
 import { guessedPoints } from '../utils/skills';
-import type { GuessSense } from '../utils/meaningGuess';
+import { takesGuessedMeaning, type GuessSense } from '../utils/meaningGuess';
+import type { PartOfSpeech } from '../utils/partOfSpeech';
+
+export interface OtherMeaning {
+  text: string;
+  partOfSpeech?: PartOfSpeech;
+}
 
 /** How a guess went: what it filled Meaning to (0 for a miss) and what was typed or picked */
 export interface GuessResult {
   tap: string;
   points: 0 | 50 | 100;
   given: string;
+  /** The meaning typed, when it is right but isn't the one asked about */
+  other?: OtherMeaning;
   /** The word as it was before the answer, where its bars move from */
   before: WordEntry;
   /** The answer's time in the history, so "My answer was right" takes its place */
@@ -39,12 +47,22 @@ export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = fals
   const key = sense ? meaningKey(sense.answer) : undefined;
   const active = enabled && !!tap && !!entry && !!sense && (!!result || (!coolingDown && guessedPoints(entry, key) === 0));
 
-  const answer = (points: 0 | 50 | 100, given: string) => {
+  const updateWordEntry = useStore((s) => s.updateWordEntry);
+
+  const answer = (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => {
     if (!tap || !entry) return;
+    // The line keeps the meaning typed for it, saved first so the answer counts for that meaning
+    const line = other && sense?.context;
+    const taken = line && takesGuessedMeaning(line, other.text) ? meaningKey(other.text) : undefined;
+    if (line && taken) {
+      void updateWordEntry(entry.id, {
+        contexts: entry.contexts.map((c) => (c === line ? { ...c, definition: other.text, partOfSpeech: other.partOfSpeech, definitionAt: undefined, hideAbove: undefined } : c)),
+      });
+    }
     const before = result?.before ?? entry;
     const replaces = result?.at;
-    setResult({ tap, points, given, before });
-    void guessMeaning(entry.id, points, key, replaces).then((at) =>
+    setResult({ tap, points, given, before, other });
+    void guessMeaning(entry.id, points, taken ?? key, replaces).then((at) =>
       setResult((r) => (r && r.tap === tap ? { ...r, at } : r)));
   };
 

@@ -2194,10 +2194,10 @@ export default function LearnScreen() {
       excludeWords={isGermanSong ? getCompoundParts(selectedWordEntry.word, compoundSplits, knownGermanWords)?.map((p) => p.lemma) : undefined}
       result={guess.result}
       onOpenEditor={isWide ? guess.openEditor : undefined}
-      onAnswer={(points, given) => {
+      onAnswer={(points, given, other) => {
         // Not asked again by the meaning quiz on this word's next tap
         setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
-        guess.answer(points, given);
+        guess.answer(points, given, other);
       }}
     />
   ) : undefined;

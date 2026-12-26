@@ -5,10 +5,11 @@ import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import type { GuessResult } from '../hooks/useMeaningGuess';
-import { guessMatches, shownGuess, type GuessSense } from '../utils/meaningGuess';
+import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
+import { guessMatches, matchedMeaning, shownGuess, type GuessSense } from '../utils/meaningGuess';
 import { enterGoesNext, quizKeyAction } from '../utils/quizKeys';
 import { buildMeaningQuiz } from '../utils/wordQuiz';
+import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { LevelTrack } from './WordQuiz';
 
@@ -19,7 +20,7 @@ interface Props {
   /** Words whose meanings aren't offered as wrong ones, e.g. a German compound's parts */
   excludeWords?: string[];
   result: GuessResult | null;
-  onAnswer: (points: 0 | 50 | 100, given: string) => void;
+  onAnswer: (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => void;
   /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
   onOpenEditor?: () => void;
 }
@@ -36,29 +37,34 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
   const busy = useRef(false);
   // Built once, so the options don't reshuffle
   const [quiz] = useState(() => buildMeaningQuiz({ entry, ...sense, songId: songId ?? '', excludeWords }, useStore.getState().words));
-  const shown = shownGuess(sense);
   const current = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
 
   const checkTyped = async () => {
     if (busy.current || !typed.trim()) return;
     busy.current = true;
     setChecking(true);
-    const saved = [
-      sense.answer,
-      ...(entry.contexts ?? []).map((c) => c.definition),
-      ...(entry.definitions ?? []).map((d) => d.text),
-    ].filter((d): d is string => !!d?.trim());
-    let right = guessMatches(typed, saved);
-    // What Wiktionary lists for the word is right too
+    let right = guessMatches(typed, [sense.answer]);
+    let other: OtherMeaning | undefined;
     if (!right) {
-      const listed = await getWiktionaryDefinitions(entry.word, entry.language ?? '').catch(() => null);
-      right = guessMatches(typed, (listed ?? []).map((d) => d.text));
+      const saved: { text?: string; partOfSpeech?: string }[] = [
+        ...(entry.contexts ?? []).map((c) => ({ text: c.definition, partOfSpeech: c.partOfSpeech })),
+        ...(entry.definitions ?? []),
+      ];
+      const find = (meanings: { text?: string; partOfSpeech?: string }[]) => {
+        for (const { text, partOfSpeech } of meanings) {
+          const match = matchedMeaning(typed, [text ?? '']);
+          if (match) return { text: match, partOfSpeech: normalizePartOfSpeech(partOfSpeech) };
+        }
+      };
+      // What Wiktionary lists for the word is right too
+      other = find(saved) ?? find((await getWiktionaryDefinitions(entry.word, entry.language ?? '').catch(() => null)) ?? []);
+      right = !!other;
     }
     setChecking(false);
     busy.current = false;
     // The answer shows with the whole card in sight
     Keyboard.dismiss();
-    onAnswer(right ? 100 : 0, typed.trim());
+    onAnswer(right ? 100 : 0, typed.trim(), other);
   };
 
   const checkPick = () => {
@@ -106,13 +112,15 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
 
   if (result) {
     const right = result.points > 0;
+    // The meaning typed is the one named, not the one asked about
+    const named = result.other ?? { text: sense.answer, partOfSpeech: sense.partOfSpeech };
     return (
       <View style={styles.container} ref={rootRef}>
         <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
           <Text style={styles.verdictText}>
             {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
-            <Text style={[styles.verdictText, styles.bold]}>{shown}</Text>
-            {sense.partOfSpeech ? <Text style={styles.type}>{`  ${sense.partOfSpeech}`}</Text> : null}
+            <Text style={[styles.verdictText, styles.bold]}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
+            {named.partOfSpeech ? <Text style={styles.type}>{`  ${named.partOfSpeech}`}</Text> : null}
           </Text>
         </View>
         {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}

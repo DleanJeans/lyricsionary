@@ -1,4 +1,4 @@
-import { fillPartsOfSpeech, findPartOfSpeech, normalizePartOfSpeech, shownDefinition, typedDefinition } from '../src/utils/partOfSpeech';
+import { fillPartsOfSpeech, findPartOfSpeech, normalizePartOfSpeech, savedTypeOf, shownDefinition, typedDefinition, typedOver } from '../src/utils/partOfSpeech';
 
 const verb = (text: string) => ({ partOfSpeech: 'Verb', text });
 const noun = (text: string) => ({ partOfSpeech: 'Noun', text });
@@ -69,10 +69,41 @@ describe('shownDefinition', () => {
     expect(shownDefinition('to go to sleep', 'verb')).toBe('go to sleep');
   });
 
-  it('drops it from definitions with no type yet, but not from other types', () => {
-    expect(shownDefinition('to take')).toBe('take');
+  // LYR-414: "to the" picked for iusques, with no type set, read "the" in Word Details and the quiz
+  it('keeps it with no type yet or another type', () => {
+    expect(shownDefinition('to the')).toBe('to the');
+    expect(shownDefinition('to the', 'preposition')).toBe('to the');
+    expect(shownDefinition('to the', 'verb')).toBe('the');
     expect(shownDefinition('to and fro', 'adverb')).toBe('to and fro');
     expect(shownDefinition('to', 'verb')).toBe('to');
+  });
+});
+
+describe('typedOver', () => {
+  const suggestions = [
+    { text: 'to take', partOfSpeech: 'Verb' },
+    { text: 'house', partOfSpeech: 'Noun' },
+  ] as any;
+  it('keeps a verb a verb while its meaning is typed, so its "to" stays hidden', () => {
+    const next = typedOver('take o', 'to take', 'verb', suggestions);
+    expect(next).toEqual({ definition: 'to take o', partOfSpeech: 'verb' });
+    expect(shownDefinition(next.definition, next.partOfSpeech)).toBe('take o');
+  });
+  it('saves a meaning of another type as typed', () => {
+    expect(typedOver('house', 'to take', 'verb', suggestions)).toEqual({ definition: 'house' });
+  });
+  it('saves what is typed when no "to" is hidden', () => {
+    expect(typedOver('to the', 'to th', undefined, suggestions)).toEqual({ definition: 'to the' });
+    expect(typedOver('', 'to take', 'verb', suggestions)).toEqual({ definition: '' });
+  });
+});
+
+describe('savedTypeOf', () => {
+  it('is the type saved with that definition', () => {
+    const contexts = [{ definition: 'to the' }, { definition: 'to take', partOfSpeech: 'verb' as const }];
+    expect(savedTypeOf(' to take', contexts)).toBe('verb');
+    expect(savedTypeOf('to the', contexts)).toBeUndefined();
+    expect(savedTypeOf('to the', undefined)).toBeUndefined();
   });
 });
 

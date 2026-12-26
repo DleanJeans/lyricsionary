@@ -2,7 +2,7 @@ import { isSameLanguage } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { firstIpa } from './ipaList';
 import { givenWordMeaning, meaningAbove, savedSpelled } from './meaningDisplay';
-import { shownDefinition } from './partOfSpeech';
+import { savedTypeOf, shownDefinition } from './partOfSpeech';
 import type { QuizKind } from './wordQuiz';
 
 export interface PickResultOption {
@@ -23,7 +23,7 @@ function wordWithMeaning(meaning: string, language: string, words: WordEntry[]):
       isSameLanguage(w.language, language) &&
       [
         ...(w.contexts ?? []).map((c) => c.definition && shownDefinition(c.definition.trim(), c.partOfSpeech)),
-        ...(w.definitions ?? []).map((d) => d.text && shownDefinition(d.text.trim())),
+        ...(w.definitions ?? []).map((d) => d.text && shownDefinition(d.text.trim(), savedTypeOf(d.text, w.contexts))),
       ].some((text) => !!text && text.toLowerCase() === lower)
   );
   return owner?.word ?? '';
@@ -56,7 +56,7 @@ export function pickResultOptions(
   const askedNote = asked
     ? meaningAbove(
         { word: entry.word, contexts: [], definitions: [] } as unknown as WordEntry,
-        { definition: asked, partOfSpeech: entry.contexts?.find((c) => c.definition === asked)?.partOfSpeech }
+        { definition: asked, partOfSpeech: savedTypeOf(asked, entry.contexts) }
       )
     : '';
   return options.map((option, index) => {

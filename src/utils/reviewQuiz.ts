@@ -315,7 +315,8 @@ const answerFor = (entry: WordEntry, context: WordContext | undefined) =>
 
 /**
  * The meaning a quiz asks for as the word is saved now (after an edit in Look up): the saved context
- * of the asked line, else the one the quiz was made from. Undefined when it's the same as before.
+ * of the asked line, else the one the quiz was made from. Undefined when it reads the same as before; a type set to
+ * or from verb changes how it reads ("the" or "to the").
  */
 export function editedMeaning(item: ReviewItem, words: WordEntry[]): string | undefined {
   const fresh = words.find((w) => w.id === item.entry.id);
@@ -328,8 +329,9 @@ export function editedMeaning(item: ReviewItem, words: WordEntry[]): string | un
     (item.lineTranslation ? bestMeaningFor(fresh.contexts ?? [], item.lineTranslation) : undefined) ??
     pickContext(fresh);
   const now = answerFor(fresh, context);
-  if (!now || now === item.target.answer) return undefined;
-  return shownDefinition(now, context?.partOfSpeech ?? item.target.partOfSpeech);
+  if (!now) return undefined;
+  const shown = shownDefinition(now, context?.partOfSpeech);
+  return shown === shownDefinition(item.target.answer, item.target.partOfSpeech) ? undefined : shown;
 }
 
 /**

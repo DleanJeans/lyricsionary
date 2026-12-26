@@ -99,11 +99,10 @@ const INFINITIVE_TO = /(^|[;,]\s*)to\s+(?=\S)/gi;
 /**
  * A definition as shown, without a verb's "to", e.g. "to take from; to hold" -> "take from; hold".
  * Saved definitions keep their "to", which tells verbs apart when highlighting the translation.
- * Definitions with no type yet lose it too, since one starting with "to" is almost always a verb.
+ * Only with the type verb: with none yet, "to" can be the meaning's own word, e.g. iusques "to the" (LYR-414).
  */
 export function shownDefinition(text: string, partOfSpeech?: string): string {
-  const type = normalizePartOfSpeech(partOfSpeech);
-  if (type && type !== 'verb') return text;
+  if (normalizePartOfSpeech(partOfSpeech) !== 'verb') return text;
   return text.replace(INFINITIVE_TO, '$1');
 }
 
@@ -114,4 +113,30 @@ export function shownDefinition(text: string, partOfSpeech?: string): string {
 export function typedDefinition(typed: string, saved: string, partOfSpeech?: string): string {
   const hidden = shownDefinition(saved, partOfSpeech) !== saved && /^to\s/i.test(saved.trimStart());
   return hidden && typed.trim() ? `to ${typed.trimStart()}` : typed;
+}
+
+/**
+ * The definition and type to save from typing over a shown definition. A "to" put back stays hidden only for a
+ * verb, so the type stays too, or "to" would appear in the field in the middle of typing. Text that is a meaning
+ * of another type, e.g. "house" typed over "take", is saved as typed.
+ */
+export function typedOver(
+  typed: string,
+  saved: string,
+  partOfSpeech: string | undefined,
+  suggestions: WiktionaryDefinition[] = []
+): { definition: string; partOfSpeech?: PartOfSpeech } {
+  const definition = typedDefinition(typed, saved, partOfSpeech);
+  if (definition === typed) return { definition };
+  const found = findPartOfSpeech(typed, suggestions);
+  return found && found !== 'verb' ? { definition: typed } : { definition, partOfSpeech: 'verb' };
+}
+
+/** The type a word's contexts save a definition with, for one shown apart from its own context */
+export function savedTypeOf(
+  definition: string,
+  contexts: { definition?: string; partOfSpeech?: PartOfSpeech }[] | undefined
+): PartOfSpeech | undefined {
+  const text = definition.trim();
+  return contexts?.find((c) => c.partOfSpeech && c.definition?.trim() === text)?.partOfSpeech;
 }

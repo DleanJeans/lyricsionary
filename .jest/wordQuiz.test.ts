@@ -102,10 +102,27 @@ describe('buildMeaningQuiz', () => {
 
   it('shows verbs without their "to"', () => {
     const nehmen = word('nehmen', 'to take', 'verb', 'song');
-    const words = [nehmen, word('laufen', 'to run; to flow', 'verb'), word('gehen', 'to go', 'verb'), word('geben', 'to give'), word('Herz', 'heart', 'noun')];
+    const words = [nehmen, word('laufen', 'to run; to flow', 'verb'), word('gehen', 'to go', 'verb'), word('geben', 'to give', 'verb'), word('Herz', 'heart', 'noun')];
     const quiz = buildMeaningQuiz({ entry: nehmen, answer: 'to take', partOfSpeech: 'verb' }, words, noShuffle)!;
     expect(quiz.options[quiz.answerIndex]).toBe('take');
     expect(quiz.options).toEqual(expect.arrayContaining(['run; flow', 'go', 'give']));
+  });
+
+  // LYR-414: iusques picked as "to the" with no type was asked as "the"
+  it('keeps the "to" of a meaning that has no type or another one', () => {
+    const iusques = word('iusques', 'to the');
+    const words = [iusques, word('teste', 'head', 'noun'), word('avec', 'with', 'preposition'), word('luy', 'him', 'pronoun')];
+    for (const partOfSpeech of [undefined, 'preposition'] as const) {
+      const quiz = buildMeaningQuiz({ entry: iusques, answer: 'to the', partOfSpeech }, words, noShuffle)!;
+      expect(quiz.options[quiz.answerIndex]).toBe('to the');
+    }
+  });
+
+  it('gives a meaning once, with and without its "to"', () => {
+    const nehmen = word('nehmen', 'to take', 'verb');
+    const words = [nehmen, word('gehen', 'to go', 'verb'), word('fahren', 'to go'), word('Herz', 'heart', 'noun'), word('Hund', 'dog', 'noun')];
+    const quiz = buildMeaningQuiz({ entry: nehmen, answer: 'to take', partOfSpeech: 'verb' }, words, noShuffle)!;
+    expect(quiz.options.filter((o) => /\bgo\b/.test(o))).toHaveLength(1);
   });
 });
 

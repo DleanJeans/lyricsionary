@@ -15,7 +15,7 @@ import { getLineNote } from '../utils/lineNotes';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import { suggestEmoji } from '../utils/emojiSuggestion';
-import { findPartOfSpeech, PARTS_OF_SPEECH, shownDefinition, typedDefinition, type PartOfSpeech } from '../utils/partOfSpeech';
+import { findPartOfSpeech, PARTS_OF_SPEECH, shownDefinition, typedOver, type PartOfSpeech } from '../utils/partOfSpeech';
 
 interface WordSenseCardProps {
   context: string;
@@ -30,7 +30,8 @@ interface WordSenseCardProps {
   wordIpas?: string[];
   definition: string;
   // `at` is where the definition was picked in the translation, when it was picked there
-  onDefinitionChange: (value: string, at?: number) => void;
+  /** `partOfSpeech` is the type that stays with it; without one the type is found again */
+  onDefinitionChange: (value: string, at?: number, partOfSpeech?: PartOfSpeech) => void;
   definitionAt?: number;
   definitionSuggestions?: WiktionaryDefinition[];
   partOfSpeech?: PartOfSpeech;
@@ -353,7 +354,10 @@ export default function WordSenseCard({
           <TextInput
             style={[styles.rowInput, canLowercase && styles.fieldInputWithButton]}
             value={shown}
-            onChangeText={(typed) => onDefinitionChange(typedDefinition(typed, definition, shownType))}
+            onChangeText={(typed) => {
+              const next = typedOver(typed, definition, shownType, definitionSuggestions);
+              onDefinitionChange(next.definition, undefined, next.partOfSpeech);
+            }}
             placeholder="Definition"
             numberOfLines={1}
             placeholderTextColor={Colors.textMuted}

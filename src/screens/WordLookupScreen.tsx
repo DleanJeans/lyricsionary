@@ -863,8 +863,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     };
   }, [menuOpen, sheetUp, embedded]);
 
-  // `at` is where a definition was picked in the line's translation
-  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => {
+  // `at` is where a definition was picked in the line's translation, `partOfSpeech` the type a typed one keeps
+  const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech']) => {
     setUndoData(null);
     if (field === 'definition') setNote((current) => withAbbreviationNote(current, String(value)));
     setWordSenses(prev => prev.map((b, i) => {
@@ -872,10 +872,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       if (field !== 'definition') return { ...b, [field]: value };
       const definition = String(value);
       // Picked again elsewhere in the translation, or typed: keep the place only when just the case changed
-      const definitionAt = at ?? (definition.toLowerCase() === b.definition.toLowerCase() ? b.definitionAt : undefined);
+      const onlyCase = definition.toLowerCase() === b.definition.toLowerCase();
+      const definitionAt = at ?? (onlyCase ? b.definitionAt : undefined);
       // Another definition can be another type of word, found again when saving
       return definition !== b.definition
-        ? { ...b, definition, definitionAt, partOfSpeech: undefined }
+        ? { ...b, definition, definitionAt, partOfSpeech: partOfSpeech ?? (onlyCase ? b.partOfSpeech : undefined) }
         : { ...b, definitionAt };
     }));
   };

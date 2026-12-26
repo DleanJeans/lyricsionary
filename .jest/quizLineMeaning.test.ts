@@ -75,6 +75,15 @@ describe('the meaning a quiz asks for fits the line', () => {
     expect(item && editedMeaning(item, [entry, ...others])).toBeUndefined();
   });
 
+  // LYR-414
+  it('reads a "to the" again when its type is set to or from verb', () => {
+    const saved = (partOfSpeech?: 'verb') => ({ ...um({ context: LINE, songId: 's1' }), contexts: [{ ...ctx('to the', LINE, 's1'), partOfSpeech }] });
+    const asked = (partOfSpeech?: 'verb') => ({ entry: saved(partOfSpeech), line: LINE, target: { entry: saved(partOfSpeech), answer: 'to the', partOfSpeech } }) as any;
+    expect(editedMeaning(asked(), [saved()])).toBeUndefined();
+    expect(editedMeaning(asked(), [saved('verb')])).toBe('the');
+    expect(editedMeaning(asked('verb'), [saved()])).toBe('to the');
+  });
+
   it("Learn's Quiz mode uses the meaning the line's translation shows", () => {
     const entry = um({ context: 'Schau mich an', songId: 's1' });
     expect(lineContext(entry, 's1', LINE, EN)?.definition).toBe('around');

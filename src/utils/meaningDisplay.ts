@@ -1,5 +1,5 @@
 import type { WordEntry, WordContext } from '../types';
-import { shownDefinition } from './partOfSpeech';
+import { savedTypeOf, shownDefinition } from './partOfSpeech';
 import { findSavedWord } from './wordForms';
 import { pickDefinition } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
@@ -22,8 +22,10 @@ export function meaningAbove(entry: WordEntry, ctx?: Pick<WordContext, 'definiti
     || '';
   // Saved before a given name's meaning was the name: the description is too long to show
   if (isGivenNameDefinition(text)) return nameMeaning(entry.word);
-  // Saved verbs keep their "to"; it's hidden here like in Look Up
-  return text ? shortMeaning(shownDefinition(text, ctx?.partOfSpeech)) : '';
+  // Saved verbs keep their "to"; it's hidden here like in Look Up. The type is the shown meaning's own, which isn't
+  // always this line's
+  const partOfSpeech = text === ctx?.definition ? ctx.partOfSpeech : savedTypeOf(text, entry.contexts);
+  return text ? shortMeaning(shownDefinition(text, partOfSpeech)) : '';
 }
 
 /**

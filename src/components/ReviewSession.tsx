@@ -1687,6 +1687,7 @@ function ReviewQuestion({
   const savedIpa = ipa ?? reviewIpa(entry, context);
   const answerIpa = useAnswerIpa(entry.word, entry.language, savedIpa);
   const meaning = item.target?.answer ?? context?.definition ?? unsaved?.definition ?? (kind === 'meaning' ? item.quiz.options[item.quiz.answerIndex] : undefined);
+  const meaningType = item.target?.answer ? item.target.partOfSpeech : context?.definition ? context.partOfSpeech : unsaved?.partOfSpeech;
   // Saves the other song's line as one of the word's contexts, with the meaning it was asked for
   const saveLine = () => {
     if (!unsaved || !line) return;
@@ -2127,7 +2128,7 @@ function ReviewQuestion({
           top: (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={context?.partOfSpeech} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
+              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={meaningType} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>

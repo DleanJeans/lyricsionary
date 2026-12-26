@@ -64,7 +64,7 @@ interface WordSenseListProps {
   wordIpas?: string[];
   isNewWord: boolean;
   definitionSuggestions?: WiktionaryDefinition[];
-  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number) => void;
+  onUpdateWordSense: (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech']) => void;
   onEmojiPress: (index: number) => void;
   onRemoveWordSense: (index: number) => void;
   onUndoRemove: () => void;
@@ -313,7 +313,7 @@ export default function WordSenseList({
               ipaPlaceholder={ipaPlaceholder}
               wordIpas={wordIpas}
               definition={block.definition}
-              onDefinitionChange={(value, at) => onUpdateWordSense(currentSenseIndex, 'definition', value, at)}
+              onDefinitionChange={(value, at, partOfSpeech) => onUpdateWordSense(currentSenseIndex, 'definition', value, at, partOfSpeech)}
               definitionAt={block.definitionAt}
               definitionSuggestions={definitionSuggestions}
               partOfSpeech={block.partOfSpeech}

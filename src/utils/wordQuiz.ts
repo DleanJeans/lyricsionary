@@ -6,7 +6,7 @@ import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
 import { peekWiktionaryDefinitions } from './wiktionary';
-import { shownDefinition, type PartOfSpeech } from './partOfSpeech';
+import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 import { wordMeanings } from './wordMeanings';
 
@@ -462,19 +462,21 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
   const ownWords = new Set(ownMeanings.flatMap(contentWords));
   // Options show verbs without their "to", e.g. "take" for "to take"
   const answer = shownDefinition(target.answer, target.partOfSpeech);
-  const seen = new Set<string>([answer.toLowerCase()]);
+  // "to take" with no type yet is the same option as a verb's "take"
+  const optionKey = (text: string) => meanings(text).join(';');
+  const seen = new Set<string>([optionKey(answer)]);
   const candidates: { item: string; score: number }[] = [];
   for (const word of otherWords(target, words)) {
     const used = answeredRightToday(word, today) ? ANSWERED_TODAY : 0;
     const senses = [
       ...(word.contexts ?? []).map((c) => ({ text: c.definition, partOfSpeech: c.partOfSpeech })),
-      ...(word.definitions ?? []).map((d) => ({ text: d.text, partOfSpeech: undefined })),
+      ...(word.definitions ?? []).map((d) => ({ text: d.text, partOfSpeech: savedTypeOf(d.text, word.contexts) })),
     ];
     for (const sense of senses) {
       const text = sense.text?.trim() && shownDefinition(sense.text.trim(), sense.partOfSpeech);
-      if (!text || seen.has(text.toLowerCase())) continue;
+      if (!text || seen.has(optionKey(text))) continue;
       if (contentWords(text).some((w) => ownWords.has(w))) continue;
-      seen.add(text.toLowerCase());
+      seen.add(optionKey(text));
       const sameType = !!target.partOfSpeech && sense.partOfSpeech === target.partOfSpeech;
       candidates.push({
         item: text,

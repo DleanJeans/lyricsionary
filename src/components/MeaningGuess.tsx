@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, TextInput as RNTextInput, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
+import Bone from './Bone';
 import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
@@ -23,6 +24,12 @@ interface Props {
   onAnswer: (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => void;
   /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
   onOpenEditor?: () => void;
+}
+
+function typingSomewhere() {
+  if (Platform.OS !== 'web') return !!RNTextInput.State.currentlyFocusedInput();
+  const at = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+  return !!at && (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.isContentEditable);
 }
 
 /**
@@ -70,6 +77,14 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
   const checkPick = () => {
     if (quiz && picked !== null) onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked]);
   };
+
+  // Wide: the answer box takes the focus once the quiz is in (LYR-458), unless something else is being typed in.
+  // Not on a phone, where the keyboard would cover the lyrics
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const wide = !!onOpenEditor;
+  useEffect(() => {
+    if (wide && !result && !typingSomewhere()) inputRef.current?.focus();
+  }, []);
 
   const keyed = Platform.OS === 'web' && !!onOpenEditor;
   const rootRef = useRef<View>(null);
@@ -176,6 +191,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
         <>
           <View style={styles.row}>
             <TextInput
+              ref={inputRef}
               style={styles.input}
               value={typed}
               onChangeText={setTyped}
@@ -216,6 +232,51 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
   );
 }
 
+/**
+ * The quiz while the word is first looked up (LYR-458): the question is known already, the rest is grey
+ * shapes the size of what's coming, so Skip doesn't move when it arrives
+ */
+export function MeaningGuessSkeleton({ word, onSkip }: { word: string; onSkip: () => void }) {
+  return (
+    <View style={styles.container} accessibilityLabel="Looking up the word">
+      <Text style={styles.prompt}>
+        What does <Text style={[styles.prompt, styles.word]}>{word}</Text> mean here?
+      </Text>
+      <View style={styles.row}>
+        <Bone style={styles.inputBone}>
+          <View style={styles.input}>
+            <Text style={styles.inputSizer}>Type the meaning</Text>
+          </View>
+        </Bone>
+        <Bone style={styles.checkBone}>
+          <View style={styles.check}>
+            <Text style={styles.checkText}>Check</Text>
+          </View>
+        </Bone>
+      </View>
+      {/* The hint and "I don't remember" are thin bars in the middle of their line */}
+      <View>
+        <Text style={[styles.hintLabel, styles.unseen]}>Hint: a right pick gives 50% instead of 100%</Text>
+        <View style={[styles.lineBone, styles.hintBone]}>
+          <Bone style={styles.hintBar} />
+        </View>
+      </View>
+      <Bone style={styles.pickBone}>
+        <View style={styles.pick}>
+          <Text style={styles.pickText}>Pick from 4</Text>
+        </View>
+      </Bone>
+      <View style={styles.link}>
+        <Text style={[styles.linkText, styles.unseen]}>I don't remember</Text>
+        <View style={styles.lineBone}>
+          <Bone style={styles.linkBar} />
+        </View>
+      </View>
+      <SkipButton onPress={onSkip} />
+    </View>
+  );
+}
+
 /** Opens the Word Editor without answering, which changes no score */
 export function SkipButton({ onPress }: { onPress: () => void }) {
   return (
@@ -231,6 +292,16 @@ const styles = StyleSheet.create({
   skip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surface, paddingVertical: 11, marginTop: 4 },
   skipText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   container: { marginTop: 12, gap: 8 },
+  inputBone: { flex: 1, minWidth: 0, borderRadius: Radius.tile },
+  inputSizer: { fontSize: 16 },
+  checkBone: { borderRadius: Radius.tile, alignSelf: 'stretch' },
+  pickBone: { borderRadius: Radius.tile },
+  unseen: { opacity: 0 },
+  lineBone: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  // Under the hint's own top margin
+  hintBone: { top: 4 },
+  hintBar: { width: 230, maxWidth: '100%', height: 10, borderRadius: 5 },
+  linkBar: { width: 110, height: 11, borderRadius: 6 },
   prompt: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' },
   word: { color: Colors.text, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 8 },

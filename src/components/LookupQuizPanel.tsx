@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { useEmbeddedLookup } from '../navigation/embeddedLookup';
@@ -11,7 +11,7 @@ import { wordScore } from '../utils/skills';
 import HeaderIcon from './HeaderIcon';
 import { ListenFromHere } from './ListenBar';
 import MasteryLevelBadge from './MasteryLevelBadge';
-import { SkipButton } from './MeaningGuess';
+import { MeaningGuessSkeleton } from './MeaningGuess';
 import RollingText from './RollingText';
 import { Text } from './Text';
 import WordDetailsLine from './WordDetailsLine';
@@ -94,6 +94,7 @@ export default function LookupQuizPanel({ word, entry, language, quiz, onSkip, o
           language={wordLanguage}
           pronunciation={entry?.pronunciation || wiktionary.ipa[0] || ''}
           loading={!entry || wiktionary.pending}
+          skeleton
           audio={wiktionary.audio}
           wordId={entry?.id}
           speechText={!entry || wiktionary.pending ? undefined : shownWord}
@@ -102,12 +103,7 @@ export default function LookupQuizPanel({ word, entry, language, quiz, onSkip, o
       </View>
       <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.body} onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}>
-          {quiz ?? (
-            <>
-              <ActivityIndicator size="large" color={Colors.primary} style={styles.spinner} accessibilityLabel="Looking up the word" />
-              <SkipButton onPress={onSkip} />
-            </>
-          )}
+          {quiz ?? <MeaningGuessSkeleton word={shownWord} onSkip={onSkip} />}
         </View>
       </ScrollView>
     </View>
@@ -127,5 +123,4 @@ const styles = StyleSheet.create({
   listen: { marginHorizontal: 16, marginTop: 8, marginBottom: 8 },
   scroll: { flex: 1 },
   body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
-  spinner: { paddingVertical: 32 },
 });

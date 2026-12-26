@@ -64,6 +64,7 @@ import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
+import FoldAway from '../components/FoldAway';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
@@ -354,7 +355,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button greys out right after
+  // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button goes away right after
   const formResetRef = useRef(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
@@ -1493,6 +1494,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const hasOverflow = headerHasOverflow(actionsAsIcons, isIgnoredNow && !!displayWord);
 
   const nothingToSave = !hasChanges && !isNewWord;
+  // With nothing to save the button is hidden (LYR-453); it keeps its label while it slides away
+  const saveHidden = nothingToSave && !isSaving;
+  const saveLabelRef = useRef('');
+  if (!nothingToSave && !isSaving) saveLabelRef.current = saveButtonLabel(!!existingWord);
   // The speak sheet is open for this lookup only: another word closes it
   const sayOpen = sayFor === lookupKey && !!displayWord;
   const closeSay = useCallback(() => setSayFor(undefined), []);
@@ -1956,22 +1961,27 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       </View>
       </PullUpSheet>
 
-      {/* Save stays under the details and goes away while the browser is up */}
+      {/* Save stays under the details and goes away while the browser is up. It slides up once there is
+          something to save; the bottom inset stays when it's away, so the tabs clear the system bar */}
       {!sheetUp && (
-        <View style={[styles.saveBar, { paddingBottom: insets.bottom + 10 }]}>
-          <TouchableOpacity
-            onPress={handleSave}
-            style={[styles.saveButton, nothingToSave && styles.saveButtonDisabled]}
-            disabled={isSaving || nothingToSave}
-            accessibilityRole="button"
-            accessibilityState={{ busy: isSaving, disabled: nothingToSave }}
-          >
-            {/* The label stays but goes invisible under the spinner, so the button keeps its height */}
-            <Text style={[styles.saveButtonText, nothingToSave && styles.saveButtonTextDisabled, isSaving && { opacity: 0 }]}>
-              {saveButtonLabel(!!findExistingWord())}
-            </Text>
-            {isSaving && <ActivityIndicator size="small" color={Colors.white} style={StyleSheet.absoluteFill} />}
-          </TouchableOpacity>
+        <View style={[styles.saveArea, { paddingBottom: insets.bottom }]}>
+          <FoldAway collapsed={saveHidden}>
+            <View style={styles.saveBar} aria-hidden={saveHidden}>
+              <TouchableOpacity
+                onPress={handleSave}
+                style={styles.saveButton}
+                disabled={isSaving || nothingToSave}
+                accessibilityRole="button"
+                accessibilityState={{ busy: isSaving }}
+              >
+                {/* The label stays but goes invisible under the spinner, so the button keeps its height */}
+                <Text style={[styles.saveButtonText, isSaving && { opacity: 0 }]}>
+                  {saveLabelRef.current || saveButtonLabel(!!existingWord)}
+                </Text>
+                {isSaving && <ActivityIndicator size="small" color={Colors.white} style={StyleSheet.absoluteFill} />}
+              </TouchableOpacity>
+            </View>
+          </FoldAway>
         </View>
       )}
 
@@ -2168,12 +2178,6 @@ const styles = StyleSheet.create({
   },
   saveButton: ui.button,
   saveButtonText: ui.buttonText,
-  saveButtonDisabled: {
-    opacity: 0.4,
-  },
-  saveButtonTextDisabled: {
-    opacity: 0.4,
-  },
   content: {
     flex: 1,
   },
@@ -2338,10 +2342,12 @@ const styles = StyleSheet.create({
   sheetDownButton: {
     padding: 4,
   },
+  saveArea: {
+    backgroundColor: Colors.surface,
+  },
   saveBar: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    backgroundColor: Colors.surface,
+    paddingVertical: 10,
   },
   menu: {
     position: 'absolute',

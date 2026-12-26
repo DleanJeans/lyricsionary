@@ -24,7 +24,7 @@ export function useSwipe(onUp: () => void, onDown: () => void) {
 
 /** Slides its children under whatever is above it while collapsed, and back out when not */
 export default function FoldAway({ collapsed, onSwipeUp, onSwipeDown, children }: { collapsed: boolean; onSwipeUp?: () => void; onSwipeDown?: () => void; children: React.ReactNode }) {
-  const open = useRef(new Animated.Value(1)).current;
+  const open = useRef(new Animated.Value(collapsed ? 0 : 1)).current;
   const [height, setHeight] = useState<number | null>(null);
   const swipe = useSwipe(() => onSwipeUp?.(), () => onSwipeDown?.());
   useEffect(() => {
@@ -35,13 +35,13 @@ export default function FoldAway({ collapsed, onSwipeUp, onSwipeDown, children }
       style={{
         overflow: 'hidden',
         opacity: open,
-        height: height === null ? undefined : open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
+        height: height === null ? (collapsed ? 0 : undefined) : open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
       }}
       pointerEvents={collapsed ? 'none' : 'auto'}
       {...(onSwipeUp || onSwipeDown ? swipe.panHandlers : {})}
     >
       <View
-        style={height === null ? undefined : { position: 'absolute', left: 0, right: 0, top: 0 }}
+        style={height === null && !collapsed ? undefined : { position: 'absolute', left: 0, right: 0, top: 0 }}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       >
         {children}

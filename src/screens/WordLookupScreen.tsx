@@ -25,6 +25,7 @@ import * as Clipboard from 'expo-clipboard';
 import BrowserTitle from '../components/BrowserTitle';
 import { loadableAddress, shownAddress } from '../utils/browserAddress';
 import ConfirmDialog from '../components/ConfirmDialog';
+import UnsaveBubble, { type BubbleAnchor } from '../components/UnsaveBubble';
 import PullUpSheet from '../components/PullUpSheet';
 import { SHEET_PEEK_HEIGHT } from '../constants/lookupSheet';
 import LanguageSelect from '../components/LanguageSelect';
@@ -356,6 +357,17 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens, tab === 'meanings');
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // Web asks in a bubble from the button that unsaves: the trash icon, or ⋮ (LYR-465). The app asks in a dialog
+  const [unsaveAnchor, setUnsaveAnchor] = useState<BubbleAnchor | null>(null);
+  const trashRef = useRef<View>(null);
+  const moreRef = useRef<View>(null);
+  const askUnsave = (from: React.RefObject<View | null>) => {
+    if (!isWebApp) return setShowDeleteConfirm(true);
+    from.current?.measureInWindow((x, y, width, height) => {
+      setUnsaveAnchor({ x, y, width, height });
+      setShowDeleteConfirm(true);
+    });
+  };
   const [isSaving, setIsSaving] = useState(false);
   // The form as it was when Save word was last pressed (saveSnapshot.ts), so the button goes away right after
   const formResetRef = useRef(false);
@@ -1586,11 +1598,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               {!!displayWord && (
                 <HeaderIcon icon={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'} label={isIgnoredNow ? 'Unignore' : 'Ignore'} onPress={toggleIgnore} />
               )}
-              {existingWord && <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => setShowDeleteConfirm(true)} />}
+              {existingWord && (
+                <View ref={trashRef} collapsable={false}>
+                  <HeaderIcon icon="trash-outline" label="Unsave word" color={Colors.danger} onPress={() => askUnsave(trashRef)} />
+                </View>
+              )}
             </>
           )}
           {hasOverflow && (
             <TouchableOpacity
+              ref={moreRef}
               onPress={() => setMenuOpen((open) => !open)}
               style={styles.backButton}
               accessibilityRole="button"
@@ -2075,7 +2092,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
                 style={styles.menuItem}
                 onPress={() => {
                   setMenuOpen(false);
-                  setShowDeleteConfirm(true);
+                  askUnsave(moreRef);
                 }}
                 accessibilityRole="menuitem"
               >
@@ -2119,8 +2136,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           },
         }}
       />
+      {isWebApp && (
+        <UnsaveBubble
+          word={displayWord}
+          anchor={showDeleteConfirm ? unsaveAnchor : null}
+          onConfirm={handleDelete}
+          onCancel={() => setShowDeleteConfirm(false)}
+        />
+      )}
       <ConfirmDialog
-        visible={showDeleteConfirm}
+        visible={!isWebApp && showDeleteConfirm}
         title="Unsave Word"
         message={`Are you sure you want to unsave "${displayWord}"? This cannot be undone.`}
         confirmText="Unsave"

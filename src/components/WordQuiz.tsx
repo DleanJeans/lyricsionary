@@ -1,6 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
-import React, { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
@@ -13,6 +13,9 @@ import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/them
 import { useStore } from '../store/useStore';
 import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
+import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
+import { bonusLabel, bonusSkips } from '../utils/quickBonus';
+import { easyLimit } from '../utils/skills';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
@@ -130,6 +133,8 @@ interface WordQuizProps {
    * (null when there's no pick to check). Without it the quiz draws Check under its options.
    */
   onPickCheck?: (pick: PickCheck | null) => void;
+  /** Review: count down the time a quick answer has to skip ahead (LYR-406). A pick's goes to onPickCheck */
+  quickBonus?: boolean;
   /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
   aboveGiveUp?: ReactNode;
   /** Drawn right under a spoken quiz's mic or Dictation box, e.g. Say the word's IPA and recordings (LYR-201) */
@@ -190,6 +195,8 @@ export interface PickCheck {
   selected: number | null;
   checking: boolean;
   check: () => void;
+  /** The countdown to draw above Check (LYR-406) */
+  bonus?: QuickBonus;
 }
 
 /** Full-width Check for a pick quiz; the spinner shows at once, as the result can take a moment while other quizzes build */
@@ -213,7 +220,7 @@ export function PickCheckButton({ pick, style }: { pick: PickCheck; style?: any 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -263,8 +270,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   // still hold the shorter text and mark a right answer wrong (LYR-1)
   const typedBox = useRef(typedAnswerBox(saved ? saved.typedText : '', !!saved?.typedResult));
   const changeTyped = (text: string) => {
+    const length = typedBox.current.text.length;
     if (!typedBox.current.change(text)) return;
-    if (text.trim()) timer.act();
+    // Writing stops the clock, deleting doesn't (LYR-406)
+    if (text.trim() && text.length >= length) timer.wrote();
     setTypedText(text);
   };
   // The answer box, for the special letter keys to type at its cursor
@@ -313,9 +322,17 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   useLayoutEffect(() => () => onAnsweredChange?.(false), [onAnsweredChange]);
   const confirmPick = useRef<() => void>(() => {});
   const picking = pending && !typed;
+  // The type this quiz is asked as, which also says how long a quick answer has
+  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, blind: noHint || (noAudio && kind === 'meaning') });
+  const bonusOn = quickBonus && pending && !practice && !switchedHint && hints === 0;
+  const bonus = useMemo<QuickBonus | undefined>(() => {
+    if (!bonusOn) return undefined;
+    const label = bonusLabel(bonusSkips(stored, quizType, Date.now(), askedMeaning));
+    return label ? { label, limit: easyLimit(quizType), timer, picks: !typed } : undefined;
+  }, [bonusOn, stored, quizType, askedMeaning, timer, typed]);
   useLayoutEffect(() => {
-    onPickCheck?.(picking ? { selected, checking: tapped !== null, check: () => confirmPick.current() } : null);
-  }, [picking, selected, tapped, onPickCheck]);
+    onPickCheck?.(picking ? { selected, checking: tapped !== null, check: () => confirmPick.current(), bonus } : null);
+  }, [picking, selected, tapped, onPickCheck, bonus]);
   useLayoutEffect(() => () => onPickCheck?.(null), [onPickCheck]);
   // Wide web: 1-4 picks an option and Enter checks it, only while this quiz's options are on screen
   const optionsRef = useRef<View>(null);
@@ -406,7 +423,6 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   /** Shows the answer's level change before it's saved */
   const points = ipaShown || typedProp ? 1 : spoken && kind === 'meaning' && noAudio ? 4 : spoken && kind === 'lyric' ? (noHint ? 2 : 1) : answerPoints(spoken || (typed && noHint) ? 'spoken' : typed || noHint ? 'typed' : 'picked');
   const hinted = hints > 0;
-  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, blind: noHint || (noAudio && kind === 'meaning') });
   const hintedPoints = (base: number) => (hinted ? Math.max(0.5, base * 0.5 ** hints) : base);
   // A right Fill in the blank without a hint also gives the line's other saved words a little Meaning
   const boosts = !!boostLine && hints === 0 && !!quizType && LINE_BOOST_TYPES.includes(quizType);
@@ -468,6 +484,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const [checking, setChecking] = useState(false);
   const checkTyped = async () => {
     if (checking || answered || !typedBox.current.text.trim()) return;
+    timer.end();
     setChecking(true);
     await afterPaint();
     try {
@@ -487,6 +504,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     setAnsweredAt(Date.now());
     setTypedResult(result);
     const right = result === 'right' || result === 'accents';
+    timer.end();
     const taken = answerDetails();
     onAnswered?.(right, result === 'accents' ? 'close' : right && hinted ? 'hinted' : undefined, taken);
     if (practice) return;
@@ -650,6 +668,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
         </View>
       )}
+      {bonus && typed ? <QuickBonusBar {...bonus} /> : null}
       {answeredView ? null : spoken ? (
         answered ? (
           <View style={styles.speakBox} />

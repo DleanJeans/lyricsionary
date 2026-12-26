@@ -927,17 +927,20 @@ export const sayItGain = (word: SkillWord, hints: number, now: number): number =
 
 // ---- Quick right answers skip ahead (LYR-285) ----
 
-/** A right answer with no hint is Easy when it started within this many seconds (WordEvent.seconds, LYR-279) */
+/** A right answer with no hint is Easy within this many seconds (WordEvent.seconds, LYR-279; typing left out, LYR-406) */
 export const EASY_PICK_SECONDS = 5;
 export const EASY_SAID_SECONDS = 10;
 
 /** The quiz types answered by typing or saying; every other one is picked from options */
-const SAID_TYPES = new Set(['lyric-listen-typed', 'lyric-typed', 'lyric-typed-blind', 'lyric-ipa', 'say-word', 'say-word-blind', 'say-gap', 'say-gap-blind', 'dictate', 'line-listen', 'line-translate', 'line-say', 'write-sentence']);
+const SAID_TYPES = new Set(['lyric-listen-typed', 'lyric-typed', 'lyric-typed-blind', 'lyric-ipa', 'meaning-typed', 'say-word', 'say-word-blind', 'say-gap', 'say-gap-blind', 'dictate', 'line-listen', 'line-translate', 'line-say', 'write-sentence']);
+
+/** The seconds a quiz type gives for an Easy answer */
+export const easyLimit = (typeId: string) => (SAID_TYPES.has(typeId) ? EASY_SAID_SECONDS : EASY_PICK_SECONDS);
 
 /** Whether an answer counts as Easy. One with no time saved never does */
 export function isEasyAnswer(typeId: string | undefined, correct: boolean, hinted: boolean, seconds: number | undefined): boolean {
   if (!typeId || !skillType(typeId) || !correct || hinted || seconds === undefined) return false;
-  return seconds <= (SAID_TYPES.has(typeId) ? EASY_SAID_SECONDS : EASY_PICK_SECONDS);
+  return seconds <= easyLimit(typeId);
 }
 
 /** A hard quiz typed or said: nothing to pick from and no help, so a quick right answer can't be a guess */

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import AccentKeys from './AccentKeys';
 import BusyTouchable from './BusyTouchable';
@@ -7,6 +7,9 @@ import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/langua
 import { Colors } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
+import QuickBonusBar from './QuickBonusBar';
+import { bonusLabel, lineBonusSkips } from '../utils/quickBonus';
+import { easyLimit } from '../utils/skills';
 import type { WordEntry } from '../types';
 import { checkLineTyping, LINE_TYPE_IDS, type LineTypingMode, type LineTypingResult, type LineTypingSetup } from '../utils/lineTyping';
 import { definitionInLine, SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/skills';
@@ -38,6 +41,8 @@ interface LineTypingQuizProps {
   /** Keeps what was typed and checked while the quiz is hidden, e.g. behind a Look Up page */
   restoreRef?: React.MutableRefObject<{ key: string; state: any } | null>;
   restoreKey?: string;
+  /** Review: count down the time a quick answer has to skip ahead (LYR-406) */
+  quickBonus?: boolean;
 }
 
 /**
@@ -52,6 +57,7 @@ export default function LineTypingQuiz({
   songLabel,
   setup,
   practice = false,
+  quickBonus = false,
   canPlay,
   playing = false,
   onPlay,
@@ -82,8 +88,20 @@ export default function LineTypingQuiz({
     wasPlaying.current = playing;
   }, [playing]);
   const timer = useAnswerTimer({ waiting: mode === 'listen' && !heard, resumed: !!saved });
+  // What a quick right line would skip ahead, over its saved words (LYR-406)
+  const bonus = useMemo(() => {
+    if (!quickBonus || practice || result) return undefined;
+    const now = Date.now();
+    return bonusLabel(
+      setup.graded.flatMap((g) => {
+        const word = words.find((w) => w.id === g.entry.id) ?? g.entry;
+        return lineBonusSkips(word, LINE_TYPE_IDS[mode], now, definitionInLine(word.contexts, line));
+      })
+    );
+  }, [quickBonus, practice, result, words, setup, mode, line]);
   const changeTyped = (text: string) => {
-    if (text.trim()) timer.act();
+    // Writing stops the clock, deleting doesn't (LYR-406)
+    if (text.trim() && text.length >= typed.length) timer.wrote();
     setTyped(text);
   };
 
@@ -100,6 +118,7 @@ export default function LineTypingQuiz({
   const [checking, setChecking] = useState<null | 'check' | 'giveUp'>(null);
   const check = (giveUp = false) => {
     if (checking || result || (!giveUp && !typed.trim())) return;
+    timer.end();
     setChecking(giveUp ? 'giveUp' : 'check');
     requestAnimationFrame(() => setTimeout(() => { runCheck(giveUp); setChecking(null); }, 0));
   };
@@ -250,6 +269,7 @@ export default function LineTypingQuiz({
         accessibilityLabel="The line"
       />
       <AccentKeys language={language} value={typed} onChange={changeTyped} inputRef={inputRef} />
+      {bonus ? <QuickBonusBar label={bonus} limit={easyLimit(LINE_TYPE_IDS[mode])} timer={timer} picks={false} /> : null}
       <View style={styles.buttons}>
         {mode === 'listen' ? (
           <BusyTouchable spinnerColor={Colors.primaryLight} style={[styles.button, styles.outline]} onPress={onPlay} disabled={!canPlay || !!checking} accessibilityRole="button" accessibilityLabel="Play the line again">

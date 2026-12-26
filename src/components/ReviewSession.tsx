@@ -64,6 +64,7 @@ import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { type AnswerDetails, type Song, type WordEntry } from '../types';
 import { QuizResumedContext } from '../hooks/useAnswerTimer';
+import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
@@ -1476,6 +1477,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             </View>
           )}
           {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
+          {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item!.entry.id}-${isRetry}`} {...pickCheck.bonus} /> : null}
           {(checkShown || nextShown) && (
             // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
             // while Look up slides in from off the left edge, instead of the row popping in
@@ -1945,6 +1947,7 @@ function ReviewQuestion({
       {hintShown && item.way !== 'word' ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
         hideLevelTrack
+        quickBonus
         // A speaking quiz's IPA and recordings go under the mic, so the mic stays clear of the skills panel (LYR-201)
         belowSpeak={speak ? (
           <View style={styles.sayBelow}>
@@ -2281,6 +2284,7 @@ function ReviewLineQuestion({
         onPlay={() => void playback.play()}
         onCantPlay={cantPlay}
         missedNote="Again at the end"
+        quickBonus
         onAnswered={(verdicts) => {
           setDone(true);
           setMissed(verdicts.filter((v) => !v.correct).map((v) => v.id));

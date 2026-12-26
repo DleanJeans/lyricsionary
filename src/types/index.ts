@@ -234,7 +234,7 @@ export interface WordEvent {
   hints?: number;
   /** The meaning asked about (skills.ts meaningKey), for a word with several */
   meaningKey?: string;
-  /** Seconds from the quiz being ready to the pick, the first letter or the mic tap (answerTimer.ts) */
+  /** Seconds from the quiz being ready to the pick, the mic tap or a typed answer's Check, writing left out (answerTimer.ts) */
   seconds?: number;
   /** A second miss in a review's Once more round: it lost points, but isn't a first try, so isn't counted */
   retry?: boolean;

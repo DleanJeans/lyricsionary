@@ -231,6 +231,8 @@ const WordBox = memo(function WordBox({ index, word, on, onToggle }: { index: nu
     <Pressable
       style={[styles.word, on && styles.wordOn]}
       onPressIn={() => onToggle(index)}
+      // Web holds pressIn back 50ms and drops it for a click let go sooner, e.g. a light trackpad tap (LYR-141)
+      {...{ delayPressIn: 0 }}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={word}

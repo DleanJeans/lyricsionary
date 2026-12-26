@@ -4,6 +4,7 @@ import { loadBookCover, saveBookCover } from './bookCover';
 import { loadBookText, saveBookText } from './bookText';
 import { shrinkCover } from './coverShrink';
 import { flushWrites } from './storageWrites';
+import { isKnownLookupKey } from '../utils/knownLookups';
 
 const KEY_PREFIX = '@lyricsionary_';
 // What this install last played belongs to this phone, not to the data being moved
@@ -63,7 +64,8 @@ export interface BackupSummary {
   books: number;
 }
 
-const isSyncedKey = (key: string) => key.startsWith(KEY_PREFIX) && !DEVICE_ONLY_KEYS.includes(key);
+// Known words' Wiktionary lookups can be read again, so they'd only make a backup bigger
+const isSyncedKey = (key: string) => key.startsWith(KEY_PREFIX) && !DEVICE_ONLY_KEYS.includes(key) && !isKnownLookupKey(key);
 
 async function getSyncedKeys(): Promise<string[]> {
   return (await AsyncStorage.getAllKeys()).filter(isSyncedKey);

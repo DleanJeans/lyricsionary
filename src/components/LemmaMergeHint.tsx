@@ -18,18 +18,21 @@ export default function LemmaMergeHint({ entry, compact = false }: { entry: Word
   const [lemmas, setLemmas] = useState<string[]>([]);
   const [hidden, setHidden] = useState(false);
 
+  // Never asked for a word the hint can't show for
+  const settled = !!entry.baseId || !!entry.forms?.length || words.some((w) => w.baseId === entry.id);
   useEffect(() => {
     setLemmas([]);
     setHidden(dismissed.has(entry.id));
+    if (settled) return;
     let current = true;
     void getWiktionaryLemmas(entry.word, entry.language).then((found) => current && setLemmas(found));
     return () => {
       current = false;
     };
-  }, [entry.id, entry.word, entry.language]);
+  }, [entry.id, entry.word, entry.language, settled]);
 
   const target = lemmas.map((lemma) => findSavedWord(words, lemma, entry.language)).find((w) => w && w.id !== entry.id);
-  if (!target || hidden || entry.baseId || target.baseId || entry.forms?.length || words.some((w) => w.baseId === entry.id)) return null;
+  if (!target || hidden || settled || target.baseId) return null;
 
   // In the word sheet: a chip, "form of der · Set base", sharing a row with the song's other lines with the word
   if (compact) {

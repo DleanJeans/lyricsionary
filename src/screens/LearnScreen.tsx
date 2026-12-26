@@ -21,7 +21,7 @@ import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
-import LearnLyricsView, { type LearnLine } from '../components/LearnLyricsView';
+import LearnLyricsView, { isShownLine, type LearnLine, type VisibleLines } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
 import HeaderMenu from '../components/HeaderMenu';
 import SettingsPreview from '../components/SettingsPreview';
@@ -66,7 +66,7 @@ import { buildKnownGermanWords, getCompoundParts } from '../languages/german/com
 import { renderLyricLine } from '../components/LyricLineWords';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
-import { fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
+import { wantsFittingMeaning, fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
 import { keptLookups, lineHasWord, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
@@ -115,6 +115,8 @@ import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
+import { hasKnownDefinitions } from '../utils/knownLookups';
+import { hasUntypedMeaning, isKnownWord, keepReadMeanings } from '../services/knownWordLookups';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
 import { meaningQuizHidden, pickWordContext } from '../utils/meaningDisplay';
 import { hasContractedPrefix, hasHyphenatedPrefix } from '../utils/wordTransform';
@@ -1172,16 +1174,22 @@ export default function LearnScreen() {
   // Words waiting for or being looked up, which show the loading spinner a tapped word does
   const preloadPendingRef = useRef(new Set<string>());
   const [preloadedLines, setPreloadedLines] = useState<Record<number, number>>({});
-  const [visibleRange, setVisibleRange] = useState<{ from: number; to: number } | null>(null);
+  const [visibleRange, setVisibleRange] = useState<VisibleLines | null>(null);
+  // Lookups are only for lyrics someone sees (LYR-129): not behind Quiz or Write, another tab, or with the app in
+  // the background, so a review isn't slowed down or rate-limited
+  const appActive = useAppActive();
+  const songShown = learnFocused && !inQuiz && !writing && appActive;
   // A mixed line's words that common words and spellings don't tell apart have their meanings read in each of the
   // song's languages, so the line's translation tells which one they're in: ma "but" is Italian (LYR-13)
   const meaningsRequestedRef = useRef(new Set<string>());
   useEffect(() => {
-    if (!song || !visibleRange || (song.originalLanguages?.length ?? 0) < 2) return;
-    for (let i = Math.max(0, visibleRange.from - 5); i <= Math.min(lines.length - 1, visibleRange.to + 5); i++) {
+    if (!song || !songShown || !visibleRange || (song.originalLanguages?.length ?? 0) < 2) return;
+    for (let i = visibleRange.from; i <= visibleRange.to; i++) {
       const text = lines[i]?.original;
       if (!text?.trim()) continue;
       for (const { word, languages } of wordsNeedingMeanings(song, text)) {
+        // A known word off screen waits until its line is on it
+        if (!isShownLine(visibleRange, i) && isKnownWord(word, languages[0])) continue;
         for (const language of languages) {
           const key = `${language}\u0000${word.toLowerCase()}`;
           if (meaningsRequestedRef.current.has(key)) continue;
@@ -1192,7 +1200,7 @@ export default function LearnScreen() {
         }
       }
     }
-  }, [song, visibleRange, lines]);
+  }, [song, songShown, visibleRange, lines]);
 
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.
@@ -1204,23 +1212,35 @@ export default function LearnScreen() {
   const fittingMeaning = (entry: WordEntry, ctx: { definition?: string } | null, lineIndex: number): string | null =>
     fittingMeaningFor(entry, ctx, lineTranslationOf(lineIndex), peekWiktionaryDefinitions(entry.word, entry.language) ?? []);
 
-  // Saved words in view have their Wiktionary meanings read, so the line's translation can pick the one it's about
+  // Saved words on screen have their Wiktionary meanings read, so the line's translation can pick the one it's about.
+  // Only those whose saved meaning isn't in the translation, or has no word type yet (LYR-467)
+  const [preloadCacheLoaded, setPreloadCacheLoaded] = useState(false);
   const fittingRequestedRef = useRef(new Set<string>());
   const fittingFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (fittingFlushRef.current) clearTimeout(fittingFlushRef.current);
   }, []);
   useEffect(() => {
-    if (!showMeaning || !visibleRange) return;
-    for (let li = visibleRange.from; li <= visibleRange.to; li++) {
+    // What earlier sessions and other devices read comes first
+    if (!songShown || !preloadCacheLoaded || !showMeaning || !visibleRange) return;
+    for (let li = visibleRange.shownFrom; li <= visibleRange.shownTo; li++) {
       const line = lines[li];
       if (!line || !line.translations.some((tl) => tl.text)) continue;
+      const translation = lineTranslationOf(li);
+      const seen = new Map<string, number>();
       for (const token of splitLyricTokens(line.original)) {
         const word = cleanLyricWord(token);
+        const occurrence = (seen.get(word) ?? 0) + 1;
+        seen.set(word, occurrence);
         const entry = word ? ctxFor(wordLanguagesOf(line.original, word)).findSavedEntry(word) : undefined;
         if (!entry) continue;
+        if (peekWiktionaryDefinitions(entry.word, entry.language)) {
+          if (!hasKnownDefinitions(entry.language, entry.word)) keepReadMeanings(entry);
+          continue;
+        }
         const key = `${entry.language}\u0000${entry.word}`;
-        if (fittingRequestedRef.current.has(key) || peekWiktionaryDefinitions(entry.word, entry.language)) continue;
+        if (fittingRequestedRef.current.has(key)) continue;
+        if (!hasUntypedMeaning(entry) && !wantsFittingMeaning(entry, findWordContext(entry, line.original, occurrence), translation)) continue;
         fittingRequestedRef.current.add(key);
         getWiktionaryDefinitions(entry.word, entry.language).then((defs) => {
           if (!defs?.length || !preloadAliveRef.current) return;
@@ -1245,7 +1265,7 @@ export default function LearnScreen() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showMeaning, visibleRange, lines]);
+  }, [songShown, preloadCacheLoaded, showMeaning, visibleRange, lines]);
 
   // What each drawn line looked up about its words, by line and its text
   const lineLookupsRef = useRef(new Map<number, Map<string, LineLookupNotes>>());
@@ -1570,10 +1590,6 @@ export default function LearnScreen() {
   const preloadDirtyRef = useRef(new Set<number>());
   const preloadFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preloadAliveRef = useRef(true);
-  // Only while the song's lyrics are on screen (LYR-129): not behind Quiz or Write, another tab, or with the app in
-  // the background, so a review isn't slowed down or rate-limited by lookups for lines nobody sees
-  const appActive = useAppActive();
-  const songShown = learnFocused && !inQuiz && !writing && appActive;
   const preloadAllowedRef = useRef(songShown);
   preloadAllowedRef.current = songShown;
   useEffect(() => {
@@ -1587,7 +1603,6 @@ export default function LearnScreen() {
   const preloadSongLanguage = song?.originalLanguages?.[0];
   const [nativeLanguages] = useNativeLanguages();
   // Words looked up in earlier sessions show at once, and aren't asked again
-  const [preloadCacheLoaded, setPreloadCacheLoaded] = useState(false);
   useEffect(() => {
     void loadPreloadedIpa().then(() => {
       if (!preloadAliveRef.current) return;
@@ -1622,7 +1637,8 @@ export default function LearnScreen() {
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
         if (lineCtx.findSavedEntry(word)) continue;
         // A known-list word shows no IPA while known words go quiet, so it needn't be looked up
-        if (quietKnownWords && isListedWord(word, lineLanguage)) continue;
+        // and while its line is off screen it waits (LYR-467)
+        if ((quietKnownWords || !isShownLine(visibleRange, lineIndex)) && isListedWord(word, lineLanguage)) continue;
         const key = preloadKey(lineLanguage, word);
         if (hasPreloadedIpa(key) || preloadRequestedRef.current.has(key)) continue;
         const known = candidates.get(key);

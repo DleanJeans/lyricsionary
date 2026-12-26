@@ -610,7 +610,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     setDefinitionSuggestions([]);
     if (!wiktionaryWord || !language) return;
     let cancelled = false;
-    getWiktionaryDefinitions(wiktionaryWord, language).then(async (definitions) => {
+    getWiktionaryDefinitions(wiktionaryWord, language, { recheck: true }).then(async (definitions) => {
       if (cancelled || !definitions) return;
       if (definitions.length > 0) {
         setDefinitionSuggestions(definitions);

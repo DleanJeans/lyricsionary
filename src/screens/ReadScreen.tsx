@@ -505,6 +505,7 @@ export default function ReadScreen() {
     enabled: cacheLoaded && (showIpa || showMeaning) && navigation.isFocused(),
     isSaved: (word) => !!ctx.findSavedEntry(word),
     isQuiet: (word) => quietKnownWords && isListed(word, languages[0] ?? ''),
+    isKnown: (word) => isListed(word, languages[0] ?? ''),
   });
 
   // Wide: Word Details opens in a panel on the right, as in Words (openWordDetails picks it)

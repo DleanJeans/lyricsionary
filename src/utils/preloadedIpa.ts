@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { languageKey } from '../constants/languages';
 import { persist } from '../services/storageWrites';
+import { loadKnownLookups, onKnownLookup } from './knownLookups';
+import { normalizePartOfSpeech } from './partOfSpeech';
 import { seedWiktionaryDefinitions, WIKTIONARY_SUGGESTIONS_VERSION, type WiktionaryDefinition } from './wiktionary';
 
 const STORAGE_KEY = '@lyricsionary_preloaded_ipa';
@@ -35,9 +37,31 @@ export const preloadedIpaVersion = (): number => version;
 
 export const preloadedIpaKey = (language: string | undefined, word: string) => `${languageKey(language ?? '')}\u0000${word}`;
 
-/** Reads the cache saved by earlier sessions, once */
+// A known-list word another device looked up
+onKnownLookup(({ word, language, ipa, definitions }) => {
+  const key = preloadedIpaKey(language, word);
+  if (!ipa || (cache.has(key) && !stale.has(key))) return;
+  const first = definitions?.[0];
+  stale.delete(key);
+  cache.set(key, {
+    ipa,
+    definition: first?.text,
+    partOfSpeech: first ? normalizePartOfSpeech(first.partOfSpeech) : undefined,
+    definitions: definitions?.length ? definitions : undefined,
+    language,
+    v: WIKTIONARY_SUGGESTIONS_VERSION,
+  });
+  version++;
+});
+
+/** Reads the cache saved by earlier sessions, once, and what's kept about known words */
 export function loadPreloadedIpa(): Promise<void> {
-  loading ??= AsyncStorage.getItem(STORAGE_KEY)
+  loading ??= Promise.all([loadSaved(), loadKnownLookups()]).then(() => {});
+  return loading;
+}
+
+function loadSaved(): Promise<void> {
+  return AsyncStorage.getItem(STORAGE_KEY)
     .then((json) => {
       if (!json) return;
       const saved: unknown = JSON.parse(json);
@@ -54,7 +78,6 @@ export function loadPreloadedIpa(): Promise<void> {
       }
     })
     .catch((e) => console.warn('Failed to load preloaded IPA', e));
-  return loading;
 }
 
 export const getPreloadedWord = (language: string | undefined, word: string): PreloadedWord | undefined => {
@@ -72,6 +95,14 @@ export const hasPreloadedIpa = (key: string): boolean => cache.has(key) && !stal
 export const getFreshPreloadedWord = (language: string | undefined, word: string): PreloadedWord | undefined =>
   stale.has(preloadedIpaKey(language, word)) ? undefined : getPreloadedWord(language, word);
 
+const wordListeners = new Set<(preloaded: { word: string; language: string; found: PreloadedWord }) => void>();
+
+/** Calls back with each word as it's preloaded, with the language of the line it's on */
+export function onPreloadedWord(listener: (preloaded: { word: string; language: string; found: PreloadedWord }) => void): () => void {
+  wordListeners.add(listener);
+  return () => wordListeners.delete(listener);
+}
+
 /** Remembers a lookup, saving the ones with something found a moment later */
 export function setPreloadedWord(key: string, word: PreloadedWord): void {
   cache.delete(key);
@@ -79,5 +110,7 @@ export function setPreloadedWord(key: string, word: PreloadedWord): void {
   cache.set(key, { ...word, v: WIKTIONARY_SUGGESTIONS_VERSION });
   version++;
   if (!word.ipa && !word.definition) return;
+  const [language, name] = key.split('\u0000');
+  wordListeners.forEach((listener) => listener({ word: name, language, found: word }));
   void persist(STORAGE_KEY, () => JSON.stringify([...cache].filter(([, value]) => value.ipa || value.definition).slice(-MAX_ENTRIES)));
 }

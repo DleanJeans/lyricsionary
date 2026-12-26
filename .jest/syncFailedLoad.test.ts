@@ -205,4 +205,23 @@ describe('Saved data that fails to load (LYR-476)', () => {
     expect(deleted()).toEqual([]);
     expect(storage.get(IGNORED)).toContain('und');
   });
+
+  it('takes known words\' Wiktionary lookups from another device, and sends its own (LYR-467)', async () => {
+    const { sync, writes } = await start(putInCloud);
+    const { packLookup, rememberLookup } = await import('../src/utils/knownLookups');
+    const { peekWiktionaryDefinitions, WIKTIONARY_SUGGESTIONS_VERSION } = await import('../src/utils/wiktionary');
+    const theirs = packLookup({ word: 'kalt', language: 'german', v: WIKTIONARY_SUGGESTIONS_VERSION, day: 20000, definitions: [{ partOfSpeech: 'Adjective', text: 'cold' }] });
+    cloud.set('lookup~german~kalt', { kind: 'lookup', id: 'german~kalt', data: theirs, deleted: false, serverAt: 1 });
+    rememberLookup({ word: 'warm', language: 'German', definitions: [{ partOfSpeech: 'Adjective', text: 'warm' }] });
+    await sync.syncNow();
+    expect(sync.useSyncStatus.getState().error).toBeNull();
+    expect(peekWiktionaryDefinitions('kalt', 'German')).toEqual([{ partOfSpeech: 'Adjective', text: 'cold' }]);
+    expect(sent.filter((r) => r.kind === 'lookup').map((r) => r.id)).toEqual(['german~warm']);
+    await writes.flushWrites();
+    expect([...storage].some(([key, value]) => key.includes('known_lookups') && value.includes('cold'))).toBe(true);
+    // Nothing changed: nothing is sent again
+    sent.length = 0;
+    await sync.syncNow();
+    expect(sent).toEqual([]);
+  });
 });

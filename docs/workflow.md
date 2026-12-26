@@ -24,6 +24,10 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Mixed-language songs use per-word language, with the line language as fallback (`src/utils/lineLanguage.ts`, `wordLanguagesOf`).
 - Build UI from the shared pieces in src/components instead of drawing a new one: Dialog (popups), ActionSheet (menus from the bottom), Popover (small menus by a button), LanguagePicker / LanguageSelect, FindBar (search in a text), SwitchRow (settings switches), Chip, BackHeader, SliderTrack / RangeSlider, NoteEditor, LinePanel (Learn's line panels). `.jest/sharedUi.test.ts` fails on a second copy; helpers are guarded by `.jest/sharedHelpers.test.ts`.
 
+## Wiktionary requests
+- Every request goes through `wiktionaryFetch` (src/utils/wiktionaryFetch.ts). What was read about a known word (saved or on the known list) is kept and synced by `src/utils/knownLookups.ts` (LYR-467); raise `WIKTIONARY_SUGGESTIONS_VERSION` when the way pages are read changes, so kept words are read again as they come on screen.
+- Never fetch for known words that aren't on screen, and never loop over all the saved words.
+
 ## Language rules
 - Rules unique to one language go in `src/languages`: `german/`, `french.ts`, `spanish.ts`, `portuguese.ts`, `korean.ts`, `russian.ts`, `chinese.ts`, and `romance.ts` for rules shared by Romance languages.
 - Check languages only with `isLanguage` / `hasLanguage` from `src/languages/index.ts`, never with hand-written lists like `['french','fr']`. `.jest/languageRules.test.ts` guards this.

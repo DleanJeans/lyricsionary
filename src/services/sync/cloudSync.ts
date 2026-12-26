@@ -22,6 +22,7 @@ import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
 import { docId, hashText, KEY_PREFIX, localRecords, planSync, RECORD_KINDS, recordDocId, SYNCED_KEYS, type RecordKind, type RemoteRecord, type SyncRecord } from './records';
+import { applySyncedLookups, isKnownLookupKey, knownLookupTexts, loadKnownLookups } from '../../utils/knownLookups';
 import { loadReviewState, REVIEW_PROGRESS_SYNC_ID } from '../../utils/reviewProgress';
 
 export { SYNC_STATE_KEY };
@@ -50,6 +51,8 @@ interface SyncState {
    * past them, so the first sync of this build reads them all instead of only what changed since the cursor
    */
   booksRead?: boolean;
+  /** The same for known words' lookups (LYR-467) */
+  lookupsRead?: boolean;
 }
 
 export interface SyncResult {
@@ -141,12 +144,12 @@ async function pull(uid: string, cursor: number): Promise<{ records: RemoteRecor
   return { records, cursor: newest };
 }
 
-/** Every book record in the cloud, for the first sync of a build that syncs books (see SyncState.booksRead) */
-async function pullAllBooks(uid: string): Promise<RemoteRecord[]> {
-  const page = await getDocs(query(recordsCollection(uid), where('kind', '==', 'book')));
+/** Every record of a kind in the cloud, for the first sync of a build that syncs it (see SyncState.booksRead) */
+async function pullAll(uid: string, kind: RecordKind): Promise<RemoteRecord[]> {
+  const page = await getDocs(query(recordsCollection(uid), where('kind', '==', kind)));
   return page.docs.map((d) => {
     const v = d.data();
-    return { kind: 'book' as const, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt: v.serverAt instanceof Timestamp ? v.serverAt.toMillis() : 0 };
+    return { kind, id: String(v.id), data: v.deleted ? null : String(v.data), serverAt: v.serverAt instanceof Timestamp ? v.serverAt.toMillis() : 0 };
   });
 }
 
@@ -240,6 +243,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
   const songs = records.filter((r) => r.kind === 'song');
   const words = records.filter((r) => r.kind === 'word');
   const keys = records.filter((r) => r.kind === 'key');
+  applySyncedLookups(records.flatMap((r) => (r.kind === 'lookup' && r.data !== null ? [r.data] : [])));
   const books = records.filter((r) => r.kind === 'book');
 
   const replace = <T extends { id: string }>(items: T[], changes: SyncRecord[]): T[] => {
@@ -297,7 +301,9 @@ async function readLocalRecords(): Promise<SyncRecord[]> {
   const keys: Record<string, string | null> = {};
   for (const [key, value] of entries) keys[key.slice(KEY_PREFIX.length)] = value;
   const { songs, words } = useStore.getState();
-  return localRecords(songs, words, keys, useBooks.getState().books);
+  // A lookup missing here is never a delete, so a failed read of them does no harm
+  await loadKnownLookups();
+  return localRecords(songs, words, keys, useBooks.getState().books, knownLookupTexts());
 }
 
 /**
@@ -374,15 +380,17 @@ async function syncOnce(): Promise<SyncResult | null> {
       }
     }
     const pulled = await pull(user.uid, state.cursor);
-    if (!state.booksRead) {
-      const pulledIds = new Set(pulled.records.filter((r) => r.kind === 'book').map((r) => r.id));
-      pulled.records.push(...(await pullAllBooks(user.uid)).filter((r) => !pulledIds.has(r.id)));
+    // A first sync (no cursor) has just read every kind
+    const unread: RecordKind[] = state.cursor === 0 ? [] : [...(state.booksRead ? [] : ['book' as const]), ...(state.lookupsRead ? [] : ['lookup' as const])];
+    for (const kind of unread) {
+      const pulledIds = new Set(pulled.records.filter((r) => r.kind === kind).map((r) => r.id));
+      pulled.records.push(...(await pullAll(user.uid, kind)).filter((r) => !pulledIds.has(r.id)));
     }
     const plan = planSync(local, pulled.records, state.hashes);
     if (plan.apply.length > 0) await applyRecords(plan.apply);
     const sent = await push(user.uid, plan.push);
     const now = Date.now();
-    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now, booksRead: true };
+    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now, booksRead: true, lookupsRead: true };
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
     const result = { received: plan.apply.length, sent };
     // Words or books from another device may leave words on a book that isn't listed here (LYR-405)
@@ -471,7 +479,10 @@ export function startCloudSync(): void {
   });
   const synced = new Set(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
   onPersist((key) => {
-    if (!applying && synced.has(key)) syncSoon();
+    if (applying) return;
+    if (synced.has(key)) syncSoon();
+    // Lookups come in one after another as a song scrolls: they wait for the next change, or for leaving the app
+    else if (isKnownLookupKey(key)) dirty = true;
   });
   AppState.addEventListener('change', (appState) => {
     if (!useSyncStatus.getState().user) return;

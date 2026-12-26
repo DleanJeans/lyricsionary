@@ -7,6 +7,7 @@ import { findGermanParticipleLemma, getParticipleIpa, getStemIpa } from '../lang
 import { germanEszettForms } from '../languages/german/spelling';
 import { italianAccentedSpellings, isItalianYouPresent } from '../languages/italian';
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
+import { languageKey } from '../constants/languages';
 import { wiktionaryFetch } from './wiktionaryFetch';
 import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
 import { fullFormsFor, isFrenchPhrase } from './phraseEntry';
@@ -809,6 +810,8 @@ export async function getWiktionaryBaseForm(word: string, language: string): Pro
  * Resolves [] when it isn't a form of anything or the page can't be read.
  */
 export async function getWiktionaryLemmas(word: string, language: string): Promise<string[]> {
+  const known = lemmaResults.get(definitionKey(word, language));
+  if (known) return known;
   const lemmas: string[] = [];
   const visit = async (title: string, depth: number) => {
     const entry = parseEntry(await fetchDefinitionResponse(title), language);
@@ -824,6 +827,8 @@ export async function getWiktionaryLemmas(word: string, language: string): Promi
     // e.g. warten for gewartet, which has no page of its own
     const participleLemma = lemmas.length === 0 ? await findGermanParticipleLemma(word, language) : undefined;
     if (participleLemma) lemmas.push(participleLemma);
+    lemmaResults.set(definitionKey(word, language), lemmas);
+    readListeners.forEach((listener) => listener({ word, language, lemmas, at: Date.now() }));
   } catch {
     // No hint is better than a wrong one
   }
@@ -857,27 +862,60 @@ function pageTitles(word: string, language: string): string[] {
  * a capitalized word with none ("Pues") is tried in lowercase too. Inflected forms without a
  * meaning of their own ("fragt") use their base form's ("fragen"). Resolves null on failure.
  */
-const definitionResults = new Map<string, WiktionaryDefinition[]>();
-const definitionKey = (word: string, language: string) => `${getWiktionaryLanguage(language).toLowerCase()}\u0000${word}`;
+const definitionResults = new Map<string, { definitions: WiktionaryDefinition[]; at: number }>();
+const lemmaResults = new Map<string, string[]>();
+const definitionKey = (word: string, language: string) => `${getWiktionaryLanguage(languageKey(language)).toLowerCase()}\u0000${word}`;
 
 /** Definitions already known for a word, e.g. read from Wiktionary in an earlier session, so they aren't asked for again */
 export function seedWiktionaryDefinitions(word: string, language: string, definitions: WiktionaryDefinition[]): void {
-  if (definitions.length > 0) definitionResults.set(definitionKey(word, language), definitions);
+  if (definitions.length > 0) definitionResults.set(definitionKey(word, language), { definitions, at: Date.now() });
 }
+
+/** What was read about a word: its meanings ([] when it has none) or the words it's a form of */
+export interface WiktionaryRead {
+  word: string;
+  language: string;
+  definitions?: WiktionaryDefinition[];
+  lemmas?: string[];
+  /** When, in ms */
+  at: number;
+}
+
+const readListeners = new Set<(read: WiktionaryRead) => void>();
+
+/** Calls back with each word read from Wiktionary, not with failures or what was known already */
+export function onWiktionaryRead(listener: (read: WiktionaryRead) => void): () => void {
+  readListeners.add(listener);
+  return () => readListeners.delete(listener);
+}
+
+/** What an earlier session or another device read, used in place of asking again; what this session read stays when it's newer */
+export function seedWiktionaryRead({ word, language, definitions, lemmas, at }: WiktionaryRead): void {
+  const key = definitionKey(word, language);
+  if (definitions && !((definitionResults.get(key)?.at ?? -1) >= at)) definitionResults.set(key, { definitions, at });
+  if (lemmas && !lemmaResults.has(key)) lemmaResults.set(key, lemmas);
+}
+
+/** How old the meanings kept for a word can be when it's opened in Word Details, before they're read again */
+const RECHECK_MS = 30 * 86_400_000;
 
 /** The definitions already read for a word this session, without asking Wiktionary */
 export function peekWiktionaryDefinitions(word: string, language: string): WiktionaryDefinition[] | undefined {
-  return definitionResults.get(definitionKey(word, language));
+  return definitionResults.get(definitionKey(word, language))?.definitions;
 }
 
-export async function getWiktionaryDefinitions(word: string, language: string): Promise<WiktionaryDefinition[] | null> {
+/** recheck: the word is opened, so meanings read long ago, or none, are asked for again */
+export async function getWiktionaryDefinitions(word: string, language: string, { recheck = false } = {}): Promise<WiktionaryDefinition[] | null> {
   const known = definitionResults.get(definitionKey(word, language));
-  if (known) return known;
+  if (known && !(recheck && (known.definitions.length === 0 || Date.now() - known.at > RECHECK_MS))) return known.definitions;
   const fetched = await fetchWiktionaryDefinitions(word, language);
   const definitions = fetched && fetched.map((d) =>
     isGivenNameDefinition(d.text) ? { ...d, text: nameMeaning(word), description: d.text } : d);
   // Failures (null) are asked again next time
-  if (definitions && definitions.length > 0) definitionResults.set(definitionKey(word, language), definitions);
+  if (!definitions) return known?.definitions ?? null;
+  const at = Date.now();
+  definitionResults.set(definitionKey(word, language), { definitions, at });
+  readListeners.forEach((listener) => listener({ word, language, definitions, at }));
   return definitions;
 }
 

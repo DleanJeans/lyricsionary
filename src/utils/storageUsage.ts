@@ -1,5 +1,7 @@
 /** How much room saved data takes, by kind, from AsyncStorage's keys and values */
 
+import { KNOWN_LOOKUP_KEYS } from './knownLookups';
+
 export interface UsageGroup {
   label: string;
   bytes: number;
@@ -14,7 +16,7 @@ const GROUPS: { label: string; keys: string[] }[] = [
   { label: 'Known words', keys: ['known_lists', 'known_batches', 'vocab_results'] },
   { label: 'Writing', keys: ['write_entries'] },
   { label: 'Activity', keys: ['activity', 'level_history'] },
-  { label: 'Cache', keys: ['synced_lyrics', 'preloaded_ipa', 'perf_log', 'scroll_positions', 'sync_state', 'last_crash'] },
+  { label: 'Cache', keys: ['synced_lyrics', 'preloaded_ipa', ...KNOWN_LOOKUP_KEYS.map((k) => k.slice(PREFIX.length)), 'perf_log', 'scroll_positions', 'sync_state', 'last_crash'] },
 ];
 const OTHER = 'Settings and other';
 

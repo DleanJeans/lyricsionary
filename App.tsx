@@ -27,7 +27,7 @@ import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQui
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
 import { completeSpotifySignIn, isSpotifyCallback, isSpotifyConnected, onSpotifySignOut, restoreSpotifyReturnPath } from './src/services/spotify';
 import { loadMusicSource, refreshPhonePlayerAccess } from './src/services/music';
-import { usePartOfSpeechBackfill } from './src/hooks/usePartOfSpeechBackfill';
+import { startKnownWordLookups } from './src/services/knownWordLookups';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
@@ -132,7 +132,9 @@ function AppContent() {
   const loadLearnSettings = useStore((s) => s.loadLearnSettings);
   const loadActivity = useStore((s) => s.loadActivity);
   const [dataLoaded, setDataLoaded] = useState(false);
-  usePartOfSpeechBackfill(dataLoaded);
+  useEffect(() => {
+    if (dataLoaded) startKnownWordLookups();
+  }, [dataLoaded]);
   // Web: songs sent from the browser extension open in the Editor
   useExtensionImport(navigationReady && dataLoaded);
   // Web: keep the address on the word open in a side panel

@@ -90,11 +90,21 @@ interface LearnLyricsViewProps {
   scrollKey?: string;
   /** How much of the bottom a sheet covers, e.g. the word sheet: the lyrics scroll clear of it and center above it */
   bottomInset?: number;
-  /** The lines on screen and a little around them, once the lyrics stop scrolling, e.g. to preload their words */
-  onVisibleRange?: (range: { from: number; to: number }) => void;
+  /** The lines on screen and a little around them, once the lyrics stop scrolling, e.g. to preload their words; shownFrom to shownTo are the ones on screen */
+  onVisibleRange?: (range: VisibleLines) => void;
   /** How many times each line's preloaded IPA changed, so only the lines that got some are drawn again */
   preloadedLines?: Record<number, number>;
 }
+
+export interface VisibleLines {
+  from: number;
+  to: number;
+  shownFrom: number;
+  shownTo: number;
+}
+
+/** Whether a line is on screen, not only near it */
+export const isShownLine = (range: VisibleLines, line: number): boolean => line >= range.shownFrom && line <= range.shownTo;
 
 function TranslationLine({
   text,
@@ -485,21 +495,29 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       if (!content || !viewport) return;
       const top = scrollYRef.current - viewport / 2;
       const bottom = scrollYRef.current + viewport * 1.5;
+      const shownTop = scrollYRef.current;
+      const shownBottom = shownTop + viewport;
       const entries = [...lineRefs.current.entries()];
       let pending = entries.length;
       let from = Infinity;
       let to = -1;
+      let shownFrom = Infinity;
+      let shownTo = -1;
       for (const [index, view] of entries) {
         view.measureLayout(content, (_x, y, _w, h) => {
           if (y + h >= top && y <= bottom) {
             from = Math.min(from, index);
             to = Math.max(to, index);
           }
+          if (y + h > shownTop && y < shownBottom) {
+            shownFrom = Math.min(shownFrom, index);
+            shownTo = Math.max(shownTo, index);
+          }
           if (--pending === 0 && to >= 0) {
-            const key = `${from}-${to}`;
+            const key = `${from}-${to}-${shownFrom}-${shownTo}`;
             if (key === visibleRangeRef.current) return;
             visibleRangeRef.current = key;
-            latest.current.onVisibleRange?.({ from, to });
+            latest.current.onVisibleRange?.({ from, to, shownFrom, shownTo });
           }
         }, () => {
           --pending;

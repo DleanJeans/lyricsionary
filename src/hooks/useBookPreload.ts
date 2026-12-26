@@ -48,6 +48,7 @@ export function useBookPreload({
   enabled,
   isSaved,
   isQuiet,
+  isKnown,
   nativeLanguages = [],
 }: {
   paragraphs: string[][];
@@ -56,6 +57,8 @@ export function useBookPreload({
   enabled: boolean;
   isSaved: (word: string) => boolean;
   isQuiet: (word: string) => boolean;
+  /** Words on the known list are looked up only while they're on screen (LYR-467) */
+  isKnown: (word: string) => boolean;
   /** Words in these languages are never preloaded */
   nativeLanguages?: string[];
 }) {
@@ -76,6 +79,8 @@ export function useBookPreload({
   const missed = useRef(false);
   const isQuietRef = useRef(isQuiet);
   isQuietRef.current = isQuiet;
+  const isKnownRef = useRef(isKnown);
+  isKnownRef.current = isKnown;
 
   useEffect(() => {
     alive.current = true;
@@ -92,8 +97,11 @@ export function useBookPreload({
     // What's on screen first, then a screen's worth below it
     const from = Math.max(0, visible.from);
     const to = Math.min(paragraphs.length - 1, visible.to + (visible.to - visible.from + 1));
-    const words = wordsToPreload(paragraphs.slice(from, to + 1), (w) => isSavedRef.current(w), (w) => isQuietRef.current(w));
-    queue.current = words
+    const shownTo = Math.min(to, visible.to);
+    const preloadOf = (first: number, last: number, isSkipped: (word: string) => boolean) =>
+      wordsToPreload(paragraphs.slice(first, last + 1), (w) => isSavedRef.current(w), (w) => isQuietRef.current(w) || isSkipped(w));
+    const words = [...preloadOf(from, shownTo, () => false), ...preloadOf(shownTo + 1, to, (w) => isKnownRef.current(w))];
+    queue.current = [...new Map(words.map((word) => [word.toLowerCase(), word])).values()]
       .map((word) => ({ key: preloadedIpaKey(language, word), word, language }))
       .filter((job) => !hasPreloadedIpa(job.key) && !requested.current.has(job.key));
 

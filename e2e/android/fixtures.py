@@ -10,7 +10,7 @@ SONG_TITLE = 'Lied vom Testgarten'
 NEW_MARKER = 'Dies ist die zweite Fassung.'
 
 
-def make_epub(path, second=False, chapters=60, paragraphs=300):
+def make_epub(path, second=False, chapters=120, paragraphs=300):
     """A big German book. `second` is the same book with a paragraph more in each chapter, for a reimport."""
     names = [f'c{i}' for i in range(chapters)]
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:

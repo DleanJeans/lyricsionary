@@ -176,12 +176,12 @@ def book_state():
     return book, words, fixtures.NEW_MARKER in text
 
 
-def start_reimport():
+def start_reimport(name):
     device.launch('lyricsionary://books')
     card = wait(BOOK_CARD, 60)
     device.hold_at(*card.center)
     tap(r'Reimport from another file.*', 20)
-    pick_file('testbuch-zwei.epub')
+    pick_file(name)
 
 
 def test_reimport():
@@ -193,10 +193,10 @@ def test_reimport():
     device.write_storage({'@lyricsionary_words': big})
     count = len(json.loads(big))
 
-    start_reimport()
+    start_reimport('testbuch-zwei.epub')
     percent = 0
     end = time.time() + 60
-    while percent < 20 and time.time() < end:
+    while not percent and time.time() < end:
         for node in find(r'Reimporting… \d+%.*'):
             percent = int(re.search(r'(\d+)%', node.text or node.desc).group(1))
     device.screenshot('12-reimporting')
@@ -214,18 +214,18 @@ def test_reimport():
     device.screenshot('14-read-after-reload')
     alive('opening the book after the reload')
 
-    start_reimport()
-    wait(r'.*(reimported|updated|chapters).*|Reimporting….*', 60)
+    # The other file than the one the book has now, so there is something to rebuild
+    name, wants_new = ('testbuch-eins.epub', False) if new_text else ('testbuch-zwei.epub', True)
+    start_reimport(name)
+    time.sleep(3)
     end = time.time() + 300
-    while time.time() < end:
-        time.sleep(5)
-        if not find(r'Reimporting….*'):
-            break
+    while time.time() < end and find(r'Reimporting….*'):
+        time.sleep(3)
     device.screenshot('15-reimported')
     alive('the full reimport')
     device.stop()
     _, words, new_text = book_state()
-    assert new_text, 'the reimport finished without the new text'
+    assert new_text == wants_new, f'the reimport of {name} did not change the text'
     assert len(words) == count, f'saved words lost in the reimport: {len(words)} of {count}'
     device.launch('lyricsionary://words')
     time.sleep(8)

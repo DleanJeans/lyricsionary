@@ -119,13 +119,17 @@ def words_on_screen():
         with open(shot, 'wb') as f:
             f.write(adb('exec-out', 'screencap', '-p'))
         subprocess.run(['convert', shot, '-colorspace', 'Gray', '-negate', '-resize', '200%', big], check=True)
-        tsv = subprocess.run(['tesseract', big, '-', '-l', 'deu', '--psm', '11', 'tsv'], capture_output=True, check=True).stdout.decode()
+        read = subprocess.run(['tesseract', big, '-', '-l', 'deu', '--psm', '11', 'tsv'], capture_output=True, check=True)
+        tsv = read.stdout.decode()
     words = []
     for line in tsv.splitlines()[1:]:
         cells = line.split('\t')
         if len(cells) == 12 and cells[11].strip():
             left, top, width, height = (int(c) // 2 for c in cells[6:10])
             words.append((cells[11].strip().strip('.,!?'), left + width // 2, top + height // 2))
+    if not words:
+        print(f'no words read: {len(tsv)} characters of output; {read.stderr.decode(errors="replace")[:500]}', flush=True)
+        screenshot('unread')
     return words
 
 

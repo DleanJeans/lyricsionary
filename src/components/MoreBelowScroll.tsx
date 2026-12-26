@@ -8,6 +8,8 @@ import { Text } from './Text';
 
 const BOB_MS = 650;
 const BOB_PX = 6;
+/** The arrow's own row: 4 below it, its 36, and the bob */
+const ARROW_ROW = 4 + 36 + BOB_PX;
 
 /** Layout animations (the options growing, the cards popping in) are over by then */
 const SETTLE_MS = 700;
@@ -91,14 +93,14 @@ export function FollowedCards({ children, style }: { children: React.ReactNode; 
 }
 
 /** The circled down arrow, floating up and down; a pill when it points at a bonus Speaking quiz */
-function FloatingArrow({ bonus, onPress }: { bonus: number | null; onPress: () => void }) {
+function FloatingArrow({ bonus, inset, onPress }: { bonus: number | null; inset: number; onPress: () => void }) {
   const lift = useSharedValue(0);
   useEffect(() => {
     lift.value = withRepeat(withTiming(-BOB_PX, { duration: BOB_MS, easing: Easing.inOut(Easing.quad) }), -1, true);
   }, [lift]);
   const bob = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
   return (
-    <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.spot} pointerEvents="box-none">
+    <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.spot, inset > 0 && { bottom: styles.spot.bottom + inset }]} pointerEvents="box-none">
       <Animated.View style={bob}>
         <Animated.View layout={LinearTransition.duration(200)}>
           <TouchableOpacity
@@ -127,6 +129,9 @@ type Props = ScrollViewProps & {
   /** Whether to point at what's below; the arrow still shows only while an element is wholly below */
   arrow: boolean;
   wrapStyle?: StyleProp<ViewStyle>;
+  /** Gives the arrow a row of its own under the scroll, so it covers nothing (LYR-439); the number is the
+   * navigation bar's height that the row also has to clear */
+  arrowRow?: number;
   /** Told when the FollowedCards are scrolled onto the screen and when they leave it (LYR-413) */
   onCardsShown?: (shown: boolean) => void;
   handle?: React.Ref<MoreBelowHandle>;
@@ -140,7 +145,7 @@ export interface MoreBelowHandle {
 }
 
 /** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
-export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle, children, ...props }: Props) {
+export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsShown, handle, children, ...props }: Props) {
   const scroll = useRef<ScrollView>(null);
   const sizes = useRef({ offset: 0, viewport: 0, content: 0 });
   // Each marked element's top in the content, once measured; scrolling doesn't change it
@@ -331,7 +336,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
     else scroll.current?.scrollTo({ y: quiz - 8, animated: true });
   };
   return (
-    <View style={[styles.wrap, wrapStyle]}>
+    <View style={[styles.wrap, arrowRow !== undefined && { paddingBottom: ARROW_ROW + arrowRow }, wrapStyle]}>
       <ScrollView
         {...props}
         {...webHand}
@@ -360,7 +365,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
       >
         <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
       </ScrollView>
-      {pointing ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
+      {pointing ? <FloatingArrow bonus={bonus} inset={arrowRow ?? 0} onPress={onArrow} /> : null}
     </View>
   );
 }

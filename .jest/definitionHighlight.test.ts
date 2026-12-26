@@ -193,3 +193,21 @@ describe('a meaning with room for words inside it (LYR-353)', () => {
     expect(marked('give up (a job)', 'I give up')).toEqual(['give up']);
   });
 });
+
+describe('a two-word meaning said back to front (LYR-452)', () => {
+  const line = 'the harder we try to get rid of emotions and thoughts, the stronger they become.';
+  const marked = (definition: string, text = line) =>
+    findDefinitionHighlight(text, withWordForms([definition]))?.map(([start, end]) => text.slice(start, end)) ?? null;
+
+  it('highlights both words', () => {
+    expect(marked('become stronger')).toEqual(['stronger', 'become']);
+    expect(marked('to become stronger')).toEqual(['stronger', 'become']);
+    expect(marked('to become stronger', 'The stronger they became')).toEqual(['stronger', 'became']);
+  });
+
+  it('keeps the normal order first, and does not swap across punctuation or particles', () => {
+    expect(marked('become stronger', 'The stronger ones become stronger')).toEqual(['become stronger']);
+    expect(marked('become stronger', 'Stronger, they become')).toBeNull();
+    expect(marked('give up', 'Up we give')).toBeNull();
+  });
+});

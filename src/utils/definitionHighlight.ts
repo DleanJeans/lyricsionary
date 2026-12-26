@@ -125,8 +125,21 @@ function findSplitPhrase(haystack: string, needle: string): Array<[number, numbe
   return null;
 }
 
+// Words whose place carries the meaning, so a phrase holding one isn't looked for back to front
+const FIXED_ORDER = new Set(
+  "a an the to of in on at up out off for with by from into over and or not no n't".split(' ')
+);
+
+// A two-word phrase the translation says back to front, e.g. "become stronger" in "the stronger they become"
+function findReversedPhrase(haystack: string, needle: string): Array<[number, number]> | null {
+  const words = needle.split(/\s+/);
+  if (words.length !== 2 || words.includes(GAP) || words.some((word) => FIXED_ORDER.has(word))) return null;
+  return findSplitPhrase(haystack, `${words[1]} ${words[0]}`);
+}
+
 // Finds the first definition that appears in the translation as whole words, as the ranges to
-// highlight: one for a phrase in one piece, or one per word when other words split it up.
+// highlight: one for a phrase in one piece, or one per word when other words split it up or, for two words,
+// swap them.
 // With `occurrence` (1-based), the one in the same place as the tapped word's, e.g. the second "the" for
 // the second "die" of a line; nothing when the translation has fewer.
 export function findDefinitionHighlight(text: string, definitions: string[], occurrence = 1): Array<[number, number]> | null {
@@ -155,10 +168,12 @@ export function findDefinitionHighlight(text: string, definitions: string[], occ
       }
     }
   }
-  for (const definition of definitions) {
-    for (const candidate of candidatesOf(definition)) {
-      const ranges = findSplitPhrase(haystack, normalize(candidate));
-      if (ranges) return ranges;
+  for (const find of [findSplitPhrase, findReversedPhrase]) {
+    for (const definition of definitions) {
+      for (const candidate of candidatesOf(definition)) {
+        const ranges = find(haystack, normalize(candidate));
+        if (ranges) return ranges;
+      }
     }
   }
   return null;

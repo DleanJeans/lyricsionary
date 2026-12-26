@@ -72,6 +72,8 @@ export interface WordContext {
   bookTitle?: string;
   /** Where the sentence is in the book, to open it there */
   bookAt?: BookPlace;
+  /** The ids of books it was saved under before moving to this one (LYR-405) */
+  movedFrom?: string[];
 }
 
 /** The book and place a tapped word came from, passed to Look Up in place of a song */

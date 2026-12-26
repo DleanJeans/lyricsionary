@@ -45,6 +45,7 @@ import { formatDocumentTitle } from './src/navigation/documentTitle';
 import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
+import { adoptOrphanedContexts } from './src/services/adoptContexts';
 import { startDriveBooks } from './src/services/driveBooks';
 import CoverShrinker from './src/components/CoverShrinker';
 import { loadDeviceVoices } from './src/services/deviceVoices';
@@ -330,6 +331,8 @@ function AppContent() {
       if (!safeStart) {
         markStartupStep('known words move');
         await track('known words move', () => useStore.getState().moveBareKnownWords());
+        // Words left on a book imported again move to it (LYR-405), once the launch is out of the way
+        setTimeout(() => void adoptOrphanedContexts(), 5000);
       }
     }
     async function pickStart() {

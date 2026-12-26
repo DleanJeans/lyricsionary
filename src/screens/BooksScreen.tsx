@@ -21,7 +21,8 @@ import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
 import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef } from '../services/bookText';
 import { forgetBookFile, readSavedBookFile } from '../services/savedBookFile';
-import { rebuildBook } from '../services/rebuildBook';
+import { alreadyImported, rebuildBook } from '../services/rebuildBook';
+import { adoptOrphanedContexts } from '../services/adoptContexts';
 import { setReimportPart, useReimports } from '../store/useReimports';
 import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBook } from '../utils/books/epub';
 import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
@@ -36,6 +37,8 @@ interface PendingImport {
   size: number;
   parsed: ParsedBook;
   fileHash: string;
+  /** The listed book this file already is (LYR-405) */
+  sameId?: string;
   /** The picked file, to read again on Reimport (LYR-359) */
   ref?: BookFileRef;
   title: string;
@@ -101,6 +104,8 @@ export default function BooksScreen() {
   const [removeEverywhere, setRemoveEverywhere] = useState(false);
   useEffect(() => prepareDrive(), []);
   const canCheckFolder = signedIn && !!driveSettings.folder && driveAvailable();
+  // Every device lists the same books, so a book that's missing here is gone, not another device's (LYR-405)
+  const booksShared = !signedIn || driveSettings.keep;
 
   const sorted = useMemo(
     () => [...books].filter((b) => !b.archivedAt).sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt)),
@@ -118,11 +123,13 @@ export default function BooksScreen() {
       // Let the spinner draw before the parse holds the thread
       await new Promise((resolve) => setTimeout(resolve, 30));
       const parsed = parseEpub(file.data);
+      const fileHash = hashBytes(file.data);
       setPending({
         fileName: file.name,
         size: file.data.length,
         parsed,
-        fileHash: hashBytes(file.data),
+        fileHash,
+        sameId: (await alreadyImported(useBooks.getState().books, parsed, fileHash))?.id,
         ref: file.ref,
         title: parsed.title,
         author: parsed.author ?? '',
@@ -193,6 +200,7 @@ export default function BooksScreen() {
         if (book.driveFileId && fileHash !== book.fileHash) updateBook(book.id, { driveFileReplaced: true });
       }
       void saveBooksToDrive();
+      await adoptOrphanedContexts({ imported: book.id, booksShared });
       setNotice(reimportNotice(book.title, changed ? parsed.chapters.length : undefined));
     } catch (e) {
       setError(reimportError(book.title, e));
@@ -212,9 +220,16 @@ export default function BooksScreen() {
     if (!pending || !pending.language) return;
     setBusy(true);
     try {
-      const same = books.find((b) => b.fileHash === pending.fileHash);
-      // The same file again: its chapters are rebuilt (LYR-227), and it stays the same book
-      if (same) await rebuildBook(same.id, pending.parsed);
+      const same = books.find((b) => b.id === pending.sameId);
+      // The same book again: its chapters are rebuilt (LYR-227), and it stays the same book (LYR-405)
+      if (same) {
+        const newFile = same.fileHash !== pending.fileHash;
+        await rebuildBook(same.id, pending.parsed, pending.fileHash);
+        if (newFile) {
+          if (!pending.ref) await forgetBookFile(same.id);
+          if (same.driveFileId) updateBook(same.id, { driveFileReplaced: true });
+        }
+      }
       const book =
         same ??
         (await addBook(pending.parsed, {
@@ -224,6 +239,7 @@ export default function BooksScreen() {
           fileHash: pending.fileHash,
         }));
       if (pending.ref) await saveBookFileRef(book.id, pending.ref).catch(() => {});
+      await adoptOrphanedContexts({ imported: book.id, booksShared });
       setPending(null);
       void saveBooksToDrive();
       void open(book);
@@ -443,7 +459,7 @@ export default function BooksScreen() {
                 </Text>
               </View>
             )}
-            {books.some((b) => b.fileHash === pending.fileHash) && (
+            {!!pending.sameId && books.some((b) => b.id === pending.sameId) && (
               <Text style={styles.foundText}>This book is already in your books: its chapters are updated from this file, and it opens where you left off.</Text>
             )}
           </>

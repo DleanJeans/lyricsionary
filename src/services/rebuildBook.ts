@@ -1,7 +1,11 @@
 import { useBooks } from '../store/useBooks';
 import { useStore } from '../store/useStore';
+import { loadBookText } from './bookText';
 import { moveChapterPlaces } from './chapterPlaces';
 import type { ParsedBook } from '../utils/books/epub';
+import { titleKey } from '../utils/books/adopt';
+import { sharedText } from '../utils/books/remap';
+import type { Book } from '../types';
 
 /**
  * An EPUB imported again that is already a book (LYR-227): its text is rebuilt with today's import (chapters from
@@ -32,4 +36,19 @@ export async function rebuildBook(
     await updateWordEntry(word.id, { contexts });
   }
   return true;
+}
+
+/**
+ * The listed book an imported file is (LYR-405): the same bytes, or another file of it, with the same title and at
+ * least half its text the same. A book that isn't on this device can only be told by its bytes.
+ */
+export async function alreadyImported(books: Book[], parsed: ParsedBook, fileHash: string): Promise<Book | undefined> {
+  const same = books.find((b) => b.fileHash === fileHash);
+  if (same) return same;
+  for (const book of books) {
+    if (book.notHere || !titleKey(parsed.title) || titleKey(book.title) !== titleKey(parsed.title)) continue;
+    const text = await loadBookText(book.id).catch(() => null);
+    if (text && sharedText(text.chapters, parsed.chapters) >= 0.5) return book;
+  }
+  return undefined;
 }

@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
+import { adoptOrphanedContexts } from './adoptContexts';
+import { alreadyImported, rebuildBook } from './rebuildBook';
 import { useBooks } from '../store/useBooks';
 import type { Book, BookText } from '../types';
 import { loadBookText, saveBookText } from './bookText';
@@ -259,6 +261,7 @@ export async function downloadBook(bookId: string): Promise<boolean> {
       await saveBookText({ ...JSON.parse(json), bookId });
       await fetchCover(token, files, bookId);
       useBooks.getState().patchBook(bookId, { notHere: false });
+      void adoptOrphanedContexts();
       return true;
     });
     if (!done) useDriveBooks.setState({ error: "Google Drive wasn't allowed, so the book couldn't download." });
@@ -441,11 +444,19 @@ async function importFile(token: string, file: DriveFile): Promise<string | null
     return null;
   }
   const parsed = parseEpub(data);
+  // A newer copy of a listed book updates it instead of standing beside it (LYR-405)
+  const again = await alreadyImported(books, parsed, fileHash);
+  if (again) {
+    await rebuildBook(again.id, parsed, fileHash);
+    useBooks.getState().patchBook(again.id, { driveFileId: file.id, driveFileReplaced: false });
+    return null;
+  }
   // An EPUB that doesn't say its language takes the one of the book read last
   const latest = [...books].sort((a, b) => (b.lastOpenedAt ?? b.importedAt) - (a.lastOpenedAt ?? a.importedAt))[0];
   const language = parsed.language ?? latest?.languages[0];
   if (!language) throw new Error(`${file.name} doesn't say its language`);
   const book = await useBooks.getState().addBook(parsed, { title: parsed.title, author: parsed.author, languages: [language], fileHash, driveFileId: file.id });
+  await adoptOrphanedContexts({ imported: book.id, booksShared: useDriveBooks.getState().settings.keep });
   return book.title;
 }
 

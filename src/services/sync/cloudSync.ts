@@ -7,6 +7,7 @@ import {
 import { create } from 'zustand';
 import { useStore } from '../../store/useStore';
 import { useBooks } from '../../store/useBooks';
+import { adoptOrphanedContexts } from '../adoptContexts';
 import type { Book } from '../../types';
 import { flushWrites, onPersist, persist } from '../storageWrites';
 import { firestore } from '../firebase';
@@ -343,6 +344,8 @@ async function syncOnce(): Promise<SyncResult | null> {
     const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now, booksRead: true };
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
     const result = { received: plan.apply.length, sent };
+    // Words or books from another device may leave words on a book that isn't listed here (LYR-405)
+    if (plan.apply.some((r) => r.kind === 'word' || r.kind === 'book')) void adoptOrphanedContexts();
     useSyncStatus.setState({ syncing: false, progress: null, lastSyncAt: now, lastResult: result });
     return result;
   } catch (e) {

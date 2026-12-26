@@ -33,7 +33,7 @@ import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
 const SONGS_KEY = '@lyricsionary_songs';
-const WORDS_KEY = '@lyricsionary_words';
+export const WORDS_KEY = '@lyricsionary_words';
 const SKILLS_MIGRATED_KEY = '@lyricsionary_skills_migrated';
 // Words with several meanings got a Meaning bar for each (LYR-80), once
 const SENSES_MIGRATED_KEY = '@lyricsionary_senses_migrated';

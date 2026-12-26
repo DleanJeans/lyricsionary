@@ -115,21 +115,20 @@ def screenshot(name):
 def words_on_screen():
     """Where each drawn word is, read off a screenshot: the app draws a paragraph as one view."""
     with tempfile.TemporaryDirectory() as folder:
-        shot, big = os.path.join(folder, 's.png'), os.path.join(folder, 'b.png')
+        shot = os.path.join(folder, 's.png')
         with open(shot, 'wb') as f:
             f.write(adb('exec-out', 'screencap', '-p'))
-        subprocess.run(['convert', shot, '-colorspace', 'Gray', '-negate', '-resize', '200%', big], check=True)
-        read = subprocess.run(['tesseract', big, '-', '-l', 'deu', '--psm', '11', '-c', 'tessedit_create_tsv=1'], capture_output=True, check=True)
-        tsv = read.stdout.decode()
+        read = subprocess.run(['tesseract', shot, '-', '-l', 'deu', '--psm', '11', '-c', 'tessedit_create_tsv=1'], capture_output=True, check=True)
+    tsv = read.stdout.decode()
     words = []
     for line in tsv.splitlines()[1:]:
         cells = line.split('\t')
         if len(cells) == 12 and cells[11].strip():
-            left, top, width, height = (int(c) // 2 for c in cells[6:10])
+            left, top, width, height = (int(c) for c in cells[6:10])
             words.append((cells[11].strip().strip('.,!?'), left + width // 2, top + height // 2))
     if not words:
         with open(os.path.join(OUT, 'ocr-debug.txt'), 'a') as f:
-            f.write(f'{read.args}\n{read.stderr.decode(errors="replace")[:2000]}\noutput ({len(tsv)} characters):\n{tsv[:2000]}\n')
+            f.write(f'{read.stderr.decode(errors="replace")[:2000]}\noutput ({len(tsv)} characters):\n{tsv[:2000]}\n')
         screenshot('unread')
     return words
 

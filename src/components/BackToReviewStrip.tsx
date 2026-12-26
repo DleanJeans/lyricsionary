@@ -29,9 +29,9 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
   return (
     <View style={[styles.strip, inline && styles.inline]}>
       <View style={styles.info}>
-        <Text style={[styles.title, { fontSize: 14 }]} numberOfLines={1}>{text.title}</Text>
+        <Text style={[styles.title, { fontSize: 14 }]}>{text.title}</Text>
         <View style={styles.subRow}>
-          <Text style={[styles.sub, { fontSize: 12 }]} numberOfLines={1}>{text.count}</Text>
+          <Text style={[styles.sub, { fontSize: 12 }]}>{text.count}</Text>
           {text.word && text.verdict && (
             <>
               <Text style={[styles.sub, { fontSize: 12 }]}>·</Text>
@@ -40,7 +40,7 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
                 size={13}
                 color={text.verdict === 'wrong' ? Colors.danger : Colors.success}
               />
-              <Text style={[styles.sub, { fontSize: 12, flexShrink: 1 }]} numberOfLines={1}>
+              <Text style={[styles.sub, { fontSize: 12, flexShrink: 1 }]}>
                 {text.verdict === 'wrong' ? 'Wrong' : 'Right'}:{' '}
                 <Text style={[styles.word, { fontSize: 12 }]}>{text.word}</Text>
               </Text>
@@ -85,10 +85,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   // Wide web: a compact strip in Words' top row, between the language menu and the tabs
-  inline: { position: 'relative', left: undefined, right: undefined, bottom: undefined, width: 260, flexShrink: 1, minWidth: 0, shadowOpacity: 0, elevation: 0, zIndex: 1, paddingVertical: 4, paddingHorizontal: 10, gap: 8, borderRadius: 12, marginHorizontal: 6 },
+  inline: { position: 'relative', left: undefined, right: undefined, bottom: undefined, width: 300, flexShrink: 1, minWidth: 0, shadowOpacity: 0, elevation: 0, zIndex: 1, paddingVertical: 4, paddingHorizontal: 10, gap: 8, borderRadius: 12, marginHorizontal: 6 },
   info: { flex: 1, minWidth: 0 },
   title: { color: Colors.text, fontWeight: '600' },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  // Wraps rather than cutting the count or the word short (LYR-193)
+  subRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 1 },
   sub: { color: Colors.textSecondary },
   word: { color: Colors.primaryLight, fontWeight: '600' },
   track: { height: 4, borderRadius: 2, marginTop: 6, backgroundColor: Colors.border, overflow: 'hidden' },

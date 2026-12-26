@@ -22,11 +22,17 @@ export function meaningBars(words: (SkillWord & { id: string })[]): Record<strin
 }
 
 /**
+ * The room a measured pill needs. The web app measures in whole pixels, so a pill can be up to half a
+ * pixel wider than measured, which is enough to cut its word to "…".
+ */
+export const pillRoom = (measured: number) => Math.ceil(measured) + 1;
+
+/**
  * The width of the pills' column: the widest pill, so long words fit, up to about half the row (a longer
  * one rolls). Undefined until the row and a pill are measured.
  */
 export function pillColumnWidth(pills: number[], row: number): number | undefined {
-  return row && pills.length ? Math.min(Math.ceil(Math.max(...pills)), Math.round(row * 0.46)) : undefined;
+  return row && pills.length ? Math.min(pillRoom(Math.max(...pills)), Math.round(row * 0.46)) : undefined;
 }
 
 /** What tapping a half of a bar sets: up to that half, or back down a step when it is the last one filled */

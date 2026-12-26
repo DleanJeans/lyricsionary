@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { barTapValue, pillColumnWidth, type MeaningBar } from '../utils/meaningBars';
+import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
 import MarqueeRow from './MarqueeRow';
@@ -114,7 +114,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
             const color = getMasteryLevelColor(scoreLevel(points));
             const undo = undos[meaning.key];
             // Too wide for the column even at its widest: the word rolls inside a pill that fills it
-            const rolls = nameWidth !== undefined && Math.ceil(pillWidths[meaning.key] ?? 0) > nameWidth;
+            const rolls = nameWidth !== undefined && pillRoom(pillWidths[meaning.key] ?? 0) > nameWidth;
             return (
               <View key={meaning.key} style={styles.row}>
                 <View style={nameStyle}>

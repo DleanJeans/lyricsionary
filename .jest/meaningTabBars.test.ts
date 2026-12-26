@@ -46,7 +46,9 @@ describe('meaning bars', () => {
   });
 
   it('widens the pills to the longest word, up to about half the row', () => {
-    expect(pillColumnWidth([90, 130.2], 379)).toBe(131);
+    expect(pillColumnWidth([90, 130.2], 379)).toBe(132);
+    // The web rounds a measured width, so a word measured at 155 may need 155.4
+    expect(pillColumnWidth([155], 392)).toBe(156);
     expect(pillColumnWidth([90, 260], 379)).toBe(174);
     expect(pillColumnWidth([], 379)).toBeUndefined();
     expect(pillColumnWidth([90], 0)).toBeUndefined();

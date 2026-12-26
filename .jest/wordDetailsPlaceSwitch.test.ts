@@ -7,10 +7,11 @@ const read = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8')
 describe('Word Details quick switch', () => {
   it('is on every place the book reader shows Word Details', () => {
     const reader = read('src/screens/ReadScreen.tsx');
-    // Drawn once as wordEditor, after the word's quiz (LYR-444), and shown in all four
+    // Drawn once as wordEditor, after the word's quiz (LYR-444), and shown on the left, at the right and in the popover
     expect(reader.match(/<WordLookupScreen embedded/g)).toHaveLength(1);
     expect(reader).toContain('<WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />');
-    expect(reader.match(/^ +\{?wordEditor\}?$/gm)).toHaveLength(4);
+    expect(reader.match(/^ +\{?wordEditor\}?$/gm)).toHaveLength(3);
+    expect(reader.match(/^ +\{rightContent\}$/gm)).toHaveLength(2);
     expect(reader).toContain("const placeSwitch = isWide && Platform.OS === 'web';");
   });
 

@@ -202,7 +202,7 @@ describe('Read screen wiring', () => {
 
   it('keeps the right panel and the version column for the right side only', () => {
     expect(read).toContain("panelOpen: isWide && (settingsOpen || (!!lookupParams && place === 'right'))");
-    expect(read).toContain("isWide && !replacesVersion && lookupParams && place === 'right'");
+    expect(read).toContain("isWide && (settingsOpen || (!!lookupParams && place === 'right')),");
   });
 
   it('gives the sidebar room back while Word Details is on the left', () => {

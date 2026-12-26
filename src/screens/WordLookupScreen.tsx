@@ -132,7 +132,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   usePerfRender(embedded ? 'Word Editor panel' : 'Word Editor');
   const realNavigation = useNavigation<any>();
   const realRoute = useRoute<WordLookupRouteProp>();
-  const hostedParams = useEmbeddedLookup((s) => s.params);
+  const liveParams = useEmbeddedLookup((s) => s.params);
+  // The panel slides out after it's closed (SidePanel), still showing the word it had
+  const lastParams = useRef(liveParams);
+  if (liveParams) lastParams.current = liveParams;
+  const hostedParams = liveParams ?? lastParams.current;
   // Beside the lyrics in wide Learn: the same page, but "going back" just closes the panel
   const hostedNavigation = useMemo(
     () => ({

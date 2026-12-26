@@ -4,6 +4,7 @@ import { endReview, reviewSourceOf, type HostedReview, type ReviewSource } from 
 import { useLearnSplit } from '../hooks/useLearnSplit';
 import { fixedSplitWidth } from '../utils/splitWidth';
 import { LearnWordPlaceholder, learnSplitStyles } from './learnSplitStyles';
+import SidePanel from './SidePanel';
 import ReviewHeader from './ReviewHeader';
 import ReviewPreparing from './ReviewPreparing';
 import ReviewSession, { type ReviewStatus } from './ReviewSession';
@@ -72,7 +73,10 @@ export default function HostedReviewPane({ review, modeSwitch, onStatus, isWide,
       )}
       {isWide && (
         <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), !!lookupPanel && learnSplitStyles.rightLookup]}>
-          {lookupPanel || <LearnWordPlaceholder />}
+          {lookupPanel ? null : <LearnWordPlaceholder />}
+          <SidePanel open={!!lookupPanel} clipped style={StyleSheet.absoluteFill}>
+            {lookupPanel}
+          </SidePanel>
         </View>
       )}
     </View>

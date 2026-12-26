@@ -37,7 +37,7 @@ import { buildDueReview, canReview, dueWords } from '../utils/reviewQuiz';
 import { chapterWords, WARM_UP_SIZE } from '../utils/warmUp';
 import PickWordsBar from '../components/PickWordsBar';
 import BookSettingsPanel from '../components/BookSettingsPanel';
-import { useSlidingPanel } from '../hooks/useSlidingPanel';
+import { SidePanelView, useSidePanel } from '../components/SidePanel';
 import { columnShift, pageMarginStyles } from '../utils/books/margins';
 import Dialog, { dialogStyles } from '../components/Dialog';
 import BookEditDialog from '../components/BookEditDialog';
@@ -51,7 +51,7 @@ import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
 import { Colors, Radius, Tint } from '../constants/theme';
-import { useIsWide } from '../hooks/useLayout';
+import { useIsWide, sidebarWidthOf, useSidebarWidth } from '../hooks/useLayout';
 import { useBooks } from '../store/useBooks';
 import { useReimports } from '../store/useReimports';
 import { useReadingFocus } from '../store/useReadingFocus';
@@ -115,8 +115,8 @@ import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
-/** The right panel's width; with its margins it takes this much off the page */
-const SETTINGS_PANEL_WIDTH = 440;
+/** The side panels' width; with its margins the right one takes this much off the page */
+const SIDE_PANEL_WIDTH = 440;
 /** Taller to the finger than they look, without reaching over each other */
 const CHAPTER_ARROW_SLOP = { top: 6, bottom: 6 };
 
@@ -996,26 +996,30 @@ export default function ReadScreen() {
   const split = layout === 'split';
   // Wide, side by side: Word Details and Book settings take the version's column in place, so the page does not shift (LYR-240)
   const replacesVersion = panelReplacesVersion({ layout, panelOpen: isWide && (settingsOpen || (!!lookupParams && place === 'right')), bookResultsShown: searchOpen && searchScope === 'book' && !!searchText.trim() });
-  // Book settings slide in and out on wide layouts (LYR-459); the phone's sheet slides by itself. What the panel
-  // pushes aside (the header's buttons, the page) glides over from where it was
-  const settingsSlide = useSlidingPanel(
-    isWide && settingsOpen,
-    isWide && !!lookupParams && place !== 'popover',
+  // What sits at the side slides in and out (LYR-459; the phone's sheets slide by themselves). Book settings and
+  // Word Details share the right one, so one taking the other's place doesn't move. What it pushes aside (the
+  // header's buttons, the page) glides over from where it was
+  const rightSlide = useSidePanel(
+    isWide && (settingsOpen || (!!lookupParams && place === 'right')),
     () => ({ room: pageRoom.current, restore: listRef.current?.keepPlace() }),
     ({ restore }) => restore?.(),
   );
+  const leftSlide = useSidePanel(leftOpen);
+  const sidebarWidth = useSidebarWidth(sidebarWidthOf);
   // Page width and margins from Book settings (LYR-264)
   const margins = pageMarginStyles(
     { pageWidth, marginTop, marginBottom, marginLeft, marginRight },
     { isWide, columnWidth: pageWide ? 1600 : 820, panelOnRight: replacesVersion, bottomInset: sheetBottomInset },
   );
   // Beside the page, the panel narrows it; over the version's column, it moves nothing
-  const inColumn = settingsSlide.sliding === 'out' ? layout === 'columns' : replacesVersion;
-  const pushed = inColumn ? 0 : SETTINGS_PANEL_WIDTH;
+  const inColumn = rightSlide.sliding === 'out' ? layout === 'columns' : replacesVersion;
+  const pushed = inColumn ? 0 : SIDE_PANEL_WIDTH;
   const sideRoom = margins.sides.marginLeft + margins.sides.marginRight;
   // The page's room without the panel, as measured before this slide changed it
-  const openRoom = (settingsSlide.measured?.room ?? 0) + (settingsSlide.sliding === 'out' ? pushed : 0) - sideRoom;
+  const openRoom = (rightSlide.measured?.room ?? 0) + (rightSlide.sliding === 'out' ? pushed : 0) - sideRoom;
   const pageShift = pageCentred(sideBySide) ? columnShift(openRoom, pushed, margins.content.maxWidth) : 0;
+  // The left panel takes the sidebar's place, so the page's middle moves half of what the panel is wider by
+  const leftShift = (SIDE_PANEL_WIDTH - sidebarWidth) / 2;
   // What each drawn row looked up about its words (LYR-330), so a change to the saved or ignored words draws again
   // only the rows with those words, as Learn does by line, not the whole page
   const rowLookups = useRef(new WeakMap<ParagraphPair, RowLookups>());
@@ -1607,7 +1611,7 @@ export default function ReadScreen() {
   const timerButton = <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />;
   // Both arrows come before the name, so they stay where they are when it changes
   const chapterRow = (
-    <Animated.View style={styles.chapterRow} layout={settingsSlide.sliding ? undefined : LinearTransition.duration(220)}>
+    <Animated.View style={styles.chapterRow} layout={rightSlide.sliding ? undefined : LinearTransition.duration(220)}>
       <View style={styles.chapterNav}>
         <TouchableOpacity style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityRole="button" accessibilityLabel="Previous chapter">
           <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
@@ -1617,11 +1621,11 @@ export default function ReadScreen() {
         </TouchableOpacity>
         <ChapterSelectButton hug label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
       </View>
-      {headerParts.timer === 'chapter' && <SlideAnimated.View style={settingsSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
+      {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
   );
   const pills = (
-    <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, settingsSlide.pushedStyle(pushed)]}>
+    <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, rightSlide.pushedStyle(pushed)]}>
       <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
       <TouchableOpacity
         style={[styles.pill, styles.listenPill, listening.on && styles.pillOn]}
@@ -1719,13 +1723,19 @@ export default function ReadScreen() {
     />
   );
 
+  const rightContent = settingsOpen ? (
+    <ScrollView contentContainerStyle={styles.settingsPanelContent}>
+      <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
+    </ScrollView>
+  ) : (
+    wordEditor
+  );
+
   return (
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
-      {leftOpen && (
-        <View style={styles.leftPanel}>
-          {wordEditor}
-        </View>
-      )}
+      <SidePanelView slide={leftSlide} side="left" style={styles.leftPanel}>
+        {wordEditor}
+      </SidePanelView>
       <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
@@ -1981,7 +1991,7 @@ export default function ReadScreen() {
             </View>
           ) : (
           <SlideAnimated.View
-            style={[styles.pageArea, settingsSlide.sliding && inColumn && styles.pageAreaSliding, settingsSlide.pushedStyle(pageShift)]}
+            style={[styles.pageArea, leftSlide.pushedStyle(-leftShift), rightSlide.pushedStyle(pageShift)]}
             ref={pageAreaRef}
             onLayout={(e) => {
               pageRoom.current = e.nativeEvent.layout.width;
@@ -2004,16 +2014,10 @@ export default function ReadScreen() {
                 contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
             empty={endLink}
           />
-          {(replacesVersion || (settingsSlide.sliding === 'out' && inColumn)) && (
-            <SlideAnimated.View style={[styles.versionPanel, settingsSlide.panelStyle(pageRoom.current / 2)]}>
-              {settingsOpen || settingsSlide.sliding === 'out' ? (
-                <ScrollView contentContainerStyle={styles.settingsPanelContent}>
-                  <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
-                </ScrollView>
-              ) : (
-                wordEditor
-              )}
-            </SlideAnimated.View>
+          {inColumn && (
+            <SidePanelView slide={rightSlide} clipped style={styles.versionPanel} contentStyle={styles.versionPanelContent}>
+              {rightContent}
+            </SidePanelView>
           )}
           {popoverOpen && (
             <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup} fitHeight={guess.step === 'editor' ? undefined : quizHeight}>
@@ -2133,18 +2137,11 @@ export default function ReadScreen() {
         </View>
       )}
 
-      {isWide && !replacesVersion && (settingsOpen || (settingsSlide.sliding === 'out' && !inColumn)) ? (
-        // Leaving, it lies over the page, which has its room back already
-        <SlideAnimated.View style={[styles.lookupPanel, !!settingsSlide.sliding && styles.panelSliding, !settingsOpen && styles.panelLeaving, settingsSlide.panelStyle(SETTINGS_PANEL_WIDTH)]}>
-          <ScrollView contentContainerStyle={styles.settingsPanelContent}>
-            <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
-          </ScrollView>
-        </SlideAnimated.View>
-      ) : isWide && !replacesVersion && lookupParams && place === 'right' ? (
-        <View style={styles.lookupPanel}>
-          {wordEditor}
-        </View>
-      ) : null}
+      {!inColumn && (
+        <SidePanelView slide={rightSlide} style={styles.lookupPanel}>
+          {rightContent}
+        </SidePanelView>
+      )}
 
       <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
       <FootnoteDialog note={footnote} onClose={() => setFootnote(null)} />
@@ -2349,14 +2346,11 @@ const styles = StyleSheet.create({
   primaryText: { color: Colors.white, fontWeight: '600', fontSize: 15 },
   pageArea: { flex: 1, minHeight: 0 },
   // Covers the version's column: the right half of the page, less the gap between the columns (the panel's own left padding)
-  versionPanel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', paddingLeft: 14, backgroundColor: Colors.background },
-  pageAreaSliding: { overflow: 'hidden' },
-  // Opaque while it moves, over the header's buttons and the page
-  panelSliding: { backgroundColor: Colors.background },
-  panelLeaving: { position: 'absolute', top: 0, bottom: 0, right: 0, marginLeft: 0 },
-  lookupPanel: { width: SETTINGS_PANEL_WIDTH, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
+  versionPanel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%' },
+  versionPanelContent: { paddingLeft: 14, backgroundColor: Colors.background },
+  lookupPanel: { width: SIDE_PANEL_WIDTH, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   // LYR-247: Word Details on the left, in the sidebar's place, from the window's edge
-  leftPanel: { width: 440, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },
+  leftPanel: { width: SIDE_PANEL_WIDTH, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },
   chapterRowOn: { backgroundColor: Colors.surfaceLight },
   chapterRowText: { color: Colors.textSecondary, fontSize: 15 },
   chapterRowTextOn: { color: Colors.text, fontWeight: '600' },

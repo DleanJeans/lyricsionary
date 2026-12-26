@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  Animated,
   ActivityIndicator,
   View,
   FlatList,
@@ -26,6 +27,7 @@ import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { searchSavedWords } from '../utils/savedWordSearch';
 import WordLookupScreen from './WordLookupScreen';
+import { SidePanelView, useSidePanel } from '../components/SidePanel';
 import { hostLookupWhile, showsLookupIn, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
@@ -429,6 +431,9 @@ export default function WordsScreen() {
   // words as a grid of cards, instead of one long list with most of the width empty
   const { width: windowWidth } = useWindowDimensions();
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
+  // The Word Editor's panel slides in and out, and the header's right and centre glide with it (LYR-459)
+  const lookupSlide = useSidePanel(isWide && !!lookupParams);
+  const panelWidth = wordsPanelWidth(windowWidth, sidebarWidth);
   const listWidth = wordsListWidth(windowWidth, { wide: isWide, sidebarWidth, panelOpen: !!lookupParams });
   // Words and the Word Editor don't both fit: the sidebar collapses until there is room or the editor closes.
   // Judged by the expanded width, so expanding it by hand meanwhile stays expanded
@@ -1423,10 +1428,10 @@ export default function WordsScreen() {
             />
           )}
         </View>
-        {showSearch ? (source ? <View style={styles.searchBesideSource}>{searchInput}{openSearchButton}</View> : searchInput) : <View style={[styles.titleCenter, source && styles.titleCenterFit]}>{viewSwitch}</View>}
+        {showSearch ? (source ? <View style={styles.searchBesideSource}>{searchInput}{openSearchButton}</View> : searchInput) : <Animated.View style={[styles.titleCenter, source && styles.titleCenterFit, lookupSlide.pushedStyle(panelWidth / 2)]}>{viewSwitch}</Animated.View>}
         {isWide && backToReviewShown && !showSearch && <BackToReviewStrip inline />}
         {/* Beside the switch, the close button travels with the search box, so the two never split over rows */}
-        {!(source && showSearch) && <View style={[styles.titleSide, source && styles.titleSideEnd, { alignItems: 'flex-end' }]}>{openSearchButton}</View>}
+        {!(source && showSearch) && <Animated.View style={[styles.titleSide, source && styles.titleSideEnd, { alignItems: 'flex-end' }, lookupSlide.pushedStyle(panelWidth)]}>{openSearchButton}</Animated.View>}
       </View>
 
       {lookUpWord && (
@@ -1664,11 +1669,9 @@ export default function WordsScreen() {
         ))}
       </View>
       </View>
-      {isWide && lookupParams && (
-        <View style={[styles.lookupPanel, { width: wordsPanelWidth(windowWidth, sidebarWidth) }]}>
-          <WordLookupScreen embedded />
-        </View>
-      )}
+      <SidePanelView slide={lookupSlide} style={[styles.lookupPanel, { width: panelWidth }]}>
+        <WordLookupScreen embedded />
+      </SidePanelView>
       </View>
     </ScreenWrapper>
   );

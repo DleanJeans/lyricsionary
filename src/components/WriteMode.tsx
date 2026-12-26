@@ -44,6 +44,7 @@ import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from 
 import BrowserExtension from './BrowserExtension';
 import DeepLWorker, { TYPING_PAUSE_MS } from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
+import SidePanel from './SidePanel';
 import { TabSwitch } from './TabSwitch';
 import WriteScoreCard from './WriteScoreCard';
 import WriteWords from './WriteWords';
@@ -1172,9 +1173,20 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         </View>
       )}
       </View>
-      {panel && <View style={styles.panel}>{showLookup ? lookupPanel : savedPanel}</View>}
+      {panel && (
+        <View style={styles.panel}>
+          {showLookup ? null : savedPanel}
+          <SidePanel open={showLookup} clipped style={StyleSheet.absoluteFill}>
+            {lookupPanel}
+          </SidePanel>
+        </View>
+      )}
       </View>
-      {!panel && showLookup && <View style={styles.lookupOver}>{lookupPanel}</View>}
+      {!panel && (
+        <SidePanel open={showLookup} clipped style={styles.lookupOver} contentStyle={styles.lookupOverContent}>
+          {lookupPanel}
+        </SidePanel>
+      )}
       <DeepLWorker from={sourceLang} to={guessLang} text={textForDeepL} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text, dir: direction })} />
       {/* Yours back into the pasted text's language: another way of saying it (Write), the words understood (Translate) */}
       <DeepLWorker from={guessLang} to={sourceLang} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text, dir: direction })} />
@@ -1368,7 +1380,8 @@ const styles = StyleSheet.create({
   panelTitle: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: Colors.text },
   panelSub: { paddingHorizontal: 16, marginTop: 4 },
   panelBody: { padding: 12, gap: 10, paddingBottom: 24 },
-  lookupOver: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '50%', minWidth: 340, maxWidth: 440, borderLeftWidth: 1, borderLeftColor: Colors.border, backgroundColor: Colors.background },
+  lookupOver: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '50%', minWidth: 340, maxWidth: 440 },
+  lookupOverContent: { borderLeftWidth: 1, borderLeftColor: Colors.border, backgroundColor: Colors.background },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingTop: 2 },
   title: { fontSize: 18, fontWeight: '700', color: Colors.text },

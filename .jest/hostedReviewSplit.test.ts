@@ -8,7 +8,7 @@ describe('wide Review with no song open', () => {
   const pane = read('src/components/HostedReviewPane.tsx');
 
   it('always shows the right panel on wide layouts, not only once a word is open', () => {
-    expect(pane).toContain('lookupPanel || <LearnWordPlaceholder />');
+    expect(pane).toContain('lookupPanel ? null : <LearnWordPlaceholder />');
     expect(pane).not.toContain('isWide && lookupPanel &&');
   });
 

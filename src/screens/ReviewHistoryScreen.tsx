@@ -13,6 +13,7 @@ import { hostLookupWhile, openWordDetails, useEmbeddedLookup } from '../navigati
 import { openSongAtLine } from '../navigation/navigationRef';
 import { useIsWide } from '../hooks/useLayout';
 import WordLookupScreen from './WordLookupScreen';
+import SidePanel from '../components/SidePanel';
 import { startReview } from '../navigation/reviewHost';
 import { useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
@@ -331,11 +332,9 @@ export default function ReviewHistoryScreen() {
         <ReviewList reviews={reviews} onOpen={(reviewId) => navigation.setParams({ id: reviewId })} />
       )}
       </View>
-      {isWide && lookupParams && (
-        <View style={styles.lookupPanel}>
-          <WordLookupScreen embedded />
-        </View>
-      )}
+      <SidePanel open={isWide && !!lookupParams} style={styles.lookupPanel}>
+        <WordLookupScreen embedded />
+      </SidePanel>
       </View>
     </ScreenWrapper>
   );

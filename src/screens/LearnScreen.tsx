@@ -82,6 +82,7 @@ import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import { isSameTrack } from '../utils/syncedLyrics';
 import HostedReviewPane, { HostedReviewSession } from '../components/HostedReviewPane';
 import { LearnWordPlaceholder, learnSplitStyles } from '../components/learnSplitStyles';
+import SidePanel from '../components/SidePanel';
 import { useLearnSplit } from '../hooks/useLearnSplit';
 import { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import ReviewHeader, { ReviewSwitches } from '../components/ReviewHeader';
@@ -2947,7 +2948,8 @@ export default function LearnScreen() {
             {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} />}
             <View style={[styles.wideRightStack, !lookupParams && styles.wideRightPad]}>
             {/* While writing, Write mode (over this) shows Word Details in its own panel */}
-            {lookupParams && !writing ? (
+            {lookupParams && !writing ? null : wordPanel ?? <LearnWordPlaceholder />}
+            <SidePanel open={!!lookupParams && !writing} clipped style={StyleSheet.absoluteFill}>
               <View style={styles.wideRightStack}>
                 {/* "Part of hört … auf?" and a dragged phrase's words to leave out stay above Word Details */}
                 {lookupDirectly && splitPhraseHint}
@@ -2966,9 +2968,7 @@ export default function LearnScreen() {
                   )}
                 </View>
               </View>
-            ) : wordPanel ?? (
-              <LearnWordPlaceholder />
-            )}
+            </SidePanel>
             </View>
           </View>
         )}

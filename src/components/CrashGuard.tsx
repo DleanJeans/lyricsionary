@@ -62,7 +62,7 @@ const CrashScreen = ({ report, previous, onRetry }: { report: CrashReport; previ
           <Text style={styles.buttonText}>{copied ? 'Copied' : 'Copy'}</Text>
         </Pressable>
         <Pressable style={[styles.button, styles.outline, updating && { opacity: 0.6 }]} onPress={getUpdate} disabled={updating} accessibilityRole="button" accessibilityLabel="Download update">
-          <Ionicons name="cloud-download-outline" size={18} color={Colors.text} />
+          <Ionicons name="sync-outline" size={18} color={Colors.text} />
           <Text style={styles.buttonText}>{updating ? 'Updating…' : 'Update'}</Text>
         </Pressable>
         <Pressable style={[styles.button, styles.filled]} onPress={onRetry}>

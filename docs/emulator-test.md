@@ -11,6 +11,20 @@ hardware for an emulator of their own.
 
 It can't check real touch feel, a phone maker's own quirks, or anything that needs a Google or Spotify sign-in.
 
+## What it checks, and how long it takes
+| Test | What it does |
+| --- | --- |
+| screens | Songs, Words, a song in Learn and the sidebar open; times how soon Words is drawn |
+| import | A big German book (120 chapters, made up) imports through Android's file picker |
+| header | The Read header's chapter button is neither a sliver nor stretched (LYR-479) |
+| phrase | A phrase dragged across loses a word when it's held, and gets it back (LYR-471) |
+| frame | A word at the page margin is tapped, to look at its frame (LYR-463) |
+| reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
+
+Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test
+about 9. The first run after anything native changes (packages, plugins, app config) builds the whole app and takes
+about 25.
+
 ## Running it
 ```bash
 gh api -X POST repos/DleanJeans/lyricsionary/actions/workflows/emulator.yml/dispatches -f ref=main \
@@ -38,6 +52,13 @@ Look at the screenshots, not only the passes: a check only sees what it was writ
 - `e2e/android/run.py` drives it with adb (`device.py`). Data is made up (`fixtures.py`) and written straight into
   the app's storage. Words drawn inside a paragraph are found by reading the screenshot (tesseract).
 - The repository and results are public: never add real songs, books, backups, sign-ins or secrets.
+
+## Things that trip it up
+- The screen's text can't be read while the app is busy (parsing a book), so an empty reading is not "gone".
+- A swipe from the screen's very edge is Android's Back.
+- The emulator draws in software, so times are slower than on a phone. Compare runs with each other.
+- Where the reload lands in the reimport differs from run to run; `summary.md` says the percent and which text the
+  book had.
 
 ## Adding a check
 Add a `test_*` function to `run.py` and to its `tests` list. It starts from whatever the one before left, so open the

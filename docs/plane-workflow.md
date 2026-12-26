@@ -11,7 +11,7 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 - Every working thread owns its Plane issue. At the start, search Plane (`mcp__Plane__workitem`, load the Plane tools with ToolSearch; search by keywords) for an existing `<TEAM>` issue for the request. If none exists, create one yourself, then set it In Progress. Skip this for questions (read the code first; file an issue only if a change is needed) and for ops work such as docs or project setup.
 - A new issue gets: a label (Bug, Feature or Improvement), a project where one fits, links to related issues, and the requester's words as-is. Never write `#N` in descriptions (Plane and GitHub turn it into a wrong link).
 - Once you have the issue number, rename your own thread to `<TEAM>-n: …` with `rename_thread` (if your tools lack it, tell the coordinator the number so it renames the thread). Use the key in every commit.
-- Only touch your own issue. Other issues may only get a "related" link, never edits, comments or status changes.
+- Only touch your own issue. Other issues may only get a "related" link, never edits, comments or status changes. Exception: labels the requester asks for and AI reviews (see Status).
 - Write issue keys as links: `[<TEAM>-n](https://app.plane.so/lyricsionary/projects/643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9/issues/<work item uuid>)`.
 - The `<work item uuid>` is the `id` of the Plane work item (from `workitem retrieve_by_identifier`). Do not use `/browse/<TEAM>-n/` (invalid) or `?workItem=<TEAM>-n` (only opens the app on mobile). The project id in the path is, for LYR, `643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9`.
 - Put screenshots and mockup images from the original prompt at the top of the issue description. For later prompts while the issue is In Review, post the requester's text (and images) as a comment. Post their words as-is (no explanation, no mention of what you did) in one comment, with their screenshots attached to it.
@@ -34,7 +34,14 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 
 ## Status
 - In Progress when coding starts (the thread sets it). Keep it In Progress while the thread is working or has a push whose CI is not yet green. Set In Review only when the thread is finished and waiting on the requester (the thread sets it, together with the final push comment). Mark Done only when the requester resolves the thread; the coordinator sync does this for resolved threads.
-- In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked.
+- In Review means "fixed, ready for the requester to test". Threads and the sync must not fix, redo or reopen an In Review issue unless the requester comments otherwise; just verify if asked. Exception: an AI review that fails moves the issue to Todo (see below).
+- In Review is the only review status. Two Plane labels say more about it, and an issue can carry both:
+  - **Deep Review:** takes the requester more than 1-2 minutes to review. The requester says in the Claude app which issues get it, and Claude adds it in Plane.
+  - **AI Reviewed:** Claude did a first review and it passed. The issue still waits on the requester's own review.
+- AI review: only when the requester asks for one in the Claude app (when there is spare usage limit). Check the code, the tests and the web build.
+  - Pass: add AI Reviewed, comment with what the requester should try on the phone, and leave the issue In Review.
+  - Fail: move the issue to Todo, add the Not Fixed label and comment with what failed.
+- Only the requester's own review leads to Done, never an AI review.
 
 ## Shipping
 - New UI: show a mockup first (see Screenshots and mockups) and wait for the requester's approval before coding.
@@ -66,10 +73,10 @@ Pushed: 3:26 AM · [Claude thread](thread url)
 ## Coordinator sync
 - Threads file and update their own issues (see above). The sync only keeps threads and issues in step; it never files issues.
 - Whenever a new message from the requester arrives in the project and at least 5 minutes have passed since the last sync (not since their previous message), the coordinator first runs the Plane sync for project `<TEAM>` via the thread "Run Plane sync for <TEAM>".
-- The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues to the matching thread, and resolves open threads whose issue is Done or Cancelled.
+- The sync thread only keeps issue states in step with threads; it does not start threads, log issues or resolve threads (it cannot touch other threads). It tells the coordinator, who starts a thread titled "<TEAM>-n: …" for each Todo issue that has none, reopens a resolved thread if its issue moved back to Todo, passes new comments not written by Claude on In Review issues, and the comment of a failed AI review, to the matching thread, and resolves open threads whose issue is Done or Cancelled.
 - The coordinator also logs the requester's "log issue" requests (ideas go to Backlog, bugs and improvements to Todo); this is not a sync thread job. Fix threads still file their own issue.
 - It never resolves a thread just because its work finished. Nothing runs while the requester is away.
-- The sync also sets any In Review issue back to In Progress while its thread is still working.
+- The sync also sets any In Review issue back to In Progress while its thread is still working (an AI review doesn't count as working).
 - When the requester resolves a `<TEAM>-n` thread, the sync sets its Plane issue to Done. Check resolved `<TEAM>-n: …` threads whose issue is not Done, canceled or Backlog.
 - The sync thread's thread list only shows the newest threads, so the coordinator's "Sync" ping must also list the threads the requester resolved since the last ping (title and thread id). The sync sets those issues Done and sends the coordinator a sectioned list (`**Set to Done (thread resolved)**`, one bullet per issue: `[<TEAM>-n](Plane URL) [short name](thread URL)`, two to four words) so the requester can see the sync works.
 - Every time the sync sets an issue Done (thread resolved) or back to In Progress (thread active again), it sends the coordinator a notice in the report layout below, one line per issue, so the requester can see the sync works.

@@ -106,9 +106,9 @@ def test_screens():
     note(f'from closed, the Words screen was drawn after {seconds_until_drawn("lyricsionary://words"):.0f} s with 20 saved words')
     width, height = device.size()
     time.sleep(2)
-    # The sidebar is on the right
-    device.swipe(width - 5, height // 2, width // 4, height // 2, 300)
-    time.sleep(3)
+    # The sidebar is on the right. A swipe from the very edge is Android's Back, so it starts a little inside
+    device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    wait(r'(?s).*Today.*', 30)
     device.screenshot('05-sidebar')
     alive('the sidebar')
     device.back()

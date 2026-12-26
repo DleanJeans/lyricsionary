@@ -234,6 +234,20 @@ describe('picked and dragged words (LYR-330, framed since LYR-463)', () => {
     expect(frames()).toBe('');
   });
 
+  it('keeps punctuation and a footnote mark outside the frame', () => {
+    const picks = createWordPicks<string>();
+    const edges: string[] = [];
+    const walk = (node: any) => {
+      if (Array.isArray(node)) node.forEach(walk);
+      else if (React.isValidElement<any>(node)) {
+        if (node.type === WordOutline && node.props.word === 'gondole') edges.push(`${node.props.leading}|${node.props.trailing}`);
+        walk((node.props as any).children);
+      }
+    };
+    walk(draw(words, { text: 'se “gondole[10].”', picks }));
+    expect(edges).toEqual(['“|[10].”']);
+  });
+
   it('frames only the picked part of an elided word', () => {
     const { picks, frames } = drawPicked("à l'envers, oui");
     picks.toggle('envers', '');

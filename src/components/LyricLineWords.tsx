@@ -148,9 +148,10 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     picks ? <PickInk picks={picks} word={ink.word} line={lineIndex} token={ink.token} draw={draw} /> : draw();
   // The frame around a selected, picked or dragged over word (LYR-463), put in a box that hugs the word's text
   const spaceWidth = fontSize * (wideWordSpacing ? 0.9 : 0.35);
-  const outline = (ink: Ink, selected: boolean): ReactNode =>
+  // `edges`: the punctuation and footnote mark around the word, kept outside the frame
+  const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle }): ReactNode =>
     picks || selected ? (
-      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} />
+      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} {...edges} />
     ) : null;
   const hidden = input.hideMeaningOf?.toLowerCase();
   const guessing = (word: string) => !!hidden && word.toLowerCase() === hidden;
@@ -456,11 +457,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         );
                       })}
                       </Text>
-                      {outline(partInks[pi], selectedParts[pi])}
+                      {outline(partInks[pi], selectedParts[pi], { leading: pi === 0 ? leading : '', trailing: pi === elisionParts.length - 1 ? trailing : '', textStyle: { ...font, fontSize, lineHeight: lineH } })}
                     </View>
                   );
                 })}
-                {isWholeSelected && outline({ word: cleanedWord.toLowerCase(), token: i }, true)}
+                {isWholeSelected && outline({ word: cleanedWord.toLowerCase(), token: i }, true, { leading, trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
               </View>
             </View>
           );
@@ -638,7 +639,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     </Text>
                   </View>
                 ))}
-                {outline(ink, !!isSelected)}
+                {outline(ink, !!isSelected, { ...edgePunctuation, textStyle: { ...font, fontSize, lineHeight: lineH } })}
               </View>
             );
           }
@@ -764,7 +765,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 </>
               ))}
             </Text>
-            {!!cleanedWord && outline(ownInk, !!isSelected)}
+            {!!cleanedWord && outline(ownInk, !!isSelected, { leading: edgePunctuation.leading, trailing: edgePunctuation.trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
             </View>
           </View>
         );

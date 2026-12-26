@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleProp, StyleSheet, ViewStyle } from 'react-native';
+import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 
 /**
  * A row that keeps its content on one line: when it's wider than the room it has, it slowly scrolls to
@@ -19,9 +20,9 @@ export default function MarqueeRow({ children, style }: { children: React.ReactN
     const loop = Animated.loop(
       Animated.sequence([
         Animated.delay(1500),
-        Animated.timing(offset, { toValue: -overflow, duration, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(offset, { toValue: -overflow, duration, easing: Easing.inOut(Easing.ease), useNativeDriver: USE_NATIVE_DRIVER }),
         Animated.delay(1200),
-        Animated.timing(offset, { toValue: 0, duration, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(offset, { toValue: 0, duration, easing: Easing.inOut(Easing.ease), useNativeDriver: USE_NATIVE_DRIVER }),
       ])
     );
     loop.start();

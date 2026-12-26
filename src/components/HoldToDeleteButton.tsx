@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import { Text } from './Text';
+import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 
 const HOLD_MS = 800;
 
@@ -44,7 +45,7 @@ export default function HoldToDeleteButton({ onDelete, accessibilityLabel }: Hol
     if (done.current) return;
     setHint(true);
     Animated.sequence(
-      [6, -6, 4, -4, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 45, useNativeDriver: true })),
+      [6, -6, 4, -4, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 45, useNativeDriver: USE_NATIVE_DRIVER })),
     ).start();
   };
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Colors } from '../constants/theme';
+import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 
 interface PullUpSheetProps {
   expanded: boolean;
@@ -39,7 +40,7 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
   }, [progress]);
 
   const snap = (up: boolean) => {
-    Animated.spring(progress, { toValue: up ? 1 : 0, useNativeDriver: true, bounciness: 0, speed: 18 }).start();
+    Animated.spring(progress, { toValue: up ? 1 : 0, useNativeDriver: USE_NATIVE_DRIVER, bounciness: 0, speed: 18 }).start();
   };
 
   useEffect(() => {

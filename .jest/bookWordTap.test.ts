@@ -32,7 +32,7 @@ describe('Header marquee and icon (LYR-213)', () => {
   it('a book context shows a book icon, and the marquee slides on the native driver', () => {
     expect(src('components/WordSenseCard.tsx')).toContain("fromBook ? 'book'");
     const marquee = src('components/MarqueeRow.tsx');
-    expect(marquee).toContain('useNativeDriver: true');
+    expect(marquee).toContain('useNativeDriver: USE_NATIVE_DRIVER');
     expect(marquee).not.toContain('useNativeDriver: false');
     expect(marquee).toContain('onContentSizeChange');
   });

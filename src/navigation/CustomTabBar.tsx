@@ -21,6 +21,7 @@ import { useResizeDrag } from '../hooks/useResizeDrag';
 import Constants from 'expo-constants';
 import { useStore } from '../store/useStore';
 import { launchHidesTabBar, useLaunchPhase } from './launchLoading';
+import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 
 // The Web tab's icon: the current site's favicon (the globe when it has none), with a spinning ring
 // around it while DeepL translates
@@ -33,7 +34,7 @@ function WebTabIcon({ focused, size }: { focused: boolean; size: number }) {
     if (!site.translating) return;
     spin.setValue(0);
     const loop = Animated.loop(
-      Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }),
+      Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }),
     );
     loop.start();
     return () => loop.stop();

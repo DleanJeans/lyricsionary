@@ -32,6 +32,8 @@ export interface WordPicks<T> {
   release: () => void;
   settle: () => void;
   drag: (range: DraggedWords | null) => void;
+  /** The range a finger is dragging over, when it covers this token */
+  draggedAt: (line: number, token: number) => DraggedWords | null;
   /** Whether a word is drawn as picked or dragged over: the word itself, and which token of its line it is */
   isLit: (word: string, line: number, token: number) => boolean;
   /** The voice reading the page (LYR-419) is at this token of a line, or, with null, at no word */
@@ -130,6 +132,7 @@ export function createWordPicks<T>(): WordPicks<T> {
       if (before) call(byLine.get(before.line));
       if (range && range.line !== before?.line) call(byLine.get(range.line));
     },
+    draggedAt: (line, token) => (dragged && dragged.line === line && token >= dragged.from && token <= dragged.to ? dragged : null),
     say: (word) => {
       const before = said;
       if (before === word || (before && word && before.line === word.line && before.token === word.token)) return;

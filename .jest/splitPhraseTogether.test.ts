@@ -77,7 +77,9 @@ function above(node: unknown): Record<string, string[]> {
     const kids = [el.props?.children].flat(5);
     // A word is a View holding an annotation View and the word's Text
     const annotation = kids.find((k: any) => k?.type === 'View');
-    const wordText = kids.find((k: any) => k?.type === 'Text' && k.props?.onPress !== undefined || (k?.type === 'Text' && k.props?.style?.lineHeight));
+    // The word's Text sits in a View of its own, which its selection frame hugs
+    const inner = kids.flatMap((k: any) => (k?.type === 'View' && k !== annotation ? [k.props?.children].flat(5) : []));
+    const wordText = inner.find((k: any) => k?.type === 'Text' && (k.props?.onPress !== undefined || k.props?.style?.lineHeight));
     if (el.type === 'View' && annotation && wordText) {
       const strings: string[] = [];
       const collect = (x: any) => {

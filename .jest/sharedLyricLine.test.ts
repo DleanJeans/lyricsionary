@@ -18,7 +18,7 @@ vi.mock('../src/utils/preloadedIpa', () => ({
 }));
 
 import { renderLyricLine, type LyricLineInput } from '../src/components/LyricLineWords';
-import PickInk, { SaidBand } from '../src/components/PickInk';
+import PickInk, { SaidBand, WordOutline, outlineShape } from '../src/components/PickInk';
 import { createWordPicks } from '../src/utils/wordPicks';
 import { buildLangCtx } from '../src/utils/langCtx';
 import { pickWordContext } from '../src/utils/meaningDisplay';
@@ -90,6 +90,20 @@ function texts(node: unknown, inherited?: string, out: Drawn[] = [], press?: unk
   return out;
 }
 
+/** The words a drawn line frames, each with its frame's shape (outlineShape) */
+function framed(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) node.forEach((child) => framed(child, out));
+  else if (React.isValidElement(node)) {
+    const props = node.props as any;
+    if (node.type === WordOutline) {
+      const shape = outlineShape(props.picks, props.word, props.line, props.token, props.selected);
+      if (shape) out.push(props.word + (shape.trim() ? `:${shape.trim()}` : ''));
+    } else if (node.type === PickInk) framed(props.draw(false), out);
+    else framed(props.children, out);
+  }
+  return out;
+}
+
 describe('a lyric line drawn by the shared code (Learn and Look Up context cards)', () => {
   const words = [
     entry('une', 'Seen', 'a'),
@@ -98,13 +112,14 @@ describe('a lyric line drawn by the shared code (Learn and Look Up context cards
     entry('qui', 'Known', 'that'),
   ];
 
-  it('colors each saved word by its level and the page word as selected', () => {
+  it('colors each saved word by its level and frames the selected one, which keeps its color', () => {
     const drawn = texts(draw(words));
     const colorOf = (text: string) => drawn.find((d) => d.text === text)?.color;
     expect(colorOf('Une')).toBe(getMasteryLevelColor('Seen'));
     expect(colorOf('se')).toBe(getMasteryLevelColor('Recognized'));
     expect(colorOf('qui')).toBe(getMasteryLevelColor('Known'));
-    expect(colorOf('gondole')).toBe(Colors.primary);
+    expect(colorOf('gondole')).toBe(getMasteryLevelColor('Recalled'));
+    expect(framed(draw(words))).toEqual(['gondole']);
   });
 
   it('shows the meaning and IPA above saved words, and a meaning from the translation above an unsaved one', () => {
@@ -193,38 +208,36 @@ describe('justified line', () => {
   });
 });
 
-describe('picked and dragged words (LYR-330)', () => {
+describe('picked and dragged words (LYR-330, framed since LYR-463)', () => {
   const words = [entry('gondole', 'Seen', 'curls')];
-  const drawPicked = (text: string, picks = createWordPicks<string>()) => {
-    const colors = () => {
-      const lit = (node: any): any =>
-        Array.isArray(node) ? node.map(lit)
-        : !React.isValidElement(node) ? node
-        : (node as any).type === PickInk ? lit((node as any).props.draw(picks.isLit((node as any).props.word, (node as any).props.line, (node as any).props.token)))
-        : React.cloneElement(node as any, undefined, lit((node as any).props.children));
-      return texts(lit(draw(words, { text, selectedWord: null, selectedLineIndex: null, picks }))).filter((t) => t.color === Colors.primary).map((t) => t.text).join('|');
-    };
-    return { picks, colors };
-  };
-
-  it('a picked word lights with the punctuation around and after it, everywhere it is', () => {
-    const { picks, colors } = drawPicked('(Gondole) qui se gondole ?');
-    expect(colors()).toBe('');
-    picks.toggle('gondole', '');
-    expect(colors()).toBe('(|Gondole|)|gondole| ?');
-    picks.clear();
-    expect(colors()).toBe('');
+  const drawPicked = (text: string, picks = createWordPicks<string>()) => ({
+    picks,
+    frames: () => framed(draw(words, { text, selectedWord: null, selectedLineIndex: null, picks })).join('|'),
   });
 
-  it('a drag lights the tokens under it, both parts of l’envers with its comma', () => {
-    const { picks, colors } = drawPicked("à l'envers, oui");
-    picks.drag({ line: 0, from: 2, to: 2 });
-    expect(colors()).toBe("l'|envers|,");
-    picks.drag({ line: 1, from: 2, to: 2 });
-    expect(colors()).toBe('');
+  it('frames a picked word everywhere it is', () => {
+    const { picks, frames } = drawPicked('(Gondole) qui se gondole ?');
+    expect(frames()).toBe('');
+    picks.toggle('gondole', '');
+    expect(frames()).toBe('gondole|gondole');
+    picks.clear();
+    expect(frames()).toBe('');
+  });
+
+  it('joins the frames of the words a finger drags over', () => {
+    const { picks, frames } = drawPicked('se gondole, oui');
+    picks.drag({ line: 0, from: 0, to: 4 });
+    expect(frames()).toBe('se:after|gondole:before after|oui:before');
+    picks.drag({ line: 1, from: 0, to: 4 });
+    expect(frames()).toBe('');
     picks.drag(null);
+    expect(frames()).toBe('');
+  });
+
+  it('frames only the picked part of an elided word', () => {
+    const { picks, frames } = drawPicked("à l'envers, oui");
     picks.toggle('envers', '');
-    expect(colors()).toBe('envers|,');
+    expect(frames()).toBe('envers');
   });
 });
 

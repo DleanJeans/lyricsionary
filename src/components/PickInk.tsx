@@ -4,9 +4,8 @@ import { Colors, Tint } from '../constants/theme';
 import type { WordPicks } from '../utils/wordPicks';
 
 /**
- * The colored part of a word in a lyric line, drawn again by itself when the word is picked, let go, dragged
- * over (LYR-330) or said by the voice reading the page (LYR-419), without drawing its line or the screen. `draw`
- * is told whether to light the word, and whether the voice is saying it.
+ * The colored part of a word in a lyric line, drawn again by itself when the voice reading the page says it
+ * (LYR-419), without drawing its line or the screen. Picking and dragging only draw its frame (WordOutline).
  */
 export default function PickInk({ picks, word, line, token, draw }: {
   picks: WordPicks<any>;
@@ -14,12 +13,12 @@ export default function PickInk({ picks, word, line, token, draw }: {
   word: string;
   line: number;
   token: number;
-  draw: (lit: boolean, said?: boolean) => ReactNode;
+  draw: (said?: boolean) => ReactNode;
 }) {
   const subscribe = useCallback((listener: () => void) => picks.onWord(word, line, listener), [picks, word, line]);
-  const inkOf = () => (picks.isSaid(line, token) ? 'said' : picks.isLit(word, line, token) ? 'lit' : '');
-  const ink = useSyncExternalStore(subscribe, inkOf, inkOf);
-  return <>{draw(ink === 'lit', ink === 'said')}</>;
+  const isSaid = () => picks.isSaid(line, token);
+  const said = useSyncExternalStore(subscribe, isSaid, isSaid);
+  return <>{draw(said)}</>;
 }
 
 /** Behind a word of the sentence the voice is saying (LYR-419): a soft band, solid under the word it's at */
@@ -34,3 +33,60 @@ export function SaidBand({ picks, line, token, height }: { picks: WordPicks<any>
     />
   );
 }
+
+/** A word's frame: '' for none, else whether it's open towards the word before and after it, e.g. ' after' */
+export function outlineShape(picks: WordPicks<any> | undefined, word: string, line: number, token: number, selected: boolean): string {
+  const dragged = picks?.draggedAt(line, token);
+  if (dragged) return `${token > dragged.from ? 'before' : ''} ${token < dragged.to ? 'after' : ''}`;
+  return selected || picks?.isLit(word, line, token) ? ' ' : '';
+}
+
+/**
+ * The frame around a selected word (LYR-463): the tapped word, a picked one, or the words a finger is dragging
+ * over, whose frames are open towards each other and reach over the space, so they read as one. It sits over the
+ * word's text without taking room, so nothing moves when it shows.
+ */
+export function WordOutline({ picks, word, line, token, selected, height, reach, rtl }: {
+  picks?: WordPicks<any>;
+  word: string;
+  line: number;
+  token: number;
+  /** The word is the screen's tapped word */
+  selected: boolean;
+  height: number;
+  /** How far an open side reaches towards the next word */
+  reach: number;
+  rtl?: boolean;
+}) {
+  const subscribe = useCallback((listener: () => void) => (picks ? picks.onWord(word, line, listener) : () => {}), [picks, word, line]);
+  const shapeOf = () => outlineShape(picks, word, line, token, selected);
+  const shape = useSyncExternalStore(subscribe, shapeOf, shapeOf);
+  if (!shape) return null;
+  const [before, after] = shape.split(' ');
+  const openLeft = !!(rtl ? after : before);
+  const openRight = !!(rtl ? before : after);
+  return (
+    <View
+      pointerEvents="none"
+      testID="word-outline"
+      style={[
+        {
+          position: 'absolute',
+          left: openLeft ? 0 : -OUTLINE_OUTSET,
+          right: openRight ? -reach : -OUTLINE_OUTSET,
+          // Short of the top: the meaning and IPA above a word overlap its line box
+          bottom: 2,
+          height: height - 6,
+          borderWidth: OUTLINE_WIDTH,
+          borderColor: Colors.selectionOutline,
+          borderRadius: 6,
+        },
+        openLeft && { borderLeftWidth: 0, borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
+        openRight && { borderRightWidth: 0, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
+      ]}
+    />
+  );
+}
+
+const OUTLINE_WIDTH = 1.5;
+const OUTLINE_OUTSET = 2;

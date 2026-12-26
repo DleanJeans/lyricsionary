@@ -14,23 +14,24 @@ vi.mock('../src/components/Text', () => ({ Text: 'Text', TextInput: 'TextInput' 
 vi.mock('../src/utils/preloadedIpa', () => ({ getPreloadedIpa: () => undefined, getPreloadedWord: () => undefined }));
 
 import { renderLyricLine } from '../src/components/LyricLineWords';
-import PickInk from '../src/components/PickInk';
+import PickInk, { WordOutline, outlineShape } from '../src/components/PickInk';
 import { createWordPicks } from '../src/utils/wordPicks';
 import { buildLangCtx } from '../src/utils/langCtx';
-import { Colors } from '../src/constants/theme';
 import type { WordEntry } from '../src/types';
 
 /** Every pressable text in a drawn line, with its own string and color */
-function pressables(node: unknown, out: { text: string; color?: string; press: () => void }[] = []) {
-  if (Array.isArray(node)) node.forEach((child) => pressables(child, out));
+function pressables(node: unknown, out: { text: string; color?: string; press: () => void }[] = [], frames: string[] = []) {
+  if (Array.isArray(node)) node.forEach((child) => pressables(child, out, frames));
+  else if (React.isValidElement(node) && node.type === WordOutline) {
+    const { picks, word, line, token, selected } = node.props as React.ComponentProps<typeof WordOutline>;
+    if (outlineShape(picks, word, line, token, selected)) frames.push(word);
+  }
   else if (React.isValidElement(node) && node.type === PickInk) {
-    // Each colored part asks the picks whether to light (LYR-330)
-    const { picks, word, line, token, draw } = node.props as React.ComponentProps<typeof PickInk>;
-    pressables(draw(picks.isLit(word, line, token)), out);
+    pressables((node.props as React.ComponentProps<typeof PickInk>).draw(false), out, frames);
   } else if (React.isValidElement(node)) {
     const props = node.props as { onPress?: () => void; children?: unknown; style?: { color?: string } };
     if (props.onPress && typeof props.children === 'string') out.push({ text: props.children, color: props.style?.color, press: props.onPress });
-    pressables(props.children, out);
+    pressables(props.children, out, frames);
   }
   return out;
 }
@@ -41,6 +42,7 @@ function draw(text: string, language: string, markMode: boolean, picked: string[
   const picks = createWordPicks<string>();
   if (markMode) picks.start();
   for (const word of picked) picks.add(word, word);
+  const frames: string[] = [];
   const parts = pressables(renderLyricLine({
     text,
     lineIndex: 0,
@@ -63,12 +65,12 @@ function draw(text: string, language: string, markMode: boolean, picked: string[
     selectedOccurrence: 1,
     picks,
     onWordPress: (word) => tapped.push(word),
-  } as Parameters<typeof renderLyricLine>[0]));
+  } as Parameters<typeof renderLyricLine>[0]), [], frames);
   const tap = (part: string) => {
     parts.find((p) => p.text === part)!.press();
     return tapped.at(-1);
   };
-  return { tap, colorOf: (part: string) => parts.find((p) => p.text === part)!.color, ctx };
+  return { tap, frames, ctx };
 }
 
 describe('picking an elided word (LYR-334)', () => {
@@ -86,10 +88,9 @@ describe('picking an elided word (LYR-334)', () => {
     }
   });
 
-  it('colors only the picked part', () => {
+  it('frames only the picked part', () => {
     const line = draw("l'Amérique", 'French', true, ['amérique']);
-    expect(line.colorOf('Amérique')).toBe(Colors.primary);
-    expect(line.colorOf("l'")).not.toBe(Colors.primary);
+    expect(line.frames).toEqual(['amérique']);
   });
 
   it('picks the part after the elided start when dragged across', () => {

@@ -22,6 +22,8 @@ export const Colors = {
   success: '#00B894',
   warning: '#FDCB6E',
   white: '#FFFFFF',
+  /** The frame around a selected word (LYR-463). Opaque, so frames that overlap don't show a brighter joint */
+  selectionOutline: '#C3C3C7',
   // Mastery level colors
   masterySeen: '#FF6B6B',          // Red-orange
   masteryRecognized: '#FDCB6E',    // Yellow

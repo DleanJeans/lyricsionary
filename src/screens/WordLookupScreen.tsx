@@ -57,7 +57,7 @@ import IpaBoxes, { dashedBox } from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { closesIntoPeek } from '../utils/books/peek';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
-import { isHiddenBlank } from '../utils/hiddenBlankSense';
+import { followLineMeanings, isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
 import { wordMeanings } from '../utils/wordMeanings';
 import { Colors, ui, Radius } from '../constants/theme';
@@ -951,7 +951,13 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     // The spinner is drawn before the save's work starts: the saved word redraws every screen that shows words
     setIsSaving(true);
     perfMark('save word tapped');
-    const savedKey = formKey;
+    // The base form's copy of a meaning changed on this word's line changes with it
+    const senses = followLineMeanings(findExistingWord()?.contexts ?? [], wordSenses);
+    const followed = senses.some((b, i) => b !== wordSenses[i]);
+    if (followed) setWordSenses(senses);
+    const savedKey = followed
+      ? saveSnapshotKey({ language, pronunciation, pronunciationPT: isPortuguese ? pronunciationPT : '', note, senses })
+      : formKey;
     formResetRef.current = false;
     await afterPaint(() => {});
     // Every change is made in memory in this one go, so the screens are drawn once; the writes to storage
@@ -971,13 +977,13 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           isPortuguese ? pronunciationPT : undefined
         ));
         // Cards that belong to the base or another form are saved back on that word
-        const owners = new Set(wordSenses.map((b) => b.ownerId).filter((id): id is string => !!id));
+        const owners = new Set(senses.map((b) => b.ownerId).filter((id): id is string => !!id));
         const savedNow = findExistingWord();
         const mates = savedNow ? groupMates(useStore.getState().words, savedNow) : [];
         for (const mate of mates) {
           // A base set just now isn't in the form, so its contexts are left alone
           if (!owners.has(mate.id) && (!loadedMatesRef.current.has(mate.id) || !mate.contexts.length)) continue;
-          const kept = wordSenses.filter((b) => filled(b) && b.ownerId === mate.id).map(toContext);
+          const kept = senses.filter((b) => filled(b) && b.ownerId === mate.id).map(toContext);
           if (JSON.stringify(kept) !== JSON.stringify(mate.contexts)) writes.push(updateWordEntry(mate.id, { contexts: kept }));
         }
         // The note is kept apart from what addOrUpdateWord merges
@@ -1241,7 +1247,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   // Looked for once the details are drawn: a common word is in many lines of many songs
   const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions, tab !== 'meanings');
   const meaningPills = useMemo(
-    () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
+    // Only the contexts that have a card: a base form's hidden meaning isn't counted
+    () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]
   );
   // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)

@@ -1,4 +1,5 @@
 import { meaningKey } from './wordMeanings';
+import type { PartOfSpeech } from './partOfSpeech';
 
 /** The empty "Not from a song" context a word opened without a line starts with: not shown until it's used (LYR-145) */
 export const isHiddenBlank = (block: { blank?: boolean; context: string; definition: string }) =>
@@ -26,3 +27,26 @@ export const isHiddenBare = (block: Sense, all: Sense[]) => {
   if (block.ownerId) return lines.length > 0;
   return lines.some((other) => meaningKey(other.definition) === meaningKey(block.definition));
 };
+
+/**
+ * A base form is saved with a copy of the meaning its form had (LYR-299). Changing that meaning on the form's line
+ * changes the copy too, unless another line still uses the old one. `stored` is the form's contexts as saved
+ */
+export function followLineMeanings<T extends Sense & { occurrence?: number; partOfSpeech?: PartOfSpeech }>(
+  stored: { context: string; definition?: string; songId?: string; bookId?: string; occurrence?: number }[],
+  senses: T[]
+): T[] {
+  const place = (s: { context: string; songId?: string; bookId?: string; occurrence?: number }) =>
+    [s.context, s.songId ?? '', s.bookId ?? '', s.occurrence || 1].join('\u0000');
+  const used = new Set(senses.filter((s) => s.context.trim()).map((s) => meaningKey(s.definition)));
+  return senses.map((sense) => {
+    const key = meaningKey(sense.definition);
+    if (!sense.ownerId || !key || sense.context.trim() || sense.songId || sense.bookId || sense.emoji || sense.ipa || used.has(key)) return sense;
+    for (const was of stored) {
+      if (!was.context.trim() || meaningKey(was.definition) !== key) continue;
+      const now = senses.find((s) => !s.ownerId && place(s) === place(was) && s.definition.trim());
+      if (now) return { ...sense, definition: now.definition, partOfSpeech: now.partOfSpeech };
+    }
+    return sense;
+  });
+}

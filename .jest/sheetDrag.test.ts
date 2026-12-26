@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { draggedHeight, releasedHeight, visibleHeight , keyboardCover } from '../src/utils/sheetDrag';
+import { draggedHeight, releasedHeight, visibleHeight, keyboardCover } from '../src/utils/sheetDrag';
 
 const sheet = readFileSync(join(__dirname, '..', 'src/components/WordSheet.tsx'), 'utf8');
 

@@ -1,9 +1,10 @@
 import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
+import { useKeyboardTop } from '../hooks/useKeyboardTop';
 import { draggedHeight, keyboardCover, releasedHeight, visibleHeight } from '../utils/sheetDrag';
 import { sheetInset } from '../utils/sheetInset';
 
@@ -36,7 +37,7 @@ export const BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' } as const
  * closing, it slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's
  * content (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
  *
- * While the keyboard is up (typing a meaning on the card, LYR-335) the sheet sits on top of it, as tall as its
+ * While the keyboard is up (typing a meaning on the card, LYR-335, LYR-416) the sheet sits on top of it, as tall as its
  * content needs, and goes back down when the keyboard hides.
  *
  * The sheet is always laid out at its biggest and hangs below the bottom edge, cut off there; resizing only
@@ -119,17 +120,13 @@ export default function WordSheet({
   const [covered, setCovered] = useState(0);
   const coveredRef = useRef(0);
   coveredRef.current = covered;
+  const keyboardTop = useKeyboardTop();
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', (e) => {
-      // The room as measured already ends above a keyboard that was up, so what it was lifted by is added back
-      roomRef.current?.measureInWindow((_x, y, _width, h) => setCovered(keyboardCover(y + h + coveredRef.current, e.endCoordinates.screenY)));
-    });
-    const hide = Keyboard.addListener('keyboardDidHide', () => setCovered(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+    if (keyboardTop === null) setCovered(0);
+    // The room as measured already ends above a keyboard that was up, so what it was lifted by is added back. Not
+    // measureInWindow: on Android that leaves out the status bar, which the keyboard's top edge counts
+    else roomRef.current?.measure((_x, _y, _width, h, _pageX, pageY) => setCovered(keyboardCover(pageY + h + coveredRef.current, keyboardTop)));
+  }, [keyboardTop]);
   const lifted = useRef(false);
   useEffect(() => {
     if (covered > 0 && parentHeight) {

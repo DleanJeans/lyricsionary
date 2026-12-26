@@ -5,7 +5,7 @@ import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
-import { restsIn, SAY_LINE_TYPE, sayLineWords, type SayLineWord } from '../utils/sayLine';
+import { restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import { BelowMark } from './MoreBelowScroll';
 import { useLinePlayback } from './PlayLineButton';
 import SayLine from './SayLine';
@@ -20,6 +20,9 @@ interface Props {
   /** The whole line's panel is open, in place of the say-it row */
   open: boolean;
   onOpen: (open: boolean) => void;
+  /** How far the open panel got, so it comes back that way after a reload (LYR-417) */
+  progress?: SavedSayLine;
+  onProgress: (progress: SavedSayLine) => void;
   /** The line's other words already said on their own */
   others: string[];
   /** What saying the whole line earned, once done */
@@ -33,7 +36,7 @@ interface Props {
  * its own, for what saying it anywhere earns, then the whole line (Learn's Say the line) for a bonus on
  * every saved word once each word of it is right.
  */
-export default function SayMore({ entry, line, song, open, onOpen, others, lineEarned, onOther, onLine }: Props) {
+export default function SayMore({ entry, line, song, open, onOpen, progress, onProgress, others, lineEarned, onOther, onLine }: Props) {
   const words = useStore((s) => s.words);
   const recordWordSaid = useStore((s) => s.recordWordSaid);
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
@@ -65,6 +68,8 @@ export default function SayMore({ entry, line, song, open, onOpen, others, lineE
             onLine(earned);
           },
         }}
+        kept={progress}
+        onProgress={onProgress}
         style={styles.line}
       />
     );

@@ -33,6 +33,44 @@ export interface SayLineWord {
   bonus?: number;
 }
 
+/** Say the whole line partway through, kept with an answered review question so a reload brings it back as it was (LYR-417) */
+export interface SavedSayLine {
+  /** When the panel opened, which the words' resting times count from */
+  opened: number;
+  /** The words with what each earned or could earn as the panel opened: the ones said since rest, so working it out again would lose their points */
+  words: Omit<SayLineWord, 'entry'>[];
+  /** Which words were said, and which of them earned their points already, by position */
+  said: number[];
+  earned: number[];
+  tries: number;
+  /** Saying it again after the whole line was said: nothing more to earn */
+  practice?: boolean;
+}
+
+/** A hint of the say-it row, each 5 off the 25: the word's IPA, or its recording played */
+export type SayItHint = 'ipa' | 'audio';
+
+/** The say-it row's state, kept with the answered question so a reload or Back from Look up brings it back */
+export interface SayItState {
+  hints: SayItHint[];
+  said: boolean;
+  /** The Speaking points saying it added */
+  earned?: number;
+  /** The line's other saved words said on their own after it (LYR-374) */
+  others?: string[];
+  /** Say the whole line is open in place of the row, and how far it got */
+  lineOpen?: boolean;
+  line?: SavedSayLine;
+  /** What saying the whole line earned, once every word was right */
+  lineEarned?: number;
+}
+
+/** The kept panel's words with their saved words found again, or null when the line now splits into other words */
+export function resumedLineWords(fresh: SayLineWord[], kept: SavedSayLine | undefined): SayLineWord[] | null {
+  if (!kept || kept.words.length !== fresh.length || !fresh.every((w, i) => w.start === kept.words[i].start && w.text === kept.words[i].text)) return null;
+  return fresh.map((w, i) => ({ ...kept.words[i], entry: w.entry }));
+}
+
 /**
  * What a word earns in a line said after a review answer (LYR-374): its own points, unless it was
  * already said on its own there (`said`), plus the bonus for getting the whole line right.

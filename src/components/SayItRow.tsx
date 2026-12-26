@@ -5,6 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Colors, Radius } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
+import type { SayItHint, SayItState } from '../utils/sayLine';
 import { sayItGain, sayItPoints } from '../utils/skills';
 import HintButton from './HintButton';
 import { BelowMark, useBelowMark } from './MoreBelowScroll';
@@ -12,24 +13,10 @@ import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from '
 import { Text } from './Text';
 import { AnswerAudio } from './WordQuiz';
 
-/** A hint of the say-it row, each 5 off the 25: the word's IPA, or its recording played */
-export type SayItHint = 'ipa' | 'audio';
 const HINTS: { hint: SayItHint; icon: string; label: string }[] = [
   { hint: 'ipa', icon: 'text-outline', label: 'Show IPA' },
   { hint: 'audio', icon: 'volume-medium-outline', label: 'Play audio' },
 ];
-
-/** The say-it row's state, kept with the answered question so a reload brings it back */
-export interface SayItState {
-  hints: SayItHint[];
-  said: boolean;
-  /** The Speaking points saying it added */
-  earned?: number;
-  /** The line's other saved words said on their own after it (LYR-374) */
-  others?: string[];
-  /** What saying the whole line earned, once every word was right */
-  lineEarned?: number;
-}
 
 /**
  * After a right review answer (LYR-205): say the word into the mic for its next Speaking quiz's points, so

@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
-import { liveSaid, newlySaid, restsIn, sayLineWords, type SayLineWord } from '../utils/sayLine';
+import { liveSaid, newlySaid, restsIn, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { Text } from './Text';
@@ -25,6 +25,9 @@ interface Props {
    * bonus, and what to do once every word is right, with the bonus words and everything earned here
    */
   review?: { said: ReadonlySet<string>; onDone: (bonusIds: string[], earned: number) => void };
+  /** How far it got before a reload (LYR-417), and told after each try so it can be kept */
+  kept?: SavedSayLine;
+  onProgress?: (progress: SavedSayLine) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -34,12 +37,16 @@ interface Props {
  * for the next try, so saying just those is enough. Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
-export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, review, style }: Props) {
+export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, review, kept, onProgress, style }: Props) {
   // Worked out once when the panel opens: a word said here rests its Speaking, which shouldn't turn its own chip grey
-  const [opened] = useState(() => Date.now());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const words = useMemo(() => sayLineWords(line, findEntry, opened, review?.said), [line]);
-  const [said, setSaid] = useState<ReadonlySet<number>>(new Set());
+  const [opened] = useState(() => kept?.opened ?? Date.now());
+  const { words, resumed } = useMemo(() => {
+    const fresh = sayLineWords(line, findEntry, opened, review?.said);
+    const back = resumedLineWords(fresh, kept);
+    return { words: back ?? fresh, resumed: back ? kept : undefined };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [line]);
+  const [said, setSaid] = useState<ReadonlySet<number>>(() => new Set(resumed?.said));
   // Green so far in the try going on. A word stays green even if the recognizer changes its mind about it, and counts when the try ends
   const [live, setLive] = useState<ReadonlySet<number>>(new Set());
   const liveRef = useRef(live);
@@ -52,12 +59,17 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     const fresh = liveSaid(words, text, saidRef.current).filter((i) => !saidRef.current.has(i) && !liveRef.current.has(i));
     if (fresh.length) setLiveSaid(new Set([...liveRef.current, ...fresh]));
   };
-  const [tries, setTries] = useState(0);
+  const [tries, setTries] = useState(resumed?.tries ?? 0);
   // Say it again, once the whole line was said: practice, nothing more to earn
-  const [practice, setPractice] = useState(false);
+  const [practice, setPractice] = useState(!!resumed?.practice);
   const saidRef = useRef(said);
   saidRef.current = said;
-  const earnedRef = useRef(new Set<number>());
+  const earnedRef = useRef(new Set<number>(resumed?.earned));
+  useEffect(() => {
+    if (tries === 0 && !practice) return;
+    onProgress?.({ opened, words: words.map(({ entry, ...word }) => word), said: [...said], earned: [...earnedRef.current], tries, ...(practice ? { practice } : {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [said, tries, practice]);
 
   const done = words.length > 0 && said.size === words.length;
   const onHeard = (alternatives: string[]) => {

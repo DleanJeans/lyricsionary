@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { notifyStored } from '../services/storageWrites';
 import { resumedReviewItem, type ReviewItem, type ReviewSong, type ReviewWay } from './reviewQuiz';
 import { SKILLS, type Skill } from './skills';
+import type { SayItState } from './sayLine';
 import type { WordEntry } from '../types';
 
 const KEY = '@lyricsionary_review_progress';
@@ -46,6 +47,8 @@ export interface SavedAnswer {
   /** Hints taken before the answer, and whether a typed quiz was switched to picking from 4 */
   hints?: number;
   pickSwitched?: boolean;
+  /** Its bonus Speaking quiz and Say the whole line, as they were left (LYR-417) */
+  sayIt?: SayItState;
 }
 
 /** A built quiz without its word (found again by `entryId`), for keeping it across a reload */

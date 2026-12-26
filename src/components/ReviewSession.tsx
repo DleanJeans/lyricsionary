@@ -24,7 +24,7 @@ import { endReview, getHostedReview, startReview } from '../navigation/reviewHos
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
-import { offersSayIt } from '../utils/sayLine';
+import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
 import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, sayItGain, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
@@ -53,10 +53,11 @@ import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
 import DelayedReveal, { HINT_DELAY_MS, useDelayed } from './DelayedReveal';
 import PullDown from './PullDown';
-import SayItRow, { type SayItState } from './SayItRow';
+import SayItRow from './SayItRow';
 import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
 import { canAskSpeaking } from '../services/speechRecognition';
+import { writesDone } from '../services/storageWrites';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
@@ -282,8 +283,10 @@ interface QuestionState {
   sayHints?: SayHint[];
   /** "I can't say it" was tapped: the word shows and plays, to be said after hearing it */
   cantSay?: boolean;
-  /** The say-it row after a right answer (LYR-205): its hints and whether the word was said */
+  /** The say-it row after a right answer (LYR-205), and Say the whole line under it */
   sayIt?: SayItState | null;
+  /** The same as it was once the points earned there were written: what a reload brings back (LYR-417) */
+  sayItSaved?: SayItState | null;
 }
 
 /** A speaking gap quiz's hints (LYR-201): meanings over the line's words, the translation, then the meaning highlighted in it */
@@ -944,7 +947,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // The quiz's state, kept while it's hidden, since hiding the dialog unmounts it
   const quizState = useRef<{ key: string; state: any } | null>(resumed ? { key: resumed.key, state: { ...resumed.answer.state, fromReload: true } } : null);
   // The question's own part of an answered quiz (hints taken, a typed quiz switched to picking), kept with it across a reload
-  const questionState = useRef<QuestionState | null>(resumed ? { key: resumed.key, hints: resumed.answer.hints ?? 0, pickSwitched: !!resumed.answer.pickSwitched } : null);
+  const questionState = useRef<QuestionState | null>(resumed ? { key: resumed.key, hints: resumed.answer.hints ?? 0, pickSwitched: !!resumed.answer.pickSwitched, sayIt: resumed.answer.sayIt, sayItSaved: resumed.answer.sayIt } : null);
   // The screen the review was opened on, which it goes back to before showing again (returnToScreen)
   const homeScreen = useRef<string | undefined>(undefined);
   // Brings it back; one function for this review, so another review's resume isn't cleared when this one closes
@@ -1113,6 +1116,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
       state,
       ...(question?.hints ? { hints: question.hints } : {}),
       ...(question?.pickSwitched ? { pickSwitched: true } : {}),
+      ...(question?.sayItSaved ? { sayIt: question.sayItSaved } : {}),
     };
   };
   const saveProgress = useRef(() => {});
@@ -1754,11 +1758,36 @@ function ReviewQuestion({
   // The saved word, not the one queued: its Speaking may have been earned in an earlier question's line
   const sayable = useMemo(() => !practice && !speak && !listen && !ipa && offersSayIt(useStore.getState().words.find((w) => w.id === entry.id) ?? entry, item.typeId, Date.now()), [entry, ipa, item.typeId, listen, practice, speak]);
   const offersSay = sayable && canAskSpeaking();
-  const [lineOpen, setLineOpen] = useState(false);
+  const lineOpen = !!sayIt?.lineOpen;
+  // Said, hinted, opened or closed: remembered, so a reload brings them back as they are (LYR-417). Only once
+  // the words' new points are written, a moment later: a reload before that would show points that were lost
+  const sayItSaved = useRef<SayItState | null>(kept?.sayItSaved ?? kept?.sayIt ?? null);
+  const sayItRecorded = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    if (!sayIt) return;
+    let latest = true;
+    void sayItRecorded.current
+      .catch(() => {})
+      .then(writesDone)
+      .then(() => {
+        if (!latest) return;
+        sayItSaved.current = sayIt;
+        if (questionState?.current?.key === questionKey) questionState.current.sayItSaved = sayIt;
+        onQuizStateChange?.();
+      });
+    return () => {
+      latest = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sayIt]);
   // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
   const sayItOpen = !!sayIt && !sayIt.said;
   const answeredRight = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
-    if (correct && offersSay) setSayIt({ hints: [], said: false });
+    if (correct && offersSay) {
+      const offered: SayItState = { hints: [], said: false };
+      sayItSaved.current = offered;
+      setSayIt(offered);
+    }
     onAnswered(correct, partial, details);
   };
   // A listening quiz's recording played through once: from here the answer is timed (LYR-279)
@@ -1768,9 +1797,9 @@ function ReviewQuestion({
     const earned = sayItGain(word, hints, Date.now());
     setSayIt((was) => (was ? { ...was, said: true, earned } : was));
     // The answer itself is saved first, so saying it adds to it rather than being written over
-    void flushPendingQuizSaves().then(() => useStore.getState().recordSayIt(entry.id, hints));
+    sayItRecorded.current = flushPendingQuizSaves().then(() => useStore.getState().recordSayIt(entry.id, hints));
   };
-  if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay, sayIt };
+  if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay, sayIt, sayItSaved: sayItSaved.current };
   // The hints wait 10 seconds, to give the answer a try first; a quiz coming back with one taken shows them at once
   const hintsReady = useDelayed(HINT_DELAY_MS, hints > 0 || sayHints.length > 0 || pickSwitched);
   const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
@@ -2224,7 +2253,9 @@ function ReviewQuestion({
                   line={line}
                   song={song}
                   open={lineOpen}
-                  onOpen={setLineOpen}
+                  onOpen={(open) => setSayIt((was) => (was ? { ...was, lineOpen: open, line: undefined } : was))}
+                  progress={sayIt.line}
+                  onProgress={(progress) => setSayIt((was) => (was ? { ...was, line: progress } : was))}
                   others={sayIt.others ?? []}
                   lineEarned={sayIt.lineEarned}
                   onOther={(id) => setSayIt((was) => (was ? { ...was, others: [...(was.others ?? []), id] } : was))}

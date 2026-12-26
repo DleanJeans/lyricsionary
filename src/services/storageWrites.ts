@@ -41,6 +41,12 @@ export function persist(key: string, value: string | (() => string)): Promise<vo
   });
 }
 
+/** Resolves once the values waiting now are written, without hurrying them */
+export function writesDone(): Promise<void> {
+  const waiting = [...pending.values()].map(({ waiters }) => new Promise<void>((resolve) => waiters.push({ resolve, reject: () => resolve() })));
+  return Promise.all(waiting).then(() => storageWriteQueue);
+}
+
 /** Writes every waiting value now, e.g. before a backup reads storage or the app goes to the background */
 export function flushWrites(): Promise<void> {
   if (timer) clearTimeout(timer);

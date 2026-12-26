@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { ENTER_SAVES } from '../utils/enterSaves'
 import { Text, TextInput } from './Text'
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -331,6 +332,7 @@ export default function WordSenseCard({
           </View>
         ) : (
           <TextInput
+            {...ENTER_SAVES}
             style={styles.fieldInput}
             value={context}
             onChangeText={onContextChange}
@@ -377,6 +379,7 @@ export default function WordSenseCard({
         )}
         <View style={styles.contextDefinitionField}>
           <TextInput
+            {...ENTER_SAVES}
             style={[styles.rowInput, canLowercase && styles.fieldInputWithButton]}
             value={shown}
             onChangeText={(typed) => {
@@ -441,6 +444,7 @@ export default function WordSenseCard({
           )}
           {editingIpa ? (
             <TextInput
+              {...ENTER_SAVES}
               style={[styles.typeChip, styles.ipaInput]}
               value={ipa}
               onChangeText={onIpaChange}

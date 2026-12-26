@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ENTER_SAVES } from '../utils/enterSaves';
 import { Text, TextInput } from './Text';
 import { Colors } from '../constants/theme';
 import { splitIpas } from '../utils/ipaList';
@@ -72,6 +73,7 @@ export default function IpaBoxes({ value, onChange, loading, action }: IpaBoxesP
       {boxes.map((ipa, index) => (
         <View key={index} style={[styles.box, focusIndex === index && styles.boxFocused]}>
           <TextInput
+            {...ENTER_SAVES}
             style={styles.input}
             value={ipa}
             onChangeText={(typed) => changeBox(index, typed)}

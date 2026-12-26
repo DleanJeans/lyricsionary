@@ -66,6 +66,7 @@ import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import FoldAway from '../components/FoldAway';
+import { isSaveEnter } from '../utils/enterSaves';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
@@ -1505,6 +1506,22 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const saveHidden = nothingToSave && !isSaving;
   const saveLabelRef = useRef('');
   if (!nothingToSave && !isSaving) saveLabelRef.current = saveButtonLabel(!!existingWord);
+  // Web: Enter in a field presses Save (LYR-462). Caught on the way down, as a TextInput stops the key there
+  const editorRef = useRef<any>(null);
+  const saveOnEnterRef = useRef(() => {});
+  saveOnEnterRef.current = () => {
+    if (!nothingToSave && !isSaving) void handleSave();
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isSaveEnter(e, editorRef.current)) return;
+      // After the field's own Enter has had its turn
+      setTimeout(() => saveOnEnterRef.current(), 0);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   // The speak sheet is open for this lookup only: another word closes it
   const sayOpen = sayFor === lookupKey && !!displayWord;
   const closeSay = useCallback(() => setSayFor(undefined), []);
@@ -1532,7 +1549,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={0}
     >
-      <View style={styles.container}>
+      <View ref={editorRef} style={styles.container}>
       <View
         style={[styles.header, { paddingTop: insets.top + 12 }]}
         onLayout={embedded ? (e) => setHeaderWidth(e.nativeEvent.layout.width) : undefined}

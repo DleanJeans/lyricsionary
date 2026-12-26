@@ -8,7 +8,8 @@ import { Colors, Radius, ui } from '../constants/theme';
 import MarqueeRow from './MarqueeRow';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
-import type { Song } from '../types';
+import type { BookPlace, Song } from '../types';
+import { peekParams } from '../utils/books/peek';
 import { getLineNote } from '../utils/lineNotes';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
@@ -53,6 +54,10 @@ interface WordSenseCardProps {
   songArtist?: string;
   /** The line is from a book: its header shows a book icon */
   fromBook?: boolean;
+  /** The book and place a book context is from: tapping its header opens the reader there */
+  bookLink?: { bookId: string; at: BookPlace };
+  /** The context's book was deleted */
+  bookDeleted?: boolean;
   /** A book context's chapter, shown under its sentence */
   chapterTitle?: string;
   /** The song the line is from, to keep a note on the line there */
@@ -112,6 +117,8 @@ export default function WordSenseCard({
   songTitle,
   songArtist,
   fromBook,
+  bookLink,
+  bookDeleted = false,
   chapterTitle,
   song,
   expanded = true,
@@ -168,11 +175,17 @@ export default function WordSenseCard({
             ...(context.trim() ? { focus: { word, line: context, occurrence } } : {}),
           })
       : undefined;
-  const Header: any = openSong ? TouchableOpacity : View;
+  // A book's title opens its reader at the sentence, without moving the reading place there
+  const openBook =
+    bookLink && !isRemoved
+      ? () => navigation.navigate('Read', peekParams(bookLink.bookId, bookLink.at, navigation.getState(), Date.now()))
+      : undefined;
+  const openSource = openSong ?? openBook;
+  const Header: any = openSource ? TouchableOpacity : View;
   const header = (
     <Header
       style={styles.header}
-      {...(openSong ? { onPress: openSong, accessibilityRole: 'button', accessibilityLabel: `Open ${songTitle} in Learn` } : {})}
+      {...(openSource ? { onPress: openSource, accessibilityRole: 'button', accessibilityLabel: openSong ? `Open ${songTitle} in Learn` : `Open ${songTitle} at this sentence` } : {})}
     >
       <Ionicons name={fromBook ? 'book' : 'musical-notes'} size={14} color={songTitle ? Colors.primaryLight : Colors.textMuted} />
       <MarqueeRow>
@@ -185,7 +198,12 @@ export default function WordSenseCard({
           <Text style={styles.headerArtist}>Not from a song</Text>
         )}
       </MarqueeRow>
-      {openSong ? <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} /> : null}
+      {openSource ? <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} /> : null}
+      {bookDeleted && (
+        <View style={styles.deletedTag}>
+          <Text style={styles.deletedTagText}>DELETED</Text>
+        </View>
+      )}
       {isNew && !isRemoved && (
         <View style={styles.newTag}>
           <Text style={styles.newTagText}>new</Text>
@@ -614,6 +632,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: Colors.success,
+  },
+  deletedTag: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    backgroundColor: 'rgba(255, 107, 107, 0.15)',
+  },
+  deletedTagText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.danger,
   },
   body: {
     padding: 12,

@@ -16,7 +16,8 @@ const HOLD_PLACE = { minIndexForVisible: 0 };
 const isWeb = Platform.OS === 'web';
 
 export interface ReaderListHandle {
-  scrollToRow: (row: number, options?: { animated?: boolean; viewPosition?: number }) => void;
+  /** `offset`: that much further down the row, from the row's height */
+  scrollToRow: (row: number, options?: { animated?: boolean; viewPosition?: number; offset?: (rowHeight: number) => number }) => void;
 }
 
 interface Props {
@@ -66,7 +67,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
   const offset = useRef(0);
   const pageHeight = useRef(0);
   const opened = useRef(false);
-  const target = useRef<{ row: number; animated: boolean; viewPosition: number } | null>({ row: openAt, animated: false, viewPosition: 0 });
+  const target = useRef<{ row: number; animated: boolean; viewPosition: number; offset?: (rowHeight: number) => number } | null>({ row: openAt, animated: false, viewPosition: 0 });
   const shownKey = useRef('');
   const toldScroll = useRef(0);
   const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,7 +95,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     if (!to || !allMeasured()) return;
     target.current = null;
     const { first } = latest.current.drawn;
-    const y = top.current + heightOf(first, to.row - 1) - to.viewPosition * Math.max(0, pageHeight.current - (heights.current[to.row] ?? 0));
+    const y = top.current + heightOf(first, to.row - 1) - to.viewPosition * Math.max(0, pageHeight.current - (heights.current[to.row] ?? 0)) + (to.offset?.(heights.current[to.row] ?? 0) ?? 0);
     if (opened.current || to.row > first) scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: to.animated });
     if (opened.current) return;
     opened.current = true;
@@ -166,11 +167,11 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
   }, [drawn.first]);
 
   useImperativeHandle(ref, () => ({
-    scrollToRow: (row, { animated = false, viewPosition = 0 } = {}) => {
+    scrollToRow: (row, { animated = false, viewPosition = 0, offset } = {}) => {
       if (row < 0 || row >= latest.current.rows.length) return;
       const { first, last } = latest.current.drawn;
       if (row < first || row > last) return reopen(row);
-      target.current = { row, animated, viewPosition };
+      target.current = { row, animated, viewPosition, offset };
       go();
     },
   }));

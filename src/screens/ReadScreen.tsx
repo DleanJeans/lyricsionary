@@ -71,7 +71,7 @@ import { loadPreloadedIpa } from '../utils/preloadedIpa';
 import { keptLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
-import type { BookNote, BookTextSpan, BookText, RootTabParamList, WordEntry } from '../types';
+import type { BookNote, BookPlace, BookTextSpan, BookText, RootTabParamList, WordEntry } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import FootnoteDialog from '../components/FootnoteDialog';
 import { withFlagFont } from '../utils/flagFont';
@@ -98,6 +98,7 @@ import { markReading, setStudyLanguage } from '../services/usageTime';
 import { SessionGoalNotice, SessionPanel, SessionSummary, SessionTimerButton, SessionTimerCorner } from '../components/SessionTimer';
 import Popover, { usePopover } from '../components/Popover';
 import { createPlaceSaver } from '../utils/books/placeSaver';
+import { sentenceShare } from '../utils/books/peek';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
@@ -124,6 +125,10 @@ const ReadRow = React.memo(
   },
   (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig && a.words === b.words,
 );
+
+/** After a look opens: time for the page to settle, and the room left above its sentence */
+const PEEK_SCROLL_MS = 400;
+const PEEK_HEADROOM = 80;
 
 export default function ReadScreen() {
   const navigation = useNavigation<any>();
@@ -236,11 +241,16 @@ export default function ReadScreen() {
   const scrollTarget = useRef<number | null>(null);
 
   // The book named in the address or by Books becomes the current one
+  // Not for a look from a saved context, which leaves the current book as it was
   useEffect(() => {
-    if (route.params?.bookId && route.params.bookId !== currentBookId && books.some((b) => b.id === route.params?.bookId)) {
+    if (!route.params?.peek && route.params?.bookId && route.params.bookId !== currentBookId && books.some((b) => b.id === route.params?.bookId)) {
       openBook(route.params.bookId);
     }
-  }, [route.params?.bookId, currentBookId, books, openBook]);
+  }, [route.params?.peek, route.params?.bookId, currentBookId, books, openBook]);
+  // Whether the page shown is such a look: nothing about where it's scrolled to is saved
+  const peeking = useRef(false);
+  // Whose text is loaded: right after another book is asked for, the last one's is still here
+  const textOf = useRef<string | null>(null);
 
   // The text, read once per book and again when it's rebuilt (LYR-227); the reader opens where it was left, or at the place asked for
   const textAt = books.find((b) => b.id === bookId)?.textAt;
@@ -255,6 +265,7 @@ export default function ReadScreen() {
       .then((loaded) => {
         if (cancelled) return;
         if (!loaded) setLoadError("This book's text isn't on this device.");
+        textOf.current = bookId;
         setText(loaded);
       })
       .catch((e) => !cancelled && setLoadError(`The book couldn't be opened: ${e instanceof Error ? e.message : String(e)}`));
@@ -280,13 +291,27 @@ export default function ReadScreen() {
   // Which opening (book and place asked for) the page shows. The page waits for it, so it's drawn once, at the right
   // place, and not from the chapter's start first (LYR-338)
   const [openedFor, setOpenedFor] = useState<string | null>(null);
+  // A look's sentence still to be scrolled to, and the route's params for the Back button
+  const peekAt = useRef<BookPlace | null>(null);
+  const peekScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekRoute = useRef(route.params);
+  peekRoute.current = route.params;
+  const rowOfRef = useRef<number[]>([]);
+  const paragraphsRef = useRef<string[][]>([]);
+  useEffect(() => () => {
+    if (peekScroll.current) clearTimeout(peekScroll.current);
+  }, []);
   const openingFor = book ? `${book.id}:${route.params?.openKey ?? ''}` : null;
   // The place asked for is used once: a text rebuilt under the open reader reopens at the saved place (LYR-362)
   const askedFor = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (!book || !text || openedFor === openingFor) return;
+    if (!book || !text || textOf.current !== book.id || openedFor === openingFor) return;
     const at = (askedFor.current === openingFor ? undefined : route.params?.at) ?? book.position;
     askedFor.current = openingFor;
+    peeking.current = !!route.params?.peek;
+    // A word tapped before the look isn't on this page
+    if (peeking.current) setSelected(null);
+    peekAt.current = peeking.current ? at : null;
     setChapter(Math.min(at.chapter, text.chapters.length - 1));
     setVisible(null);
     scrollTarget.current = at.paragraph;
@@ -329,6 +354,8 @@ export default function ReadScreen() {
   const shownPaired = paired && !!beside;
   const rows = shownPaired ? matchRows : aloneRows;
   const rowOf = useMemo(() => rowOfParagraph(rows, paragraphs.length), [rows, paragraphs.length]);
+  rowOfRef.current = rowOf;
+  paragraphsRef.current = paragraphs;
   // Each sentence's paired sentence: the meaning above a word and a saved context's translation come from it,
   // as from a song line's translation. Sentences pair one to one, one to two or two to one where the lengths are
   // sure (LYR-237), and a sentence picked in Word Details takes the match's place
@@ -997,7 +1024,7 @@ export default function ReadScreen() {
   // Details and Books again, writes the list and syncs, so saving on every scroll step made scrolling slow
   const placeSaver = useMemo(() => createPlaceSaver((id, place) => useBooks.getState().setPosition(id, place)), []);
   useEffect(() => {
-    if (!visible || !currentBook.current || scrollTarget.current !== null) return;
+    if (!visible || !currentBook.current || scrollTarget.current !== null || peeking.current) return;
     placeSaver.note(currentBook.current.id, { chapter, paragraph: visible.from });
     // Each chapter's own place too, for switching back to it (LYR-355)
     noteChapterPlace(currentBook.current.id, currentBook.current.textAt, chapter, visible.from);
@@ -1026,6 +1053,15 @@ export default function ReadScreen() {
   const openParagraph = scrollTarget.current ?? visible?.from ?? 0;
   const onPageOpened = useCallback(() => {
     scrollTarget.current = null;
+    const to = peekAt.current;
+    peekAt.current = null;
+    if (!to?.sentence) return;
+    // A sentence far down a long paragraph comes into view once the page has settled
+    if (peekScroll.current) clearTimeout(peekScroll.current);
+    peekScroll.current = setTimeout(() => {
+      const share = sentenceShare(paragraphsRef.current[to.paragraph] ?? [], to.sentence!);
+      listRef.current?.scrollToRow(rowOfRef.current[to.paragraph] ?? to.paragraph, { offset: (height) => Math.max(0, share * height - PEEK_HEADROOM) });
+    }, PEEK_SCROLL_MS);
   }, []);
   const windowSize = useWindowDimensions();
   const rowSizes = useMemo(() => rowLengths(rows, paragraphs), [rows, paragraphs]);
@@ -1043,7 +1079,7 @@ export default function ReadScreen() {
       setVisible(null);
       scrollTarget.current = paragraph;
     }
-    if (book) {
+    if (book && !peeking.current) {
       placeSaver.forget(book.id);
       setPosition(book.id, { chapter: next, paragraph });
     }
@@ -1059,7 +1095,9 @@ export default function ReadScreen() {
   );
   useEffect(() => setSearchPos(0), [searchText, chapter]);
   const found = searchOpen && searchScope === 'chapter' ? chapterMatches[searchPos] : undefined;
-  const foundParagraph = found?.paragraph ?? null;
+  // The paragraph a look opened at is tinted like a search match, so its sentence is easy to find
+  const lookedAt = route.params?.peek && route.params.at?.chapter === chapter && openedFor === openingFor ? route.params.at.paragraph : null;
+  const foundParagraph = found?.paragraph ?? lookedAt;
   // The found sentence's paragraph comes into view
   useEffect(() => {
     if (!found) return;
@@ -1319,7 +1357,12 @@ export default function ReadScreen() {
         else if (step === 'menus') useReadingFocus.getState().setHidden(false);
         else if (step === 'pick') backActions.current.exitMarkMode();
         else if (step === 'search') backActions.current.closeSearch();
-        else navigation.navigate('Books');
+        // A look from a saved context goes back to where it started, or to the reading place
+        else if (peekRoute.current?.peek) {
+          const from = peekRoute.current.from;
+          if (from) navigation.navigate(from.name, from.params);
+          else navigation.navigate('Read');
+        } else navigation.navigate('Books');
         return true;
       });
       return () => sub.remove();

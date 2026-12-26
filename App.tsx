@@ -18,7 +18,7 @@ import { loadUnfinishedStart, markStartupDone, markStartupLeft, markStartupStep 
 import type { Skill } from './src/utils/skills';
 import { linkingConfig } from './src/navigation/layoutNav';
 import { useReadingFocus } from './src/store/useReadingFocus';
-import { wordPathFromState, songPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
+import { wordPathFromState, songPathFromState, peekPathFromState, isSongPath, startsLaunchReview } from './src/navigation/wordUrl';
 import { startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
@@ -85,6 +85,7 @@ const linking = {
   getPathFromState: (state: any, options: any) =>
     wordPathFromState(state, (id) => useStore.getState().words.find((w) => w.id === id)?.language) ??
     songPathFromState(state, (id) => useStore.getState().songs.find((song) => song.id === id)) ??
+    peekPathFromState(state) ??
     getPathFromState(state, options),
 };
 

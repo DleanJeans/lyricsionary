@@ -126,11 +126,21 @@ export default function WordSenseList({
   const songs = useStore((s) => s.songs);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   const books = useBooks((s) => bookLabels(s.books));
+  const booksLoaded = useBooks((s) => s.loaded);
   const songOf = (block: WordSenseData) => {
     // A context from a book shows the book and its author where a song's name and artist would be
     if (block.bookId && !block.songId) {
       const book = books.find((b) => b.id === block.bookId);
-      return { song: undefined, songTitle: book?.title ?? block.bookTitle, songArtist: book?.author, fromBook: true, chapterTitle: chapterOf(book, block) };
+      return {
+        song: undefined,
+        songTitle: book?.title ?? block.bookTitle,
+        songArtist: book?.author,
+        fromBook: true,
+        chapterTitle: chapterOf(book, block),
+        // Deleted from Books (and not just not loaded yet); else its header opens the sentence there
+        bookDeleted: booksLoaded && !book,
+        bookLink: book && block.bookAt ? { bookId: book.id, at: block.bookAt } : undefined,
+      };
     }
     const song = block.songId ? songsById.get(block.songId) : undefined;
     return {

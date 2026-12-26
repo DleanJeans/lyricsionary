@@ -52,6 +52,7 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import PronunciationAudio from '../components/PronunciationAudio';
 import IpaBoxes, { dashedBox } from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
+import { closesIntoPeek } from '../utils/books/peek';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
 import { isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
@@ -1030,6 +1031,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     const opened = route.params?.openedFrom ?? { source, songId, bookId };
     if (opened.source === 'Words') {
       navigation.navigate('Words');
+    } else if (opened.source === 'Learn' && opened.bookId && closesIntoPeek(navigation.getState?.(), opened.bookId, route.params)) {
+      // Opened during a look from a saved context: back to that page, not the reading place
+      navigation.navigate({ name: 'Read', params: { bookId: opened.bookId }, merge: true });
     } else if (opened.source === 'Learn' && opened.bookId) {
       navigation.navigate('Read', { bookId: opened.bookId });
     } else if (opened.source === 'Learn' && opened.songId) {

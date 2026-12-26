@@ -35,6 +35,21 @@ export function wordPathFromState(state: StateLike, languageOfSavedWord: (id: st
   return undefined;
 }
 
+/**
+ * The reader showing a look from a saved context is just /read: a reload opens the current book at its reading place,
+ * not the sentence looked at
+ */
+export function peekPathFromState(state: StateLike): string | undefined {
+  let current: StateLike | undefined = state;
+  while (current) {
+    const route: StateLike['routes'][number] | undefined = current.routes[current.index ?? 0];
+    if (!route) return undefined;
+    if (route.name === 'Read') return route.params?.peek ? '/read' : undefined;
+    current = route.state;
+  }
+  return undefined;
+}
+
 /** Whether a web path is a Word Details page, /word/<word> (not /words) */
 export function isWordPath(pathname: string): boolean {
   return /^\/word\/[^/]+/.test(pathname);

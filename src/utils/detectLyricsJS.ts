@@ -6,11 +6,23 @@ export const _detectLyricsLogic = `
 
   // Google
   if (url.includes('google.com')) {
-    // The lyrics panel, or the lyrics an AI answer quotes from LyricFind (above its "Source: LyricFind")
+    // An AI answer quotes LyricFind or Musixmatch: one block or a block per stanza, the lines broken by
+    // <br>, followed by a "Source:" block that links to the provider
+    const quotedStanzas = () => {
+      const credits = document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"], a[href^="https://www.musixmatch.com/pro"]');
+      for (const credit of credits) {
+        const last = credit.parentElement?.previousElementSibling;
+        const stanzas = [];
+        for (let el = last; el && el.className === last.className; el = el.previousElementSibling) stanzas.unshift(el);
+        // An introduction above the lyrics has no line breaks
+        while (stanzas.length && !stanzas[0].querySelector('br')) stanzas.shift();
+        if (stanzas.reduce((n, el) => n + el.querySelectorAll('br').length, 0) >= 4) return stanzas;
+      }
+      return [];
+    };
+    // The lyrics panel, or the lyrics an AI answer quotes
     const checkGoogle = () =>
-      document.querySelectorAll('div[data-lyricid] div[class][jsname]').length > 0 ||
-      [...document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"]')]
-        .some((a) => (a.parentElement?.previousElementSibling?.querySelectorAll('br').length || 0) >= 4);
+      document.querySelectorAll('div[data-lyricid] div[class][jsname]').length > 0 || quotedStanzas().length > 0;
     hasLyrics = checkGoogle();
     // An AI answer is written after the page loads
     if (!hasLyrics && window.location.pathname === '/search') {

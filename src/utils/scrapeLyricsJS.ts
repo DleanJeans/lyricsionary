@@ -29,14 +29,28 @@ export const _scrapeLyricsLogic = `
       return;
     }
 
-    // An AI answer quoting LyricFind: the lines, broken by <br>, sit just above "Source: LyricFind"
-    const quoted = [...document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"]')]
-      .map((a) => a.parentElement?.previousElementSibling)
-      .find((el) => el && el.querySelectorAll('br').length >= 4);
-    if (quoted) {
-      const clone = quoted.cloneNode(true);
-      clone.querySelectorAll('br').forEach((br) => br.replaceWith('\\n'));
-      sendLyrics(clone.textContent.trim(), languageCode);
+    // An AI answer quotes LyricFind or Musixmatch: one block or a block per stanza, the lines broken by
+    // <br>, followed by a "Source:" block that links to the provider
+    const quotedStanzas = () => {
+      const credits = document.querySelectorAll('a[href^="https://lyrics.lyricfind.com"], a[href^="https://www.musixmatch.com/pro"]');
+      for (const credit of credits) {
+        const last = credit.parentElement?.previousElementSibling;
+        const stanzas = [];
+        for (let el = last; el && el.className === last.className; el = el.previousElementSibling) stanzas.unshift(el);
+        // An introduction above the lyrics has no line breaks
+        while (stanzas.length && !stanzas[0].querySelector('br')) stanzas.shift();
+        if (stanzas.reduce((n, el) => n + el.querySelectorAll('br').length, 0) >= 4) return stanzas;
+      }
+      return [];
+    };
+    const stanzas = quotedStanzas();
+    if (stanzas.length) {
+      const text = stanzas.map((stanza) => {
+        const clone = stanza.cloneNode(true);
+        clone.querySelectorAll('br').forEach((br) => br.replaceWith('\\n'));
+        return clone.textContent.trim();
+      }).join('\\n\\n');
+      sendLyrics(text, languageCode);
       return;
     }
   }

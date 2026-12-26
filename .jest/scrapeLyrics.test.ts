@@ -106,23 +106,57 @@ describe('scrapeLyricsJS', () => {
     ]);
   });
 
-  it('sends the lyrics a Google AI answer quotes from LyricFind', async () => {
-    let text = 'Zeile eins<br>(Du)<br>Zeile zwei<br>Zeile drei<br>Zeile vier';
-    const block = {
-      querySelectorAll: () => text.split('<br>').slice(1),
-      cloneNode: () => ({
-        querySelectorAll: () => text.split('<br>').slice(1).map(() => ({ replaceWith: (s: string) => { text = text.replace('<br>', s); } })),
-        get textContent() {
-          return text;
-        },
-      }),
+  // A block of an AI answer: lines broken by <br>
+  function answerBlock(...lines: string[]) {
+    const brs = lines.slice(1);
+    return {
+      className: 'stanza',
+      previousElementSibling: null as unknown,
+      querySelector: () => brs[0] ?? null,
+      querySelectorAll: () => brs,
+      cloneNode: () => {
+        let text = lines.join('<br>');
+        return {
+          querySelectorAll: () => brs.map(() => ({ replaceWith: (s: string) => (text = text.replace('<br>', s)) })),
+          get textContent() {
+            return text;
+          },
+        };
+      },
     };
-    const link = { parentElement: { previousElementSibling: block } };
-    const messages = await runScript('https://www.google.com/search?q=du+dummer+lyrics', {
-      lists: { 'a[href^="https://lyrics.lyricfind.com"]': [link as unknown as FakeElement] },
-    });
+  }
+
+  // The "Source:" credit under the blocks, as the link inside it
+  function creditUnder(...blocks: ReturnType<typeof answerBlock>[]) {
+    blocks.forEach((block, i) => (block.previousElementSibling = blocks[i - 1] ?? null));
+    return { parentElement: { previousElementSibling: blocks[blocks.length - 1] } } as unknown as FakeElement;
+  }
+
+  const credits = 'a[href^="https://lyrics.lyricfind.com"], a[href^="https://www.musixmatch.com/pro"]';
+
+  it('sends the lyrics a Google AI answer quotes from LyricFind', async () => {
+    const link = creditUnder(answerBlock('Zeile eins', '(Du)', 'Zeile zwei', 'Zeile drei', 'Zeile vier'));
+    const messages = await runScript('https://www.google.com/search?q=du+dummer+lyrics', { lists: { [credits]: [link] } });
     expect(messages).toEqual([
       { type: 'lyrics', text: 'Zeile eins\n(Du)\nZeile zwei\nZeile drei\nZeile vier', title: 'Page', languageCode: '' },
+    ]);
+  });
+
+  it('joins every stanza of a Google AI answer quoting Musixmatch, without its introduction', async () => {
+    const link = creditUnder(
+      answerBlock('Here are the lyrics'),
+      answerBlock('Der Hund ist blau', 'Die Katze lacht', 'Im Garten'),
+      answerBlock('Ein kurzer Vers'),
+      answerBlock('Der Mond ist rund', 'Die Nacht ist lang', 'Bis morgen'),
+    );
+    const messages = await runScript('https://www.google.com/search?q=blauer+hund+lyrics', { lists: { [credits]: [link] } });
+    expect(messages).toEqual([
+      {
+        type: 'lyrics',
+        text: 'Der Hund ist blau\nDie Katze lacht\nIm Garten\n\nEin kurzer Vers\n\nDer Mond ist rund\nDie Nacht ist lang\nBis morgen',
+        title: 'Page',
+        languageCode: '',
+      },
     ]);
   });
 

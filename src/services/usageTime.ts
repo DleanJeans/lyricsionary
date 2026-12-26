@@ -8,6 +8,7 @@ import { isReadingAloud, lastTouchedAt, markTouched } from '../utils/inUse';
 import { SESSION_TICK_MS } from '../utils/books/readingSession';
 import { addLanguageUsage, addUsage, countedTime, isIdle, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
 import { mergeUsage } from './sync/records';
+import { loadFailed, noteLoaded, noteLoadFailed } from './storageWrites';
 
 // Per install, so it's left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
 export const USAGE_KEY = '@lyricsionary_usage_time';
@@ -65,8 +66,10 @@ const readSaved = () =>
           if (typeof ms === 'number') current[language] = Math.max(current[language] ?? 0, ms);
         }
       }
+      noteLoaded(USAGE_KEY);
     })
-    .catch(() => {});
+    // Not saved over until a read works (LYR-476)
+    .catch(() => noteLoadFailed(USAGE_KEY));
 
 const load = () => (loaded ??= readSaved());
 
@@ -100,6 +103,8 @@ async function flush() {
   await useReadingSession.getState().load();
   await useReadingSession.getState().save();
   await load();
+  if (loadFailed(USAGE_KEY)) await readSaved();
+  if (loadFailed(USAGE_KEY)) return;
   await AsyncStorage.setItem(USAGE_KEY, JSON.stringify(log)).catch(() => {});
   if (languageDirty) {
     languageDirty = false;

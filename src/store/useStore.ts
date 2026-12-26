@@ -3,7 +3,8 @@ import { perfMark } from '../utils/perfLog';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
-import { persist } from '../services/storageWrites';
+import { persist, allowWrites, noteLoaded, noteLoadFailed, loadFailed } from '../services/storageWrites';
+import { forgetSynced } from '../services/sync/wiped';
 import { replaceEmDashes } from '../utils/deeplTranslation';
 import { fixLookalikes, fixWordLookalikes, hasCyrillic } from '../utils/lookalikes';
 import { trimRunOnContext } from '../utils/books/sentences';
@@ -29,7 +30,7 @@ import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
 import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
-import { LEARN_SETTINGS_KEY, readDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
+import { LEARN_SETTINGS_KEY, readDisplaySettings, noteDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
 
 const SONGS_KEY = '@lyricsionary_songs';
 export const WORDS_KEY = '@lyricsionary_words';
@@ -358,6 +359,9 @@ function setLearnSettings(settings: Partial<LearnSettings>) {
   );
 }
 
+let songsLoading: Promise<void> | null = null;
+let wordsLoading: Promise<void> | null = null;
+
 export const useStore = create<AppState>((set, get) => ({
   songs: [],
   words: [],
@@ -402,11 +406,14 @@ export const useStore = create<AppState>((set, get) => ({
   isLoadingSong: false,
   autoFetch: null,
 
-  loadSongs: async () => {
+  // Asked again while it reads, it waits for that read
+  loadSongs: () => (songsLoading ??= (async () => {
     try {
       const json = await AsyncStorage.getItem(SONGS_KEY);
+      if (json === null) await forgetSynced('song');
       if (json) {
         const songs = JSON.parse(json);
+        allowWrites(SONGS_KEY);
         // Migration: Initialize lastOpenedAt and openCount for existing songs
         const migratedSongs = songs.map((song: Song) => fixLookalikes({
           ...song,
@@ -424,10 +431,14 @@ export const useStore = create<AppState>((set, get) => ({
           await persist(SONGS_KEY, () => JSON.stringify(migratedSongs));
         }
       }
+      noteLoaded(SONGS_KEY);
     } catch (e) {
+      noteLoadFailed(SONGS_KEY);
       console.error('Failed to load songs', e);
     }
-  },
+  })().finally(() => {
+    songsLoading = null;
+  })),
 
   saveSong: async (songName, artistName, originalLyrics, originalLanguages, translations, sourceUrl, sourceUrlTitle) => {
     const song: Song = fixLookalikes<Song>({
@@ -553,6 +564,7 @@ export const useStore = create<AppState>((set, get) => ({
   loadLearnSettings: async () => {
     try {
       const json = await readDisplaySettings(LEARN_SETTINGS_KEY);
+      noteDisplaySettings(LEARN_SETTINGS_KEY, true);
       if (!json) return;
       const saved = JSON.parse(json) as Partial<LearnSettings>;
       const defaults = pickLearnSettings(get());
@@ -563,15 +575,18 @@ export const useStore = create<AppState>((set, get) => ({
       }
       set(settings);
     } catch (e) {
+      noteDisplaySettings(LEARN_SETTINGS_KEY, false);
       console.error('Failed to load Learn settings', e);
     }
   },
 
-  loadWords: async () => {
+  loadWords: () => (wordsLoading ??= (async () => {
     try {
       const json = await AsyncStorage.getItem(WORDS_KEY);
+      if (json === null) await forgetSynced('word');
       if (json) {
         const loadedWords: WordEntry[] = JSON.parse(json);
+        allowWrites(WORDS_KEY);
         // Migrate old words that don't have definitions array or masteryLevel, or have an old level
         let migratedWords = loadedWords.map(w => {
           const contexts = w.contexts || [];
@@ -646,10 +661,14 @@ export const useStore = create<AppState>((set, get) => ({
           await persist(WORDS_KEY, () => JSON.stringify(migratedWords));
         }
       }
+      noteLoaded(WORDS_KEY);
     } catch (e) {
+      noteLoadFailed(WORDS_KEY);
       console.error('Failed to load words', e);
     }
-  },
+  })().finally(() => {
+    wordsLoading = null;
+  })),
 
   addOrUpdateWord: async (word, language, pronunciation, contexts, masteryLevel, audio, pronunciationPT) => {
     const existing = findSavedWord(get().words, word, language);
@@ -919,7 +938,9 @@ export const useStore = create<AppState>((set, get) => ({
       if (quizNotification) set({ wordQuizNotification: { ...get().wordQuizNotification, ...JSON.parse(quizNotification) } });
       if (json) set({ activity: JSON.parse(json) });
       if (reminder) set({ reviewReminder: JSON.parse(reminder) === true });
+      noteLoaded(ACTIVITY_KEY);
     } catch (e) {
+      noteLoadFailed(ACTIVITY_KEY);
       console.error('Failed to load activity', e);
     }
   },
@@ -1152,7 +1173,9 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const json = await AsyncStorage.getItem(IGNORED_WORDS_KEY);
       if (json) set({ ignoredWords: JSON.parse(json) });
+      noteLoaded(IGNORED_WORDS_KEY);
     } catch (e) {
+      noteLoadFailed(IGNORED_WORDS_KEY);
       console.error('Failed to load ignored words', e);
     }
   },
@@ -1163,7 +1186,13 @@ export const useStore = create<AppState>((set, get) => ({
         AsyncStorage.getItem(KNOWN_LISTS_KEY), AsyncStorage.getItem(KNOWN_BATCHES_KEY), AsyncStorage.getItem(VOCAB_RESULTS_KEY),
       ]);
       set({ knownLists: lists ? JSON.parse(lists) : {}, knownBatches: batches ? JSON.parse(batches) : [], vocabResults: results ? JSON.parse(results) : {} });
+      noteLoaded(KNOWN_LISTS_KEY);
+      noteLoaded(KNOWN_BATCHES_KEY);
+      noteLoaded(VOCAB_RESULTS_KEY);
     } catch (e) {
+      noteLoadFailed(KNOWN_LISTS_KEY);
+      noteLoadFailed(KNOWN_BATCHES_KEY);
+      noteLoadFailed(VOCAB_RESULTS_KEY);
       console.error('Failed to load known lists', e);
     }
   },
@@ -1225,6 +1254,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   moveBareKnownWords: async () => {
     try {
+      if (loadFailed(KNOWN_LISTS_KEY) || loadFailed(WORDS_KEY)) return;
       if (await AsyncStorage.getItem(BARE_KNOWN_MOVED_KEY)) return;
       const all = get().words;
       const bare = all.filter((w) => isBareKnownWord(w, all));
@@ -1258,7 +1288,9 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const json = await AsyncStorage.getItem(EXCLUDED_LANGUAGES_KEY);
       if (json) set({ excludedLanguages: JSON.parse(json) });
+      noteLoaded(EXCLUDED_LANGUAGES_KEY);
     } catch (e) {
+      noteLoadFailed(EXCLUDED_LANGUAGES_KEY);
       console.error('Failed to load excluded languages', e);
     }
   },
@@ -1304,7 +1336,9 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const json = await AsyncStorage.getItem(COMPOUND_SPLITS_KEY);
       if (json) set({ compoundSplits: JSON.parse(json) });
+      noteLoaded(COMPOUND_SPLITS_KEY);
     } catch (e) {
+      noteLoadFailed(COMPOUND_SPLITS_KEY);
       console.error('Failed to load compound splits', e);
     }
   },

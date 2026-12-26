@@ -9,7 +9,7 @@ import { loadBookText, saveBookText } from './bookText';
 import { loadBookCover, saveBookCover } from './bookCover';
 import { rememberBookCover } from '../hooks/useBookCover';
 import { shrinkCover } from './coverShrink';
-import { persist } from './storageWrites';
+import { persist, noteLoaded, noteLoadFailed } from './storageWrites';
 import { useSyncStatus } from './sync/cloudSync';
 import { canUseDrive, driveToken, forgetDriveToken, prepareDriveAuth } from './driveAuth';
 import { deleteFile, DriveError, fileExists, listAppFiles, listFiles, readFileBytes, readFileText, saveAppFile, type DriveFile } from './drive';
@@ -67,7 +67,16 @@ export const useDriveBooks = create<DriveBooksStatus>(() => ({
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function loadDriveSettings(): Promise<DriveBooksSettings> {
-  const settings = readDriveSettings(await AsyncStorage.getItem(DRIVE_SETTINGS_KEY).catch(() => null));
+  const settings = readDriveSettings(await AsyncStorage.getItem(DRIVE_SETTINGS_KEY).then(
+    (json) => {
+      noteLoaded(DRIVE_SETTINGS_KEY);
+      return json;
+    },
+    () => {
+      noteLoadFailed(DRIVE_SETTINGS_KEY);
+      return null;
+    },
+  ));
   useDriveBooks.setState({ settings, loaded: true });
   return settings;
 }
@@ -429,8 +438,10 @@ async function readSeen(): Promise<string[]> {
   try {
     const json = await AsyncStorage.getItem(DRIVE_SEEN_KEY);
     const ids: unknown = json ? JSON.parse(json) : [];
+    noteLoaded(DRIVE_SEEN_KEY);
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
   } catch {
+    noteLoadFailed(DRIVE_SEEN_KEY);
     return [];
   }
 }

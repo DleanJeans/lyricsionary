@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { platformKey } from '../utils/platformKeys';
-import { persist } from './storageWrites';
+import { noteLoaded, noteLoadFailed, persist } from './storageWrites';
 
 /**
  * The saved text of a setting kept per platform (LYR-300). The first time the web finds none of its own, it
@@ -61,6 +61,13 @@ export async function readDisplaySettings(key: string): Promise<string | null> {
   lastShared[key] = parse(shared);
   if (own === null) return null;
   return JSON.stringify({ ...parse(own), ...pick(lastShared[key], SHARED_SETTINGS[key]) });
+}
+
+/** Whether the settings could be read: when not, the defaults mustn't be saved over them (LYR-476) */
+export function noteDisplaySettings(key: string, ok: boolean): void {
+  const note = ok ? noteLoaded : noteLoadFailed;
+  note(deviceKey(key));
+  note(platformKey(key));
 }
 
 /** Saves all the settings for this device, and the shared ones to the synced key when one of them changed */

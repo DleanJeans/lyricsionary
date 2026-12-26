@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { persist } from '../services/storageWrites';
+import { noteLoaded, noteLoadFailed, persist } from '../services/storageWrites';
 import type { BookPlace } from '../types';
 import type { BesideChoice, BesideRef } from '../utils/books/besideSentence';
 
@@ -61,7 +61,14 @@ export const useBesideSentences = create<State>((set, get) => ({
   load: () => {
     if (get().loaded) return Promise.resolve();
     loading ??= AsyncStorage.getItem(BESIDE_PICKS_KEY)
-      .catch(() => null)
+      .then((json) => {
+        noteLoaded(BESIDE_PICKS_KEY);
+        return json;
+      })
+      .catch(() => {
+        noteLoadFailed(BESIDE_PICKS_KEY);
+        return null;
+      })
       // Anything picked before the read finished stays
       .then((json) => set((s) => ({ picks: { ...readBesidePicks(json), ...s.picks }, loaded: true })))
       .finally(() => {

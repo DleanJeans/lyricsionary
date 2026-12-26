@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
-import { persist } from '../services/storageWrites';
+import { noteLoaded, noteLoadFailed, persist } from '../services/storageWrites';
 
 /** Every mounted hook by key, so two screens (or two sidebars) showing the same setting stay in step */
 const listeners = new Map<string, Set<(json: string | null) => void>>();
@@ -46,8 +46,10 @@ export function usePersistedState<T>(
       if (cancelled || json === null) return;
       try {
         const saved: unknown = JSON.parse(json);
+        noteLoaded(key);
         if (isValid(saved)) setValue(saved);
       } catch (e) {
+        noteLoadFailed(key);
         console.error(`Failed to read ${key}`, e);
       }
     };
@@ -56,9 +58,13 @@ export function usePersistedState<T>(
     set.add(apply);
     AsyncStorage.getItem(key)
       .then((json) => {
+        if (json === null) noteLoaded(key);
         if (!setEarly.current) apply(json);
       })
-      .catch((e) => console.error(`Failed to load ${key}`, e));
+      .catch((e) => {
+        noteLoadFailed(key);
+        console.error(`Failed to load ${key}`, e);
+      });
     return () => {
       cancelled = true;
       set.delete(apply);

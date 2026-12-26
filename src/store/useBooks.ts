@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
-import { persist } from '../services/storageWrites';
+import { noteLoaded, noteLoadFailed, persist } from '../services/storageWrites';
+import { forgetSynced } from '../services/sync/wiped';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { deleteBookFileRef, deleteBookText, loadBookText, saveBookText } from '../services/bookText';
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
@@ -64,18 +65,26 @@ export const useBooks = create<BooksState>((set, get) => ({
   currentBookId: null,
   loaded: false,
 
-  // Once: cloud sync can ask before the app's start does, and a second read could drop books a sync just added
+  // Once: cloud sync can ask before the app's start does, and a second read could drop books a sync just added.
+  // A read that fails is tried again the next time
   loadBooks: () => (loading ??= (async () => {
     const [booksJson, mode] = await Promise.all([AsyncStorage.getItem(BOOKS_KEY), AsyncStorage.getItem(APP_MODE_KEY)]);
+    if (booksJson === null) await forgetSynced('book');
     let books: Book[] = [];
     try {
       books = booksJson ? (JSON.parse(booksJson) as Book[]) : [];
-    } catch {
-      books = [];
+      noteLoaded(BOOKS_KEY);
+    } catch (e) {
+      console.error('Failed to load books', e);
+      noteLoadFailed(BOOKS_KEY);
     }
     const latest = [...books].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0];
     set({ books, appMode: mode === 'books' ? 'books' : 'songs', currentBookId: latest?.id ?? null, loaded: true });
-  })()),
+  })().catch((e) => {
+    loading = null;
+    noteLoadFailed(BOOKS_KEY);
+    throw e;
+  })),
 
   setAppMode: (mode) => {
     if (get().appMode === mode) return;

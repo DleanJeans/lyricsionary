@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BOOK_SETTINGS_KEY, readDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
+import { BOOK_SETTINGS_KEY, noteDisplaySettings, readDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
 import { useStore } from './useStore';
 import { bookSettingsFromLearn, clampBookFontSize, nextAnnotationGap, pickBookSettings, readBookSettings, type BookSettings } from '../utils/books/readSettings';
 
@@ -44,7 +44,14 @@ export const useBookSettings = create<BookSettingsState>((set, get) => ({
   load: () => {
     if (get().loaded) return Promise.resolve();
     loading ??= readDisplaySettings(BOOK_SETTINGS_KEY)
-      .catch(() => null)
+      .then((json) => {
+        noteDisplaySettings(BOOK_SETTINGS_KEY, true);
+        return json;
+      })
+      .catch(() => {
+        noteDisplaySettings(BOOK_SETTINGS_KEY, false);
+        return null;
+      })
       .then((json) => set({ ...readBookSettings(json, learnValues()), loaded: true }))
       .finally(() => {
         loading = null;
@@ -55,6 +62,7 @@ export const useBookSettings = create<BookSettingsState>((set, get) => ({
   reload: async () => {
     await loading;
     const json = await readDisplaySettings(BOOK_SETTINGS_KEY);
+    noteDisplaySettings(BOOK_SETTINGS_KEY, true);
     set({ ...readBookSettings(json, learnValues()), loaded: true });
   },
 

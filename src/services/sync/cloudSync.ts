@@ -11,7 +11,8 @@ import { useStore } from '../../store/useStore';
 import { useBooks } from '../../store/useBooks';
 import { adoptOrphanedContexts } from '../adoptContexts';
 import type { Book } from '../../types';
-import { flushWrites, onPersist, persist } from '../storageWrites';
+import { flushWrites, hasLoaded, onPersist, persist } from '../storageWrites';
+import { forgetHashes, SYNC_STATE_KEY } from './wiped';
 import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
 import { reloadUsage } from '../usageTime';
@@ -23,10 +24,11 @@ import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
 import { docId, hashText, KEY_PREFIX, localRecords, planSync, RECORD_KINDS, recordDocId, SYNCED_KEYS, type RecordKind, type RemoteRecord, type SyncRecord } from './records';
 import { loadReviewState, REVIEW_PROGRESS_SYNC_ID } from '../../utils/reviewProgress';
 
-export const SYNC_STATE_KEY = '@lyricsionary_sync_state';
+export { SYNC_STATE_KEY };
 export const CACHED_USER_KEY = '@lyricsionary_cached_user';
 const SONGS_KEY = '@lyricsionary_songs';
 const WORDS_KEY = '@lyricsionary_words';
+const BOOKS_KEY = '@lyricsionary_books';
 /** Pulls ask again for this much before the last pull, in case a write landed with an earlier server time */
 const PULL_OVERLAP_MS = 60_000;
 const PAGE_SIZE = 500;
@@ -295,9 +297,40 @@ async function readLocalRecords(): Promise<SyncRecord[]> {
   const keys: Record<string, string | null> = {};
   for (const [key, value] of entries) keys[key.slice(KEY_PREFIX.length)] = value;
   const { songs, words } = useStore.getState();
-  // The books list must be read first: an empty one would count as every book deleted here
-  await useBooks.getState().loadBooks();
   return localRecords(songs, words, keys, useBooks.getState().books);
+}
+
+/**
+ * Songs, words and books are sent from what the app holds, so each must have been read: an empty list from a
+ * failed load would count as everything deleted here (LYR-476). One that failed is tried again first.
+ */
+async function loadForSync(): Promise<void> {
+  if (!hasLoaded(SONGS_KEY)) await useStore.getState().loadSongs();
+  if (!hasLoaded(WORDS_KEY)) await useStore.getState().loadWords();
+  await useBooks.getState().loadBooks().catch(() => {});
+  const failed = [[SONGS_KEY, 'songs'], [WORDS_KEY, 'words'], [BOOKS_KEY, 'books']].filter(([key]) => !hasLoaded(key)).map(([, name]) => name);
+  if (failed.length > 0) {
+    throw new Error(`The ${failed.join(' and ')} saved on this device couldn't be read, so nothing was synced. Restart the app to try again.`);
+  }
+}
+
+/**
+ * A synced list or setting that was here at the last sync and isn't stored at all now was wiped, not deleted: it
+ * comes back from the cloud (LYR-476). The review left half way is removed when it ends, so that one is a delete.
+ */
+async function forgetWiped(state: SyncState): Promise<void> {
+  const stored = await AsyncStorage.multiGet([SONGS_KEY, WORDS_KEY, BOOKS_KEY, ...SYNCED_KEYS.map((k) => KEY_PREFIX + k)]);
+  let forgot = false;
+  for (const [key, value] of stored) {
+    if (value !== null) continue;
+    const id = key.slice(KEY_PREFIX.length);
+    if (key === SONGS_KEY) forgot = forgetHashes(state.hashes, 'song') || forgot;
+    else if (key === WORDS_KEY) forgot = forgetHashes(state.hashes, 'word') || forgot;
+    else if (key === BOOKS_KEY) forgot = forgetHashes(state.hashes, 'book') || forgot;
+    else if (id !== REVIEW_PROGRESS_SYNC_ID) forgot = forgetHashes(state.hashes, 'key', id) || forgot;
+  }
+  // Everything is pulled again, to bring back what's missing
+  if (forgot) state.cursor = 0;
 }
 
 let running: Promise<SyncResult | null> | null = null;
@@ -328,8 +361,10 @@ async function syncOnce(): Promise<SyncResult | null> {
   useSyncStatus.setState({ syncing: true, error: null, progress: { phase: 'checking', done: 0, total: 0 } });
   try {
     dirty = false;
-    const state = await readState(user.uid);
+    await loadForSync();
     const local = await readLocalRecords();
+    const state = await readState(user.uid);
+    await forgetWiped(state);
     // The first sync on this device merges with the cloud; keep what was here, in case
     if (state.lastSyncAt === null && local.length > 0) {
       try {

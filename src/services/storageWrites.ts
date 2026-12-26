@@ -31,7 +31,36 @@ export function notifyStored(key: string): void {
   persistListeners.forEach((listener) => listener(key));
 }
 
+/**
+ * Keys whose saved value couldn't be read (LYR-476). What the app holds for one is empty, so saving it would
+ * replace the stored data with next to nothing: persist skips them until a read works.
+ */
+const unread = new Set<string>();
+const read = new Set<string>();
+
+export function noteLoaded(key: string): void {
+  read.add(key);
+  unread.delete(key);
+}
+
+export function noteLoadFailed(key: string): void {
+  // A later read that fails leaves what was read before, which is safe to save
+  if (!read.has(key)) unread.add(key);
+}
+
+/** The stored text could be read this time, so what's made from it may be written back while loading goes on */
+export function allowWrites(key: string): void {
+  unread.delete(key);
+}
+
+export const hasLoaded = (key: string) => read.has(key);
+export const loadFailed = (key: string) => unread.has(key);
+
 export function persist(key: string, value: string | (() => string)): Promise<void> {
+  if (unread.has(key)) {
+    console.warn(`Not saving ${key}: what's stored couldn't be read, and would be lost`);
+    return Promise.resolve();
+  }
   persistListeners.forEach((listener) => listener(key));
   return new Promise((resolve, reject) => {
     const waiters = pending.get(key)?.waiters ?? [];

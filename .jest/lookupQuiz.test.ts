@@ -33,7 +33,7 @@ describe('the meaning quiz before the Word Editor on wide screens (LYR-444)', ()
     expect(src('screens/LearnScreen.tsx')).toContain('<LookupQuizPanel');
   });
 
-  it('opens the Word Editor on Meanings once answered, by button or Enter (LYR-470)', () => {
+  it('opens the Word Editor on Meanings once answered, by button or Enter (LYR-472)', () => {
     const quiz = src('components/MeaningGuess.tsx');
     expect(quiz).toMatch(/const openMeanings = \(\) => \{\s*useWordTab\.getState\(\)\.set\('meanings'\);\s*onOpenEditor\?\.\(\);/);
     expect(quiz).toContain('act(openMeanings)');

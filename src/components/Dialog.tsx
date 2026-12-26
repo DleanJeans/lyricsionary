@@ -11,6 +11,8 @@ interface DialogProps {
   icon?: React.ComponentProps<typeof Ionicons>['name'];
   /** Android's Back, Escape, the X and (unless turned off) a tap outside */
   onClose: () => void;
+  /** A button of the dialog's own at the end of the title's row, before the X */
+  action?: React.ReactNode;
   /** An X beside the title, for a dialog without buttons */
   closeButton?: boolean;
   /** A back arrow before the title, for a dialog with steps */
@@ -34,7 +36,7 @@ interface DialogProps {
 }
 
 /** The app's popup: a card over the dimmed screen. Every dialog uses it, so they all look and close the same (LYR-347) */
-export default function Dialog({ visible, title, icon, onClose, closeButton, onBack, backLabel = 'Back', closeOnOutsideTap = true, atTop, scroll, maxWidth = 440, inline, footer, children }: DialogProps) {
+export default function Dialog({ visible, title, icon, onClose, action, closeButton, onBack, backLabel = 'Back', closeOnOutsideTap = true, atTop, scroll, maxWidth = 440, inline, footer, children }: DialogProps) {
   const insets = useSafeAreaInsets();
   const close = useRef(onClose);
   close.current = onClose;
@@ -61,6 +63,7 @@ export default function Dialog({ visible, title, icon, onClose, closeButton, onB
             )}
             {icon && <Ionicons name={icon} size={20} color={Colors.primaryLight} />}
             <Text style={styles.title}>{title}</Text>
+            {action}
             {closeButton && (
               <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />

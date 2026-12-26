@@ -111,6 +111,7 @@ import { useBesideSentences } from '../store/useBesideSentences';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { markReading, setStudyLanguage } from '../services/usageTime';
 import ListenBar, { BackToVoice, ListenCorner, ListenSettings } from '../components/ListenBar';
+import ListenSpeedDialog from '../components/ListenSpeedDialog';
 import { useBookListening } from '../hooks/useBookListening';
 import { useListenKeys } from '../hooks/useListenKeys';
 import { SessionGoalNotice, SessionPanel, SessionSummary, SessionTimerButton, SessionTimerCorner } from '../components/SessionTimer';
@@ -738,7 +739,8 @@ export default function ReadScreen() {
     if (useReadingFocus.getState().hidden) wakeCornerButton();
   }, [listening.on, wakeCornerButton]);
   const openListenSettings = useRef(() => {});
-  useListenKeys(listener, listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !versionFootnote && !listenPopover.anchor && !timerPopover.anchor);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  useListenKeys(listener, !speedOpen && listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !versionFootnote && !listenPopover.anchor && !timerPopover.anchor);
   const saidBeside = useMemo(() => new Set(listening.line === null || !shownPaired ? [] : besideRefsOf(listening.line).map(refKey)), [listening.line, shownPaired, besideRefsOf]);
   // A tapped word quiets the voice, and it goes on once the word is closed
   useEffect(() => {
@@ -1808,7 +1810,7 @@ export default function ReadScreen() {
     </SlideAnimated.View>
   );
 
-  const listenSettings = { language: bookLanguage, hasVersion: shownPaired, noVoice: listening.noVoice, onChanged: listener.changed };
+  const listenSettings = { language: bookLanguage, hasVersion: shownPaired, noVoice: listening.noVoice, onSpeed: () => setSpeedOpen(true) };
 
   const meaningGuess = guess.active && guessMeaningOf && selectedEntry ? (
     <MeaningGuess
@@ -2157,7 +2159,7 @@ export default function ReadScreen() {
         )}
         {listening.on && listening.away && <BackToVoice onPress={listening.backToVoice} bottom={uiHidden ? sheetBottomInset + 56 : 10} />}
         {listening.on && !uiHidden && (
-          <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} />
+          <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} onSpeed={() => setSpeedOpen(true)} />
         )}
         {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="chapter" side={SCREEN_PADDING} onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         {openNote && (
@@ -2190,6 +2192,7 @@ export default function ReadScreen() {
       <Popover anchor={listenPopover.anchor ?? noVoicePopover.anchor} onClose={closeListen} width={340} above={listenPopover.anchor ? 48 : undefined}>
         <ListenSettings {...listenSettings} onClose={closeListen} />
       </Popover>
+      {speedOpen && <ListenSpeedDialog onChanged={listener.changed} onClose={() => setSpeedOpen(false)} />}
       {!isWide && listenSheet && (
         <WordSheet
           parentInset={SCREEN_PADDING}

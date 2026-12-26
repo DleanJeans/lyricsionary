@@ -3,7 +3,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, ui } from '../constants/theme';
 import { useBookSettings } from '../store/useBookSettings';
-import { LISTEN_PAUSES, LISTEN_RATES, nextRate, type BookListener } from '../utils/books/listen';
+import { LISTEN_PAUSES, type BookListener } from '../utils/books/listen';
 import type { NoVoice } from '../hooks/useBookListening';
 import { DEVICE_VOICE, noVoiceHelp } from '../utils/books/listenVoice';
 import Chip from './Chip';
@@ -21,9 +21,8 @@ function BarButton({ icon, label, onPress, size = 21 }: { icon: keyof typeof Ion
   );
 }
 
-export default function ListenBar({ listener, playing, index, total, onOptions, optionsRef }: { listener: BookListener; playing: boolean; index: number; total: number; onOptions: () => void; optionsRef: React.Ref<View> }) {
+export default function ListenBar({ listener, playing, index, total, onOptions, optionsRef, onSpeed }: { listener: BookListener; playing: boolean; index: number; total: number; onOptions: () => void; optionsRef: React.Ref<View>; onSpeed: () => void }) {
   const rate = useBookSettings((s) => s.listenRate);
-  const setSettings = useBookSettings((s) => s.set);
   return (
     <View style={styles.bar} accessibilityLabel="Listening">
       <View style={styles.track}>
@@ -36,10 +35,7 @@ export default function ListenBar({ listener, playing, index, total, onOptions, 
       <View style={styles.keys}>
         <TouchableOpacity
           style={styles.key}
-          onPress={() => {
-            setSettings({ listenRate: nextRate(rate) });
-            listener.changed();
-          }}
+          onPress={onSpeed}
           accessibilityRole="button"
           accessibilityLabel={`Speed ${rate}, press to change`}
         >
@@ -91,7 +87,7 @@ export function ListenFromHere({ onPress, style }: { onPress: () => void; style?
 }
 
 /** What you change while listening: in a sheet on phones, a popover on wide layouts */
-export function ListenSettings({ language, hasVersion, noVoice, onChanged, onClose, inSheet }: { language: string | undefined; hasVersion: boolean; noVoice: NoVoice; onChanged: () => void; onClose: () => void; inSheet?: boolean }) {
+export function ListenSettings({ language, hasVersion, noVoice, onSpeed, onClose, inSheet }: { language: string | undefined; hasVersion: boolean; noVoice: NoVoice; onSpeed: () => void; onClose: () => void; inSheet?: boolean }) {
   const rate = useBookSettings((s) => s.listenRate);
   const pause = useBookSettings((s) => s.listenPause);
   const withVersion = useBookSettings((s) => s.listenVersion);
@@ -109,23 +105,11 @@ export function ListenSettings({ language, hasVersion, noVoice, onChanged, onClo
         <Text style={dialogStyles.label}>{language ? `${language} voice` : 'Voice'}</Text>
         <Text style={noVoice ? styles.missing : styles.voice}>{noVoice ? noVoiceHelp(noVoice, language) : DEVICE_VOICE}</Text>
       </View>
-      <View style={styles.group}>
-        <Text style={dialogStyles.label}>Speed</Text>
-        <View style={styles.wrap}>
-          {LISTEN_RATES.map((r) => (
-            <Chip
-              key={r}
-              label={`${r}×`}
-              accessibilityLabel={`Speed ${r}`}
-              on={rate === r}
-              onPress={() => {
-                setSettings({ listenRate: r });
-                onChanged();
-              }}
-            />
-          ))}
-        </View>
-      </View>
+      <TouchableOpacity style={styles.speedRow} onPress={onSpeed} accessibilityRole="button" accessibilityLabel={`Speed ${rate}, press to change`}>
+        <Text style={styles.speedLabel}>Speed</Text>
+        <Text style={styles.speedValue}>{`${rate}×`}</Text>
+        <Ionicons name="chevron-forward" size={18} color={Colors.textSecondary} />
+      </TouchableOpacity>
       <View style={styles.group}>
         <Text style={dialogStyles.label}>Pause after each sentence</Text>
         <View style={styles.wrap}>
@@ -181,6 +165,9 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 20, fontWeight: '700', color: Colors.text },
   group: { gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  speedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  speedLabel: { flex: 1, fontSize: 15, color: Colors.text },
+  speedValue: { fontSize: 15, fontWeight: '700', color: Colors.primaryLight, fontVariant: ['tabular-nums'] },
   voice: { fontSize: 15, color: Colors.text },
   missing: { fontSize: 15, lineHeight: 21, color: Colors.warning },
 });

@@ -1,4 +1,4 @@
-import { createBookListener, nextChapterStart, placeAt, placeBeside, placeLine, shareOfRow, speechPieces, spokenLines, titleToSay, tokenAt, nextRate, type ListenDeps, type ListenSettings, type ListenState } from '../src/utils/books/listen';
+import { createBookListener, nextChapterStart, placeAt, placeBeside, placeLine, shareOfRow, speechPieces, spokenLines, titleToSay, tokenAt, snapSpeed, validSpeeds, DEFAULT_SPEEDS, type ListenDeps, type ListenSettings, type ListenState } from '../src/utils/books/listen';
 import type { SpeechEnd } from '../src/utils/speechFallback';
 import { noVoiceHelp } from '../src/utils/books/listenVoice';
 import { listenKey } from '../src/hooks/useListenKeys';
@@ -58,8 +58,13 @@ describe('what the voice reads of a book (LYR-419)', () => {
     expect(shareOfRow([[]], [0], 0)).toEqual({ from: 0, to: 1 });
   });
 
-  it('cycles the speed and says what to do without a voice', () => {
-    expect([1, 1.5, 3].map(nextRate)).toEqual([1.2, 0.6, 0.6]);
+  it('keeps the speed on a step and in range, and five quick speeds (LYR-487)', () => {
+    expect([0.1, 0.7 + 0.05, 0.92, 3].map(snapSpeed)).toEqual([0.5, 0.75, 0.9, 1.5]);
+    expect(validSpeeds([0.5, 0.8, 0.85, 1, 9])).toEqual([0.5, 0.8, 0.85, 1, 1.5]);
+    for (const broken of [undefined, {}, [1, 1.2], [0.6, 0.75, 'x', 1, 1.2]]) expect(validSpeeds(broken)).toEqual(DEFAULT_SPEEDS);
+  });
+
+  it('says what to do without a voice', () => {
     expect(noVoiceHelp('voice', 'Catalan')).toContain('no voice for Catalan');
   });
 

@@ -9,6 +9,8 @@ interface SliderTrackProps {
   position: number;
   /** The finger's place on the track, 0 to 1, on each move */
   onSlide: (position: number) => void;
+  /** The finger let go, or the drag was taken over */
+  onRelease?: () => void;
   label: string;
   min: number;
   max: number;
@@ -17,11 +19,13 @@ interface SliderTrackProps {
 }
 
 /** The track and handle every slider draws and drags; what a position means is up to the slider using it */
-export default function SliderTrack({ position, onSlide, label, min, max, value, style }: SliderTrackProps) {
+export default function SliderTrack({ position, onSlide, onRelease, label, min, max, value, style }: SliderTrackProps) {
   const width = useRef(1);
   const startX = useRef(0);
   const slide = useRef(onSlide);
   slide.current = onSlide;
+  const release = useRef(onRelease);
+  release.current = onRelease;
   const at = (x: number) => slide.current(Math.max(0, Math.min(1, (x - HANDLE / 2) / Math.max(1, width.current - HANDLE))));
   const pan = useRef(
     PanResponder.create({
@@ -31,6 +35,8 @@ export default function SliderTrack({ position, onSlide, label, min, max, value,
       // locationX is relative to whatever the finger is over, so follow the drag from where it started
       onPanResponderGrant: (e) => { startX.current = e.nativeEvent.locationX; at(startX.current); },
       onPanResponderMove: (_e, g) => at(startX.current + g.dx),
+      onPanResponderRelease: () => release.current?.(),
+      onPanResponderTerminate: () => release.current?.(),
     })
   ).current;
   return (

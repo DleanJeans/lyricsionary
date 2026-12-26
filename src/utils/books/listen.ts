@@ -16,10 +16,19 @@ export interface ListenChapter {
   paragraphs: string[][];
 }
 
-export const LISTEN_RATES = [0.6, 0.8, 1, 1.2, 1.5];
+/** The voice's speeds: every step from the slowest to the fastest, which every device and browser voice takes */
+export const SPEED_MIN = 0.5;
+export const SPEED_MAX = 1.5;
+export const SPEED_STEP = 0.05;
+/** The five quick speeds of the speed dialog, until you change them */
+export const DEFAULT_SPEEDS = [0.6, 0.75, 0.9, 1, 1.2];
+/** A speed on a step and in range, without the 0.7000000000000001 of adding steps */
+export const snapSpeed = (rate: number) => Math.round(Math.max(SPEED_MIN, Math.min(SPEED_MAX, rate)) * 20) / 20;
+/** Saved quick speeds read back: the same number of them as the defaults, or the defaults */
+export const validSpeeds = (saved: unknown): number[] =>
+  Array.isArray(saved) && saved.length === DEFAULT_SPEEDS.length && saved.every((r) => Number.isFinite(r)) ? saved.map(snapSpeed) : DEFAULT_SPEEDS;
 /** Seconds of quiet after each sentence, e.g. to say it after the voice */
 export const LISTEN_PAUSES = [0, 1, 2, 4];
-export const nextRate = (rate: number) => LISTEN_RATES[(LISTEN_RATES.indexOf(rate) + 1) % LISTEN_RATES.length];
 
 /** Between a chapter's end and the next one */
 export const CHAPTER_GAP_MS = 2000;

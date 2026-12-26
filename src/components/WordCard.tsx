@@ -27,6 +27,7 @@ import QuickNote from './QuickNote';
 import DueLabel from './DueLabel';
 import MasteryLevelBadge from './MasteryLevelBadge';
 import { WordSkillBars } from './WordSkills';
+import { SkillPercents } from './SkillPercents';
 import SavedPill from './SavedPill';
 import HighlightedText from './HighlightedText';
 import RollingText from './RollingText';
@@ -36,7 +37,7 @@ import { useCanSpeak } from '../hooks/useCanSpeak';
 import { Text } from './Text';
 import { hasSenses, meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
-import { usesSwipeDelete, wordsTableColumns } from '../utils/wordsTable';
+import { usesSwipeDelete, wordsTableColumns, SKILLS_WIDTH, type TableSkills } from '../utils/wordsTable';
 import type { BookRef } from '../types';
 import RowUndoButton from './RowUndoButton';
 import { perfMark } from '../utils/perfLog';
@@ -82,6 +83,10 @@ interface WordCardProps {
   showLyricLine?: boolean;
   /** Words on wide web: the word as one table row across the full width */
   tableRow?: boolean;
+  /** Words on wide web: each skill's % in the table row (LYR-437) */
+  tableSkills?: TableSkills | null;
+  /** Words on wide web: a card, where the table doesn't fit, shows each skill's % beside its meaning */
+  cardSkills?: boolean;
   /** Web table row of a word just deleted (LYR-188): dimmed, with Undo in place of its trash button */
   rowUndo?: RowUndo;
   /** Starts with the skill bars open, as they were on the new word card (TappedWordCard) */
@@ -129,6 +134,8 @@ function WordCard({
   inSheet = false,
   showLyricLine = true,
   tableRow = false,
+  tableSkills = null,
+  cardSkills = false,
   rowUndo,
   levelOpen = false,
   onListen,
@@ -400,6 +407,7 @@ function WordCard({
             artistName={contextArtist}
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
+            skills={tableSkills}
             onDelete={!swipeDelete && showDelete && onDelete ? () => onDelete(item, () => {}) : undefined}
             rowUndo={swipeDelete ? undefined : rowUndo}
           />
@@ -412,6 +420,7 @@ function WordCard({
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
             wordDragRef={wordDragRef}
+            showSkills={cardSkills}
           />
         )}
       </TouchableOpacity>
@@ -512,13 +521,21 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
   return { ipas, ipa, meaning, partOfSpeech, line, lineWord, due: shortDue(item, Date.now()) };
 }
 
-/** Words on wide web: one row across the width, with word + IPA, score, meaning, lyric line, song and next quiz in columns */
-function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, onDelete, rowUndo }: WordsCardContentProps & { onDelete?: () => void; rowUndo?: RowUndo }) {
+/** Words on wide web: one row across the width, with word + IPA, score, skills, meaning, lyric line, song and next quiz in columns */
+function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyricLine, skills, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; onDelete?: () => void; rowUndo?: RowUndo }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
-  const cols = wordsTableColumns(showLyricLine);
+  const cols = wordsTableColumns(showLyricLine, skills);
   const pending = !!rowUndo;
   // A deleted word's cells fade while its Undo shows
   const width = (w: number | 'flex' | null) => [w === 'flex' ? styles.rowFlex : { width: w ?? 0 }, pending && styles.rowPending];
+  const song = !!line && !!context?.songName && (
+    <View style={styles.rowSong}>
+      <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
+      <Text style={styles.wordsSong}>
+        {context.songName}{artistName ? ` · ${artistName}` : ''}
+      </Text>
+    </View>
+  );
   return (
     <View
       style={styles.rowWrap}
@@ -534,6 +551,11 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
       </View>
+      {cols.skills && (
+        <View style={[styles.rowCell, width(SKILLS_WIDTH[cols.skills])]}>
+          <SkillPercents item={item} layout={cols.skills} />
+        </View>
+      )}
       <View style={[styles.rowCell, width(cols.meaning)]}>
         {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} />}
         {!!partOfSpeech && <Text style={styles.wordsPos}>{partOfSpeech}</Text>}
@@ -544,29 +566,19 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
         )}
       </View>
       {cols.line && (
-        <View style={[styles.rowCell, width(cols.line)]}>
+        <View style={[styles.rowCell, width(cols.line), cols.song === 'under' && styles.rowStacked]}>
           {!!line && (
             <HighlightedText
               text={line}
               query={lineWord ?? ''}
-              style={[styles.wordsLineText, styles.rowText]}
+              style={[styles.wordsLineText, cols.song !== 'under' && styles.rowText]}
               highlightStyle={styles.wordsLineWord}
             />
           )}
+          {cols.song === 'under' && song}
         </View>
       )}
-      {cols.song !== null && (
-        <View style={[styles.rowCell, width(cols.song)]}>
-          {!!line && !!context?.songName && (
-            <>
-              <Ionicons name="musical-note" size={11} color={Colors.textMuted} />
-              <Text style={styles.wordsSong}>
-                {context.songName}{artistName ? ` · ${artistName}` : ''}
-              </Text>
-            </>
-          )}
-        </View>
-      )}
+      {cols.song === 'flex' && <View style={[styles.rowCell, width(cols.song)]}>{song}</View>}
       <View style={[styles.rowCell, styles.rowDue, width(cols.due)]}>
         {due && !pending && <Text style={[styles.rowDueText, due.due && styles.wordsDueNow]} numberOfLines={1}>{due.text}</Text>}
       </View>
@@ -594,7 +606,7 @@ function WordsRowContent({ item, flag, context, artistName, searchQuery, showLyr
 }
 
 /** A saved word in the Words list: word, IPA and next quiz; level, meaning and type; then its lyric line */
-function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, wordDragRef }: WordsCardContentProps & { wordDragRef?: React.MutableRefObject<GestureType | undefined> }) {
+function WordsCardContent({ item, flag, context, artistName, searchQuery, showLyricLine, wordDragRef, showSkills }: WordsCardContentProps & { showSkills?: boolean; wordDragRef?: React.MutableRefObject<GestureType | undefined> }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, due } = wordsDetails(item, context);
   const level = item.masteryLevel || 'Seen';
   return (
@@ -604,7 +616,7 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
         <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
-      <View style={styles.wordsMeaningRow}>
+      <View style={[styles.wordsMeaningRow, showSkills && styles.wordsMeaningRowWrap]}>
         <View style={styles.levelPill}>
           <LevelDots item={item} color={getMasteryLevelColor(level)} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
@@ -616,6 +628,7 @@ function WordsCardContent({ item, flag, context, artistName, searchQuery, showLy
             <Text style={styles.formsChipText}>+{item.forms.length} {item.forms.length === 1 ? 'form' : 'forms'}</Text>
           </View>
         )}
+        {showSkills && <SkillPercents item={item} layout="line" />}
       </View>
       {showLyricLine && !!line && (
         <View style={styles.wordsLine}>
@@ -686,6 +699,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rowText: { flexShrink: 1 },
+  rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
+  rowSong: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   rowFlex: {
     flex: 1,
   },
@@ -736,6 +751,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 4,
   },
+  wordsMeaningRowWrap: { flexWrap: 'wrap', rowGap: 6 },
   levelPill: {
     flexDirection: 'row',
     alignItems: 'center',

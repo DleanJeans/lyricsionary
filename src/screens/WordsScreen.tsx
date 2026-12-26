@@ -29,6 +29,7 @@ import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, showsLookupIn, useEmbeddedLookup, openWordDetails } from '../navigation/embeddedLookup';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import Toast from '../components/Toast';
+import WordsTableHead from '../components/WordsTableHead';
 import WordCard, { type RowUndo } from '../components/WordCard';
 import { createDeleteTimers, isUndoShortcut, ROW_FOLD_MS, ROW_UNDO_MS, TOAST_UNDO_MS, usesRowUndo, type DeleteTimers } from '../utils/pendingDelete';
 import LevelBar from '../components/LevelBar';
@@ -64,7 +65,7 @@ import {
   commonLanguage, isTopColumnSharesOf, isTopMode, listStartAbove, missedWords, resizeTopColumns, topColumnCount, topColumnsFor,
   topColumnSharesDefault, topWordLevel, unsavedAsTable, wordsListWidth, wordsNeedsSidebarRoom, wordsPanelWidth, TOP_COLUMN_LABELS, TOP_MODE_LABELS, TOP_MODES, type TopMode,
 } from '../utils/topModes';
-import { ROW_ACTIONS_SLOT_WIDTH, wordsTableFits } from '../utils/wordsTable';
+import { ROW_ACTIONS_SLOT_WIDTH, tableSkillsFor, wordsTableFits } from '../utils/wordsTable';
 import { vocabList } from '../utils/vocabTest';
 import { useWordsTopRequest } from '../navigation/openWordsTop';
 import BackToReviewStrip, { BACK_TO_REVIEW_STRIP_SPACE } from '../components/BackToReviewStrip';
@@ -523,7 +524,11 @@ export default function WordsScreen() {
 
   const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
   // Web's table rows show Undo in the deleted word's row (LYR-188); elsewhere a toast does
-  const savedAsTable = isWide && wordsTableFits(listWidth, showLyricLines);
+  const web = Platform.OS === 'web';
+  const savedAsTable = isWide && wordsTableFits(listWidth, showLyricLines, web);
+  // Each skill's % in the rows, or on the cards where the rows don't fit (LYR-437)
+  const tableSkills = savedAsTable && web ? tableSkillsFor(listWidth, showLyricLines) : null;
+  const cardSkills = web && isWide && !savedAsTable;
   const rowUndoOn = usesRowUndo(savedAsTable, Platform.OS);
   const rowUndoOnRef = useRef(rowUndoOn);
   rowUndoOnRef.current = rowUndoOn;
@@ -1347,6 +1352,8 @@ export default function WordsScreen() {
           <WordCard
             item={item}
             tableRow={savedAsTable}
+            tableSkills={tableSkills}
+            cardSkills={cardSkills}
             searchQuery={listQuery}
             showDelete={!selecting}
             showClose={false}
@@ -1388,12 +1395,12 @@ export default function WordsScreen() {
           </View>
         );
       }}
-      contentContainerStyle={[styles.list, savedAsTable && stableSearchedWords.length > 0 && styles.table]}
+      contentContainerStyle={[styles.list, savedAsTable && stableSearchedWords.length > 0 && styles.table, tableSkills === 'columns' && styles.tableUnderHead]}
       showsVerticalScrollIndicator={false}
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, savedAsTable, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   return (
     <ScreenWrapper>
@@ -1559,7 +1566,7 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{savedList}</View>}
+      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} />}{savedList}</View>}
       {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
@@ -1778,6 +1785,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     overflow: 'hidden',
   },
+  tableUnderHead: { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
   selectable: {
     position: 'relative',
   },

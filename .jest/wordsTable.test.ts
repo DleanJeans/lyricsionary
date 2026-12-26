@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
-import { ROW_ACTIONS_SLOT_WIDTH, wordsTableColumns } from '../src/utils/wordsTable';
+import { ROW_ACTIONS_SLOT_WIDTH, SKILLS_WIDTH, tableSkillsFor, wordsTableColumns, wordsTableFits } from '../src/utils/wordsTable';
+import { skillPercentTip } from '../src/utils/skillPercents';
 
 describe('Words table rows on wide web', () => {
   it('lets the lyric line take the free width, with fixed columns around it', () => {
@@ -25,5 +26,38 @@ describe('Words table rows on wide web', () => {
 describe('Unsaved row action buttons (LYR-220)', () => {
   it('keeps a slot wide enough for Mark 100% and Ignore (two 30px buttons and a 2px gap)', () => {
     expect(ROW_ACTIONS_SLOT_WIDTH).toBeGreaterThanOrEqual(30 * 2 + 2);
+  });
+});
+
+describe('Skill % in the rows (LYR-437)', () => {
+  it('gives each skill a column when wide, folds to the block when narrower, and keeps cards below that', () => {
+    expect(tableSkillsFor(1609, true)).toBe('columns');
+    expect(tableSkillsFor(1168, true)).toBe('block');
+    expect(tableSkillsFor(1168, false)).toBe('columns');
+    expect(wordsTableFits(588, true, true)).toBe(false);
+    expect(wordsTableFits(700, false, true)).toBe(false);
+    expect(wordsTableFits(700, false)).toBe(true);
+  });
+
+  it('puts the song under its line beside the block, and leaves rows off the web as they were', () => {
+    expect(wordsTableColumns(true, 'block').song).toBe('under');
+    expect(wordsTableColumns(true, 'columns').song).toBe('flex');
+    expect(wordsTableColumns(true).skills).toBeNull();
+  });
+
+  it('leaves the line and song room at the narrowest width of each layout', () => {
+    for (const [width, skills] of [[1360, 'columns'], [960, 'block']] as const) {
+      const c = wordsTableColumns(true, skills);
+      const cells = skills === 'columns' ? 8 : 7;
+      const fixed = c.word + c.score + SKILLS_WIDTH[skills] + (c.meaning as number) + c.due + (cells - 1) * 12 + 40 + 30;
+      expect(width - fixed).toBeGreaterThanOrEqual(180);
+    }
+  });
+
+  it('says on hover why a skill has no %', () => {
+    const row = { skill: 'writing', points: 0, note: null, locked: false, unlockAt: null, active: false } as const;
+    expect(skillPercentTip(row)).toBe('Writing: 0%');
+    expect(skillPercentTip({ ...row, note: '50%', unlockAt: 50 })).toBe('Writing: unlocks at Meaning 50%');
+    expect(skillPercentTip({ ...row, skill: 'listening', note: 'No audio' })).toBe('Listening: no recording');
   });
 });

@@ -1,5 +1,5 @@
 import { afterLineAnswer, isUnlocked, skillPoints, type SkillWord } from '../src/utils/skills';
-import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retriedEntry, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines, knownTranslation, savedTranslation } from '../src/utils/writeCompare';
+import { acceptWriting, builtFromWords, compareTranslating, compareWriting, scrambleWords, formatPoints, formatWaitLeft, isCloseWord, isExactMatch, meansTheSame, nextHint, retriedEntry, retryCooldownLeft, RETRY_COOLDOWN_MS, savedWaitLeft, SAVED_WAIT_MS, shouldAccept, tokenize, writeLines, knownTranslation, savedTranslation, deeplCardState } from '../src/utils/writeCompare';
 
 const DEEPL = 'Ich konnte letzte Nacht nicht schlafen, weil die Nachbarn so laut waren.';
 const MINE = 'Ich kann nicht schlafen letzte Nacht weil die Nachbarn sind so laut';
@@ -239,5 +239,19 @@ describe('a saved sentence opened again (LYR-345)', () => {
   it('keeps sending what is being typed after DeepL answers', () => {
     const live = { source: 'I am tired', text: 'Ich bin müde', dir: 'write' as const };
     expect(knownTranslation(live, 'I am tired', 'write', 'English', 'German')).toEqual({ translation: 'Ich bin müde', send: 'I am tired' });
+  });
+});
+
+describe('deeplCardState (LYR-21)', () => {
+  it('shows no loading while still typing', () => {
+    expect(deeplCardState('I could not', null, false, false)).toBe('idle');
+  });
+  it('loads once typing pauses or Check is pressed', () => {
+    expect(deeplCardState('I could not', null, true, false)).toBe('loading');
+    expect(deeplCardState('I could not', null, false, true)).toBe('loading');
+  });
+  it('is idle with nothing typed and ready with a translation', () => {
+    expect(deeplCardState('  ', null, true, false)).toBe('idle');
+    expect(deeplCardState('Hi', 'Hallo', false, false)).toBe('ready');
   });
 });

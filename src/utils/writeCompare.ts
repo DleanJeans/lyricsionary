@@ -438,6 +438,15 @@ export function savedTranslation<D extends 'write' | 'translate'>(
 }
 
 /**
+ * What Write mode's DeepL card shows. Loading waits until typing has paused (that's also when the text goes
+ * to DeepL), or Check was pressed; until then the card stays as it is when empty (LYR-21).
+ */
+export function deeplCardState(source: string, translation: string | null, typingPaused: boolean, checking: boolean): 'ready' | 'loading' | 'idle' {
+  if (translation) return 'ready';
+  return source.trim() && (typingPaused || checking) ? 'loading' : 'idle';
+}
+
+/**
  * The translation on hand for what's in the box, and the text to send DeepL: nothing for a saved sentence,
  * as its translation is kept with it and asking again only opens DeepL (LYR-345)
  */

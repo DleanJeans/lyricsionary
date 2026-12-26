@@ -27,6 +27,7 @@ import {
   shouldAccept,
   writeLines,
   compareTranslating,
+  deeplCardState,
   knownTranslation,
   savedTranslation,
   type DeepLTranslation,
@@ -41,7 +42,7 @@ import {
 import { useExtensionDeepL } from '../hooks/useExtensionDeepL';
 import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from '../utils/extensionDeepL';
 import BrowserExtension from './BrowserExtension';
-import DeepLWorker from './DeepLWorker';
+import DeepLWorker, { TYPING_PAUSE_MS } from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
 import { TabSwitch } from './TabSwitch';
 import WriteScoreCard from './WriteScoreCard';
@@ -313,6 +314,14 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     setTiles(null);
     setPicked([]);
   }, [translation]);
+
+  // The text typing last paused on: the DeepL card shows no loading until then
+  const [pausedText, setPausedText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setPausedText(sourceText), TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [sourceText]);
+  const deeplState = deeplCardState(source, translation, pausedText === sourceText, checking);
 
   const startBuilding = () => {
     if (!translation) return;
@@ -628,12 +637,12 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       {label(
         guessLang,
         'DEEPL',
-        translation ? (
+        deeplState === 'ready' ? (
           <View style={styles.readyRow}>
             <Ionicons name="checkmark-circle-outline" size={14} color={Colors.success} />
             <Text style={styles.ready}>ready</Text>
           </View>
-        ) : source.trim() ? (
+        ) : deeplState === 'loading' ? (
           slow ? (
             <TouchableOpacity onPress={() => setReloadKey((k) => k + 1)} hitSlop={8} style={styles.readyRow} accessibilityRole="button" accessibilityLabel="Load DeepL again">
               <Ionicons name="refresh" size={14} color={Colors.primaryLight} />
@@ -645,10 +654,10 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         ) : null
       )}
       <View>
-        <Text style={[styles.blurred, !translation && styles.blurredWaiting]} numberOfLines={4}>
-          {translation ?? (source.trim() ? lineSource : 'Your sentence in ' + guessLang + ' shows up here')}
+        <Text style={[styles.blurred, !translation && styles.blurredWaiting, deeplState === 'idle' && styles.unblurred]} numberOfLines={4}>
+          {translation ?? (deeplState === 'loading' ? lineSource : 'Your sentence in ' + guessLang + ' shows up here')}
         </Text>
-        {!!source.trim() && (
+        {deeplState !== 'idle' && (
           <View style={styles.hiddenOver} pointerEvents="none">
             <Ionicons name="eye-off-outline" size={15} color={Colors.primaryLight} />
             <Text style={styles.hiddenText}>{translation ? 'Hidden until you check' : 'Translating, kept hidden'}</Text>
@@ -1406,6 +1415,7 @@ const styles = StyleSheet.create({
   // Blurred the way Learn blurs a hidden translation (a shadow-only text shows as dark text on Android)
   blurred: { fontSize: 16, lineHeight: 24, color: Colors.text, filter: 'blur(5px)' },
   blurredSmall: { fontSize: 15, lineHeight: 21 },
+  unblurred: { filter: [] },
   smallButton: { ...ui.outlineButtonCompact, minHeight: 28, gap: 4, paddingHorizontal: 8 },
   smallButtonDisabled: ui.disabled,
   smallButtonText: ui.outlineCompactText,

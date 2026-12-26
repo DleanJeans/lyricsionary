@@ -99,6 +99,7 @@ import { SessionGoalNotice, SessionPanel, SessionSummary, SessionTimerButton, Se
 import Popover, { usePopover } from '../components/Popover';
 import { createPlaceSaver } from '../utils/books/placeSaver';
 import { sentenceShare } from '../utils/books/peek';
+import { releaseReviewFromLook } from '../navigation/reviewResume';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
 import { bookChapterFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
@@ -1360,8 +1361,11 @@ export default function ReadScreen() {
         // A look from a saved context goes back to where it started, or to the reading place
         else if (peekRoute.current?.peek) {
           const from = peekRoute.current.from;
-          if (from) navigation.navigate(from.name, from.params);
-          else navigation.navigate('Read');
+          if (from) {
+            // Back on the Look Up page a review stepped aside for, closing it brings the review back as before
+            if (from.name === 'WordLookup') releaseReviewFromLook();
+            navigation.navigate(from.name, from.params);
+          } else navigation.navigate('Read');
         } else navigation.navigate('Books');
         return true;
       });

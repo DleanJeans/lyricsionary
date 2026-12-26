@@ -10,6 +10,7 @@ import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
 import type { BookPlace, Song } from '../types';
 import { peekParams } from '../utils/books/peek';
+import { holdReviewForLook } from '../navigation/reviewResume';
 import { getLineNote } from '../utils/lineNotes';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
@@ -178,7 +179,11 @@ export default function WordSenseCard({
   // A book's title opens its reader at the sentence, without moving the reading place there
   const openBook =
     bookLink && !isRemoved
-      ? () => navigation.navigate('Read', peekParams(bookLink.bookId, bookLink.at, navigation.getState(), Date.now()))
+      ? () => {
+          // A review waiting for this page to close mustn't come back over the reader
+          holdReviewForLook();
+          navigation.navigate('Read', peekParams(bookLink.bookId, bookLink.at, navigation.getState(), Date.now()));
+        }
       : undefined;
   const openSource = openSong ?? openBook;
   const Header: any = openSource ? TouchableOpacity : View;

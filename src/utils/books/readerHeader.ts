@@ -22,11 +22,12 @@ export const PILLS_WIDTH = 3 * 44 + 2 * 6;
 export const titleRoomBeside = (rowWidth: number, pills = 5) => rowWidth - TITLE_COVER_WIDTH - (pills * 44 + (pills - 1) * 6) - 2 * TITLE_GAP;
 
 /** What Android Back does on the Read screen (LYR-214): the topmost thing open closes first, else back to Books */
-export function readerBackStep(s: { listenOpen?: boolean; timerOpen?: boolean; settingsOpen: boolean; settingsClosing: boolean; selected: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'listen' | 'timer' | 'settings' | 'word' | 'menus' | 'pick' | 'search' | 'books' {
+export function readerBackStep(s: { listenOpen?: boolean; timerOpen?: boolean; settingsOpen: boolean; settingsClosing: boolean; selected: boolean; footnote?: boolean; uiHidden?: boolean; markMode: boolean; searchOpen: boolean }): 'listen' | 'timer' | 'settings' | 'word' | 'footnote' | 'menus' | 'pick' | 'search' | 'books' {
   if (s.listenOpen) return 'listen';
   if (s.timerOpen) return 'timer';
   if (s.settingsOpen && !s.settingsClosing) return 'settings';
   if (s.selected) return 'word';
+  if (s.footnote) return 'footnote';
   // Hidden menus come back before anything else is left (LYR-214)
   if (s.uiHidden) return 'menus';
   if (s.markMode) return 'pick';

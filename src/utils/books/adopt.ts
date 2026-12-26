@@ -45,7 +45,14 @@ export function sentenceFinder(chapters: BookChapter[]): (context: WordContext) 
     const far = (p: { chapter: number; paragraph: number }) => (old ? Math.abs(p.chapter - old.chapter) * 100_000 + Math.abs(p.paragraph - old.paragraph) : 0);
     let best: (typeof paragraphs)[number] | null = null;
     for (const p of paragraphs) if (p.key.includes(key) && (!best || far(p) < far(best))) best = p;
-    if (!best) return null;
+    // A word saved from a footnote goes back to the footnote's mark (LYR-486)
+    if (!best) {
+      for (let chapter = 0; chapter < chapters.length; chapter++) {
+        const note = chapters[chapter].notes?.find((n) => textKey([n.text]).includes(key));
+        if (note) return { chapter, paragraph: note.paragraph, sentence: note.sentence };
+      }
+      return null;
+    }
     const keys = best.sentences.map((s) => textKey([s]));
     let sentence = keys.findIndex((s) => s.includes(key));
     if (sentence < 0) sentence = keys.findIndex((s) => s && key.startsWith(s));

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, ui } from '../constants/theme';
 import { Text } from './Text';
@@ -23,17 +23,33 @@ interface DialogProps {
   /** Scrolls the children; leave out for one with a list of its own */
   scroll?: boolean;
   maxWidth?: number;
+  /**
+   * Drawn on the screen itself, where this style puts it, instead of over the whole app, so a word's card can open
+   * above it (LYR-486). Android's Back is then the screen's to handle
+   */
+  inline?: StyleProp<ViewStyle>;
   /** Under the children, always in view: usually DialogButtons */
   footer?: React.ReactNode;
   children?: React.ReactNode;
 }
 
 /** The app's popup: a card over the dimmed screen. Every dialog uses it, so they all look and close the same (LYR-347) */
-export default function Dialog({ visible, title, icon, onClose, closeButton, onBack, backLabel = 'Back', closeOnOutsideTap = true, atTop, scroll, maxWidth = 440, footer, children }: DialogProps) {
+export default function Dialog({ visible, title, icon, onClose, closeButton, onBack, backLabel = 'Back', closeOnOutsideTap = true, atTop, scroll, maxWidth = 440, inline, footer, children }: DialogProps) {
   const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.overlay, atTop && styles.overlayTop, { paddingTop: 16 + insets.top, paddingBottom: 16 + insets.bottom }]}>
+  const close = useRef(onClose);
+  close.current = onClose;
+  const escapes = !!inline && visible && Platform.OS === 'web';
+  useEffect(() => {
+    if (!escapes || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [escapes]);
+  if (inline && !visible) return null;
+  const card = (
+      <View style={[styles.overlay, atTop && styles.overlayTop, inline ? [styles.inline, inline] : { paddingTop: 16 + insets.top, paddingBottom: 16 + insets.bottom }]}>
         {/* Behind the card, not around it, so it doesn't take the touches of the lists inside */}
         {closeOnOutsideTap && <Pressable style={styles.outside} onPress={onClose} accessibilityLabel="Close" />}
         <View style={[styles.card, { maxWidth }]}>
@@ -61,6 +77,11 @@ export default function Dialog({ visible, title, icon, onClose, closeButton, onB
           {footer}
         </View>
       </View>
+  );
+  if (inline) return card;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      {card}
     </Modal>
   );
 }
@@ -137,6 +158,7 @@ export const dialogStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', paddingHorizontal: 16 },
+  inline: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flex: 0, zIndex: 20, paddingVertical: 16 },
   overlayTop: { justifyContent: 'flex-start' },
   outside: { ...StyleSheet.absoluteFillObject, ...({ cursor: 'auto' } as object) },
   card: { ...ui.dialog, width: '100%', maxHeight: '100%', alignSelf: 'center', padding: 20, gap: 12 },

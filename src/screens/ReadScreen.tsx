@@ -85,6 +85,7 @@ import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/sk
 import FootnoteDialog from '../components/FootnoteDialog';
 import { withFlagFont } from '../utils/flagFont';
 import { insertMarks, raisedMark } from '../utils/books/footnotes';
+import { isNoteParagraph, noteTexts } from '../utils/books/noteText';
 import { canJustifyStyled, paragraphFrame, spanFont, splitBySpans, styledFontSize, styledLineRatio, stylesByParagraph, wordsAlign } from '../utils/books/paragraphLook';
 import { placeAt } from '../utils/books/listen';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
@@ -94,7 +95,7 @@ import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
 import ReaderList, { type ReaderListHandle } from '../components/ReaderList';
 import { pageChars, rowLengths } from '../utils/books/pageOpen';
-import { useBookPreload } from '../hooks/useBookPreload';
+import { useBookPreload, wordsToPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
 import { besideChanges, besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
@@ -360,17 +361,35 @@ export default function ReadScreen() {
   const languages = book?.languages ?? [];
   // How the book prints each paragraph (LYR-358)
   const looks = useMemo(() => stylesByParagraph(text?.chapters[chapter]), [text, chapter]);
-  // The chapter's footnotes by sentence (LYR-314), and the one whose mark was tapped
+  // The chapter's footnotes by sentence (LYR-314), and the one whose mark was tapped: the book's own, whose words
+  // work as the page's do (LYR-486), or the version's beside it
   const [footnote, setFootnote] = useState<BookNote | null>(null);
+  const [versionFootnote, setVersionFootnote] = useState<BookNote | null>(null);
   const chapterNotes = text?.chapters[chapter]?.notes;
   const notesByLine = useMemo(() => {
     const byLine = new Map<number, { at: number; label: string; onPress: () => void }[]>();
     for (const note of chapterNotes ?? []) {
       const line = bookLineIndex(note.paragraph, note.sentence);
-      byLine.set(line, [...(byLine.get(line) ?? []), { at: note.at, label: note.label, onPress: () => setFootnote(note) }]);
+      byLine.set(line, [...(byLine.get(line) ?? []), { at: note.at, label: note.label, onPress: () => {
+        setSelected(null);
+        setFootnote(note);
+      } }]);
     }
     return byLine;
   }, [chapterNotes]);
+  const notePages = useMemo(() => noteTexts(chapterNotes ?? [], book?.languages[0]), [chapterNotes, book?.languages[0]]);
+  const openNote = footnote && notePages.paragraphsOf.has(footnote) ? footnote : null;
+  // A paragraph's sentences and a sentence's place in the book, of the page or of a footnote, saved at its mark
+  const sentencesAt = (p: number) => (isNoteParagraph(p) ? notePages.sentences.get(p) : paragraphs[p]) ?? [];
+  const lineText = (line: number) => sentencesAt(Math.floor(line / 1000))[line % 1000];
+  const placeOf = (p: number, s: number) => {
+    const note = notePages.noteOf.get(p);
+    return sentencePlace(chapter, note ? note.paragraph : p, note ? note.sentence : s);
+  };
+  useEffect(() => {
+    setFootnote(null);
+    setVersionFootnote(null);
+  }, [book?.id, chapter]);
 
   // Pairing with the linked version (LYR-217): chapters in order, then paragraphs by length, then sentences where sure
   const chapterPairs = useMemo(() => (text && versionText ? pairChapters(text.chapters, versionText.chapters) : null), [text, versionText]);
@@ -513,8 +532,15 @@ export default function ReadScreen() {
           (word) => isIgnored(word, languages[0] ?? 'unknown') || isListed(word, languages[0] ?? ''),
         )
       : [];
+  const noteWords = openNote
+    ? wordsToPreload(
+        notePages.paragraphsOf.get(openNote)!.map(sentencesAt),
+        (word) => !!ctx.findSavedEntry(word),
+        (word) => quietKnownWords && isListed(word, languages[0] ?? ''),
+      )
+    : [];
   const preload = useBookPreload({
-    also: newWords.map((w) => w.word),
+    also: [...newWords.map((w) => w.word), ...noteWords],
     nativeLanguages,
     paragraphs,
     visible,
@@ -543,6 +569,7 @@ export default function ReadScreen() {
   }, [leftOpen]);
   // The popover points at the word: the element last pressed on the page (or focused, from the keyboard) is the word
   const pageAreaRef = useRef<View>(null);
+  const mainRef = useRef<View>(null);
   const lastPressed = useRef<unknown>(null);
   const [popoverAnchor, setPopoverAnchor] = useState<any>(null);
   // The quiz's popover is as tall as the quiz; about this tall until it's measured (LYR-444)
@@ -581,8 +608,9 @@ export default function ReadScreen() {
     return () => clearTimeout(timer);
   }, [removedWord]);
   const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
-  const selectedSentence = selected ? paragraphs[Math.floor(selected.line / 1000)]?.[selected.line % 1000] : undefined;
-  const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: sentencePlace(chapter, Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
+  const selectedSentence = selected ? lineText(selected.line) : undefined;
+  const noteSelected = !!selected && isNoteParagraph(Math.floor(selected.line / 1000));
+  const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: placeOf(Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
   const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
   // A new word's card asks for its meaning before showing it (LYR-335)
@@ -617,6 +645,8 @@ export default function ReadScreen() {
       return;
     }
     if (!selected || !selectedSentence) return;
+    // A footnote's sentence has no match beside it
+    if (noteSelected) return setBesideLookup(null);
     const paragraph = Math.floor(selected.line / 1000);
     setBesideLookup({
       bookId: book.id,
@@ -704,7 +734,7 @@ export default function ReadScreen() {
     if (useReadingFocus.getState().hidden) wakeCornerButton();
   }, [listening.on, wakeCornerButton]);
   const openListenSettings = useRef(() => {});
-  useListenKeys(listener, listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !listenPopover.anchor && !timerPopover.anchor);
+  useListenKeys(listener, listening.on && focused && !chapterListOpen && !versionsOpen && !versionChaptersOpen && !editOpen && !footnote && !versionFootnote && !listenPopover.anchor && !timerPopover.anchor);
   const saidBeside = useMemo(() => new Set(listening.line === null || !shownPaired ? [] : besideRefsOf(listening.line).map(refKey)), [listening.line, shownPaired, besideRefsOf]);
   // A tapped word quiets the voice, and it goes on once the word is closed
   useEffect(() => {
@@ -735,7 +765,7 @@ export default function ReadScreen() {
         <SpanText style={hovered ? styles.besideHovered : undefined}>
           {insertMarks(pieces, notes ?? []).map((piece, i) =>
             'note' in piece ? (
-              <SpanText key={i} style={styles.besideMark} onPress={() => setFootnote(piece.note)} accessibilityRole="button" accessibilityLabel={`Footnote ${piece.note.label}`}>
+              <SpanText key={i} style={styles.besideMark} onPress={() => setVersionFootnote(piece.note)} accessibilityRole="button" accessibilityLabel={`Footnote ${piece.note.label}`}>
                 {raisedMark(piece.note.label)}
               </SpanText>
             ) : piece.marked || piece.span ? <SpanText key={i} style={[bookSpanFont(piece.span, besideLooks.get(p)?.bold), piece.marked && styles.besideMeaning]}>{piece.text}</SpanText> : piece.text,
@@ -820,19 +850,19 @@ export default function ReadScreen() {
         {
           word: cleaned,
           wordId: saved?.id,
-          lyricsLine: paragraphs[paragraph]?.[sentence],
+          lyricsLine: sentencesAt(paragraph)[sentence],
           translationLine: pairedSentence.get(line),
           originalLanguages: languages,
           source: 'Learn',
           occurrence,
           bookId: book.id,
           bookTitle: book.title,
-          bookAt: sentencePlace(chapter, paragraph, sentence),
+          bookAt: placeOf(paragraph, sentence),
         },
         { navigation },
       );
     },
-    [book, chapter, isWide, languages, navigation, paragraphs, picks, settingsOpen, pairedSentence, place, listener],
+    [book, chapter, isWide, languages, navigation, paragraphs, notePages, picks, settingsOpen, pairedSentence, place, listener],
   );
 
   // The rows call the latest press handlers, since a row kept from an earlier render holds its own (LYR-305)
@@ -847,6 +877,8 @@ export default function ReadScreen() {
   // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
   const wordRects = useRef<Record<string, (MeasuredRect | undefined)[]>>({});
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
+  // Web clicks the word a drag started on as it ends, which would take a long phrase's place with that word
+  const justDragged = useRef(false);
 
   // The phrase last dragged across, to leave words out of it
   const [dragSelection, setDragSelection] = useState<(TrimPhrase & { paragraph: number; sentence: number; text: string }) | null>(null);
@@ -854,7 +886,7 @@ export default function ReadScreen() {
     const held = dragSelection;
     if (picks.isActive() || !held || held.paragraph !== paragraph || held.sentence !== sentence) return false;
     // Another word tapped since, or the sentence is another chapter's: the drag is over
-    if (selected?.line !== bookLineIndex(paragraph, sentence) || held.text !== paragraphs[paragraph]?.[sentence] || !isSelectedPhrase(held, selected.word)) return false;
+    if (selected?.line !== bookLineIndex(paragraph, sentence) || held.text !== sentencesAt(paragraph)[sentence] || !isSelectedPhrase(held, selected.word)) return false;
     const index = phraseWordAt(held, at);
     if (index < 0) return false;
     const next = toggleWord(held, index);
@@ -922,6 +954,8 @@ export default function ReadScreen() {
         const start = dragStart.current;
         const r = rangeTo(event);
         if (!start) return;
+        justDragged.current = true;
+        setTimeout(() => (justDragged.current = false), 50);
         const info = sentenceLayouts.current[`${index}:${start.sentence}`];
         if (!info) return;
         const end = r ? r.end : start.token;
@@ -955,7 +989,7 @@ export default function ReadScreen() {
 
   const paragraphGap = fontSize * PARAGRAPH_GAP_RATIO[lineSpacing];
   // Justified text (LYR-274): the words' spaces become the paragraph's columnGap; null lays it out as before
-  const gapOf = (p: number) => (justifyText && canJustifyStyled(looks.get(p)) && canJustify(paragraphs[p] ?? []) ? justifiedWordGap(fontSize, wideWordSpacing) : undefined);
+  const gapOf = (p: number) => (justifyText && canJustifyStyled(looks.get(p)) && canJustify(sentencesAt(p)) ? justifiedWordGap(fontSize, wideWordSpacing) : undefined);
   const justifiedStyle = (p: number) => {
     const gap = gapOf(p);
     return gap === undefined ? wordsAlign(looks.get(p)) : [styles.justified, { columnGap: gap }];
@@ -986,7 +1020,9 @@ export default function ReadScreen() {
       hideMeaningOf: guessHidden,
       isPreloadPending: preload.isPending,
       picks,
-      onWordPress: (word, occurrence) => pressWordRef.current(paragraph, s, word, occurrence),
+      onWordPress: (word, occurrence) => {
+        if (!justDragged.current) pressWordRef.current(paragraph, s, word, occurrence);
+      },
       onWordHold: (at) => holdWordRef.current(paragraph, s, at),
       inline: true,
       justifyGap: gapOf(paragraph),
@@ -996,7 +1032,7 @@ export default function ReadScreen() {
       },
       wrap: (drawn, layout) => {
         sentenceLayouts.current[`${paragraph}:${s}`] = { text: sentence, layout };
-        if (Platform.OS !== 'web' || !shownPaired) return drawn;
+        if (Platform.OS !== 'web' || !shownPaired || isNoteParagraph(paragraph)) return drawn;
         const line = bookLineIndex(paragraph, s);
         return (
           <View style={styles.sentenceHover} {...lineBlockHover((on) => setHoveredLine((prev) => (on ? line : prev === line ? null : prev)))}>
@@ -1007,7 +1043,7 @@ export default function ReadScreen() {
     });
   };
   const paragraphWords = (index: number, looked: WordLookups) =>
-    [...(paragraphs[index] ?? []).map((sentence, s) => (
+    [...sentencesAt(index).map((sentence, s) => (
       <React.Fragment key={s}>
         {s > 0 && gapOf(index) === undefined && <View style={{ width: styledFontSize(looks.get(index), fontSize) * 0.3 }} />}
         {renderSentence(index, s, sentence, looked)}
@@ -1016,7 +1052,7 @@ export default function ReadScreen() {
   // A paragraph of this book, where a drag across words selects a phrase (LYR-222); `only` keeps the drag to one
   // sentence when each sentence has its own line (line by line), since word places are measured in their own line
   const draggable = (p: number, child: React.ReactNode, only?: number) => {
-    const sentences = paragraphs[p] ?? [];
+    const sentences = sentencesAt(p);
     return <GestureDetector gesture={paragraphDrag(p, only === undefined ? sentences : sentences.map((t, i) => (i === only ? t : '')))}>{child}</GestureDetector>;
   };
   // The version's text: plain, but the same font size and line height as the book's own text, so the two columns match (LYR-246)
@@ -1414,7 +1450,7 @@ export default function ReadScreen() {
     picks.stop();
     setMarkMode(false);
   };
-  const sentenceOf = (line: number) => paragraphs[Math.floor(line / 1000)]?.[line % 1000] ?? '';
+  const sentenceOf = (line: number) => lineText(line) ?? '';
   const setPicked = (change: PickedChange) => {
     if (!book || picks.size() === 0) return;
     const language = languages[0];
@@ -1435,7 +1471,7 @@ export default function ReadScreen() {
           occurrence: item.occurrence,
           bookId: book.id,
           bookTitle: book.title,
-          bookAt: sentencePlace(chapter, Math.floor(item.line / 1000), item.line % 1000),
+          bookAt: placeOf(Math.floor(item.line / 1000), item.line % 1000),
         },
       };
     });
@@ -1499,7 +1535,7 @@ export default function ReadScreen() {
   const toggleListening = () => {
     if (listening.on) return listener.stop();
     // A word's own sentence, else where the voice was stopped, else the first sentence on screen
-    void listening.start(selected?.line);
+    void listening.start(noteSelected ? undefined : selected?.line);
     if (!isWide && selected) setClosingCard(true);
     // Space then plays and pauses instead of pressing this button again
     if (typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur?.();
@@ -1514,6 +1550,23 @@ export default function ReadScreen() {
     }
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
+  // The voice reads the page, so a footnote's word has nothing to listen from
+  const listenHere = noteSelected ? undefined : listenFromWord;
+  const closeFootnote = () => {
+    if (noteSelected) {
+      setSelected(null);
+      if (lookupParams) closeLookup();
+    }
+    setFootnote(null);
+  };
+  // Escape or a tap beside the footnote closes its word first, then the footnote
+  const dismissFootnote = () => {
+    if (noteSelected && !isWide) setClosingCard(true);
+    else if (noteSelected && popoverOpen) closeLookup();
+    else closeFootnote();
+  };
+  // How much of the screen the word's sheet covers, so the footnote stays above it
+  const [sheetHeight, setSheetHeight] = useState(0);
 
   // Hide reading UI (LYR-214): the header, pills and tab bar go; what's open over the page closes first
   const hideUi = () => {
@@ -1547,15 +1600,18 @@ export default function ReadScreen() {
 
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
   // then goes back to the Books list rather than leaving Books mode
-  const backState = { listenOpen: listenSheet === 'open', timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
+  const backState = { listenOpen: listenSheet === 'open', timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, footnote: !!openNote || !!versionFootnote, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;
   const closeBothSearches = () => {
     closeSearch();
     closeVSearch();
   };
-  const backActions = useRef({ closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
-  backActions.current = { closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
+  const backActions = useRef({ closeFootnote: () => {}, closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches });
+  backActions.current = { closeFootnote: () => {
+    setFootnote(null);
+    setVersionFootnote(null);
+  }, closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
@@ -1565,6 +1621,7 @@ export default function ReadScreen() {
         else if (step === 'timer') backActions.current.closeTimer();
         else if (step === 'settings') backActions.current.closeSettings();
         else if (step === 'word') backActions.current.closeCard();
+        else if (step === 'footnote') backActions.current.closeFootnote();
         else if (step === 'menus') useReadingFocus.getState().setHidden(false);
         else if (step === 'pick') backActions.current.exitMarkMode();
         else if (step === 'search') backActions.current.closeSearch();
@@ -1760,7 +1817,7 @@ export default function ReadScreen() {
   ) : undefined;
   // Wide: in the right panel, on the left or in the popover
   const wordEditor = guess.step === 'editor' || !selected ? (
-    <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenFromWord} />
+    <WordLookupScreen embedded placeSwitch={placeSwitch} onListen={listenHere} />
   ) : (
     <LookupQuizPanel
       word={selected.word}
@@ -1770,9 +1827,16 @@ export default function ReadScreen() {
       onSkip={guess.openEditor}
       onRemoved={setRemovedWord}
       placeSwitch={placeSwitch}
-      onListen={listenFromWord}
+      onListen={listenHere}
       onHeight={setQuizHeight}
     />
+  );
+
+  // By the word on the page, or by the word in the footnote over it
+  const wordPopover = popoverOpen && (
+    <WordDetailsPopover key={lookupParams?.word} area={openNote ? mainRef : pageAreaRef} anchor={popoverAnchor} onClose={closeLookup} fitHeight={guess.step === 'editor' ? undefined : quizHeight}>
+      {wordEditor}
+    </WordDetailsPopover>
   );
 
   const rightContent = settingsOpen ? (
@@ -1796,7 +1860,7 @@ export default function ReadScreen() {
       <SidePanelView slide={leftSlide} side="left" style={styles.leftPanel}>
         {wordEditor}
       </SidePanelView>
-      <View style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
+      <View ref={mainRef} style={styles.main} onLayout={(e) => setMainTop(e.nativeEvent.layout.y)}>
         {uiHidden ? (
           // Hide reading UI (LYR-214): only the book, with a small button in the corner to bring the menus back
           <Animated.View style={[styles.corner, { bottom: sheetBottomInset + 8 }, cornerStyle]} pointerEvents={cornerFaded ? 'none' : 'box-none'}>
@@ -2079,11 +2143,7 @@ export default function ReadScreen() {
               {rightContent}
             </SidePanelView>
           )}
-          {popoverOpen && (
-            <WordDetailsPopover key={lookupParams?.word} area={pageAreaRef} anchor={popoverAnchor} onClose={closeLookup} fitHeight={guess.step === 'editor' ? undefined : quizHeight}>
-              {wordEditor}
-            </WordDetailsPopover>
-          )}
+          {!openNote && wordPopover}
           </SlideAnimated.View>
           )
         )}
@@ -2092,6 +2152,20 @@ export default function ReadScreen() {
           <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} />
         )}
         {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="chapter" side={SCREEN_PADDING} onSkip={warmUp.dismiss} onStart={startWarmUp} />}
+        {openNote && (
+          // Side by side, it stays over the book's column, so Word Details has the version's (LYR-486)
+          <FootnoteDialog
+            note={openNote}
+            onClose={closeFootnote}
+            onDismiss={dismissFootnote}
+            inline={[styles.footnote, sideBySide && styles.footnoteColumn, noteSelected && !isWide && { paddingBottom: sheetHeight + 8 }]}
+          >
+            {notePages.paragraphsOf.get(openNote)!.map((p) => (
+              <React.Fragment key={p}>{draggable(p, <View style={[styles.paragraph, justifiedStyle(p)]}>{paragraphWords(p, drawnLookups)}</View>)}</React.Fragment>
+            ))}
+          </FootnoteDialog>
+        )}
+        {openNote && wordPopover}
       </View>
 
       {toast && (
@@ -2157,7 +2231,7 @@ export default function ReadScreen() {
       )}
 
       {!isWide && selected && !markMode && (
-        <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
+        <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} onHeight={setSheetHeight} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
           {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
             word={selected.word}
@@ -2176,7 +2250,7 @@ export default function ReadScreen() {
             onLowercased={(kept) => setSelected((prev) => (prev ? { ...prev, word: kept.word } : prev))}
             justSaved={!!selectedEntry && justSavedWord?.toLowerCase() === selectedEntry.word.toLowerCase()}
             loading={fetchingWord === selected.word}
-            onListen={listenFromWord}
+            onListen={listenHere}
             quiz={meaningGuess}
             quizPending={guess.pending}
             quizAnswered={guess.active && !guess.pending}
@@ -2204,7 +2278,7 @@ export default function ReadScreen() {
       )}
 
       <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
-      <FootnoteDialog note={footnote} onClose={() => setFootnote(null)} />
+      <FootnoteDialog note={versionFootnote} onClose={() => setVersionFootnote(null)} />
 
       <Dialog visible={versionsOpen} title="Versions" onClose={() => setVersionsOpen(false)} closeButton>
         <Text style={dialogStyles.hint}>Show another version beside this book, paragraph by paragraph.</Text>
@@ -2408,6 +2482,9 @@ const styles = StyleSheet.create({
   // Covers the version's column: the right half of the page, less the gap between the columns (the panel's own left padding)
   versionPanel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%' },
   versionPanelContent: { paddingLeft: 14, backgroundColor: Colors.background },
+  // Out to the screen's edges, past ScreenWrapper's padding
+  footnote: { top: -100, paddingTop: 116, left: -SCREEN_PADDING, right: -SCREEN_PADDING },
+  footnoteColumn: { right: '50%' },
   lookupPanel: { width: SIDE_PANEL_WIDTH, marginLeft: 16, marginRight: -16, borderLeftWidth: 1, borderLeftColor: Colors.border },
   // LYR-247: Word Details on the left, in the sidebar's place, from the window's edge
   leftPanel: { width: SIDE_PANEL_WIDTH, marginLeft: -SCREEN_PADDING, marginRight: 16, marginTop: -20, borderRightWidth: 1, borderRightColor: Colors.border },

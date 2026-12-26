@@ -26,7 +26,7 @@ import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySk
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, sayItGain, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { isTicked, askableTypes, hintedTypePoints, isRefreshDue, QUIZ_HINT_COST, quizHintedPoints, sayItGain, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1853,9 +1853,9 @@ function ReviewQuestion({
   const typeId = easedTypeId(item.typeId, hints > 0 && !pickSwitched);
   const eased = typeId !== item.typeId;
   // An Easy answer can't pass a refresh, and adds nothing to a type already ticked off, so it changes no type
-  const easedKeeps = eased && (refreshing || !!entry.quizTypes?.[typeId ?? '']?.correct);
-  const hintCostsLevel = nextHint !== null && paid === 0 && !practice && (refreshing || !entry.quizTypes?.[typeId ?? '']?.correct);
-  const hintCostsPick = !practice && (refreshing || !entry.quizTypes?.[(eased ? typeId : baseItem.typeId) ?? '']?.correct);
+  const easedKeeps = eased && (refreshing || isTicked(typeId ?? '', entry.quizTypes?.[typeId ?? '']));
+  const hintCostsLevel = nextHint !== null && paid === 0 && !practice && (refreshing || !isTicked(typeId ?? '', entry.quizTypes?.[typeId ?? '']));
+  const hintCostsPick = !practice && (refreshing || !isTicked((eased ? typeId : baseItem.typeId) ?? '', entry.quizTypes?.[(eased ? typeId : baseItem.typeId) ?? '']));
   const showPickHint = !!pickVersion && !pickSwitched && !answered && !practice;
   // One label for every hint in the section: what this answer loses if a hint is used now
   const hintSectionCost = writing ? null : hintCost({ costs: hintCostsLevel, refreshing });
@@ -1885,7 +1885,7 @@ function ReviewQuestion({
     ...(hintRanges && (!translationHidden || sayHints.includes('reveal')) ? (['highlight'] as SayHint[]) : []),
   ];
   // A hint costs only when the answer would earn the type's points: not yet ticked off, or a refresh
-  const sayHintCosts = !practice && (refreshing || !entry.quizTypes?.[item.typeId ?? '']?.correct);
+  const sayHintCosts = !practice && (refreshing || !isTicked(item.typeId ?? '', entry.quizTypes?.[item.typeId ?? '']));
   const sayPoints = hintedTypePoints(sayHints.length);
   // Hints taken, for what a right answer is worth: "I can't say it" counts as one that keeps nothing
   const quizHints = (sayGap ? sayHints.length : paid) + (cantSay ? 1 : 0);

@@ -88,7 +88,15 @@ export interface TypeResult {
    * type isn't ticked off (correct stays false), so it's asked again until a clean answer fills it to 25.
    */
   points?: number;
+  /** Skills this tick no longer counts for, after a second miss in Once more (LYR-120); its other skills keep it */
+  dropped?: Skill[];
 }
+
+/** Whether the type is ticked off: answered right, and still counting for its main skill */
+export const isTicked = (typeId: string, result: TypeResult | undefined): boolean => {
+  const main = skillType(typeId)?.skills[0];
+  return !!result?.correct && !(main && result.dropped?.includes(main));
+};
 
 /** Points a hinted right answer keeps on its quiz type (LYR-201): 5 off the 25 for each hint, 0 once none are left */
 export const HINT_COST = 5;
@@ -209,7 +217,7 @@ function singlePoints(word: SkillWord, skill: Skill): number | null {
   for (const [id, result] of Object.entries(word.quizTypes ?? {})) {
     const type = skillType(id);
     const units = typeUnits(result);
-    if (!units || !type?.skills.includes(skill)) continue;
+    if (!units || !type?.skills.includes(skill) || result.dropped?.includes(skill)) continue;
     if (type.version === 'easy') easy += units;
     else hard += units;
   }
@@ -538,7 +546,7 @@ function openTypes(word: SkillWord, now: number, types: SkillType[]): { type: Sk
 function isOpenType(word: SkillWord, scores: Partial<Record<Skill, number>>, doneToday: Set<Skill>): (t: SkillType) => boolean {
   return (t) => {
     const skill = t.skills[0];
-    if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || word.quizTypes?.[t.id]?.correct) return false;
+    if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || isTicked(t.id, word.quizTypes?.[t.id])) return false;
     if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
     // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
     if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
@@ -579,6 +587,8 @@ function typeTick(word: SkillWord, type: SkillType, typeId: string, correct: boo
   // A hinted right answer that keeps points (LYR-201): the type holds them, or more if it held more already
   const kept = correct && hinted && hintPoints > 0 ? Math.min(TYPE_POINTS - 1, hintPoints) : 0;
   let quizTypes = word.quizTypes;
+  // Its other skills still hold the tick, so only a clean right answer may replace it (LYR-120)
+  if (before?.dropped && !right) return null;
   if (right) quizTypes = { ...quizTypes, [typeId]: { correct: true, at: now } };
   else if (kept) {
     const held = before && !before.correct ? before.points ?? 0 : 0;
@@ -650,7 +660,7 @@ function nextTypeFor(word: SkillWord, skill: Skill, now: number): SkillType | un
   const open = availableTypes(word).filter(
     (t) =>
       t.skills.includes(skill) &&
-      !word.quizTypes?.[t.id]?.correct &&
+      !isTicked(t.id, word.quizTypes?.[t.id]) &&
       (t.version === 'hard' ? !t.skills.some((s) => doneToday.has(s)) : points < 50)
   );
   const rank = (t: SkillType) =>
@@ -661,7 +671,7 @@ function nextTypeFor(word: SkillWord, skill: Skill, now: number): SkillType | un
 /** The type ticked off last that counts toward the skill, which a wrong whole-line answer takes away */
 function lastTickedFor(word: SkillWord, skill: Skill): string | undefined {
   return Object.entries(word.quizTypes ?? {})
-    .filter(([id, r]) => r.correct && !!skillType(id)?.skills.includes(skill))
+    .filter(([id, r]) => r.correct && !r.dropped?.includes(skill) && !!skillType(id)?.skills.includes(skill))
     .sort((a, b) => b[1].at - a[1].at)[0]?.[0];
 }
 
@@ -716,7 +726,8 @@ export function afterLineAnswer(word: SkillWord, lineTypeId: string, correct: bo
  * A word missed a second time, in a review's Once more round. Only the quiz type's main skill (the
  * first it lists) loses points, never a secondary one (Type in the blank takes from Writing, not
  * Meaning): the last tick of a type that counts for that skill alone is taken away, or else a step
- * of its carried points. Right answers there stay practice.
+ * of its carried points, or else (Writing earned only from Type in the blank) the last shared tick of
+ * a type whose main skill it is stops counting for it. Right answers there stay practice.
  */
 export function afterRetryMiss(word: SkillWord, typeId: string, now: number, definition?: string): SkillChanges {
   const main = skillType(typeId)?.skills[0];
@@ -732,7 +743,13 @@ export function afterRetryMiss(word: SkillWord, typeId: string, now: number, def
   // No tick of its own to take away: the points carried over from its old level go down a step
   const carry = word.skillCarry?.[main];
   const step = carry?.hard ? { hard: carry.hard - 1 } : carry?.easy ? { easy: carry.easy - 1 } : undefined;
-  const w = carry && step ? { ...word, skillCarry: { ...word.skillCarry, [main]: { ...carry, ...step } } } : word;
+  let w: SkillWord = carry && step ? { ...word, skillCarry: { ...word.skillCarry, [main]: { ...carry, ...step } } } : word;
+  if (!step) {
+    const shared = Object.entries(word.quizTypes ?? {})
+      .filter(([tid, r]) => r.correct && !r.dropped?.includes(main) && skillType(tid)?.skills[0] === main)
+      .sort((a, b) => b[1].at - a[1].at)[0];
+    if (shared) w = { ...word, quizTypes: { ...word.quizTypes, [shared[0]]: { ...shared[1], dropped: [...(shared[1].dropped ?? []), main] } } };
+  }
   const refresh = isRefreshDue(word, now) ? missedRefresh(now) : w.refresh;
   return { quizTypes: w.quizTypes, skillCarry: w.skillCarry, refresh, senses: w.senses };
 }

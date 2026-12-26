@@ -7,7 +7,7 @@ import {
   availableTypes,
   meaningScores,
   senseWord,
-  skillType,
+  isTicked, skillType,
   targetMeaning,
   UNLOCK_MEANING,
   scoreLevel,
@@ -173,17 +173,18 @@ function SenseRow({ text, points, editing, onEdit, onSet }: { text: string; poin
 function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: string; onPreview?: (typeId: string) => void }) {
   if (!typeId) return <View style={styles.cell}><View style={styles.dash} /></View>;
   const result = entry.quizTypes?.[typeId];
+  const ticked = isTicked(typeId, result);
   const possible = availableTypes(entry).some((t) => t.id === typeId);
   // A hinted right answer that kept part of the points (LYR-201) shows half done
   const partial = !!result && !result.correct && (result.points ?? 0) > 0;
   const icon = !result
     ? <Ionicons name="ellipse-outline" size={20} color={Colors.textMuted} />
-    : result.correct
+    : ticked
       ? <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
       : partial
         ? <Ionicons name="contrast" size={20} color={Colors.warning} />
         : <Ionicons name="close-circle" size={20} color={Colors.danger} />;
-  const label = !result ? 'not asked yet' : result.correct ? 'right' : partial ? `right with hints, ${result.points} of 25 points` : 'wrong';
+  const label = !result ? 'not asked yet' : ticked ? 'right' : partial ? `right with hints, ${result.points} of 25 points` : 'wrong';
   return (
     <TouchableOpacity
       style={[styles.cell, !possible && styles.faded]}
@@ -306,7 +307,7 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
   const resultsFor = (typeId?: string): WordEntry =>
     tableSense && skillType(typeId)?.skills[0] === 'meaning' ? { ...entry, ...senseWord(entry, tableSense), id: entry.id, word: entry.word } as WordEntry : entry;
   const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
-  const right = typeIds.filter((id) => resultsFor(id).quizTypes?.[id]?.correct).length;
+  const right = typeIds.filter((id) => isTicked(id, resultsFor(id).quizTypes?.[id])).length;
   const refreshAt = entry.refresh?.next;
 
   return (

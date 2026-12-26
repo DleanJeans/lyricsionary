@@ -1,4 +1,4 @@
-import { afterRetryMiss, afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
+import { isTicked, afterRetryMiss, afterTypeAnswer, askableTypes, carryFromLevel, isUnlocked, scoreLevel, setSpeakingOff, skillPoints, skillsForSetting, SKILL_TYPE_ROWS, wordScore, type SkillWord } from '../src/utils/skills';
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = new Date(2026, 11, 3, 10).getTime();
@@ -154,5 +154,23 @@ describe('missed again in Once more', () => {
     const meaning = skillPoints(w, 'meaning');
     const after = { ...w, ...afterRetryMiss(w, 'lyric-typed', start + 1) };
     expect(skillPoints(after, 'meaning')).toBe(meaning);
+  });
+
+  it('on a second miss takes Writing earned only from Type in the blank, and not Meaning', () => {
+    let w = base();
+    w = answer(w, 'meaning');
+    w = answer(w, 'lyric-typed');
+    const meaning = skillPoints(w, 'meaning');
+    expect(skillPoints(w, 'writing') ?? 0).toBeGreaterThan(0);
+    w = { ...w, ...afterRetryMiss(w, 'lyric-typed', start + 1) };
+    expect(skillPoints(w, 'writing') ?? 0).toBe(0);
+    expect(skillPoints(w, 'meaning')).toBe(meaning);
+    // Open again for Writing; a wrong or hinted answer leaves Meaning's tick alone
+    expect(isTicked('lyric-typed', w.quizTypes?.['lyric-typed'])).toBe(false);
+    w = answer(w, 'lyric-typed', false, start + 2);
+    expect(skillPoints(w, 'meaning')).toBe(meaning);
+    w = answer(w, 'lyric-typed', true, start + 3);
+    expect(skillPoints(w, 'writing') ?? 0).toBeGreaterThan(0);
+    expect(skillPoints(w, 'meaning')).toBe(meaning);
   });
 });

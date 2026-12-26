@@ -1,6 +1,7 @@
 import * as Updates from 'expo-updates';
 import { Platform, TextInput } from 'react-native';
 import { getHostedReview } from '../navigation/reviewHost';
+import { useReimports } from '../store/useReimports';
 import { useStore } from '../store/useStore';
 import { reloadForUpdate } from '../utils/otaResume';
 import { afterUpdateDownload, shouldCheckOnResume } from '../utils/resumeUpdate';
@@ -39,7 +40,8 @@ export async function checkUpdateOnResume() {
     const action = afterUpdateDownload({
       applyOnNextLaunch: applyUpdatesOnNextLaunch,
       autoReload: autoUpdateOnResume,
-      reviewRunning: !!getHostedReview(),
+      // A restart under a book reimport would end it while it writes (LYR-475)
+      reviewRunning: !!getHostedReview() || Object.keys(useReimports.getState().parts).length > 0,
       typing: isTyping(),
     });
     if (action === 'wait') {

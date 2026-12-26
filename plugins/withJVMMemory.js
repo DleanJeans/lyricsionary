@@ -22,6 +22,8 @@ module.exports = function withJVMMemory(config) {
       'org.gradle.jvmargs',
       '-Xmx3g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8'
     );
+    // AsyncStorage's database stops at 6 MB by default, after which nothing more is saved (LYR-475)
+    setGradleProperty('AsyncStorage_db_size_in_MB', '100');
     // Disable the Gradle daemon to prevent zombie daemon processes from hanging
     // the build after an OutOfMemoryError failure
     setGradleProperty('org.gradle.daemon', 'false');

@@ -50,12 +50,12 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false }: {
           <View style={[styles.badge, { backgroundColor: dot }]} />
         ) : (
         <View style={styles.flex}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={styles.name}>
             {user_ ? (user_.displayName ?? 'Signed in') : authReady ? 'Not signed in' : 'Loading account…'}
           </Text>
           <View style={styles.statusRow}>
             <View style={[styles.dot, { backgroundColor: dot }]} />
-            <Text style={styles.status} numberOfLines={1}>
+            <Text style={styles.status}>
               {status}
             </Text>
           </View>
@@ -70,8 +70,8 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false }: {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  account: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  account: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44 },
   pressed: { opacity: 0.7 },
   column: { flexDirection: 'column' },
   // Just the avatar, with the status dot on its lower right corner

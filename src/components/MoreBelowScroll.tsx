@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
@@ -129,10 +129,16 @@ type Props = ScrollViewProps & {
   wrapStyle?: StyleProp<ViewStyle>;
   /** Told when the FollowedCards are scrolled onto the screen and when they leave it (LYR-413) */
   onCardsShown?: (shown: boolean) => void;
+  handle?: React.Ref<MoreBelowHandle>;
 };
 
+export interface MoreBelowHandle {
+  /** While the arrow shows, scrolls to the bottom and says so; else does nothing (LYR-418) */
+  toBottomIfMore: () => boolean;
+}
+
 /** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
-export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, children, ...props }: Props) {
+export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle, children, ...props }: Props) {
   const scroll = useRef<ScrollView>(null);
   const sizes = useRef({ offset: 0, viewport: 0, content: 0 });
   // Each marked element's top in the content, once measured; scrolling doesn't change it
@@ -152,6 +158,17 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
   const appear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
+  const pointing = arrow && more;
+  useImperativeHandle(
+    handle,
+    () => ({
+      toBottomIfMore: () => {
+        if (pointing) scroll.current?.scrollToEnd({ animated: true });
+        return pointing;
+      },
+    }),
+    [pointing],
+  );
   const showCards = useCallback(
     (shown: boolean) => {
       clearTimeout(gone.current);
@@ -332,7 +349,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, childr
       >
         <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
       </ScrollView>
-      {arrow && more ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
+      {pointing ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
     </View>
   );
 }

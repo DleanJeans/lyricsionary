@@ -37,7 +37,7 @@ import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
 import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
-import MoreBelowScroll, { BelowMark, FollowedCards } from './MoreBelowScroll';
+import MoreBelowScroll, { BelowMark, FollowedCards, type MoreBelowHandle } from './MoreBelowScroll';
 import QuizBuildingBar from './QuizBuildingBar';
 import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
@@ -1063,7 +1063,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const actionsRef = useRef<View>(null);
   const answeredAt = useRef(0);
   const enterState = useRef({ answered: false, blocked: true, next: () => {} });
-  const goNext = () => setIndex((i) => i + 1);
+  // Next first shows what the floating arrow points at, once for each result, then moves on (LYR-418)
+  const below = useRef<MoreBelowHandle>(null);
+  const shownBelowAt = useRef(-1);
+  const goNext = () => {
+    if (shownBelowAt.current !== index && below.current?.toBottomIfMore()) shownBelowAt.current = index;
+    else {
+      shownBelowAt.current = -1;
+      setIndex(index + 1);
+    }
+  };
   if (answered && !enterState.current.answered) answeredAt.current = Date.now();
   enterState.current = { answered, blocked: waitingForQuiz || finished || !!typePicker || !session, next: goNext };
   useEffect(() => {
@@ -1331,7 +1340,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <MoreBelowScroll arrow={nextShown} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <MoreBelowScroll arrow={nextShown} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -1514,7 +1523,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                     style={[styles.button, styles.nextButton, styles.actionButton, waitingForQuiz && { opacity: 0.5 }]}
                     disabled={waitingForQuiz}
                     perfLabel="next"
-                    onPress={() => setIndex((i) => i + 1)}
+                    onPress={goNext}
                     accessibilityRole="button"
                     accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : index + 1 < items.length ? 'Next word' : 'See results'}
                   >

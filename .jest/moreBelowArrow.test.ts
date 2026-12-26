@@ -94,3 +94,19 @@ describe('following the bottom cards', () => {
     expect(read('ReviewSession.tsx')).toMatch(/bottom: correct && sayIt \? \(\s*<FollowedCards[^>]*>[\s\S]*<SayItRow[\s\S]*<SayMore[\s\S]*<\/FollowedCards>/);
   });
 });
+
+// LYR-418: Next scrolls to the bottom first while the arrow shows, and moves on at the second tap
+describe('Next with more below', () => {
+  const session = read('ReviewSession.tsx');
+
+  it('goes by the arrow itself, so the two never disagree', () => {
+    expect(read('MoreBelowScroll.tsx')).toMatch(/if \(pointing\) scroll\.current\?\.scrollToEnd/);
+    expect(read('MoreBelowScroll.tsx')).toContain('{pointing ? <FloatingArrow');
+  });
+
+  it('takes one extra tap at most for a result, by button or Enter', () => {
+    expect(session).toContain('if (shownBelowAt.current !== index && below.current?.toBottomIfMore()) shownBelowAt.current = index;');
+    expect(session).toContain('onPress={goNext}');
+    expect(session).toContain('next: goNext }');
+  });
+});

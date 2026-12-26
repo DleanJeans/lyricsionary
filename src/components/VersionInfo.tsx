@@ -2,7 +2,7 @@ import { rememberReadSong, reloadForUpdate } from '../utils/otaResume';
 import { DARK_RELOAD } from '../utils/darkReload';
 import { flushPendingQuizSaves } from '../utils/pendingQuizSaves';
 import { flushWrites } from '../services/storageWrites';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { isWebUpdateAvailable } from '../utils/webUpdate';
 import { useStore } from '../store/useStore';
@@ -11,9 +11,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { Text } from './Text';
+import Popover from './Popover';
 import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
 import { Colors, Radius, Opacity } from '../constants/theme';
@@ -21,14 +21,40 @@ import { Colors, Radius, Opacity } from '../constants/theme';
 /** The restart button's label: the web app reloads its page */
 export const RESTART_LABEL = Platform.OS === 'web' ? 'Reload' : 'Restart';
 
+/** What a button's speech bubble says (LYR-451) */
+const BUBBLES = {
+  noUpdates: { icon: 'checkmark-circle-outline', color: Colors.success, title: 'No updates', message: 'You are already running the latest version.' },
+  unreachable: { icon: 'cloud-offline-outline', color: Colors.danger, title: 'Update check failed', message: 'Could not reach the server. Please try again later.' },
+  updateFailed: { icon: 'cloud-offline-outline', color: Colors.danger, title: 'Update check failed', message: 'Failed to update. Please try again later.' },
+  development: { icon: 'information-circle-outline', color: Colors.primaryLight, title: 'Development mode', message: 'Update checking is only available in production builds.' },
+  restartFailed: { icon: 'alert-circle-outline', color: Colors.danger, title: 'Restart failed', message: 'Could not restart the app. Close and reopen it instead.' },
+} as const;
+
+const BUBBLE_WIDTH = 240;
+/** "No updates" goes away by itself; the others stay until a tap */
+const BUBBLE_MS = 4000;
+
+type Bubble = { kind: keyof typeof BUBBLES; anchor: { x: number; y: number; width: number; height: number } };
+
 /** Updates and Restart (Reload on web), side by side and the same size (stacked when too narrow), docked at the bottom of the sidebar and in Settings' App */
 export default function VersionInfo({ compact = false }: { compact?: boolean }) {
   const [isChecking, setIsChecking] = useState(false);
   const updateReady = useStore((s) => s.updateReady);
-  const notify = (title: string, message: string) => {
-    if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
-    else Alert.alert(title, message, [{ text: 'OK' }]);
+  const [bubble, setBubble] = useState<Bubble | null>(null);
+  const checkRef = useRef<View>(null);
+  const restartRef = useRef<View>(null);
+
+  // The bubble comes out of the button it is about
+  const say = (kind: Bubble['kind']) => {
+    const button = kind === 'restartFailed' ? restartRef : checkRef;
+    button.current?.measureInWindow((x, y, width, height) => setBubble({ kind, anchor: { x, y, width, height } }));
   };
+
+  useEffect(() => {
+    if (bubble?.kind !== 'noUpdates') return;
+    const timer = setTimeout(() => setBubble(null), BUBBLE_MS);
+    return () => clearTimeout(timer);
+  }, [bubble]);
 
   // An answer still waiting to be saved goes into its word first, so the quiz result that comes back after the reload is saved (LYR-165)
   const saveBeforeReload = async () => {
@@ -46,9 +72,9 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
           await saveBeforeReload();
           window.location.reload();
         }
-        else notify('No Updates', 'You are already running the latest version.');
+        else say('noUpdates');
       } catch (error) {
-        notify('Update Check Failed', 'Could not reach the server. Please try again later.');
+        say('unreachable');
         console.error('Error checking for updates:', error);
       } finally {
         setIsChecking(false);
@@ -56,11 +82,7 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
       return;
     }
     if (__DEV__) {
-      Alert.alert(
-        'Development Mode',
-        'Update checking is only available in production builds.',
-        [{ text: 'OK' }]
-      );
+      say('development');
       return;
     }
 
@@ -71,18 +93,10 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
         await Updates.fetchUpdateAsync();
         await reloadForUpdate();
       } else {
-        Alert.alert(
-          'No Updates',
-          'You are already running the latest version.',
-          [{ text: 'OK' }]
-        );
+        say('noUpdates');
       }
     } catch (error) {
-      Alert.alert(
-        'Update Check Failed',
-        'Failed to update. Please try again later.',
-        [{ text: 'OK' }]
-      );
+      say('updateFailed');
       console.error('Error checking for updates:', error);
     } finally {
       setIsChecking(false);
@@ -99,20 +113,36 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
     try {
       await Updates.reloadAsync(DARK_RELOAD);
     } catch (error) {
-      Alert.alert('Restart Failed', 'Could not restart the app. Close and reopen it instead.');
+      say('restartFailed');
       console.error('Error restarting app:', error);
     }
   };
+
+  const shown = bubble && BUBBLES[bubble.kind];
+  const speech = (
+    <Popover anchor={bubble?.anchor ?? null} onClose={() => setBubble(null)} width={BUBBLE_WIDTH} over>
+      {shown && (
+        <View style={styles.bubble} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <Ionicons name={shown.icon} size={20} color={shown.color} />
+          <View style={styles.bubbleText}>
+            <Text style={styles.bubbleTitle}>{shown.title}</Text>
+            <Text style={styles.bubbleMessage}>{shown.message}</Text>
+          </View>
+        </View>
+      )}
+    </Popover>
+  );
 
   // A found update: one button that reloads into it (the two buttons come back after the reload)
   if (updateReady) {
     const label = 'Update available. Reload to update.';
     return (
       <View style={[styles.container, compact && styles.column]}>
-        <TouchableOpacity style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
+        <TouchableOpacity ref={restartRef} style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={label}>
           <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
           {!compact && <Text style={styles.buttonText}>{label}</Text>}
         </TouchableOpacity>
+        {speech}
       </View>
     );
   }
@@ -120,6 +150,7 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
   return (
     <View style={[styles.container, compact && styles.column]}>
       <TouchableOpacity
+        ref={checkRef}
         style={[styles.button, styles.primaryButton, compact && styles.square, isChecking && styles.buttonDisabled]}
         onPress={handleUpdateCheck}
         disabled={isChecking}
@@ -135,10 +166,11 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity style={[styles.button, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
+      <TouchableOpacity ref={restartRef} style={[styles.button, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
         <Ionicons name="power-outline" size={ICON_SIZE} color={Colors.text} />
         {!compact && <Text style={styles.buttonText}>{RESTART_LABEL}</Text>}
       </TouchableOpacity>
+      {speech}
     </View>
   );
 }
@@ -189,6 +221,25 @@ const styles = StyleSheet.create({
   spinner: {
     width: ICON_SIZE,
     height: ICON_SIZE,
+  },
+  bubble: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  bubbleText: {
+    flex: 1,
+    gap: 2,
+  },
+  bubbleTitle: {
+    fontSize: 14,
+    color: Colors.text,
+    fontWeight: '700',
+  },
+  bubbleMessage: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
   },
   buttonText: {
     flexShrink: 1,

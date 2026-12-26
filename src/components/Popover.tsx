@@ -29,18 +29,29 @@ export function usePopover() {
 /**
  * A small card under a button, with an arrow pointing at it: Learn's Spotify menu and the quiz's song pill (LYR-347).
  * `above` puts it over a button at the bottom of the screen, that far up from it.
+ * `over` puts it right over its button, centred on it, like a speech bubble (LYR-451).
  */
-export default function Popover({ anchor, onClose, width = POPOVER_WIDTH, above, children }: { anchor: Anchor | null; onClose: () => void; width?: number; above?: number; children: React.ReactNode }) {
+export default function Popover({ anchor, onClose, width = POPOVER_WIDTH, above, over, children }: { anchor: Anchor | null; onClose: () => void; width?: number; above?: number; over?: boolean; children: React.ReactNode }) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   // On Android the translucent Modal starts above the status bar, but measureInWindow doesn't count it
   const statusBarOffset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
-  const left = anchor ? Math.max(EDGE, Math.min(anchor.x + anchor.width - width, screenWidth - width - EDGE)) : 0;
+  // `over` is placed by its own height, in the same coordinates as below, so it stays hidden until measured
+  const [cardHeight, setCardHeight] = useState(0);
+  const wanted = anchor ? anchor.x + (over ? (anchor.width + width) / 2 : anchor.width) - width : 0;
+  const left = anchor ? Math.max(EDGE, Math.min(wanted, screenWidth - width - EDGE)) : 0;
+  const position = !anchor
+    ? undefined
+    : over
+      ? { top: anchor.y + statusBarOffset - POPOVER_GAP - cardHeight, opacity: cardHeight ? 1 : 0 }
+      : above
+        ? { bottom: screenHeight - anchor.y + above }
+        : { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset };
   return (
     <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       {anchor && (
-        <View style={[styles.card, above ? { bottom: screenHeight - anchor.y + above } : { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset }, { left, width }]}>
-          <View style={[styles.arrow, !!above && styles.arrowBelow, { left: anchor.x + anchor.width / 2 - left - 6 }]} />
+        <View style={[styles.card, position, { left, width }]} onLayout={over ? (e) => setCardHeight(e.nativeEvent.layout.height) : undefined}>
+          <View style={[styles.arrow, (!!above || over) && styles.arrowBelow, { left: anchor.x + anchor.width / 2 - left - 6 }]} />
           {children}
         </View>
       )}

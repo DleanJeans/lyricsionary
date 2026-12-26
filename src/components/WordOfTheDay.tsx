@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Colors, Radius } from '../constants/theme';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { displayIpa } from '../utils/ipaList';
@@ -12,6 +14,10 @@ import { highlightWord, contextTranslation, nextRotationIndex, WORD_OF_THE_DAY_S
 import SelectableTranslation from './SelectableTranslation';
 import { Text } from './Text';
 
+/** How long the full bar takes to run back to empty, and how long it sits full before the next language */
+const DRAIN_MS = 400;
+const FULL_MS = 250;
+
 /** One saved word a day in the sidebar, with its meaning and line; tapping opens its song at that line */
 export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focus: { word: string; line: string; occurrence?: number }) => void }) {
   const words = useStoreWhileShown((s) => s.words);
@@ -20,17 +26,31 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
   const excluded = useStore((s) => s.excludedLanguages);
   const picks = useMemo(() => wordsOfTheDay(words, day, (l) => isLanguageExcluded(excluded, l)), [words, day, excluded]);
   const [index, setIndex] = useState(0);
-  const progress = useRef(new Animated.Value(0)).current;
+  const progress = useSharedValue(0);
   const count = picks.length;
   const current = count ? Math.min(index, count - 1) : 0;
-  // Each language shows for a few seconds, then the next one, round and round; tapping a flag restarts the timer
+  // Each language shows for a few seconds, then the next one, round and round; tapping a flag restarts the timer.
+  // The bar runs back from wherever it is, fills, and sits full before the language changes. It runs on the UI
+  // thread, so what's on screen is what the timer is at; it is the timer, so reduced motion doesn't skip it
   useEffect(() => {
     if (count < 2) return;
-    progress.setValue(0);
-    const animation = Animated.timing(progress, { toValue: 1, duration: WORD_OF_THE_DAY_SECONDS * 1000, easing: Easing.linear, useNativeDriver: false });
-    animation.start(({ finished }) => finished && setIndex(nextRotationIndex(current, count)));
-    return () => animation.stop();
+    const next = () => setIndex(nextRotationIndex(current, count));
+    const reduceMotion = ReduceMotion.Never;
+    progress.value = withSequence(
+      reduceMotion,
+      withTiming(0, { duration: DRAIN_MS, easing: Easing.inOut(Easing.quad), reduceMotion }),
+      withTiming(1, { duration: WORD_OF_THE_DAY_SECONDS * 1000, easing: Easing.linear, reduceMotion }),
+      withDelay(
+        FULL_MS,
+        withTiming(1, { duration: 0, reduceMotion }, (finished) => {
+          if (finished) scheduleOnRN(next);
+        }),
+        reduceMotion
+      )
+    );
+    return () => cancelAnimation(progress);
   }, [current, count, progress]);
+  const barStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
   const pick = picks[current]?.pick;
   if (!pick) return null;
   const { entry, context } = pick;
@@ -99,7 +119,9 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
           </>
         )}
         {count > 1 && (
-          <Animated.View style={[styles.bar, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+          <View style={styles.track}>
+            <Animated.View style={[styles.bar, barStyle]} />
+          </View>
         )}
       </TouchableOpacity>
     </View>
@@ -123,7 +145,9 @@ const styles = StyleSheet.create({
   flag: { width: 32, height: 32, borderRadius: 9, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', opacity: 0.55 },
   flagOn: { opacity: 1, borderColor: Colors.primary, backgroundColor: Colors.primary + '40' },
   flagText: { fontSize: 15 },
-  bar: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: Colors.primary },
+  // Inset by the card's radius: its rounded corners would cut off the ends of the bar, and a full bar with them
+  track: { position: 'absolute', left: Radius.card, right: Radius.card, bottom: 0, height: 2 },
+  bar: { height: 2, backgroundColor: Colors.primary, transformOrigin: 'left' },
   word: { fontSize: 18, fontWeight: '700', color: Colors.text },
   // Nested Text resets its font size, so the IPA sets its own
   ipa: { fontSize: 13, fontWeight: 'normal', color: Colors.textSecondary },

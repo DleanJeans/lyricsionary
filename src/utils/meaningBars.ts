@@ -1,3 +1,4 @@
+import { keptMeaning } from './keptMeaning';
 import { hasSenses, meaningKeys, renamedMeaning, sensePoints, skillPoints, type SkillSetting, type SkillWord } from './skills';
 
 export interface MeaningBar {
@@ -28,7 +29,14 @@ export function meaningBars(words: (SkillWord & { id: string })[]): Record<strin
 export function formMeaningBars<W extends SkillWord & { id: string }>(words: W[], contextsOf: (word: W) => NonNullable<SkillWord['contexts']>): Record<string, MeaningBar> {
   const bars = meaningBars(words);
   for (const word of words) {
-    const renamed = renamedMeaning(word, { ...word, contexts: contextsOf(word) });
+    const contexts = contextsOf(word);
+    const changed = keptMeaning(word, contexts);
+    // The line's meaning changed for another: the old one stays and this one starts lower
+    if (changed) {
+      if (!bars[changed.to]) bars[changed.to] = { points: changed.points };
+      continue;
+    }
+    const renamed = renamedMeaning(word, { ...word, contexts });
     // No id: the meaning isn't saved yet, so a tap on its bar saves the word first
     if (renamed && !bars[renamed.to] && bars[renamed.from]) bars[renamed.to] = { points: bars[renamed.from].points };
   }

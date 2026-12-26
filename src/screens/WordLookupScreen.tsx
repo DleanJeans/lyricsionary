@@ -57,6 +57,7 @@ import IpaBoxes, { dashedBox } from '../components/IpaBoxes';
 import { isPortugueseLanguage, PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { closesIntoPeek } from '../utils/books/peek';
 import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
+import { keptMeaning } from '../utils/keptMeaning';
 import { followLineMeanings, isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
 import { wordMeanings } from '../utils/wordMeanings';
@@ -936,13 +937,18 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     });
     const filled = (b: WordSenseData) => !!(b.context || b.emoji || b.ipa || b.definition);
     const contexts = wordSenses.filter((b) => filled(b) && !b.ownerId).map(toContext);
+    // The line's only meaning changed for another: the old one stays saved beside it (LYR-450)
+    const was = findExistingWord();
+    const changed = was && keptMeaning(was, contexts);
+    if (changed) contexts.push({ ...changed.kept, fromSong: false, occurrence: 1 });
 
     // The spinner is drawn before the save's work starts: the saved word redraws every screen that shows words
     setIsSaving(true);
     perfMark('save word tapped');
     // The base form's copy of a meaning changed on this word's line changes with it
-    const senses = followLineMeanings(findExistingWord()?.contexts ?? [], wordSenses);
-    const followed = senses.some((b, i) => b !== wordSenses[i]);
+    const followedSenses = followLineMeanings(findExistingWord()?.contexts ?? [], wordSenses);
+    const senses: WordSenseData[] = changed ? [...followedSenses, { uid: mkUid(), emoji: '', ipa: '', songId: undefined, songName: undefined, occurrence: 1, ...changed.kept, definition: changed.kept.definition }] : followedSenses;
+    const followed = !!changed || followedSenses.some((b, i) => b !== wordSenses[i]);
     if (followed) setWordSenses(senses);
     const savedKey = followed
       ? saveSnapshotKey({ language, pronunciation, pronunciationPT: isPortuguese ? pronunciationPT : '', note, senses })
@@ -977,6 +983,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         }
         // The note is kept apart from what addOrUpdateWord merges
         const saved = findSavedWord(useStore.getState().words, displayWord, language);
+        if (saved && changed) writes.push(updateWordEntry(saved.id, { senses: changed.senses }));
         if (saved && (saved.note ?? '') !== note.trim()) writes.push(updateWordEntry(saved.id, { note: note.trim() || undefined }));
         // Its base form turned down before saving stays off
         if (saved && !saved.baseId && isBaseFormSkipped(saved.word, saved.language)) writes.push(updateWordEntry(saved.id, { noAutoBase: true }));

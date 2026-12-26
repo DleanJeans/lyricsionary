@@ -16,6 +16,7 @@ import { Colors } from '../constants/theme';
 export const SIDE_PANEL_SLIDE_MS = 220;
 /** Frames closer together than this mean the screen is done drawing; the slide waits for that, up to MAX_WAIT_MS */
 const SMOOTH_FRAME_MS = 50;
+const SMOOTH_FRAMES = 3;
 const MAX_WAIT_MS = 1500;
 
 /** `measure` is called while the old layout is still on screen, and `settle` once the new one is */
@@ -37,10 +38,13 @@ export function useSidePanel<T = undefined>(open: boolean, measure?: () => T, se
     // otherwise use up the whole slide between two frames
     const asked = Date.now();
     let before = asked;
+    let smooth = 0;
     const start = () => {
       const now = Date.now();
-      if (now - before > SMOOTH_FRAME_MS && now - asked < MAX_WAIT_MS) {
-        before = now;
+      smooth = now - before > SMOOTH_FRAME_MS ? 0 : smooth + 1;
+      before = now;
+      // More than one in a row: a screen drawing in steps has quick frames between them
+      if (smooth < SMOOTH_FRAMES && now - asked < MAX_WAIT_MS) {
         frame = requestAnimationFrame(start);
         return;
       }

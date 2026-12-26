@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
@@ -7,6 +7,7 @@ import type { WordEntry } from '../types';
 import { reviewSkillRows } from '../utils/reviewSkillRows';
 import { SKILL_ICONS, SKILL_NAMES, wordScore } from '../utils/skills';
 import CountUpText from './CountUpText';
+import PullDown from './PullDown';
 import { Text } from './Text';
 import { QuickNote, ScoreBar, signed, StepBar } from './WordQuiz';
 
@@ -73,13 +74,6 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
   // The arrow on the quick answer's line pulls the skills down out of the way, and back up (LYR-392)
   const [pulled, setPulled] = useState(false);
   const down = pulled && !!quick;
-  const open = useSharedValue(1);
-  const height = useSharedValue(0);
-  useEffect(() => {
-    open.value = withTiming(down ? 0 : 1, { duration: 220, easing: Easing.out(Easing.cubic) });
-  }, [down]);
-  // Capped by height only while moving or closed, so showing the names can still make it taller
-  const clip = useAnimatedStyle(() => ({ maxHeight: open.value >= 1 ? 1000 : open.value * height.value, opacity: open.value }));
   return (
     <View style={styles.container}>
       {quick ? (
@@ -89,8 +83,8 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
           </TouchableOpacity>
         </QuickNote>
       ) : null}
-      <Animated.View style={[styles.clip, clip]} pointerEvents={down ? 'none' : 'auto'} accessibilityElementsHidden={down} importantForAccessibility={down ? 'no-hide-descendants' : 'auto'}>
-      <Pressable style={[styles.body, !!quick && styles.bodyUnderNote]} onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
+      <PullDown down={down}>
+      <Pressable style={[styles.body, !!quick && styles.bodyUnderNote]} onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: named }} accessibilityLabel={named ? 'Skills of this word. Press to hide the names' : 'Skills of this word. Press to show the names'}>
       {rows.map((r) => (
         <Animated.View layout={LinearTransition.duration(220)} key={r.skill} style={[styles.cell, r.note === 'Off' || r.note === 'No audio' ? styles.faded : null]}>
           {/* Collapsed: icon, bar and points on one line. Expanded: the name takes that line and the bar drops under it, full width. A locked skill says what unlocks it in place of the bar and points */}
@@ -118,16 +112,14 @@ export default function ReviewSkillsStrip({ entry, typeId, practice = false, qui
         {!practice && <Text style={styles.scoreChip} numberOfLines={1}>{score !== scoreBefore ? signed(score - scoreBefore, '%') : '+0%'}</Text>}
       </View>
       </Pressable>
-      </Animated.View>
+      </PullDown>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  clip: { overflow: 'hidden' },
-  // Keeps its own height while the clip around it closes
-  body: { flexShrink: 0, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 14 },
+  body: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 14 },
   bodyUnderNote: { paddingTop: 8 },
   // In the note's line without making it taller
   pull: { marginVertical: -2, paddingHorizontal: 2 },

@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
+import { cardsOnScreen } from '../src/utils/moreBelow';
 
 describe('pulling the skills panel down (LYR-394)', () => {
   const source = readFileSync('src/components/ReviewSkillsStrip.tsx', 'utf8');
@@ -11,5 +12,27 @@ describe('pulling the skills panel down (LYR-394)', () => {
 
   it('never stays down without the line that brings it back', () => {
     expect(source).toContain('const down = pulled && !!quick;');
+  });
+});
+
+describe('skills panel out of the way of the bonus Speaking quiz (LYR-413)', () => {
+  const session = readFileSync('src/components/ReviewSession.tsx', 'utf8');
+  const up = 199;
+  const down = 331;
+  const cards = { top: 387, height: 102 };
+
+  it('slides down while the cards are on screen', () => {
+    expect(session).toContain('onCardsShown={setSayShown}');
+    expect(session).toMatch(/<PullDown down=\{sayShown\}>\s*<ReviewSkillsStrip/);
+  });
+
+  it('does not flip back when it makes the view taller, wherever it was scrolled to', () => {
+    const content = 489;
+    for (let offset = 0; offset <= content - up; offset++) {
+      if (!cardsOnScreen(cards, { offset, viewport: up, content })) continue;
+      // The taller view reaches the bottom sooner, which pulls the scroll back
+      const pulled = Math.min(offset, content - down);
+      expect(cardsOnScreen(cards, { offset: pulled, viewport: down, content })).toBe(true);
+    }
   });
 });

@@ -52,6 +52,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
 import DelayedReveal, { HINT_DELAY_MS, useDelayed } from './DelayedReveal';
+import PullDown from './PullDown';
 import SayItRow, { type SayItState } from './SayItRow';
 import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
@@ -1234,6 +1235,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const buildingShown = session && !finished && !typePicker && !preview && growing;
   // The skills strip is docked last, under Check or Look up / Next, so it stays put whatever the quiz type (LYR-163)
   const skillsDocked = !!session && !finished && !typePicker && !!item && !item.lineTyping;
+  // While the bonus Speaking quiz or Say the whole line is on screen, the skills panel slides down to make room (LYR-413)
+  const [sayShown, setSayShown] = useState(false);
   const checkShown = !!session && !finished && !answered && !typePicker && !!pickCheck;
   const nextShown = !!session && !finished && answered && !typePicker;
   // What sits last keeps clear of the navigation bar
@@ -1328,7 +1331,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={retries.length}
             />
           )}
-          <MoreBelowScroll arrow={nextShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <MoreBelowScroll arrow={nextShown} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -1528,7 +1531,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {skillsDocked && (
             // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
             <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
-              <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+              <PullDown down={sayShown}>
+                <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+              </PullDown>
             </View>
           )}
     </Shell>

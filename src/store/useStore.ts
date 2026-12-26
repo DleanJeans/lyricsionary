@@ -51,6 +51,13 @@ const logItem = (w: WordEntry, at: number, correct: boolean, type?: string, hint
   at,
 });
 
+/** A word whose contexts were edited: an edited definition keeps its meaning's progress and answers (LYR-80) */
+const keepEditedMeaning = (before: WordEntry, next: WordEntry): WordEntry => ({
+  ...next,
+  ...(next.senses ? { senses: rekeySenses(before, next) } : {}),
+  ...rekeyHistory(before, next),
+});
+
 /** The skill points an answer moved a word by, all its skills added up */
 const pointsMoved = (before: WordEntry, after: WordEntry) => {
   const sum = (w: WordEntry) => Object.values(skillScores(w)).reduce((a, b) => a + (b ?? 0), 0);
@@ -666,9 +673,9 @@ export const useStore = create<AppState>((set, get) => ({
           : w
       );
     } else if (existing) {
-      words = get().words.map((w) =>
-        w.id === existing.id
-          ? {
+      words = get().words.map((w) => {
+        if (w.id !== existing.id) return w;
+        const next: WordEntry = {
               ...w,
               lastLookedUp: Date.now(),
               // An editor save is authoritative: removed contexts stay removed,
@@ -683,9 +690,9 @@ export const useStore = create<AppState>((set, get) => ({
               ...(levelChange ? withWordEvent(w, levelChange) : {}),
               audio: audio ?? w.audio,
               ...(apartForm && !hasSpelling(w, apartForm) ? { forms: [...(w.forms ?? []), apartForm] } : {}),
-            }
-          : w
-      );
+        };
+        return contexts !== undefined ? withScoreLevel(keepEditedMeaning(w, next)) : next;
+      });
     } else {
       const entry: WordEntry = {
         id: uuidv4(),
@@ -771,7 +778,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (w.id !== id) return w;
       const next = { ...w, ...changes };
       // An edited definition keeps its meaning's progress (LYR-80)
-      return withScoreLevel(changes.contexts ? { ...next, ...(next.senses ? { senses: rekeySenses(w, next) } : {}), ...rekeyHistory(w, next) } : next);
+      return withScoreLevel(changes.contexts ? keepEditedMeaning(w, next) : next);
     });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));

@@ -48,7 +48,7 @@ import { useWordTab } from '../store/useWordTab';
 import { WORD_TABS } from '../utils/panelTabs';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
 import { wordScore, type SkillSetting } from '../utils/skills';
-import { meaningBars } from '../utils/meaningBars';
+import { formMeaningBars, meaningBars } from '../utils/meaningBars';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import SayWordSheet from '../components/SayWordSheet';
 import { canAskSpeaking } from '../services/speechRecognition';
@@ -1241,8 +1241,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   );
   // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)
   const bars = useMemo(
-    () => (existingWord ? meaningBars([existingWord, ...groupMates(words, existingWord)]) : {}),
-    [existingWord, words]
+    () =>
+      existingWord
+        ? formMeaningBars([existingWord, ...groupMates(words, existingWord)], (w) => wordSenses.filter((b) => (b.ownerId ?? existingWord.id) === w.id))
+        : {},
+    [existingWord, words, wordSenses]
   );
   const settingMeaningRef = useRef(false);
   // A tapped bar sets that meaning's Meaning, saving the word first when it doesn't hold the meaning yet

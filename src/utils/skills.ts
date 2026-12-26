@@ -426,12 +426,14 @@ export function splitSenses<W extends SkillWord>(word: W): W {
 
 /**
  * The meaning whose definition was edited: when one meaning went away and one came that has no
- * record, the new one is the old one renamed (e.g. a typo fixed)
+ * record, the new one is the old one renamed (e.g. a typo fixed). A word's only meaning changed for
+ * another is always the same one renamed.
  */
 export function renamedMeaning(before: SkillWord, after: SkillWord): { from: string; to: string } | undefined {
   const senses = after.senses;
   const was = meaningKeys(before);
   const now = meaningKeys(after);
+  if (was.length === 1 && now.length === 1 && was[0] !== now[0] && (!senses || senses[was[0]])) return { from: was[0], to: now[0] };
   const gone = was.filter((k) => !now.includes(k) && (!senses || senses[k]));
   const added = now.filter((k) => !was.includes(k) && !senses?.[k]);
   return gone.length === 1 && added.length === 1 ? { from: gone[0], to: added[0] } : undefined;

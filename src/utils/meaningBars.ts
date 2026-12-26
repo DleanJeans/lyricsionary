@@ -1,4 +1,4 @@
-import { hasSenses, meaningKeys, sensePoints, skillPoints, type SkillSetting, type SkillWord } from './skills';
+import { hasSenses, meaningKeys, renamedMeaning, sensePoints, skillPoints, type SkillSetting, type SkillWord } from './skills';
 
 export interface MeaningBar {
   /** The saved word holding the meaning; none yet for a meaning not saved */
@@ -17,6 +17,20 @@ export function meaningBars(words: (SkillWord & { id: string })[]): Record<strin
       if (bars[key]) continue;
       bars[key] = { id: word.id, points: hasSenses(word) ? sensePoints(word, key) : skillPoints(word, 'meaning') ?? 0 };
     }
+  }
+  return bars;
+}
+
+/**
+ * meaningBars, plus the bar of a meaning edited in the form and not saved yet: it shows what the save
+ * will keep (rekeySenses). `contextsOf` gives each word's contexts as the form has them.
+ */
+export function formMeaningBars<W extends SkillWord & { id: string }>(words: W[], contextsOf: (word: W) => NonNullable<SkillWord['contexts']>): Record<string, MeaningBar> {
+  const bars = meaningBars(words);
+  for (const word of words) {
+    const renamed = renamedMeaning(word, { ...word, contexts: contextsOf(word) });
+    // No id: the meaning isn't saved yet, so a tap on its bar saves the word first
+    if (renamed && !bars[renamed.to] && bars[renamed.from]) bars[renamed.to] = { points: bars[renamed.from].points };
   }
   return bars;
 }

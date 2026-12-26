@@ -3,7 +3,7 @@ import { Parser } from 'htmlparser2';
 import { getLanguageNameFromCode } from '../../constants/languages';
 import type { BookChapter, BookNote, BookParagraphStyle } from '../../types';
 import { lookFinder, type ElementLook, type LookReader } from './epubStyles';
-import { markLabel, noteFinder, type NoteLink, type NoteResolver } from './footnotes';
+import { markLabel, noteFinder, typedNoteFinder, type NoteLink, type NoteResolver } from './footnotes';
 import { paragraphStyles, runsOf, TITLE_SIZE, type ParagraphLook } from './paragraphStyles';
 import { splitSentences } from './sentences';
 
@@ -111,6 +111,7 @@ export function xhtmlParagraphs(
   xhtml: string,
   resolveNote?: NoteResolver,
   lookAt?: LookReader,
+  typedNote?: (label: string) => string | undefined,
 ): { heading?: string; paragraphs: string[]; anchors: Map<string, number>; notes: (ParagraphNote[] | undefined)[]; looks: ParagraphLook[] } {
   const paragraphs: string[] = [];
   const notes: (ParagraphNote[] | undefined)[] = [];
@@ -130,7 +131,20 @@ export function xhtmlParagraphs(
   let inHeading = false;
   let headingText = '';
   let skipDepth = 0;
+  // Marks typed without a link, e.g. foutu[10] (LYR-467), when the book has their note
+  const markTyped = () => {
+    if (!typedNote) return;
+    for (const m of [...current.matchAll(/(?<=[^\s[(])\[(\d{1,4})\]/g)].reverse()) {
+      const text = typedNote(m[1]);
+      if (!text) continue;
+      const end = m.index + m[0].length;
+      current = current.slice(0, m.index) + String.fromCharCode(MARK_BASE + marks.length) + current.slice(end);
+      currentLooks.splice(m.index, m[0].length, currentLooks[m.index]);
+      marks.push({ label: m[1], text });
+    }
+  };
   const flush = () => {
+    markTyped();
     // The mark sits right after the word, without the brackets or space some books put around it
     const dropped = new Set<number>();
     for (const m of current.matchAll(/[[(]\s*[\uE000-\uF8FF]\s*[\])]/g)) {
@@ -225,7 +239,8 @@ export function xhtmlParagraphs(
           const label = markLabel(marked) ?? (link.noteref ? marked.trim() : undefined);
           // A mark follows the text it's about: a number at a paragraph's start is the note's own, linking back
           const follows = !!current.slice(0, link.from).trim();
-          const text = label && follows ? resolveNote?.(link, label) : undefined;
+          const bracketed = !!label && /^\d+$/.test(label) && (/^\s*\[/.test(marked) || /\[\s*$/.test(current.slice(0, link.from)));
+          const text = label && follows ? resolveNote?.({ ...link, bracketed }, label) : undefined;
           if (text || link.noteref) {
             current = current.slice(0, link.from);
             currentLooks.length = current.length;
@@ -629,6 +644,8 @@ function* parseSteps(data: Uint8Array): Generator<number, ParsedBook> {
   const looksIn = lookFinder((path) => readText(files, path), resolvePath);
   const looksOf: { text: SpineText; looks: ParagraphLook[]; starts: number[][] }[] = [];
   const notesIn = noteFinder((path) => readText(files, path), resolvePath);
+  const pages = [...manifest.values()].filter((m) => /html|xml/.test(m.type)).map((m) => resolvePath(opfPath, m.href));
+  const typedNotesIn = typedNoteFinder((path) => readText(files, path), pages);
 
   const texts: SpineText[] = [];
   // Each file counts for its size
@@ -647,7 +664,7 @@ function* parseSteps(data: Uint8Array): Generator<number, ParsedBook> {
     const path = resolvePath(opfPath, item.href);
     const xhtml = readText(files, path);
     if (!xhtml) continue;
-    const { heading, paragraphs, anchors, notes, looks } = xhtmlParagraphs(xhtml, notesIn(path), looksIn(path, xhtml));
+    const { heading, paragraphs, anchors, notes, looks } = xhtmlParagraphs(xhtml, notesIn(path), looksIn(path, xhtml), typedNotesIn(path));
     // Each paragraph's sentences; an anchor keeps its place among the paragraphs left
     const kept: string[][] = [];
     const keptAt: number[] = [];

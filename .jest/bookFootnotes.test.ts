@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { insertMarks, raisedMark } from '../src/utils/books/footnotes';
 import { parseEpub } from '../src/utils/books/epub';
+import { cleanLyricWord, splitEdgePunctuation } from '../src/utils/cleanLyrics';
 import { placeRemapper, sharedText } from '../src/utils/books/remap';
 
 // Footnote links stay out of the sentences and keep their note (LYR-314)
@@ -65,5 +66,32 @@ describe('book footnotes', () => {
     expect(out).toEqual([{ text: 'Van ' }, { text: 'Ness' }, { note: { at: 8 } }, { text: ' said.' }]);
     expect(raisedMark('12')).toBe('¹²');
     expect(raisedMark('*')).toBe('*');
+  });
+});
+
+// Marks in square brackets, linked or only typed, and the word tapped beside one (LYR-467)
+describe('bracketed footnote numbers', () => {
+  it('takes a linked [10] out though nothing else calls it a note', () => {
+    const c = chapterOf(
+      '<p>Il n’est pas pour autant foutu<a href="notes.xhtml#t10">[10]</a>.” Puis.</p><p>Ou <span>[<a href="notes.xhtml#t11">11</a>]</span> ainsi.</p>',
+      '<div id="t10"><p>Dixième note.</p></div><p id="t11">Onzième note.</p>',
+    );
+    expect(c.paragraphs[0][0]).toBe('Il n’est pas pour autant foutu.”');
+    expect(c.paragraphs[1]).toEqual(['Ou ainsi.']);
+    expect(c.notes).toMatchObject([{ label: '10', text: 'Dixième note.' }, { label: '11', text: 'Onzième note.' }]);
+  });
+
+  it('finds the note of a typed [10] by the paragraph that starts with it', () => {
+    const c = chapterOf('<p>Pour autant foutu[10].” Puis[99].</p>', '<div><p>[10] Dixième note.</p><p>[11] Onzième note.</p></div>');
+    expect(c.paragraphs[0].join(' ')).toBe('Pour autant foutu.” Puis[99].');
+    expect(c.notes).toMatchObject([{ label: '10', text: 'Dixième note.', at: 'Pour autant foutu.”'.length - 2 }]);
+  });
+
+  it('opens the word without the number when it is still in the text', () => {
+    expect(cleanLyricWord('foutu[10].”')).toBe('foutu');
+    expect(cleanLyricWord('foutu.”[10]')).toBe('foutu');
+    expect(cleanLyricWord('[10]')).toBe('10');
+    expect(splitEdgePunctuation('foutu[10].”')).toEqual({ leading: '', core: 'foutu', trailing: '[10].”' });
+    expect(splitEdgePunctuation('(mich?)')).toEqual({ leading: '(', core: 'mich', trailing: '?)' });
   });
 });

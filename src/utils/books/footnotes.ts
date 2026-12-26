@@ -14,6 +14,8 @@ export interface NoteLink {
   noteref: boolean;
   /** Raised, i.e. inside or around a <sup> */
   sup: boolean;
+  /** A number in square brackets, e.g. [10] (LYR-467) */
+  bracketed?: boolean;
 }
 
 /** The note a link points to, or undefined when the link isn't a footnote's */
@@ -115,8 +117,49 @@ export function noteFinder(read: (path: string) => string | undefined, resolve: 
 
       const named = NOTE_NAMES.test(`${anchor} ${link.className ?? ''}`) || /note/i.test(block.attribs?.['epub:type'] ?? block.attribs?.role ?? '');
       // A plain link with a number (a contents page, a page reference) isn't a footnote unless the note links back
-      if (!link.noteref && !link.sup && !named && !(link.id && linksBack(block, link.id))) return undefined;
+      if (!link.noteref && !link.sup && !link.bracketed && !named && !(link.id && linksBack(block, link.id))) return undefined;
       return cleanNote(noteText(block), label) || undefined;
+    };
+}
+
+/** A paragraph that is a note typed out, e.g. "[10] Schwartz, ..." */
+const TYPED_NOTE = /^\s*\[\s*(\d{1,4})\s*\]/;
+
+/**
+ * The note of a mark typed in the text without a link, e.g. foutu[10] (LYR-467): the book's paragraph that starts
+ * with the same "[10]". Numbers can start again in each chapter, so the first one from `basePath` on wins. The
+ * files are only read when a book has such a mark.
+ */
+export function typedNoteFinder(read: (path: string) => string | undefined, paths: string[]) {
+  let notes: Map<string, { file: number; text: string }[]> | undefined;
+  const collect = () => {
+    const found = new Map<string, { file: number; text: string }[]>();
+    paths.forEach((path, file) => {
+      const xhtml = read(path);
+      if (!xhtml) return;
+      const visit = (node: Node) => {
+        if (node.type === 'tag' && NOTE_BLOCKS.has(tagName(node))) {
+          const text = noteText(node);
+          const label = TYPED_NOTE.exec(text)?.[1];
+          // A wrapper around several notes starts like its first one, which is read on its own below
+          if (label && !node.children?.some((c) => c.type === 'tag' && NOTE_BLOCKS.has(tagName(c)) && TYPED_NOTE.test(noteText(c)))) {
+            const note = cleanNote(text, label);
+            if (note) found.set(label, [...(found.get(label) ?? []), { file, text: note }]);
+            return;
+          }
+        }
+        node.children?.forEach(visit);
+      };
+      visit(parseDocument(xhtml) as unknown as Node);
+    });
+    return found;
+  };
+  return (basePath: string) =>
+    (label: string): string | undefined => {
+      notes ??= collect();
+      const all = notes.get(label);
+      const from = paths.indexOf(basePath);
+      return (all?.find((n) => n.file >= from) ?? all?.[0])?.text;
     };
 }
 

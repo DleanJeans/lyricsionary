@@ -73,8 +73,10 @@ export const removeStutter = (word: string) => {
 
 // Thai vowel and tone marks are part of the word, e.g. the ั and ้ in รักน้ำ
 // A curly or other apostrophe between letters counts as the plain one, e.g. J’ai -> J'ai
+// A footnote number stuck to a word isn't part of it, e.g. foutu[10] -> foutu (LYR-467)
+const FOOTNOTE_MARK = /(?<=[^\s[])\[\d{1,4}\]/g;
 export const removeSpecialChars = (word: string) => {
-  return removeStutter(word.replace(/(?<=\p{L})[\u2019\u2018\u02BC\u2032`´](?=\p{L})/gu, "'").replace(/[^\p{L}\p{N}\u0E31\u0E34-\u0E3A\u0E47-\u0E4E'-]/gu, ''));
+  return removeStutter(word.replace(FOOTNOTE_MARK, '').replace(/(?<=\p{L})[\u2019\u2018\u02BC\u2032`´](?=\p{L})/gu, "'").replace(/[^\p{L}\p{N}\u0E31\u0E34-\u0E3A\u0E47-\u0E4E'-]/gu, ''));
 }
 /**
  * A lyric line's words, spaces and punctuation, as Learn lays them out to tap: a dash between words
@@ -99,7 +101,8 @@ export const splitDashedWords = (text: string): { text: string; start: number }[
 // A lyric token's punctuation before and after the word, e.g. "(mich?)" -> "(", "mich", "?)"
 export const splitEdgePunctuation = (token: string) => {
   const leading = token.match(/^[^\p{L}\p{N}'-]*/u)?.[0] ?? '';
-  const trailing = token.slice(leading.length).match(/[^\p{L}\p{N}'-]*$/u)?.[0] ?? '';
+  // A footnote number stuck to the word is left uncolored with the punctuation around it, e.g. foutu[10].” (LYR-467)
+  const trailing = token.slice(leading.length).match(/(?:(?<=.)\[\d{1,4}\][^\p{L}\p{N}'-]*|[^\p{L}\p{N}'-]*)$/u)?.[0] ?? '';
   return { leading, core: token.slice(leading.length, token.length - trailing.length), trailing };
 };
 // A lyric token without punctuation; a word of several, like Vietnamese "yêu thương,", keeps one space between them

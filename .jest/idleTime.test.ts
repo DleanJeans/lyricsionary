@@ -21,9 +21,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('../src/navigation/navigationRef', () => ({ navigationRef: { isReady: () => true, getCurrentRoute: () => ({ name: app.route }) } }));
 vi.mock('../src/store/useStore', () => ({ useStore: { getState: () => ({ songs: [], currentSongId: null }), subscribe: () => () => {} } }));
-const reading = vi.hoisted(() => ({ counted: 0, calls: 0 }));
+const reading = vi.hoisted(() => ({ counted: 0, calls: 0, idle: false }));
 vi.mock('../src/store/useReadingSession', () => ({
-  useReadingSession: { getState: () => ({ load: async () => {}, save: async () => {}, count: (ms: number) => (reading.calls++, (reading.counted += ms), true) }) },
+  useReadingSession: { getState: () => ({ load: async () => {}, save: async () => {}, setIdle: (on: boolean) => (reading.idle = on), count: (ms: number) => (reading.calls++, (reading.counted += ms), true) }) },
 }));
 
 describe('how long after a touch time counts (LYR-428)', () => {
@@ -106,5 +106,17 @@ describe('the time counted while the app runs (LYR-428)', () => {
     app.onState('active');
     await wait(30);
     expect(total()).toBe(before);
+  });
+
+  it('tells the reader it is idle after 30 seconds, until the next touch (LYR-443)', async () => {
+    app.route = 'Read';
+    service.markReading();
+    await wait(29);
+    expect(reading.idle).toBe(false);
+    await wait(3);
+    expect(reading.idle).toBe(true);
+    service.markTouched();
+    await wait(1);
+    expect(reading.idle).toBe(false);
   });
 });

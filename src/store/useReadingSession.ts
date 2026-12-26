@@ -12,6 +12,9 @@ interface ReadingSessionState {
   ended: { startedAt: number; ms: number } | null;
   /** The goal in minutes just reached, while its notice shows */
   reached: number | null;
+  /** Nothing was touched for a while, so the time stands still until the next touch (LYR-443) */
+  idle: boolean;
+  setIdle: (idle: boolean) => void;
   /** Reads the session left when the app closed */
   load: () => Promise<void>;
   save: () => Promise<void>;
@@ -30,6 +33,11 @@ export const useReadingSession = create<ReadingSessionState>((set, get) => ({
   session: null,
   ended: null,
   reached: null,
+  idle: false,
+
+  setIdle: (idle) => {
+    if (get().idle !== idle) set({ idle });
+  },
 
   load: () =>
     (loading ??= AsyncStorage.getItem(READING_SESSION_KEY)

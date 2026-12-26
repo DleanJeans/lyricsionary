@@ -49,3 +49,32 @@ export function coverBox(mini: number): { width: number; height: number; scale: 
 
 /** An icon pill of the Read header: 44 wide, narrower (down to 30) when the row has no room for all of them (LYR-252) */
 export const HEADER_PILL = { width: 44, minWidth: 30, flexShrink: 1, paddingHorizontal: 0 } as const;
+
+/** Room the timer's pill takes, up to "1h 25m" */
+const TIMER_WIDTH = 100;
+/** The version's quick pill: its flag and two lines */
+const QUICK_WIDTH = 66;
+/** Least room for the chapter select beside the pills: its arrows and a short name on two lines */
+const CHAPTER_ROOM = 240;
+const PILL_GAP = 6;
+
+/**
+ * Where the Read header's parts go (LYR-443). `beside`: the pills sit at the right of the title and the chapter
+ * select, else they go in a row of their own under them. `timer`: in the pills' row, or at the end of the chapter's
+ * when that row has no room for it.
+ */
+export function readerHeaderLayout(o: { width: number; title: string; icons: number; quick: boolean; mini: boolean; fontScale?: number }): { beside: boolean; timer: 'pills' | 'chapter' } {
+  const quick = o.quick ? QUICK_WIDTH + PILL_GAP : 0;
+  const timer = TIMER_WIDTH * (o.fontScale ?? 1) + PILL_GAP;
+  const pills = o.icons * HEADER_PILL.width + (o.icons - 1) * PILL_GAP + quick;
+  const cover = o.mini ? coverBox(1).width : TITLE_COVER_WIDTH;
+  const fits = (taken: number) => {
+    const room = o.width - cover - 2 * TITLE_GAP - taken;
+    return room >= CHAPTER_ROOM && (o.mini || titleFitsBeside(o.title, room, 20, o.fontScale));
+  };
+  if (fits(pills + timer)) return { beside: true, timer: 'pills' };
+  // The mini-cover's header is one row or two, so its chapter never shares the pills' column
+  if (!o.mini && fits(pills)) return { beside: true, timer: 'chapter' };
+  const narrowest = o.icons * HEADER_PILL.minWidth + (o.icons - 1) * PILL_GAP + quick;
+  return { beside: false, timer: narrowest + timer <= o.width ? 'pills' : 'chapter' };
+}

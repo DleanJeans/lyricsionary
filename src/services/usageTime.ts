@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore';
 import { navigationRef } from '../navigation/navigationRef';
 import { isReadingAloud, lastTouchedAt, markTouched } from '../utils/inUse';
 import { SESSION_TICK_MS } from '../utils/books/readingSession';
-import { addLanguageUsage, addUsage, countedTime, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
+import { addLanguageUsage, addUsage, countedTime, isIdle, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
 import { mergeUsage } from './sync/records';
 
 // Per install, so it's left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
@@ -83,6 +83,7 @@ function tick() {
   const from = lastTick;
   lastTick = now;
   studyKind = studyKindOf(navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined, lyricsShown, studyKind);
+  if (studyKind === 'books') useReadingSession.getState().setIdle(isIdle(now, lastTouchedAt(), studyKind, isReadingAloud()));
   const counted = active ? countedTime(from, now, lastTouchedAt(), studyKind, isReadingAloud()) : 0;
   if (!counted) return;
   log = addUsage(log, from, from + counted);

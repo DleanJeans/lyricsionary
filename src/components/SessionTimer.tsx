@@ -21,33 +21,46 @@ import { Text } from './Text';
 
 // The book reader's session timer (LYR-357). Each piece reads the session by itself, so its ticking never draws the page again
 
-/** The minutes read, with a ring filling up to the goal when there's one */
+/** A stopwatch whose dial fills up to the goal, drawn around the ring as Ionicons' stopwatch is */
+function GoalStopwatch({ percent }: { percent: number }) {
+  return (
+    <View style={styles.watch}>
+      <View style={styles.watchCrown} />
+      <View style={styles.watchButton} />
+      <ProgressRing percent={percent} size={17} thickness={2.5} color={Colors.primaryLight} accessibilityLabel={`${percent}% of the goal`}>
+        <View style={styles.watchHand} />
+      </ProgressRing>
+    </View>
+  );
+}
+
+/** The minutes read beside a stopwatch, or a pause icon while they don't count: paused, or idle (LYR-443) */
 function TimerFace() {
   const minutes = useReadingSession((s) => formatUsage(sessionMs(s.session, Date.now())));
-  const paused = useReadingSession((s) => !!s.session?.paused);
+  const still = useReadingSession((s) => s.idle || !!s.session?.paused);
   const goal = useBookSettings((s) => s.timerGoal);
   const percent = useReadingSession((s) => Math.round(goalPercent(sessionMs(s.session, Date.now()), goal)));
   return (
     <>
-      {paused ? (
-        <Ionicons name="pause" size={16} color={Colors.textSecondary} />
-      ) : goal > 0 ? (
-        <ProgressRing percent={percent} size={18} thickness={2.5} color={Colors.primaryLight} accessibilityLabel={`${percent}% of the goal`}>
-          <View />
-        </ProgressRing>
-      ) : (
-        <Ionicons name="timer-outline" size={18} color={Colors.textSecondary} />
-      )}
-      <Text style={styles.face}>{minutes}</Text>
+      <View style={styles.faceIcon}>
+        {still ? (
+          <Ionicons name="pause" size={16} color={Colors.textSecondary} />
+        ) : goal > 0 ? (
+          <GoalStopwatch percent={percent} />
+        ) : (
+          <Ionicons name="stopwatch-outline" size={19} color={Colors.textSecondary} />
+        )}
+      </View>
+      <Text style={[styles.face, still && styles.faceStill]}>{minutes}</Text>
     </>
   );
 }
 
-/** Beside the chapter arrows: opens the session's panel */
+/** In the Read header: opens the session's panel */
 export const SessionTimerButton = React.forwardRef<View, { on: boolean; onPress: () => void }>(function SessionTimerButton({ on, onPress }, ref) {
   return (
-    <View ref={ref} collapsable={false}>
-      <TouchableOpacity style={[styles.button, on && styles.buttonOn]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Reading timer" accessibilityState={{ expanded: on }}>
+    <View ref={ref} collapsable={false} style={styles.anchor}>
+      <TouchableOpacity style={[styles.button, on && styles.buttonOn]} onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel="Reading timer" accessibilityState={{ expanded: on }}>
         <TimerFace />
       </TouchableOpacity>
     </View>
@@ -81,6 +94,7 @@ function BooksToday({ language }: { language: string | undefined }) {
 
 function Clock() {
   const session = useReadingSession((s) => s.session);
+  const idle = useReadingSession((s) => s.idle);
   const goal = useBookSettings((s) => s.timerGoal);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -88,11 +102,12 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   const ms = sessionMs(session, Date.now());
+  const still = session?.paused ? 'paused' : idle && 'idle';
   return (
     <View style={styles.clockBlock}>
       <View style={styles.clockRow}>
         <Text style={styles.clock}>{formatClock(ms)}</Text>
-        {(goal > 0 || session?.paused) && <Text style={styles.clockNote}>{[goal > 0 && `of ${goal} min`, session?.paused && 'paused'].filter(Boolean).join(' · ')}</Text>}
+        {(goal > 0 || still) && <Text style={styles.clockNote}>{[goal > 0 && `of ${goal} min`, still].filter(Boolean).join(' · ')}</Text>}
       </View>
       {goal > 0 && (
         <View style={styles.track}>
@@ -252,7 +267,16 @@ function Summary({ ended, book, chapter, chapterCount }: { ended: { startedAt: n
 
 const styles = StyleSheet.create({
   face: { fontSize: 14, fontWeight: '700', color: Colors.text, fontVariant: ['tabular-nums'] },
-  button: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, paddingHorizontal: 11, borderRadius: 8, borderWidth: 1, borderColor: Colors.surface, backgroundColor: Colors.surface },
+  faceStill: { color: Colors.textSecondary },
+  // The same width for every icon, so the minutes stay where they are when it changes
+  faceIcon: { width: 19, alignItems: 'center' },
+  watch: { width: 19, height: 20, alignItems: 'center', justifyContent: 'flex-end' },
+  watchCrown: { position: 'absolute', top: 0, width: 5, height: 2, borderRadius: 1, backgroundColor: Colors.textSecondary },
+  watchButton: { position: 'absolute', top: 2.5, left: 0.5, width: 4, height: 2, borderRadius: 1, backgroundColor: Colors.textSecondary, transform: [{ rotate: '-45deg' }] },
+  watchHand: { width: 2, height: 5, marginBottom: 4, borderRadius: 1, backgroundColor: Colors.textSecondary },
+  // A pill as tall as the header's others
+  button: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 11, borderRadius: Radius.chip, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
+  anchor: { flexShrink: 0 },
   buttonOn: { borderColor: Colors.primary },
   corner: {
     flexDirection: 'row',

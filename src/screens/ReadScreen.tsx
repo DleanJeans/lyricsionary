@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -43,7 +43,7 @@ import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextSty
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import FindBar from '../components/FindBar';
-import { coverBox, COVER_FULL_WIDTH, readerBackStep, titleFitsBeside, titleRoomBeside, HEADER_PILL } from '../utils/books/readerHeader';
+import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, HEADER_PILL } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
@@ -111,6 +111,9 @@ import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
 const NO_PARAGRAPHS: string[][] = [];
+/** Taller to the finger than they look, without reaching over each other */
+const CHAPTER_ARROW_SLOP = { top: 6, bottom: 6 };
+
 /** The version's mini-cover on the split's bar (LYR-229), about as tall as the chapter button */
 const SPLIT_COVER_WIDTH = 26;
 
@@ -1541,12 +1544,28 @@ export default function ReadScreen() {
   // Scrolled into a heading of the chapter, the button names it instead of the chapter (LYR-423)
   const readingTitle = sectionAt(sections, openParagraph)?.title ?? chapterTitle;
 
-  // A long title takes the whole row, so none of its words is broken in the middle; the pills go under it (LYR-214)
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
   const quick = quickToggle(books, book.id, beside);
-  const pillsBeside = titleFitsBeside(book.title, titleRoomBeside(headerWidth, (versions.length ? 6 : 5) + (quick ? 1.4 : 0)), 20, PixelRatio.getFontScale());
+  // The chapter select under the title, the pills at the right of both; a title too long for that takes the row (LYR-443)
+  const headerParts = readerHeaderLayout({ width: headerWidth, title: book.title, icons: versions.length ? 6 : 5, quick: !!quick, mini: coverMini, fontScale: PixelRatio.getFontScale() });
+  const timerButton = <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />;
+  // Both arrows come before the name, so they stay where they are when it changes
+  const chapterRow = (
+    <Animated.View style={styles.chapterRow} layout={LinearTransition.duration(220)}>
+      <View style={styles.chapterNav}>
+        <TouchableOpacity style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityRole="button" accessibilityLabel="Previous chapter">
+          <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityRole="button" accessibilityLabel="Next chapter">
+          <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
+        </TouchableOpacity>
+        <ChapterSelectButton hug label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
+      </View>
+      {headerParts.timer === 'chapter' && timerButton}
+    </Animated.View>
+  );
   const pills = (
-    <View style={styles.pills}>
+    <View style={[styles.pills, !headerParts.beside && styles.pillsRow]}>
       <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
       <TouchableOpacity
         style={[styles.pill, styles.listenPill, listening.on && styles.pillOn]}
@@ -1611,6 +1630,7 @@ export default function ReadScreen() {
       <TouchableOpacity style={[styles.pill, styles.headerPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
         <Ionicons name="expand-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>
+      {headerParts.timer === 'pills' && timerButton}
     </View>
   );
 
@@ -1635,47 +1655,36 @@ export default function ReadScreen() {
           </Animated.View>
         ) : (
         <View style={styles.header} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
-          {/* The pills sit beside the title, as in Learn's header; a title too long for that takes the row and the pills go under it, beside the author */}
-          <Animated.View style={styles.titleRow} layout={LinearTransition.duration(220)} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setCoverMini(!coverMini)}
-              accessibilityRole="button"
-              accessibilityLabel={coverMini ? 'Show the title and cover' : 'Shrink the cover and title'}
-            >
-              <Animated.View style={[styles.coverBox, coverBoxStyle]}>
-                <Animated.View style={[styles.coverScale, coverScaleStyle]}>
-                  <BookCover book={book} width={COVER_FULL_WIDTH} />
+          <View style={styles.headerTop} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+            <View style={[styles.titleRow, coverMini && styles.titleRowMini]} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setCoverMini(!coverMini)}
+                accessibilityRole="button"
+                accessibilityLabel={coverMini ? 'Show the title and cover' : 'Shrink the cover and title'}
+              >
+                <Animated.View style={[styles.coverBox, coverBoxStyle]}>
+                  <Animated.View style={[styles.coverScale, coverScaleStyle]}>
+                    <BookCover book={book} width={COVER_FULL_WIDTH} />
+                  </Animated.View>
                 </Animated.View>
-              </Animated.View>
-            </TouchableOpacity>
-            {coverMini ? (
-              <Animated.View style={styles.miniSpacer} layout={LinearTransition.duration(220)} />
-            ) : (
-              <Animated.View style={styles.titleText} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} layout={LinearTransition.duration(220)}>
-                <TouchableOpacity activeOpacity={0.7} onPress={() => setCoverMini(true)} accessibilityRole="button" accessibilityLabel="Shrink the cover and title">
-                  <Text style={styles.title}>{book.title}</Text>
-                  {pillsBeside && !!book.author && <Text style={styles.author}>{book.author}</Text>}
-                </TouchableOpacity>
-                {!pillsBeside && (
-                  <View style={styles.authorRow}>
-                    <Text style={[styles.author, styles.authorText]}>{book.author ?? ''}</Text>
-                    {pills}
-                  </View>
+              </TouchableOpacity>
+              <View style={styles.titleColumn}>
+                {!coverMini && (
+                  <Animated.View style={styles.titleLine} entering={FadeIn.duration(180)}>
+                    <TouchableOpacity style={styles.titleText} activeOpacity={0.7} onPress={() => setCoverMini(true)} accessibilityRole="button" accessibilityLabel="Shrink the cover and title">
+                      <Text style={styles.title}>{book.title}</Text>
+                      {!!book.author && <Text style={styles.author}>{book.author}</Text>}
+                    </TouchableOpacity>
+                    {headerParts.beside && headerParts.timer === 'chapter' && pills}
+                  </Animated.View>
                 )}
-              </Animated.View>
-            )}
-            {(pillsBeside || coverMini) && pills}
-          </Animated.View>
-          <View style={styles.controls} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-            <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityLabel="Previous chapter">
-              <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
-            </TouchableOpacity>
-            <ChapterSelectButton label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
-            <TouchableOpacity style={styles.iconButton} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityLabel="Next chapter">
-              <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
-            </TouchableOpacity>
-            <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />
+                {(headerParts.beside || coverMini) && chapterRow}
+              </View>
+              {headerParts.beside && headerParts.timer === 'pills' && pills}
+            </View>
+            {!headerParts.beside && !coverMini && chapterRow}
+            {!headerParts.beside && pills}
           </View>
           {!!beside && !besideLoading && !split && (
             <View style={[styles.besideRow, sideBySide && { maxWidth: margins.content.maxWidth }, sideBySide && margins.sides]}>
@@ -2147,16 +2156,21 @@ const styles = StyleSheet.create({
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },
+  headerTop: { gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  titleText: { flex: 1, minWidth: 0 },
+  titleRowMini: { alignItems: 'center' },
+  titleColumn: { flex: 1, minWidth: 0, gap: 2 },
+  titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  // The author beside the title, under it when there's no room
+  titleText: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10 },
   coverBox: { overflow: 'hidden' },
   coverScale: { transformOrigin: 'top left' },
-  miniSpacer: { flex: 1 },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
-  author: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  // The author first; when the pills don't fit beside it they wrap under it, at the right
-  authorRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
-  authorText: { flexGrow: 1, marginTop: 0 },
+  author: { fontSize: 13, color: Colors.textSecondary },
+  chapterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Out by the arrow's own margin, so the arrow and not its box lines up with the title
+  chapterNav: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: -8 },
+  chapterArrow: { width: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', right: 8, zIndex: 20, flexDirection: 'row', gap: 6 },
   showUiButton: {
     alignItems: 'center',
@@ -2170,6 +2184,7 @@ const styles = StyleSheet.create({
   },
   // On a narrow phone the pills get narrower instead of running off the screen (LYR-252)
   pills: { flexDirection: 'row', gap: 6, flexShrink: 1, minWidth: 0, paddingTop: 2 },
+  pillsRow: { alignSelf: 'flex-end', maxWidth: '100%', paddingTop: 0 },
   headerPill: HEADER_PILL,
   listenPill: { minWidth: 0, paddingHorizontal: 0 },
   headerQuickPill: { flexShrink: 0, paddingHorizontal: 8 },
@@ -2197,8 +2212,6 @@ const styles = StyleSheet.create({
   resultText: { fontSize: 15, color: Colors.text, lineHeight: 22 },
   resultMatch: { backgroundColor: 'rgba(253, 203, 110, 0.3)', fontWeight: '600' },
   settingsPanelContent: { paddingTop: 8, paddingBottom: 24 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  iconButton: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: Colors.surface },
   paragraph: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
   // A paragraph pair (LYR-217): this book on the left, the version on the right, sharing one row so they line up
   pairRow: { flexDirection: 'row', gap: 28 },

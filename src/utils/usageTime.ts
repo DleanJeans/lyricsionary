@@ -98,6 +98,9 @@ export function countedTime(from: number, to: number, lastTouch: number, kind: S
   return Math.max(0, Math.min(end - from, MOST_COUNTED_MS));
 }
 
+/** Whether nothing was touched for so long that time stopped counting */
+export const isIdle = (now: number, lastTouch: number, kind: StudyKind | null, readingAloud: boolean) => !readingAloud && now - lastTouch > idleAfter(kind);
+
 /** A language's time by what it was spent on. Time saved before LYR-221, or spent elsewhere, is in neither */
 export type KindUsageLog = Partial<Record<StudyKind, LanguageUsageLog>>;
 

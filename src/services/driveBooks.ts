@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { adoptOrphanedContexts } from './adoptContexts';
+import { resumeUploads } from './driveUpload';
 import { alreadyImported, rebuildBook } from './rebuildBook';
 import { useBooks } from '../store/useBooks';
 import type { Book, BookText } from '../types';
@@ -93,7 +94,7 @@ export const driveAvailable = () => canUseDrive() && !!useSyncStatus.getState().
  * Runs work with a Drive token, once more with a fresh one if Drive turned the first down. No token: null,
  * and Settings shows "Allow Drive" while Drive is on.
  */
-async function withToken<T>(scopes: string[], interactive: boolean, work: (token: string) => Promise<T>): Promise<T | null> {
+export async function withToken<T>(scopes: string[], interactive: boolean, work: (token: string) => Promise<T>): Promise<T | null> {
   if (!driveAvailable()) return null;
   const email = useSyncStatus.getState().user?.email;
   let token = await driveToken(scopes, { interactive, email });
@@ -150,6 +151,7 @@ export async function allowDrive(): Promise<void> {
   refreshed.clear();
   await refreshRebuiltBooks();
   await shrinkDriveCovers();
+  await resumeUploads({ interactive: true });
   if (settings.folder) await checkImportFolder();
 }
 
@@ -424,17 +426,29 @@ export async function readDriveFolderFile(fileId: string, { interactive = true }
   return withToken([APPDATA_SCOPE, READONLY_SCOPE], interactive, async (token) => ((await fileExists(token, fileId)) ? readFileBytes(token, fileId) : null));
 }
 
+/** Remembers whether imported EPUBs go to the folder too (LYR-484) */
+export function setUploadImports(upload: boolean): void {
+  const { upload: _, ...rest } = useDriveBooks.getState().settings;
+  saveSettings(upload ? { ...rest, upload: true } : rest);
+}
+
+/** Marks a file of the folder as dealt with, so it isn't imported */
+export async function markSeen(fileId: string): Promise<void> {
+  const seen = await readSeen();
+  if (!seen.includes(fileId)) await persist(DRIVE_SEEN_KEY, JSON.stringify([...seen, fileId]));
+}
+
 /** Sets or clears the import folder; a new folder is checked at once */
 export async function setImportFolder(folder: { id: string; name: string } | null): Promise<void> {
   const { settings } = useDriveBooks.getState();
-  const next: DriveBooksSettings = { keep: settings.keep };
+  const next: DriveBooksSettings = { keep: settings.keep, ...(settings.upload ? { upload: true } : {}) };
   if (folder) next.folder = folder;
   saveSettings(next);
   useDriveBooks.setState({ folderCount: null, imported: null });
   if (folder) await checkImportFolder();
 }
 
-async function readSeen(): Promise<string[]> {
+export async function readSeen(): Promise<string[]> {
   try {
     const json = await AsyncStorage.getItem(DRIVE_SEEN_KEY);
     const ids: unknown = json ? JSON.parse(json) : [];
@@ -542,6 +556,7 @@ async function catchUp() {
   await refreshRebuiltBooks();
   await fetchMissingCovers();
   await shrinkDriveCovers();
+  await resumeUploads();
   if (settings.folder) await checkImportFolder({ interactive: false });
 }
 

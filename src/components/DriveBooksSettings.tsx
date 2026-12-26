@@ -6,10 +6,12 @@ import { useBooks } from '../store/useBooks';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { canUseDrive } from '../services/driveAuth';
 import {
-  allowDrive, checkImportFolder, listDriveFolders, loadDriveSettings, prepareDrive, saveBooksToDrive, setImportFolder, setKeepInDrive, useDriveBooks,
+  allowDrive, checkImportFolder, listDriveFolders, loadDriveSettings, prepareDrive, saveBooksToDrive, setImportFolder, setKeepInDrive, setUploadImports, useDriveBooks,
 } from '../services/driveBooks';
 import type { DriveFile } from '../services/drive';
-import { needsSaving } from '../utils/books/driveBooks';
+import { booksNotInFolder, needsSaving } from '../utils/books/driveBooks';
+import { allowUpload, useDriveUploads } from '../services/driveUpload';
+import UploadBooksDialog from './UploadBooksDialog';
 import { formatBytes } from '../utils/storageUsage';
 import Dialog, { DialogButtons } from './Dialog';
 import SwitchRow from './SwitchRow';
@@ -38,6 +40,8 @@ export default function DriveBooksSettings() {
   const books = useBooks((s) => s.books);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploads = useDriveUploads((s) => s.items);
 
   useEffect(() => {
     prepareDrive();
@@ -51,6 +55,13 @@ export default function DriveBooksSettings() {
   const saved = books.filter((b) => b.driveAt);
   const savedBytes = saved.reduce((sum, b) => sum + (b.textBytes ?? 0), 0);
   const unsaved = books.filter(needsSaving).length;
+  // Not those already on their way (LYR-484)
+  const missing = booksNotInFolder(books).filter((b) => !uploads[b.id]);
+
+  const toggleUpload = async (on: boolean) => {
+    if (!on || (await allowUpload())) setUploadImports(on);
+    else useDriveBooks.setState({ error: "Google Drive wasn't allowed, so imported books aren't uploaded." });
+  };
 
   const toggleKeep = async (on: boolean) => {
     setBusy(true);
@@ -126,6 +137,23 @@ export default function DriveBooksSettings() {
               {checking ? <ActivityIndicator size="small" color={Colors.text} /> : <Text style={styles.buttonText}>Check now</Text>}
             </TouchableOpacity>
           </View>
+          <SwitchRow
+            label="Upload books imported here"
+            hint="EPUBs you pick from this device are copied into the folder. Turning it on, Google asks you to allow it once."
+            value={!!settings.upload}
+            onValueChange={(v) => void toggleUpload(v)}
+          />
+          {missing.length > 0 && (
+            <View style={styles.allow}>
+              <Text style={[styles.hint, styles.texts]}>
+                {missing.length === 1 ? "1 book on this device isn't in the folder." : `${missing.length} books on this device aren't in the folder.`}
+              </Text>
+              <TouchableOpacity style={styles.button} onPress={() => setUploading(true)} accessibilityRole="button">
+                <Text style={styles.buttonText}>Choose books to upload</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          <UploadBooksDialog visible={uploading} folder={settings.folder.name} books={missing} onClose={() => setUploading(false)} />
         </>
       )}
       {error && <Text style={styles.error}>{error}</Text>}

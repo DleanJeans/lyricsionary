@@ -33,6 +33,21 @@ export async function loadBookCounts(): Promise<string | null> {
   return store.get(COUNTS_KEY);
 }
 
+// A copy of an EPUB kept until it's uploaded to the Drive folder (LYR-484), so an upload can be tried again later
+const uploads = createWebStore<Uint8Array>('lyricsionary-book-uploads', 'files');
+
+export async function saveUploadCopy(bookId: string, data: Uint8Array): Promise<void> {
+  await uploads.put(bookId, data);
+}
+
+export async function loadUploadCopy(bookId: string): Promise<Uint8Array | null> {
+  return uploads.get(bookId);
+}
+
+export async function deleteUploadCopy(bookId: string): Promise<void> {
+  await uploads.remove(bookId);
+}
+
 /**
  * A picked EPUB that can be read again (LYR-359): the browser's handle on the file. Only Chrome and Edge give one
  * (the File System Access API); elsewhere every read asks for the file again. No copy of the EPUB is kept.

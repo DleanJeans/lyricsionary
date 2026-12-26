@@ -26,10 +26,15 @@ import { alreadyImported, rebuildBook } from '../services/rebuildBook';
 import { adoptOrphanedContexts } from '../services/adoptContexts';
 import { isReimporting, setReimportPart, useReimports } from '../store/useReimports';
 import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBook } from '../utils/books/epub';
-import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
+import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, trashFailedNotice, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
-import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, useDriveBooks } from '../services/driveBooks';
+import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, setUploadImports, useDriveBooks } from '../services/driveBooks';
+import { allowUpload, cancelUpload, queueUpload, trashUploadedFile, useDriveUploads } from '../services/driveUpload';
+import { inFolder } from '../utils/books/driveBooks';
+import CheckRow from '../components/CheckRow';
+import UploadStatus from '../components/UploadStatus';
+import { pickFileOf } from '../components/UploadBooksDialog';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { formatBytes } from '../utils/storageUsage';
 
@@ -45,10 +50,18 @@ interface PendingImport {
   title: string;
   author: string;
   language: string;
+  data: Uint8Array;
+  /** Upload it to the Drive folder too (LYR-484) */
+  upload: boolean;
 }
+
+/** The book's EPUB in the Drive folder was uploaded by the app (LYR-484), so deleting may trash it */
+const uploadedByApp = (book: Book) => !!book.driveUploaded && inFolder(book);
 
 /** A book on this device whose text is in Drive: deleting it asks whether to keep it elsewhere (LYR-219) */
 const inDrive = (book: Book) => !!book.driveAt && !book.notHere;
+/** Deleting it has something to ask */
+const asksInDialog = (book: Book) => inDrive(book) || uploadedByApp(book);
 
 
 /**
@@ -103,6 +116,10 @@ export default function BooksScreen() {
   const imported = useDriveBooks((s) => s.imported);
   const driveError = useDriveBooks((s) => s.error);
   const [removeEverywhere, setRemoveEverywhere] = useState(false);
+  // Also trash the EPUB the app uploaded (LYR-484): never unless ticked
+  const [trashToo, setTrashToo] = useState(false);
+  const uploadNotice = useDriveUploads((s) => s.notice);
+  const uploads = useDriveUploads((s) => s.items);
   useEffect(() => prepareDrive(), []);
   const canCheckFolder = signedIn && !!driveSettings.folder && driveAvailable();
   const folderName = driveSettings.folder?.name ?? 'the Drive folder';
@@ -141,6 +158,8 @@ export default function BooksScreen() {
         title: parsed.title,
         author: parsed.author ?? '',
         language: parsed.language ?? '',
+        data: file.data,
+        upload: !!useDriveBooks.getState().settings.upload,
       });
     } catch (e) {
       setError(fileError(e));
@@ -225,8 +244,31 @@ export default function BooksScreen() {
     navigation.navigate('Read', { bookId: book.id });
   };
 
+  /** The file is this listed book's, and the Drive folder has it: nothing to upload */
+  const uploaded = !!pending && books.some((b) => b.fileHash === pending.fileHash && inFolder(b));
+  const offerUpload = !!pending && canCheckFolder && !uploaded;
+
+  // A book's menu: its remembered file, else one picked now, goes to the Drive folder
+  const uploadBook = async (book: Book) => {
+    setMenuBook(null);
+    setError(null);
+    try {
+      const saved = await readSavedBookFile(book).catch(() => null);
+      const epub = saved ? { data: saved, name: '' } : await pickFileOf(book);
+      if (!epub) return;
+      await allowUpload();
+      await queueUpload(book, epub.data, epub.name);
+    } catch (e) {
+      setError(fileError(e));
+    }
+  };
+
   const finishImport = async () => {
     if (!pending || !pending.language) return;
+    // Asked first, while the click still lets Google's window open
+    const upload = offerUpload && pending.upload;
+    if (offerUpload) setUploadImports(pending.upload);
+    const allowed = upload ? allowUpload() : null;
     setBusy(true);
     try {
       const same = books.find((b) => b.id === pending.sameId);
@@ -248,6 +290,10 @@ export default function BooksScreen() {
           fileHash: pending.fileHash,
         }));
       if (pending.ref) await saveBookFileRef(book.id, pending.ref).catch(() => {});
+      if (upload) {
+        await allowed;
+        await queueUpload(book, pending.data, pending.fileName);
+      }
       await adoptOrphanedContexts({ imported: book.id, booksShared });
       setPending(null);
       void saveBooksToDrive();
@@ -273,6 +319,19 @@ export default function BooksScreen() {
 
   const importing = busy && !pending;
   const folderBusy = importMenu && checking;
+
+  const confirmDelete = (book: Book, everywhere: boolean) => {
+    if (!everywhere) {
+      void removeFromDevice(book.id);
+      return;
+    }
+    // From the click, so Google's window can open
+    if (trashToo && uploadedByApp(book)) void trashUploadedFile(book.driveFileId!).then((ok) => !ok && setError(trashFailedNotice(book.title)));
+    void cancelUpload(book.id);
+    void deleteBook(book.id);
+    // A book from another device is deleted everywhere, with its Drive files
+    if (book.driveAt) void deleteBookFromDrive(book.id);
+  };
 
   const stats = pending ? countBookWords(pending.parsed.chapters) : null;
 
@@ -334,6 +393,7 @@ export default function BooksScreen() {
         </Pressable>
       )}
       {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
+      {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
 
       <FlatList
         key={`${view}-${columns}`}
@@ -398,6 +458,7 @@ export default function BooksScreen() {
                       <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
                     </>
                   )}
+                  <UploadStatus bookId={item.id} />
                 </View>
               </Pressable>
             );
@@ -448,6 +509,7 @@ export default function BooksScreen() {
                             <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
                           </>
                         )}
+                        <UploadStatus bookId={v.id} />
                       </View>
                     </Pressable>
                   );
@@ -501,6 +563,16 @@ export default function BooksScreen() {
                 </Text>
               </View>
             )}
+            {offerUpload && (
+              <View style={styles.uploadRow}>
+                <CheckRow
+                  label={`Also upload to the Drive folder “${folderName}”`}
+                  hint="Your other devices import it from there. Your choice is remembered."
+                  checked={pending.upload}
+                  onChange={(upload) => setPending({ ...pending, upload })}
+                />
+              </View>
+            )}
             {!!pending.sameId && books.some((b) => b.id === pending.sameId) && (
               <Text style={styles.foundText}>This book is already in your books: its chapters are updated from this file, and it opens where you left off.</Text>
             )}
@@ -535,6 +607,9 @@ export default function BooksScreen() {
         {!!menuBook && reimporting[menuBook.id] === undefined && (hasFileRef === menuBook.id || (!!menuBook.driveFileId && !menuBook.driveFileReplaced && driveAvailable())) && (
           <SheetAction icon="document-outline" label="Reimport from another file…" onPress={() => reimport(menuBook, true)} />
         )}
+        {canCheckFolder && !!menuBook && !menuBook.notHere && !inFolder(menuBook) && !uploads[menuBook.id] && (
+          <SheetAction icon="cloud-upload-outline" label="Upload EPUB to the Drive folder" onPress={() => void uploadBook(menuBook)} />
+        )}
         {sorted.length > 1 && (
           <SheetAction
             icon="link-outline"
@@ -562,6 +637,7 @@ export default function BooksScreen() {
           destructive
           onPress={() => {
             setRemoveEverywhere(false);
+            setTrashToo(false);
             setToDelete(menuBook);
             setMenuBook(null);
           }}
@@ -605,22 +681,20 @@ export default function BooksScreen() {
       </Dialog>
 
       <ConfirmDialog
-        visible={!!toDelete && !inDrive(toDelete)}
+        visible={!!toDelete && !asksInDialog(toDelete)}
         title="Delete this book?"
         message={toDelete ? `${toDelete.title} and its reading place are removed${toDelete.notHere ? ' from every device' : ' from this device'}. Words you saved from it stay.` : ''}
         confirmText="Delete"
         destructive
         onConfirm={() => {
-          if (toDelete) void deleteBook(toDelete.id);
-          // A book from another device is deleted everywhere, with its Drive files
-          if (toDelete?.driveAt) void deleteBookFromDrive(toDelete.id);
+          if (toDelete) confirmDelete(toDelete, true);
           setToDelete(null);
         }}
         onCancel={() => setToDelete(null)}
       />
 
       <Dialog
-        visible={!!toDelete && inDrive(toDelete)}
+        visible={!!toDelete && asksInDialog(toDelete)}
         title={`Delete ${toDelete?.title ?? 'this book'}?`}
         onClose={() => setToDelete(null)}
         closeOnOutsideTap={false}
@@ -633,33 +707,42 @@ export default function BooksScreen() {
             onConfirm={() => {
               const book = toDelete;
               setToDelete(null);
-              if (!book) return;
-              if (removeEverywhere) {
-                void deleteBook(book.id);
-                void deleteBookFromDrive(book.id);
-              } else void removeFromDevice(book.id);
+              if (book) confirmDelete(book, !inDrive(book) || removeEverywhere);
             }}
           />
         }
       >
-        {[
-          { everywhere: false, title: 'Remove from this device', text: 'Stays in Drive and on your other devices. Shows here greyed, ready to download again.' },
-          { everywhere: true, title: 'Delete everywhere', text: "Removed from every device and from Drive. The EPUB in your import folder stays, so it isn't imported again." },
-        ].map((c) => (
-          <Pressable
-            key={c.title}
-            style={[styles.choice, removeEverywhere === c.everywhere && styles.choiceOn]}
-            onPress={() => setRemoveEverywhere(c.everywhere)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: removeEverywhere === c.everywhere }}
-          >
-            <View style={[styles.dot, removeEverywhere === c.everywhere && styles.dotOn]} />
-            <View style={styles.cardText}>
-              <Text style={styles.bookTitle}>{c.title}</Text>
-              <Text style={styles.meta}>{c.text}</Text>
-            </View>
-          </Pressable>
-        ))}
+        {!!toDelete && inDrive(toDelete) &&
+          [
+            { everywhere: false, title: 'Remove from this device', text: 'Stays in Drive and on your other devices. Shows here greyed, ready to download again.' },
+            {
+              everywhere: true,
+              title: 'Delete everywhere',
+              text: uploadedByApp(toDelete) ? 'Removed from every device.' : "Removed from every device and from Drive. The EPUB in your import folder stays, so it isn't imported again.",
+            },
+          ].map((c) => (
+            <Pressable
+              key={c.title}
+              style={[styles.choice, removeEverywhere === c.everywhere && styles.choiceOn]}
+              onPress={() => setRemoveEverywhere(c.everywhere)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: removeEverywhere === c.everywhere }}
+            >
+              <View style={[styles.dot, removeEverywhere === c.everywhere && styles.dotOn]} />
+              <View style={styles.cardText}>
+                <Text style={styles.bookTitle}>{c.title}</Text>
+                <Text style={styles.meta}>{c.text}</Text>
+              </View>
+            </Pressable>
+          ))}
+        {!!toDelete && uploadedByApp(toDelete) && (!inDrive(toDelete) || removeEverywhere) && (
+          <CheckRow
+            label={`Also delete its EPUB from the Drive folder “${folderName}”`}
+            hint="Off unless you tick it. The file goes to Drive's trash, where you can get it back for 30 days."
+            checked={trashToo}
+            onChange={setTrashToo}
+          />
+        )}
         <Text style={styles.meta}>Words you saved from it stay either way.</Text>
       </Dialog>
     </ScreenWrapper>
@@ -717,6 +800,9 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
             {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
           </Text>
           {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
+          {group.map((v) => (
+            <UploadStatus key={v.id} bookId={v.id} />
+          ))}
           {group.length > 1 && (
             <View style={styles.tilePills}>
               {group.map((v, i) => (
@@ -853,6 +939,7 @@ const styles = StyleSheet.create({
   thinBar: { height: 4 },
   linkList: { maxHeight: 360, marginTop: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
+  uploadRow: { marginTop: 12 },
   found: { backgroundColor: Colors.surfaceLight, borderRadius: 12, padding: 12, gap: 4, marginTop: 12 },
   foundTitle: { fontSize: 14, fontWeight: '600', color: Colors.text },
   foundText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },

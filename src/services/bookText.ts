@@ -100,3 +100,27 @@ export async function pickBookFile(): Promise<{ name: string; data: Uint8Array; 
     throw e;
   }
 }
+
+// A copy of an EPUB kept until it's uploaded to the Drive folder (LYR-484), so an upload can be tried again later
+function uploadFile(bookId: string) {
+  const { Directory, File, Paths } = fileSystem();
+  const folder = new Directory(Paths.document, 'uploads');
+  if (!folder.exists) folder.create();
+  return new File(folder, `${bookId.replace(/[^\w-]/g, '_')}.epub`);
+}
+
+export async function saveUploadCopy(bookId: string, data: Uint8Array): Promise<void> {
+  const file = uploadFile(bookId);
+  if (!file.exists) file.create();
+  file.write(data);
+}
+
+export async function loadUploadCopy(bookId: string): Promise<Uint8Array | null> {
+  const file = uploadFile(bookId);
+  return file.exists ? file.bytes() : null;
+}
+
+export async function deleteUploadCopy(bookId: string): Promise<void> {
+  const file = uploadFile(bookId);
+  if (file.exists) file.delete();
+}

@@ -36,3 +36,20 @@ export const saveError = (e: unknown): BooksNotice => ({ title: "Couldn't save t
 export const noCoverError: BooksNotice = { title: 'No cover found', text: 'This EPUB has no cover picture.' };
 
 export const driveNotice = (message: string): BooksNotice => ({ title: 'Problem with Google Drive', text: sentence(message) });
+
+/** The Drive folder already had this very file (LYR-484) */
+export const uploadSkippedNotice = (bookTitle: string): BooksNotice => ({
+  title: 'Already in the Drive folder',
+  text: `${bookTitle} is there already, so it wasn't uploaded again.`,
+});
+
+/** Another file in the folder had the name, so the upload took a new one */
+export const uploadedAsNotice = (name: string, as: string): BooksNotice => ({
+  title: 'Uploaded under a new name',
+  text: `The folder has a different file named ${name}. Yours was added as ${as}. Nothing was replaced.`,
+});
+
+export const trashFailedNotice = (bookTitle: string): BooksNotice => ({
+  title: "Couldn't delete from Drive",
+  text: `${bookTitle} is deleted, but its EPUB is still in the Drive folder.`,
+});

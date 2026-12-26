@@ -125,6 +125,11 @@ export function mergeBooks(local: Book, remote: Book): Book {
     merged.textBytes = other.textBytes;
   }
   if ((other.driveCoverAt ?? 0) > (merged.driveCoverAt ?? 0)) merged.driveCoverAt = other.driveCoverAt;
+  // Uploaded to the Drive folder on one device (LYR-484): the file is the same for both
+  if (!merged.driveFileId && other.driveFileId) {
+    merged.driveFileId = other.driveFileId;
+    if (other.driveUploaded) merged.driveUploaded = true;
+  }
   // Chapters rebuilt from the file (LYR-227): the newer text's chapters and place, since the old place counts old chapters
   if (hasNewerText(other, merged)) Object.assign(merged, textFields(other));
   return merged;

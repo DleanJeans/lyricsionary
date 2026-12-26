@@ -202,6 +202,8 @@ export interface Book {
   driveFileId?: string;
   /** Another file was picked for it since (LYR-359): Reimport doesn't go back to the Drive one */
   driveFileReplaced?: boolean;
+  /** The app uploaded that file (LYR-484), so deleting the book may offer to trash it */
+  driveUploaded?: boolean;
   /** Only on this device: the book came from another device and its text isn't here until it's downloaded. Never synced */
   notHere?: boolean;
 }

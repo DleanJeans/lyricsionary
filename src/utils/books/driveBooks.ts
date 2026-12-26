@@ -10,12 +10,17 @@ export const APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 /** Reading the import folder: Google lets an app see files a person drops into a folder only with this one */
 export const READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 
+/** Adding files to the import folder (LYR-484): the app may change only the files it made (non-sensitive) */
+export const FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
 /** The Drive settings, synced as a storage key so every device signed in to the account follows them */
 export interface DriveBooksSettings {
   /** Each book's text and cover are kept in the app's Drive folder */
   keep: boolean;
   /** EPUBs in this folder are imported when the app opens */
   folder?: { id: string; name: string };
+  /** EPUBs imported from a device are uploaded to that folder (LYR-484) */
+  upload?: boolean;
 }
 
 export const DRIVE_SETTINGS_KEY = '@lyricsionary_drive_books';
@@ -26,15 +31,18 @@ export function readDriveSettings(json: string | null): DriveBooksSettings {
     const v = json ? (JSON.parse(json) as Partial<DriveBooksSettings>) : null;
     if (!v || typeof v !== 'object') return { keep: false };
     const folder = v.folder && typeof v.folder.id === 'string' && typeof v.folder.name === 'string' ? { id: v.folder.id, name: v.folder.name } : undefined;
-    return { keep: v.keep === true, ...(folder ? { folder } : {}) };
+    return { keep: v.keep === true, ...(folder ? { folder } : {}), ...(v.upload === true ? { upload: true } : {}) };
   } catch {
     return { keep: false };
   }
 }
 
+export const UPLOAD_SCOPES = [APPDATA_SCOPE, READONLY_SCOPE, FILE_SCOPE];
+
 /** The scopes the settings need */
 export function scopesFor(settings: DriveBooksSettings): string[] {
-  return settings.folder ? [APPDATA_SCOPE, READONLY_SCOPE] : [APPDATA_SCOPE];
+  if (!settings.folder) return [APPDATA_SCOPE];
+  return settings.upload ? UPLOAD_SCOPES : [APPDATA_SCOPE, READONLY_SCOPE];
 }
 
 const safeId = (bookId: string) => bookId.replace(/[^\w-]/g, '_');
@@ -105,3 +113,25 @@ export function multipartBody(metadata: object, content: string, contentType: st
   ].join('\r\n');
 }
 
+
+/** Whether a book's EPUB is already in the Drive folder: imported from it, or uploaded to it */
+export const inFolder = (book: Pick<Book, 'driveFileId' | 'driveFileReplaced'>) => !!book.driveFileId && !book.driveFileReplaced;
+
+/** The books on this device that the Drive folder doesn't have */
+export const booksNotInFolder = (books: Book[]) => books.filter((b) => !b.notHere && !b.archivedAt && !inFolder(b));
+
+/** The name to upload an EPUB as: its own, or the book's title when the picker gave none (Android's "msf:123") */
+export function uploadName(fileName: string | undefined, title: string): string {
+  if (fileName && /\.epub$/i.test(fileName)) return fileName;
+  const clean = title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${clean || 'book'}.epub`;
+}
+
+/** The name, or "name (2).epub" and so on while the folder has one: an upload never replaces a file */
+export function freeName(name: string, taken: string[]): string {
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  const base = name.replace(/\.epub$/i, '');
+  let next = name;
+  for (let i = 2; used.has(next.toLowerCase()); i++) next = `${base} (${i}).epub`;
+  return next;
+}

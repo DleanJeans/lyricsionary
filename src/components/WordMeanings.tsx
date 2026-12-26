@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
-import { barTapValue, type MeaningBar } from '../utils/meaningBars';
+import { barTapValue, pillColumnWidth, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
+import MarqueeRow from './MarqueeRow';
 
 /** How long a set bar offers Undo */
 const UNDO_MS = 5000;
@@ -61,7 +62,12 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
     setUndos((current) => ({ ...current, [key]: current[key] ?? undo }));
     timers.current[key] = setTimeout(() => dropUndo(key), UNDO_MS);
   };
+  // The rows' width and each pill's own, which size the pills' column
+  const [rowWidth, setRowWidth] = useState(0);
+  const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
   if (saved.length === 0 && suggested.length === 0) return null;
+  const nameWidth = pillColumnWidth(saved.flatMap((m) => pillWidths[m.key] || []), rowWidth);
+  const nameStyle = [styles.name, nameWidth !== undefined && { width: nameWidth }];
   // A type only tells meanings apart when the word has more than one
   const showTypes = new Set(suggested.map((s) => s.partOfSpeech).filter(Boolean)).size > 1;
   return (
@@ -71,34 +77,66 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
         {suggested.length > 0 && <Text style={styles.hint}>dashed = from Wiktionary</Text>}
       </View>
       {saved.length > 0 && (
-        <View style={styles.rows}>
+        <View style={styles.rows} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+          {/* Unseen copies of the pills, wide open, to measure how wide each word needs */}
+          <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <View style={styles.measureRoom}>
+              {saved.map((meaning) => (
+                <View
+                  key={meaning.key}
+                  style={[styles.pill, styles.solid]}
+                  onLayout={(e) => {
+                    const { width } = e.nativeEvent.layout;
+                    setPillWidths((widths) => (widths[meaning.key] === width ? widths : { ...widths, [meaning.key]: width }));
+                  }}
+                >
+                  <Text style={styles.solidText} numberOfLines={1}>
+                    {meaning.text}
+                  </Text>
+                  <View style={styles.count}>
+                    <Text style={styles.countText}>{meaning.count}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
           <View style={[styles.row, styles.scale]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <View style={styles.name} />
+            <View style={nameStyle} />
             <View style={styles.bar}>
               <Text style={styles.scaleText}>50%</Text>
               <Text style={styles.scaleText}>100%</Text>
             </View>
             <View style={styles.value} />
-            <View style={styles.undo} />
           </View>
           {saved.map((meaning) => {
             const selected = meaning.key === selectedKey;
             const points = bars[meaning.key]?.points ?? unsavedPoints;
             const color = getMasteryLevelColor(scoreLevel(points));
             const undo = undos[meaning.key];
+            // Too wide for the column even at its widest: the word rolls inside a pill that fills it
+            const rolls = nameWidth !== undefined && Math.ceil(pillWidths[meaning.key] ?? 0) > nameWidth;
             return (
               <View key={meaning.key} style={styles.row}>
-                <View style={styles.name}>
+                <View style={nameStyle}>
                   <TouchableOpacity
-                    style={[styles.pill, styles.solid, selected && styles.selected]}
+                    style={[styles.pill, styles.solid, rolls && styles.pillRolls, selected && styles.selected]}
                     onPress={() => onSelect(selected ? undefined : meaning.key)}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                     accessibilityLabel={`${meaning.text}, used in ${meaning.count} context${meaning.count === 1 ? '' : 's'}, Meaning ${points}%`}
                   >
-                    <Text style={styles.solidText} numberOfLines={1}>
-                      {meaning.text}
-                    </Text>
+                    {rolls ? (
+                      // Taps go to the pill, not the rolling row
+                      <View style={styles.roll} pointerEvents="none">
+                        <MarqueeRow>
+                          <Text style={styles.solidText}>{meaning.text}</Text>
+                        </MarqueeRow>
+                      </View>
+                    ) : (
+                      <Text style={styles.solidText} numberOfLines={1}>
+                        {meaning.text}
+                      </Text>
+                    )}
                     <View style={styles.count}>
                       <Text style={styles.countText}>{meaning.count}</Text>
                     </View>
@@ -122,23 +160,24 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
                     );
                   })}
                 </View>
-                <Text style={[styles.value, styles.valueText]}>{String(points)}</Text>
-                <View style={styles.undo}>
-                  {undo && (
-                    <TouchableOpacity
-                      style={styles.undoButton}
-                      onPress={() => {
-                        dropUndo(meaning.key);
-                        undo();
-                      }}
-                      hitSlop={7}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Undo Meaning of “${meaning.text}”`}
-                    >
-                      <Ionicons name="arrow-undo" size={14} color={Colors.text} />
-                    </TouchableOpacity>
-                  )}
-                </View>
+                {/* The score, which is the Undo button for a moment after a tap */}
+                {undo ? (
+                  <TouchableOpacity
+                    style={[styles.value, styles.undoButton]}
+                    onPress={() => {
+                      dropUndo(meaning.key);
+                      undo();
+                    }}
+                    hitSlop={5}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Undo Meaning of “${meaning.text}”, now ${points}%`}
+                  >
+                    <Ionicons name="arrow-undo" size={14} color={Colors.text} />
+                    <Text style={[styles.valueText, styles.undoValue]} numberOfLines={1} adjustsFontSizeToFit>{`${points}%`}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={[styles.value, styles.valueText]} numberOfLines={1} adjustsFontSizeToFit>{`${points}%`}</Text>
+                )}
               </View>
             );
           })}
@@ -209,9 +248,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  rows: { gap: 2, maxWidth: 520 },
+  rows: { gap: 2 },
+  measure: { height: 0, overflow: 'hidden' },
+  measureRoom: { width: 2000, alignItems: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { width: '36%', maxWidth: 170, alignItems: 'flex-start' },
+  // Its width until the pills are measured
+  name: { width: '36%', alignItems: 'flex-start' },
+  pillRolls: { alignSelf: 'stretch' },
+  roll: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   scale: { marginBottom: -2 },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   scaleText: { flex: 1, textAlign: 'right', fontSize: 10, color: Colors.textMuted },
@@ -219,19 +263,18 @@ const styles = StyleSheet.create({
   half: { flex: 1, height: 44, justifyContent: 'center' },
   track: { height: 10, borderRadius: 5, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 5 },
-  value: { width: 26 },
+  value: { width: 36 },
   valueText: { fontSize: 12, color: Colors.textSecondary, textAlign: 'right' },
-  undo: { width: 30 },
   undoButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    height: 40,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.primary,
     backgroundColor: Colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  undoValue: { fontSize: 11, color: Colors.text, textAlign: 'center' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

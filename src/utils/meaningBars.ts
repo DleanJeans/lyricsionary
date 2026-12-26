@@ -21,6 +21,14 @@ export function meaningBars(words: (SkillWord & { id: string })[]): Record<strin
   return bars;
 }
 
+/**
+ * The width of the pills' column: the widest pill, so long words fit, up to about half the row (a longer
+ * one rolls). Undefined until the row and a pill are measured.
+ */
+export function pillColumnWidth(pills: number[], row: number): number | undefined {
+  return row && pills.length ? Math.min(Math.ceil(Math.max(...pills)), Math.round(row * 0.46)) : undefined;
+}
+
 /** What tapping a half of a bar sets: up to that half, or back down a step when it is the last one filled */
 export function barTapValue(points: number, half: 1 | 2): SkillSetting {
   return (points === half * 50 ? (half - 1) * 50 : half * 50) as SkillSetting;

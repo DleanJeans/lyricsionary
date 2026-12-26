@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { barTapValue, meaningBars } from '../src/utils/meaningBars';
+import { barTapValue, meaningBars, pillColumnWidth } from '../src/utils/meaningBars';
 import { sensePoints, setSpeakingOff, skillsForSetting, type SkillWord } from '../src/utils/skills';
 
 // LYR-424: a Meaning bar for each meaning on Word Details' Meanings tab
@@ -43,6 +43,20 @@ describe('meaning bars', () => {
     // Points earned by quizzes go to the half tapped
     expect(barTapValue(25, 1)).toBe(50);
     expect(barTapValue(75, 2)).toBe(100);
+  });
+
+  it('widens the pills to the longest word, up to about half the row', () => {
+    expect(pillColumnWidth([90, 130.2], 379)).toBe(131);
+    expect(pillColumnWidth([90, 260], 379)).toBe(174);
+    expect(pillColumnWidth([], 379)).toBeUndefined();
+    expect(pillColumnWidth([90], 0)).toBeUndefined();
+  });
+
+  it('rolls a word still too long, and shows the score with a % over the full width', () => {
+    const meanings = fs.readFileSync(path.join(__dirname, '..', 'src/components/WordMeanings.tsx'), 'utf8');
+    expect(meanings).toContain('<MarqueeRow>');
+    expect(meanings).toContain('{`${points}%`}');
+    expect(meanings).not.toContain('maxWidth: 520');
   });
 
   it('a set bar can be put back exactly', () => {

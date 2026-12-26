@@ -47,7 +47,8 @@ import WordDetailsLine from '../components/WordDetailsLine';
 import { useWordTab } from '../store/useWordTab';
 import { WORD_TABS } from '../utils/panelTabs';
 import MasteryLevelBadge from '../components/MasteryLevelBadge';
-import { meaningScores, wordScore } from '../utils/skills';
+import { wordScore, type SkillSetting } from '../utils/skills';
+import { meaningBars } from '../utils/meaningBars';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import SayWordSheet from '../components/SayWordSheet';
 import { canAskSpeaking } from '../services/speechRecognition';
@@ -226,6 +227,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const unmergeForm = useStore((s) => s.unmergeForm);
   const deleteWord = useStore((s) => s.deleteWord);
   const setWordSkill = useStore((s) => s.setWordSkill);
+  const restoreWordSkills = useStore((s) => s.restoreWordSkills);
   const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -1242,11 +1244,34 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     () => wordMeanings(wordSenses, definitionSuggestions, unsavedContexts),
     [wordSenses, definitionSuggestions, unsavedContexts]
   );
-  // A saved word with several meanings: each meaning's Meaning, shown along its pill (LYR-80)
-  const meaningPoints = useMemo(() => {
-    const scores = existingWord ? meaningScores(existingWord) : [];
-    return scores.length ? Object.fromEntries(scores.map((s) => [s.key, s.points])) : undefined;
-  }, [existingWord]);
+  // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)
+  const bars = useMemo(
+    () => (existingWord ? meaningBars([existingWord, ...groupMates(words, existingWord)]) : {}),
+    [existingWord, words]
+  );
+  const settingMeaningRef = useRef(false);
+  // A tapped bar sets that meaning's Meaning, saving the word first when it doesn't hold the meaning yet
+  const setMeaning = async (key: string, value: SkillSetting) => {
+    if (settingMeaningRef.current) return undefined;
+    settingMeaningRef.current = true;
+    try {
+      let id = bars[key]?.id;
+      if (!id) {
+        await handleSave();
+        // Looked up again from the saved words: never set a meaning on a word that doesn't hold it
+        const { words: now } = useStore.getState();
+        const saved = existingWord ? now.find((w) => w.id === existingWord.id) : findSavedWord(now, displayWord, language);
+        id = saved && meaningBars([saved, ...groupMates(now, saved)])[key]?.id;
+      }
+      const before = useStore.getState().words.find((w) => w.id === id);
+      if (!before) return undefined;
+      const { quizTypes, skillCarry, refresh, senses } = before;
+      await setWordSkill(before.id, 'meaning', value, key);
+      return () => void restoreWordSkills(before.id, { quizTypes, skillCarry, refresh, senses });
+    } finally {
+      settingMeaningRef.current = false;
+    }
+  };
   // A saved meaning outlines its contexts; a Wiktionary one, the unsaved sentence that uses it
   const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
   // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
@@ -1817,11 +1842,14 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
         <View style={styles.fieldSection}>
           <WordMeanings
+            key={lookupKey}
             saved={meaningPills.saved}
             suggested={meaningPills.suggested}
             selectedKey={shownMeaning ?? (highlightedUnsaved ? highlightedMeaning : undefined)}
             onSelect={selectMeaning}
-            points={meaningPoints}
+            bars={bars}
+            unsavedPoints={listedKnown ? 100 : 0}
+            onSetMeaning={setMeaning}
           />
 
           <Text style={styles.fieldLabel}>Contexts</Text>

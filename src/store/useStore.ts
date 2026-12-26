@@ -28,7 +28,7 @@ import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWor
 import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
-import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
 import { readPlatformSetting } from '../services/platformSettings';
 import { platformKey } from '../utils/platformKeys';
 
@@ -241,6 +241,8 @@ interface AppState {
   /** One skill of a word set by hand to 0, 50 or 100 points (skillsForSetting) */
   /** `meaning` (a meaningKey) sets Meaning for one of a word's meanings only */
   setWordSkill: (id: string, skill: Skill, value: SkillSetting, meaning?: string) => Promise<void>;
+  /** Undo of a skill set by hand: the word's progress as it was (LYR-424) */
+  restoreWordSkills: (id: string, progress: SkillChanges) => Promise<void>;
   /** All of a word's skills set to one value (the score ring's buttons) */
   setAllWordSkills: (id: string, value: SkillSetting) => Promise<void>;
   /** The same skill of many words set at once */
@@ -1002,6 +1004,12 @@ export const useStore = create<AppState>((set, get) => ({
   setWordSkill: async (id, skill, value, meaning) => {
     const now = Date.now();
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now, meaning) }) : w));
+    set({ words });
+    await persist(WORDS_KEY, () => JSON.stringify(words));
+  },
+
+  restoreWordSkills: async (id, progress) => {
+    const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...progress }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },

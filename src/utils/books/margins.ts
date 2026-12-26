@@ -65,3 +65,13 @@ export function pageMarginStyles(
     content: { maxWidth, paddingTop: s.marginTop, paddingBottom: s.marginBottom + page.bottomInset },
   };
 }
+
+/**
+ * How far a centered page column moves sideways when a panel takes `panel` off the page's right (LYR-459).
+ * `room` is the width for the column without the panel. A full-width page keeps its left edge, so it doesn't move.
+ */
+export function columnShift(room: number, panel: number, columnWidth: number | '100%'): number {
+  if (columnWidth === '100%') return 0;
+  const left = (width: number) => Math.max(0, width - columnWidth) / 2;
+  return left(room) - left(room - panel);
+}

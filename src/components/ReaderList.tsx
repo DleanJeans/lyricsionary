@@ -23,6 +23,11 @@ export interface ReaderListHandle {
    * drawn yet is infinitely far above or below. Null while the page isn't laid out.
    */
   rowPlace: (row: number) => { top: number; height: number; page: number } | null;
+  /**
+   * Web: notes the line at the top of the page, and returns what scrolls back to it once the text has wrapped to a
+   * new width (LYR-459). The phone holds its place by itself.
+   */
+  keepPlace: () => () => void;
 }
 
 interface Props {
@@ -174,6 +179,17 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
   }, [drawn.first]);
 
   useImperativeHandle(ref, () => ({
+    keepPlace: () => {
+      const node = scrollNode() as HTMLElement | null;
+      if (!node || node.scrollTop <= 0) return () => {};
+      const at = node.scrollTop;
+      const row = Array.from((node.firstElementChild?.children ?? []) as ArrayLike<HTMLElement>).find((el) => el.offsetTop + el.offsetHeight > at);
+      if (!row) return () => {};
+      const share = (at - row.offsetTop) / Math.max(1, row.offsetHeight);
+      return () => {
+        node.scrollTop = row.offsetTop + share * row.offsetHeight;
+      };
+    },
     scrollToRow: (row, { animated = false, viewPosition = 0, offset } = {}) => {
       if (row < 0 || row >= latest.current.rows.length) return;
       const { first, last } = latest.current.drawn;

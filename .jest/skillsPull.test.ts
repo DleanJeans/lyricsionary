@@ -23,7 +23,7 @@ describe('skills panel out of the way of the bonus Speaking quiz (LYR-413)', () 
 
   it('slides down while the cards are on screen', () => {
     expect(session).toContain('onCardsShown={setSayShown}');
-    expect(session).toMatch(/<PullDown down=\{sayShown\}>\s*<ReviewSkillsStrip/);
+    expect(session).toMatch(/<PullDown down=\{sayShown\}>[\s\S]{0,250}<ReviewSkillsStrip/);
   });
 
   it('does not flip back when it makes the view taller, wherever it was scrolled to', () => {

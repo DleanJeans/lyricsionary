@@ -11,9 +11,10 @@ describe('review skills strip gap above the buttons', () => {
     expect(REVIEW_CARD_GAP).toBe(10);
   });
 
-  it('comes from the card gap plus the dock margin', () => {
+  it('is inside what slides down, so none is left under the buttons once the panel is hidden (LYR-413)', () => {
     const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-    expect(src).toContain('skillsDockUnderButtons: { marginTop: SKILLS_DOCK_GAP - REVIEW_CARD_GAP }');
+    expect(src).toContain('skillsDockUnderButtons: { marginTop: -REVIEW_CARD_GAP }');
+    expect(src).toContain('skillsDockSpace: { paddingTop: SKILLS_DOCK_GAP }');
     // No space above it when nothing sits between: the quiz scrolling above is cut off right at its top edge
     expect(src).toContain('marginTop: -REVIEW_CARD_GAP');
     expect(src.match(/gap: REVIEW_CARD_GAP/g)?.length).toBe(2);
@@ -28,7 +29,7 @@ describe('review skills strip dock', () => {
     const strip = src.indexOf('<ReviewSkillsStrip entry=');
     expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
     expect(strip).toBeGreaterThan(src.indexOf('<Text style={styles.outlineText}>Look up</Text>'));
-    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<PullDown [^>]*>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<PullDown [^>]*>[\s\S]{0,140}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
   });
 
   it('is never hidden and popped back in', async () => {

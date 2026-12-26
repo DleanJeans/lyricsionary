@@ -1532,7 +1532,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
             <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
               <PullDown down={sayShown}>
-                <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+                {/* Its space under the buttons goes with it, so they end up close to the bottom (LYR-413) */}
+                <View style={(checkShown || nextShown) && styles.skillsDockSpace}>
+                  <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+                </View>
               </PullDown>
             </View>
           )}
@@ -2689,8 +2692,9 @@ const styles = StyleSheet.create({
   // The answered quiz's own gap
   sayCards: { gap: 10 },
   skillsDock: { alignSelf: 'stretch' },
-  // Under Check or Look up / Next: the card's gap plus this margin makes the space between them (LYR-153, LYR-163)
-  skillsDockUnderButtons: { marginTop: SKILLS_DOCK_GAP - REVIEW_CARD_GAP },
+  // Under Check or Look up / Next: the space between them is inside what slides down, in place of the card's gap (LYR-153, LYR-163, LYR-413)
+  skillsDockUnderButtons: { marginTop: -REVIEW_CARD_GAP },
+  skillsDockSpace: { paddingTop: SKILLS_DOCK_GAP },
   // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
   skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },

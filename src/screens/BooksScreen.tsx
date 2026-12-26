@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { shortcut } from '../utils/webShortcuts';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -105,6 +105,12 @@ export default function BooksScreen() {
   const [removeEverywhere, setRemoveEverywhere] = useState(false);
   useEffect(() => prepareDrive(), []);
   const canCheckFolder = signedIn && !!driveSettings.folder && driveAvailable();
+  const folderName = driveSettings.folder?.name ?? 'the Drive folder';
+  // On a phone, Import opens a menu that has the folder check too, so the title keeps its room (LYR-477)
+  const importMenu = !wide && canCheckFolder;
+  const [adding, setAdding] = useState(false);
+  // Only a check started by pulling the list down spins there
+  const [pulled, setPulled] = useState(false);
   // Every device lists the same books, so a book that's missing here is gone, not another device's (LYR-405)
   const booksShared = !signedIn || driveSettings.keep;
 
@@ -253,6 +259,21 @@ export default function BooksScreen() {
     }
   };
 
+  const checkFolder = async () => {
+    setNotice(null);
+    const titles = await checkImportFolder();
+    // A failed check says so itself
+    if (titles.length === 0 && !useDriveBooks.getState().error) setNotice(noNewBooksNotice(folderName));
+  };
+
+  const pullToCheck = () => {
+    setPulled(true);
+    void checkFolder().finally(() => setPulled(false));
+  };
+
+  const importing = busy && !pending;
+  const folderBusy = importMenu && checking;
+
   const stats = pending ? countBookWords(pending.parsed.chapters) : null;
 
   return (
@@ -260,16 +281,11 @@ export default function BooksScreen() {
       <ModeSwitch current="books" />
       <View style={styles.titleRow}>
         <Text style={styles.title}>Books</Text>
-        {canCheckFolder && (
+        {wide && canCheckFolder && (
           <TouchableOpacity
             {...shortcut('C')}
             style={styles.checkButton}
-            onPress={() => {
-              setNotice(null);
-              void checkImportFolder().then((titles) => {
-                if (titles.length === 0) setNotice(noNewBooksNotice(driveSettings.folder?.name ?? 'the Drive folder'));
-              });
-            }}
+            onPress={() => void checkFolder()}
             disabled={checking}
             accessibilityRole="button"
             accessibilityLabel="Check the Drive folder for new books"
@@ -278,10 +294,12 @@ export default function BooksScreen() {
             <Text style={styles.checkText}>Check folder</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity {...shortcut('I')} style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
-          {busy && !pending ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
-          <Text style={styles.importText}>{wide ? 'Import EPUB' : 'Import'}</Text>
-        </TouchableOpacity>
+        {wide && (
+          <TouchableOpacity {...shortcut('I')} style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
+            {importing ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
+            <Text style={styles.importText}>Import EPUB</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           {...shortcut('V')}
           style={styles.viewToggle}
@@ -291,6 +309,19 @@ export default function BooksScreen() {
         >
           <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
         </TouchableOpacity>
+        {!wide && (
+          <TouchableOpacity
+            {...shortcut('I')}
+            style={styles.addButton}
+            onPress={importMenu ? () => setAdding(true) : startImport}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            {importing || folderBusy ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="push-outline" size={18} color={Colors.white} />}
+            <Text style={styles.addText}>{folderBusy ? 'Checking' : 'Import'}</Text>
+            {importMenu && !folderBusy && <Ionicons name="chevron-down" size={16} color={Colors.white} />}
+          </TouchableOpacity>
+        )}
       </View>
       {error ? (
         <NoticeCard failed {...error} onDismiss={() => setError(null)} />
@@ -306,6 +337,12 @@ export default function BooksScreen() {
 
       <FlatList
         key={`${view}-${columns}`}
+        refreshControl={
+          // A browser has no pull gesture, so there the check is in the Import menu only
+          canCheckFolder && Platform.OS !== 'web' ? (
+            <RefreshControl refreshing={pulled} onRefresh={pullToCheck} colors={[Colors.primaryLight]} tintColor={Colors.primaryLight} progressBackgroundColor={Colors.surface} />
+          ) : undefined
+        }
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
         onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
@@ -470,6 +507,25 @@ export default function BooksScreen() {
           </>
         )}
       </Dialog>
+
+      <ActionSheet visible={adding} onClose={() => setAdding(false)} head={<Text style={styles.menuTitle}>Add books</Text>}>
+        <SheetAction
+          icon="document-outline"
+          label="Import an EPUB file"
+          onPress={() => {
+            setAdding(false);
+            void startImport();
+          }}
+        />
+        <SheetAction
+          icon="file-tray-outline"
+          label={`Check the Drive folder “${folderName}” for new books`}
+          onPress={() => {
+            setAdding(false);
+            void checkFolder();
+          }}
+        />
+      </ActionSheet>
 
       <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
         <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
@@ -738,8 +794,10 @@ function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book
 
 const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  // Grows, so Import and the view button sit at the right edge (LYR-251)
-  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexGrow: 1, flexShrink: 1 },
+  // Grows, so the buttons sit at the right edge (LYR-251); never shrinks, so the word can't break (LYR-477)
+  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexGrow: 1, flexShrink: 0 },
+  addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
+  addText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   // An upload icon and text with no fill or outline (LYR-241)
   importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 8, minHeight: 40 },
   importText: { color: Colors.primaryLight, fontWeight: '600', fontSize: 14 },

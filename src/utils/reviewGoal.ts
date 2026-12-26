@@ -2,7 +2,7 @@ import { getLanguageNameFromCode, languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { dailyWordCounts, DEFAULT_STREAK_GOAL, goalStreak, type GoalStreak } from './languageStreaks';
 import type { Skill } from './skills';
-import { dueTypes, localDay } from './wordQuiz';
+import { dueTypes, streakDay } from './wordQuiz';
 
 /** A language's streak and today's goal in Review setup (LYR-370) */
 export type LanguageGoal = GoalStreak;
@@ -14,8 +14,8 @@ export const nameOfLanguage = (language: string) => {
 
 /** Whether the word already counts for today's goal: answered in a quiz today, as the streaks count it */
 export const countsToday = (word: Pick<WordEntry, 'history'>, now: number) => {
-  const today = localDay(now);
-  return (word.history ?? []).some((e) => !!e.kind && localDay(e.at) === today);
+  const today = streakDay(now);
+  return (word.history ?? []).some((e) => !!e.kind && streakDay(e.at) === today);
 };
 
 /** Each language's streak and today's words, by the language as given; ones whose streak is hidden are left out */

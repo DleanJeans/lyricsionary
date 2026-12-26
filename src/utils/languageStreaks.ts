@@ -1,6 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { localDay } from './wordQuiz';
+import { localDay, streakDay, streakNoon } from './wordQuiz';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -12,7 +12,7 @@ export const DEFAULT_STREAK_GOAL = 10;
 export const STREAK_GOALS_KEY = '@lyricsionary_streak_goals';
 export const HIDDEN_STREAKS_KEY = '@lyricsionary_hidden_streaks';
 
-/** Different words answered in a quiz each local day ("2026-12-09"), by language key ("german") */
+/** Different words answered in a quiz each streak day (from 4 AM) ("2026-12-09"), by language key ("german") */
 export type WordsByDay = Map<string, number>;
 
 export function dailyWordCounts(words: WordEntry[]): Map<string, WordsByDay> {
@@ -24,7 +24,7 @@ export function dailyWordCounts(words: WordEntry[]): Map<string, WordsByDay> {
       if (!event.kind) continue;
       let days = sets.get(key);
       if (!days) sets.set(key, (days = new Map()));
-      const day = localDay(event.at);
+      const day = streakDay(event.at);
       let ids = days.get(day);
       if (!ids) days.set(day, (ids = new Set()));
       ids.add(word.id);
@@ -36,11 +36,7 @@ export function dailyWordCounts(words: WordEntry[]): Map<string, WordsByDay> {
 }
 
 /** Noon of the day `back` days before `now`'s, so steps stay on their day across daylight saving changes */
-const dayAt = (now: number, back: number) => {
-  const noon = new Date(now);
-  noon.setHours(12, 0, 0, 0);
-  return localDay(noon.getTime() - back * DAY_MS);
-};
+const dayAt = (now: number, back: number) => localDay(streakNoon(now) - back * DAY_MS);
 
 export interface GoalStreak {
   /** Days in a row with the goal met; one that reached yesterday is still alive today */
@@ -96,7 +92,7 @@ export interface CalendarDay {
 /** A month as weeks of 7 (Monday first), with blank cells before the 1st and after the last day */
 export function monthGrid(counts: WordsByDay | undefined, goal: number, year: number, month: number, now: number): (CalendarDay | null)[][] {
   const metOn = (y: number, m: number, d: number) => (counts?.get(localDay(new Date(y, m, d, 12).getTime())) ?? 0) >= goal;
-  const todayKey = localDay(now);
+  const todayKey = streakDay(now);
   const length = new Date(year, month + 1, 0).getDate();
   const lead = (new Date(year, month, 1).getDay() + 6) % 7;
   const cells: (CalendarDay | null)[] = Array(lead).fill(null);

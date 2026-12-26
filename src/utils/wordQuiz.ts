@@ -56,6 +56,19 @@ export const localDay = (time: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
+/** The local hour a new streak day starts, not midnight: one sitting around midnight can't earn two streak days */
+export const DAY_STARTS_AT = 4;
+
+/** Noon of the streak day `time` is in, so steps of whole days stay on their day across daylight saving changes */
+export const streakNoon = (time: number) => {
+  const date = new Date(time);
+  if (date.getHours() < DAY_STARTS_AT) date.setDate(date.getDate() - 1);
+  return date.setHours(12, 0, 0, 0);
+};
+
+/** The day `time` counts for in streaks, daily goals and the activity log */
+export const streakDay = (time: number) => localDay(streakNoon(time));
+
 /** Whether the word was quizzed too recently to ask again */
 export const isCoolingDown = (quiz: QuizStats | undefined, now: number) =>
   !!quiz?.lastAnsweredAt && now - quiz.lastAnsweredAt < QUIZ_RULES.cooldownMs;

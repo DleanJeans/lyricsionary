@@ -21,7 +21,7 @@ import {
   STREAK_GOALS_KEY,
   type GoalStreak,
 } from '../utils/languageStreaks';
-import { localDay } from '../utils/wordQuiz';
+import { streakDay, streakNoon } from '../utils/wordQuiz';
 import ProgressRing from './ProgressRing';
 import Dialog from './Dialog';
 import { Text } from './Text';
@@ -155,13 +155,14 @@ function StreakCalendar({
   setLanguage: (language: string) => void;
 }) {
   const now = Date.now();
-  const [month, setMonth] = React.useState(() => ({ year: new Date(now).getFullYear(), month: new Date(now).getMonth() }));
+  const today = new Date(streakNoon(now));
+  const [month, setMonth] = React.useState(() => ({ year: today.getFullYear(), month: today.getMonth() }));
   const row = rows.find((r) => r.language === language) ?? rows[0];
   if (!row) return null;
   const goal = goals[row.language] ?? DEFAULT_STREAK_GOAL;
   const days = counts.get(row.language);
   const weeks = monthGrid(days, goal, month.year, month.month, now);
-  const isThisMonth = month.year === new Date(now).getFullYear() && month.month === new Date(now).getMonth();
+  const isThisMonth = month.year === today.getFullYear() && month.month === today.getMonth();
   const goalDays = weeks.flat().filter((d) => d?.met).length;
   const move = (step: number) =>
     setMonth(({ year, month: m }) => ({ year: m + step < 0 ? year - 1 : m + step > 11 ? year + 1 : year, month: (m + step + 12) % 12 }));
@@ -276,10 +277,10 @@ export default function SidebarStreaks() {
   const [collapsed, setCollapsed] = usePersistedState<boolean>('@lyricsionary_streaks_collapsed', false, isBoolean);
   const [choosing, setChoosing] = React.useState(false);
   const [calendar, setCalendar] = React.useState<string | null>(null);
-  // The day, so the streaks move on at midnight even without a new answer
-  const [day, setDay] = React.useState(() => localDay(Date.now()));
+  // The day, so the streaks move on at 4 AM even without a new answer
+  const [day, setDay] = React.useState(() => streakDay(Date.now()));
   React.useEffect(() => {
-    const timer = setInterval(() => setDay(localDay(Date.now())), 60_000);
+    const timer = setInterval(() => setDay(streakDay(Date.now())), 60_000);
     return () => clearInterval(timer);
   }, []);
   const counts = React.useMemo(() => dailyWordCounts(words), [words]);
@@ -329,7 +330,7 @@ export default function SidebarStreaks() {
           <View style={styles.segs}>
             {shown[0].past.map((_, i) => (
               <Text key={i} style={[styles.seg, styles.segLabel]}>
-                {'SMTWTFS'[new Date(Date.now() - (6 - i) * 864e5).getDay()]}
+                {'SMTWTFS'[new Date(streakNoon(Date.now()) - (6 - i) * 864e5).getDay()]}
               </Text>
             ))}
             <Text style={[styles.seg, styles.segToday, styles.segLabel]}>Today</Text>

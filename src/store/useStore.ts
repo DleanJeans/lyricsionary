@@ -11,7 +11,7 @@ import { languagesOrGuess } from '../utils/guessSongLanguage';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, AnswerDetails, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
-import { answerChanges, lineAnswerChanges, localDay, QuizKind, sayItChanges } from '../utils/wordQuiz';
+import { answerChanges, lineAnswerChanges, QuizKind, sayItChanges, streakDay } from '../utils/wordQuiz';
 import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, savedWordFinder, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
@@ -972,14 +972,14 @@ export const useStore = create<AppState>((set, get) => ({
     const saves = [persist(WORDS_KEY, () => JSON.stringify(words))];
     if (knownLists !== before) saves.push(persist(KNOWN_LISTS_KEY, () => JSON.stringify(knownLists)));
     // A word saved and removed the same day, e.g. replaced by a phrase grown from it, wasn't learned
-    if (deleted?.savedAt && localDay(deleted.savedAt) === localDay(Date.now())) saves.push(get().recordActivity({ saved: -1 }));
+    if (deleted?.savedAt && streakDay(deleted.savedAt) === streakDay(Date.now())) saves.push(get().recordActivity({ saved: -1 }));
     await Promise.all(saves);
   },
 
   deleteWords: async (ids) => {
     const remove = new Set(ids);
-    const today = localDay(Date.now());
-    const savedToday = get().words.filter((w) => remove.has(w.id) && w.savedAt && localDay(w.savedAt) === today).length;
+    const today = streakDay(Date.now());
+    const savedToday = get().words.filter((w) => remove.has(w.id) && w.savedAt && streakDay(w.savedAt) === today).length;
     const deleted = get().words.filter((w) => remove.has(w.id));
     const words = get()
       .words.filter((w) => !remove.has(w.id))
@@ -1135,7 +1135,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     await get().unlistKnownWords(entry.language, [entry.word]);
-    if (entry.savedAt && localDay(entry.savedAt) === localDay(Date.now())) await get().recordActivity({ saved: 1 });
+    if (entry.savedAt && streakDay(entry.savedAt) === streakDay(Date.now())) await get().recordActivity({ saved: 1 });
   },
 
   loadIgnoredWords: async () => {

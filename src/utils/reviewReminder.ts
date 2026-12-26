@@ -1,6 +1,6 @@
 import type { WordEntry } from '../types';
 import { dayStreak, isActive, type ActivityLog } from './activity';
-import { isDue, localDay } from './wordQuiz';
+import { isDue, streakDay, streakNoon } from './wordQuiz';
 
 /** The local hour the review reminder comes at */
 export const REMINDER_HOUR = 19;
@@ -29,9 +29,9 @@ export const STREAK_SAVER_HOUR = 21;
  */
 export function streakSaverTime(log: ActivityLog, now: number): number | null {
   if (dayStreak(log, now) === 0) return null;
-  const tonight = new Date(now);
+  const tonight = new Date(streakNoon(now));
   tonight.setHours(STREAK_SAVER_HOUR, 0, 0, 0);
-  if (isActive(log[localDay(now)])) {
+  if (isActive(log[streakDay(now)])) {
     const tomorrow = new Date(tonight);
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.getTime();
@@ -40,4 +40,4 @@ export function streakSaverTime(log: ActivityLog, now: number): number | null {
 }
 
 export const streakSaverBody = (streak: number) =>
-  `Your ${streak}-day streak ends at midnight. One quick review keeps it going.`;
+  `Your ${streak}-day streak ends at 4 AM. One quick review keeps it going.`;

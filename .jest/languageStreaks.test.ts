@@ -17,6 +17,16 @@ describe('languageStreaks', () => {
     expect(counts.get('german')?.get('2026-12-09')).toBe(1);
   });
 
+  it('starts a new day at 4 AM', () => {
+    const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+    const answered = (time: number) => ({ id: `t${time}`, word: 'x', language: 'de', history: [{ at: time, kind: 'meaning', correct: true }] }) as unknown as WordEntry;
+    const counts = dailyWordCounts([answered(at(9, 3, 59)), answered(at(9, 4))]).get('german');
+    expect([...(counts ?? [])]).toEqual([['2026-12-08', 1], ['2026-12-09', 1]]);
+    expect(goalStreak(counts, 1, at(10, 3))).toMatchObject({ days: 2, today: 1, met: true });
+    expect(goalStreak(counts, 1, at(10, 4))).toMatchObject({ days: 2, today: 0, met: false });
+    expect(monthGrid(counts, 1, 2026, 11, at(10, 3))[1][2]).toMatchObject({ date: 9, today: true });
+  });
+
   it('ignores saves and levels picked by hand', () => {
     const w = { id: 's', word: 'y', language: 'es', history: [{ at: now, saved: true }, { at: now, level: 'Known' }] } as unknown as WordEntry;
     expect(dailyWordCounts([w]).size).toBe(0);

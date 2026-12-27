@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import TimedSpinner from '../components/TimedSpinner';
 import ScreenWrapper from '../components/ScreenWrapper';
+import { RunsUnderBar, useFloatingBarSpace } from '../navigation/floatingTabBar';
 import { Text } from '../components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { findWordIndex } from '../components/SelectableTranslation';
@@ -253,6 +254,7 @@ export default function ReadScreen() {
   const safeBottom = useSafeAreaInsets().bottom;
   const navBarHideable = hasNavigationBar();
   const sheetBottomInset = uiHidden ? (navBarHideable ? safeBottom : Math.max(safeBottom, 48)) : 0;
+  const barSpace = useFloatingBarSpace();
   // Hide UI also hides the system navigation buttons (a swipe from the edge shows them briefly)
   useEffect(() => {
     setNavigationBarHidden(uiHidden);
@@ -2083,8 +2085,13 @@ export default function ReadScreen() {
     wordEditor
   ) : null;
 
+  // iPhone: the text runs behind the glass tab bar, unless something sits at the screen's bottom (LYR-527)
+  const underBar = barSpace > 0 && !uiHidden && !(selected && !markMode) && !listening.on && !listenSheet && !timerSheet && !settingsOpen && !openNote && warmUp.due === null;
+  const barRoom = underBar ? barSpace : 0;
+
   return (
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>
+      {underBar && <RunsUnderBar name="Read" />}
       <SidePanelView slide={leftSlide} side="left" style={styles.leftPanel}>
         {wordEditor}
       </SidePanelView>
@@ -2218,7 +2225,7 @@ export default function ReadScreen() {
             data={bookMatches?.matches ?? []}
             keyExtractor={(m) => `${m.chapter}:${m.paragraph}:${m.sentence}`}
             style={margins.sides}
-            contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred]}
+            contentContainerStyle={[margins.content, pageCentred(sideBySide) && styles.listContentCentred, barRoom > 0 && { paddingBottom: margins.content.paddingBottom + barRoom }]}
             ListEmptyComponent={<Text style={styles.emptyText}>Not found in this book.</Text>}
             ListFooterComponent={
               bookMatches && bookMatches.total > bookMatches.matches.length ? (
@@ -2282,7 +2289,7 @@ export default function ReadScreen() {
                 onScroll={onPageScroll}
                 onHand={listening.onHand}
                 style={bookPage.sides}
-                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred]}
+                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred, barRoom > 0 && { paddingBottom: bookPage.content.paddingBottom + barRoom }]}
                 empty={endLink}
               />
               </Animated.View>
@@ -2340,7 +2347,7 @@ export default function ReadScreen() {
                   onScroll={onPageScroll}
                   scrollEventThrottle={100}
                   style={margins.sides}
-                  contentContainerStyle={[styles.besideListContent, { maxWidth: pageWidth === 'full' ? '100%' : 820, paddingBottom: margins.content.paddingBottom }]}
+                  contentContainerStyle={[styles.besideListContent, { maxWidth: pageWidth === 'full' ? '100%' : 820, paddingBottom: margins.content.paddingBottom + barRoom }]}
                   renderItem={({ item: sentences, index: p }) => (
                     <View style={besideFrame(p, paragraphGap * 0.7)}>
                       <Text style={[styles.translation, versionStyle(p), styles.besideParagraph, hitBeside.includes(p) && styles.besideParagraphHit]}>
@@ -2384,7 +2391,7 @@ export default function ReadScreen() {
             onScroll={onPageScroll}
             onHand={listening.onHand}
                 style={bookPage.sides}
-                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred]}
+                contentContainerStyle={[bookPage.content, pageCentred(sideBySide) && styles.listContentCentred, barRoom > 0 && { paddingBottom: bookPage.content.paddingBottom + barRoom }]}
             empty={endLink}
           />
           {inColumn && (
@@ -2418,12 +2425,12 @@ export default function ReadScreen() {
       </View>
 
       {toast && (
-        <View style={styles.toastStack} pointerEvents="box-none">
+        <View style={[styles.toastStack, barRoom > 0 && { bottom: 24 + barRoom }]} pointerEvents="box-none">
           <Toast message={toast} />
         </View>
       )}
 
-      <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : listening.on ? 112 : 16} />
+      <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : listening.on ? 112 : 16 + barRoom} />
       <SessionSummary book={book} chapter={chapter} chapterCount={chapterCount} snippetOf={snippet ? `${snippetNav.index + 1} of ${snippetNav.list.length}` : undefined} />
       <Popover anchor={timerPopover.anchor} onClose={timerPopover.close} width={340}>
         <SessionPanel language={languages[0]} onClose={timerPopover.close} />
@@ -2515,7 +2522,7 @@ export default function ReadScreen() {
       )}
 
       {removedWord && (
-        <View style={styles.toastStack} pointerEvents="box-none">
+        <View style={[styles.toastStack, barRoom > 0 && { bottom: 24 + barRoom }]} pointerEvents="box-none">
           <Toast
             message={<>Removed<Text style={{ fontWeight: 'bold' }}> {removedWord.word}</Text></>}
             onUndo={() => {

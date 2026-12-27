@@ -1,8 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { GlassView } from 'expo-glass-effect';
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { create } from 'zustand';
 import { Colors } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
@@ -32,6 +33,21 @@ export function useFloatingBarSpace() {
   return floatingBarSpace(Platform.OS, useIsWide(), insets.bottom);
 }
 
+/** The screens whose text runs behind the bar just now */
+const useUnderBar = create<Record<string, boolean>>(() => ({}));
+
+/**
+ * Drawn by a screen while its text should run behind the bar; without it the screen ends above it, where its sheets
+ * and buttons stay clear. The text then needs `useFloatingBarSpace` of room at its end
+ */
+export function RunsUnderBar({ name }: { name: string }) {
+  useLayoutEffect(() => {
+    useUnderBar.setState({ [name]: true });
+    return () => useUnderBar.setState({ [name]: false });
+  }, [name]);
+  return null;
+}
+
 /** One tab's screen: ends above the floating bar, unless its list runs behind it or the bar isn't shown */
 export function TabScene({ name, children }: { name: string; children: React.ReactNode }) {
   return Platform.OS === 'ios' ? <ClearOfBar name={name}>{children}</ClearOfBar> : <>{children}</>;
@@ -41,8 +57,9 @@ function ClearOfBar({ name, children }: { name: string; children: React.ReactNod
   const space = useFloatingBarSpace();
   const readingHidden = useReadingFocus((s) => s.hidden);
   const launchPhase = useLaunchPhase();
+  const runsUnder = useUnderBar((s) => !!s[name]);
   const barHidden = BARLESS_ROUTES.includes(name) || tabBarHiddenFor(name, readingHidden) || launchHidesTabBar(launchPhase);
-  const padding = barHidden || FLOWS_UNDER_BAR.includes(name) ? 0 : space;
+  const padding = barHidden || runsUnder || FLOWS_UNDER_BAR.includes(name) ? 0 : space;
   return <View style={[styles.scene, padding > 0 && { paddingBottom: padding }]}>{children}</View>;
 }
 

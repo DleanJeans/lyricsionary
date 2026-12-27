@@ -28,4 +28,10 @@ describe('the floating iPhone tab bar (LYR-527)', () => {
   it('wraps every tab screen so it stays clear of the bar', () => {
     expect(source('src/navigation/AppNavigator.tsx')).toContain('screenLayout=');
   });
+
+  // Words on Learn and in the reader show through the glass too, not only in the lists
+  it('lets Learn and the reader run behind the bar', () => {
+    expect(source('src/screens/LearnScreen.tsx')).toContain('<RunsUnderBar name="Learn" />');
+    expect(source('src/screens/ReadScreen.tsx')).toContain('<RunsUnderBar name="Read" />');
+  });
 });

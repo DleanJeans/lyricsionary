@@ -32,6 +32,7 @@ import SettingsPreview from '../components/SettingsPreview';
 import EmptyState from '../components/EmptyState';
 import ReviewPreparing from '../components/ReviewPreparing';
 import ScreenWrapper from '../components/ScreenWrapper';
+import { RunsUnderBar, useFloatingBarSpace } from '../navigation/floatingTabBar';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { Text } from '../components/Text';
 import LaunchLoading from '../components/LaunchLoading';
@@ -326,6 +327,7 @@ export default function LearnScreen() {
   const [closingWordCard, setClosingWordCard] = useState(false);
   // How much of the lyrics the word sheet covers on a phone
   const [sheetHeight, setSheetHeight] = useState(0);
+  const barSpace = useFloatingBarSpace();
   // A new word (or none) stops the folding, so tapping another word mid-close opens the card back up
   useEffect(() => setClosingWordCard(false), [selectedWord]);
   // Wide: Look Up opens in the right panel; it closes when another word is tapped or the song changes
@@ -2574,6 +2576,9 @@ export default function LearnScreen() {
   const videoShown = musicSource === 'youtube' && !!song.youtube && !namesHidden && !writing && (!inQuiz || songModeSet);
   const videoNote = spotify.timings === 'none' ? 'No synced lyrics found for this song, so the lines can\'t follow the video.' : undefined;
 
+  // iPhone: the lyrics run behind the glass tab bar, unless something sits at the screen's bottom (LYR-527)
+  const underBar = barSpace > 0 && !inQuiz && !writing && !wordPanel && !settingsOpen && warmUp.due === null;
+
   const lyricsView = (
     <>
       {Platform.OS !== 'web' && namesHidden && musicOn && (
@@ -2717,7 +2722,7 @@ export default function LearnScreen() {
         scrollKey={song.id}
         footer={lineByLine === null && !trickyLinesOnly ? <SongSnippets song={song} /> : undefined}
         lineNotes={song.lineNotes}
-        bottomInset={isWide ? 0 : sheetHeight}
+        bottomInset={isWide ? 0 : underBar ? barSpace : sheetHeight}
       />
       )}
       {heldLine !== null && lines[heldLine] && (
@@ -2742,7 +2747,7 @@ export default function LearnScreen() {
         />
       )}
       {copiedLine && (
-        <View style={styles.toastStack} pointerEvents="box-none">
+        <View style={[styles.toastStack, underBar && { bottom: 50 + barSpace }]} pointerEvents="box-none">
           <Toast message="Copied the line" />
         </View>
       )}
@@ -3017,6 +3022,7 @@ export default function LearnScreen() {
 
   return (
     <ScreenWrapper noPadding>
+      {underBar && <RunsUnderBar name="Learn" />}
       {!isWide && learnHeader}
 
       {isWide && (
@@ -3117,12 +3123,12 @@ export default function LearnScreen() {
       </View>
       <YouTubePicker />
       {markedToast && (
-        <View style={styles.toastStack} pointerEvents="box-none">
+        <View style={[styles.toastStack, underBar && { bottom: 50 + barSpace }]} pointerEvents="box-none">
           <Toast message={markedToast} />
         </View>
       )}
       {removedWord && (
-        <View style={styles.toastStack} pointerEvents="box-none">
+        <View style={[styles.toastStack, underBar && { bottom: 50 + barSpace }]} pointerEvents="box-none">
           <Toast
             message={<>Removed<Text style={{ fontWeight: 'bold' }}> {removedWord.entry.word}</Text></>}
             onUndo={() => {

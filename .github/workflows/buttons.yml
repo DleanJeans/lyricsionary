@@ -1,0 +1,64 @@
+name: Press buttons
+
+# Presses every button of the web build with made-up data and fails on a crash (LYR-578, scripts/press-buttons.js).
+# After a push only the screens the change can touch; every night, all of them. Apart from the deploys: a failure
+# here holds up neither the OTA nor the web app
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 3 AM in UTC+7
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: press-buttons-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  press:
+    name: Press every button (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup environment
+        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Export web
+        run: npx expo export --platform web
+
+      # Beside the project, so package.json and the lockfile don't change
+      - name: Install Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Press
+        env:
+          BEFORE: ${{ github.event.before }}
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          since=()
+          if [[ "${{ github.event_name }}" == "push" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            since=(--since "$BEFORE")
+          fi
+          node scripts/press-buttons.js --max-minutes 60 "${since[@]}"
+
+      - name: Notify
+        if: ${{ failure() }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [[ -z "$NTFY_TOPIC" ]] && exit 0
+          curl -fsS -H "Title: Lyricsionary: a button crashes" -H "Tags: x" \
+            -H "Click: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -d "Press buttons failed, see the run summary" "https://ntfy.sh/$NTFY_TOPIC" || true

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { CefrPill } from '../../components/CefrLevel';
 import Popover, { usePopover } from '../../components/Popover';
 import SwitchRow from '../../components/SwitchRow';
@@ -11,6 +12,7 @@ import { loadBookText } from '../../services/bookText';
 import type { Book, Song } from '../../types';
 import { CEFR_LEVELS, cefrColor } from '../../utils/cefr';
 import { lyricsToLearn } from '../../utils/ignoredLines';
+import { bookRating, loadBookRatings, rateBook } from './bookRatings';
 import { hasLevels, levelList, rateText, wordLevel, type TextRatingInfo } from './levels';
 
 const LICENSE = 'CC BY-NC-SA 4.0';
@@ -120,32 +122,38 @@ export function SongRating({ song, style }: { song: Pick<Song, 'originalLyrics' 
   return rating ? <Rating rating={rating} language={language} style={style} /> : null;
 }
 
-// A book's rating by its id and text, and the books read one at a time so a list of them doesn't stall taps
-const bookRatings = new Map<string, TextRatingInfo | null>();
+// The books are read one at a time so a list of them doesn't stall taps
 let reading: Promise<unknown> = Promise.resolve();
 
-/** A downloaded book's level, over all its chapters */
+/** A downloaded book's level, over all its chapters; worked out only while its screen shows */
 export function BookRating({ book, style }: { book: Pick<Book, 'id' | 'languages' | 'textAt' | 'notHere'>; style?: StyleProp<ViewStyle> }) {
   const main = book.languages[0];
   const language = !book.notHere && main && hasLevels(main) ? main : undefined;
   const key = `${book.id}:${book.textAt ?? 0}:${language}`;
+  // Not while the Library builds this screen out of sight (LYR-493)
+  const focused = useIsFocused();
   const [, setRead] = useState(0);
   useEffect(() => {
-    if (!language || bookRatings.has(key)) return;
+    if (!language) return;
     let shown = true;
-    reading = reading.then(async () => {
-      if (!shown || bookRatings.has(key)) return;
-      const text = await loadBookText(book.id);
-      if (!text) return;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      bookRatings.set(key, rateText(text.chapters.flatMap((c) => c.paragraphs.flat()).join('\n'), language));
-      if (shown) setRead((n) => n + 1);
-    }).catch((e) => console.warn('Rating a book failed', e));
+    void loadBookRatings().then(() => {
+      if (!shown) return;
+      if (bookRating(key) !== undefined) return setRead((n) => n + 1);
+      if (!focused) return;
+      reading = reading.then(async () => {
+        if (!shown || bookRating(key) !== undefined) return;
+        const text = await loadBookText(book.id);
+        if (!text) return;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await rateBook(key, text.chapters.flatMap((c) => c.paragraphs.flat()).join('\n'), language);
+        if (shown) setRead((n) => n + 1);
+      }).catch((e) => console.warn('Rating a book failed', e));
+    });
     return () => {
       shown = false;
     };
-  }, [key, language, book.id]);
-  const rating = bookRatings.get(key);
+  }, [key, language, book.id, focused]);
+  const rating = bookRating(key);
   return language && rating ? <Rating rating={rating} language={language} style={style} /> : null;
 }
 

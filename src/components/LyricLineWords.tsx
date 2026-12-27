@@ -1,5 +1,5 @@
 import React, { type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Platform, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
+import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Platform, Pressable, StyleSheet, type TextStyle, View, Text as SpanText } from 'react-native';
 import { webHoldProps } from '../utils/webHold';
 import { Text } from './Text';
 import { getFlagForLanguage } from '../constants/languages';
@@ -800,13 +800,14 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                   >
                     {/* A phrase joined into one word still tells which of its words is held */}
                     {onWordHold && /\s/.test(edgePunctuation.core)
+                      // Plain spans, which keep the phrase's size and font: the app's Text would give each piece its own (14)
                       ? stressedWord.split(/(\s+)/).map((piece, pi, pieces) => (
-                          <Text
+                          <SpanText
                             key={pi}
                             {...touch(onWordPress && (() => onWordPress(split ? split.phrase : word, occurrenceMap[i] || 1, single)), startOf(i) + edgePunctuation.leading.length + pieces.slice(0, pi).join('').length)}
                           >
                             {piece}
-                          </Text>
+                          </SpanText>
                         ))
                       : stressedWord}
                   </Text>

@@ -60,7 +60,7 @@ describe('a new CEFR level (LYR-580)', () => {
   });
 
   it('leaves out languages that are skipped, and words that moved no level', () => {
-    expect(findLevelUps(almost, there, {}, { skip: () => true })).toEqual({ ups: [], reached: {} });
+    expect(findLevelUps(almost, there, {}, { skip: () => true })).toEqual({ ups: [], reached: {}, moves: [] });
     const nudged = swap(almost, word('aube', { meaning: 25, listening: 25 }));
     expect(findLevelUps(almost, nudged, {}).ups).toEqual([]);
   });
@@ -81,7 +81,7 @@ describe('what it says', () => {
     expect(levelUpText(up([['listening', 'A1', 500]]))).toEqual({
       language: '🇫🇷 French',
       title: 'Listening reached A1',
-      detail: '🇫🇷 French · 500 words · 700 to A2',
+      detail: '🇫🇷 French · 500 words · 70 to A1.1',
       opening: '🇫🇷 French · Listening',
     });
     expect(levelUpText(up([['meaning', 'A1', 500], ['listening', 'A1', 503]])).detail).toContain('🇫🇷 French');

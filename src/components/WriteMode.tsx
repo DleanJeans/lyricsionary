@@ -52,6 +52,7 @@ import WriteScoreCard from './WriteScoreCard';
 import WriteWords from './WriteWords';
 import { Text } from './Text';
 import Toast from './Toast';
+import { LevelStepRow } from './LevelStep';
 import { signed, StepBar } from './WordQuiz';
 import { typing } from '../utils/inUse';
 
@@ -80,6 +81,7 @@ function WritePoints({ gains, understood = false }: { gains: WriteGain[]; unders
           ))}
         </View>
       ))}
+      <LevelStepRow ids={gains.map((g) => g.entry.id)} />
     </View>
   );
 }

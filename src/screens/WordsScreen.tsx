@@ -1125,8 +1125,8 @@ export default function WordsScreen() {
                   key={language}
                   icon={<Text style={styles.menuFlag}>{getFlagForLanguage(language)}</Text>}
                   label={languageLabel(language)}
-                  badge={cefr ? <CefrPill level={cefr.level} small /> : undefined}
-                  badgeHint={cefr ? `level ${cefr.level}` : undefined}
+                  badge={cefr ? <CefrPill level={cefr.step.label} small step /> : undefined}
+                  badgeHint={cefr ? `level ${cefr.step.label}` : undefined}
                   labelIcon={isLanguageExcluded(excludedLanguages, language) ? 'eye-off-outline' : undefined}
                   labelIconHint="left out of Review and level"
                   count={languageCounts[language] ?? 0}
@@ -1573,10 +1573,10 @@ export default function WordsScreen() {
                   }}
                   onPress={() => setCefrSheet(p)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${p.language} vocabulary level ${p.level}`}
+                  accessibilityLabel={`${p.language} vocabulary level ${p.step.label}`}
                 >
                   <Text style={styles.menuFlag}>{getFlagForLanguage(p.language)}</Text>
-                  <CefrPill level={p.level} small />
+                  <CefrPill level={p.step.label} small step />
                 </TouchableOpacity>
               ))}
               {cefrWraps && cefrExpanded && (

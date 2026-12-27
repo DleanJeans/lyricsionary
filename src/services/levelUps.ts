@@ -6,8 +6,9 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import { levelUpsHeldUntil, onAnswerUndone, onPointsEarned, onReviewRoundEnd, waitsForReviewDone, type EarnedPoints } from '../utils/earnedPoints';
-import { cefrSkills } from '../utils/cefr';
+import { cefrSkills, type CefrProgress } from '../utils/cefr';
 import { averageRow, findLevelUps, isReachedLevels, levelNumber, reachedKey, reviewLevelUps, withoutUp, withReview, type LevelUp, type ReachedLevels } from '../utils/levelUps';
+import { movesOf, nearStep, newSteps, withoutSteps, withStepsReached, type StepUp } from '../utils/levelSteps';
 import type { LanguageLevelRows } from '../utils/reviewLevels';
 import { persist } from './storageWrites';
 
@@ -20,7 +21,7 @@ export const WAITING_KEY = '@lyricsionary_level_ups_waiting';
 /** Answers given together (a line's words, its boosts) are counted together */
 const TOGETHER_MS = 350;
 /** The answer's bars are full by then (Reveal.tsx) */
-const BARS_FULL_MS = 1050;
+export const BARS_FULL_MS = 1050;
 /** Opening the app, the screen settles first */
 const OPENED_MS = 3000;
 
@@ -30,7 +31,17 @@ interface LevelUpState {
 }
 export const useLevelUps = create<LevelUpState>(() => ({ current: null, queue: [] }));
 
+/** The step the last answer reached (LYR-583), for the Level row under its points; none with a new level, which has its own celebration */
+export interface ShownStep {
+  up: StepUp;
+  /** The answered words, the row under the first of them */
+  ids: string[];
+  at: number;
+}
+export const useStepUp = create<{ shown: ShownStep | null }>(() => ({ shown: null }));
+
 let reached: ReachedLevels = {};
+let loaded = false;
 let loading: Promise<void> | null = null;
 
 /** The levels reached before, read once */
@@ -39,6 +50,7 @@ export function loadReachedLevels(): Promise<void> {
     .then((json) => {
       const saved: unknown = json ? JSON.parse(json) : {};
       // What was reached while it was read stays
+      loaded = true;
       if (isReachedLevels(saved)) for (const [key, n] of Object.entries(saved)) reached = { ...reached, [key]: Math.max(n, reached[key] ?? 0) };
     })
     .catch((e) => console.error('Failed to read the levels reached', e)));
@@ -67,20 +79,51 @@ export function levelUpShown(up: LevelUp): void {
   useLevelUps.setState((s) => (s.current === up ? { current: s.queue[0] ?? null, queue: s.queue.slice(1) } : { queue: s.queue.filter((u) => u !== up) }));
 }
 
-let batch: { before: Map<string, WordEntry>; after: Map<string, WordEntry>; apart: boolean; at: number } | null = null;
+let batch: { before: Map<string, WordEntry>; after: Map<string, WordEntry>; apart: boolean; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
+/** Where each language stood when it was last counted */
+const stood = new Map<string, CefrProgress[]>();
 /** What the last answers reached, for Don't count */
 let recent: { up: LevelUp; ids: Set<string>; timer?: ReturnType<typeof setTimeout> }[] = [];
 const RECENT = 5;
 
 function earned({ before, after, apart }: EarnedPoints) {
   if (!before.length) return;
+  const last = useStepUp.getState().shown;
+  const now = Date.now();
+  if (last && now - last.at > SAME_ANSWER_MS) useStepUp.setState({ shown: null });
+  // The points its line's other words get, and its save, come with the answer but aren't one
+  if (after || !answered || now - answered.at > SAME_ANSWER_MS) answered = { ids: before.map((w) => w.id), at: now };
   if (!batch) {
-    batch = { before: new Map(), after: new Map(), apart: false, at: Date.now() };
-    setTimeout(() => void loadReachedLevels().then(() => afterPaint(count)), TOGETHER_MS);
+    const timer = setTimeout(() => void loadReachedLevels().then(() => afterPaint(count)), TOGETHER_MS);
+    batch = { before: new Map(), after: new Map(), apart: false, at: Date.now(), timer };
   }
   for (const w of before) if (!batch.before.has(w.id)) batch.before.set(w.id, w);
   for (const w of after ?? []) batch.after.set(w.id, w);
   if (apart) batch.apart = true;
+  // One that may reach a step is counted with the answer, so its Level row is there from the start and moves nothing later
+  const key = languageKey(before[0].language);
+  if (loaded && after?.length === before.length && (batch.apart || !waitsForReviewDone(key)) && nearStep(stood.get(key) ?? [], before, after)) {
+    clearTimeout(batch.timer);
+    count();
+  }
+}
+
+/** An answer is saved, and its line's other words get their share, within this of the answer itself */
+const SAME_ANSWER_MS = 4000;
+let answered: { ids: string[]; at: number } | null = null;
+/** The quiz has settled on screen first */
+const WARM_MS = 500;
+
+/** Counts a language once, ahead of its answers, so the first of them already knows how near the next step is */
+export function countAhead(language: string): void {
+  const key = languageKey(language);
+  if (stood.has(key)) return;
+  setTimeout(() => void afterPaint(() => {
+    if (stood.has(key)) return;
+    const { words, knownLists } = useStore.getState();
+    const { skills, average } = cefrSkills(words, language, knownLists);
+    stood.set(key, [...skills, average]);
+  }), WARM_MS);
 }
 
 function count() {
@@ -95,7 +138,14 @@ function count() {
   const found = findLevelUps(was, now, reached, { lists: knownLists, skip: (l) => excluded(l) || waits(l) });
   // Only written down as reached once Review done, or the end of the round, shows them
   forReview = [...forReview, ...findLevelUps(was, now, reached, { lists: knownLists, skip: (l) => excluded(l) || !waits(l) }).ups];
-  keep(found.reached);
+  for (const { language, steps } of found.moves) stood.set(languageKey(language), steps.map((s) => s.after));
+  // A language with a new level has only that celebrated; its steps are written down all the same
+  const step = found.moves.map(({ language, steps }) => (found.ups.some((u) => u.language === language) ? null : newSteps(language, steps, reached))).find((s) => !!s);
+  keep(found.moves.reduce((all, { language, steps }) => withStepsReached(all, language, steps), found.reached));
+  // The first step an answer reached stays up; what its line's other words add is only written down
+  const lead = answered?.ids ?? [...answers.before.keys()];
+  const { shown } = useStepUp.getState();
+  if (step && shown?.ids[0] !== lead[0] && AppState.currentState !== 'background') useStepUp.setState({ shown: { up: step, ids: lead, at: answers.at } });
   if (!found.ups.length) return;
   if (AppState.currentState === 'background') return void wait(found.ups);
   const ids = new Set(answers.before.keys());
@@ -138,6 +188,11 @@ function playWhenFree(entry: (typeof recent)[number], from: number) {
 
 /** Don't count: its level isn't shown, or goes, and can be reached again */
 function undo(id: string) {
+  const { shown } = useStepUp.getState();
+  if (shown?.ids.includes(id)) {
+    useStepUp.setState({ shown: null });
+    keep(withoutSteps(reached, shown.up));
+  }
   batch?.before.delete(id);
   batch?.after.delete(id);
   for (const entry of recent.filter((r) => r.ids.has(id))) {
@@ -187,8 +242,13 @@ export function watchWaitingLevelUps(): () => void {
 /** What Review done has to celebrate, going by the levels reached before it opened */
 export const levelUpsOfReview = (gains: LanguageLevelRows[], before: ReachedLevels): LevelUp[] => reviewLevelUps(gains, before, excluded);
 
+/** The steps Review done has to pop, going by those reached before it opened; one for each language that has some */
+export const stepsOfReview = (gains: LanguageLevelRows[], before: ReachedLevels): StepUp[] =>
+  gains.flatMap((g) => (excluded(g.language) ? [] : newSteps(g.language, movesOf(g), before) ?? []));
+
 /** Review done has them now: they aren't new again */
-export const reviewReached = (gains: LanguageLevelRows[]) => keep(withReview(reached, gains));
+export const reviewReached = (gains: LanguageLevelRows[]) =>
+  keep(gains.reduce((all, g) => withStepsReached(all, g.language, movesOf(g)), withReview(reached, gains)));
 
 /** Celebrated over the whole screen; the others are celebrated where the level is */
 export const fillsScreen = (up: LevelUp) => !!averageRow(up);

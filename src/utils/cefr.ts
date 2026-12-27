@@ -18,7 +18,8 @@ export const CEFR_COLORS: Record<string, string> = {
   C1: '#e07a1f',
   C2: '#e5484d',
 };
-export const cefrColor = (level: string) => CEFR_COLORS[level] ?? CEFR_COLORS.A0;
+/** A level's color; a step has its level's, e.g. A0.2 (LYR-583) */
+export const cefrColor = (level: string) => CEFR_COLORS[level.split('.')[0]] ?? CEFR_COLORS.A0;
 
 /** How many known words reach each level, A1 to C2, and where the numbers come from */
 export interface CefrScale {
@@ -95,6 +96,50 @@ export function cefrScale(language: string): CefrScale {
   return SCALES[languageKey(language)] ?? DEFAULT_SCALE;
 }
 
+/** Each level is split into this many steps on the way to the next one: A0, A0.1 to A0.9, A1 (LYR-583) */
+export const LEVEL_STEPS = 10;
+
+export interface CefrStep {
+  /** The level with its step, e.g. "A0.2"; a level just reached has no decimal */
+  label: string;
+  /** 0 to 9 within the level, 0 at C2 */
+  step: number;
+  /** The words the step starts at, and those the next one needs */
+  start: number;
+  goal: number;
+  /** The next step, or the next level after the ninth; null at C2 */
+  goalLabel: string | null;
+  /** How far from the step to the next, 0 to 1 (1 at C2) */
+  part: number;
+}
+
+/** The step a number of words reaches on a language's scale */
+export function cefrStep(scale: CefrScale, known: number): CefrStep {
+  const mastered = Math.round(known);
+  const reached = scale.words.filter((n) => mastered >= n).length;
+  const level = reached ? CEFR_LEVELS[reached - 1] : PRE_A1;
+  const from = reached ? scale.words[reached - 1] : 0;
+  if (reached === CEFR_LEVELS.length) return { label: level, step: 0, start: from, goal: from, goalLabel: null, part: 1 };
+  const size = (scale.words[reached] - from) / LEVEL_STEPS;
+  // Whole words: a step of 71.5 starts at the first whole word past it
+  const at = (step: number) => Math.ceil(from + step * size - 1e-9);
+  let step = 0;
+  while (step < LEVEL_STEPS - 1 && mastered >= at(step + 1)) step++;
+  const name = (s: number) => (s === LEVEL_STEPS ? CEFR_LEVELS[reached] : s ? `${level}.${s}` : level);
+  const start = at(step);
+  const goal = at(step + 1);
+  return { label: name(step), step, start, goal, goalLabel: name(step + 1), part: (mastered - start) / (goal - start) };
+}
+
+/** Every step between two numbers of words, levels left out, e.g. A0.3 at 195 words */
+export function stepsBetween(scale: CefrScale, lo: number, hi: number): { words: number; label: string }[] {
+  const steps: { words: number; label: string }[] = [];
+  for (let at = cefrStep(scale, Math.max(0, Math.floor(lo))); at.goalLabel && at.goal < hi; at = cefrStep(scale, at.goal)) {
+    if (at.goal > lo && at.goalLabel.includes('.')) steps.push({ words: at.goal, label: at.goalLabel });
+  }
+  return steps;
+}
+
 /** How much a word counts toward a skill's level: a whole word at 100 points, half a word from 50 */
 export const SKILL_WEIGHTS = { whole: 1, half: 0.5 } as const;
 export type CefrPart = keyof typeof SKILL_WEIGHTS;
@@ -124,6 +169,8 @@ export interface CefrProgress {
   /** How far from the level reached to the next one, 0 to 1 (1 at C2) */
   fraction: number;
   scale: CefrScale;
+  /** The step reached within the level, and the next one */
+  step: CefrStep;
 }
 
 function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>): CefrProgress {
@@ -135,7 +182,7 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
   const from = reached ? scale.words[reached - 1] : 0;
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
-  return { language, skill, mastered, parts, level, next, from, to, fraction, scale };
+  return { language, skill, mastered, parts, level, next, from, to, fraction, scale, step: cefrStep(scale, mastered) };
 }
 
 /**

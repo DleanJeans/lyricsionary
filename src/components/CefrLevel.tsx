@@ -20,13 +20,17 @@ import { Text } from './Text';
 const n = (count: number) => count.toLocaleString('en-US');
 const languageName = (language: string) => getLanguageNameFromCode(language) ?? language;
 
-/** "860 to B2", or "C2" when there's no next level */
-export const toNextLabel = (p: CefrProgress) => (p.next ? `${n(p.to - p.mastered)} to ${p.next}` : 'Top level');
+/** "53 to A0.3", or "Top level" when there's no next step */
+export const toNextLabel = (p: CefrProgress) => (p.step.goalLabel ? `${n(p.step.goal - p.mastered)} to ${p.step.goalLabel}` : 'Top level');
+
+/** What the level page says is left: "53 more to reach A0.3, 508 to A1" */
+export const reachText = (p: CefrProgress) =>
+  !p.step.goalLabel ? 'The top level' : `${n(p.step.goal - p.mastered)} more to reach ${p.step.goalLabel}${p.next && p.step.goalLabel !== p.next ? `, ${n(p.to - p.mastered)} to ${p.next}` : ''}`;
 
 const MOVE_MS = 350;
 
-/** The level as a small outlined pill in its level color; a new level fades its text in and the colors blend */
-export function CefrPill({ level, small }: { level: string; small?: boolean }) {
+/** The level as a small outlined pill in its level color; a new level fades its text in and the colors blend. `step` keeps room for a decimal, so A0 and A0.2 are as wide */
+export function CefrPill({ level, small, step }: { level: string; small?: boolean; step?: boolean }) {
   const color = cefrColor(level);
   const tint = useSharedValue(color);
   // The background is its own animated color: an animated color value can't take a '2E' alpha suffix
@@ -38,7 +42,7 @@ export function CefrPill({ level, small }: { level: string; small?: boolean }) {
   const boxStyle = useAnimatedStyle(() => ({ borderColor: tint.value, backgroundColor: wash.value }));
   const textStyle = useAnimatedStyle(() => ({ color: tint.value }));
   return (
-    <Animated.View style={[styles.pill, small && styles.pillSmall, boxStyle]}>
+    <Animated.View style={[pillStyles.pill, small && pillStyles.pillSmall, step && pillStyles.pillStep, boxStyle]}>
       <Animated.Text key={level} entering={FadeIn.duration(MOVE_MS)} style={[styles.pillText, { fontSize: small ? 11 : 13 }, textStyle]}>
         {level}
       </Animated.Text>
@@ -46,14 +50,15 @@ export function CefrPill({ level, small }: { level: string; small?: boolean }) {
   );
 }
 
-/** A thin bar of how far it is to the next level; it slides and changes color when the progress does */
-export function CefrMiniBar({ progress, width, height = 4 }: { progress: CefrProgress; width?: number; height?: number }) {
-  const fraction = useSharedValue(progress.fraction);
+/** A thin bar of how far it is to the next step, or with `whole` to the next level; it slides and changes color when the progress does */
+export function CefrMiniBar({ progress, width, height = 4, whole }: { progress: CefrProgress; width?: number; height?: number; whole?: boolean }) {
+  const shown = whole ? progress.fraction : progress.step.part;
+  const fraction = useSharedValue(shown);
   const tint = useSharedValue(cefrColor(progress.level));
   React.useEffect(() => {
-    fraction.value = withTiming(progress.fraction, { duration: MOVE_MS });
+    fraction.value = withTiming(shown, { duration: MOVE_MS });
     tint.value = withTiming(cefrColor(progress.level), { duration: MOVE_MS });
-  }, [progress.fraction, progress.level, fraction, tint]);
+  }, [shown, progress.level, fraction, tint]);
   const fillStyle = useAnimatedStyle(() => ({ width: `${Math.round(fraction.value * 100)}%`, backgroundColor: tint.value }));
   return (
     <View style={[styles.miniTrack, { height, borderRadius: height / 2 }, { width: width ?? '100%' }]}>
@@ -62,7 +67,7 @@ export function CefrMiniBar({ progress, width, height = 4 }: { progress: CefrPro
   );
 }
 
-/** The flag with a ring of how far it is to the next level, and the level as a badge */
+/** The flag with a ring of how far it is to the next level, and the level with its step as a badge */
 export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; size?: number }) {
   return (
     <View style={{ width: size + 8, height: size + 4 }}>
@@ -71,12 +76,12 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         size={size}
         thickness={3}
         color={cefrColor(progress.level)}
-        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.level}, ${toNextLabel(progress)}`}
+        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.step.label}, ${toNextLabel(progress)}`}
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
       <View style={[styles.badge, { backgroundColor: cefrColor(progress.level) }]}>
-        <Text style={[styles.badgeText]}>{progress.level}</Text>
+        <Text style={[styles.badgeText]}>{progress.step.label}</Text>
       </View>
     </View>
   );
@@ -99,27 +104,27 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
       style={styles.card}
       onPress={() => setCompact(!compact)}
       accessibilityRole="button"
-      accessibilityLabel={`Vocabulary level ${progress.level}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
+      accessibilityLabel={`Vocabulary level ${progress.step.label}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
     >
       <View style={styles.cardRow}>
         {compact ? (
           <Text style={styles.cardText} numberOfLines={1}>
-            <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.level}</Text> · {n(progress.mastered)} words known
+            <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.step.label}</Text> · {n(progress.mastered)} words known
           </Text>
         ) : (
           <Text style={styles.cardText} numberOfLines={1}>
-            Vocabulary ≈ <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.level}</Text>
+            Vocabulary ≈ <Text style={[styles.cardStrong, { color: cefrColor(progress.level) }]}>{progress.step.label}</Text>
           </Text>
         )}
         <Text style={styles.cardText} numberOfLines={1}>
-          {progress.next ? (
+          {progress.step.goalLabel ? (
             compact ? (
               <>
-                {n(progress.to - progress.mastered)} to <Text style={[styles.cardStrong, { color: cefrColor(progress.next) }]}>{progress.next}</Text>
+                {n(progress.step.goal - progress.mastered)} to <Text style={[styles.cardStrong, { color: cefrColor(progress.step.goalLabel) }]}>{progress.step.goalLabel}</Text>
               </>
             ) : (
               <>
-                <Text style={styles.cardStrong}>{n(progress.mastered)}</Text> / {n(progress.to)} to {progress.next}
+                <Text style={styles.cardStrong}>{n(progress.mastered)}</Text> / {n(progress.step.goal)} to {progress.step.goalLabel}
               </>
             )
           ) : (
@@ -160,13 +165,13 @@ export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPres
           style={[styles.langRow, i === all.length - 1 && { borderBottomWidth: 0 }]}
           onPress={() => onPress(p)}
           accessibilityRole="button"
-          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.level}, ${n(p.mastered)} words, ${toNextLabel(p)}`}
+          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}`}
         >
           <Text style={styles.langFlag}>{getFlagForLanguage(p.language)}</Text>
           <View style={{ flex: 1 }}>
             <View style={styles.langTop}>
               <Text style={styles.langName} numberOfLines={1}>{languageName(p.language)}</Text>
-              <CefrPill level={p.level} small />
+              <CefrPill level={p.step.label} small step />
             </View>
             <View style={{ marginVertical: 6 }}>
               <CefrMiniBar progress={p} />
@@ -231,10 +236,10 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: Math.max(bottom, 48) + 16 }} showsVerticalScrollIndicator={false}>
             <View style={styles.big}>
-              <Text style={[styles.bigLevel, { color: cefrColor(progress.level) }]}>{progress.level}</Text>
+              <Text style={[styles.bigLevel, { color: cefrColor(progress.level) }]}>{progress.step.label}</Text>
               <Text style={styles.bigText}>
                 <Text style={styles.cardStrong}>{n(mastered)}</Text> words known by meaning{'\n'}
-                {progress.next ? `${n(progress.to - mastered)} more to reach ${progress.next}` : 'The top level'}
+                {reachText(progress)}
               </Text>
             </View>
             <View style={styles.sheetBar}>
@@ -259,7 +264,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               <View style={[styles.skillRow, p.skill === 'average' && styles.skillAverage]}>
                 <Ionicons name={(p.skill === 'average' ? 'stats-chart-outline' : SKILL_ICONS[p.skill]) as any} size={16} color={Colors.primaryLight} />
                 <Text style={[styles.skillName, p.skill === 'average' && { fontWeight: '700' }]}>{p.skill === 'average' ? 'Average' : SKILL_NAMES[p.skill]}</Text>
-                <CefrPill level={p.level} small />
+                <CefrPill level={p.step.label} small step />
                 <Text style={styles.skillWords}>{`${n(p.mastered)} ${p.mastered === 1 ? "word" : "words"}`}</Text>
                 <GrowthGain gained={growth.gained(p.skill)} style={styles.skillGain} />
               </View>
@@ -284,7 +289,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
                   {reached && <Ionicons name="checkmark" size={16} color={cefrColor(level)} />}
                   {current && (
                     <View style={styles.rungBar}>
-                      <CefrMiniBar progress={progress} height={6} />
+                      <CefrMiniBar progress={progress} height={6} whole />
                     </View>
                   )}
                   <Text style={[styles.rungWords, !reached && !current && styles.rungFuture]}>{n(scale.words[i])}</Text>
@@ -363,6 +368,19 @@ function KnownWordList({ language }: { language: string }) {
   );
 }
 
+export const pillStyles = StyleSheet.create({
+  pill: {
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: 'rgba(108,92,231,0.18)',
+    borderRadius: Radius.badge,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  pillSmall: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.badge },
+  pillStep: { minWidth: 40, alignItems: 'center' },
+});
+
 const styles = StyleSheet.create({
   known: { marginTop: 14, gap: 8 },
   knownHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -374,15 +392,6 @@ const styles = StyleSheet.create({
   batchAction: { fontSize: 12.5, fontWeight: '700' },
   testButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 10 },
   testButtonText: { fontSize: 14, fontWeight: '700', color: Colors.white },
-  pill: {
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    backgroundColor: 'rgba(108,92,231,0.18)',
-    borderRadius: Radius.badge,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  pillSmall: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.badge },
   pillPre: { borderColor: Colors.border, backgroundColor: 'transparent' },
   pillText: { color: Colors.primaryLight, fontWeight: '700' },
   pillTextPre: { color: Colors.textSecondary },

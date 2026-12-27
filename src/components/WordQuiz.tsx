@@ -16,6 +16,7 @@ import { useStore } from '../store/useStore';
 import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import { answerUndone, pointsEarned } from '../utils/earnedPoints';
+import { LevelStepRow, useCountAhead } from './LevelStep';
 import { BelowMark } from './MoreBelowScroll';
 import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
 import { bonusLabel, bonusSkips } from '../utils/quickBonus';
@@ -241,6 +242,7 @@ export const QUIZ_GAP = 8;
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
 export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, guardOpen, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
+  useCountAhead(entry.language, !practice);
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -1020,6 +1022,7 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false, flig
       {party.playing ? <SkillStage skills={party.playing.skills} word={party.playing.text ?? entry.word} meaning={party.playing.meaning} icons={party.icons} /> : null}
       {party.word ? <TrackConfetti /> : null}
       </View>
+      <LevelStepRow ids={[entry.id]} />
     </View>
   );
 }

@@ -31,6 +31,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | synonyms | Only when named: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary (LYR-568) |
 | skills | Only when named: the Review skills panel makes way for the bonus Speaking quiz and a swipe up brings it back (LYR-575) |
 | level | Only when named: a new CEFR level after a guess in a song, at Review done, and of the average, without and with motion, to look at (LYR-580) |
+| step | Only when named: a tenth of a CEFR level after a guess in a song and at Review done, without and with motion, and the places a level shows, to look at (LYR-583) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

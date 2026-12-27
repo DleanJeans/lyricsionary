@@ -11,7 +11,7 @@ export interface VietnameseEntry {
 }
 
 // Headings of parts of speech, by how they start
-const PARTS: [RegExp, string][] = [
+export const PARTS: [RegExp, string][] = [
   [/^danh từ riêng/, 'Proper noun'],
   [/^danh từ/, 'Noun'],
   [/^(ngoại |nội |trợ )?động từ/, 'Verb'],

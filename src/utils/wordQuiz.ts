@@ -374,6 +374,8 @@ export interface QuizTarget {
   songId?: string;
   /** Words that can't be wrong answers, e.g. the parts of a German compound */
   excludeWords?: string[];
+  /** Synonyms of the answer, which would be right too (LYR-557) */
+  synonyms?: string[];
   /** The gap follows an apostrophe (m'_____), so a wrong option starting with a consonant is ruled out at a glance */
   afterElision?: boolean;
 }
@@ -487,6 +489,8 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
     ...(target.entry.definitions ?? []).map((d) => d.text),
     // What Wiktionary lists for the word (when already read) is right too, e.g. "forget" for oublier
     ...(peekWiktionaryDefinitions(target.entry.word, target.entry.language ?? '') ?? []).map((d) => d.text),
+    // And so are the answer's synonyms (LYR-557)
+    ...(target.synonyms ?? []),
   ].filter((d): d is string => !!d?.trim());
   // A meaning sharing a content word with one of the word's own would be right too (meaningsOverlap)
   const ownWords = new Set(ownMeanings.flatMap(contentWords));

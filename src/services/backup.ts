@@ -14,6 +14,8 @@ const DEVICE_ONLY_KEYS = [
   // A Spotify sign-in is for this install, and its tokens shouldn't travel in a backup file
   '@lyricsionary_spotify_auth',
   '@lyricsionary_spotify_pending',
+  // Synonyms read off Wiktionary (LYR-557), which can be read again
+  '@lyricsionary_meaning_synonyms',
   // What plays songs: a phone's own player isn't there on other devices
   '@lyricsionary_music_source',
   // When this install last exported, for the sidebar's nudge to back up

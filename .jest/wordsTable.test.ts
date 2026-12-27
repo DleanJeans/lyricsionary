@@ -33,6 +33,13 @@ describe('CEFR level column (LYR-532)', () => {
   });
 });
 
+describe('Next quiz column (LYR-532)', () => {
+  it('centres its times under its name', () => {
+    expect(readFileSync('src/components/WordCard.tsx', 'utf8')).toMatch(/rowDue: \{\s*justifyContent: 'center'/);
+    expect(readFileSync('src/components/WordsTableHead.tsx', 'utf8')).toContain("due: { textAlign: 'center' }");
+  });
+});
+
 describe('Unsaved row action buttons (LYR-220)', () => {
   it('keeps a slot wide enough for Mark 100% and Ignore (two 30px buttons and a 2px gap)', () => {
     expect(ROW_ACTIONS_SLOT_WIDTH).toBeGreaterThanOrEqual(30 * 2 + 2);

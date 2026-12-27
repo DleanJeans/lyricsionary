@@ -50,6 +50,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   skills: { flexDirection: 'row', gap: 8 },
   skill: { width: 56, alignItems: 'center', gap: 1 },
-  due: { textAlign: 'right' },
+  due: { textAlign: 'center' },
   trash: { width: 32, marginLeft: 8 },
 });

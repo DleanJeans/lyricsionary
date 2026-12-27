@@ -765,7 +765,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rowDue: {
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
   rowDueText: {
     fontSize: 12.5,

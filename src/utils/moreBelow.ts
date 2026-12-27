@@ -69,3 +69,15 @@ export function cardsOnScreen({ top }: CardsPlace, sizes: ScrollSizes): boolean 
 export function pointsBelow(tops: number[], sizes: ScrollSizes): boolean {
   return hasMoreBelow(sizes) && (!tops.length || tops.some((top) => isStillBelow(top, sizes)));
 }
+
+/** A finger this far up is a swipe, not a tap or a wobble */
+export const SWIPE_UP = 24;
+
+/**
+ * Whether a swipe up asks for the skills panel back (LYR-575): the panel is away for the cards and there was
+ * nothing left to scroll when the finger went down, so the swipe can't have been meant as a scroll. With the
+ * cards fitting the taller view exactly, no scroll could ever bring it back.
+ */
+export function asksPanelBack(panelAway: boolean, sizes: ScrollSizes): boolean {
+  return panelAway && !hasMoreBelow(sizes);
+}

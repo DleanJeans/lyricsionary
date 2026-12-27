@@ -4,6 +4,7 @@ import { shuffle } from '../utils/shuffle';
 import SliderTrack from './SliderTrack';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, unduckQuizSong } from '../services/music';
 import { songModeOn, songModeOnNow } from '../services/spotify';
@@ -193,11 +194,14 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
   if (inline) return <View style={[styles.inlineCard, !visible && { display: 'none' }]}>{children}</View>;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
-      <SwipeBack onBack={onRequestClose}>
-        <View style={styles.overlay}>
-          <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
-        </View>
-      </SwipeBack>
+      {/* A Modal is outside the app's own root, so gestures in it need one of their own on Android (LYR-575) */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SwipeBack onBack={onRequestClose}>
+          <View style={styles.overlay}>
+            <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
+          </View>
+        </SwipeBack>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

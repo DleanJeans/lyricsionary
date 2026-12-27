@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { cardsOnScreen, followTo, isAtEnd, isStillBelow, pointsBelow, showsWhole, type CardsPlace } from '../utils/moreBelow';
+import { asksPanelBack, cardsOnScreen, followTo, isAtEnd, isStillBelow, pointsBelow, showsWhole, SWIPE_UP, type CardsPlace } from '../utils/moreBelow';
 import { Text } from './Text';
 
 const BOB_MS = 650;
@@ -23,6 +24,8 @@ const WEB_STYLE = { overflowAnchor: 'none' } as unknown as ViewStyle;
 const LATE_MS = 2000;
 /** How long the cards must be off screen to count as gone: a scroll event can come before the view's new height */
 const GONE_MS = 250;
+/** The skills panel's slide back up is over by then */
+const PANEL_MS = 260;
 /** The arrow waits this long, so it doesn't flash while cards change and before the scroll follows them */
 const APPEAR_MS = 200;
 
@@ -39,6 +42,8 @@ const BelowContext = createContext<{
   cardsChanged: () => void;
   /** They were pressed */
   cardsPressed: () => void;
+  /** They were tapped, not swiped over */
+  cardsTapped: () => void;
 } | null>(null);
 
 /**
@@ -63,6 +68,9 @@ export function BelowMark() {
   return <View {...useBelowMark()} style={styles.mark} pointerEvents="none" />;
 }
 
+/** Where the finger is: the web's touch events have it only in their list of touches */
+const finger = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches?.[0] as unknown as { pageX: number; pageY: number } | undefined) ?? e.nativeEvent;
+
 /**
  * The cards at the bottom that shrink and expand as they're used (the bonus Speaking quiz and what comes after it):
  * the scroll follows them, so they don't end up cut off (LYR-412). One per MoreBelowScroll.
@@ -70,6 +78,9 @@ export function BelowMark() {
 export function FollowedCards({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const scroll = useContext(BelowContext);
   const height = useRef<number | null>(null);
+  const down = useRef({ x: 0, y: 0 });
+  // A mouse on the web has no touches
+  const webClick = Platform.OS === 'web' ? { onClick: () => scroll?.cardsTapped() } : undefined;
   return (
     <View
       ref={scroll?.setCards}
@@ -80,6 +91,16 @@ export function FollowedCards({ children, style }: { children: React.ReactNode; 
         height.current = e.nativeEvent.layout.height;
         // Not when they first show: the answer above them is what's read first
         if (was !== null && Math.abs(was - height.current) > 1) scroll?.cardsChanged();
+      }}
+      {...webClick}
+      onTouchStart={(e) => {
+        const { pageX, pageY } = finger(e);
+        down.current = { x: pageX, y: pageY };
+      }}
+      // A scroll or swipe cancels the touch, or ends it away from where it began
+      onTouchEnd={(e) => {
+        const { pageX, pageY } = finger(e);
+        if (Math.hypot(pageX - down.current.x, pageY - down.current.y) < SWIPE_UP / 2) scroll?.cardsTapped();
       }}
       // Only listens: the press goes on to what's in the cards
       onStartShouldSetResponderCapture={() => {
@@ -154,6 +175,8 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
   const cards = useRef<{ node: View; place?: CardsPlace } | null>(null);
   const cardsShown = useRef(false);
   const gone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Swiped back up by hand: the panel stays until the cards are tapped or others take their place (LYR-575)
+  const panelAsked = useRef(false);
   const atEnd = useRef(false);
   // Scrolled by hand to where the cards' bottom doesn't show: they're left alone until pressed
   const away = useRef(false);
@@ -161,6 +184,7 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
   const handUntil = useRef(0);
   // When the cards last changed size
   const changedAt = useRef(0);
+  const rising = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const following = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const appear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
@@ -178,6 +202,7 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
         following.current = undefined;
         atEnd.current = false;
         away.current = false;
+        panelAsked.current = false;
         changedAt.current = 0;
         sizes.current.offset = 0;
         scroll.current?.scrollTo({ y: 0, animated: false });
@@ -189,7 +214,7 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
     (shown: boolean) => {
       clearTimeout(gone.current);
       gone.current = undefined;
-      if (cardsShown.current === shown) return;
+      if (cardsShown.current === shown || (shown && panelAsked.current)) return;
       cardsShown.current = shown;
       onCardsShown?.(shown);
     },
@@ -271,6 +296,7 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
       clearTimeout(following.current);
       clearTimeout(appear.current);
       clearTimeout(gone.current);
+      clearTimeout(rising.current);
     },
     [],
   );
@@ -295,6 +321,7 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
         cards.current = node ? { node } : null;
         atEnd.current = false;
         away.current = false;
+        panelAsked.current = false;
         if (node) locate();
         else showCards(false);
       },
@@ -309,11 +336,47 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
         const at = cards.current?.place;
         if (at && !showsWhole(at, sizes.current)) showCards(true);
       },
+      cardsTapped: () => {
+        if (!panelAsked.current) return;
+        panelAsked.current = false;
+        const at = cards.current?.place;
+        if (at && !showsWhole(at, sizes.current)) showCards(true);
+      },
     }),
     [check, locate, showCards],
   );
+  const asksNow = () => asksPanelBack(cardsShown.current, sizes.current);
+  // The panel slides up and the content rides up with it, so nothing that was in sight ends up under it (LYR-575)
+  const panelBack = useCallback(() => {
+    panelAsked.current = true;
+    showCards(false);
+    clearTimeout(rising.current);
+    rising.current = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), PANEL_MS);
+  }, [showCards]);
+  // Android tells JS nothing of a drag it can't scroll with, or takes the touch for its scroll, so a gesture
+  // running beside the scroll's own watches for the swipe
+  const fromEnd = useRef(false);
+  const swipe = useMemo(
+    () =>
+      Gesture.Simultaneous(
+        Gesture.Native(),
+        Gesture.Pan()
+          .runOnJS(true)
+          .activeOffsetY(-SWIPE_UP)
+          .onBegin(() => {
+            fromEnd.current = asksPanelBack(cardsShown.current, sizes.current);
+          })
+          .onStart(() => {
+            if (fromEnd.current) panelBack();
+          }),
+      ),
+    [panelBack],
+  );
   const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    update({ offset: e.nativeEvent.contentOffset.y });
+    const { y } = e.nativeEvent.contentOffset;
+    // iOS bounces past the end even when everything fits, which is the swipe itself
+    if (Platform.OS === 'ios' && y > Math.max(0, sizes.current.content - sizes.current.viewport) + SWIPE_UP && asksNow()) panelBack();
+    update({ offset: y });
     const at = cards.current?.place;
     if (!at) return;
     if (sizes.current.offset > 0 && cardsOnScreen(at, sizes.current)) showCards(true);
@@ -328,43 +391,69 @@ export default function MoreBelowScroll({ arrow, arrowRow, wrapStyle, onCardsSho
     following.current = undefined;
   };
   // Web has no drag events; React Native's types don't know its wheel
-  const webHand = Platform.OS === 'web' ? { onWheel: () => grabbed(HAND_MS), onTouchMove: () => grabbed(HAND_MS) } : undefined;
+  // Watched on the view around the scroll: a ScrollView on the web drops the start of a touch
+  const touch = useRef({ y: 0, fromEnd: false });
+  const wheeledAt = useRef(0);
+  const webHand =
+    Platform.OS === 'web'
+      ? {
+          onWheel: (e: { deltaY?: number; nativeEvent?: { deltaY?: number } }) => {
+            // Only a new turn of the wheel: the one that scrolled the cards on doesn't bring the panel straight back
+            const fresh = Date.now() - wheeledAt.current > HAND_MS;
+            wheeledAt.current = Date.now();
+            grabbed(HAND_MS);
+            if (fresh && (e.nativeEvent?.deltaY ?? e.deltaY ?? 0) > 0 && asksNow()) panelBack();
+          },
+          onTouchStart: (e: GestureResponderEvent) => {
+            touch.current = { y: finger(e).pageY, fromEnd: asksNow() };
+          },
+          onTouchMove: (e: GestureResponderEvent) => {
+            grabbed(HAND_MS);
+            if (touch.current.fromEnd && touch.current.y - finger(e).pageY > SWIPE_UP) {
+              touch.current.fromEnd = false;
+              panelBack();
+            }
+          },
+        }
+      : undefined;
   // To the Speaking quiz's top when that's what's pointed at, else to the end
   const onArrow = () => {
     const quiz = bonus === null ? undefined : [...marks.current].find(([mark]) => mark.points !== undefined)?.[1];
     if (quiz === undefined) scroll.current?.scrollToEnd({ animated: true });
     else scroll.current?.scrollTo({ y: quiz - 8, animated: true });
   };
+  const view = (
+    <ScrollView
+      {...props}
+      style={[Platform.OS === 'web' && WEB_STYLE, props.style]}
+      ref={scroll}
+      scrollEventThrottle={16}
+      onScroll={scrolled}
+      onScrollBeginDrag={() => grabbed(Infinity)}
+      onScrollEndDrag={(e) => {
+        scrolled(e);
+        handUntil.current = Date.now() + HAND_MS;
+      }}
+      // The fling that follows a drag is by hand too, an animated scroll isn't
+      onMomentumScrollBegin={() => {
+        if (Date.now() <= handUntil.current) handUntil.current = Infinity;
+      }}
+      onMomentumScrollEnd={(e) => {
+        scrolled(e);
+        handUntil.current = 0;
+      }}
+      onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
+      onContentSizeChange={(_, content) => {
+        update({ content });
+        locate();
+      }}
+    >
+      <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
+    </ScrollView>
+  );
   return (
-    <View style={[styles.wrap, arrowRow !== undefined && { paddingBottom: ARROW_ROW + arrowRow }, wrapStyle]}>
-      <ScrollView
-        {...props}
-        {...webHand}
-        style={[Platform.OS === 'web' && WEB_STYLE, props.style]}
-        ref={scroll}
-        scrollEventThrottle={16}
-        onScroll={scrolled}
-        onScrollBeginDrag={() => grabbed(Infinity)}
-        onScrollEndDrag={(e) => {
-          scrolled(e);
-          handUntil.current = Date.now() + HAND_MS;
-        }}
-        // The fling that follows a drag is by hand too, an animated scroll isn't
-        onMomentumScrollBegin={() => {
-          if (Date.now() <= handUntil.current) handUntil.current = Infinity;
-        }}
-        onMomentumScrollEnd={(e) => {
-          scrolled(e);
-          handUntil.current = 0;
-        }}
-        onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
-        onContentSizeChange={(_, content) => {
-          update({ content });
-          locate();
-        }}
-      >
-        <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
-      </ScrollView>
+    <View {...webHand} style={[styles.wrap, arrowRow !== undefined && { paddingBottom: ARROW_ROW + arrowRow }, wrapStyle]}>
+      {Platform.OS === 'android' ? <GestureDetector gesture={swipe}>{view}</GestureDetector> : view}
       {pointing ? <FloatingArrow bonus={bonus} inset={arrowRow ?? 0} onPress={onArrow} /> : null}
     </View>
   );

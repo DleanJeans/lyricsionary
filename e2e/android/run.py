@@ -325,6 +325,44 @@ def test_panel():
             log.kill()
 
 
+def test_skills():
+    """LYR-575: the skills panel, gone for the bonus Speaking quiz, comes back at a swipe up. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage({'@lyricsionary_app_mode': 'songs', '@lyricsionary_review_skills': json.dumps(['Meaning']), '@lyricsionary_review_progress': ''})
+    device.launch()
+    tap(r'Review all \d+', 120)
+    time.sleep(5)
+    progress = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
+    answer = progress['options'][progress['answerIndex']]
+    tap(rf'(?s).*{re.escape(answer)}.*', 30)
+    time.sleep(4)
+    width, height = device.size()
+
+    def panel():
+        return bool(find(r'(?s)Skills of this word.*'))
+
+    def swipe_up(name):
+        device.swipe(width // 2, height * 11 // 20, width // 2, height * 6 // 20, 300)
+        time.sleep(3)
+        device.screenshot(name)
+        note(f'{name}: skills panel {"up" if panel() else "away"}')
+
+    device.screenshot('32-skills-answered')
+    swipe_up('33-skills-swiped')
+    # Scrolls to the Speaking quiz, then, with nothing left to scroll, brings the panel back
+    for i in range(3):
+        if not panel():
+            break
+        swipe_up(f'34-skills-swiped-on-{i}')
+    assert not panel(), 'the panel never made way for the Speaking quiz'
+    swipe_up('35-skills-back')
+    assert panel(), 'a swipe up did not bring the skills panel back'
+    alive('the skills panel')
+    device.stop()
+    device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -693,13 +731,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'load', 'base', 'suggest', 'synonyms') and name not in only:
+        if name in ('tabs', 'library', 'load', 'base', 'suggest', 'synonyms', 'skills') and name not in only:
             continue
         notes.clear()
         started = time.time()

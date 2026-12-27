@@ -1999,6 +1999,7 @@ export default function ReadScreen() {
       result={guess.result}
       onAnswer={guess.answer}
       onOpenEditor={isWide ? guess.openEditor : undefined}
+      ignoreLanguage={languages[0] || 'unknown'}
     />
   ) : undefined;
   // Wide: in the right panel, on the left or in the popover

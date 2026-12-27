@@ -14,6 +14,8 @@ import { buildMeaningQuiz } from '../utils/wordQuiz';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { LevelTrack } from './WordQuiz';
+import { WordSkillBars } from './WordSkills';
+import { clearAutoSaved, ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
 
 interface Props {
   entry: WordEntry;
@@ -25,6 +27,10 @@ interface Props {
   onAnswer: (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => void;
   /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
   onOpenEditor?: () => void;
+  /** The language the word is ignored in */
+  ignoreLanguage: string;
+  /** A skill was set from under the quiz */
+  onSetSkills?: () => void;
 }
 
 function typingSomewhere() {
@@ -37,7 +43,7 @@ function typingSomewhere() {
  * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
  * 50%, and the meaning shows only once answered
  */
-export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor }: Props) {
+export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor, ignoreLanguage, onSetSkills }: Props) {
   // French starts with the word itself, selected (LYR-503)
   const [typed, setTyped] = useState(() => meaningPrefill(entry));
   const [picking, setPicking] = useState(false);
@@ -231,6 +237,46 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
         </>
       )}
       {onOpenEditor && <SkipButton onPress={onOpenEditor} />}
+      <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} />
+    </View>
+  );
+}
+
+/** Under the unanswered quiz, for a word that's already known: its skills to set, and Ignore (LYR-508) */
+function KnownWord({ entry, ignoreLanguage, wide, onSetSkills }: { entry: WordEntry; ignoreLanguage: string; wide: boolean; onSetSkills?: () => void }) {
+  const setWordSkill = useStore((s) => s.setWordSkill);
+  const setAllWordSkills = useStore((s) => s.setAllWordSkills);
+  const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
+  const deleteWord = useStore((s) => s.deleteWord);
+  // As the Ignore beside it does: the phone's card unsaves the word, the wide panel only one the tap saved
+  const ignore = () => {
+    if (wide) {
+      void ignoreAndDropAutoSaved(entry.word, ignoreLanguage, entry, () => toggleIgnoredWord(entry.word, ignoreLanguage), deleteWord);
+      return;
+    }
+    void toggleIgnoredWord(entry.word, ignoreLanguage);
+    void deleteWord(entry.id);
+    clearAutoSaved();
+  };
+  return (
+    <View style={styles.known}>
+      <WordSkillBars
+        entry={entry}
+        bare
+        showAll
+        onSetSkill={(skill, value, meaning) => {
+          onSetSkills?.();
+          void setWordSkill(entry.id, skill, value, meaning);
+        }}
+        onSetAll={(value) => {
+          onSetSkills?.();
+          void setAllWordSkills(entry.id, value);
+        }}
+      />
+      <TouchableOpacity style={styles.ignore} onPress={ignore} accessibilityRole="button" accessibilityLabel="Ignore this word">
+        <Ionicons name="eye-off-outline" size={18} color={Colors.textSecondary} />
+        <Text style={styles.ignoreText}>Ignore</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -290,6 +336,9 @@ export function SkipButton({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  known: { marginTop: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border, gap: 10 },
+  ignore: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border },
+  ignoreText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
   next: { flexDirection: 'row', gap: 6 },
   skip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surface, paddingVertical: 11, marginTop: 4 },
   skipText: { color: Colors.text, fontWeight: '600', fontSize: 14 },

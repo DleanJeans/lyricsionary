@@ -861,6 +861,7 @@ const styles = StyleSheet.create({
   fieldInput: {
     backgroundColor: Colors.background,
     borderRadius: 10,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 15,
     color: Colors.text,

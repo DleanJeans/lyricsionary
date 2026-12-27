@@ -479,7 +479,7 @@ def main():
     device.adb('root')
     device.adb('wait-for-device')
     for setting in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
-        shell(f'settings put global {setting} 0')
+        shell(f'settings put global {setting} {1 if "animated" in os.environ.get("E2E_TESTS", "") else 0}')
     # The emulator's own launcher stops responding now and then, and its dialog covers the screen. The app's own
     # crashes and hangs are still read from the log
     shell('settings put global hide_error_dialogs 1')

@@ -18,6 +18,7 @@ import { buildMeaningQuiz } from '../utils/wordQuiz';
 import { useGuessSynonyms } from '../hooks/useGuessSynonyms';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
+import { useCountAhead } from './LevelStep';
 import { LevelTrack } from './WordQuiz';
 import { WordSkillBars } from './WordSkills';
 import { clearAutoSaved, ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
@@ -61,6 +62,7 @@ const fadeAfter = FadeIn.duration(FLIGHT_MS).delay(FLIGHT_MS / 3);
  * 50%, and the meaning shows only once answered
  */
 export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor, onSkip, ignoreLanguage, onSetSkills }: Props) {
+  useCountAhead(entry.language);
   // French starts with the word itself (LYR-503)
   const [typed, setTyped] = useState(() => meaningPrefill(entry));
   const [picking, setPicking] = useState(false);

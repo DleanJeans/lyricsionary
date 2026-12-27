@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
+import { cefrColor, cefrScale, CEFR_LEVELS, stepsBetween } from '../utils/cefr';
 import { dayLabel, graphScale } from '../utils/levelHistory';
 import { Piece } from './Celebration';
 import { Text } from './Text';
@@ -13,6 +13,10 @@ const AXIS = 20;
 const TAIL = 46;
 /** More days than this are drawn as every nth one, so a long range stays quick to drag */
 const MAX_LINES = 90;
+/** Steps of a level (LYR-583) have their lines only when this few are in view */
+const MAX_STEPS = 3;
+/** How long a level's line and a step's stay lit */
+const LIT = { level: { grow: 380, stays: 2140, goes: 2540, total: 2600 }, step: { grow: 220, stays: 500, goes: 850, total: 900 } };
 
 const n = (value: number) => (Math.round(value * 10) / 10).toLocaleString('en-US');
 
@@ -78,7 +82,7 @@ export interface LevelGraphProps {
   /** The last day is today */
   live: boolean;
   label: string;
-  /** The level the words just got to (LYR-580): `at` is where its name stands, and its line lights up while `lit` */
+  /** The level or step the words just got to (LYR-580): `at` is where its name stands, and its line lights up while `lit` */
   reached?: { level: string; at: React.RefObject<View | null>; lit: boolean };
 }
 
@@ -100,7 +104,13 @@ export default function LevelGraph({ language, days, points, height, marks = 2, 
   const drawn: number[] = [];
   for (let i = last; i > 0; i -= step) drawn.unshift(i);
   drawn.unshift(0);
-  const reached = cefrScale(language).words.map((words, i) => ({ words, level: CEFR_LEVELS[i] })).filter((l) => l.words > lo && l.words < hi);
+  const scale = cefrScale(language);
+  const steps = stepsBetween(scale, lo, hi);
+  const reached = [
+    ...scale.words.map((words, i) => ({ words, level: CEFR_LEVELS[i] as string, faint: false })).filter((l) => l.words > lo && l.words < hi),
+    ...(steps.length > MAX_STEPS ? [] : steps.map((s) => ({ words: s.words, level: s.label, faint: true }))),
+  ];
+  const lit = levelUp?.level.includes('.') ? LIT.step : LIT.level;
 
   const read = (at: number) => setReading(Math.max(0, Math.min(last, Math.round(((at - left) / Math.max(1, right - left)) * last))));
   const touch = (e: GestureResponderEvent) => read(e.nativeEvent.locationX);
@@ -132,14 +142,14 @@ export default function LevelGraph({ language, days, points, height, marks = 2, 
           ))}
           {reached.map((l) => (
             <React.Fragment key={l.level}>
-              <View style={[styles.grid, { left, top: y(l.words), backgroundColor: cefrColor(l.level) }]} />
+              <View style={[styles.grid, { left, top: y(l.words), backgroundColor: cefrColor(l.level) }, l.faint && styles.faint]} />
               <Text style={[styles.level, { left: left + 4, top: y(l.words) - 16, color: cefrColor(l.level) }]}>{l.level}</Text>
               {levelUp?.level === l.level ? (
                 <>
                   <View ref={levelUp.at} collapsable={false} style={[styles.levelSpot, { left: left + 4, top: y(l.words) - 16 }]} />
                   {/* Lights up from what the review added, back to where the line starts */}
                   {levelUp.lit ? (
-                    <Piece total={2600} style={[styles.lit, { left, top: y(l.words) - 1.5, width: width - left, backgroundColor: cefrColor(l.level) }] as any} moves={[[0, { x: (width - left) / 2, sx: 0.02, o: 0 }], [20, { x: (width - left) / 2, sx: 0.02, o: 1 }], [380, { x: 0, sx: 1, o: 1 }], [2140, { x: 0, sx: 1, o: 1 }], [2540, { x: 0, sx: 1, o: 0 }]]} />
+                    <Piece total={lit.total} style={[styles.lit, l.faint && styles.litStep, { left, top: y(l.words) - 1.5, width: width - left, backgroundColor: cefrColor(l.level) }] as any} moves={[[0, { x: (width - left) / 2, sx: 0.02, o: 0 }], [20, { x: (width - left) / 2, sx: 0.02, o: 1 }], [lit.grow, { x: 0, sx: 1, o: 1 }], [lit.stays, { x: 0, sx: 1, o: 1 }], [lit.goes, { x: 0, sx: 1, o: 0 }]]} />
                   ) : null}
                 </>
               ) : null}
@@ -186,6 +196,8 @@ const styles = StyleSheet.create({
   grid: { position: 'absolute', right: 0, height: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
   tick: { position: 'absolute', left: 0, fontSize: 11, lineHeight: 16, textAlign: 'right', color: Colors.textSecondary },
   level: { position: 'absolute', fontSize: 11, lineHeight: 16, fontWeight: '700' },
+  faint: { opacity: 0.4 },
+  litStep: { height: 3 },
   levelSpot: { position: 'absolute', width: 16, height: 16 },
   lit: { position: 'absolute', height: 4, borderRadius: 2 },
   day: { position: 'absolute', bottom: 0, fontSize: 11, lineHeight: 14, color: Colors.textSecondary },

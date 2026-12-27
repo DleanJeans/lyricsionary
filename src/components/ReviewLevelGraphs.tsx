@@ -5,16 +5,18 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useLevelSeries } from '../hooks/useLevelSeries';
-import { fillsScreen, levelUpsOfReview, loadReachedLevels, reachedLevels, reviewReached, showLevelUps, useLevelUps } from '../services/levelUps';
+import { fillsScreen, levelUpsOfReview, loadReachedLevels, reachedLevels, reviewReached, showLevelUps, stepsOfReview, useLevelUps } from '../services/levelUps';
 import { track } from '../utils/celebration';
 import { lastDays, type DayRange } from '../utils/levelHistory';
 import { leadRow, type LevelUp, type ReachedLevels } from '../utils/levelUps';
+import { stepLabel, type StepUp } from '../utils/levelSteps';
 import { knownGained, knownIn, signedWords, type LanguageLevelRows, type LevelGainRow } from '../utils/reviewLevels';
 import { SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { measure, Piece } from './Celebration';
 import { CefrPill } from './CefrLevel';
 import DayRangeBar from './DayRangeBar';
 import LevelGraph, { type LevelGraphProps } from './LevelGraph';
+import { StepPill } from './LevelStep';
 import { GRAPH_DIM, GRAPH_UP, GraphLevelUp } from './LevelUp';
 import { Text } from './Text';
 
@@ -42,7 +44,7 @@ function SkillChip({ row, on, onPress, reached, tagged }: { row: LevelGainRow; o
       {reached ? (
         <View style={tagged ? undefined : styles.unseen}>
           <Pop key={String(tagged)} on={!!tagged}>
-            <CefrPill level={reached} small />
+            <CefrPill level={reached} small step />
           </Pop>
         </View>
       ) : null}
@@ -74,15 +76,19 @@ function useReviewLevelUps(gains: LanguageLevelRows[], live: boolean) {
     if (live) void loadReachedLevels().then(() => setBefore(reachedLevels()));
   }, [live]);
   const found = useMemo(() => (live && before ? levelUpsOfReview(gains, before) : []), [gains, live, before]);
+  // A tenth of a level (LYR-583) only pops its badge, so languages without a new level don't wait for one another
+  const steps = useMemo(() => (live && before ? stepsOfReview(gains, before) : []), [gains, live, before]);
+  const [settled, setSettled] = useState<Record<string, boolean>>({});
   const [phases, setPhases] = useState<Record<string, 'playing' | 'done'>>({});
   const roots = useRef<Record<string, View | null>>({});
-  const latest = useRef({ gains, found });
-  latest.current = { gains, found };
+  const latest = useRef({ gains, found, steps });
+  latest.current = { gains, found, steps };
   // What's still to be shown, if Review done is left first
   const left = useRef<LevelUp[]>([]);
   useEffect(() => {
     if (!before) return;
     let timer: ReturnType<typeof setTimeout>;
+    const looks = new Set<ReturnType<typeof setTimeout>>();
     const done = (language: string, phase: 'playing' | 'done') => setPhases((p) => ({ ...p, [language]: phase }));
     const next = () => {
       const up = left.current.find((u) => !fillsScreen(u)) ?? left.current[0];
@@ -117,21 +123,41 @@ function useReviewLevelUps(gains: LanguageLevelRows[], live: boolean) {
         }, GRAPH_UP.total);
       });
     };
+    /** The badge goes to where the review left it, once it can be seen if that's a step to pop */
+    const settle = (language: string) => {
+      const now = () => setSettled((s) => ({ ...s, [language]: true }));
+      if (reduced || !latest.current.steps.some((s) => s.language === language)) return now();
+      const look = () =>
+        void measure(roots.current[language]).then((box) => {
+          if (gone) return;
+          if (box && box.y > 0 && box.y + 60 < Dimensions.get('window').height && !useLevelUps.getState().current) return now();
+          const again = setTimeout(() => {
+            looks.delete(again);
+            look();
+          }, LOOK_MS);
+          looks.add(again);
+        });
+      look();
+    };
+    let gone = false;
     // The last answer may be saved as this opens, so it's counted only now
     timer = setTimeout(() => {
       left.current = latest.current.found;
       reviewReached(latest.current.gains);
       next();
+      for (const g of latest.current.gains) if (!latest.current.found.some((u) => u.language === g.language)) settle(g.language);
     }, TAIL_MS);
     return () => {
+      gone = true;
       clearTimeout(timer);
+      looks.forEach(clearTimeout);
       const missed = left.current;
       left.current = [];
       showLevelUps(missed);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [before]);
-  return { found, phases, roots };
+  return { found, phases, roots, steps, settled };
 }
 
 /** Level progress as graphs (LYR-432): each language's words by day, with what the review added in green at the end */
@@ -140,7 +166,7 @@ export default function ReviewLevelGraphs({ gains, until }: { gains: LanguageLev
   const [width, setWidth] = useState(0);
   const seriesOf = useLevelSeries(gains.map((g) => g.language), until);
   const live = until === undefined;
-  const { found, phases, roots } = useReviewLevelUps(gains, live);
+  const { found, phases, roots, steps, settled } = useReviewLevelUps(gains, live);
   const shown = gains.map((gain) => {
     const rows = rowsOf(gain);
     const up = found.find((u) => u.language === gain.language);
@@ -174,6 +200,8 @@ export default function ReviewLevelGraphs({ gains, until }: { gains: LanguageLev
               row={row}
               up={up}
               phase={phases[gain.language]}
+              step={steps.find((s) => s.language === gain.language)}
+              settled={!live || !!settled[gain.language]}
               onPick={(skill) => setPicked((p) => ({ ...p, [gain.language]: skill }))}
               graph={{
                 language: gain.language,
@@ -194,7 +222,7 @@ export default function ReviewLevelGraphs({ gains, until }: { gains: LanguageLev
 }
 
 /** One language: its level, its skills and the graph of the one picked, with a new level celebrated over it */
-function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, onPick, graph }: {
+function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, step, settled, onPick, graph }: {
   rootRef: (node: View | null) => void;
   style: object | false;
   gain: LanguageLevelRows;
@@ -203,6 +231,10 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, onPic
   row: LevelGainRow;
   up?: LevelUp;
   phase?: 'playing' | 'done';
+  /** The steps of a level the review reached */
+  step?: StepUp;
+  /** The badge can show where the review left the level */
+  settled: boolean;
   onPick: (skill: Skill | 'average') => void;
   graph: LevelGraphProps;
 }) {
@@ -217,9 +249,19 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, onPic
     const timer = setTimeout(() => setLanded(true), GRAPH_UP.lands);
     return () => clearTimeout(timer);
   }, [phase]);
-  const isNew = landed || phase === 'done';
+  const isNew = up ? landed || phase === 'done' : settled;
   const reached = up?.rows.find((r) => r.skill === row.skill);
-  const level = reached && !isNew ? reached.from : row.after.level;
+  const was = stepLabel(gain.language, row.before);
+  const now = stepLabel(gain.language, row.after);
+  const level = isNew ? now : was;
+  const stepped = (skill: LevelGainRow['skill']) => step?.rows.find((r) => r.skill === skill);
+  // The skill whose badge was up when the review's steps came in: only its number rolls, the others have theirs already
+  const [opened, setOpened] = useState<LevelGainRow['skill'] | null>(row.skill);
+  if (opened && opened !== row.skill) setOpened(null);
+  const rolls = !up && graph.live && settled && opened === row.skill && was !== now;
+  // The one the graph opened on has its step on the badge, the others beside their names
+  const [first] = useState(row.skill);
+  const tagOf = (skill: LevelGainRow['skill']) => up?.rows.find((u) => u.skill === skill)?.level ?? (skill === first && !up ? undefined : stepped(skill)?.passed.slice(-1)[0]);
   const dim = useMemo(() => (phase === 'playing' ? track(GRAPH_UP.total, GRAPH_DIM) : null), [phase]);
   const moved = knownGained(row);
   return (
@@ -229,12 +271,14 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, onPic
         <Text style={styles.name}>{name}</Text>
         <View ref={pill} collapsable={false}>
           <Pop key={`${!!reached && landed} ${level}`} on={!!reached && landed}>
-            {reached && isNew && reduced ? (
+            {rolls ? (
+              <StepPill from={was} passed={stepped(row.skill)?.passed ?? [now]} pops={!!stepped(row.skill)} />
+            ) : reached && isNew && reduced ? (
               <Animated.View entering={FadeIn.duration(300)}>
-                <CefrPill level={level} small />
+                <CefrPill level={level} small step />
               </Animated.View>
             ) : (
-              <CefrPill level={level} small />
+              <CefrPill level={level} small step />
             )}
           </Pop>
         </View>
@@ -242,12 +286,12 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, onPic
       </View>
       <View style={styles.chips}>
         {rows.map((r) => (
-          <SkillChip key={r.skill} row={r} on={r.skill === row.skill} reached={up?.rows.find((u) => u.skill === r.skill)?.level} tagged={isNew} onPress={() => onPick(r.skill)} />
+          <SkillChip key={r.skill} row={r} on={r.skill === row.skill} reached={tagOf(r.skill)} tagged={isNew} onPress={() => onPick(r.skill)} />
         ))}
       </View>
       <View ref={box} collapsable={false}>
         <Animated.View style={dim as object}>
-          <LevelGraph key={row.skill} {...graph} reached={reached ? { level: reached.level, at: line, lit: phase === 'playing' } : undefined} />
+          <LevelGraph key={row.skill} {...graph} reached={reached ? { level: reached.level, at: line, lit: phase === 'playing' } : rolls && !reduced && stepped(row.skill) ? { level: now, at: line, lit: true } : undefined} />
         </Animated.View>
       </View>
       {/* The chips count points, the line whole and half words, so points alone can leave it level */}

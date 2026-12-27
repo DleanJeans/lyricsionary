@@ -853,7 +853,7 @@ export const useStore = create<AppState>((set, get) => ({
     const kept = replaces === undefined ? before.history : before.history?.filter((e) => e.at !== replaces);
     const answered = withWordEvent({ ...before, history: kept }, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 50 ? 'meaning' : undefined, meaningKey: meaning }));
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), ...answered }) : w));
-    pointsEarned({ before: [before] });
+    pointsEarned({ before: [before], after: words.filter((w) => w.id === id) });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (replaces === undefined) await get().recordActivity({ answers: 1 });
@@ -893,7 +893,7 @@ export const useStore = create<AppState>((set, get) => ({
       return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), ...answered });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
-    pointsEarned({ before: get().words.filter((w) => byId.has(w.id)) });
+    pointsEarned({ before: get().words.filter((w) => byId.has(w.id)), after: words.filter((w) => byId.has(w.id)) });
     set({ words });
     for (const w of words) {
       const was = before.get(w.id);

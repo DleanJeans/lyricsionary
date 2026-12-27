@@ -7,6 +7,7 @@ import type { WordEntry } from '../types';
 import { liveSaid, newlySaid, restsIn, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
+import { LevelStepRow } from './LevelStep';
 import { Text } from './Text';
 
 interface Props {
@@ -125,6 +126,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
             <Text style={styles.doneText}>{practice ? 'Said it again' : 'Said the whole line'}</Text>
             {!practice && total > 0 ? <Text style={styles.donePoints}>+{total} Speaking</Text> : null}
           </View>
+          {practice ? null : <LevelStepRow ids={words.flatMap((w) => w.entry?.id ?? [])} />}
           <TouchableOpacity onPress={again} style={[ui.outlineButtonCompact, styles.again]} accessibilityRole="button">
             <Text style={ui.outlineCompactText}>Say it again</Text>
           </TouchableOpacity>

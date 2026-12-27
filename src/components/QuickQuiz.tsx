@@ -23,6 +23,7 @@ import { wordsOfTheDay } from '../utils/wordOfTheDay';
 import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
 import Bone from './Bone';
 import DueLabel from './DueLabel';
+import { LevelStepRow, useCountAhead } from './LevelStep';
 import { Text } from './Text';
 import { ListenAudio } from './WordQuiz';
 
@@ -163,6 +164,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const nextList = byLanguage.get(nextLanguage) ?? NO_WORDS;
   // Still to be asked, and not answered or removed somewhere else meanwhile
   const current = asked && (answered || (asked.item.entry.language === language && byLanguage.get(language)?.some((w) => w.id === asked.item.entry.id))) ? asked : null;
+  useCountAhead(current?.item.entry.language);
   const saved = current && words.find((w) => w.id === current.item.entry.id);
   const entry = saved && (given.get(saved) ?? saved);
 
@@ -361,6 +363,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
                 </View>
               );
             })}
+            <LevelStepRow ids={[entry.id]} compact />
             {languages.length ? (
               <View style={styles.nextRow}>
                 <TouchableOpacity style={[styles.next, styles.nextWord]} onPress={() => setAsked(null)} accessibilityRole="button">

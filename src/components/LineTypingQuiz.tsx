@@ -19,6 +19,7 @@ import { definitionInLine, SKILL_ICONS, SKILL_NAMES, skillType } from '../utils/
 import { lineQuickNote } from '../utils/wordQuiz';
 import SwitchQuizButton from './SwitchQuizButton';
 import { Text } from './Text';
+import { useCountAhead } from './LevelStep';
 import { LevelTrack } from './WordQuiz';
 import { markTouched } from '../utils/inUse';
 
@@ -71,6 +72,7 @@ export default function LineTypingQuiz({
   restoreRef,
   restoreKey,
 }: LineTypingQuizProps) {
+  useCountAhead(language, !practice);
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const [typed, setTyped] = useState<string>(saved?.typed ?? '');
   // The line's box, for the special letter keys to type at its cursor

@@ -221,6 +221,13 @@ def level_storage(average=False, review=False):
     }
 
 
+def step_storage(review=False):
+    """One French word from A0.3, 150 words, in Meaning, with A0.2 reached before (LYR-583)."""
+    storage = level_storage(review=review)
+    listed = json.loads(storage['@lyricsionary_known_lists'])['french']
+    return {**storage, '@lyricsionary_known_lists': json.dumps({'french': listed[:143]}), '@lyricsionary_levels_reached': json.dumps({'french|meaning|step': 2})}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

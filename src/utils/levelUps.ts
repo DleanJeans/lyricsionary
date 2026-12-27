@@ -1,6 +1,6 @@
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { cefrScale, cefrSkills, CEFR_LEVELS, skillWeight, type CefrLevel } from './cefr';
+import { cefrScale, cefrSkills, cefrStep, CEFR_LEVELS, skillWeight, type CefrLevel, type CefrProgress } from './cefr';
 import type { KnownLists } from './knownList';
 import { knownIn, type LanguageLevelRows, type LevelPoint } from './reviewLevels';
 import { SKILL_NAMES, SKILLS, type Skill } from './skills';
@@ -69,22 +69,24 @@ export function findLevelUps(
   after: WordEntry[],
   reached: ReachedLevels,
   { lists, skip }: { lists?: KnownLists; skip?: (language: string) => boolean } = {}
-): { ups: LevelUp[]; reached: ReachedLevels } {
+): { ups: LevelUp[]; reached: ReachedLevels; /** Where each language that moved stood and stands, every skill and the average */ moves: { language: string; steps: { skill: Skill | 'average'; before: CefrProgress; after: CefrProgress }[] }[] } {
   const languages = new Map<string, string>();
   after.forEach((w, i) => {
     if (movedLevels(before[i], w) && !languages.has(languageKey(w.language)) && !skip?.(w.language)) languages.set(languageKey(w.language), w.language);
   });
   const ups: LevelUp[] = [];
+  const moves: ReturnType<typeof findLevelUps>['moves'] = [];
   let next = reached;
   for (const language of languages.values()) {
     const was = cefrSkills(before, language, lists);
     const now = cefrSkills(after, language, lists);
     const steps = [...now.skills, now.average].map((p, i) => ({ skill: p.skill, before: [...was.skills, was.average][i], after: p }));
+    moves.push({ language, steps });
     const up = newLevels(language, steps, next);
     if (up) ups.push(up);
     next = withSteps(next, language, steps);
   }
-  return { ups, reached: next };
+  return { ups, reached: next, moves };
 }
 
 const stepsOf = (gain: LanguageLevelRows): Step[] => [...gain.skills, gain.average];
@@ -136,8 +138,8 @@ export function levelUpText(up: LevelUp): LevelUpText {
   const alike = skills.filter((r) => r.level === lead.level);
   // Skills that got to another level on the same answer
   const others = skills.filter((r) => r.level !== lead.level).map((r) => `${label([r])} reached ${r.level}`);
-  const need = levelNumber(lead.level);
-  const next = need < CEFR_LEVELS.length ? `${count(cefrScale(up.language).words[need] - lead.words)} to ${CEFR_LEVELS[need]}` : 'Top level';
+  const { goal, goalLabel } = cefrStep(cefrScale(up.language), lead.words);
+  const next = goalLabel ? `${count(goal - lead.words)} to ${goalLabel}` : 'Top level';
   return {
     language,
     title: average ? `${name} is now ${lead.level}` : `${label(alike)} reached ${lead.level}`,

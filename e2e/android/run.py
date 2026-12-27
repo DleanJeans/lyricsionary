@@ -529,6 +529,112 @@ def test_level():
         device.write_storage({key: kept.get(key, '[]' if key.endswith(('songs', 'words')) else '{}') for key in keys})
 
 
+def test_step():
+    """LYR-583: a tenth of a CEFR level after a guess and at Review done, and where levels show, to look at. Only runs when named."""
+    keys = ('@lyricsionary_songs', '@lyricsionary_words', '@lyricsionary_known_lists', '@lyricsionary_levels_reached')
+    device.stop()
+    kept = device.read_storage()
+    spots = {}
+
+    def press(key, pattern, pause):
+        # With motion on, Android can't read the screen, so the second pass taps where the first one did
+        if key not in spots:
+            spots[key] = wait(pattern, 60).center
+        device.tap_at(*spots[key])
+        time.sleep(pause)
+
+    def start(review=False):
+        device.stop()
+        device.write_storage(fixtures.step_storage(review))
+        device.launch()
+        time.sleep(20)
+
+    def shoot(name, count):
+        for i in range(count):
+            device.screenshot(f'{name}-{i:02d}')
+        alive(name)
+
+    def reached(name):
+        device.stop()
+        levels = json.loads(device.read_storage().get('@lyricsionary_levels_reached', '{}'))
+        note(f'{name}: {levels}')
+        assert levels.get('french|meaning|step') == 3 and 'french|meaning' not in levels, f'{name}: {levels}'
+
+    def low(word):
+        places = [(x, y) for text, x, y in device.words_on_screen() if word.lower() in text.lower()]
+        return max(places, key=lambda p: p[1]) if places else None
+
+    def guess(name, count):
+        start()
+        device.launch('lyricsionary://songs')
+        time.sleep(8)
+        press('song', rf'.*{fixtures.LEVEL_SONG}.*', 10)
+        device.tap_at(*locate(fixtures.LEVEL_WORD))
+        time.sleep(8)
+        press('input', r'Your answer', 4)
+        # It starts with the word itself, for look-alikes
+        shell('input keyevent KEYCODE_MOVE_END ' + 'KEYCODE_DEL ' * (len(fixtures.LEVEL_WORD) + 2))
+        shell(f'input text {fixtures.LEVEL_MEANING}')
+        time.sleep(3)
+        press('check', r'Check answer', 0)
+        shoot(name, count)
+        reached(name)
+
+    def review(name, count):
+        start(review=True)
+        press('review', r'Review mode.*', 12)
+        quiz = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
+        at = low(quiz['options'][quiz['answerIndex']].split()[0])
+        assert at, 'the answer was not read off the screen'
+        device.tap_at(*at)
+        time.sleep(3)
+        press('review check', r'Check answer', 5)
+        device.screenshot(f'{name}-answered')
+        press('finish', r'(?s).*Finish.*', 0)
+        shoot(name, count)
+        reached(name)
+
+    def places(name, _):
+        start()
+        device.launch('lyricsionary://words')
+        time.sleep(8)
+        device.screenshot(f'{name}-words')
+        # The sidebar is on the right, see test_screens; from Songs, as a swipe on Words moves a card
+        device.launch('lyricsionary://songs')
+        time.sleep(8)
+        width, height = device.size()
+        device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+        time.sleep(5)
+        press('progress', r'Progress', 5)
+        device.screenshot(f'{name}-progress')
+        wait(r'French vocabulary A0\.2.*1 to A0\.3', 30)
+        press('french', r'French vocabulary A0\.2.*', 6)
+        device.screenshot(f'{name}-sheet')
+        device.swipe(width // 2, height * 3 // 4, width // 2, height // 3, 600)
+        time.sleep(3)
+        device.screenshot(f'{name}-sheet-down')
+        alive(name)
+
+    failed = []
+    try:
+        for motion in (0, 1):
+            # The app reads reduced motion from this setting as it starts
+            shell(f'settings put global transition_animation_scale {motion}')
+            kind = 'moving' if motion else 'still'
+            for run, check, count in ((f'70-step-guess-{kind}', guess, 12 if motion else 9), (f'71-step-review-{kind}', review, 14 if motion else 6), *(() if motion else ((f'72-step-{kind}', places, 0),))):
+                try:
+                    check(run, count)
+                except Exception as error:
+                    device.screenshot(f'{run}-failed')
+                    note(f'❌ {run}: {error}')
+                    failed.append(run)
+        assert not failed, f'{failed}'
+    finally:
+        shell('settings put global transition_animation_scale 0')
+        device.stop()
+        device.write_storage({key: kept.get(key, '[]' if key.endswith(('songs', 'words')) else '{}') for key in keys})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -1025,13 +1131,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step') and name not in only:
             continue
         notes.clear()
         started = time.time()

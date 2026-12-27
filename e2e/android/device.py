@@ -115,6 +115,13 @@ def screenshot(name):
     return path
 
 
+def edge_is_plain(name):
+    """Whether a screenshot's first rows of pixels are one color, as under a bar that covers the screen's top."""
+    path = os.path.join(OUT, f'{name}.png')
+    colors = subprocess.run(['convert', path, '-crop', '0x3+0+0', '+repage', '-format', '%k', 'info:'], capture_output=True, check=True).stdout
+    return int(colors) == 1
+
+
 def words_on_screen(widths=False):
     """Each drawn word and its middle, read off a screenshot: the app draws a paragraph as one view."""
     with tempfile.TemporaryDirectory() as folder:

@@ -443,6 +443,7 @@ def test_bars():
         down()
         device.screenshot(f'50-{name}-down')
         assert wait(bar, 30).center == at, f'the bar moved in {name}'
+        assert device.edge_is_plain(f'50-{name}-down'), f'text shows over the bar in {name}'
         back_up()
         device.screenshot(f'50-{name}-back')
         alive(name)

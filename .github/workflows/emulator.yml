@@ -82,7 +82,7 @@ jobs:
           key: ${{ steps.native.outputs.key }}
 
       - name: Install screen reading tools
-        run: sudo apt-get update -qq && sudo apt-get install -qq -y tesseract-ocr tesseract-ocr-deu > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y tesseract-ocr tesseract-ocr-deu imagemagick > /dev/null
 
       - name: Enable KVM
         run: |

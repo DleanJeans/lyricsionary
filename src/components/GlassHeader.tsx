@@ -6,7 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
 import { useGlassRoom, type GlassHeader } from '../hooks/useGlassHeader';
 import { Glass, OVER_TEXT_BARS } from '../navigation/floatingTabBar';
-import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT, GLASS_FADE_BELOW, GLASS_ICON, SOLID_BAR_BELOW, SOLID_PILL, glassFade, glassFadeOpacity, glassHiddenAfter } from '../utils/glassHeader';
+import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT, GLASS_FADE_BELOW, GLASS_ICON, SOLID_BAR_BELOW, SOLID_BAR_OVER, SOLID_PILL, glassFade, glassFadeOpacity, glassHiddenAfter } from '../utils/glassHeader';
 import { gradientStyle } from '../utils/gradientStyle';
 import { scrolledTo } from '../utils/hidingRows';
 
@@ -42,8 +42,9 @@ export function GlassBar({ glass, side, children }: { glass: Pick<GlassHeader, '
   return (
     <View style={styles.over} pointerEvents="box-none">
       {OVER_TEXT_BARS === 'solid' ? (
-        // Android: the full width, a little lighter with a line under it once the text runs behind
-        <View style={[styles.solid, { top: -top, height: top + GLASS_BAR_HEIGHT + SOLID_BAR_BELOW, left: side - 16, right: side - 16 }]}>
+        // Android: the full width, a little lighter with a line under it once the text runs behind. It starts a little
+        // over the screen's edge: rounded to whole pixels, it left a row of text showing there
+        <View style={[styles.solid, { top: -top - SOLID_BAR_OVER, height: SOLID_BAR_OVER + top + GLASS_BAR_HEIGHT + SOLID_BAR_BELOW, left: side - 16, right: side - 16 }]}>
           <Animated.View style={[styles.lifted, shown]} />
         </View>
       ) : (

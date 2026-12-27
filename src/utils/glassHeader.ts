@@ -13,6 +13,8 @@ export const sourceBarSpace = (solid: boolean, insetBottom: number) =>
   GLASS_SOURCE_HEIGHT + (solid ? 2 * SOLID_SOURCE_PADDING + insetBottom : glassSourceBottom(insetBottom));
 /** Android's solid top bar reaches this far under its pills */
 export const SOLID_BAR_BELOW = 8;
+/** And this far over the screen's edge */
+export const SOLID_BAR_OVER = 2;
 /** A pill on a solid bar, over either of the bar's two colors */
 export const SOLID_PILL = 'rgba(255, 255, 255, 0.07)';
 /** Under this the pills with names are tighter */

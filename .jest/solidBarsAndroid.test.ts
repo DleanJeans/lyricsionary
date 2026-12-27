@@ -17,6 +17,8 @@ describe('Solid bars on Android, in place of Liquid Glass (LYR-566)', () => {
     const header = source('components/GlassHeader.tsx');
     expect(header).toContain("OVER_TEXT_BARS === 'solid' ? (");
     expect(header).toContain('styles.solidPill');
+    // Rounded to whole pixels, a bar that starts at the edge can leave a row of text over it
+    expect(header).toContain('top: -top - SOLID_BAR_OVER');
     expect(header).not.toMatch(/blur/i);
   });
 

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
-import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle, TextStyle } from 'react-native';
+import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import {
   availableTypes,
@@ -10,7 +10,6 @@ import {
   isTicked, skillType,
   targetMeaning,
   UNLOCK_MEANING,
-  scoreLevel,
   SKILL_ICONS,
   SKILL_NAMES,
   SKILL_TYPE_ROWS,
@@ -25,6 +24,7 @@ import {
 } from '../utils/skills';
 import { barTapValue } from '../utils/meaningBars';
 import { wordMeanings } from '../utils/wordMeanings';
+import { scoreColor } from '../utils/scoreColor';
 import { useBarUndos, type Undo } from './barUndo';
 import { Text } from './Text';
 import { SplitScoreBar } from './WordQuiz';
@@ -71,12 +71,22 @@ const UndoIcon = () => (
   </View>
 );
 
+/** A bar's name, and its percentage right-aligned in a column of its own (LYR-582) */
+function Name({ name, value, style }: { name: string; value: number | null; style?: StyleProp<TextStyle> }) {
+  return (
+    <View style={styles.nameBox}>
+      <Text style={[styles.skillName, style]}>{name}</Text>
+      {value !== null && <Text style={[styles.skillValue, style]}>{`${value}%`}</Text>}
+    </View>
+  );
+}
+
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
 function SkillRow({ state, skill, onSet, undo, rowRef, barRef }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
   const { counted, locked, points: value } = state;
   // A locked skill still shows what it carried over from the old levels
   const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
-  const name = note ? SKILL_NAMES[skill] : `${SKILL_NAMES[skill]} ${value}%`;
+  const color = scoreColor(value);
   const noteRow = note ? (
     <View style={styles.noteRow} pointerEvents="none">
       {locked && <Ionicons name="lock-closed" size={11} color={Colors.textMuted} />}
@@ -86,10 +96,10 @@ function SkillRow({ state, skill, onSet, undo, rowRef, barRef }: { rowRef?: Reac
   const halves = (
     <View style={styles.bar}>
       <View style={styles.half}>
-        <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%` }]} />
+        <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%`, backgroundColor: color }]} />
       </View>
       <View style={styles.half}>
-        <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%` }]} />
+        <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%`, backgroundColor: color }]} />
       </View>
     </View>
   );
@@ -101,7 +111,7 @@ function SkillRow({ state, skill, onSet, undo, rowRef, barRef }: { rowRef?: Reac
             <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
           </View>
         )}
-        <Text style={styles.skillName}>{name}</Text>
+        <Name name={SKILL_NAMES[skill]} value={note ? null : value} />
       </Head>
       {!counted ? noteRow : (
         // A locked skill can be set too: it says what unlocks it above its empty bar
@@ -134,7 +144,7 @@ function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: numbe
               <Ionicons name="stats-chart-outline" size={18} color={Colors.textSecondary} />
             </View>
           )}
-          <Text style={[styles.skillName, styles.totalName]}>{`Total ${score}%`}</Text>
+          <Name name="Total" value={score} style={styles.totalName} />
         </Head>
         <TapBar value={value} label="all skills" onSet={onSet} barRef={barRef}>
           <View style={styles.totalBar}>
@@ -148,12 +158,12 @@ function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: numbe
 
 /** One meaning's Meaning bar under the Meaning row (LYR-80), in its level's color */
 function SenseRow({ text, points, onSet, undo }: { text: string; points: number; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
-  const color = getMasteryLevelColor(scoreLevel(points));
+  const color = scoreColor(points);
   return (
     <View style={styles.skillRow} accessible={!onSet} accessibilityLabel={onSet ? undefined : `Meaning “${text}” ${points} points`}>
       <Head label={`Meaning of “${text}”, now ${points}%`} undo={undo} style={styles.senseRow}>
         {undo ? <Ionicons name="arrow-undo" size={14} color={Colors.text} /> : <View style={styles.senseElbow} />}
-        <Text style={styles.senseName}>{`${text} ${points}%`}</Text>
+        <Name name={text} value={points} style={styles.senseName} />
       </Head>
       <TapBar value={points} label={`Meaning of “${text}”`} onSet={onSet}>
         <View style={styles.bar}>
@@ -364,7 +374,9 @@ const styles = StyleSheet.create({
   undoBox: { borderColor: Colors.primary, backgroundColor: Colors.surfaceLight },
   skillHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
   icon: { width: 18, alignItems: 'center' },
-  skillName: { width: 104, fontSize: 13, color: Colors.text },
+  nameBox: { width: 112, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  skillName: { flex: 1, fontSize: 13, color: Colors.text },
+  skillValue: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 38, textAlign: 'right', fontSize: 13, color: Colors.text, fontVariant: ['tabular-nums'] },
   noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   skillNote: { flexShrink: 1, fontSize: 11, color: Colors.textMuted },
   total: { marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: Colors.border },
@@ -379,13 +391,13 @@ const styles = StyleSheet.create({
   half: { flex: 1, height: 8, borderRadius: 4, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 4 },
   scale: { marginBottom: -4 },
-  scaleHead: { width: 130 },
+  scaleHead: { width: 138 },
   scaleBar: { flex: 1, flexDirection: 'row', gap: 3 },
   scaleText: { flex: 1, textAlign: 'right', fontSize: 10, color: Colors.textMuted },
   faded: { opacity: 0.45 },
   senseRow: { paddingLeft: 9 },
   senseElbow: { width: 9, height: 10, marginTop: -8, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: Colors.textMuted, borderBottomLeftRadius: 3 },
-  senseName: { width: 104, fontSize: 12, color: Colors.textSecondary },
+  senseName: { fontSize: 12, color: Colors.textSecondary },
   senseSwitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 6 },
   senseSwitchLabel: { fontSize: 12, color: Colors.textSecondary },
   // Shaped like TabSwitch, the one switch look across the app (LYR-183)

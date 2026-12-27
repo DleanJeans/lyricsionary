@@ -41,6 +41,7 @@ import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { answerReachedWord, flushPendingQuizSaves, pendingQuizSaves } from '../utils/pendingQuizSaves';
 import { gradientStyle } from '../utils/gradientStyle';
+import { SCORE_GRADIENT } from '../utils/scoreColor';
 import { quizKeyAction } from '../utils/quizKeys';
 import RollingText from './RollingText';
 
@@ -1050,8 +1051,6 @@ export function BoostedWords({ gains }: { gains: LineBoostGain[] }) {
   );
 }
 
-/** The level colors from 0% to 100% at the score's bands: under 25, under 50, under 100, 100 (skills.ts scoreLevel) */
-const SCORE_GRADIENT = `linear-gradient(to right, ${Colors.masterySeen} 0%, ${Colors.masteryRecognized} 25%, ${Colors.masteryRecalled} 50%, ${Colors.masteryKnown} 100%)`;
 /** React Native draws experimental_backgroundImage; react-native-web drops it, so the web gets the CSS backgroundImage */
 const SCORE_GRADIENT_STYLE = gradientStyle(Platform.OS, SCORE_GRADIENT);
 /** The green of points a skill already had, dimmer than what the answer just added */

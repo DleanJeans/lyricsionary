@@ -57,8 +57,10 @@ Signing & Capabilities, and set Product > Scheme > Edit Scheme > Run to Release 
 Google sign-in, sync and Drive come from `GoogleService-Info-free.plist`, the Firebase iOS app with the `.free` bundle ID.
 
 ## Updates over the air
-A push to main only publishes updates for Android (`--platform android` in the shared workflow in DleanJeans/expo-workflows
-and in scripts/ota.sh). Add iOS there once an iPhone has the app.
+A push to main publishes updates for Android and for the free iPhone version (the "iPhone OTA Update" job in
+.github/workflows/eas.yml), so Updates in the sidebar works on both. An update can't bring native changes (a new native
+library, plugins, icons) or make the 7 days longer: run `pnpm iphone` for those. A paid build would get the free version's
+updates too, so it needs its own channel first.
 
 ## Different on iPhone
 - Now Playing (reading the song from Spotify's notification): not possible on iOS, so its button and notification don't show.

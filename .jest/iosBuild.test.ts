@@ -101,3 +101,14 @@ describe('iPhone version for a free Apple account', () => {
     for (const key of ['scheme', 'runtimeVersion', 'android', 'name']) expect(freeConfig[key]).toEqual(paid[key]);
   });
 });
+
+describe('updates over the air on iPhone', () => {
+  const read = (file: string) => readFileSync(join(root, file), 'utf8');
+
+  it('are published on every push for the variant that pnpm iphone installs', () => {
+    const job = read('.github/workflows/eas.yml').split(/^ {2}(?=[\w-]+:$)/m).find((part) => part.startsWith('ios-ota:'));
+    expect(job).toMatch(/APP_VARIANT: free[\s\S]*eas update --platform ios --branch preview/);
+    expect(read('scripts/iphone.sh')).toContain('export APP_VARIANT=free');
+    expect(read('scripts/ota.sh')).toContain('APP_VARIANT=free eas update --platform ios --branch preview');
+  });
+});

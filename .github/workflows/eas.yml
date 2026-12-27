@@ -1,6 +1,6 @@
 name: EAS
 
-# OTA on every push to main; the preview APK when the head commit message has build-apk. Unit tests run in the cloud threads, not here.
+# OTA on every push to main, for Android and the free iPhone version; the preview APK when the head commit message has build-apk. Unit tests run in the cloud threads, not here.
 on:
   push:
     branches: [main]
@@ -24,6 +24,39 @@ jobs:
     secrets:
       expo-token: ${{ secrets.EXPO_TOKEN }}
       ntfy-topic: ${{ secrets.NTFY_TOPIC }}
+
+  # The shared workflow above only publishes for Android. Apart from it, so one failing doesn't stop the other
+  ios-ota:
+    name: iPhone OTA Update
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    # A newer push takes over, so an older one can't publish after it
+    concurrency:
+      group: ios-ota-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup environment
+        uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+
+      # The variant scripts/iphone.sh installs: an update brings its app config, which Google sign-in reads
+      - name: Publish
+        env:
+          APP_VARIANT: free
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas update --platform ios --branch preview --environment preview --non-interactive --auto
+
+      # What the installed app gets when it asks
+      - name: Check that the app finds it
+        run: |
+          curl -fsS --retry 3 -o manifest.txt https://u.expo.dev/126d9654-6b1d-4ff7-ae63-43d646dcb8a3 \
+            -H 'accept: multipart/mixed,application/expo+json,application/json' -H 'expo-protocol-version: 1' \
+            -H 'expo-platform: ios' -H 'expo-channel-name: preview' -H "expo-runtime-version: $(jq -r .expo.version app.json)"
+          grep -oE '"(createdAt|runtimeVersion|bundleIdentifier|iosGoogleSignIn)":[^,}]*' manifest.txt
+          grep -q '"bundleIdentifier":"com.dleanjeans.lyricsionary.free"' manifest.txt
 
   preview-build:
     name: Build Preview APK

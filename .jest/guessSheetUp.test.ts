@@ -56,7 +56,7 @@ describe('Skip beside Pick from 4 (LYR-537)', () => {
 describe('the guess turning into its result (LYR-537)', () => {
   it('glides: the phone sheet, the result and the reader popover', () => {
     expect(src('components/WordSheet.tsx')).toContain('natural.value = shown.current ? withTiming(naturalRef.current');
-    expect(src('components/MeaningGuess.tsx')).toContain('entering={FadeIn.duration(250)}');
+    expect(src('components/MeaningGuess.tsx')).toContain('entering={fadeAfter}');
     expect(src('components/WordDetailsPopover.tsx')).toContain('resizing && styles.resizing');
   });
 });
@@ -70,5 +70,35 @@ describe('the sheet over the reader\'s header (LYR-537)', () => {
     expect(sheet).toBeGreaterThan(20);
     // Write mode still covers it in Learn
     expect(+src('screens/LearnScreen.tsx').match(/writePane: \{[^}]*zIndex: (\d+)/)![1]).toBeGreaterThan(sheet);
+  });
+});
+
+describe('the guess\'s pieces moving into its result (LYR-537)', () => {
+  const quiz = src('components/MeaningGuess.tsx');
+  const flight = src('components/GuessFlight.tsx');
+
+  it('notes where they are before every answer, typed or picked', () => {
+    expect(quiz).toContain('await captureAnswer(boxRef.current, typedRef.current);');
+    expect(quiz).toContain('await captureAnswer(optionRefs.current[picked], optionRefs.current[picked]);');
+  });
+
+  it('moves the box, the word, the button and the Meaning row', () => {
+    expect(quiz).toContain('piece="box"');
+    expect(quiz).toContain("piece={isNamed ? 'word' : undefined}");
+    expect(quiz).toContain('<Morph piece="button"');
+    expect(src('components/WordCard.tsx')).toContain('<Morph piece="button"');
+    expect(src('components/WordQuiz.tsx')).toContain("piece={flight && skill === 'meaning' ? 'meaning' : undefined}");
+    expect(src('components/WordQuiz.tsx')).toContain("piece={flight && skill === 'meaning' ? 'bar' : undefined}");
+  });
+
+  it('shakes and strikes a wrong word, and keeps another right word as typed', () => {
+    expect(quiz).toContain('<Struck style={styles.struck}>{result.given}</Struck>');
+    expect(quiz).toContain('right && !isNamed && !!result.given');
+    expect(flight).toContain('<Fly piece="word" shake');
+  });
+
+  it('stays put with reduced motion, and Check is as thin as Look up', () => {
+    expect(flight).toContain('!reduced');
+    expect(quiz).toContain("checkText: { color: Colors.white, fontWeight: '600'");
   });
 });

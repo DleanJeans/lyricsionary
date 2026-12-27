@@ -26,52 +26,26 @@ import {
 } from '../utils/skills';
 import { wordMeanings } from '../utils/wordMeanings';
 import { Text } from './Text';
-
-const RING = 52;
-const RING_WIDTH = 5;
-
-/** The score as a ring filled a quarter per 25 points, in the color of its band */
-export function ScoreRing({ score, size = RING }: { score: number; size?: number }) {
-  const color = getMasteryLevelColor(scoreLevel(score));
-  const quarters = Math.floor(score / 25);
-  const side = (i: number) => (i < quarters ? color : Colors.surfaceLight);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Score ${score}%`}>
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            borderRadius: size / 2,
-            borderWidth: RING_WIDTH,
-            borderTopColor: side(0),
-            borderRightColor: side(1),
-            borderBottomColor: side(2),
-            borderLeftColor: side(3),
-            transform: [{ rotate: '45deg' }],
-          },
-        ]}
-      />
-      <Text style={{ fontSize: size > 40 ? 14 : 11, fontWeight: '700', color: Colors.text }}>{`${score}%`}</Text>
-    </View>
-  );
-}
+import { ScoreBar } from './WordQuiz';
 
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
-function SkillRow({ state, skill, editing, onEdit, onSet }: { state: SkillState; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
+function SkillRow({ state, skill, editing, onEdit, onSet, rowRef, barRef }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
   const { counted, locked, points: value } = state;
   // A locked skill still shows what it carried over from the old levels
   const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
   const row = (
     <View style={[styles.skillRow, !counted && styles.faded]}>
-      <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
-      <Text style={styles.skillName}>{SKILL_NAMES[skill]}</Text>
+      <View ref={rowRef} collapsable={rowRef ? false : undefined} style={styles.skillHead}>
+        <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
+        <Text style={styles.skillName}>{note ? SKILL_NAMES[skill] : `${SKILL_NAMES[skill]} ${value}%`}</Text>
+      </View>
       {note ? (
         <View style={styles.noteRow}>
           {locked && <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />}
           <Text style={styles.skillNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{note}</Text>
         </View>
       ) : (
-        <View style={styles.bar}>
+        <View ref={barRef} collapsable={barRef ? false : undefined} style={styles.bar}>
           <View style={styles.half}>
             <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%` }]} />
           </View>
@@ -80,12 +54,10 @@ function SkillRow({ state, skill, editing, onEdit, onSet }: { state: SkillState;
           </View>
         </View>
       )}
-      {note ? null : locked ? (
-        <View style={styles.skillValue} accessibilityLabel={`Unlocks when Meaning is ${UNLOCK_MEANING[skill]}`}>
-          <Ionicons name="lock-closed" size={12} color={Colors.textMuted} style={{ alignSelf: 'flex-end' }} />
+      {!note && locked && (
+        <View accessibilityLabel={`Unlocks when Meaning is ${UNLOCK_MEANING[skill]}`}>
+          <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />
         </View>
-      ) : (
-        <Text style={styles.skillValue}>{String(value)}</Text>
       )}
     </View>
   );
@@ -114,6 +86,30 @@ function SkillRow({ state, skill, editing, onEdit, onSet }: { state: SkillState;
           })}
         </View>
       )}
+    </View>
+  );
+}
+
+/** The word's score under its skill bars, where a ring used to be (LYR-558). Tapping it sets all the skills */
+function TotalRow({ score, onPress, headRef, barRef }: { score: number; onPress?: () => void; headRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null> }) {
+  const row = (
+    <View style={styles.skillRow}>
+      <View ref={headRef} collapsable={headRef ? false : undefined} style={styles.skillHead}>
+        <Ionicons name="stats-chart-outline" size={18} color={Colors.textSecondary} />
+        <Text style={[styles.skillName, styles.totalName]}>{`Total ${score}%`}</Text>
+      </View>
+      <View ref={barRef} collapsable={barRef ? false : undefined} style={styles.totalBar}>
+        <ScoreBar from={score} to={score} />
+      </View>
+    </View>
+  );
+  return (
+    <View style={styles.total}>
+      {onPress ? (
+        <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={`Total ${score}%. Tap to set all skills`}>
+          {row}
+        </TouchableOpacity>
+      ) : <View accessible accessibilityLabel={`Total ${score}%`}>{row}</View>}
     </View>
   );
 }
@@ -147,7 +143,7 @@ function SenseRow({ text, points, editing, onEdit, onSet }: { text: string; poin
   const row = (
     <View style={[styles.skillRow, styles.senseRow]}>
       <View style={styles.senseElbow} />
-      <Text style={styles.senseName} numberOfLines={1}>{text}</Text>
+      <Text style={styles.senseName}>{`${text} ${points}%`}</Text>
       <View style={styles.bar}>
         <View style={styles.half}>
           <View style={[styles.fill, { width: `${Math.min(100, points * 2)}%`, backgroundColor: color }]} />
@@ -156,7 +152,6 @@ function SenseRow({ text, points, editing, onEdit, onSet }: { text: string; poin
           <View style={[styles.fill, { width: `${Math.max(0, points * 2 - 100)}%`, backgroundColor: color }]} />
         </View>
       </View>
-      <Text style={styles.skillValue}>{String(points)}</Text>
     </View>
   );
   if (!onEdit) return <View accessible accessibilityLabel={`Meaning “${text}” ${points} points`}>{row}</View>;
@@ -200,54 +195,50 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
 }
 
 /**
- * A saved word's score ring and its skill bars (and one per meaning); tapping a bar sets it. Shared by Word Details and the word card.
- * `bare` (the word sheet, LYR-224) leaves out the "Tap a skill to set it" hint. The ring stays there too, to set all skills (LYR-315).
- * `showAll` keeps the all skills buttons showing without a tap on the ring (under the meaning guess, LYR-508).
+ * A saved word's skill bars (and one per meaning) and its Total; tapping a bar sets it. Shared by Word Details and the word card.
+ * `bare` (the word sheet, LYR-224) leaves out the "Tap a skill to set it" hint. Total stays there too, to set all skills (LYR-315).
+ * `showAll` keeps the all skills buttons showing without a tap on Total (under the meaning guess, LYR-508).
  */
-export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false, showAll = false }: { entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void; bare?: boolean; showAll?: boolean }) {
-  // The skill (or a meaning's key, or 'all' for the ring) whose 0 / 50 / 100% buttons are showing, after tapping its row
+export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false, showAll = false, meaningRef, barRef, totalRef, totalBarRef }: { /** The meaning guess reads where the Meaning and Total rows and their bars are (LYR-537) */ meaningRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; totalRef?: React.RefObject<View | null>; totalBarRef?: React.RefObject<View | null>; entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void; bare?: boolean; showAll?: boolean }) {
+  // The skill (or a meaning's key, or 'all' for Total) whose 0 / 50 / 100% buttons are showing, after tapping its row
   const [editing, setEditing] = useState<string | null>(null);
   const score = wordScore(entry);
   // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
-  // The value every counted skill is at, lit up in the ring's buttons (-1 when they differ)
+  // The value every counted skill is at, lit up in Total's buttons (-1 when they differ)
   const states = SKILLS.map((s) => skillState([entry], s));
   const allAt = sharedValue(states);
   return (
     <View style={styles.all}>
-      <View style={styles.top}>
-        <View style={styles.skills}>
-          {SKILLS.map((skill, i) => (
-            <React.Fragment key={skill}>
-              <SkillRow
-                state={states[i]}
-                skill={skill}
-                editing={editing === skill}
-                onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
-                onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
-              />
-              {skill === 'meaning' &&
-                senses.map(({ key, points }) => (
-                  <SenseRow
-                    key={key}
-                    text={texts.get(key) ?? key}
-                    points={points}
-                    editing={editing === `sense:${key}`}
-                    onEdit={onSetSkill ? () => setEditing((e) => (e === `sense:${key}` ? null : `sense:${key}`)) : undefined}
-                    onSet={onSetSkill ? (v) => { onSetSkill('meaning', v, key); setEditing(null); } : undefined}
-                  />
-                ))}
-            </React.Fragment>
-          ))}
-          {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill, a meaning or the ring to set it' : 'Tap a skill or the ring to set it'}</Text>}
-        </View>
-        {onSetAll ? (
-          <TouchableOpacity onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} accessibilityRole="button" accessibilityLabel={`Score ${score}%. Tap to set all skills`}>
-            <ScoreRing score={score} />
-          </TouchableOpacity>
-        ) : <ScoreRing score={score} />}
+      <View style={styles.skills}>
+        {SKILLS.map((skill, i) => (
+          <React.Fragment key={skill}>
+            <SkillRow
+              rowRef={skill === 'meaning' ? meaningRef : undefined}
+              barRef={skill === 'meaning' ? barRef : undefined}
+              state={states[i]}
+              skill={skill}
+              editing={editing === skill}
+              onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
+              onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
+            />
+            {skill === 'meaning' &&
+              senses.map(({ key, points }) => (
+                <SenseRow
+                  key={key}
+                  text={texts.get(key) ?? key}
+                  points={points}
+                  editing={editing === `sense:${key}`}
+                  onEdit={onSetSkill ? () => setEditing((e) => (e === `sense:${key}` ? null : `sense:${key}`)) : undefined}
+                  onSet={onSetSkill ? (v) => { onSetSkill('meaning', v, key); setEditing(null); } : undefined}
+                />
+              ))}
+          </React.Fragment>
+        ))}
       </View>
+      <TotalRow score={score} headRef={totalRef} barRef={totalBarRef} onPress={onSetAll ? () => setEditing((e) => (e === 'all' ? null : 'all')) : undefined} />
+      {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill, a meaning or Total to set it' : 'Tap a skill or Total to set it'}</Text>}
       {(showAll || editing === 'all') && onSetAll && (
         <SetButtons value={allAt} label="all skills" alignEnd onSet={(v) => { onSetAll(v); setEditing(null); }} />
       )}
@@ -255,15 +246,15 @@ export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false, showA
   );
 }
 
-/** The value every counted skill is at, lit up in the ring's buttons (-1 when they differ) */
+/** The value every counted skill is at, lit up in Total's buttons (-1 when they differ) */
 const sharedValue = (states: SkillState[]) => {
   const same = states.filter((s) => s.counted).map((s) => s.same);
   return same.every((v) => v === same[0]) ? same[0] : -1;
 };
 
 /**
- * Pick mode's "Set to" (LYR-317): the same skill bars and score ring, averaged over the picked words.
- * Tapping a bar sets that skill on all of them, tapping the ring sets every skill.
+ * Pick mode's "Set to" (LYR-317): the same skill bars and Total, averaged over the picked words.
+ * Tapping a bar sets that skill on all of them, tapping Total sets every skill.
  */
 export function PickedSkillBars({ words, onSet }: { words: SkillWord[]; onSet: (change: PickedChange) => void }) {
   const [editing, setEditing] = useState<Skill | 'all' | null>(null);
@@ -271,23 +262,19 @@ export function PickedSkillBars({ words, onSet }: { words: SkillWord[]; onSet: (
   const score = words.length ? Math.round(words.reduce((sum, w) => sum + wordScore(w), 0) / words.length) : 0;
   return (
     <View style={styles.all}>
-      <View style={styles.top}>
-        <View style={styles.skills}>
-          {SKILLS.map((skill, i) => (
-            <SkillRow
-              key={skill}
-              state={states[i]}
-              skill={skill}
-              editing={editing === skill}
-              onEdit={() => setEditing((e) => (e === skill ? null : skill))}
-              onSet={(value) => onSet({ skill, value })}
-            />
-          ))}
-        </View>
-        <TouchableOpacity onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} accessibilityRole="button" accessibilityLabel={`Score ${score}%. Tap to set all skills`}>
-          <ScoreRing score={score} />
-        </TouchableOpacity>
+      <View style={styles.skills}>
+        {SKILLS.map((skill, i) => (
+          <SkillRow
+            key={skill}
+            state={states[i]}
+            skill={skill}
+            editing={editing === skill}
+            onEdit={() => setEditing((e) => (e === skill ? null : skill))}
+            onSet={(value) => onSet({ skill, value })}
+          />
+        ))}
       </View>
+      <TotalRow score={score} onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} />
       {editing === 'all' && <SetButtons value={sharedValue(states)} label="all skills" alignEnd onSet={(value) => onSet({ value })} />}
     </View>
   );
@@ -372,20 +359,22 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
 const styles = StyleSheet.create({
   container: { backgroundColor: Colors.surface, borderRadius: 12, padding: 12, gap: 8 },
   all: { gap: 2 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  skills: { flex: 1, gap: 8 },
+  skills: { gap: 8 },
   skillRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  skillName: { width: 70, fontSize: 13, color: Colors.text },
+  skillHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skillName: { width: 104, fontSize: 13, color: Colors.text },
   noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   skillNote: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
-  skillValue: { width: 26, fontSize: 12, color: Colors.textSecondary, textAlign: 'right' },
+  total: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.border },
+  totalName: { color: Colors.textSecondary },
+  totalBar: { flex: 1, flexDirection: 'row' },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
   faded: { opacity: 0.45 },
   senseRow: { paddingLeft: 9 },
   senseElbow: { width: 9, height: 10, marginTop: -8, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: Colors.textMuted, borderBottomLeftRadius: 3 },
-  senseName: { width: 62, fontSize: 12, color: Colors.textSecondary },
+  senseName: { width: 104, fontSize: 12, color: Colors.textSecondary },
   senseSwitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 6 },
   senseSwitchLabel: { fontSize: 12, color: Colors.textSecondary },
   // Shaped like TabSwitch, the one switch look across the app (LYR-183)

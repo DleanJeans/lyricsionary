@@ -29,6 +29,7 @@ import { answerOptionIpa, pickResultOptions, type PickResultOption } from '../ut
 import { heldOptionWord } from '../utils/heldOption';
 import { mustCapitalize } from '../languages/german/nouns';
 import { Text, TextInput } from './Text';
+import { Fly } from './GuessFlight';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { refreshedOption } from '../utils/quizOptionRefresh';
 import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
@@ -916,7 +917,7 @@ export function QuickNote({ note, bare = false, children }: { note: string; /** 
 }
 
 /** What the answer moved: a row with a step bar for each skill it changed, then the word's score on its own row */
-export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { from: WordEntry; entry: WordEntry; /** A right answer just given: skills it takes to 100% are celebrated over the rows (LYR-430) */ celebrate?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
+export function LevelTrack({ from, entry, tested, quick, celebrate = false, flight = false }: { /** The meaning guess's: the Meaning row glides in from the question's (LYR-537) */ flight?: boolean; from: WordEntry; entry: WordEntry; /** A right answer just given: skills it takes to 100% are celebrated over the rows (LYR-430) */ celebrate?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The quiz type's skills, so one that didn't move still shows and says why */ tested?: { type: string | undefined; correct: boolean } }) {
   const before = skillScores(from);
   const after = skillScores(entry);
   const setWordSkill = useStore((s) => s.setWordSkill);
@@ -950,11 +951,15 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { 
         return (
           <View key={skill}>
           <TouchableOpacity activeOpacity={0.7} style={styles.gainRow} onLongPress={() => setEditing((e) => (e === skill ? null : skill))} delayLongPress={350} accessibilityLabel={`${nameOf(skill)} ${now}%. Hold to set it`}>
-            <View ref={(node) => { party.icons.current[skill] = node; }} collapsable={false}>
-              <Ionicons name={now >= 100 && !party.waiting.includes(skill) ? FULL_ICONS[skill] : (SKILL_ICONS[skill] as any)} size={16} color={color} />
-            </View>
-            <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${nameOf(skill)} ${now}%`}</Text>
-            <StepBar before={was} after={now} />
+            <Fly piece={flight && skill === 'meaning' ? 'meaning' : undefined} style={styles.gainHead}>
+              <View ref={(node) => { party.icons.current[skill] = node; }} collapsable={false}>
+                <Ionicons name={now >= 100 && !party.waiting.includes(skill) ? FULL_ICONS[skill] : (SKILL_ICONS[skill] as any)} size={16} color={color} />
+              </View>
+              <Text style={[styles.gainName, { color }]} numberOfLines={1}>{`${nameOf(skill)} ${now}%`}</Text>
+            </Fly>
+            <Fly piece={flight && skill === 'meaning' ? 'bar' : undefined} stretch style={styles.gainBar}>
+              <StepBar before={was} after={now} />
+            </Fly>
             <Text style={[styles.gainChip, { color, backgroundColor: same ? 'rgba(255, 255, 255, 0.06)' : now > was ? 'rgba(0, 184, 148, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>{same ? '+0' : signed(now - was)}</Text>
           </TouchableOpacity>
           {editing === skill && (
@@ -971,9 +976,13 @@ export function LevelTrack({ from, entry, tested, quick, celebrate = false }: { 
       })}
       {moved.length > 0 && <View style={styles.gainDivider} />}
       <View style={styles.gainRow}>
-        <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
-        <Text style={[styles.gainName, { color: Colors.textSecondary }]} numberOfLines={1}>{`Score ${scoreAfter}%`}</Text>
-        <ScoreBar from={scoreBefore} to={scoreAfter} />
+        <Fly piece={flight ? 'total' : undefined} style={styles.gainHead}>
+          <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
+          <Text style={[styles.gainName, { color: Colors.textSecondary }]} numberOfLines={1}>{`Total ${scoreAfter}%`}</Text>
+        </Fly>
+        <Fly piece={flight ? 'totalBar' : undefined} stretch style={styles.gainBar}>
+          <ScoreBar from={scoreBefore} to={scoreAfter} />
+        </Fly>
         <Text style={[styles.gainChip, styles.scoreChip]}>{scoreBefore !== scoreAfter ? signed(scoreAfter - scoreBefore, '%') : '+0%'}</Text>
       </View>
       </CoveredByStage>
@@ -1249,6 +1258,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  gainHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gainBar: { flex: 1, flexDirection: 'row' },
   gainName: {
     width: 118,
     fontSize: 14,

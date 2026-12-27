@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View, Text as RNText } from 'react-native';
 import { Swipeable, type GestureType } from 'react-native-gesture-handler';
 import { ListenFromHere } from './ListenBar';
+import { Morph } from './GuessFlight';
 import LanguagePill from './LanguagePill';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
@@ -386,15 +387,17 @@ function WordCard({
               <View style={styles.wordActions}>
                 {onListen && <ListenFromHere onPress={onListen} style={styles.listen} />}
                 {!quizPending && (
-                  <TouchableOpacity
-                    style={styles.lookUpButton}
-                    onPress={handleCardPress}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Look up ${item.word}`}
-                  >
-                    <Ionicons name="search" size={16} color={Colors.white} />
-                    <Text style={styles.lookUpText}>Look up</Text>
-                  </TouchableOpacity>
+                  <Morph piece="button" color={Colors.primary} fromColor={Colors.primary} label="Check" style={styles.lookUp}>
+                    <TouchableOpacity
+                      style={[styles.lookUpButton, styles.lookUpClear]}
+                      onPress={handleCardPress}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Look up ${item.word}`}
+                    >
+                      <Ionicons name="search" size={16} color={Colors.white} />
+                      <Text style={styles.lookUpText}>Look up</Text>
+                    </TouchableOpacity>
+                  </Morph>
                 )}
               </View>
             )}
@@ -870,7 +873,10 @@ const styles = StyleSheet.create({
   },
   wordActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   listen: { minHeight: 36, flexGrow: 1 },
+  lookUp: { flexGrow: 1 },
   lookUpButton: { ...ui.buttonCompact, flexGrow: 1 },
+  // Its fill is drawn behind it, so it can grow out of the guess's Check (LYR-537)
+  lookUpClear: { backgroundColor: 'transparent' },
   lookUpText: {
     color: Colors.white,
     fontSize: 14,

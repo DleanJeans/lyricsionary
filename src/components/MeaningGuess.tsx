@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Platform, TextInput as RNTextInput, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { captureFlight, Fly, FLIGHT_MS, Morph, Struck } from './GuessFlight';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
@@ -46,6 +47,11 @@ function typingSomewhere() {
   const at = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
   return !!at && (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.isContentEditable);
 }
+
+const RIGHT_TINT = 'rgba(0, 184, 148, 0.12)';
+const WRONG_TINT = 'rgba(255, 107, 107, 0.12)';
+// The result's own words, once the flying ones are on their way
+const fadeAfter = FadeIn.duration(FLIGHT_MS).delay(FLIGHT_MS / 3);
 
 /**
  * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
@@ -101,11 +107,28 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     busy.current = false;
     // The answer shows with the whole card in sight
     Keyboard.dismiss();
+    await captureAnswer(boxRef.current, typedRef.current);
     onAnswer(right ? 100 : 0, typed.trim(), other);
   };
 
-  const checkPick = () => {
-    if (quiz && picked !== null) onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked]);
+  // Where the question's pieces are, for the result's to glide from (LYR-537)
+  const boxRef = useRef<View>(null);
+  const typedRef = useRef<View>(null);
+  const checkRef = useRef<View>(null);
+  const optionRefs = useRef<(View | null)[]>([]);
+  const meaningRef = useRef<View>(null);
+  const barRef = useRef<View>(null);
+  const totalRef = useRef<View>(null);
+  const totalBarRef = useRef<View>(null);
+  const captureAnswer = (box: View | null, word: View | null) =>
+    captureFlight(rootRef.current, { box, word, button: checkRef.current, meaning: meaningRef.current, bar: barRef.current, total: totalRef.current, totalBar: totalBarRef.current });
+
+  const checkPick = async () => {
+    if (!quiz || picked === null || busy.current) return;
+    busy.current = true;
+    await captureAnswer(optionRefs.current[picked], optionRefs.current[picked]);
+    busy.current = false;
+    onAnswer(picked === quiz.answerIndex ? 50 : 0, quiz.options[picked]);
   };
 
   // Wide: the answer box takes the focus once the quiz is in (LYR-458), unless something else is being typed in.
@@ -151,7 +174,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     if (!picking || !quiz || inField) return;
     const action = quizKeyAction(e.key, quiz.options.length);
     if (action?.type === 'pick') act(() => setPicked(action.index));
-    else if (action && picked !== null && !e.repeat) act(checkPick);
+    else if (action && picked !== null && !e.repeat) act(() => void checkPick());
   };
   useEffect(() => {
     if (!keyed || typeof window === 'undefined') return;
@@ -165,31 +188,61 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     const right = result.points > 0;
     // The meaning typed is the one named, not the one asked about
     const named = result.other ?? { text: sense.answer, partOfSpeech: sense.partOfSpeech };
+    const isNamed = !!result.given && guessMatches(result.given, [named.text]);
     return (
       <View style={styles.container} ref={rootRef}>
-        {/* The question fades into its result (LYR-537) */}
-        <Animated.View entering={FadeIn.duration(250)} style={styles.result}>
-          <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
-            <Text style={styles.verdictText}>
-              {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
+        {/* The question's pieces move into the result's (LYR-537) */}
+        <View>
+        <Morph
+          piece="box"
+          color={right ? RIGHT_TINT : WRONG_TINT}
+          border={right ? Colors.success : Colors.danger}
+          fromColor={Colors.background}
+          fromBorder={Colors.primary}
+          style={StyleSheet.absoluteFill}
+        >
+          {null}
+        </Morph>
+        <View style={styles.verdict}>
+          <Animated.View entering={fadeAfter}>
+            <Text style={styles.verdictText}>{right ? 'Right!' : result.given ? "Not quite. It's" : "It's"}</Text>
+          </Animated.View>
+          {/* The typed word itself becomes the meaning's when it is that */}
+          <Animated.View entering={isNamed ? undefined : fadeAfter} style={styles.named}>
+            <Fly piece={isNamed ? 'word' : undefined}>
               <Text style={[styles.verdictText, styles.bold]}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
-              {named.partOfSpeech ? <Text style={styles.type}>{`  ${named.partOfSpeech}`}</Text> : null}
-            </Text>
-          </View>
-          {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}
-          <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} />
-          {!right && !!result.given && (
+            </Fly>
+          </Animated.View>
+          {named.partOfSpeech ? (
+            <Animated.View entering={fadeAfter}>
+              <Text style={styles.type}>{named.partOfSpeech}</Text>
+            </Animated.View>
+          ) : null}
+        </View>
+        </View>
+        {!right && !!result.given && <Struck style={styles.struck}>{result.given}</Struck>}
+        {/* Right with another word, e.g. a synonym: it moves below the box, as it is */}
+        {right && !isNamed && !!result.given && (
+          <Fly piece="word" style={styles.given}>
+            <Text style={styles.struck}>{result.given}</Text>
+          </Fly>
+        )}
+        <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} flight />
+        {!right && !!result.given && (
+          <Animated.View entering={fadeAfter}>
             <TouchableOpacity style={styles.link} onPress={() => onAnswer(100, result.given)} hitSlop={8} accessibilityRole="button" accessibilityLabel="My answer was right">
               <Text style={styles.overrideText}>My answer was right</Text>
             </TouchableOpacity>
-          )}
-          {onOpenEditor && (
-            <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={openMeanings} accessibilityRole="button">
+          </Animated.View>
+        )}
+        {onOpenEditor && (
+          <Morph piece="button" color={Colors.primary} fromColor={Colors.primary} label="Check">
+            <TouchableOpacity style={[styles.checkFull, styles.lookUp]} onPress={openMeanings} accessibilityRole="button">
               <Text style={styles.checkText}>Look up</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.white} />
             </TouchableOpacity>
-          )}
-        </Animated.View>
+          </Morph>
+        )}
       </View>
     );
   }
@@ -209,6 +262,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             {quiz.options.map((option, i) => (
               <TouchableOpacity
                 key={option}
+                ref={(node) => { optionRefs.current[i] = node; }}
                 style={[styles.option, keyed && styles.optionKeyed, picked === i && styles.optionOn]}
                 onPress={() => setPicked(i)}
                 accessibilityRole="radio"
@@ -220,9 +274,10 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             ))}
           </View>
           <TouchableOpacity
+            ref={checkRef}
             style={[styles.check, styles.checkFull, picked === null && styles.disabled]}
             disabled={picked === null}
-            onPress={checkPick}
+            onPress={() => void checkPick()}
             accessibilityRole="button"
             accessibilityLabel="Check answer"
           >
@@ -232,7 +287,13 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       ) : (
         <>
           <View style={styles.row}>
-            <View style={styles.inputBox}>
+            <View ref={boxRef} collapsable={false} style={styles.inputBox}>
+              {/* Unseen, to know where the typed word is */}
+              <View style={styles.typedPlace} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <View ref={typedRef} collapsable={false}>
+                  <Text style={styles.typedText} numberOfLines={1}>{typed}</Text>
+                </View>
+              </View>
               <TextInput
                 ref={inputRef}
                 style={styles.input}
@@ -269,6 +330,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
               )}
             </View>
             <TouchableOpacity
+              ref={checkRef}
               style={[styles.check, (!typed.trim() || checking) && styles.disabled]}
               disabled={!typed.trim() || checking}
               onPress={() => void checkTyped()}
@@ -296,13 +358,16 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           <SkipButton onPress={skipQuiz} />
         </Collapse>
       )}
-      <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} />
+      {/* What the result has no place for fades out */}
+      <Animated.View exiting={FadeOut.duration(150)}>
+        <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} meaningRef={meaningRef} barRef={barRef} totalRef={totalRef} totalBarRef={totalBarRef} />
+      </Animated.View>
     </View>
   );
 }
 
 /** Under the unanswered quiz, for a word that's already known: its skills to set, and Ignore (LYR-508) */
-function KnownWord({ entry, ignoreLanguage, wide, onSetSkills }: { entry: WordEntry; ignoreLanguage: string; wide: boolean; onSetSkills?: () => void }) {
+function KnownWord({ entry, ignoreLanguage, wide, onSetSkills, meaningRef, barRef, totalRef, totalBarRef }: { entry: WordEntry; ignoreLanguage: string; wide: boolean; onSetSkills?: () => void; meaningRef: React.RefObject<View | null>; barRef: React.RefObject<View | null>; totalRef: React.RefObject<View | null>; totalBarRef: React.RefObject<View | null> }) {
   const setWordSkill = useStore((s) => s.setWordSkill);
   const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -323,6 +388,10 @@ function KnownWord({ entry, ignoreLanguage, wide, onSetSkills }: { entry: WordEn
         entry={entry}
         bare
         showAll
+        meaningRef={meaningRef}
+        barRef={barRef}
+        totalRef={totalRef}
+        totalBarRef={totalBarRef}
         onSetSkill={(skill, value, meaning) => {
           onSetSkills?.();
           void setWordSkill(entry.id, skill, value, meaning);
@@ -441,7 +510,7 @@ const styles = StyleSheet.create({
   },
   check: { backgroundColor: Colors.primary, borderRadius: Radius.tile, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   checkFull: { paddingVertical: 11 },
-  checkText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
+  checkText: { color: Colors.white, fontWeight: '600', fontSize: 14 },
   disabled: { opacity: 0.5 },
   pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, paddingHorizontal: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: 10 },
   pickText: { color: Colors.primaryLight, fontWeight: '700', fontSize: 14 },
@@ -457,11 +526,15 @@ const styles = StyleSheet.create({
   optionTextKeyed: { flexShrink: 1, minWidth: 0, textAlign: 'left' },
   link: { alignSelf: 'center', paddingVertical: 4 },
   overrideText: { color: Colors.primaryLight, fontSize: 13, textDecorationLine: 'underline' },
-  verdict: { borderWidth: 1, borderRadius: Radius.tile, padding: 11 },
-  right: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.12)' },
-  wrong: { borderColor: Colors.danger, backgroundColor: 'rgba(255, 107, 107, 0.12)' },
+  // Its words in a row, so the meaning's can move in on its own; the box is drawn behind
+  verdict: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'baseline', columnGap: 4, borderWidth: 1, borderColor: 'transparent', padding: 11 },
+  named: { flexShrink: 1 },
+  given: { alignSelf: 'center' },
+  lookUp: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  typedPlace: { position: 'absolute', left: 12, top: 0, bottom: 0, justifyContent: 'center', opacity: 0 },
+  typedText: { fontSize: 16 },
   verdictText: { fontSize: 15, color: Colors.text, textAlign: 'center' },
   bold: { fontWeight: '700' },
   type: { fontSize: 12, color: Colors.textSecondary },
-  struck: { textAlign: 'center', color: Colors.textMuted, textDecorationLine: 'line-through', fontSize: 14 },
+  struck: { textAlign: 'center', color: Colors.textMuted, fontSize: 14 },
 });

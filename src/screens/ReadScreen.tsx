@@ -209,7 +209,9 @@ export default function ReadScreen() {
   const downloadingBeside = useDriveBooks((s) => (besideId ? s.downloading[besideId] !== undefined : false));
   const [chapter, setChapter] = useState(book?.position.chapter ?? 0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
-  const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number } | null>(null);
+  const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number; fromNewWords?: boolean } | null>(null);
+  // The new words whose blurred meaning was tapped into sight in the right panel (LYR-509)
+  const [shownMeanings, setShownMeanings] = useState<ReadonlySet<string>>(() => new Set());
   // The paragraphs on screen (of this book, and the first of the version beside it, LYR-217)
   const [visible, setVisible] = useState<{ from: number; to: number; besideFrom?: number } | null>(null);
   // The toolbar's pills (LYR-214): search, pick words and Book settings, as in Learn
@@ -687,7 +689,10 @@ export default function ReadScreen() {
   const quizCooling = useQuizCooldown(selectedTap, selectedEntry, navigation);
   // No meaning quiz while the answer is in sight: the meanings above the words, or the version beside,
   // whose matching sentence is readable once a word is tapped, blurred or not
-  const quizGivenAway = meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false);
+  // A word opened from the new words list, where it was blurred, is asked whatever the page shows (LYR-509)
+  const quizGivenAway =
+    (!!selected && shownMeanings.has(selected.word.toLowerCase())) ||
+    (!selected?.fromNewWords && meaningQuizHidden(showMeaning, shownPaired && !!selected && !!pairedSentence.get(selected.line), false));
   // Wide: the quiz comes before the Word Editor, in its place (LYR-444)
   const guess = useLookupQuiz({
     entry: selectedEntry,
@@ -880,7 +885,7 @@ export default function ReadScreen() {
   });
 
   const pressWord = useCallback(
-    (paragraph: number, sentence: number, tapped: string, occurrence: number) => {
+    (paragraph: number, sentence: number, tapped: string, occurrence: number, fromNewWords?: boolean) => {
       if (!book) return;
       // Words apart, e.g. hört … auf, keep the … between them, which cleaning a single word takes out
       const cleaned = isSplitPhrase(tapped) ? tapped : cleanLyricWord(tapped);
@@ -901,7 +906,7 @@ export default function ReadScreen() {
       setListenSheet((shown) => shown && 'closing');
       autoSavedWordRef.current = null;
       clearAutoSaved();
-      setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence });
+      setSelected({ word: cleaned, line: bookLineIndex(paragraph, sentence), occurrence, fromNewWords });
       const saved = findSavedWord(useStore.getState().words, cleaned, languages[0] ?? '');
       // Narrow: the word opens in the sheet (as in a song's Learn), whose Look up button opens Word Details.
       // Wide: Word Details opens in the right panel at once
@@ -2039,7 +2044,9 @@ export default function ReadScreen() {
       language={languages[0]}
       translationOf={(line) => pairedSentence.get(line)}
       isPending={preload.isPending}
-      onPress={(item) => pressWord(item.paragraph, item.sentence, item.word, 1)}
+      shown={shownMeanings}
+      onShow={(word) => setShownMeanings((set) => new Set(set).add(word))}
+      onPress={(item) => pressWord(item.paragraph, item.sentence, item.word, 1, true)}
     />
   ) : (
     wordEditor

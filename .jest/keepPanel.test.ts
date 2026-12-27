@@ -28,3 +28,22 @@ describe('keep right panel open (LYR-473)', () => {
     expect(words[2]).toMatchObject({ paragraph: 1, sentence: 1 });
   });
 });
+
+// LYR-509: the list's meanings are blurred until tapped, so they can be guessed first
+describe('blurred meanings in New words here', () => {
+  const read = (path: string) => require('fs').readFileSync(require('path').join(__dirname, '..', 'src', path), 'utf8');
+
+  it('blurs a meaning until it is tapped, apart from the row that opens the word', () => {
+    const panel = read('components/NewWordsPanel.tsx');
+    expect(panel).toContain('const blurred = !!found && !shown.has(item.word.toLowerCase());');
+    expect(panel).toContain('onPress={() => onShow(item.word.toLowerCase())}');
+    expect(panel).toContain('onPress={() => onPress(item)}');
+  });
+
+  it('guesses a word opened while blurred, and not one whose meaning was shown', () => {
+    const screen = read('screens/ReadScreen.tsx');
+    expect(screen).toContain('shownMeanings.has(selected.word.toLowerCase())) ||');
+    expect(screen).toContain('!selected?.fromNewWords && meaningQuizHidden(');
+    expect(screen).toContain('pressWord(item.paragraph, item.sentence, item.word, 1, true)');
+  });
+});

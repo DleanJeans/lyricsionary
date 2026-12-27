@@ -1,4 +1,5 @@
 import { toGerund } from './definitionHighlight';
+import { normalizePartOfSpeech, type PartOfSpeech } from './partOfSpeech';
 import { isGivenNameDefinition, nameMeaning } from './givenName';
 import { isLanguage } from '../languages';
 import { chineseTraditionalSpellings, getChineseSeeTarget, isChineseLanguage, parseChineseSeeTarget } from '../languages/chinese';
@@ -758,26 +759,28 @@ function getInflectionLemma(definition: string): string | undefined {
 /**
  * The one word a page's senses in a language are all forms of. A page with a meaning of its own (weiß "white",
  * beside its form of wissen), or with forms of two different words, has none, as the line decides which it is.
+ * With the type the word was saved as, only that type's senses count, when the page has any: éternelle saved as an
+ * adjective is a form of éternel, though the noun is a flower.
  */
-export function parseBaseForm(response: unknown, language: string): string | undefined {
+export function parseBaseForm(response: unknown, language: string, partOfSpeech?: PartOfSpeech): string | undefined {
   if (!response || typeof response !== 'object') return undefined;
   const target = getWiktionaryLanguage(language).toLowerCase();
   const lemmas = new Set<string>();
   // The forms listed under "inflection of prêter:", which the API repeats as definitions of their own
   const subForms = new Set<string>();
-  for (const sections of Object.values(response as Record<string, DefinitionSection[]>)) {
-    if (!Array.isArray(sections)) continue;
-    for (const section of sections) {
-      if (section.language?.toLowerCase() !== target) continue;
-      for (const { definition: rawDefinition } of section.definitions ?? []) {
-        const definition = rawDefinition && removeQuotations(rawDefinition);
-        const text = definition ? stripDefinitionHtml(definition) : '';
-        if (!definition || !text || subForms.has(text) || isPlaceholderDefinition(definition)) continue;
-        const lemma = getInflectionLemma(definition);
-        if (!lemma) return undefined;
-        lemmas.add(lemma);
-        for (const [, item] of definition.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) subForms.add(stripDefinitionHtml(item));
-      }
+  const all = Object.values(response as Record<string, DefinitionSection[]>)
+    .flatMap((sections) => (Array.isArray(sections) ? sections : []))
+    .filter((section) => section.language?.toLowerCase() === target);
+  const ofType = partOfSpeech ? all.filter((section) => normalizePartOfSpeech(section.partOfSpeech) === partOfSpeech) : [];
+  for (const section of ofType.length ? ofType : all) {
+    for (const { definition: rawDefinition } of section.definitions ?? []) {
+      const definition = rawDefinition && removeQuotations(rawDefinition);
+      const text = definition ? stripDefinitionHtml(definition) : '';
+      if (!definition || !text || subForms.has(text) || isPlaceholderDefinition(definition)) continue;
+      const lemma = getInflectionLemma(definition);
+      if (!lemma) return undefined;
+      lemmas.add(lemma);
+      for (const [, item] of definition.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) subForms.add(stripDefinitionHtml(item));
     }
   }
   return lemmas.size === 1 ? [...lemmas][0] : undefined;
@@ -787,9 +790,9 @@ export function parseBaseForm(response: unknown, language: string): string | und
  * The base form to set for a word, following chains of forms to their end. Resolves undefined when the word
  * has none, and rejects when its page can't be read.
  */
-export async function readWiktionaryBaseForm(word: string, language: string): Promise<string | undefined> {
+export async function readWiktionaryBaseForm(word: string, language: string, partOfSpeech?: PartOfSpeech): Promise<string | undefined> {
   // Ahead of the other lookups: it takes a few requests one after another, and the open word shows it (LYR-500)
-  const baseOfTitle = async (title: string) => parseBaseForm(await fetchDefinitionResponse(title, true), language);
+  const baseOfTitle = async (title: string) => parseBaseForm(await fetchDefinitionResponse(title, true), language, partOfSpeech);
   let base = await baseOfTitle(word);
   // A capitalized word, e.g. first in a line, whose own page is missing
   if (!base && word !== word.toLowerCase() && !(await fetchDefinitionResponse(word))) base = await baseOfTitle(word.toLowerCase());

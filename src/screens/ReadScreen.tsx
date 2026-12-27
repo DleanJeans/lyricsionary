@@ -27,7 +27,7 @@ import { useLookupQuiz } from '../hooks/useLookupQuiz';
 import LookupQuizPanel from '../components/LookupQuizPanel';
 import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
-import LemmaMergeHint from '../components/LemmaMergeHint';
+import { useAutoBaseForm } from '../hooks/useAutoBaseForm';
 import Toast from '../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasNavigationBar, setNavigationBarHidden } from '../utils/navigationBar';
@@ -691,6 +691,7 @@ export default function ReadScreen() {
     return () => clearTimeout(timer);
   }, [removedWord]);
   const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
+  useAutoBaseForm(selectedEntry);
   const selectedSentence = selected ? lineText(selected.line) : undefined;
   const noteSelected = !!selected && isNoteParagraph(Math.floor(selected.line / 1000));
   const cardBook = book && selected ? { bookId: book.id, bookTitle: savedTitle, bookAt: placeOf(Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
@@ -2500,7 +2501,6 @@ export default function ReadScreen() {
 
       {!isWide && selected && !markMode && (
         <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} onHeight={setSheetHeight} resetKey={selected.word} pulledUp={guess.pending} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
-          {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
             word={selected.word}
             entry={selectedEntry ?? null}

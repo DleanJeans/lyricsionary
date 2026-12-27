@@ -13,6 +13,16 @@ const inflection = (lemma: string) =>
   `<span class="form-of-definition use-with-mention">inflection of ${link(lemma)}:</span><ol><li><span class="form-of-definition use-with-mention">third-person singular present</span></li></ol>`;
 const page = (...definitions: string[]) => ({ de: [{ language: 'German', partOfSpeech: 'Verb', definitions: definitions.map((definition) => ({ definition })) }] });
 
+// An adjective form that's also a noun of its own, as fr éternelle
+function eternelle() {
+  return {
+    fr: [
+      { language: 'French', partOfSpeech: 'Adjective', definitions: [{ definition: `<span class="form-of-definition use-with-mention">feminine singular of ${link('éternel')}</span>` }] },
+      { language: 'French', partOfSpeech: 'Noun', definitions: [{ definition: '<a href="/wiki/everlasting">everlasting flower</a>' }] },
+    ],
+  };
+}
+
 const pages: Record<string, unknown> = {
   fragt: page(inflection('fragen')),
   fragen: page('to <a href="/wiki/ask">ask</a>'),
@@ -22,6 +32,8 @@ const pages: Record<string, unknown> = {
   geht: page(inflection('gehen')),
   steht: page(inflection('stehen')),
   leben: page('to <a href="/wiki/live">live</a>'),
+  'éternelle': eternelle(),
+  'éternel': page('<a href="/wiki/eternal">eternal</a>'),
 };
 // Holds up reading whole pages, where the IPA and recordings are
 let pagesRead = Promise.resolve();
@@ -58,6 +70,44 @@ describe('parseBaseForm', () => {
     expect(parseBaseForm(page('<a href="/wiki/white">white</a>', inflection('wissen')), 'German')).toBeUndefined();
     expect(parseBaseForm(page(inflection('wissen'), inflection('weißen')), 'German')).toBeUndefined();
     expect(parseBaseForm(page(`<span class="form-of-definition use-with-mention">alternative spelling of ${link('heiß')}</span>`), 'German')).toBeUndefined();
+  });
+});
+
+// LYR-559: what the "form of éternel · Set base" bar offered is set by itself
+describe('the base form of a word tapped in Learn or Read', () => {
+  const words = () => useStore.getState().words;
+  const save = async (word: string, partOfSpeech?: 'adjective' | 'noun') => {
+    await useStore.getState().addOrUpdateWord(word, 'French', '', partOfSpeech ? [{ context: '', definition: 'x', partOfSpeech }] : []);
+    return words().find((w) => w.word === word)!;
+  };
+  beforeEach(() => useStore.setState({ words: [] }));
+
+  it('reads only the senses of the type the word was saved as', () => {
+    expect(parseBaseForm(eternelle(), 'French')).toBeUndefined();
+    expect(parseBaseForm(eternelle(), 'French', 'adjective')).toBe('éternel');
+    expect(parseBaseForm(eternelle(), 'French', 'noun')).toBeUndefined();
+    expect(parseBaseForm(eternelle(), 'French', 'verb')).toBeUndefined();
+  });
+
+  it('is set when the base word is saved and the type fits', async () => {
+    const base = await save('éternel', 'adjective');
+    const form = await save('éternelle', 'adjective');
+    expect(await autoSetBaseForm(form.id, { savedOnly: true })).toBe(true);
+    expect(words().find((w) => w.id === form.id)!.baseId).toBe(base.id);
+  });
+
+  it('is left unset for the other type or an unknown one', async () => {
+    await save('éternel', 'adjective');
+    const form = await save('éternelle', 'noun');
+    expect(await autoSetBaseForm(form.id, { savedOnly: true })).toBe(false);
+    await useStore.getState().updateWordEntry(form.id, { contexts: [] });
+    expect(await autoSetBaseForm(form.id, { savedOnly: true })).toBe(false);
+  });
+
+  it("doesn't save a base word that isn't saved", async () => {
+    const form = await save('éternelle', 'adjective');
+    expect(await autoSetBaseForm(form.id, { savedOnly: true })).toBe(false);
+    expect(words()).toHaveLength(1);
   });
 });
 

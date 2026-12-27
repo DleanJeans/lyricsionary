@@ -136,7 +136,7 @@ import { fullFormsFor } from '../utils/phraseEntry';
 import { getGermanExpandedForm } from '../languages/german/clipped';
 import { findWordSpots, stepWordSpot } from '../utils/wordLines';
 import WordSpotStepper from '../components/WordSpotStepper';
-import LemmaMergeHint from '../components/LemmaMergeHint';
+import { useAutoBaseForm } from '../hooks/useAutoBaseForm';
 import WarmUpCard from '../components/WarmUpCard';
 import { useWarmUp } from '../hooks/useWarmUp';
 import { openSong } from '../navigation/navigationRef';
@@ -1824,6 +1824,7 @@ export default function LearnScreen() {
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled
   const selectedWordEntry0 = selectedWord ? findSelectedEntry(selectedWord) ?? null : null;
+  useAutoBaseForm(selectedWordEntry0);
   const savedNeedsIpa = !!selectedWordEntry0 && !selectedWordEntry0.pronunciation?.trim() &&
     !selectedWordEntry0.contexts?.some((c) => c.ipa?.trim());
   const savedNeedsIpaId = savedNeedsIpa ? selectedWordEntry0!.id : null;
@@ -2458,20 +2459,16 @@ export default function LearnScreen() {
               onStep={goToWordSpot}
             />
           )}
-          {selectedWordEntry && <LemmaMergeHint entry={selectedWordEntry} />}
         </>
-      ) : (wordSpots.length > 1 || selectedWordEntry) && (
-        // In the sheet, the merge hint and the song's other lines with the word share one row
+      ) : wordSpots.length > 1 && !selectedWordEntry && (
+        // In the sheet, the song's other lines with a word not saved yet
         <View style={styles.sheetTopRow}>
-          {selectedWordEntry && <LemmaMergeHint entry={selectedWordEntry} compact />}
-          {wordSpots.length > 1 && !selectedWordEntry && (
-            <WordSpotStepper
-              count={wordSpots.length}
-              index={wordSpotIndex}
-              onStep={goToWordSpot}
-              compact
-            />
-          )}
+          <WordSpotStepper
+            count={wordSpots.length}
+            index={wordSpotIndex}
+            onStep={goToWordSpot}
+            compact
+          />
         </View>
       )}
       {splitPhraseHint}

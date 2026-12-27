@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import AccentKeys from './AccentKeys';
+import AccentKeys, { useInputCursor } from './AccentKeys';
+import { quizKeyboardType } from '../utils/quizKeyboard';
 import BusyTouchable from './BusyTouchable';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
@@ -74,6 +75,7 @@ export default function LineTypingQuiz({
   const [typed, setTyped] = useState<string>(saved?.typed ?? '');
   // The line's box, for the special letter keys to type at its cursor
   const inputRef = useRef<TextInput>(null);
+  const { cursor, onSelectionChange } = useInputCursor();
   const [result, setResult] = useState<LineTypingResult | null>(saved?.result ?? null);
   // Answered here and now, not brought back answered
   const live = useRef(!saved?.result);
@@ -273,6 +275,8 @@ export default function LineTypingQuiz({
         multiline
         autoCapitalize="none"
         autoCorrect={false}
+        keyboardType={quizKeyboardType(language)}
+        onSelectionChange={onSelectionChange}
         autoFocus={mode === 'translate'}
         blurOnSubmit
         onSubmitEditing={() => check()}
@@ -281,7 +285,7 @@ export default function LineTypingQuiz({
         placeholderTextColor={Colors.textMuted}
         accessibilityLabel="The line"
       />
-      <AccentKeys language={language} value={typed} onChange={changeTyped} inputRef={inputRef} />
+      <AccentKeys language={language} value={typed} onChange={changeTyped} inputRef={inputRef} cursor={cursor} />
       {bonus ? <QuickBonusBar label={bonus} limit={easyLimit(LINE_TYPE_IDS[mode])} timer={timer} picks={false} /> : null}
       <View style={styles.buttons}>
         {mode === 'listen' ? (

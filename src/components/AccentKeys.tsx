@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
@@ -12,26 +12,42 @@ interface AccentKeysProps {
   onChange: (text: string) => void;
   /** The answer box; on web its node is the DOM input, whose cursor the keys type at */
   inputRef: React.RefObject<any>;
+  /** Where a phone's box has its cursor, from useInputCursor */
+  cursor: React.RefObject<Cursor | null>;
+}
+
+type Cursor = { start: number; end: number };
+
+/** A phone's box can't be asked where its cursor is, so it is noted as it moves: give the box onSelectionChange */
+export function useInputCursor() {
+  const cursor = useRef<Cursor | null>(null);
+  const onSelectionChange = useCallback((event: { nativeEvent: { selection: Cursor } }) => {
+    cursor.current = event.nativeEvent.selection;
+  }, []);
+  return { cursor, onSelectionChange };
 }
 
 /**
- * A row of special letter keys under a typing quiz's box, on web only (phone keyboards have accents).
- * A key types at the cursor and the box keeps focus; ⇧, or Shift held while clicking, types capitals.
- * The number keys 1 to 9 and 0 type the first ten keys from the keyboard; the numpad still types digits.
+ * A row of special letter keys under a typing quiz's box, also on phones, where the Android quiz keyboard
+ * has no accents (utils/quizKeyboard). A key types at the cursor and the box keeps focus; ⇧, or Shift held while clicking, types capitals.
+ * On web the number keys 1 to 9 and 0 type the first ten keys; the numpad still types digits.
  */
-export default function AccentKeys({ language, value, onChange, inputRef }: AccentKeysProps) {
+export default function AccentKeys({ language, value, onChange, inputRef, cursor }: AccentKeysProps) {
   const [capital, setCapital] = useState(false);
   const keys = accentKeysFor(language);
 
   const type = (key: string, shift: boolean) => {
     const input = inputRef.current;
-    const start = typeof input?.selectionStart === 'number' ? input.selectionStart : value.length;
-    const end = typeof input?.selectionEnd === 'number' ? input.selectionEnd : start;
+    const start = typeof input?.selectionStart === 'number' ? input.selectionStart : cursor.current?.start ?? value.length;
+    const end = typeof input?.selectionEnd === 'number' ? input.selectionEnd : cursor.current?.end ?? start;
     const next = typeAccentKey(value, start, end, key, capital || shift);
     onChange(next.text);
+    // Noted at once, for a second key tapped before the box says where it is
+    cursor.current = { start: next.cursor, end: next.cursor };
     requestAnimationFrame(() => {
       input?.focus?.();
-      input?.setSelectionRange?.(next.cursor, next.cursor);
+      if (input?.setSelectionRange) input.setSelectionRange(next.cursor, next.cursor);
+      else input?.setSelection?.(next.cursor, next.cursor);
     });
   };
 
@@ -54,12 +70,13 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inputRef, keysKey]);
 
-  if (Platform.OS !== 'web' || keys.length === 0) return null;
+  if (keys.length === 0) return null;
+  const web = Platform.OS === 'web';
 
   return (
     <View style={styles.row} accessibilityRole="toolbar" accessibilityLabel="Special letters">
       <TouchableOpacity
-        style={[styles.key, capital && styles.keyOn]}
+        style={[styles.key, !web && styles.keyPhone, capital && styles.keyOn]}
         onPress={() => {
           setCapital((on) => !on);
           requestAnimationFrame(() => inputRef.current?.focus?.());
@@ -74,14 +91,14 @@ export default function AccentKeys({ language, value, onChange, inputRef }: Acce
       {keys.map((key, index) => (
         <TouchableOpacity
           key={key}
-          style={styles.key}
+          style={[styles.key, !web && styles.keyPhone]}
           onPress={(event) => type(key, !!(event?.nativeEvent as any)?.shiftKey)}
           accessibilityRole="button"
-          accessibilityLabel={`${TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}${shortcutLabel(index) ? `, key ${shortcutLabel(index)}` : ''}`}
+          accessibilityLabel={`${TONE_MARKS[key] ? `Tone mark ${key}` : `Type ${key}`}${web && shortcutLabel(index) ? `, key ${shortcutLabel(index)}` : ''}`}
           focusable={false}
         >
           <Text style={styles.keyText}>{capital ? capitalKey(key) : key}</Text>
-          {shortcutLabel(index) && <Text style={styles.shortcut}>{shortcutLabel(index)}</Text>}
+          {web && shortcutLabel(index) && <Text style={styles.shortcut}>{shortcutLabel(index)}</Text>}
         </TouchableOpacity>
       ))}
     </View>
@@ -105,6 +122,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Narrower on a phone, to fit the longer rows in two lines above the keyboard
+  keyPhone: {
+    minWidth: 36,
+    paddingHorizontal: 6,
   },
   keyOn: {
     backgroundColor: Colors.primary,

@@ -33,7 +33,8 @@ import { Fly } from './GuessFlight';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { refreshedOption } from '../utils/quizOptionRefresh';
 import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
-import AccentKeys from './AccentKeys';
+import AccentKeys, { useInputCursor } from './AccentKeys';
+import { quizKeyboardType } from '../utils/quizKeyboard';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
@@ -295,6 +296,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   };
   // The answer box, for the special letter keys to type at its cursor
   const typedInputRef = useRef<any>(null);
+  const { cursor, onSelectionChange } = useInputCursor();
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
   // Saying the word: the mic, Dictation in a browser without a recognizer, or none (SpeakWord.tsx, shared with Review's say-it row)
   const speech = useSpeakWord({ word: entry.word, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act });
@@ -709,6 +711,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             editable={!answered}
             autoCapitalize="none"
             autoCorrect={false}
+            keyboardType={quizKeyboardType(entry.language)}
+            onSelectionChange={onSelectionChange}
             autoFocus
             returnKeyType="done"
             placeholder="Type the word"
@@ -727,7 +731,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             </TouchableOpacity>
           )}
         </View>
-        {!answered && <AccentKeys language={entry.language} value={typedText} onChange={changeTyped} inputRef={typedInputRef} />}
+        {!answered && <AccentKeys language={entry.language} value={typedText} onChange={changeTyped} inputRef={typedInputRef} cursor={cursor} />}
         </View>
       ) : null}
       {optionGrid}

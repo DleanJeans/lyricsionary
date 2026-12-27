@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import AccentKeys from './AccentKeys';
+import AccentKeys, { useInputCursor } from './AccentKeys';
+import { quizKeyboardType } from '../utils/quizKeyboard';
 import LinePanel from './LinePanel';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
@@ -27,6 +28,7 @@ const MARK_COLORS: Record<DictationMark, string> = {
 /** Listen to a hidden line and type it, then see which words were right */
 export default function Dictation({ line, onPlay, onChecked, onClose, language = '' }: DictationProps) {
   const inputRef = useRef<TextInput>(null);
+  const { cursor, onSelectionChange } = useInputCursor();
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState<DictationResult | null>(null);
 
@@ -78,12 +80,14 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
             placeholderTextColor={Colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
+            keyboardType={quizKeyboardType(language)}
+            onSelectionChange={onSelectionChange}
             autoFocus
             onSubmitEditing={check}
             returnKeyType="done"
             accessibilityLabel="The line you hear"
           />
-          <AccentKeys language={language} value={typed} onChange={setTyped} inputRef={inputRef} />
+          <AccentKeys language={language} value={typed} onChange={setTyped} inputRef={inputRef} cursor={cursor} />
           <TouchableOpacity
             onPress={check}
             style={[styles.button, styles.checkButton, !typed.trim() && styles.disabled]}

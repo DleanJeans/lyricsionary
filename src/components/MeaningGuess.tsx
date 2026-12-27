@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
+import Collapse from './Collapse';
 import { useStore } from '../store/useStore';
 import { useWordTab } from '../store/useWordTab';
 import type { WordEntry } from '../types';
@@ -177,6 +178,8 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
 
   const canPick = !!quiz && quiz.options.length > 1;
   const skipQuiz = onOpenEditor ?? onSkip;
+  // Pick from 4 and Skip make way once an answer is typed (LYR-537); a word filled in for you isn't one
+  const answering = !!typed.trim() && typed !== meaningPrefill(entry);
   return (
     <View style={styles.container} ref={rootRef}>
       <Text style={styles.prompt}>
@@ -260,17 +263,23 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             </TouchableOpacity>
           </View>
           {canPick && (
-            <View style={styles.row}>
-              <TouchableOpacity style={[styles.pick, styles.beside]} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Pick from 4, a right pick gives 50% instead of 100%">
-                <PickLabel />
-              </TouchableOpacity>
-              {skipQuiz && <SkipButton onPress={skipQuiz} short />}
-            </View>
+            <Collapse open={!answering}>
+              <View style={styles.row}>
+                <TouchableOpacity style={[styles.pick, styles.beside]} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Pick from 4, a right pick gives 50% instead of 100%">
+                  <PickLabel />
+                </TouchableOpacity>
+                {skipQuiz && <SkipButton onPress={skipQuiz} short />}
+              </View>
+            </Collapse>
           )}
         </>
       )}
       {/* Beside Pick from 4 while that shows (LYR-537) */}
-      {skipQuiz && (picking || !canPick) && <SkipButton onPress={skipQuiz} />}
+      {skipQuiz && (picking || !canPick) && (
+        <Collapse open={picking || !answering}>
+          <SkipButton onPress={skipQuiz} />
+        </Collapse>
+      )}
       <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} />
     </View>
   );
@@ -419,7 +428,7 @@ const styles = StyleSheet.create({
   checkFull: { paddingVertical: 11 },
   checkText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   disabled: { opacity: 0.5 },
-  pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, paddingHorizontal: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10 },
+  pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, paddingHorizontal: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: 10 },
   pickText: { color: Colors.primaryLight, fontWeight: '700', fontSize: 14 },
   pickWorth: { color: Colors.primaryLight, fontWeight: '700', fontSize: 13 },
   pickWas: { color: Colors.textMuted, fontWeight: '400', fontSize: 13, textDecorationLine: 'line-through' },

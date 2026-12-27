@@ -40,7 +40,16 @@ describe('Skip beside Pick from 4 (LYR-537)', () => {
     const quiz = src('components/MeaningGuess.tsx');
     expect(quiz).toContain('{skipQuiz && <SkipButton onPress={skipQuiz} short />}');
     expect(quiz).toContain('<SkipButton onPress={onSkip} short />');
-    expect(quiz).toContain('{skipQuiz && (picking || !canPick) && <SkipButton onPress={skipQuiz} />}');
+    expect(quiz).toContain('{skipQuiz && (picking || !canPick) && (');
+  });
+
+  it('makes way, animated, while an answer is typed, though not for a filled-in word', () => {
+    const quiz = src('components/MeaningGuess.tsx');
+    expect(quiz).toContain('const answering = !!typed.trim() && typed !== meaningPrefill(entry);');
+    expect(quiz).toContain('<Collapse open={!answering}>');
+    expect(quiz).toContain('<Collapse open={picking || !answering}>');
+    // Centred when its row is taller than its text
+    expect(quiz).toContain("alignContent: 'center'");
   });
 });
 

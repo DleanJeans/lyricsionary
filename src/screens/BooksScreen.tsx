@@ -30,7 +30,7 @@ import { adoptOrphanedContexts } from '../services/adoptContexts';
 import { isReimporting, setReimportPart, useReimports } from '../store/useReimports';
 import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBook } from '../utils/books/epub';
 import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, trashFailedNotice, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
-import { libraryGroups, versionsOf } from '../utils/books/versions';
+import { libraryGroups, shownVersion, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, driveAvailable, prepareDrive, saveBooksToDrive, setUploadImports, useDriveBooks } from '../services/driveBooks';
 import { allowUpload, cancelUpload, queueUpload, trashUploadedFile, useDriveUploads } from '../services/driveUpload';
@@ -388,7 +388,7 @@ export default function BooksScreen() {
             <GridTile
               group={group}
               width={tileWidth}
-              part={downloading[first.id]}
+              downloading={downloading}
               reimporting={reimporting}
               onOpen={(b) => void open(b)}
               onMenu={setMenuBook}
@@ -757,10 +757,12 @@ const flagsOf = (book: Book) => book.languages.map((l) => getFlagForLanguage(l))
 /**
  * A book in the Books grid (LYR-243): its cover with a thin read bar, then the title (with a cloud when saved to
  * Drive), the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
- * version, with its flag and % read, opens that version.
+ * version, with its flag and % read, switches the tile to that version without opening it (LYR-535).
  */
-function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: Book[]; width: number; part?: number; reimporting: Record<string, number>; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
-  const [book] = group;
+function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { group: Book[]; width: number; downloading: Record<string, number>; reimporting: Record<string, number>; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
+  const [picked, setPicked] = useState<string>();
+  const book = shownVersion(group, picked);
+  const part = downloading[book.id];
   const away = book.notHere && part === undefined;
   const progress = bookProgress(book);
   const fill = part ?? progress;
@@ -772,10 +774,11 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
         onLongPress={() => onMenu(book)}
         accessibilityRole="button"
         accessibilityLabel={away ? `Download ${book.title}` : `Open ${book.title}`}
-        accessibilityHint={group.length > 1 ? 'Opens the version you read last. Hold for its menu.' : 'Opens the book. Hold for its menu.'}
+        accessibilityHint={group.length > 1 ? 'Opens the version shown. Hold for its menu.' : 'Opens the book. Hold for its menu.'}
       >
         <View style={away && styles.awayCover}>
-          <BookCover book={book} width={width} />
+          {/* Keyed, so a switched version never shows the last one's cover */}
+          <BookCover key={book.id} book={book} width={width} />
         </View>
         {group.length === 1 && (
           <View style={styles.tileFlag}>
@@ -809,14 +812,15 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
           ))}
           {group.length > 1 && (
             <View style={styles.tilePills}>
-              {group.map((v, i) => (
+              {group.map((v) => (
                 <TouchableOpacity
                   key={v.id}
-                  style={[styles.tilePill, i === 0 && styles.tilePillOn]}
-                  onPress={() => onOpen(v)}
+                  style={[styles.tilePill, v.id === book.id && styles.tilePillOn]}
+                  onPress={() => setPicked(v.id)}
                   onLongPress={() => onMenu(v)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Open ${v.title}`}
+                  accessibilityState={{ selected: v.id === book.id }}
+                  accessibilityLabel={`Show ${v.title}`}
                 >
                   <Text style={styles.tilePillText}>{`${flagsOf(v)} ${reimporting[v.id] !== undefined ? 'Reimporting' : v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
                 </TouchableOpacity>

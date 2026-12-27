@@ -119,3 +119,6 @@ export function libraryGroups(books: Book[]): Book[][] {
     .map((g) => g.sort((a, b) => recency(b) - recency(a)))
     .sort((a, b) => recency(b[0]) - recency(a[0]));
 }
+
+/** The version a grid tile shows (LYR-535): the one picked by its flag, else the one read last, which leads the group */
+export const shownVersion = (group: Book[], picked?: string): Book => group.find((b) => b.id === picked) ?? group[0];

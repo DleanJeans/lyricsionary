@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import type { Book } from '../src/types';
+import { shownVersion } from '../src/utils/books/versions';
 import { GRID_GAP, GRID_TILE_MIN_WIDTH, gridColumns, gridTileWidth } from '../src/utils/books/columns';
 import { pillsFill } from '../src/utils/navTabs';
 import { otherBooksView, parseBooksView, useBooksView } from '../src/utils/books/booksView';
@@ -56,5 +59,24 @@ describe('Books header', () => {
     expect(pillsFill('web', true)).toBe(false);
     expect(pillsFill('web', false)).toBe(true);
     expect(pillsFill('android', true)).toBe(true);
+  });
+});
+
+// LYR-535: a flag pill switches the tile to that version without opening it
+describe('linked versions on a grid tile', () => {
+  const group = [{ id: 'fr' }, { id: 'en' }] as Book[];
+
+  it('shows the version read last, or the one picked', () => {
+    expect(shownVersion(group).id).toBe('fr');
+    expect(shownVersion(group, 'en').id).toBe('en');
+    // A picked version since unlinked or deleted
+    expect(shownVersion(group, 'de').id).toBe('fr');
+  });
+
+  it('switches on a pill tap and opens nothing', () => {
+    const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
+    const pills = screen.slice(screen.indexOf('styles.tilePills'), screen.indexOf('styles.tileMenu'));
+    expect(pills).toContain('onPress={() => setPicked(v.id)}');
+    expect(pills).not.toContain('onOpen(');
   });
 });

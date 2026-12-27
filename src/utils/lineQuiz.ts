@@ -242,15 +242,16 @@ function wordQuiz(
   const ipaText = exact ? reviewIpa(entry, context) : undefined;
   const wordAt = { start: word.start, end: word.end };
 
-  const quiz =
+  const build = (byEar: boolean) =>
     kind === 'meaning'
-      ? buildMeaningQuiz({ entry, answer: meaning!, partOfSpeech, songId }, words, random, now)
+      ? buildMeaningQuiz({ entry, answer: meaning!, partOfSpeech, songId, byEar }, words, random, now)
       : buildLyricQuiz(
           {
             entry,
             answer: entry.word,
             partOfSpeech,
             songId,
+            byEar,
             afterElision: followsElision(line, entry.word),
             // Words the line shows can't be what's missing from it
             excludeWords: [...line.split(/\s+/).map(removeSpecialChars), ...lineWords(line)].filter(Boolean),
@@ -259,6 +260,7 @@ function wordQuiz(
           random,
           now
         );
+  const quiz = build(false);
   // The way asked least so far among the ones the word has, as in Review
   const ways = reviewWays(kind, { hasQuiz: !!quiz, hasLine: true, hasAudio: exact && canHear(entry), hasIpa: !!ipaText });
   if (!ways.length) return null;
@@ -268,8 +270,8 @@ function wordQuiz(
   counts.set(way, fewest + 1);
   const ipa = way.endsWith('ipa') ? ipaText : undefined;
   const mode: LineQuizMode = way.endsWith('listen') ? 'listen' : kind === 'meaning' ? 'meaning' : ipa ? 'spell' : 'gap';
-  // Spelling is typed, so it needs no other options
-  return { lineIndex, mode, entry, kind, quiz: quiz ?? { options: [entry.word], answerIndex: 0 }, wordAt, ipa, meaning, practice };
+  // Spelling is typed, so it needs no other options; heard, words said the same way aren't options
+  return { lineIndex, mode, entry, kind, quiz: (mode === 'listen' ? build(true) : null) ?? quiz ?? { options: [entry.word], answerIndex: 0 }, wordAt, ipa, meaning, practice };
 }
 
 /** The line after (or before, with step -1) the one quizzed, going back to the first after the last */

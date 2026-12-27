@@ -782,12 +782,14 @@ export function* reviewItems(
       yield { way, listen: false, speak: false, entry, kind, quiz: options, typeId: plan.id, typed: true, hint: meaning, target };
       continue;
     }
-    const { target, built } = prepared(kind);
+    const { target: seen, built } = prepared(kind);
     const ipa = way.endsWith('ipa') ? ipaText : undefined;
     const speak = way === 'speak';
     const listen = way.endsWith('listen');
+    // Heard, words said the same way can't be options, so those quizzes pick again
+    const target: QuizTarget = listen ? { ...seen, byEar: true } : seen;
     // Spelling is typed, so it needs no options, but other words make it one when there are enough
-    const quiz = built ?? { options: [entry.word], answerIndex: 0 };
+    const quiz = (listen ? buildQuiz(kind, target, words, random, now) : null) ?? built ?? { options: [entry.word], answerIndex: 0 };
     const otherTranslation =
       other && line && other.originalLyrics && other.translations ? lineTranslation(other as Song, line) ?? undefined : undefined;
     const lineSong = other ?? (context?.songId ? songs.find((x) => x.id === context.songId) : undefined);

@@ -5,7 +5,7 @@ import { editDistance } from './editDistance';
 import { shuffle } from './shuffle';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
-import { firstIpa } from './ipaList';
+import { firstIpa, splitIpas } from './ipaList';
 import { peekSynonyms } from './meaningSynonyms';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
@@ -355,6 +355,25 @@ export function ipaSimilarity(a: string | undefined, b: string | undefined): num
   return 1 - editDistance(x, y) / Math.max(x.length, y.length);
 }
 
+// An IPA as it's compared between words: notation aside (slashes, brackets, syllable dots, secondary
+// stress, tie bars, optional sounds), keeping the length and main stress that tell words apart
+const soundForm = cachedText((ipa: string) =>
+  ipa.normalize('NFD').replace(/\([^)]*\)/g, '').replace(/[/[\]\s.ˌ‿\u035C\u0361-]/g, '').replace(/g/g, 'ɡ')
+);
+const unstressed = (ipa: string) => ipa.replace(/ˈ/g, '');
+
+/** Every way a word is said: its own IPAs, else the ones saved with its lines */
+const soundForms = (entry: WordEntry): string[] =>
+  (splitIpas(entry.pronunciation).length ? splitIpas(entry.pronunciation) : (entry.contexts ?? []).flatMap((c) => splitIpas(c.ipa)))
+    .map(soundForm)
+    .filter(Boolean);
+
+// Stress only tells two apart when both mark it, since a one-syllable word is often written without
+const sameForm = (a: string, b: string) => a === b || (unstressed(a) === unstressed(b) && (!a.includes('ˈ') || !b.includes('ˈ')));
+
+/** Whether two words have an IPA in common, e.g. abîmé and abîmer, so hearing one can't tell them apart */
+const soundAlike = (a: string[], b: string[]) => a.some((x) => b.some((y) => sameForm(x, y)));
+
 // Most a similar sound adds to an option's score: under a same-type match (8), over a look-alike spelling
 const IPA_WEIGHT = 6;
 const soundScore = (word: WordEntry, target: WordEntry) => Math.round(ipaSimilarity(word.pronunciation, target.pronunciation) * IPA_WEIGHT);
@@ -379,6 +398,8 @@ export interface QuizTarget {
   synonyms?: string[];
   /** The gap follows an apostrophe (m'_____), so a wrong option starting with a consonant is ruled out at a glance */
   afterElision?: boolean;
+  /** The word is only heard (a listening quiz), so words said the same way can't be wrong answers (LYR-579) */
+  byEar?: boolean;
 }
 
 /** Whether the word comes straight after an elided article or pronoun in the line, e.g. égare in m'égare */
@@ -449,9 +470,11 @@ const otherWords = (target: QuizTarget, words: WordEntry[]) => {
   const german = isGermanLanguage([target.entry.language]);
   const word = spellingKey(target.entry.word, german);
   const language = languageKey(target.entry.language);
+  const heard = target.byEar ? soundForms(target.entry) : [];
   return words.filter(
     (w) =>
       w.id !== target.entry.id &&
+      !(heard.length && soundAlike(heard, soundForms(w))) &&
       spellingKey(w.word, german) !== word &&
       !excluded.has(w.word.toLowerCase()) &&
       languageKey(w.language) === language
@@ -471,9 +494,9 @@ const ANSWERED_TODAY = -100;
 // Above every other score, but not above ANSWERED_TODAY's gap
 const ELISION_VOWEL = 50;
 
-const finish = (answer: string, wrong: string[], random: () => number): Quiz | null => {
+const finish = (answer: string, wrong: string[], random: () => number, fewest = 2): Quiz | null => {
   // Fewer than 2 wrong options makes too easy a quiz
-  if (wrong.length < 2) return null;
+  if (wrong.length < fewest) return null;
   const options = shuffle([answer, ...wrong], random);
   return { options, answerIndex: options.indexOf(answer) };
 };
@@ -524,7 +547,7 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
       });
     }
   }
-  return finish(answer, pickBest(candidates, QUIZ_RULES.options - 1, random), random);
+  return finish(answer, pickBest(candidates, QUIZ_RULES.options - 1, random), random, target.byEar ? 1 : 2);
 }
 
 const isCapitalized = (word: string) => word.charAt(0) !== word.charAt(0).toLowerCase();
@@ -542,7 +565,7 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   const german = isGermanLanguage([target.entry.language]);
   const seen = new Set<string>([spellingKey(answer, german)]);
   const taken = contractionsTaken();
-  const candidates: { item: string; score: number }[] = [];
+  const candidates: { item: { word: string; heard: string[] }; score: number }[] = [];
   for (const word of otherWords(target, words)) {
     if (seen.has(spellingKey(word.word, german))) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
@@ -552,7 +575,7 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
     taken.add(word.word);
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);
     candidates.push({
-      item: word.word,
+      item: { word: word.word, heard: target.byEar ? soundForms(word) : [] },
       score:
         (answeredRightToday(word, today) ? ANSWERED_TODAY : 0) +
         (sameType ? 8 : 0) +
@@ -563,7 +586,13 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
         (target.afterElision && startsWithVowel(word.word) ? ELISION_VOWEL : 0),
     });
   }
-  return finish(answer, pickBest(candidates, QUIZ_RULES.options - 1, random), random);
+  // Heard, two options said the same way are both wrong at a glance, so only one of them is offered
+  const picked: { word: string; heard: string[] }[] = [];
+  for (const c of pickBest(candidates, candidates.length, random)) {
+    if (picked.length === QUIZ_RULES.options - 1) break;
+    if (!picked.some((p) => soundAlike(p.heard, c.heard))) picked.push(c);
+  }
+  return finish(answer, picked.map((p) => p.word), random, target.byEar ? 1 : 2);
 }
 
 const ACCENTED_SCRIPTS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\s'-]+$/u;

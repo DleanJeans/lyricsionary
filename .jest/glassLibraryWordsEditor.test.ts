@@ -5,10 +5,10 @@ import { GLASS_SOURCE_HEIGHT, glassSourceBottom } from '../src/utils/glassHeader
 const source = (file: string) => readFileSync(`src/${file}`, 'utf8');
 
 describe('Liquid Glass in the Library, Words and the Word Editor (LYR-566)', () => {
-  it('is on phones only, and nowhere without the glass itself', () => {
-    expect(source('hooks/useHidingRows.ts')).toContain('Glass && !wide ? headerTop(');
+  it('is on phones only, in glass or in Android’s solid bars', () => {
+    expect(source('hooks/useHidingRows.ts')).toContain('OVER_TEXT_BARS && !wide ? headerTop(');
     expect(source('screens/WordsScreen.tsx')).toContain("useGlassHeader('words', { on: !isWide");
-    expect(source('screens/WordLookupScreen.tsx')).toContain('const sourceGlass = !!Glass && !isWide && !embedded;');
+    expect(source('screens/WordLookupScreen.tsx')).toContain('const sourceGlass = !!OVER_TEXT_BARS && !isWide && !embedded;');
     for (const file of ['hooks/useHidingRows.ts', 'components/GlassSourceBar.tsx', 'components/LibraryHeader.tsx']) {
       expect(source(file)).not.toContain('expo-glass-effect');
     }

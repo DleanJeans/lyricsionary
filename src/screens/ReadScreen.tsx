@@ -1796,7 +1796,7 @@ export default function ReadScreen() {
     [],
   );
 
-  // iPhone: the page runs behind the header's Liquid Glass (LYR-566). The rows under the glass stay while something in
+  // iPhone and Android: the page runs behind the header's glass or solid bar (LYR-566). The rows under the glass stay while something in
   // the header is in use, or where it's not one page of the book that scrolls
   const glass = useGlassHeader('read', {
     on: !isWide && !uiHidden,

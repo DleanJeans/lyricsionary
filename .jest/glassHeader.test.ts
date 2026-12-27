@@ -50,7 +50,7 @@ describe("Read's and Song's Liquid Glass header (LYR-566)", () => {
   // An update over the air also reaches apps without the glass module
   it('takes the glass only from floatingTabBar, and never puts glass on glass', () => {
     const header = source('components/GlassHeader.tsx');
-    expect(header).toContain("import { Glass } from '../navigation/floatingTabBar'");
+    expect(header).toContain("import { Glass, OVER_TEXT_BARS } from '../navigation/floatingTabBar'");
     expect(header).not.toContain('expo-glass-effect');
     expect(header.match(/<Glass /g)).toHaveLength(1);
     expect(source('components/TabSwitch.tsx')).not.toContain('floatingTabBar');

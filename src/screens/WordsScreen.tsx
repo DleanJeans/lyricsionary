@@ -765,7 +765,7 @@ export default function WordsScreen() {
   // count the songs' words first, a few songs at a time so the screen keeps answering taps
   const viewKey = view === 'top' ? `top:${topColumns ? 'columns' : topMode}` : view;
   const viewDrawn = drawnViews.has(viewKey);
-  // iPhone: the words run behind the title row's Liquid Glass, and the rows under it leave on scroll (LYR-566)
+  // iPhone and Android: the words run behind the title row's glass or solid bar, and the rows under it leave on scroll (LYR-566)
   const topPane = topMode === 'missed' ? 'top-missed' : 'top';
   const glass = useGlassHeader('words', { on: !isWide, pinned: showSearch, resetKey: `${viewKey}/${source}`, view: view === 'top' ? topPane : view });
   const glassOn = !!glass?.on;

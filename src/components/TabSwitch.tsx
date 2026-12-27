@@ -1,11 +1,11 @@
 import { quizBadgeText } from '../utils/quizBadge';
 import { shortcut } from '../utils/webShortcuts';
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { Colors, Opacity } from '../constants/theme';
-import { GLASS_BAR_HEIGHT, GLASS_ICON, GLASS_SOURCE_HEIGHT } from '../utils/glassHeader';
+import { GLASS_BAR_HEIGHT, GLASS_ICON, GLASS_SOURCE_HEIGHT, NARROW_PHONE } from '../utils/glassHeader';
 
 export interface TabSwitchOption<K extends string> {
   key: K;
@@ -51,6 +51,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   /** With glass: as tall as the Word Editor's bar */
   tall?: boolean;
 }) {
+  // Many Android phones are 360 wide: the named tabs leave less room around their names
+  const narrow = useWindowDimensions().width < NARROW_PHONE && (compact || tall);
   const next = options[(options.findIndex((o) => o.key === selected) + 1) % options.length]?.key;
   const keyOf = (o: TabSwitchOption<K>) => o.shortcut ?? (cycleKey && o.key === next ? cycleKey : undefined);
   if (underline) {
@@ -93,7 +95,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           <TouchableOpacity
             key={o.key}
             {...(keyOf(o) && shortcut(keyOf(o)!))}
-            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, glass && styles.optionGlass, glass && compact && styles.optionGlassCompact, glass && iconOnly && styles.optionGlassShort, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, glass && styles.optionGlass, glass && compact && styles.optionGlassCompact, glass && narrow && styles.optionGlassNarrow, glass && iconOnly && styles.optionGlassShort, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -140,6 +142,7 @@ const styles = StyleSheet.create({
   optionGlass: { justifyContent: 'center', gap: 5, paddingHorizontal: 11, borderRadius: GLASS_BAR_HEIGHT / 2 },
   // Three names beside two buttons on a small iPhone
   optionGlassCompact: { paddingHorizontal: 9 },
+  optionGlassNarrow: { paddingHorizontal: 6, gap: 4 },
   optionGlassShort: { minWidth: 32, paddingHorizontal: 7 },
   textGlass: { fontSize: 14, color: GLASS_ICON },
   option: {

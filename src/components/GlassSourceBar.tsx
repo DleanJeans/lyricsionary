@@ -1,9 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { GLASS_ICON, GLASS_SOURCE_HEIGHT } from '../utils/glassHeader';
+import { GLASS_ICON, GLASS_SOURCE_HEIGHT, NARROW_PHONE } from '../utils/glassHeader';
 import { GlassPill } from './GlassHeader';
 import { TabSwitch, type TabSwitchOption } from './TabSwitch';
 import { Text } from './Text';
@@ -21,6 +21,7 @@ interface Props {
 
 /** Wide enough for "Save": "Save changes" doesn't fit beside both tabs on a small iPhone, so only a screen reader says it */
 const SAVE_WIDTH = 84;
+const SAVE_WIDTH_NARROW = 70;
 const GAP = 8;
 
 /**
@@ -30,8 +31,9 @@ const GAP = 8;
  */
 export default function GlassSourceBar({ options, open, onPick, onClose, save }: Props) {
   const saveShown = !save.hidden;
+  const saveWidth = useWindowDimensions().width < NARROW_PHONE ? SAVE_WIDTH_NARROW : SAVE_WIDTH;
   const room = useDerivedValue(() => withTiming(saveShown ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }), [saveShown]);
-  const saveStyle = useAnimatedStyle(() => ({ width: room.value * SAVE_WIDTH, marginLeft: room.value * GAP, opacity: room.value }));
+  const saveStyle = useAnimatedStyle(() => ({ width: room.value * saveWidth, marginLeft: room.value * GAP, opacity: room.value }));
   return (
     <View style={styles.row}>
       <GlassPill style={styles.tabs}>
@@ -46,7 +48,7 @@ export default function GlassSourceBar({ options, open, onPick, onClose, save }:
       </GlassPill>
       <Animated.View style={[styles.saveRoom, saveStyle]} pointerEvents={saveShown ? 'auto' : 'none'} aria-hidden={!saveShown}>
         <TouchableOpacity
-          style={styles.save}
+          style={[styles.save, { width: saveWidth }]}
           onPress={save.onPress}
           disabled={!saveShown || save.busy}
           accessibilityRole="button"
@@ -67,6 +69,6 @@ const styles = StyleSheet.create({
   down: { width: 40, height: GLASS_SOURCE_HEIGHT, paddingLeft: 6, alignItems: 'center', justifyContent: 'center' },
   saveRoom: { height: GLASS_SOURCE_HEIGHT, overflow: 'hidden', borderRadius: GLASS_SOURCE_HEIGHT / 2 },
   // As wide as it gets, so its word doesn't squeeze as it comes
-  save: { width: SAVE_WIDTH, height: GLASS_SOURCE_HEIGHT, borderRadius: GLASS_SOURCE_HEIGHT / 2, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  save: { height: GLASS_SOURCE_HEIGHT, borderRadius: GLASS_SOURCE_HEIGHT / 2, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   saveText: { color: Colors.white, fontSize: 16, fontWeight: '600' },
 });

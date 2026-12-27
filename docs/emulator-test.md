@@ -22,6 +22,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | drag | A drag across justified words to a line's end and past it, to look at their frames (LYR-498) |
 | panel | The word card asking to guess, in a book and a song, keyboard down and up, then a wrong and a right answer with motion on, to look at (LYR-537) |
 | tabs | Only when named: films switching between Books and Snippets (`tabs-1.mp4`, `tabs-2.mp4`), to time it (LYR-493) |
+| slides | Only when named: films the Library's and the Word Editor's tabs sliding (`slides-library.mp4`, `slides-word.mp4`), to look for a frame with both tabs in the same place (LYR-584) |
 | library | Only when named: the Library's pills and filter rows sliding away and back as Songs scrolls (LYR-553) |
 | bars | Only when named: the solid bars over Read, Songs, Words and the Word Editor, at the top, scrolled down and back up, with menus, the page and Save, to look at (LYR-566) |
 | base | Only when named: how soon the Word Editor shows a base form, from the real Wiktionary (LYR-500) |

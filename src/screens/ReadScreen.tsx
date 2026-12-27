@@ -83,7 +83,7 @@ import { fittingMeaning } from '../utils/fittingMeaning';
 import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
 import { findSavedWord } from '../utils/wordForms';
-import { loadPreloadedIpa } from '../utils/preloadedIpa';
+import { isPreloadedIpaLoaded, loadPreloadedIpa } from '../utils/preloadedIpa';
 import { keptLookups, type LineLookupNotes, type WordLookups } from '../utils/lineLookups';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
@@ -135,7 +135,7 @@ import { createPlaceSaver } from '../utils/books/placeSaver';
 import { sentenceShare } from '../utils/books/peek';
 import { releaseReviewFromLook } from '../navigation/reviewResume';
 import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/chapterPlaces';
-import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, setKey, type RowLookups } from '../utils/books/readRows';
+import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, rowPreloadsVersion, setKey, type RowLookups, type RowPreloads } from '../utils/books/readRows';
 import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, panelKept, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 
@@ -158,13 +158,13 @@ const SPLIT_COVER_WIDTH = 26;
  */
 /** A row of the reader, drawn again only when the page's look, its own part or its words change (LYR-305) */
 const ReadRow = React.memo(
-  function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }, notes: LineLookupNotes) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string; words: number }) {
+  function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }, notes: LineLookupNotes) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string; words: number; preloads: number }) {
     // What this drawing looked up, dropped once it's drawn again or scrolled far away
     const notes: LineLookupNotes = new Map();
     useEffect(() => () => notes.clear());
     return <>{draw.current(info, notes)}</>;
   },
-  (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig && a.words === b.words,
+  (a, b) => a.info.item === b.info.item && a.info.index === b.info.index && a.drawKey === b.drawKey && a.sig === b.sig && a.words === b.words && a.preloads === b.preloads,
 );
 
 /** After a look opens: time for the page to settle, and the room left above its sentence */
@@ -567,7 +567,7 @@ export default function ReadScreen() {
   const knownLists = useStoreWhileShown((s) => s.knownLists);
   const compoundSplits = useStoreWhileShown((s) => s.compoundSplits);
 
-  const [cacheLoaded, setCacheLoaded] = useState(false);
+  const [cacheLoaded, setCacheLoaded] = useState(isPreloadedIpaLoaded);
   useEffect(() => {
     void loadPreloadedIpa().then(() => setCacheLoaded(true));
   }, []);
@@ -1731,15 +1731,18 @@ export default function ReadScreen() {
   );
 
   // LYR-305: a change draws again only the rows it touches. The rows are drawn from the latest render through refs,
-  // and each row is kept while what the page draws with (drawKey), what its words look up (rowLookupsVersion) and its
+  // and each row is kept while what the page draws with (drawKey), what its words look up (rowLookupsVersion, rowPreloadsVersion) and its
   // own part of the selection, search match and words loading (rowSig) stay the same, so scrolling, search typing or a tap don't build every row again
   const drawKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, framePadding, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside), bookFamily, versionFamily],
+    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, cacheLoaded, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, framePadding, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside), bookFamily, versionFamily],
   );
   const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden, saidLine: listening.line, saidBeside });
-  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden, listening.line, saidBeside]);
+  const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, preload.version, selected, foundParagraph, loadingWords, guessHidden, listening.line, saidBeside]);
+  const rowPreloads = useRef(new WeakMap<ParagraphPair, RowPreloads>());
+  const preloadBatches = useRef(preload.batches);
+  preloadBatches.current = preload.batches;
   const lookupsRef = useRef(drawnLookups);
   lookupsRef.current = drawnLookups;
   const drawRowRef = useRef(renderRow);
@@ -1765,7 +1768,7 @@ export default function ReadScreen() {
   const renderRowItem = useCallback(
     (info: { item: ParagraphPair; index: number }) => (
       <>
-        <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} words={rowLookupsVersion(rowLookups.current, info.item, lookupsRef.current)} />
+        <ReadRow draw={drawRowRef} info={info} drawKey={drawKeyRef.current} sig={rowSigRef.current(info.item)} words={rowLookupsVersion(rowLookups.current, info.item, lookupsRef.current)} preloads={rowPreloadsVersion(rowPreloads.current, info.item, paragraphsRef.current, preloadBatches.current)} />
         {info.index === rowsRef.current.length - 1 && endLinkRef.current}
       </>
     ),

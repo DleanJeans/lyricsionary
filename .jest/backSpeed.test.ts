@@ -92,6 +92,6 @@ describe('Back from Word Details', () => {
   });
 
   it("lookups that come in don't draw the reader while it is out of sight", () => {
-    expect(read('hooks/useBookPreload.ts')).toMatch(/if \(!enabledRef\.current\) missed\.current = true;\s*else if \(alive\.current\) setVersion/);
+    expect(read('hooks/useBookPreload.ts')).toMatch(/if \(!enabledRef\.current\) missed\.current = true;\s*else if \(alive\.current && changed\.current\.size\) \{\s*batches\.current\.push\([^;]*\);\s*changed\.current\.clear\(\);\s*setVersion/);
   });
 });

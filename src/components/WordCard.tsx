@@ -824,7 +824,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   wordsLineWord: {
-    color: Colors.primaryLight,
+    color: Colors.text,
     fontWeight: '700',
   },
   wordsSongRow: {

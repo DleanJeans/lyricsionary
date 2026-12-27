@@ -1619,7 +1619,7 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} books={source === 'books'} />}
+      {tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} />}
     </View>
   );
 

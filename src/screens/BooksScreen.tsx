@@ -9,6 +9,7 @@ import { openBookCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { matchesSearch } from '../utils/search';
 import BookCover from '../components/BookCover';
+import CloudMark from '../components/CloudMark';
 import TypedTitle from '../components/TypedTitle';
 import { useListBottomInset } from '../navigation/floatingTabBar';
 import { useIsWide } from '../hooks/useLayout';
@@ -410,12 +411,14 @@ export default function BooksScreen() {
               accessibilityRole="button"
               accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
             >
-              <BookCover book={item} />
+              <View style={styles.coverColumn}>
+                <BookCover book={item} />
+                {item.driveAt && !item.notHere ? <CloudMark /> : null}
+              </View>
               <View style={styles.cardText}>
                 <Text style={styles.bookTitle}>{item.title}</Text>
                 <Text style={styles.meta}>
                   {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
-                  {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
                 </Text>
                 {rebuilding !== undefined ? (
                   <ReimportBar part={rebuilding} />
@@ -460,13 +463,13 @@ export default function BooksScreen() {
                     accessibilityRole="button"
                     accessibilityHint="Opens this version. Hold for its menu: cover, versions and delete."
                   >
-                    <BookCover book={v} width={36} />
+                    <View style={styles.coverColumn}>
+                      <BookCover book={v} width={36} />
+                      {v.driveAt && !v.notHere ? <CloudMark size={14} /> : null}
+                    </View>
                     <View style={styles.cardText}>
                       <View style={styles.versionHead}>
-                        <Text style={styles.versionTitle}>
-                          {`${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
-                          {v.driveAt && !v.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
-                        </Text>
+                        <Text style={styles.versionTitle}>{`${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}</Text>
                         {!!v.lastOpenedAt && <Text style={styles.meta}>{`${Math.round(progress * 100)}%`}</Text>}
                       </View>
                       {reimporting[v.id] !== undefined ? (
@@ -757,8 +760,8 @@ export default function BooksScreen() {
 const flagsOf = (book: Book) => book.languages.map((l) => getFlagForLanguage(l)).join(' ');
 
 /**
- * A book in the Books grid (LYR-243): its cover with a thin read bar, then the title (with a cloud when saved to
- * Drive), the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
+ * A book in the Books grid (LYR-243): its cover with a thin read bar, with a cloud in its corner when saved to Drive,
+ * then the title, the author and a menu button. Linked versions share a tile: the version read last leads, and a pill per
  * version, with its flag and % read, switches the tile to that version without opening it (LYR-535).
  */
 function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { group: Book[]; width: number; downloading: Record<string, number>; reimporting: Record<string, number>; onOpen: (book: Book) => void; onMenu: (book: Book) => void }) {
@@ -785,6 +788,7 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
             <CoverLayer key={v.id} book={v} width={width} shown={v.id === book.id} over={i > 0} away={!!v.notHere && downloading[v.id] === undefined} />
           ))}
         </View>
+        {book.driveAt && !book.notHere ? <CloudMark style={styles.tileCloud} /> : null}
         {group.length === 1 && (
           <View style={styles.tileFlag}>
             <Text style={styles.tileFlagText}>{flagsOf(book)}</Text>
@@ -808,11 +812,7 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
         {/* The menu sits by the title only: the level, its bar and the pills have the tile's whole width */}
         <View style={styles.tileTitleRow}>
           <View style={styles.cardText}>
-            <TypedTitle
-              title={book.title}
-              style={styles.tileTitle}
-              after={book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
-            />
+            <TypedTitle title={book.title} style={styles.tileTitle} />
           </View>
           <TouchableOpacity style={styles.tileMenu} onPress={() => onMenu(book)} accessibilityRole="button" accessibilityLabel={`Menu for ${book.title}`}>
             <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
@@ -936,7 +936,7 @@ const styles = StyleSheet.create({
   toast: { backgroundColor: Colors.surfaceLight, borderLeftWidth: 3, borderLeftColor: Colors.success, borderRadius: 10, padding: 10, marginBottom: 12 },
   toastText: { color: Colors.text, fontSize: 14, lineHeight: 20 },
   away: { opacity: 0.75 },
-  saved: { color: Colors.success },
+  coverColumn: { alignItems: 'center', gap: 6 },
   downloadFill: { backgroundColor: Colors.success },
   reimportText: { fontSize: 13, color: Colors.secondary },
   reimportFill: { backgroundColor: Colors.secondary },
@@ -967,6 +967,8 @@ const styles = StyleSheet.create({
   tileText: { gap: 4 },
   tileFlag: { position: 'absolute', top: 6, right: 6, backgroundColor: 'rgba(15,15,26,0.8)', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
   tileFlagText: { fontSize: 13 },
+  // Opposite the flag, on the same dark backing, so it reads on a light cover too
+  tileCloud: { position: 'absolute', top: 6, left: 6, width: 26, height: 22, borderRadius: 10, backgroundColor: 'rgba(15,15,26,0.8)' },
   tileBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.55)' },
   tileBarFill: { height: 4 },
   tileDownload: { position: 'absolute', left: 8, right: 8, bottom: 10, minHeight: 36, borderRadius: 8, backgroundColor: 'rgba(15,15,26,0.85)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },

@@ -10,9 +10,9 @@ const settled = (title: string): TypingFrame => ({ title, shown: Array.from(titl
 
 /**
  * A title that is backspaced and typed out again when it changes. Its height glides to the new title's, so what
- * is under it slides up or down when the two take a different number of lines. `after` follows the typed title
+ * is under it slides up or down when the two take a different number of lines
  */
-export default function TypedTitle({ title, style, after }: { title: string; style?: StyleProp<TextStyle>; after?: React.ReactNode }) {
+export default function TypedTitle({ title, style }: { title: string; style?: StyleProp<TextStyle> }) {
   const [frame, setFrame] = useState(() => settled(title));
   const latest = useRef(frame);
   latest.current = frame;
@@ -55,7 +55,6 @@ export default function TypedTitle({ title, style, after }: { title: string; sty
           {letters.slice(0, frame.shown).join('')}
           {!frame.done && <Text style={styles.caret}>|</Text>}
           {!frame.done && <Text style={styles.unseen}>{letters.slice(frame.shown).join('')}</Text>}
-          {frame.done && after}
         </Text>
       </View>
     </Animated.View>

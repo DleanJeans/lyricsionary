@@ -18,7 +18,7 @@ import { phraseStartsOf } from '../utils/cjkWords';
 import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
+import { CoverArt, MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import LibraryHeader from '../components/LibraryHeader';
 import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
@@ -36,6 +36,11 @@ import { findLyricMatch, matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useKnownWords, useWordProgress, type WordProgress } from '../hooks/useWordProgress';
 import SongLevelBar from '../components/SongLevelBar';
+import ActionSheet, { SheetAction } from '../components/ActionSheet';
+import SongCoverArt, { COVER_SIZE, CoverSourceLink } from '../components/SongCoverArt';
+import SongCoverSheet from '../components/SongCoverSheet';
+import { useSongCovers } from '../store/useSongCovers';
+import { coverKeyOf, shownCover } from '../utils/songCover';
 import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
@@ -139,7 +144,7 @@ interface SongCardActions {
 }
 
 /** A song's card, drawn again only when something it shows changes: every few songs counted, and each word tapped in a song, drew them all again (LYR-515) */
-const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyLoading, quizLocked, progress, counting, levels, due, gaps, showNewWords, actions }: {
+const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyLoading, quizLocked, progress, counting, levels, due, gaps, showNewWords, actions, cover }: {
   song: Song;
   query: string;
   wide: boolean;
@@ -155,6 +160,8 @@ const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyL
   /** Sorted by the fewest new words, so the card says how many */
   showNewWords: boolean;
   actions: React.RefObject<SongCardActions>;
+  /** Null for no cover, undefined while it's still to be found (LYR-550) */
+  cover: CoverArt | null | undefined;
 }) {
   const matchedLine = query.trim() ? (findMatch(song, query)?.line ?? null) : null;
   return (
@@ -167,41 +174,21 @@ const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyL
       accessibilityState={{ disabled: quizLocked }}
     >
       <View style={styles.cardTop}>
-        {loading ? (
-          <View style={styles.ringSlot}>
-            <ActivityIndicator size="small" color={Colors.primary} />
-          </View>
-        ) : progress && progress.total > 0 ? (
-          <View>
-            <ProgressRing percent={progress.percent} />
-            {(() => {
-              // Every word saved (or ignored): complete; and every saved word at Known: mastered
-              if (progress.newWords > 0) return null;
-              const mastered = Object.entries(levels ?? {}).every(([level, count]) => level === 'Known' || !count);
-              return (
-                <View style={styles.completeBadge} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
-                  <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={mastered ? 14 : 18} color={mastered ? Colors.warning : Colors.success} />
-                </View>
-              );
-            })()}
-          </View>
-        ) : counting ? (
-          // Keeps the ring's place while the song's progress is still to be counted
-          <View style={styles.ringSlot} />
-        ) : null}
+        <View style={styles.coverColumn}>
+          <SongCoverArt art={cover} />
+          {cover && <CoverSourceLink art={cover} />}
+        </View>
         <View style={styles.cardInfo}>
           {/* Title and artist get the whole width, so long names show (more of) themselves */}
           <HighlightedText
             text={song.songName}
             query={query}
             style={styles.songName}
-            numberOfLines={2}
           />
           <HighlightedText
             text={song.artistName || 'Unknown Artist'}
             query={query}
             style={styles.artistName}
-            numberOfLines={2}
           />
           {quizLocked && (
             <View style={styles.lockedRow}>
@@ -240,6 +227,28 @@ const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyL
             </Text>
           </View>
         </View>
+        {loading ? (
+          <View style={styles.ringSlot}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+          </View>
+        ) : progress && progress.total > 0 ? (
+          <View>
+            <ProgressRing percent={progress.percent} />
+            {(() => {
+              // Every word saved (or ignored): complete; and every saved word at Known: mastered
+              if (progress.newWords > 0) return null;
+              const mastered = Object.entries(levels ?? {}).every(([level, count]) => level === 'Known' || !count);
+              return (
+                <View style={styles.completeBadge} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
+                  <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={mastered ? 14 : 18} color={mastered ? Colors.warning : Colors.success} />
+                </View>
+              );
+            })()}
+          </View>
+        ) : counting ? (
+          // Keeps the ring's place while the song's progress is still to be counted
+          <View style={styles.ringSlot} />
+        ) : null}
       </View>
       <SongRating song={song} />
       {/* The level bar, with small Review and Fill in chips at its end, centered on one another */}
@@ -357,17 +366,24 @@ export default function SongsScreen() {
     if (openSongCard(song, navigation, { fillIn, query: searchQuery })) setLoadingSongId(song.id);
   };
 
-  const handleDeleteSong = (song: Song) => {
-    setSongToDelete(song);
-  };
-
   // Held in All: its menu opens here
   const held = useLibrary((s) => s.held);
   useEffect(() => {
     if (held?.kind !== 'song') return;
     useLibrary.setState({ held: null });
-    setSongToDelete(songs.find((x) => x.id === held.id) ?? null);
+    setMenuSong(songs.find((x) => x.id === held.id) ?? null);
   }, [held, songs]);
+
+  // A held song's menu, then what it opens (LYR-550)
+  const [menuSong, setMenuSong] = useState<Song | null>(null);
+  const [coverSong, setCoverSong] = useState<Song | null>(null);
+  const coverEntries = useSongCovers((s) => s.entries);
+  const coversFailed = useSongCovers((s) => s.failed);
+  const findCovers = useSongCovers((s) => s.find);
+  const coverOf = (song: Song) => {
+    const art = shownCover(song, coverEntries[song.id]);
+    return art === undefined && coversFailed[song.id] === coverKeyOf(song) ? null : art;
+  };
 
   const confirmDelete = () => {
     if (songToDelete) {
@@ -377,11 +393,9 @@ export default function SongsScreen() {
   };
 
   // Archived songs leave the list but keep their words and progress
-  const toggleArchived = () => {
-    if (songToDelete) {
-      void updateSong(songToDelete.id, { archivedAt: songToDelete.archivedAt ? undefined : Date.now() });
-      setSongToDelete(null);
-    }
+  const toggleArchived = (song: Song) => {
+    void updateSong(song.id, { archivedAt: song.archivedAt ? undefined : Date.now() });
+    setMenuSong(null);
   };
 
   const cancelDelete = () => {
@@ -620,6 +634,13 @@ export default function SongsScreen() {
     return () => clearTimeout(timer);
   }, [counting, onScreen, filteredSongs, wordProgress, timesShown]);
 
+  // Covers of the songs on screen and the next few, only while Songs shows (LYR-550)
+  useEffect(() => {
+    if (!songsShownRef.current || !onScreen.length) return;
+    const from = filteredSongs.findIndex((song) => song.id === onScreen[0]);
+    if (from >= 0) findCovers(filteredSongs.slice(from, from + onScreen.length + COUNT_AHEAD));
+  }, [onScreen, filteredSongs, timesShown, findCovers]);
+
   const toggleSearch = () => {
     if (showSearch) {
       setSearchQuery('');
@@ -673,7 +694,7 @@ export default function SongsScreen() {
   const cardActions = useRef<SongCardActions>(null!);
   cardActions.current = {
     press: handlePressSong,
-    hold: handleDeleteSong,
+    hold: setMenuSong,
     review: (song) => {
       if (resumeReview() || resumeHostedReview('songs')) return;
       const items = buildReviewItems(songDue.get(song.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
@@ -695,6 +716,7 @@ export default function SongsScreen() {
       gaps={songGaps.get(item.id) ?? 0}
       showNewWords={sortMode === 'nextToLearn'}
       actions={cardActions}
+      cover={coverOf(item)}
     />
   );
 
@@ -809,7 +831,7 @@ export default function SongsScreen() {
               key={numColumns}
               numColumns={numColumns}
               data={filteredSongs}
-              extraData={quizLockedSong}
+              extraData={[quizLockedSong, coverEntries, coversFailed]}
               keyExtractor={(item) => item.id}
               renderItem={renderSong}
               onViewableItemsChanged={onViewableItemsChanged}
@@ -833,14 +855,38 @@ export default function SongsScreen() {
           isWide={isWide}
         />
       )}
+      <ActionSheet
+        visible={menuSong !== null}
+        onClose={() => setMenuSong(null)}
+        head={<Text style={styles.songName}>{menuSong?.songName}</Text>}
+      >
+        {menuSong && (
+          <>
+            <SheetAction icon="image-outline" label="Change cover" onPress={() => { setCoverSong(menuSong); setMenuSong(null); }} />
+            <SheetAction
+              icon={menuSong.archivedAt ? 'arrow-undo-outline' : 'archive-outline'}
+              label={menuSong.archivedAt ? 'Unarchive' : 'Archive'}
+              onPress={() => toggleArchived(menuSong)}
+            />
+            <SheetAction icon="trash-outline" label="Delete" destructive onPress={() => { setSongToDelete(menuSong); setMenuSong(null); }} />
+          </>
+        )}
+      </ActionSheet>
+      {coverSong && (
+        <SongCoverSheet
+          song={coverSong}
+          current={coverOf(coverSong)}
+          onClose={() => setCoverSong(null)}
+          onPick={(coverPick) => {
+            void updateSong(coverSong.id, { coverPick });
+            setCoverSong(null);
+          }}
+        />
+      )}
       <ConfirmDialog
         visible={songToDelete !== null}
         title={`Delete Song: ${songToDelete?.songName}`}
-        message={songToDelete?.archivedAt
-          ? 'This action cannot be undone. Or unarchive it to put it back in the list.'
-          : 'This action cannot be undone. Or archive it to hide it from the list and keep its words.'}
-        altText={songToDelete?.archivedAt ? 'Unarchive' : 'Archive'}
-        onAlt={toggleArchived}
+        message="This action cannot be undone."
         confirmText="Delete"
         cancelText="Cancel"
         onConfirm={confirmDelete}
@@ -898,6 +944,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  coverColumn: { width: COVER_SIZE, alignSelf: 'flex-start', gap: 4 },
   cardInfo: {
     flex: 1,
     minWidth: 0,

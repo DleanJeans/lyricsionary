@@ -31,6 +31,16 @@ export interface Song {
   archivedAt?: number;
   /** The YouTube video picked for it, and how much later than the synced lyrics' times its lines are sung */
   youtube?: { videoId: string; title?: string; offsetMs?: number };
+  /** The cover picked by hand in Songs, or none at all (LYR-550). Unset: the one found by itself */
+  coverPick?: CoverArt | 'none';
+}
+
+export interface CoverArt {
+  /** The image, loaded from its service */
+  url: string;
+  /** Where it's from, linked beside it: a spotify:track: URI, or the song's iTunes page */
+  link: string;
+  source: 'spotify' | 'itunes';
 }
 
 export interface ExtraOriginal {

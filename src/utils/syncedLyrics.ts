@@ -118,6 +118,12 @@ export function stepLine(times: (number | null)[], from: number, step: 1 | -1): 
   return null;
 }
 
+/** Whether two titles are the same, leaving out brackets and what follows a dash */
+export function sameTitle(a: string, b: string): boolean {
+  const title = (text: string) => normalize(text.replace(/\s*[([].*?[)\]]\s*/g, ' ').replace(/\s+-\s+.*$/, ''));
+  return !!title(a) && title(a) === title(b);
+}
+
 /** Whether Spotify's track is the song, by title and artist, loosely */
 export function isSameTrack(songName: string, artistName: string, trackName: string, trackArtists: string): boolean {
   const title = (text: string) => normalize(text.replace(/\s*[([].*?[)\]]\s*/g, ' ').replace(/\s+-\s+.*$/, ''));

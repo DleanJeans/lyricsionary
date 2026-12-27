@@ -255,12 +255,17 @@ export async function resumeSpotify(): Promise<void> {
   await api('/me/player/play', { method: 'PUT' });
 }
 
+/** Spotify's tracks for a search, as it answers them */
+export async function searchSpotifyTracks(query: string): Promise<any[]> {
+  const search = await api(`/search?type=track&limit=10&q=${encodeURIComponent(query)}`);
+  return (await search.json())?.tracks?.items ?? [];
+}
+
 /** The song's Spotify track URI: by title and artist, then by a looser search */
 export async function findSpotifyTrack(songName: string, artistName: string): Promise<{ uri: string; durationMs: number }> {
   const queries = artistName ? [`track:${songName} artist:${artistName}`, `${songName} ${artistName}`] : [songName];
   for (const q of queries) {
-    const search = await api(`/search?type=track&limit=10&q=${encodeURIComponent(q)}`);
-    const items: any[] = (await search.json())?.tracks?.items ?? [];
+    const items = await searchSpotifyTracks(q);
     // Skip live recordings (in the track or album title) so the studio version plays
     const isLive = (t: any) => /\b(live|en vivo|ao vivo|en direct|konzert|unplugged|concert)\b/i.test(`${t?.name ?? ''} ${t?.album?.name ?? ''}`);
     const track = items.find((t) => t?.uri && !isLive(t)) ?? items[0];

@@ -32,6 +32,8 @@ const DEVICE_ONLY_KEYS = [
   // Whether this device's covers, and Drive's as it saw them, are shrunk (LYR-309)
   '@lyricsionary_covers_shrunk',
   '@lyricsionary_drive_covers_shrunk',
+  // Song covers found by themselves are looked up again on each device (LYR-550); picked ones are on the song
+  '@lyricsionary_song_covers',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
 const BOOKS_KEY = '@lyricsionary_books';

@@ -337,20 +337,35 @@ def test_load():
         wait(r'Chapters', 120)
         time.sleep(8)
     device.screenshot('18-load-book')
-    device.launch('lyricsionary://settings')
+    note_load_log()
+
+    device.launch('lyricsionary://books')
+    wait(rf'.*{fixtures.LOAD_TITLE}, Test Autor.*', 90)
+    time.sleep(10)
+    # Settings has no link of its own on the phone: the sidebar's cog opens it
+    width, height = device.size()
+    device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    tap(r'Settings', 30)
     wait(r'(?i)account', 90)
     time.sleep(10)
     for tab in ('Books', 'General', 'Books'):
+        wait(tab)
         # The app's own tab bar can say Books too: Settings' tabs are higher up
-        device.tap_at(*min(wait(tab) and find(tab), key=lambda n: n.center[1]).center)
+        device.tap_at(*min(find(tab), key=lambda n: n.center[1]).center)
         time.sleep(6)
     device.screenshot('19-load-settings-books')
     alive('the loading times')
+    note_load_log()
+
+
+def note_load_log():
+    """The loading timer's list so far into the summary, then emptied. Stops the app."""
     device.stop()
     log = json.loads(device.read_storage().get('@lyricsionary_load_log', '[]'))
     assert log, 'the loading timer recorded nothing'
     for entry in reversed(log):
         note(f"{entry['label']}: {entry['ms'] / 1000:.1f} s")
+    device.write_storage({'@lyricsionary_load_log': '[]'})
 
 
 def crashes(log):

@@ -16,7 +16,7 @@ export const isStressLanguage = (languages?: readonly string[]): boolean =>
   !!languages?.some((language) => ['belarusian', 'be'].includes(language.trim().toLowerCase()));
 
 /** The text without the stress marks some lyrics and dictionaries write, e.g. любовь for любо́вь */
-export const removeStressMarks = (text: string): string => text.replace(/([Ѐ-ӿ])́/g, '$1');
+export const removeStressMarks = (text: string): string => (text.includes(STRESS_MARK) ? text.replace(/([Ѐ-ӿ])́/g, '$1') : text);
 
 /**
  * The word with a stress mark on the vowel its IPA stresses, e.g. любо́вь for любовь and /lʲʊˈbofʲ/;

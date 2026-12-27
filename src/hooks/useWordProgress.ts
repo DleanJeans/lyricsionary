@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import { makeIgnoredWordChecker, type IgnoredWord } from '../store/useStore';
@@ -35,19 +35,25 @@ export function useKnownWords(): WordEntry[] {
 }
 
 // Shared by every screen and hook, so Learn's progress and next line don't each read every word again
-const knownKeys = new WeakMap<WordEntry[], string>();
-let keptKnownWords: { key: string; words: WordEntry[] } | null = null;
+let keptKnownWords: WordEntry[] | null = null;
 
-function knownWordsOf(words: WordEntry[]): WordEntry[] {
-  let key = knownKeys.get(words);
+// What makes a word known where. The store makes a new object of a word that changes, so only that one is read again
+const knownKeys = new WeakMap<WordEntry, string>();
+function knownKeyOf(entry: WordEntry): string {
+  let key = knownKeys.get(entry);
   if (key === undefined) {
-    key = words.map((entry) =>
-      [entry.id, entry.language, ...spellingsOf(entry), ...(entry.contexts ?? []).map((c) => c.songId ?? '')].join('\u0001')
-    ).join('\u0000');
-    knownKeys.set(words, key);
+    key = [entry.id, entry.language, ...spellingsOf(entry), ...(entry.contexts ?? []).map((c) => c.songId ?? '')].join('\u0001');
+    knownKeys.set(entry, key);
   }
-  if (keptKnownWords?.key !== key) keptKnownWords = { key, words };
-  return keptKnownWords.words;
+  return key;
+}
+
+/** The last words given back, while the ones asked about are known by the same words in the same songs */
+export function knownWordsOf(words: WordEntry[]): WordEntry[] {
+  const kept = keptKnownWords;
+  if (kept === words) return words;
+  if (kept?.length === words.length && words.every((entry, i) => entry === kept[i] || knownKeyOf(entry) === knownKeyOf(kept[i]))) return kept;
+  return (keptKnownWords = words);
 }
 
 /**
@@ -133,27 +139,30 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
   return checker;
 }
 
+// Each song's progress, counted again only for the songs with a word that was saved, removed or
+// ignored since, so opening a song, which updates just its open count, or ignoring a word doesn't
+// count every song's words again. Shared by Learn, the Library and Songs, so a song counted in one is
+// there in the others
+let progressCache: { checker: KnownWordChecker; bySong: SongWordCache<WordProgress> } | null = null;
+
+function songProgressFor(checker: KnownWordChecker): SongWordCache<WordProgress> {
+  if (progressCache?.checker !== checker) {
+    const before = progressCache;
+    const bySong = before?.checker.compoundSplits === checker.compoundSplits ? before.bySong : new SongWordCache<WordProgress>();
+    if (before) bySong.forget(changedSpellings(before.checker.knownSpellings, checker.knownSpellings));
+    progressCache = { checker, bySong };
+  }
+  return progressCache.bySong;
+}
+
 /**
  * How many of each song's words are known (saved or ignored), by song id. Computed once per change
  * to the songs or known words, not on every render (typing in a search box re-renders a list).
  */
 export function useWordProgress(songs: Song[]): Map<string, WordProgress> {
   const knownChecker = useKnownWordChecker();
-  // Each song's progress, counted again only for the songs with a word that was saved, removed or
-  // ignored since, so opening a song, which updates just its open count, or ignoring a word doesn't
-  // count every song's words again
-  const cache = useRef<{ checker: KnownWordChecker; bySong: SongWordCache<WordProgress> } | null>(null);
-  if (cache.current?.checker !== knownChecker) {
-    const before = cache.current;
-    if (!before || before.checker.compoundSplits !== knownChecker.compoundSplits) {
-      cache.current = { checker: knownChecker, bySong: new SongWordCache() };
-    } else {
-      before.bySong.forget(changedSpellings(before.checker.knownSpellings, knownChecker.knownSpellings));
-      cache.current = { checker: knownChecker, bySong: before.bySong };
-    }
-  }
-  const bySong = cache.current!.bySong;
   return useMemo(() => {
+    const bySong = songProgressFor(knownChecker);
     const progress = new Map<string, WordProgress>();
     for (const song of songs) {
       const songProgress = bySong.count(song, (asking) => {
@@ -177,7 +186,7 @@ export function useWordProgress(songs: Song[]): Map<string, WordProgress> {
       progress.set(song.id, songProgress);
     }
     return progress;
-  }, [songs, knownChecker, bySong]);
+  }, [songs, knownChecker]);
 }
 
 /**

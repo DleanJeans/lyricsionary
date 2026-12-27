@@ -1,6 +1,7 @@
 import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import type { WordEntry } from '../types';
+import { cachedText } from './cachedText';
 import { removeSpecialChars, splitHyphenSentence } from './cleanLyrics';
 import { isCoolingDown, quizKindFor } from './wordQuiz';
 
@@ -38,11 +39,14 @@ export function gapWord(index: Map<string, WordEntry>, cleanedWord: string, now:
   return entry && quizKindFor(entry.masteryLevel) === 'lyric' && !isCoolingDown(entry.quiz, now) ? entry : undefined;
 }
 
+// The lyrics' words, each once: gaps are counted again whenever a word in the song changes, its lyrics hardly ever
+const differentWords = cachedText((lyrics) => [...new Set(lyrics.split(/\s+/).flatMap(splitHyphenSentence).map(removeSpecialChars))], 500);
+
 /** How many saved words the lyrics have as gaps */
 export function countGaps(lyrics: string, gapFor: (cleanedWord: string) => WordEntry | undefined): number {
   const gaps = new Set<string>();
-  for (const token of lyrics.split(/\s+/).flatMap(splitHyphenSentence)) {
-    const entry = gapFor(removeSpecialChars(token));
+  for (const word of differentWords(lyrics)) {
+    const entry = gapFor(word);
     if (entry) gaps.add(entry.id);
   }
   return gaps.size;

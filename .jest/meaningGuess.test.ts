@@ -138,19 +138,19 @@ describe('a right guess of another meaning (LYR-456)', () => {
 
 describe('meaningPrefill (LYR-503)', () => {
   it('starts a French word with the word itself, other languages empty', () => {
-    expect(meaningPrefill({ word: 'mystère', language: 'French' })).toBe('mystère');
+    expect(meaningPrefill({ word: 'mystère', language: 'French' })).toBe('mystere');
     expect(meaningPrefill({ word: 'Haus', language: 'German' })).toBe('');
     expect(meaningPrefill({ word: 'casa', language: '' })).toBe('');
-    expect(meaningPrefill({ word: 'mystère', language: 'fr' })).toBe('mystère');
+    expect(meaningPrefill({ word: 'mystère', language: 'fr' })).toBe('mystere');
   });
 
   it('the box starts selected, so Backspace or typing clears it and an arrow key or tap keeps it', () => {
     const src = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
     expect(src).toContain('useState(() => meaningPrefill(entry))');
-    // Backspace deletes a letter; the box's buttons clear it or drop its accents (LYR-537)
+    // Backspace deletes a letter; the box's button clears it. The word arrives without accents, with no button for that (LYR-537)
     expect(src).not.toContain('selectTextOnFocus');
     expect(src).toContain('accessibilityLabel="Clear"');
-    expect(src).toContain('accessibilityLabel="Remove tones"');
+    expect(src).not.toContain('Remove tones');
   });
 });
 

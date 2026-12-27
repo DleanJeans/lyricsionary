@@ -83,10 +83,11 @@ export const shownGuess = (sense: GuessSense) => shownDefinition(sense.answer, s
 
 /**
  * What the "Type the meaning" box starts with (LYR-503): a French word itself, since many are nearly the
- * English one (passion, mystère), to edit or clear with the box's button (LYR-537). Other languages start empty
+ * English one (passion, mystère), without its accents, to edit or clear with the box's button (LYR-537). Other
+ * languages start empty
  */
 export function meaningPrefill(entry: Pick<WordEntry, 'word' | 'language'>): string {
-  return prefillsTypedMeaning(entry.language) ? entry.word : '';
+  return prefillsTypedMeaning(entry.language) ? withoutTones(entry.word) : '';
 }
 
 /** The text without its accents and tone marks (aliénée → alienee, đỏ → do) */

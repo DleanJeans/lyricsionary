@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Platform, TextInput as RNTextInput, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
@@ -10,7 +10,7 @@ import { useStore } from '../store/useStore';
 import { useWordTab } from '../store/useWordTab';
 import type { WordEntry } from '../types';
 import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
-import { guessMatches, matchedMeaning, meaningPrefill, shownGuess, withoutTones, type GuessSense } from '../utils/meaningGuess';
+import { guessMatches, matchedMeaning, meaningPrefill, shownGuess, type GuessSense } from '../utils/meaningGuess';
 import { enterGoesNext, quizKeyAction } from '../utils/quizKeys';
 import { buildMeaningQuiz } from '../utils/wordQuiz';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -229,13 +229,6 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
                 placeholderTextColor={Colors.textMuted}
                 accessibilityLabel="Your answer"
               />
-              {!checking && withoutTones(typed) !== typed && (
-                <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(150)}>
-                  <TouchableOpacity style={styles.inputButton} onPress={() => setTyped(withoutTones)} accessibilityRole="button" accessibilityLabel="Remove tones">
-                    <Text style={styles.tonesText}>é→e</Text>
-                  </TouchableOpacity>
-                </Animated.View>
-              )}
               {!checking && !!typed && (
                 <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)}>
                   <TouchableOpacity
@@ -412,9 +405,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.tile,
     backgroundColor: Colors.background,
   },
-  // Inside the box, its buttons on the right
+  // Inside the box, its button on the right
   inputButton: { paddingHorizontal: 8, paddingVertical: 8 },
-  tonesText: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700' },
   inputEdge: { borderWidth: 1, borderColor: 'transparent' },
   input: {
     flex: 1,

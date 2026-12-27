@@ -138,5 +138,5 @@ def perf_library():
             'position': {'chapter': 2, 'paragraph': 20}}
     return {
         '@lyricsionary_songs': json.dumps(songs), '@lyricsionary_words': json.dumps(words), '@lyricsionary_books': json.dumps([book]),
-        '@lyricsionary_perf_log': '1',
+        '@lyricsionary_perf_log': '1', '@lyricsionary_skills_migrated': '1', '@lyricsionary_senses_migrated': '1', '@lyricsionary_case_twins_merged': '1',
     }, json.dumps({'bookId': 'perf-book', 'chapters': chapters})

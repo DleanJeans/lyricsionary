@@ -73,6 +73,10 @@ def test_perf(note):
         shell(f"log -t PERFSTEP '{label}'")
 
     def step(label, action, seconds=8):
+        if action != 'true':
+            waited = quiet(20)
+            if waited is None or waited > 3:
+                note(f'(waited {waited} s for quiet)')
         mark(label)
         totals, span, window, others = measure(action, seconds)
         note(f"{label}: busy {span:.0f} ms | js {totals.get('js', 0):.0f} ui {totals.get('ui', 0):.0f} render {totals.get('render', 0):.0f} other {totals.get('other', 0):.0f} ({window / 1000:.0f} s) {', '.join(f'{n} {ms:.0f}' for n, ms in others)}")
@@ -96,11 +100,24 @@ def test_perf(note):
     idle = lambda label: step(f'idle on {label}', 'true', 5)
     swipe = lambda label: step(f'scroll {label}', f'(input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 250; sleep 0.4; input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 250; sleep 0.4; input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 250)', 6)
 
-    mark('cold start')
-    started = time.time()
+    def quiet(limit=90):
+        started = time.time()
+        while time.time() - started < limit:
+            totals, _, window, _ = measure('true', 2)
+            if totals.get('js', 0) < 0.08 * window and window > 500:
+                return time.time() - started
+        return None
+
+    # The first start with this data does work done once (moving old words over, counting the book)
     shell(f'monkey -p {device.PACKAGE} -c android.intent.category.LAUNCHER 1')
-    time.sleep(0.5)
-    step('cold start', 'true', 25)
+    time.sleep(3)
+    note(f'first start with the data: quiet after {quiet(150)} s')
+    device.screenshot('p-first')
+    device.stop()
+    mark('cold start')
+    shell(f'am start -n $(cmd package resolve-activity --brief {device.PACKAGE} | tail -n 1) > /dev/null; sleep 0.2')
+    step('cold start', 'true', 20)
+    note(f'quiet {quiet()} s later')
     device.screenshot('p-start')
     idle('start')
     bar = {}

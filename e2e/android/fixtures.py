@@ -161,8 +161,9 @@ def streak_storage():
     return {'@lyricsionary_words': json.dumps(words), '@lyricsionary_app_mode': 'books'}
 
 
-MENU_LINE = 'Der Junge spielt heute mit dem Ball im Hof'
-MENU_TRANSLATION = 'The boy is playing with the ball today'
+# Long enough, in the bigger text of one line alone, that the menu would cover its end
+MENU_LINE = 'Der Junge spielt heute mit dem Ball im Hof und alle Kinder warten schon lange auf den warmen Sommer mit viel Sonne'
+MENU_TRANSLATION = 'The boy is playing with the ball in the yard today and all the children have long been waiting for the warm summer with much sunshine'
 
 
 def menu_storage():

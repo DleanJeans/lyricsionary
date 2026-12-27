@@ -385,9 +385,10 @@ def test_linemenu():
     note(f'the last row is centered {height - last.center[1]} px over the screen\'s end, of {height}')
     # The menu is a window of its own, so the lyrics behind it are read off a screenshot
     first = wait(r'Language', 5).center[1]
-    boy = locate('playing')[1]
-    note(f'the translation is at {boy}, the menu\'s first row at {first}')
-    assert boy < first, 'the menu covers the translation'
+    # The translation, blurred until tapped, is under the line's last word
+    end = locate('Sonne')[1]
+    note(f'the line ends at {end}, the menu\'s first row is at {first}')
+    assert end < first, 'the menu covers the line'
     # LYR-588: the line's language is picked in a dropdown that opens right by its button, inside the menu's Modal
     button = wait(r'Language: German', 5)
     device.tap_at(*button.center)

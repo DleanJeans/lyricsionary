@@ -24,6 +24,12 @@ describe('Library rows that hide on scroll (LYR-553)', () => {
     expect(scrolledTo(10, 300, 600)).toBe(0);
   });
 
+  // LibraryBody takes the screen's padding away, so what slides has to give it back
+  it('keep the side padding of the lists', () => {
+    expect(read('src/components/LibraryBody.tsx')).toContain('marginHorizontal: -SCREEN_PADDING');
+    expect(read('src/navigation/librarySlide.tsx')).toContain('fill: { flex: 1, paddingHorizontal: SCREEN_PADDING }');
+  });
+
   it('are on all four Library lists', () => {
     for (const file of ['src/screens/LibraryScreen.tsx', 'src/screens/SongsScreen.tsx', 'src/screens/BooksScreen.tsx', 'src/components/SnippetsTab.tsx']) {
       expect(read(file)).toContain('{...hiding.listProps}');

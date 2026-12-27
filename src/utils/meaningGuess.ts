@@ -35,6 +35,10 @@ const plain = (text: string) =>
     .trim()
     .replace(/^(to|a|an|the) (?=.)/, '');
 
+// The words run together, so "well-being", "well being" and "wellbeing" are one spelling (LYR-546). Hyphens go
+// first, or the "to" of "to-do" would be dropped as a leading one
+const joined = (text: string) => plain(text.replace(/(?<=\p{L})[-\u2010\u2011](?=\p{L})/gu, '')).replace(/ /g, '');
+
 // Alike but for the form of the first word ("gives up") or the last ("tax advisers")
 function sameButForm(guess: string, meaning: string): boolean {
   const a = guess.split(' ');
@@ -48,7 +52,7 @@ function sameButForm(guess: string, meaning: string): boolean {
 
 /**
  * The meaning a typed guess is, or undefined: any of them will do, on its own where one lists several
- * ("sinner; wrongdoer"), in any of its forms, ignoring case, accents and "to" or an article
+ * ("sinner; wrongdoer"), in any of its forms, ignoring case, accents, "to" or an article, and hyphens or spaces between words
  */
 export function matchedMeaning(typed: string, meanings: string[]): string | undefined {
   const guess = plain(typed);
@@ -57,8 +61,9 @@ export function matchedMeaning(typed: string, meanings: string[]): string | unde
   const parts = given.flatMap((m) => m.replace(/\([^)]*\)/g, ' ').split(/[,;/]|\sor\s/)).map((p) => p.trim()).filter(Boolean);
   // A single meaning before the whole list it's in, so the one typed is the one named
   const listed = [...parts, ...given];
+  const run = joined(typed);
   // Forms of the meanings as written only: going on from a built one reads "sing" for "singe", by way of "singing"
-  return listed.find((m) => sameButForm(guess, plain(m))) ?? listed.find((m) => withWordForms([m]).some((f) => plain(f) === guess));
+  return listed.find((m) => sameButForm(guess, plain(m)) || joined(m) === run) ?? listed.find((m) => withWordForms([m]).some((f) => plain(f) === guess || joined(f) === run));
 }
 
 export const guessMatches = (typed: string, meanings: string[]) => matchedMeaning(typed, meanings) !== undefined;

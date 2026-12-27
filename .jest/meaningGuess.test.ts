@@ -35,6 +35,15 @@ describe('guessing a new word meaning (LYR-335)', () => {
     }
   });
 
+  it('counts a hyphen, a space or nothing between words as one spelling (LYR-546)', () => {
+    for (const [typed, meaning] of [['well-being', 'wellbeing'], ['wellbeing', 'well-being'], ['well being', 'wellbeing'], ['wellbeing', 'well being'], ['well-beings', 'wellbeing'], ['todo', 'to-do'], ['ice-cream', 'ice cream'], ['to give-up', 'give up']]) {
+      expect([typed, meaning, guessMatches(typed, [meaning])]).toEqual([typed, meaning, true]);
+    }
+    for (const [typed, meaning] of [['do', 'todo'], ['well', 'wellbeing'], ['being', 'well-being']]) {
+      expect([typed, meaning, guessMatches(typed, [meaning])]).toEqual([typed, meaning, false]);
+    }
+  });
+
   it("asks the tapped line's meaning", () => {
     const entry = word([context('fisher', 'un pêcheur'), context('sinner')]);
     expect(guessSense(entry, 'esprit pécheur')?.answer).toBe('sinner');

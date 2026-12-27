@@ -103,6 +103,7 @@ import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
+import { isReviewStarted } from '../utils/reviewStarted';
 import { startDueReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
@@ -2067,7 +2068,7 @@ export default function LearnScreen() {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
       const reviewSwitch = (
-        <ReviewSwitches source={writing ? undefined : reviewSourceOf(hostedReview)}>
+        <ReviewSwitches source={writing ? undefined : reviewSourceOf(hostedReview)} started={isReviewStarted(reviewStatus, !!hostedReview.resume)}>
           <LearnModeSwitch
             mode={writing ? 'write' : 'quiz'}
             disabledModes={['song']}
@@ -2558,6 +2559,8 @@ export default function LearnScreen() {
   // The language and count picker also shows no names, whichever song is open behind it
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
+  // A line-by-line quiz is a review under way too
+  const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!hostedReview.resume) : !!quizMode;
   const reviewPosition = reviewBadgePosition(reviewStatus);
   const quizBadge = hostedReview ? reviewPosition : 0; // no due count outside a review (it was capped at 8, so it looked the same for every song)
   const quizTotal = hostedReview && reviewPosition > 0 ? reviewStatus?.total : undefined;
@@ -2907,7 +2910,7 @@ export default function LearnScreen() {
       {/* No song selected when a review starts: only the switch until a quiz is asked (Song off when no song was picked) */}
       {namesHidden ? (
         <ReviewHeader>
-          <ReviewSwitches source={hostedReview ? reviewSourceOf(hostedReview) : 'songs'}>
+          <ReviewSwitches source={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} started={reviewStarted}>
             <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
           </ReviewSwitches>
         </ReviewHeader>
@@ -2954,9 +2957,11 @@ export default function LearnScreen() {
           {/* With the ⋮ menu the search gets its own row, so it isn't squeezed */}
           <Collapse open={buttonsCollapsed && searchOpen} style={styles.searchRow}>{searchBar}</Collapse>
           {showSwitch && inQuiz && (
-            <Animated.View style={styles.headerSource} layout={headerMove}>
-              <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
-            </Animated.View>
+            <Collapse open={!reviewStarted} style={styles.headerSource}>
+              <View style={styles.headerSourceInner}>
+                <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
+              </View>
+            </Collapse>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
             {headerCompact && !inQuiz && !showSwitch && headerButtonsSize ? (
@@ -3357,7 +3362,8 @@ const styles = StyleSheet.create({
   // recognizers still on, which then take drags on other text (LYR-569)
   hiddenPane: Platform.OS === 'ios' ? { ...StyleSheet.absoluteFillObject, opacity: 0, zIndex: -1 } : { display: 'none' },
   // Review's source switch, pulled up under the mode switch's row
-  headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
+  headerSource: { width: '100%', marginTop: -6 },
+  headerSourceInner: { paddingBottom: 14, alignItems: 'flex-start' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 40, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },

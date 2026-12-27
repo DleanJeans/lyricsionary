@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { headerTop } from '../utils/headerTop';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors, ui, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -131,7 +132,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SwipeBack onBack={onClose}>
-      <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <View style={[styles.screen, { paddingTop: headerTop(insets.top, 8), paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
             <Ionicons name="close" size={24} color={Colors.text} />
@@ -252,7 +253,7 @@ function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SwipeBack onBack={onClose}>
-      <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.screen, { paddingTop: headerTop(insets.top, 8) }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to the result">
             <Ionicons name="arrow-back" size={24} color={Colors.text} />

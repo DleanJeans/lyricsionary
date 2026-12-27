@@ -24,6 +24,7 @@ import {
 } from 'react-native';
 import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { headerTop } from '../utils/headerTop';
 import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
 import * as Clipboard from 'expo-clipboard';
 import BrowserTitle from '../components/BrowserTitle';
@@ -1652,7 +1653,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     >
       <View ref={editorRef} style={styles.container}>
       <View
-        style={[styles.header, { paddingTop: insets.top + 12 }]}
+        style={[styles.header, { paddingTop: headerTop(insets.top) }]}
         onLayout={embedded ? (e) => setHeaderWidth(e.nativeEvent.layout.width) : undefined}
       >
         {/* Both sides grow alike, so the word is centred over the line under it (LYR-336); a long word takes their spare room */}
@@ -2121,7 +2122,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       {menuOpen && (
         <>
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} accessibilityLabel="Close menu" />
-          <View style={[styles.menu, { top: insets.top + 56 }]}>
+          <View style={[styles.menu, { top: headerTop(insets.top) + 44 }]}>
             {!actionsAsIcons && showSplit && !split.editing && (
               <TouchableOpacity {...shortcut('⇧S')} style={styles.menuItem} onPress={() => { setMenuOpen(false); split.start(); }} accessibilityRole="menuitem">
                 <Ionicons name="cut-outline" size={18} color={Colors.text} />

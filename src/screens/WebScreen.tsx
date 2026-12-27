@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { headerTop } from '../utils/headerTop';
 import TimedSpinner from '../components/TimedSpinner';
 import FabBubble from '../components/FabBubble';
 import { Text, TextInput } from '../components/Text';
@@ -448,7 +449,7 @@ export default function WebScreen() {
         style={[
           styles.addressBar,
           {
-            paddingTop: insets.top || 6,
+            paddingTop: headerTop(insets.top, 0) || 6,
           },
         ]}
       >

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { headerTop } from '../utils/headerTop';
 import { sidebarWidthOf, useIsWide, useSidebarTransition, useSidebarWidth } from '../hooks/useLayout';
 import { Colors } from '../constants/theme';
 import { SCREEN_PADDING } from '../utils/sheetInset';
@@ -24,7 +25,7 @@ export default function ScreenWrapper({ children, noPadding, row, sidebarHidden 
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
   const transition = useSidebarTransition('padding-left');
 
-  const paddingTop = isWide ? 20 : Math.max(insets.top, 20) + 12;
+  const paddingTop = isWide ? 20 : headerTop(Math.max(insets.top, 20));
   const paddingLeft = screenPaddingLeft({ isWide, sidebarWidth, noPadding, sidebarHidden });
 
   return (

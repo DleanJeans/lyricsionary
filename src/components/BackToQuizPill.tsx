@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { headerTop } from '../utils/headerTop';
 import { Colors } from '../constants/theme';
 import { resumeReview, useReviewAside } from '../navigation/reviewResume';
 import { Text } from './Text';
@@ -15,7 +16,7 @@ export default function BackToQuizPill() {
   const insets = useSafeAreaInsets();
   if (aside !== 'song') return null;
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + 8 }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { top: headerTop(insets.top, 8) }]}>
       <TouchableOpacity
         style={styles.pill}
         onPress={() => resumeReview()}

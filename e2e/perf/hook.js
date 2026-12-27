@@ -54,3 +54,16 @@ globalThis.__perfT = (label, fn) => () => {
   const t = now();
   try { return fn(); } finally { const ms = now() - t; if (ms > 8) log({ k: 'hook', at: Math.round(t), ms: Math.round(ms), label }); }
 };
+// What changed a memo: its place and the dependencies that aren't the ones of the last time, one line a frame
+const depsWas = new Map();
+let depsNow = [];
+globalThis.__perfD = (label, names, deps) => {
+  const was = depsWas.get(label);
+  depsWas.set(label, deps);
+  if (was && was.length === deps.length && deps.some((d, i) => !Object.is(d, was[i]))) {
+    const all = names.split('|');
+    if (!depsNow.length) setTimeout(() => { console.log('PERF ' + JSON.stringify({ k: 'mark', at: Math.round(now()), label: 'deps ' + depsNow.join(' ; ') })); depsNow = []; }, 0);
+    depsNow.push(label.replace('Screen', '') + ' ' + deps.map((d, i) => (Object.is(d, was[i]) ? '' : all[i])).filter(Boolean).join(','));
+  }
+  return deps;
+};

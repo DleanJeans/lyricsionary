@@ -132,6 +132,7 @@ describe('meaningPrefill (LYR-503)', () => {
     expect(meaningPrefill({ word: 'mystère', language: 'French' })).toBe('mystère');
     expect(meaningPrefill({ word: 'Haus', language: 'German' })).toBe('');
     expect(meaningPrefill({ word: 'casa', language: '' })).toBe('');
+    expect(meaningPrefill({ word: 'mystère', language: 'fr' })).toBe('mystère');
   });
 
   it('the box starts selected, so Backspace or typing clears it and an arrow key or tap keeps it', () => {

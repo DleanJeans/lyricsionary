@@ -1,4 +1,5 @@
 import { accentedAlphabet } from '../utils/regex';
+import { isLanguage } from './index';
 
 // French words whose apostrophe is part of the word rather than an elision
 const APOSTROPHE_WORDS = new Set(["aujourd'hui", "prud'homme", "presqu'île", "presqu'ile", "entr'acte"]);
@@ -95,3 +96,9 @@ export function orderElisionMeanings(parts: string[], meanings: string[]): strin
   if (!REFLEXIVE_CLITICS.has(clitic) && !objectL) return meanings;
   return [meanings[1], meanings[0]];
 }
+
+/**
+ * French words start the "Type the meaning" box filled in with the word itself (LYR-503): many are nearly
+ * the English one (passion, mystère), so it can be edited into the answer
+ */
+export const prefillsTypedMeaning = (language: string | null | undefined) => isLanguage(language, 'French');

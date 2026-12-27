@@ -2,6 +2,7 @@ import type { WordContext, WordEntry } from '../types';
 import { pickWordContext } from './meaningDisplay';
 import { normalizePartOfSpeech, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { findDefinitionHighlight, isSameEnglishWord, withWordForms } from './definitionHighlight';
+import { prefillsTypedMeaning } from '../languages/french';
 
 /** The meaning a new word's card asks to guess (LYR-335), and its type */
 export interface GuessSense {
@@ -81,5 +82,5 @@ export const shownGuess = (sense: GuessSense) => shownDefinition(sense.answer, s
  * arrow key or a tap in the text keeps it to edit. Other languages start empty
  */
 export function meaningPrefill(entry: Pick<WordEntry, 'word' | 'language'>): string {
-  return entry.language?.toLowerCase() === 'french' ? entry.word : '';
+  return prefillsTypedMeaning(entry.language) ? entry.word : '';
 }

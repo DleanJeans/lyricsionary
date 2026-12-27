@@ -8,7 +8,17 @@ sed -i "s/^function push(e: Event) {/function push(e: Event) {\n  (globalThis as
 grep -q __perfPush src/utils/perfLog.ts
 python3 - <<'PY'
 s = open('metro.config.js').read()
-s = s.replace("module.exports = config;", """const real = config.resolver.resolveRequest;
+s = s.replace("module.exports = config;", """// How long Fabric's own part of a commit takes: the layout and the changes for the native views
+const fs = require('fs');
+const renderer = path.join(path.dirname(require.resolve('react-native/package.json')), 'Libraries/Renderer/implementations/ReactFabric-profiling.js');
+const code = fs.readFileSync(renderer, 'utf8');
+if (!code.includes('__perfRoot')) {
+  const timed = code.replace('completeRoot = _nativeFabricUIManage.completeRoot', 'completeRoot = globalThis.__perfRoot(_nativeFabricUIManage.completeRoot)');
+  if (timed === code) throw new Error('perf: completeRoot not found');
+  fs.rmSync(renderer);
+  fs.writeFileSync(renderer, timed);
+}
+const real = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const found = real(context, moduleName, platform);
   if (found.type === 'sourceFile' && /ReactFabric-prod\\.js$/.test(found.filePath)) {
@@ -30,8 +40,3 @@ module.exports = (api) => {
 };
 JS
 
-# How long Fabric's own part of a commit takes: the layout and the changes for the native views
-R=node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-profiling.js
-sed 's/completeRoot = _nativeFabricUIManage.completeRoot/completeRoot = globalThis.__perfRoot(_nativeFabricUIManage.completeRoot)/' "$R" > /tmp/fabric.js
-rm "$R"; cp /tmp/fabric.js "$R"
-grep -q __perfRoot "$R"

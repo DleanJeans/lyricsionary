@@ -1,5 +1,5 @@
 import React, { useContext, useDeferredValue, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
 
 /**
@@ -8,7 +8,14 @@ import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
  * changes in it is drawn after the tab on screen, a piece at a time: Word Details' sentence cards held up every
  * change made on its other tabs (LYR-398).
  */
-export default function TabPane({ shown, children }: { shown: boolean; children: React.ReactNode }) {
+export default function TabPane({ shown, leaving = false, slide, children }: {
+  shown: boolean;
+  /** Sliding out after another tab was picked: still on screen, lying over the one coming in */
+  leaving?: boolean;
+  /** Moves it sideways (useTabSlide) */
+  slide?: Animated.WithAnimatedValue<StyleProp<ViewStyle>>;
+  children: React.ReactNode;
+}) {
   const hiddenAround = useContext(StoreHiddenContext);
   const later = useDeferredValue(children);
   const opened = useRef(false);
@@ -16,7 +23,9 @@ export default function TabPane({ shown, children }: { shown: boolean; children:
   if (!opened.current) return null;
   return (
     <StoreHiddenContext.Provider value={hiddenAround || !shown}>
-      <View style={[styles.pane, !shown && styles.hidden]}>{shown ? children : later}</View>
+      <Animated.View style={[styles.pane, !shown && !leaving && styles.hidden, leaving && styles.leaving, slide]} pointerEvents={leaving ? 'none' : 'auto'}>
+        {shown ? children : later}
+      </Animated.View>
     </StoreHiddenContext.Provider>
   );
 }
@@ -24,4 +33,5 @@ export default function TabPane({ shown, children }: { shown: boolean; children:
 const styles = StyleSheet.create({
   pane: { flex: 1 },
   hidden: { display: 'none' },
+  leaving: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
 });

@@ -1,3 +1,32 @@
+diff --git a/lib/module/views/BottomTabView.js b/lib/module/views/BottomTabView.js
+index 39d48b86e7ba767e2417817f2d5812459a2676c2..398f6f1e38ebc02f89b3f1038ceab581fd78e42f 100644
+--- a/lib/module/views/BottomTabView.js
++++ b/lib/module/views/BottomTabView.js
+@@ -150,6 +150,9 @@ export function BottomTabView(props) {
+   const {
+     routes
+   } = state;
++  // The app's say on screens to keep drawn besides the focused one, and their layers, while one slides over another
++  // (LYR-544). A hook: it must be passed on every render or never
++  const raised = props.useRaisedScreens?.(state);
+ 
+   // If there is no animation, we only have 2 states: visible and invisible
+   const hasTwoStates = !routes.some(route => hasAnimation(descriptors[route.key].options));
+@@ -214,11 +217,12 @@ export function BottomTabView(props) {
+           ],
+           extrapolate: 'extend'
+         }) : STATE_INACTIVE;
++        const layer = raised?.[route.key];
+         return /*#__PURE__*/_jsx(MaybeScreen, {
+           style: [StyleSheet.absoluteFill, {
+-            zIndex: isFocused ? 0 : -1
++            zIndex: layer ?? (isFocused ? 0 : -1)
+           }],
+-          active: activityState,
++          active: layer === undefined ? activityState : STATE_ON_TOP,
+           enabled: detachInactiveScreens,
+           freezeOnBlur: freezeOnBlur,
+           shouldFreeze: activityState === STATE_INACTIVE && !isPreloaded,
 diff --git a/lib/module/views/ScreenFallback.js b/lib/module/views/ScreenFallback.js
 index e27e9c2de250819ed3519fb1dbd32af652bc89c3..d8b3344c94e5f3fb51050ae9b887466921e7b0a9 100644
 --- a/lib/module/views/ScreenFallback.js

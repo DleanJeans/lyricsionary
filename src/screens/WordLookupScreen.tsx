@@ -50,6 +50,7 @@ import { headerActionsFit, headerHasOverflow } from '../utils/splitWidth';
 import { ListenFromHere } from '../components/ListenBar';
 import WordDetailsPlaceSwitch from '../components/WordDetailsPlaceSwitch';
 import TabPane from '../components/TabPane';
+import { useTabSlide } from '../hooks/useTabSlide';
 import WordDetailsLine from '../components/WordDetailsLine';
 import HeaderIcon from '../components/HeaderIcon';
 import { useWordTab } from '../store/useWordTab';
@@ -375,6 +376,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   // Word | Meanings | Skills, open on the one used last (LYR-332)
   const tab = useWordTab((s) => s.tab);
   const setTab = useWordTab((s) => s.set);
+  const tabSlide = useTabSlide(WORD_TABS.findIndex((t) => t.key === (tab ?? 'meanings')), lookupKey ?? '');
   const cardAnchor = useCardAnchor(lookupKey, wordSenses, scrollViewRef, scrollContentRef, startLine, opens, tab === 'meanings');
   const [emojiPickerIndex, setEmojiPickerIndex] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -1745,7 +1747,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         />
       </View>
       {/* Word and Skills start at their top for each word; only the open tab is built, the others once opened */}
-      <TabPane key={`word\u0001${lookupKey}`} shown={tab === 'word'}>
+      <View style={styles.panes} onLayout={tabSlide.onLayout}>
+      <TabPane key={`word\u0001${lookupKey}`} {...tabSlide.pane(0)}>
         <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
@@ -1908,7 +1911,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
         </ScrollView>
       </TabPane>
-      <TabPane shown={tab === 'meanings'}>
+      <TabPane {...tabSlide.pane(1)}>
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
@@ -2059,7 +2062,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
       </ScrollView>
       </TabPane>
-      <TabPane key={`skills\u0001${lookupKey}`} shown={tab === 'skills'}>
+      <TabPane key={`skills\u0001${lookupKey}`} {...tabSlide.pane(2)}>
         <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
@@ -2087,6 +2090,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
         </ScrollView>
       </TabPane>
+      </View>
       </View>
       </PullUpSheet>
 
@@ -2319,6 +2323,8 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
+  // Cuts off a tab's content while it slides in or out
+  panes: { flex: 1, overflow: 'hidden' },
   listen: { marginHorizontal: 16, marginTop: 8 },
   splitEditor: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.surface },
   // One surface with the header and the word's line above them

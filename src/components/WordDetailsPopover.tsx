@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -119,7 +120,10 @@ export default function WordDetailsPopover({
 
   if (!place) return null;
   return (
-    <View
+    // It fades in by its word and out again (LYR-544)
+    <Animated.View
+      entering={FadeIn.duration(150)}
+      exiting={FadeOut.duration(150)}
       style={[
         styles.popover,
         {
@@ -158,7 +162,7 @@ export default function WordDetailsPopover({
           }}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 

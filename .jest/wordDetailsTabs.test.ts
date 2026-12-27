@@ -16,7 +16,8 @@ const screen = read('src/screens/WordLookupScreen.tsx');
 
 // LYR-332: Word Details in Word | Meanings | Skills instead of one long scroll
 describe('Word Details tabs', () => {
-  const pane = (tab: string) => screen.slice(screen.indexOf(`shown={tab === '${tab}'}>`)).split('</TabPane>')[0];
+  // Each pane takes its place in the row from useTabSlide (LYR-544)
+  const pane = (tab: string) => screen.slice(screen.indexOf(`{...tabSlide.pane(${WORD_TABS.findIndex((t) => t.key === tab)})}>`)).split('</TabPane>')[0];
 
   it('are Word, Meanings and Skills, in that order', () => {
     expect(WORD_TABS.map((t) => t.label)).toEqual(['Word', 'Meanings', 'Skills']);

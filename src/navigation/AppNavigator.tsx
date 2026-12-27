@@ -18,6 +18,8 @@ import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
 import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
 import { TabScene } from './floatingTabBar';
+import { PullUpScene, useRaisedScreens } from './pullUp';
+import { PULL_UP_ROUTE } from '../utils/pullUp';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
 import DrawerContent from './DrawerContent';
@@ -31,6 +33,8 @@ const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
 
 const webScreen = <WebScreen />;
+// Read by our bottom-tabs patch, so the navigator's types don't know it
+const raisedScreens: object = { useRaisedScreens };
 
 // Android's hidden tabs keep their layout (the bottom-tabs patch, LYR-524). Not this one: a web page that counts as shown
 // would go on drawing behind the other tabs, where it only has to keep running
@@ -49,7 +53,11 @@ function TabNavigator() {
       screenOptions={{ headerShown: false }}
       // Tabs stay attached behind the one shown, so DeepL's page in Web keeps running while Learn is open
       detachInactiveScreens={false}
-      screenLayout={({ children, route }) => <TabScene name={route.name}>{children}</TabScene>}
+      screenLayout={({ children, route }) => {
+        const scene = <TabScene name={route.name}>{children}</TabScene>;
+        return route.name === PULL_UP_ROUTE ? <PullUpScene>{scene}</PullUpScene> : scene;
+      }}
+      {...raisedScreens}
     >
       <Tab.Screen name="Editor" component={EditorScreen} />
       {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebTab} />}
@@ -61,17 +69,19 @@ function TabNavigator() {
       <Tab.Screen name="Snippets" component={SnippetsScreen} />
       <Tab.Screen name="Read" component={ReadScreen} initialParams={start.name === 'Read' ? start.params : undefined} />
       <Tab.Screen name="Words" component={WordsScreen} />
+      {/* Opened by the sidebar's cog or avatar, not a tab of its own */}
+      <Tab.Screen name="Settings" component={SettingsScreen} options={{ tabBarButton: () => null }} />
+      {/* Opened from Review setup and Review done, not a tab of its own */}
+      <Tab.Screen name="ReviewHistory" component={ReviewHistoryScreen} options={{ tabBarButton: () => null }} />
+      {/* Pulled up over the screen it was opened from (LYR-544). Last, so it is drawn over all of them */}
       <Tab.Screen
         name="WordLookup"
         component={WordLookupScreen}
         options={{
           tabBarButton: () => null, // Hide from tab bar
+          sceneStyle: { backgroundColor: 'transparent' },
         }}
       />
-      {/* Opened by the sidebar's cog or avatar, not a tab of its own */}
-      <Tab.Screen name="Settings" component={SettingsScreen} options={{ tabBarButton: () => null }} />
-      {/* Opened from Review setup and Review done, not a tab of its own */}
-      <Tab.Screen name="ReviewHistory" component={ReviewHistoryScreen} options={{ tabBarButton: () => null }} />
     </Tab.Navigator>
   );
 }

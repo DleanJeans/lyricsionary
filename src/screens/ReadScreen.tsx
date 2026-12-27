@@ -2472,7 +2472,7 @@ export default function ReadScreen() {
       )}
 
       {!isWide && selected && !markMode && (
-        <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} onHeight={setSheetHeight} resetKey={selected.word} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
+        <WordSheet parentInset={SCREEN_PADDING} bottomInset={sheetBottomInset} onHeight={setSheetHeight} resetKey={selected.word} pulledUp={guess.pending} closing={closingCard} onClosed={() => setSelected(null)} onClose={() => setClosingCard(true)}>
           {selectedEntry && <LemmaMergeHint entry={selectedEntry} compact />}
           <TappedWordCard
             word={selected.word}

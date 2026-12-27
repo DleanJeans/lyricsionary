@@ -56,6 +56,7 @@ export default function WordSheet({
   resting = RESTING,
   expandedTo = EXPANDED,
   topInset = 0,
+  pulledUp = false,
 }: {
   children: ReactNode;
   /** What the sheet holds, for screen readers on its handle */
@@ -74,12 +75,15 @@ export default function WordSheet({
   expandedTo?: number | 'full';
   /** With expandedTo 'full', how much of the parent's top stays in sight, e.g. down to a book's chapter select */
   topInset?: number;
+  /** Opens all the way up, e.g. while the card asks to guess a meaning (LYR-537); its handle still pulls it down */
+  pulledUp?: boolean;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   // The parent's height, for a sheet that pulls up over all of it but the top inset
   const [parentHeight, setParentHeight] = useState(0);
   const biggest = expandedTo !== 'full' ? windowHeight * expandedTo : parentHeight ? parentHeight - topInset : windowHeight * EXPANDED;
   const restingHeight = Math.min(windowHeight * resting, biggest);
+  const opensAt = pulledUp ? biggest : restingHeight;
 
   // The height it settled at, as a share of the screen so it survives a rotation or the keyboard
   const [settled, setSettled] = useState(resting);
@@ -100,12 +104,12 @@ export default function WordSheet({
     });
   }, [height, settleAt]);
 
-  // A new word opens resting
+  // A new word opens resting, or all the way up
   const settledRef = useRef(settledHeight);
   settledRef.current = settledHeight;
   const firstWord = useRef(true);
   useEffect(() => {
-    if (!firstWord.current) settleTo(restingHeight);
+    if (!firstWord.current) settleTo(opensAt);
     firstWord.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
@@ -114,6 +118,11 @@ export default function WordSheet({
     height.value = settledRef.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [windowHeight, resting, biggest]);
+  // After the effect above, which would put a sheet that opens all the way up back to resting
+  useEffect(() => {
+    if (pulledUp) settleTo(biggest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pulledUp]);
 
   // The keyboard covers the bottom of the screen without resizing it, so the sheet's room ends at its top edge
   const roomRef = useRef<View>(null);
@@ -154,7 +163,7 @@ export default function WordSheet({
     if (!closing) {
       if (shown.current) {
         slidIn.value = withTiming(1, { duration: CLOSE_MS, easing });
-        settleTo(restingHeight);
+        settleTo(opensAt);
       }
       return;
     }

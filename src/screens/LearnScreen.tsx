@@ -3058,6 +3058,7 @@ export default function LearnScreen() {
         {!isWide && wordPanel && (
           <WordSheet
             resetKey={selectedWord}
+            pulledUp={guess.pending && !dictationPanel && !sayLinePanel && !gapPanel}
             closing={closingWordCard}
             onClosed={() => setSelectedWord(null)}
             onHeight={setSheetHeight}

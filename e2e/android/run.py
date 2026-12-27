@@ -388,6 +388,22 @@ def test_linemenu():
     boy = locate('playing')[1]
     note(f'the translation is at {boy}, the menu\'s first row at {first}')
     assert boy < first, 'the menu covers the translation'
+    # LYR-588: the line's language is picked in a dropdown that opens right by its button, inside the menu's Modal
+    button = wait(r'Language: German', 5)
+    device.tap_at(*button.center)
+    search = wait(r'Search languages', 10)
+    time.sleep(2)
+    device.screenshot('43b-line-menu-language')
+    english = wait(r'English', 5)
+    opens_down = search.center[1] > button.center[1]
+    gap = search.y1 - button.y2 if opens_down else button.y1 - english.y2
+    note(f'the language list opens {"under" if opens_down else "over"} its button {button}, with its search box {search}')
+    if opens_down:
+        assert 0 <= gap < button.height, f'the list is not right under its button: {gap} px'
+    else:
+        assert english.y2 <= button.y1, f'the list covers its button: {english} over {button}'
+    device.back()
+    time.sleep(2)
     device.back()
     time.sleep(3)
     device.screenshot('44-line-menu-closed')

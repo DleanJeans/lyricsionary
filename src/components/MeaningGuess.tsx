@@ -196,6 +196,8 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     // The meaning typed is the one named, not the one asked about
     const named = result.other ?? { text: sense.answer, partOfSpeech: sense.partOfSpeech };
     const isNamed = !!result.given && guessMatches(result.given, [named.text]);
+    // Right with another word, e.g. a synonym: the box says what was typed, and the meaning goes below it (LYR-570)
+    const typedShown = right && !!result.given && !isNamed;
     return (
       <View style={styles.container} ref={rootRef}>
         {/* The question's pieces move into the result's (LYR-537) */}
@@ -214,10 +216,10 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           <Animated.View entering={fadeAfter}>
             <Text style={styles.verdictText}>{right ? 'Right!' : result.given ? "Not quite. It's" : "It's"}</Text>
           </Animated.View>
-          {/* The typed word itself becomes the meaning's when it is that */}
-          <Animated.View entering={isNamed ? undefined : fadeAfter} style={styles.named}>
-            <Fly piece={isNamed ? 'word' : undefined}>
-              <Text style={[styles.verdictText, styles.bold]}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
+          {/* The typed word itself moves in here when it is right */}
+          <Animated.View entering={isNamed || typedShown ? undefined : fadeAfter} style={styles.named}>
+            <Fly piece={isNamed || typedShown ? 'word' : undefined}>
+              <Text style={[styles.verdictText, styles.bold]}>{typedShown ? result.given : shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
             </Fly>
           </Animated.View>
           {named.partOfSpeech ? (
@@ -228,11 +230,10 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
         </View>
         </View>
         {!right && !!result.given && <Struck style={styles.struck}>{result.given}</Struck>}
-        {/* Right with another word, e.g. a synonym: it moves below the box, as it is */}
-        {right && !isNamed && !!result.given && (
-          <Fly piece="word" style={styles.given}>
-            <Text style={styles.struck}>{result.given}</Text>
-          </Fly>
+        {typedShown && (
+          <Animated.View entering={fadeAfter} style={styles.given}>
+            <Text style={styles.struck}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
+          </Animated.View>
         )}
         <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} flight />
         {!right && !!result.given && (

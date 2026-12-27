@@ -84,16 +84,17 @@ describe('the guess\'s pieces moving into its result (LYR-537)', () => {
 
   it('moves the box, the word, the button and the Meaning row', () => {
     expect(quiz).toContain('piece="box"');
-    expect(quiz).toContain("piece={isNamed ? 'word' : undefined}");
+    expect(quiz).toContain("piece={isNamed || typedShown ? 'word' : undefined}");
     expect(quiz).toContain('<Morph piece="button"');
     expect(src('components/WordCard.tsx')).toContain('<Morph piece="button"');
     expect(src('components/WordQuiz.tsx')).toContain("piece={flight && skill === 'meaning' ? 'meaning' : undefined}");
     expect(src('components/WordQuiz.tsx')).toContain("piece={flight && skill === 'meaning' ? 'bar' : undefined}");
   });
 
-  it('shakes and strikes a wrong word, and keeps another right word as typed', () => {
+  it('shakes and strikes a wrong word, and puts another right word in the box as typed (LYR-570)', () => {
     expect(quiz).toContain('<Struck style={styles.struck}>{result.given}</Struck>');
-    expect(quiz).toContain('right && !isNamed && !!result.given');
+    expect(quiz).toContain('const typedShown = right && !!result.given && !isNamed;');
+    expect(quiz).toContain('{typedShown ? result.given : shownGuess(');
     expect(flight).toContain('<Fly piece="word" shake');
   });
 

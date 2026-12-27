@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FRAME_PADDING_DEFAULT } from '../utils/framePadding';
 import { perfMark } from '../utils/perfLog';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
@@ -117,7 +118,7 @@ export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): (word: stri
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
 // current song's selected translation languages.
-const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
+const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
 export type LearnSettings = Pick<AppState, (typeof LEARN_SETTINGS)[number]>;
 
 interface AppState {
@@ -163,6 +164,8 @@ interface AppState {
   wideWordSpacing: boolean;
   /** Space in px on each side of the meaning, IPA and emoji above a word, so neighbors don't touch */
   annotationGap: number;
+  framePadding: number;
+  setFramePadding: (framePadding: number) => void;
   /** Learn dims saved words and shows the new ones bright, instead of level colors */
   highlightNewWords: boolean;
   /** Known words drop their IPA and emoji, which they no longer need */
@@ -396,6 +399,7 @@ export const useStore = create<AppState>((set, get) => ({
   reverseLyrics: false,
   wideWordSpacing: false,
   annotationGap: 1.5,
+  framePadding: FRAME_PADDING_DEFAULT,
   highlightNewWords: false,
   quietKnownWords: true,
   autoLineByLine: true,
@@ -552,6 +556,9 @@ export const useStore = create<AppState>((set, get) => ({
     const steps = [0, 1.5, 3, 6];
     const i = steps.indexOf(get().annotationGap);
     setLearnSettings({ annotationGap: steps[(i + 1) % steps.length] });
+  },
+  setFramePadding: (framePadding) => {
+    if (get().framePadding !== framePadding) setLearnSettings({ framePadding });
   },
   toggleWideWordSpacing: () => setLearnSettings({ wideWordSpacing: !get().wideWordSpacing }),
   toggleHighlightNewWords: () => setLearnSettings({ highlightNewWords: !get().highlightNewWords }),

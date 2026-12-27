@@ -50,6 +50,8 @@ export interface LyricLineSettings {
   highlightNewWords: boolean;
   wideWordSpacing: boolean;
   annotationGap: number;
+  /** How far a selected word's frame stands off it; the default when unset */
+  framePadding?: number;
 }
 
 /** How a line's words were split up, for a drag across them to find the words it covers */
@@ -138,7 +140,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     flagsOn, selectedWord, selectedLineIndex, selectedOccurrence, picks,
     onWordPress, onLongPress, onWordHold, onGapPress, isLoadingWord: isWordLoading, isPreloadPending, onWordLayout,
   } = input;
-  const { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = input.settings;
+  const { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap, framePadding } = input.settings;
   const { hasFrenchLanguage, hasItalianLanguage, isGermanSong, isStressSong, isRtlSong } = input.ctx;
   // How tall a row of words is, and whether each word keeps room above it for a meaning: a quiz's line is tighter (LYR-201)
   const lineH = fontSize * (input.lineHeightRatio ?? 1.6);
@@ -158,7 +160,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   // `edges`: the punctuation and footnote mark around the word, kept outside the frame
   const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle }): ReactNode =>
     picks || selected ? (
-      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} {...edges} />
+      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} padding={framePadding} {...edges} />
     ) : null;
   const hidden = input.hideMeaningOf?.toLowerCase();
   const guessing = (word: string) => !!hidden && word.toLowerCase() === hidden;

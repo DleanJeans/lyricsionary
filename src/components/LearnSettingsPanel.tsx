@@ -5,7 +5,7 @@ import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LANGUAGES, ROMANIZED } from '../constants/languages';
 import { Colors, ui } from '../constants/theme';
 import Chip from './Chip';
-import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
+import { chipIconColor, FramePaddingSetting, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { Text } from './Text';
 import type { TranslationName } from '../utils/translationNames';
 import { LyricLevelsSwitch } from '../features/cefrlex';
@@ -47,6 +47,8 @@ interface LearnSettingsPanelProps {
   wideWordSpacing: boolean;
   annotationGap: number;
   onCycleAnnotationGap: () => void;
+  framePadding: number;
+  onFramePaddingChange: (padding: number) => void;
   onToggleWideWordSpacing: () => void;
   highlightNewWords: boolean;
   onToggleHighlightNewWords: () => void;
@@ -120,6 +122,8 @@ export default function LearnSettingsPanel({
   wideWordSpacing,
   annotationGap,
   onCycleAnnotationGap,
+  framePadding,
+  onFramePaddingChange,
   onToggleWideWordSpacing,
   highlightNewWords,
   onToggleHighlightNewWords,
@@ -326,6 +330,8 @@ export default function LearnSettingsPanel({
                 <Ionicons name={copiedSections ? 'checkmark' : 'copy-outline'} size={18} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
+
+            <FramePaddingSetting value={framePadding} onChange={onFramePaddingChange} />
 
             <View style={styles.tiles}>
               <Tile label="Blur translations" icon="eye-off-outline" on={blurTranslations} onPress={onToggleBlur} />

@@ -76,15 +76,15 @@ export default function ContextLyricLine({
   const learnDisplay = useStore(useShallow((s) => ({
     showIpa: s.showIpa, showIpaBrackets: s.showIpaBrackets, showEmoji: s.showEmoji, showMeaning: s.showMeaning,
     showMasteryLevelColors: s.showMasteryLevelColors, quietKnownWords: s.quietKnownWords,
-    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap,
+    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap, framePadding: s.framePadding,
   })));
   const bookDisplay = useBookSettings(useShallow((s) => ({
     showIpa: s.showIpa, showIpaBrackets: s.showIpaBrackets, showEmoji: s.showEmoji, showMeaning: s.showMeaning,
     showMasteryLevelColors: s.showMasteryLevelColors, quietKnownWords: s.quietKnownWords,
-    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap,
+    highlightNewWords: s.highlightNewWords, wideWordSpacing: s.wideWordSpacing, annotationGap: s.annotationGap, framePadding: s.framePadding,
   })));
   const display = lineDisplaySettings(fromBook, learnDisplay, bookDisplay);
-  const { showIpaBrackets, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap } = display;
+  const { showIpaBrackets, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap, framePadding } = display;
   const showIpa = ipaShown ?? display.showIpa;
   const showEmoji = showMeanings ?? display.showEmoji;
   const showMeaning = showMeanings ?? display.showMeaning;
@@ -156,7 +156,7 @@ export default function ContextLyricLine({
         findWordContext: (entry: WordEntry, text: string, at?: number) => pickWordContext(entry.contexts, song?.id, text, at),
         fittingMeaning: (entry, ctx) =>
           fittingMeaning(entry, ctx, translation, peekWiktionaryDefinitions(entry.word, entry.language) ?? []),
-        settings: { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap },
+        settings: { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap, framePadding },
         flagsOn: !!showLineFlags && isMultilingualSong(lineSong),
         selectedWord: selected,
         selectedLineIndex: selected ? 0 : null,

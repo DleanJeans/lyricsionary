@@ -8,7 +8,7 @@ import Chip from './Chip';
 import BookFontSection from './BookFontSection';
 import BookFontsPage from './BookFontsPage';
 import SwitchRow from './SwitchRow';
-import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
+import { chipIconColor, FramePaddingSetting, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { getFlagForLanguage } from '../constants/languages';
 import { PORTUGUESE_VARIANT_LABELS } from '../languages/portuguese';
 import { useBookSettings } from '../store/useBookSettings';
@@ -188,6 +188,8 @@ export default function BookSettingsPanel({ book, onClose, onEditBook, editLabel
           <Chip label="New words" icon={<Ionicons name="sparkles-outline" size={18} color={chipIconColor(s.highlightNewWords)} />} on={s.highlightNewWords} onPress={() => s.toggle('highlightNewWords')} />
           <Chip label="Quiet 100% Meaning" icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(s.quietKnownWords)} />} on={s.quietKnownWords} onPress={() => s.toggle('quietKnownWords')} />
         </View>
+
+        <FramePaddingSetting value={s.framePadding} onChange={(framePadding) => s.framePadding !== framePadding && s.set({ framePadding })} />
 
         <View style={styles.tiles}>
           <Tile label="Mastery colors" icon="color-palette-outline" on={s.showMasteryLevelColors} onPress={() => s.toggle('showMasteryLevelColors')} />

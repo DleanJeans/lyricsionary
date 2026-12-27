@@ -10,6 +10,7 @@ import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
 import { validGoal } from './readingSession';
 import { DEFAULT_SPEEDS, LISTEN_PAUSES, snapSpeed, validSpeeds } from './listen';
 import { findBookFont } from './bookFonts';
+import { clampFramePadding } from '../framePadding';
 
 export type LineSpacing = 'compact' | 'normal' | 'roomy';
 
@@ -27,6 +28,8 @@ export interface BookSettings extends PageMarginSettings {
   showIpaBrackets: boolean;
   wideWordSpacing: boolean;
   annotationGap: number;
+  /** LYR-463: how far a selected word's frame stands off it */
+  framePadding: number;
   highlightNewWords: boolean;
   quietKnownWords: boolean;
   showMasteryLevelColors: boolean;
@@ -108,7 +111,7 @@ const BOOK_ONLY: BookOnlySetting[] = ['justifyText', 'blurTranslation', 'lineSpa
 
 const KEYS: (keyof BookSettings)[] = [
   'fontSize', 'lineSpacing', 'justifyText', 'blurTranslation', 'showEmoji', 'showMeaning', 'showIpa', 'showIpaBrackets', 'wideWordSpacing',
-  'annotationGap', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
+  'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'showMasteryLevelColors', 'autoPlayAudio', 'tapToHideMenus', 'hideButtonDelay', 'splitRatio',
   'pageWidth', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'wordDetailsPlace', 'timerGoal', 'timerWhenHidden', 'timerFace',
   'listenRate', 'listenSpeeds', 'listenPause', 'listenVersion', 'listenNextChapter', 'keepPanel', 'font', 'fonts',
 ];
@@ -163,6 +166,7 @@ export function readBookSettings(json: string | null, learn: Omit<BookSettings, 
   if (!PAGE_WIDTHS.some((w) => w.value === out.pageWidth)) out.pageWidth = 'column';
   for (const { key } of MARGIN_SLIDERS) out[key] = clampMargin(key, out[key]);
   if (!ANNOTATION_GAP_STEPS.includes(out.annotationGap)) out.annotationGap = base.annotationGap;
+  out.framePadding = clampFramePadding(out.framePadding);
   return out;
 }
 
@@ -172,11 +176,11 @@ export const pickBookSettings = (state: BookSettings): BookSettings =>
 /** The settings a Look Up context card draws its line with: a book's line follows Book settings, a song's Learn's (LYR-226) */
 export type LineDisplaySettings = Pick<
   BookSettings,
-  'showIpa' | 'showIpaBrackets' | 'showEmoji' | 'showMeaning' | 'showMasteryLevelColors' | 'quietKnownWords' | 'highlightNewWords' | 'wideWordSpacing' | 'annotationGap'
+  'showIpa' | 'showIpaBrackets' | 'showEmoji' | 'showMeaning' | 'showMasteryLevelColors' | 'quietKnownWords' | 'highlightNewWords' | 'wideWordSpacing' | 'annotationGap' | 'framePadding'
 >;
 
 export const LINE_DISPLAY_KEYS: (keyof LineDisplaySettings)[] = [
-  'showIpa', 'showIpaBrackets', 'showEmoji', 'showMeaning', 'showMasteryLevelColors', 'quietKnownWords', 'highlightNewWords', 'wideWordSpacing', 'annotationGap',
+  'showIpa', 'showIpaBrackets', 'showEmoji', 'showMeaning', 'showMasteryLevelColors', 'quietKnownWords', 'highlightNewWords', 'wideWordSpacing', 'annotationGap', 'framePadding',
 ];
 
 export function lineDisplaySettings(fromBook: boolean | undefined, learn: LineDisplaySettings, book: LineDisplaySettings): LineDisplaySettings {

@@ -4,6 +4,7 @@
  * by SCREEN_PADDING, so the list moves out (or in) by the difference, and 0 is against the edge.
  */
 
+import { FRAME_PADDING_MAX } from '../framePadding';
 import { SCREEN_PADDING } from '../sheetInset';
 
 export type PageWidth = 'column' | 'full';
@@ -67,7 +68,7 @@ export function pageMarginStyles(
 }
 
 /** Room past the text for a selected word's frame (WordOutline), which reaches out of its word (LYR-463) */
-export const FRAME_BLEED = 4;
+export const FRAME_BLEED = FRAME_PADDING_MAX;
 
 /**
  * The book's page: the same margins, with the list that much wider and padded back in. A list clips what it draws at

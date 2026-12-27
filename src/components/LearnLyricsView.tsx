@@ -258,20 +258,23 @@ export function LearnLyricsLine({
           <Text style={[styles.hiddenLine, { fontSize }, styles.blurredText]}>{line.original}</Text>
         </TouchableOpacity>
       ) : (
-        <LineHoverActions
-          rowHeight={fontSize * 1.6}
-          hovered={hovered}
-          onSay={onSayLine && line.original.trim() && !lineIgnored ? () => onSayLine(lineIndex) : undefined}
-          onCopy={onCopyLine && line.original.trim() ? () => onCopyLine(lineIndex) : undefined}
-          onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
-          onToggleIgnored={onToggleIgnoreLine && line.original.trim() ? () => onToggleIgnoreLine(lineIndex) : undefined}
-          ignored={!!lineIgnored}
-          onChangeLanguage={onChangeLineLanguage && line.original.trim() ? () => onChangeLineLanguage(lineIndex) : undefined}
-          onEditTranslation={onEditLineTranslation && shown.some((t) => !isRomanized(t.language) && t.text.trim()) ? () => onEditLineTranslation(lineIndex) : undefined}
-          onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
-        >
-          {renderPressableText(line.original, lineIndex)}
-        </LineHoverActions>
+        // Over the translation under it: a selected word's frame reaches below its line (LYR-463)
+        <View style={styles.originalLine}>
+          <LineHoverActions
+            rowHeight={fontSize * 1.6}
+            hovered={hovered}
+            onSay={onSayLine && line.original.trim() && !lineIgnored ? () => onSayLine(lineIndex) : undefined}
+            onCopy={onCopyLine && line.original.trim() ? () => onCopyLine(lineIndex) : undefined}
+            onEdit={onEditLine ? () => onEditLine(lineIndex) : undefined}
+            onToggleIgnored={onToggleIgnoreLine && line.original.trim() ? () => onToggleIgnoreLine(lineIndex) : undefined}
+            ignored={!!lineIgnored}
+            onChangeLanguage={onChangeLineLanguage && line.original.trim() ? () => onChangeLineLanguage(lineIndex) : undefined}
+            onEditTranslation={onEditLineTranslation && shown.some((t) => !isRomanized(t.language) && t.text.trim()) ? () => onEditLineTranslation(lineIndex) : undefined}
+            onPlay={onPlayLine && line.original.trim() ? () => onPlayLine(lineIndex) : undefined}
+          >
+            {renderPressableText(line.original, lineIndex)}
+          </LineHoverActions>
+        </View>
       )}
       {!!romanized && !hidden && (
         <Text style={[styles.romanizedLine, { fontSize: fontSize - 2 }]}>{romanized}</Text>
@@ -658,6 +661,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     borderRadius: 8,
     backgroundColor: 'rgba(29, 185, 84, 0.12)',
+  },
+  originalLine: {
+    zIndex: 1,
   },
   lineBlock: {
     marginBottom: 6,

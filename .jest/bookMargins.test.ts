@@ -1,5 +1,6 @@
 import { FRAME_BLEED, framedPage, marginMax, PAGE_MARGIN_DEFAULTS, pageMarginStyles } from '../src/utils/books/margins';
-import { readBookSettings } from '../src/utils/books/readSettings';
+import { lineDisplaySettings, readBookSettings } from '../src/utils/books/readSettings';
+import { FRAME_PADDING_DEFAULT, FRAME_PADDING_MAX } from '../src/utils/framePadding';
 
 // Page width and margins in Book Display Settings (LYR-264)
 
@@ -45,5 +46,24 @@ describe('page margins', () => {
   it('reads saved margins back within their limits', () => {
     const out = readBookSettings(JSON.stringify({ pageWidth: 'huge', marginTop: -5, marginBottom: 999, marginLeft: 40 }), learn);
     expect(out).toMatchObject({ pageWidth: 'column', marginTop: 0, marginBottom: 240, marginLeft: 40, marginRight: 16 });
+  });
+});
+
+describe('selection padding (LYR-463)', () => {
+  const read = (saved: object, from: object = learn) => readBookSettings(JSON.stringify(saved), from as typeof learn & { framePadding: number }).framePadding;
+  const withPadding = { ...learn, framePadding: FRAME_PADDING_DEFAULT };
+
+  it('is saved per book reader, kept within its range, and starts from Learn\'s', () => {
+    expect(read({ framePadding: 2 }, withPadding)).toBe(2);
+    expect(read({ framePadding: 99 }, withPadding)).toBe(FRAME_PADDING_MAX);
+    expect(read({}, { ...learn, framePadding: 7 })).toBe(7);
+  });
+
+  it('follows the line a context card shows', () => {
+    expect(lineDisplaySettings(true, { framePadding: 1 } as any, { framePadding: 6 } as any).framePadding).toBe(6);
+  });
+
+  it('never reaches past the room the book page leaves the frame', () => {
+    expect(FRAME_BLEED).toBeGreaterThanOrEqual(FRAME_PADDING_MAX);
   });
 });

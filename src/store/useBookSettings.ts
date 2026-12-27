@@ -28,6 +28,7 @@ const learnValues = () => {
     showIpaBrackets: s.showIpaBrackets,
     wideWordSpacing: s.wideWordSpacing,
     annotationGap: s.annotationGap,
+    framePadding: s.framePadding,
     highlightNewWords: s.highlightNewWords,
     quietKnownWords: s.quietKnownWords,
     showMasteryLevelColors: s.showMasteryLevelColors,

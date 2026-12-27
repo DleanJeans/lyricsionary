@@ -519,6 +519,7 @@ export default function ReadScreen() {
   const highlightNewWords = useBookSettings((s) => s.highlightNewWords);
   const wideWordSpacing = useBookSettings((s) => s.wideWordSpacing);
   const annotationGap = useBookSettings((s) => s.annotationGap);
+  const framePadding = useBookSettings((s) => s.framePadding);
   const splitRatio = useBookSettings((s) => s.splitRatio);
   const setBookSettings = useBookSettings((s) => s.set);
   const topShare = useSharedValue(splitRatio);
@@ -923,7 +924,7 @@ export default function ReadScreen() {
   pressWordRef.current = pressWord;
   const pageTapRef = useRef(() => {});
 
-  const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap };
+  const settings = { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap, framePadding };
 
   const lineHeightRatio = LINE_HEIGHT_RATIO[lineSpacing];
   // Dragging across words selects them as a phrase, as in Learn (LYR-222): where each sentence's words are laid
@@ -1712,7 +1713,7 @@ export default function ReadScreen() {
   const drawKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside), bookFamily, versionFamily],
+    [paragraphs, looks, notesByLine, besideParagraphs, besideLooks, pairedSentence, sentenceMatches, matchRows, languages, preload.version, fontSize, lineSpacing, justifyText, blurTranslation, showIpa, showIpaBrackets, showMeaning, showEmoji, showMasteryLevelColors, highlightNewWords, quietKnownWords, wideWordSpacing, annotationGap, framePadding, shownPaired, split, sideBySide, besideFlag, tapToHideMenus, place, chapter, isWide, setKey(revealed), mapKey(besideMeaning), setKey(hoveredBeside), bookFamily, versionFamily],
   );
   const rowSig = (row: ParagraphPair) => readRowSig(row, paragraphs, { selected, foundParagraph, loadingWords, hidden: guessHidden, saidLine: listening.line, saidBeside });
   const cellsKey = useMemo(() => ({}), [drawKey, drawnLookups, selected, foundParagraph, loadingWords, guessHidden, listening.line, saidBeside]);

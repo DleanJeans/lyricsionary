@@ -622,6 +622,8 @@ export default function LearnScreen() {
   const [songModeSet] = usePersistedState(SPOTIFY_SONG_MODE_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const wideWordSpacing = useStore((s) => s.wideWordSpacing);
   const annotationGap = useStore((s) => s.annotationGap);
+  const framePadding = useStore((s) => s.framePadding);
+  const setFramePadding = useStore((s) => s.setFramePadding);
   const cycleAnnotationGap = useStore((s) => s.cycleAnnotationGap);
   const highlightNewWords = useStore((s) => s.highlightNewWords);
   const toggleHighlightNewWords = useStore((s) => s.toggleHighlightNewWords);
@@ -1434,7 +1436,7 @@ export default function LearnScreen() {
   changePickedRef.current = changePicked;
   // Anything else the lines show from: a change to it redraws every line. The tapped word and the words being
   // looked up redraw only the lines they show on (lineSelection, under lineVersions), a pick or a drag only its words
-  const drawAllLines = useMemo(() => ({}), [lyricLevels, song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, lines, ignoredLineSet]);
+  const drawAllLines = useMemo(() => ({}), [lyricLevels, song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, framePadding, highlightNewWords, quietKnownWords, lines, ignoredLineSet]);
   const lineSelection = useMemo((): LineSelection => ({
     word: selectedWord,
     lineIndex: selectedLineIndex,
@@ -1471,7 +1473,7 @@ export default function LearnScreen() {
       lineTranslation,
       findWordContext,
       fittingMeaning: (entry, ctx) => fittingMeaning(entry, ctx, lineIndex),
-      settings: { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap },
+      settings: { fontSize, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing, annotationGap, framePadding },
       flagsOn: !!showLineFlags && isMultilingualSong(song),
       selectedWord,
       selectedLineIndex,
@@ -2924,6 +2926,8 @@ export default function LearnScreen() {
       onToggleReverseLyrics={toggleReverseLyrics}
       wideWordSpacing={wideWordSpacing}
       annotationGap={annotationGap}
+      framePadding={framePadding}
+      onFramePaddingChange={setFramePadding}
       onCycleAnnotationGap={cycleAnnotationGap}
       onToggleWideWordSpacing={toggleWideWordSpacing}
       highlightNewWords={highlightNewWords}

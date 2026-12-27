@@ -77,6 +77,15 @@ def open_book():
     time.sleep(3)
 
 
+def open_library():
+    """From closed to the Library's books. A cold start lands on Learn whatever address opened it (LYR-494)."""
+    device.stop()
+    device.launch()
+    wait(r'Library', 120)
+    time.sleep(3)
+    device.launch('lyricsionary://books')
+
+
 def seconds_until_drawn(url):
     """From closed to something on screen. A blank screen's picture is small; reading the screen's text would slow the app."""
     device.stop()
@@ -149,7 +158,7 @@ def test_screens():
 
 def test_import():
     push_books()
-    device.launch('lyricsionary://books')
+    open_library()
     tap(r'Add')
     tap(r'(?s).*Import a book.*')
     pick_file('testbuch-eins.epub')
@@ -406,9 +415,9 @@ def test_load():
         fixtures.make_epub(path, chapters=22, paragraphs=225, title=fixtures.LOAD_TITLE)
         device.adb('push', path, '/sdcard/Download/testbuch-last.epub')
     shell('content call --uri content://media --method scan_volume --arg external_primary', check=False)
-    device.stop()
-    device.launch('lyricsionary://books')
-    tap(r'Import( EPUB)?')
+    open_library()
+    tap(r'Add')
+    tap(r'(?s).*Import a book.*')
     pick_file('testbuch-last.epub')
     tap(r'Import and open', 120)
     wait(r'Chapters', 180)
@@ -416,8 +425,7 @@ def test_load():
     device.stop()
     device.write_storage(fixtures.load_storage())
     for _ in range(3):
-        device.stop()
-        device.launch('lyricsionary://books')
+        open_library()
         card = wait(rf'.*{fixtures.LOAD_TITLE}, Test Autor.*', 90)
         time.sleep(15)
         device.tap_at(*card.center)
@@ -426,7 +434,7 @@ def test_load():
     device.screenshot('18-load-book')
     note_load_log()
 
-    device.launch('lyricsionary://books')
+    open_library()
     wait(rf'.*{fixtures.LOAD_TITLE}, Test Autor.*', 90)
     time.sleep(10)
     # Settings has no link of its own on the phone: the sidebar's cog opens it

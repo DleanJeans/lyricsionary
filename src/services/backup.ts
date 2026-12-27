@@ -5,6 +5,7 @@ import { loadBookText, saveBookText } from './bookText';
 import { shrinkCover } from './coverShrink';
 import { flushWrites } from './storageWrites';
 import { isKnownLookupKey } from '../utils/knownLookups';
+import { isSynonymPageKey } from '../utils/synonymPages';
 
 const KEY_PREFIX = '@lyricsionary_';
 // What this install last played belongs to this phone, not to the data being moved
@@ -14,7 +15,7 @@ const DEVICE_ONLY_KEYS = [
   // A Spotify sign-in is for this install, and its tokens shouldn't travel in a backup file
   '@lyricsionary_spotify_auth',
   '@lyricsionary_spotify_pending',
-  // Synonyms read off Wiktionary (LYR-557), which can be read again
+  // Synonyms read off Wiktionary (LYR-557), which can be read again; now kept by utils/synonymPages
   '@lyricsionary_meaning_synonyms',
   // What plays songs: a phone's own player isn't there on other devices
   '@lyricsionary_music_source',
@@ -74,7 +75,7 @@ export interface BackupSummary {
 }
 
 // Known words' Wiktionary lookups can be read again, so they'd only make a backup bigger
-const isSyncedKey = (key: string) => key.startsWith(KEY_PREFIX) && !DEVICE_ONLY_KEYS.includes(key) && !isKnownLookupKey(key);
+const isSyncedKey = (key: string) => key.startsWith(KEY_PREFIX) && !DEVICE_ONLY_KEYS.includes(key) && !isKnownLookupKey(key) && !isSynonymPageKey(key);
 
 async function getSyncedKeys(): Promise<string[]> {
   return (await AsyncStorage.getAllKeys()).filter(isSyncedKey);

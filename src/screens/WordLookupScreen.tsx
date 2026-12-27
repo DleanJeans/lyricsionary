@@ -1,5 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
-import { getSynonymsFor, withSynonyms } from '../utils/englishSynonyms';
+import { findSynonyms, withSynonyms, type MeaningSynonyms } from '../utils/englishSynonyms';
 import { isSnippetBookId } from '../utils/snippets/ids';
 import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import TimedSpinner from '../components/TimedSpinner';
@@ -367,8 +367,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [ipaSearchGaveUp, setIpaSearchGaveUp] = useState(false);
   ipaSearchRef.current = ipaSearch;
   const [definitionSuggestions, setDefinitionSuggestions] = useState<WiktionaryDefinition[]>([]);
-  // English synonyms of the one-word suggestions, shown after them but never filled in by themselves
-  const [suggestionSynonyms, setSuggestionSynonyms] = useState<Map<string, string[]>>(() => new Map());
+  // Synonyms of the short suggestions, shown after them, and the synonyms of those, at the end (LYR-568)
+  const [suggestionSynonyms, setSuggestionSynonyms] = useState<Map<string, MeaningSynonyms>>(() => new Map());
 
   const uidRef = useRef(0);
   const mkUid = () => ++uidRef.current;
@@ -691,19 +691,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   useEffect(() => {
     setSuggestionSynonyms(new Map());
-    // Only an English meaning has English synonyms
-    if (definitionSuggestions.length === 0 || readsVi) return;
+    if (definitionSuggestions.length === 0) return;
     let cancelled = false;
-    void getSynonymsFor(definitionSuggestions).then((found) => {
-      if (!cancelled && found.size > 0) setSuggestionSynonyms(found);
-    });
+    void findSynonyms(definitionSuggestions, setSuggestionSynonyms, () => cancelled, readsVi);
     return () => {
       cancelled = true;
     };
   }, [definitionSuggestions]);
   const shownSuggestions = useMemo(
-    () => withSynonyms(definitionSuggestions, suggestionSynonyms, wiktionaryWord),
-    [definitionSuggestions, suggestionSynonyms, wiktionaryWord]
+    () => withSynonyms(definitionSuggestions, suggestionSynonyms, wiktionaryWord, readsVi),
+    [definitionSuggestions, suggestionSynonyms, wiktionaryWord, readsVi]
   );
 
   // A translation with none of the meanings is matched by their synonyms too (LYR-561), looked up only then
@@ -1025,7 +1022,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         ...placeToSave(b),
         hideAbove: b.hideAbove && b.definition ? true : undefined,
         partOfSpeech: b.definition
-          ? b.partOfSpeech ?? findPartOfSpeech(b.definition, definitionSuggestions)
+          ? b.partOfSpeech ?? findPartOfSpeech(b.definition, shownSuggestions)
           : undefined,
     });
     const filled = (b: WordSenseData) => !!(b.context || b.emoji || b.ipa || b.definition);

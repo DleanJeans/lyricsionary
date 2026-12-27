@@ -36,7 +36,7 @@ import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { findMeaningHighlight, findPickedHighlight } from '../utils/definitionHighlight';
-import { useSynonyms } from '../utils/meaningSynonyms';
+import { fetchSynonyms, useSynonyms } from '../utils/meaningSynonyms';
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
@@ -1046,7 +1046,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
       if (!cancelled && !prebuilt.current.has(upNext)) prebuilt.current.set(upNext, perfTime('prebuild next quiz', () => rebuildReviewQuiz(upNext, useStore.getState().words)));
     };
     timer = setTimeout(() => {
-      Promise.race([getWiktionaryDefinitions(upNext.entry.word, upNext.entry.language ?? ''), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(build);
+      const { word, language } = upNext.entry;
+      // Their direct synonyms too, as far as there's time (LYR-568)
+      const read = getWiktionaryDefinitions(word, language ?? '').then((definitions) =>
+        fetchSynonyms([...(upNext.target ? [{ text: upNext.target.answer, partOfSpeech: upNext.target.partOfSpeech }] : []), ...(definitions ?? [])], language, () => cancelled, { deeper: false })
+      );
+      Promise.race([read, new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(build);
     }, 250);
     return () => {
       cancelled = true;

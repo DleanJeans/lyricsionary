@@ -73,7 +73,7 @@ import { buildKnownGermanWords, getCompoundParts } from '../languages/german/com
 import { renderLyricLine } from '../components/LyricLineWords';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
-import { useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
+import { peekSynonyms, useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
 import { wantsFittingMeaning, fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
 import { textHasWord } from '../utils/textHasWord';
@@ -1763,8 +1763,9 @@ export default function LearnScreen() {
         if (base && base !== word) ipa = await first(base);
       }
       // The meaning that appears in the line's translation, else the first
-      const definition = definitions?.length ? pickDefinition(definitions, translation) ?? definitions[0].text : undefined;
-      const partOfSpeech = definition ? normalizePartOfSpeech(definitions!.find((d) => d.text === definition)?.partOfSpeech) : undefined;
+      const synonyms = definitions?.length ? peekSynonyms(definitions, wordLanguage) : [];
+      const definition = definitions?.length ? pickDefinition(definitions, translation, synonyms) ?? definitions[0].text : undefined;
+      const partOfSpeech = definition ? normalizePartOfSpeech([...definitions!, ...synonyms].find((d) => d.text === definition)?.partOfSpeech) : undefined;
       return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined };
     };
     const lookUp = async (word: string, languages: string[], translation?: string): Promise<PreloadedWord> => {

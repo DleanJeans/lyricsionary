@@ -1,6 +1,8 @@
 import { readFileSync } from 'fs';
 import type { WordEntry } from '../src/types';
-import { fetchSynonyms, peekSynonyms, getMeaningSynonyms, parseEnglishMeaningSynonyms, parseVietnameseMeaningSynonyms, resetMeaningSynonymsForTests, synonymHeadwords } from '../src/utils/meaningSynonyms';
+import { fetchSynonyms, peekSynonyms, getMeaningSynonyms, sensesOf, synonymHeadwords } from '../src/utils/meaningSynonyms';
+import { loadSynonymPages, parseEnglishSenses, parseVietnameseSenses, resetSynonymPagesForTests } from '../src/utils/synonymPages';
+import { flushWrites } from '../src/services/storageWrites';
 import { guessMatches } from '../src/utils/meaningGuess';
 import { buildMeaningQuiz } from '../src/utils/wordQuiz';
 import { findMeaningHighlight, pickDefinition } from '../src/utils/definitionHighlight';
@@ -16,7 +18,7 @@ const page = (name: string) => readFileSync(`.jest/fixtures/wiktionary/${name}.h
 
 describe('synonyms of the meaning are right too (LYR-557)', () => {
   it("reads English Wiktionary's, leaving out out-of-use senses and Thesaurus links", () => {
-    const found = parseEnglishMeaningSynonyms(page('synonyms-eternal'), 'adjective');
+    const found = sensesOf(parseEnglishSenses(page('synonyms-eternal')), 'adjective').flatMap((s) => s.words);
     expect(found).toEqual(expect.arrayContaining(['endless', 'everlasting', 'unending', 'timeless']));
     expect(found).not.toContain('awful');
     expect(found.some((word) => word.includes(':'))).toBe(false);
@@ -24,7 +26,7 @@ describe('synonyms of the meaning are right too (LYR-557)', () => {
   });
 
   it("reads Vietnamese Wiktionary's", () => {
-    const found = parseVietnameseMeaningSynonyms(page('synonyms-vui'), 'adjective');
+    const found = sensesOf(parseVietnameseSenses(page('synonyms-vui')), 'adjective').flatMap((s) => s.words);
     expect(found).toEqual(['vui vẻ', 'phấn khích', 'phấn khởi', 'phấn chấn']);
     expect(guessMatches('phấn khởi', found)).toBe(true);
   });
@@ -42,7 +44,8 @@ describe('synonyms of the meaning are right too (LYR-557)', () => {
     expect(await getMeaningSynonyms('eternal', 'adjective', 'French')).toEqual([]);
     fetched.mockResolvedValue(page('synonyms-eternal'));
     expect(await getMeaningSynonyms('eternal', 'adjective', 'French')).toContain('endless');
-    resetMeaningSynonymsForTests();
+    await flushWrites();
+    resetSynonymPagesForTests();
     expect(await getMeaningSynonyms('eternal', 'adjective', 'French')).toContain('endless');
     expect(fetched).toHaveBeenCalledTimes(2);
   });
@@ -78,11 +81,11 @@ describe('a translation is matched by synonyms when it has none of the meanings 
   });
 
   it('gives the kept synonyms without asking Wiktionary, none for function words', async () => {
-    resetMeaningSynonymsForTests();
+    resetSynonymPagesForTests();
     const fetched = vi.mocked(fetchPageHtml);
     fetched.mockClear();
     peekSynonyms([{ text: 'eternal', partOfSpeech: 'Adjective' }], 'French');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await loadSynonymPages();
     expect(peekSynonyms([{ text: 'eternal', partOfSpeech: 'Adjective' }], 'French').map((s) => s.text)).toContain('endless');
     expect(peekSynonyms([{ text: 'to', partOfSpeech: 'Preposition' }], 'French')).toEqual([]);
     await fetchSynonyms([{ text: 'it', partOfSpeech: 'Pronoun' }], 'French');

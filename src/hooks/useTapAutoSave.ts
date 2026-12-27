@@ -232,11 +232,12 @@ export function useTapAutoSave({
       }
       // A saved word's own meaning that's in the translation comes first, e.g. "truck" for "trucks"
       const known = matchSavedMeaning(findSavedWord(useStore.getState().words, savedWord, wordLanguage)?.contexts ?? [], selectedTranslationLine);
-      const answer = known?.definition ?? (definitions?.length ? pickDefinition(definitions, selectedTranslationLine, peekSynonyms(definitions, wordLanguage)) ?? definitions[0].text : undefined);
+      const synonyms = definitions?.length ? peekSynonyms(definitions, wordLanguage) : [];
+      const answer = known?.definition ?? (definitions?.length ? pickDefinition(definitions, selectedTranslationLine, synonyms) ?? definitions[0].text : undefined);
       const context: WordContext = {
         context: selectedLine ?? '',
         definition: answer,
-        partOfSpeech: known?.partOfSpeech ?? (answer ? normalizePartOfSpeech(definitions?.find((d) => d.text === answer)?.partOfSpeech) : undefined),
+        partOfSpeech: known?.partOfSpeech ?? (answer ? normalizePartOfSpeech([...(definitions ?? []), ...synonyms].find((d) => d.text === answer)?.partOfSpeech) : undefined),
         ...source,
         translation: selectedTranslationLine || undefined,
         fromSong: !!selectedLine,

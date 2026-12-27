@@ -15,7 +15,7 @@ import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
 import { guessMatches, matchedMeaning, meaningPrefill, shownGuess, type GuessSense } from '../utils/meaningGuess';
 import { enterGoesNext, quizKeyAction } from '../utils/quizKeys';
 import { buildMeaningQuiz } from '../utils/wordQuiz';
-import { getMeaningSynonyms } from '../utils/meaningSynonyms';
+import { useGuessSynonyms } from '../hooks/useGuessSynonyms';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { LevelTrack } from './WordQuiz';
@@ -40,7 +40,7 @@ interface Props {
   onSetSkills?: () => void;
 }
 
-/** The longest Check waits for the answer's synonyms */
+/** The longest Check waits for synonyms still being read */
 const SYNONYM_WAIT_MS = 5000;
 
 function typingSomewhere() {
@@ -68,18 +68,15 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
   // Built once, so the options don't reshuffle
-  const buildQuiz = (synonyms?: string[]) => buildMeaningQuiz({ entry, ...sense, songId: songId ?? '', excludeWords, synonyms }, useStore.getState().words);
+  const buildQuiz = () => buildMeaningQuiz({ entry, ...sense, songId: songId ?? '', excludeWords }, useStore.getState().words);
   const [quiz, setQuiz] = useState(() => buildQuiz());
-  // The answer's synonyms are right too (LYR-557), looked up while the question shows
-  const [synonyms] = useState(() => getMeaningSynonyms(sense.answer, sense.partOfSpeech, entry.language).catch(() => []));
   const pickingRef = useRef(picking);
   pickingRef.current = picking;
-  useEffect(() => {
-    void synonyms.then((found) => {
-      // A synonym is never a wrong choice, but options already in sight stay put
-      if (!pickingRef.current && quiz?.options.some((option, i) => i !== quiz.answerIndex && guessMatches(option, found))) setQuiz(buildQuiz(found));
-    });
-  }, []);
+  // The synonyms of the word's meanings are right too (LYR-557, LYR-568), looked up while the question shows
+  const findSynonym = useGuessSynonyms(entry, sense, (isSynonym) => {
+    // A synonym is never a wrong choice, but options already in sight stay put
+    if (!pickingRef.current && quiz?.options.some((option, i) => i !== quiz.answerIndex && isSynonym(option))) setQuiz(buildQuiz());
+  });
   const current = useStore((s) => s.words.find((w) => w.id === entry.id)) ?? entry;
 
   const checkTyped = async () => {
@@ -100,10 +97,15 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
         }
       };
       other = find(saved);
-      // A synonym, after a short wait for ones not read yet; the meaning asked about stays the one shown
-      if (!other) right = guessMatches(typed, await Promise.race([synonyms, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), SYNONYM_WAIT_MS))]));
-      // What Wiktionary lists for the word is right too
-      if (!other && !right) other = find((await getWiktionaryDefinitions(entry.word, entry.language ?? '').catch(() => null)) ?? []);
+      if (!other) {
+        // What Wiktionary lists for the word is right too
+        const listed = find((await getWiktionaryDefinitions(entry.word, entry.language ?? '').catch(() => null)) ?? []);
+        // And so is a synonym, after a short wait for ones not read yet: of the meaning asked about, which stays the
+        // one shown, or of another of the word's, shown instead
+        const synonym = await findSynonym(typed, listed ? 0 : SYNONYM_WAIT_MS);
+        right = !!synonym;
+        if (!synonym || synonym.of) other = listed ?? (synonym?.of && { text: synonym.of.text, partOfSpeech: normalizePartOfSpeech(synonym.of.partOfSpeech) });
+      }
       right ||= !!other;
     }
     setChecking(false);

@@ -1,4 +1,4 @@
-import { parseEnglishSynonyms, synonymHeadword, synonymKey, withSynonyms } from '../src/utils/englishSynonyms';
+import { parseEnglishSynonyms, synonymKey, withSynonyms } from '../src/utils/englishSynonyms';
 
 const link = (word: string) => `<span class="Latn" lang="en"><a href="/wiki/${word}#English" title="${word}">${word}</a></span>`;
 const nyms = (words: string[]) =>
@@ -29,23 +29,21 @@ describe('English synonyms of meaning suggestions', () => {
     expect(parseEnglishSynonyms('<div class="mw-heading mw-heading2"><h2 id="French">French</h2></div>' + nyms(['x']))).toEqual([]);
   });
 
-  it('looks up only one-word meanings', () => {
-    expect(synonymHeadword('to humiliate')).toBe('humiliate');
-    expect(synonymHeadword('humiliate')).toBe('humiliate');
-    expect(synonymHeadword('make fun of')).toBeUndefined();
-  });
-
   it("puts each meaning's synonyms right after it, once, without the meanings already there", () => {
     const definitions = [
       { partOfSpeech: 'Verb', text: 'to humiliate' },
       { partOfSpeech: 'Verb', text: 'to shame' }
     ];
-    const synonyms = new Map([[synonymKey('humiliate', 'Verb'), ['debase', 'shame', 'demean']]]);
+    const synonyms = new Map([[synonymKey('humiliate', 'Verb'), { direct: ['debase', 'shame', 'demean'], deeper: [['discredit', 'debase']] }]]);
     expect(withSynonyms(definitions, synonyms, 'humilier')).toEqual([
       { partOfSpeech: 'Verb', text: 'to humiliate' },
       { partOfSpeech: 'Verb', text: 'to debase', synonymOf: 'humiliate' },
       { partOfSpeech: 'Verb', text: 'to demean', synonymOf: 'humiliate' },
-      { partOfSpeech: 'Verb', text: 'to shame' }
+      { partOfSpeech: 'Verb', text: 'to shame' },
+      // The synonyms of synonyms are at the end (LYR-568)
+      { partOfSpeech: 'Verb', text: 'to discredit', synonymOf: 'humiliate' }
     ]);
+    // A conjugated verb's meanings keep their person
+    expect(withSynonyms([{ partOfSpeech: 'Verb', text: 'we humiliate' }], synonyms).map((d) => d.text)).toEqual(['we humiliate', 'we debase', 'we shame', 'we demean', 'we discredit']);
   });
 });

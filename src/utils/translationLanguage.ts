@@ -1,5 +1,6 @@
 import { meaningMatchScore } from './meaningInTranslation';
 import { createListeners } from './listeners';
+import { peekSynonyms } from './meaningSynonyms';
 
 /**
  * Which of a song's languages a word of a mixed line is in, told by its meanings: the language whose
@@ -52,13 +53,13 @@ export function clearMeanings(): void {
  */
 export function translationLanguageIndex(word: string, languages: string[], translation: string | undefined): number {
   if (!translation?.trim() || languages.length < 2) return -1;
-  let found = -1;
-  for (let i = 0; i < languages.length; i++) {
-    const texts = knownMeanings(word, languages[i]);
-    if (!texts) return -1;
-    if (!texts.some((text) => meaningMatchScore(text, translation) >= 2)) continue;
-    if (found >= 0) return -1;
-    found = i;
+  const meaningsIn = languages.map((language) => knownMeanings(word, language));
+  if (meaningsIn.some((texts) => !texts)) return -1;
+  const having = (lists: string[][]) => lists.flatMap((texts, i) => (texts.some((text) => meaningMatchScore(text, translation) >= 2) ? [i] : []));
+  let found = having(meaningsIn as string[][]);
+  // With none of the meanings in it, their direct synonyms, when kept, tell the language (LYR-568)
+  if (!found.length) {
+    found = having(meaningsIn.map((texts, i) => peekSynonyms(texts!.map((text) => ({ text })), languages[i]).flatMap((s) => (s.deeper ? [] : [s.text]))));
   }
-  return found;
+  return found.length === 1 ? found[0] : -1;
 }

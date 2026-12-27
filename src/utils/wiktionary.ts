@@ -1232,8 +1232,8 @@ async function getDerivedIpa(html: string, language: string, depth: number): Pro
 
 const pageRequests = new Map<string, Promise<string | null>>();
 
-/** A page's rendered HTML, or null when there's no page with that title */
-export function fetchPageHtml(title: string): Promise<string | null> {
+/** A page's rendered HTML, or null when there's no page with that title. `keep` false: not held in memory once it's read */
+export function fetchPageHtml(title: string, { keep = true } = {}): Promise<string | null> {
   const cached = pageRequests.get(title);
   if (cached) return cached;
 
@@ -1249,6 +1249,7 @@ export function fetchPageHtml(title: string): Promise<string | null> {
       throw error;
     });
   pageRequests.set(title, request);
+  if (!keep) void request.then(() => pageRequests.delete(title), () => {});
   return request;
 }
 

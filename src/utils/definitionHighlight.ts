@@ -442,14 +442,18 @@ export function findMeaningHighlight(text: string, meanings: string[], synonyms:
 }
 
 // The definition to fill in by itself: the first that appears in the translation, else a synonym of one that
-// does (`synonyms`, LYR-561), or else the only one.
+// does (`synonyms`, LYR-561, the direct ones before those found by following them, LYR-568), or else the only one.
 // A verb that only matches without its "to" is filled in without it, e.g. "free" for "Free me",
 // or as its -ing form, e.g. "talking" for "He's talking", or a past form, e.g. "loved" for
 // "I loved you" or "gave up" for "She gave up". A noun can match as its plural, e.g.
 // Sorgen's "worry" fills in "worries".
-export function pickDefinition(definitions: WiktionaryDefinition[], translation?: string, synonyms: { text: string; partOfSpeech: string }[] = []): string | null {
+export function pickDefinition(definitions: WiktionaryDefinition[], translation?: string, synonyms: { text: string; partOfSpeech: string; deeper?: true }[] = []): string | null {
   const unique = [...new Map(definitions.filter((d) => d.text).map((d) => [d.text, d])).values()];
-  const found = translation ? definitionIn(unique, translation) ?? (synonyms.length ? definitionIn(synonyms, translation) : null) : null;
+  const found = translation
+    ? definitionIn(unique, translation) ??
+      definitionIn(synonyms.filter((s) => !s.deeper), translation) ??
+      definitionIn(synonyms.filter((s) => s.deeper), translation)
+    : null;
   return found ?? (unique.length === 1 ? unique[0].text : null);
 }
 

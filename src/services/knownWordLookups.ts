@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { makeKnownListChecker } from '../utils/knownList';
 import { loadKnownLookups, rememberLookup } from '../utils/knownLookups';
+import { peekSynonyms } from '../utils/meaningSynonyms';
 import { meaningsKey } from '../utils/meaningsWiktionary';
 import { fillPartsOfSpeech } from '../utils/partOfSpeech';
 import { onPreloadedWord } from '../utils/preloadedIpa';
@@ -35,7 +36,8 @@ async function fillTypes(word: string, language: string, definitions: Wiktionary
   if (!definitions.length) return;
   for (const entry of useStore.getState().words) {
     if (entry.word !== word || !hasUntypedMeaning(entry) || !isSameLanguage(entry.language, language)) continue;
-    const contexts = fillPartsOfSpeech(entry.contexts, definitions);
+    // A meaning saved from a synonym has the type of what it's a synonym of (LYR-568)
+    const contexts = fillPartsOfSpeech(entry.contexts, [...definitions, ...peekSynonyms(definitions, language)]);
     if (contexts) await useStore.getState().updateWordEntry(entry.id, { contexts });
   }
 }

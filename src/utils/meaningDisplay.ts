@@ -6,7 +6,8 @@ import type { WiktionaryDefinition } from './wiktionary';
 import { hasSenses, meaningKeys, sensePoints, skillPoints, type SkillWord } from './skills';
 import { meaningKey } from './wordMeanings';
 import { isGivenNameDefinition, nameMeaning } from './givenName';
-import { peekSynonyms, synonymsVersion } from './meaningSynonyms';
+import { peekSynonyms } from './meaningSynonyms';
+import { synonymsVersion } from './synonymPages';
 
 /** A meaning to show above a word in full, up to its first ; or , or ( e.g. "to be able to; can" -> "to be able to" */
 export function shortMeaning(text: string): string {

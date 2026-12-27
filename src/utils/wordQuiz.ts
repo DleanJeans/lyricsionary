@@ -6,6 +6,7 @@ import { shuffle } from './shuffle';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
 import { firstIpa } from './ipaList';
+import { peekSynonyms } from './meaningSynonyms';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
@@ -484,14 +485,19 @@ const finish = (answer: string, wrong: string[], random: () => number): Quiz | n
  */
 export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random = Math.random, now = Date.now()): Quiz | null {
   const today = localDay(now);
-  const ownMeanings = [
-    ...(target.entry.contexts ?? []).map((c) => c.definition),
-    ...(target.entry.definitions ?? []).map((d) => d.text),
+  const meaningsKnown = [
+    { text: target.answer, partOfSpeech: target.partOfSpeech },
+    ...(target.entry.contexts ?? []).map((c) => ({ text: c.definition, partOfSpeech: c.partOfSpeech })),
+    ...(target.entry.definitions ?? []),
     // What Wiktionary lists for the word (when already read) is right too, e.g. "forget" for oublier
-    ...(peekWiktionaryDefinitions(target.entry.word, target.entry.language ?? '') ?? []).map((d) => d.text),
-    // And so are the answer's synonyms (LYR-557)
+    ...(peekWiktionaryDefinitions(target.entry.word, target.entry.language ?? '') ?? []),
+  ].filter((d): d is { text: string; partOfSpeech?: string } => !!d.text?.trim());
+  const ownMeanings = [
+    ...meaningsKnown.map((d) => d.text),
+    // And so are their synonyms (LYR-557, LYR-568)
     ...(target.synonyms ?? []),
-  ].filter((d): d is string => !!d?.trim());
+    ...peekSynonyms(meaningsKnown, target.entry.language).map((s) => s.text),
+  ];
   // A meaning sharing a content word with one of the word's own would be right too (meaningsOverlap)
   const ownWords = new Set(ownMeanings.flatMap(contentWords));
   // Options show verbs without their "to", e.g. "take" for "to take"

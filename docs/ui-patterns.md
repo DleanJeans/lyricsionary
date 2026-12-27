@@ -1,0 +1,69 @@
+# UI patterns in the app
+
+The patterns the app uses again and again, with the names designers and developers use for them, so they can be searched and asked for by name. Before building a new one, use the component listed here. Paths are under `src/`.
+
+## Moving out of the way
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **Hide on scroll** (quick return, "enter always") | Bars slide away as you scroll down a list and come back as soon as you scroll up. | The Library's bars are getting it (LYR-553). | [Android app bars](https://developer.android.com/develop/ui/compose/components/app-bars) |
+| **Collapsing header** (fold away) | Part of the top of a screen folds under the rest to give the content more room, by a swipe or a button. | Learn's action bar and Word Editor's Save row: `components/FoldAway.tsx`. Bars that give up their space: `components/PullDown.tsx`. | [Android app bars](https://developer.android.com/develop/ui/compose/components/app-bars) |
+| **Immersive mode** (focus mode) | Menus and bars hide so only the page is left. | The Read screen with its menus hidden: `screens/ReadScreen.tsx`, `store/useReadingFocus.ts`. | [Android immersive content](https://developer.android.com/design/ui/mobile/guides/layout-and-content/immersive-content) |
+
+## Layers over the screen
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **Bottom sheet** | A panel that rises from the bottom, leaving the page in sight behind it. A *peeking* sheet shows its top and can be dragged up. | The tapped word's card in Learn and Read: `components/WordSheet.tsx`. Peek and drag: `components/PullUpSheet.tsx`. | [NN/g bottom sheets](https://www.nngroup.com/articles/bottom-sheet/) |
+| **Action sheet** | A bottom sheet that is only a list of things to do with what you held. | Held lines, words and books: `components/ActionSheet.tsx`, `LineActionSheet.tsx`, `WordActionSheet.tsx`. | [NN/g contextual menus](https://www.nngroup.com/articles/contextual-menus-guidelines/) |
+| **Modal dialog** | A card over a dimmed screen that you must answer or close first. | Every popup: `components/Dialog.tsx`. | [NN/g modal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/) |
+| **Confirmation dialog** | Asks "are you sure?" before something that is hard to undo. | `components/ConfirmDialog.tsx`, e.g. deleting a book or song. | [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) |
+| **Popover and dropdown menu** | A small menu that opens right by the button you pressed. | `components/Popover.tsx`, `Dropdown.tsx`, `LanguageDropdown.tsx`. | [NN/g contextual menus](https://www.nngroup.com/articles/contextual-menus-guidelines/) |
+| **Overflow menu** (⋮) | Buttons that don't fit go behind one ⋮ button. | Learn's header on a narrow pane: `components/HeaderMenu.tsx`. | [NN/g contextual menus](https://www.nngroup.com/articles/contextual-menus-guidelines/) |
+| **Tooltip** and **coach bubble** | A few words that appear by an icon to say what it does. | Held icon buttons: `components/LearnActionBar.tsx`. Web hover: `components/SkillPercents.tsx`. | [NN/g UI glossary](https://www.nngroup.com/articles/ui-elements-glossary/) |
+
+## Layout and navigation
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **List-detail** (master-detail, side panel) | On a wide screen the list stays on the left and the picked item opens on the right. On a phone it takes the whole screen. | Word Editor beside Words, Learn and Review history: `components/SidePanel.tsx`, `navigation/embeddedLookup.ts`. | [Android canonical layouts](https://developer.android.com/develop/ui/views/layout/canonical-layouts) |
+| **Responsive (adaptive) layout** | The same screen rearranges itself for a phone or a wide window. | `hooks/useLayout.ts`, `navigation/layoutNav.ts`. | [Android common layouts](https://developer.android.com/design/ui/mobile/guides/layout-and-content/common-layouts) |
+| **Resizable split view** | Drag the line between two panes to size them. | Learn's two panes: `hooks/useLearnSplit.ts`, `hooks/useResizeDrag.ts`. | [Android canonical layouts](https://developer.android.com/develop/ui/views/layout/canonical-layouts) |
+| **Tab bar** and **navigation drawer** (sidebar) | The main places along the bottom or side, and a panel of extras that slides in from the edge. | `navigation/CustomTabBar.tsx`, `navigation/DrawerContent.tsx`. | [NN/g mobile navigation](https://www.nngroup.com/articles/mobile-navigation-patterns/) |
+| **Segmented control** (tab switch) | A row of pills where one is picked, switching what's below. | `components/TabSwitch.tsx`, `SourceSwitch.tsx`, `TabPane.tsx` for the content. | [Android segmented buttons](https://developer.android.com/develop/ui/compose/components/segmented-button) |
+| **Filter chips** | Small pills that narrow a list. | `components/Chip.tsx`, `LanguageTabButtons.tsx`, `LibraryHeader.tsx`. | [Android components](https://developer.android.com/develop/ui/compose/components) |
+| **Floating action button** (FAB) | A button that floats over the content for the main action. | `components/FabBubble.tsx` in the Editor and Web. | [Android components](https://developer.android.com/develop/ui/compose/components) |
+| **Resume pill** | A small floating button or strip that takes you back to what you stepped away from. | `components/BackToQuizPill.tsx`, `BackToReviewStrip.tsx`. | No standard name; this one is ours. |
+| **Progressive disclosure** (accordion, "show more") | Show the basics first, and the rest only when asked. | Word Editor's tabs, folded rows in `components/AlsoInSongs.tsx`, "more" rows in `ReviewGains.tsx`. | [NN/g progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) |
+
+## Gestures
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **Swipe actions** (swipe to delete) | Swiping a row sideways shows what you can do with it. | Saved word cards: `components/WordCard.tsx`. | [NN/g contextual swipe](https://www.nngroup.com/articles/contextual-swipe/) |
+| **Hold to confirm** | A button works only when held until it fills, so a stray tap does nothing. | `components/HoldToDeleteButton.tsx`. | [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) (the problem it solves) |
+| **Long press** (context menu; right click on web) | Holding something opens its menu. | `components/HoldableRow.tsx`, `utils/webHold.ts` for words. | [NN/g contextual menus](https://www.nngroup.com/articles/contextual-menus-guidelines/) |
+| **Swipe back** | A swipe from the left edge returns to the last screen. | `components/SwipeBack.tsx` (iPhone). | [NN/g mobile navigation](https://www.nngroup.com/articles/mobile-navigation-patterns/) |
+
+## Waiting and feedback
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **Skeleton screen** (shimmer) | Grey shapes where content will be, so the layout doesn't jump when it arrives. | `components/Bone.tsx`, e.g. Quick quiz and Meaning guess. | [NN/g skeleton screens](https://www.nngroup.com/articles/skeleton-screens/) |
+| **Spinner** and **progress indicator** | Shows something is working, or how far along it is. | `components/TimedSpinner.tsx`, `BusyTouchable.tsx` (in a button), `LaunchLoading.tsx`, `ProgressRing.tsx`. | [NN/g skeletons, bars and spinners](https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/) |
+| **Stale-while-revalidate** (cached first) | Show what was saved last time at once, then swap in the new value. | Sidebar streaks and Word of the day: `components/SidebarStreaks.tsx`, `WordOfTheDay.tsx`. | [web.dev](https://web.dev/articles/stale-while-revalidate) |
+| **Toast** (snackbar) with **Undo** | A short message at the bottom after an action, with a way to take it back, in place of asking first. | `components/Toast.tsx`, `RowUndoButton.tsx` (web table), `utils/pendingDelete.ts`. | [Material snackbars](https://material.io/components/snackbars) |
+| **Empty state** | What a screen says when there is nothing to list, often with a button for the first step. | `components/EmptyState.tsx`. | [NN/g empty states](https://www.nngroup.com/articles/empty-state-interface-design/) |
+
+## Motion
+
+| Pattern | What it does | In the app | Learn more |
+|---|---|---|---|
+| **Enter and exit transitions** | Things slide, grow or fade in and out instead of popping. Every new panel or bar should. | `components/SidePanel.tsx`, `Collapse.tsx`, `AnimatedHeight.tsx`, `navigation/pullUp.tsx`, `hooks/useTabSlide.ts`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
+| **Staggered reveal** | Pieces of a result come in one after another, to lead the eye. | Answered quizzes: `components/Reveal.tsx`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
+| **Marquee** | A line too long for its space scrolls slowly so it can be read in full. | `components/MarqueeRow.tsx`. | [Android text styling](https://developer.android.com/develop/ui/compose/text/style-text) |
+| **Celebration** and **count up** (gamification) | A small animation and numbers that climb as you make progress. | `components/Celebration.tsx`, `CountUpText.tsx`, `SidebarStreaks.tsx` (streaks and goals). | [NN/g animation in UX](https://www.nngroup.com/articles/animation-purpose-ux/) |
+
+## Looking for more
+
+[Mobbin](https://mobbin.com) has screenshots of real apps by pattern, and [Apple's Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) cover iPhone habits.

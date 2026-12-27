@@ -186,13 +186,13 @@ const FrequencyRow = React.memo(function FrequencyRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{rank}</Text>
+      <WordLevelPill word={item.word} language={item.language} column />
       {table ? (
         <>
           <View style={[styles.tableCell, styles.tableWordCell]}>
             {/* Rolls when it doesn't fit instead of "…" (LYR-178) */}
             <RollingText fadeColor={Colors.background}>
               <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
-              <WordLevelPill word={item.word} language={item.language} />
               {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
             </RollingText>
           </View>
@@ -212,7 +212,6 @@ const FrequencyRow = React.memo(function FrequencyRow({
         <View style={countOnTop ? styles.frequencyTopLine : undefined}>
           <View style={[styles.frequencyWordLine, countOnTop && { flex: 1 }]}>
             <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
-            <WordLevelPill word={item.word} language={item.language} />
             {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
           </View>
           {countOnTop && trailing}
@@ -323,10 +322,10 @@ const CommonRow = React.memo(function CommonRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{item.rank}</Text>
+      <WordLevelPill word={item.word} language={item.language} column />
       <View style={styles.frequencyWordColumn}>
         <View style={styles.frequencyWordLine}>
           <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
-          <WordLevelPill word={item.word} language={item.language} />
           {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
         </View>
         {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
@@ -870,6 +869,7 @@ export default function WordsScreen() {
         onPress={() => openWord({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
       >
         <Text style={styles.frequencyRank}>{index + 1}</Text>
+        <WordLevelPill word={item.word} language={item.language} forms={item.forms} column />
         <View style={styles.frequencyWordColumn}>
           <View style={styles.frequencyWordLine}>
             <Text style={[styles.frequencyWord, { color: getMasteryLevelColor(item.masteryLevel) }]}>{item.word}</Text>

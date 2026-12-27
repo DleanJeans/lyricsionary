@@ -33,10 +33,13 @@ function Pill({ level, label, width, children }: { level: string | null; label: 
 
 /**
  * A word's level. With `detail` (a word's card and page) it opens how often each level's textbooks use it,
- * and a word the list hasn't says so; without (a list's row) such a word shows nothing
+ * and a word the list hasn't says so; without (a list's row) such a word shows nothing. `column` is for the
+ * pill left of a list's words: a word without a level keeps its place, so the words stay in line
  */
-export function WordLevelPill({ word, language, forms, detail = false }: { word: string; language: string; forms?: string[]; detail?: boolean }) {
+export function WordLevelPill({ word, language, forms, detail = false, column = false }: { word: string; language: string; forms?: string[]; detail?: boolean; column?: boolean }) {
   const found = wordLevel(word, language, forms);
+  // A language without a list keeps the column too, so a list of several languages stays in line
+  if (column && !found) return <View style={styles.column} />;
   if (found === undefined || !word.trim()) return null;
   if (!found) {
     if (!detail) return null;
@@ -47,7 +50,10 @@ export function WordLevelPill({ word, language, forms, detail = false }: { word:
       </Pill>
     );
   }
-  if (!detail) return <Pill level={found.level} label={`Level ${found.level}`} />;
+  if (!detail) {
+    const pill = <Pill level={found.level} label={`Level ${found.level}`} />;
+    return column ? <View style={styles.column}>{pill}</View> : pill;
+  }
   const most = Math.max(...found.freqs);
   return (
     <Pill level={found.level} label={`Level ${found.level}, show how often each level uses it`}>
@@ -181,6 +187,7 @@ export function useLyricLevels(): ((word: string, language: string | undefined) 
 }
 
 const styles = StyleSheet.create({
+  column: { minWidth: 32, alignItems: 'center' },
   none: { borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.textSecondary, borderRadius: 9, paddingHorizontal: 9 },
   noneText: { fontSize: 11, color: Colors.textSecondary },
   title: { fontSize: 13, fontWeight: '700', color: Colors.text },

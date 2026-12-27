@@ -71,3 +71,12 @@ describe('CEFRLex word levels', () => {
     expect(read('metro.config.js')).toContain("process.env.EXCLUDE_CEFRLEX === '1'");
   });
 });
+
+describe('CEFR pill in Words lists', () => {
+  it('sits left of the word on the Common, Seen (and Unsaved) and Missed rows', () => {
+    const screen = readFileSync(join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
+    const rows = [...screen.matchAll(/styles\.frequencyRank\}>\{[^}]+\}<\/Text>\n +<WordLevelPill [^\n]*column \/>/g)];
+    expect(rows).toHaveLength(3);
+    expect(screen.match(/<WordLevelPill/g)).toHaveLength(3);
+  });
+});

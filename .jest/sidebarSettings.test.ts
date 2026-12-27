@@ -101,3 +101,11 @@ describe('update buttons', () => {
     expect(drawer).toContain('paddingBottom: 12 + insets.bottom');
   });
 });
+
+describe("the phone's sidebar as the app starts (LYR-497)", () => {
+  it('builds its progress only once the sidebar is opened', () => {
+    const drawer = read('src/navigation/DrawerContent.tsx');
+    expect(drawer).toContain('if (!closed) opened.current = true;');
+    expect(drawer).toMatch(/built \? \(\s*<ProgressPanel/);
+  });
+});

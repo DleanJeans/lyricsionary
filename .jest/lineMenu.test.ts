@@ -58,4 +58,11 @@ describe('the held line shows over its menu (LYR-585)', () => {
     expect(sheet).toMatch(/<SafeAreaProvider>\s+<Sheet/);
     expect(sheet).toContain('useSafeAreaInsets().bottom + 12');
   });
+
+  it('starts with the language, and keeps the two edit rows together (LYR-587)', () => {
+    const menu = read('components/LineActionSheet.tsx');
+    const at = ['label="Language"', 'label="Say this line"', 'label="Copy"', 'label="Edit line"', "'Edit translation'", "'Ignore line'"].map((row) => menu.indexOf(row));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
 });

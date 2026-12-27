@@ -43,6 +43,12 @@ export default function LineActionSheet({ visible, translationLanguages, onClose
   };
   return (
     <ActionSheet visible={visible} onClose={onClose} clear maxHeight={maxHeight} onSize={onSize}>
+      <SheetAction icon="globe-outline" label="Language">
+        <LanguageSelect priorityLanguages={songLanguages} value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
+      </SheetAction>
+      {languageOverridden && !!songLanguage && (
+        <SheetAction icon="arrow-undo-outline" label={`Back to ${songLanguage}`} onPress={pick(() => onPickLanguage(songLanguage))} />
+      )}
       {onSay && (
         <SheetAction
           icon="mic-outline"
@@ -54,17 +60,6 @@ export default function LineActionSheet({ visible, translationLanguages, onClose
       )}
       <SheetAction icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
       <SheetAction icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
-      <SheetAction
-        icon={ignored ? 'eye-outline' : 'eye-off-outline'}
-        label={ignored ? 'Unignore line' : 'Ignore line'}
-        onPress={pick(onToggleIgnored)}
-      />
-      <SheetAction icon="globe-outline" label="Language">
-        <LanguageSelect priorityLanguages={songLanguages} value={language} onValueChange={(picked) => { onClose(); onPickLanguage(picked); }} />
-      </SheetAction>
-      {languageOverridden && !!songLanguage && (
-        <SheetAction icon="arrow-undo-outline" label={`Back to ${songLanguage}`} onPress={pick(() => onPickLanguage(songLanguage))} />
-      )}
       {translationLanguages.map((language) => (
         <SheetAction
           key={language}
@@ -73,6 +68,11 @@ export default function LineActionSheet({ visible, translationLanguages, onClose
           onPress={pick(() => onEditTranslation(language))}
         />
       ))}
+      <SheetAction
+        icon={ignored ? 'eye-outline' : 'eye-off-outline'}
+        label={ignored ? 'Unignore line' : 'Ignore line'}
+        onPress={pick(onToggleIgnored)}
+      />
     </ActionSheet>
   );
 }

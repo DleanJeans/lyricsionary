@@ -1,3 +1,4 @@
+import { cachedText } from './cachedText';
 import type { WiktionaryDefinition } from './wiktionary';
 import { meanings, normalizePartOfSpeech, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 
@@ -23,9 +24,8 @@ const withoutQualifiers = (text: string) => text.replace(/\([^)]*\)/g, ' ');
 const parts = (text: string) => meanings(withoutQualifiers(text));
 
 /** The key a context's definition is grouped under, or '' when it has none */
-export function meaningKey(definition: string | undefined): string {
-  return definition?.trim() ? parts(definition).join(';') : '';
-}
+export const meaningKey = (definition: string | undefined): string => (definition ? keyOf(definition) : '');
+const keyOf = cachedText((definition) => (definition.trim() ? parts(definition).join(';') : ''));
 
 /**
  * The Meanings section of Word Details: the meanings the word's contexts use, most used first,

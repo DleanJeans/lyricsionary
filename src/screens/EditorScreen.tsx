@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { shortcut } from '../utils/webShortcuts';
 import { askExtensionToRead } from '../utils/extensionAutoRead';
 import { keepsFormLanguages, namesForImport, versionForImport, type LyricsRequest } from '../utils/extensionImport';
@@ -21,7 +21,8 @@ import { Colors, Radius, ui } from '../constants/theme';
 import { findTranslationLanguageName, getLanguageNameFromCode, isRomanized, translationLanguagesFor } from '../constants/languages';
 import { matchesSearch } from '../utils/search';
 import { HAS_WEB_TAB, openWebPage } from '../utils/webTab';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { appBack } from '../utils/appBack';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useIsWide } from '../hooks/useLayout';
 import { GOOGLE_SEARCH_URL, DEEPL_URL } from '../constants/urls';
@@ -623,6 +624,19 @@ export default function EditorScreen() {
       setIsEditingMetadata(false);
     }
   };
+
+  // An iPhone's swipe back does what the arrow does (Android's Back stays "press again to exit" here)
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (isEditMode || !currentSongId) return false;
+    handleBack();
+    return true;
+  };
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'ios') return;
+    const sub = appBack.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => sub.remove();
+  }, []));
 
   const handleGoogleSearch = () => {
     const romanizedTab = isRomanized(translations[activeTab - 1]?.language ?? '');

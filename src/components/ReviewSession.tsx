@@ -38,6 +38,7 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
 import { contextTranslation } from '../utils/wordOfTheDay';
+import SwipeBack from './SwipeBack';
 import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
 import MoreBelowScroll, { BelowMark, FollowedCards, type MoreBelowHandle } from './MoreBelowScroll';
@@ -189,9 +190,11 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
   if (inline) return <View style={[styles.inlineCard, !visible && { display: 'none' }]}>{children}</View>;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
-      </View>
+      <SwipeBack onBack={onRequestClose}>
+        <View style={styles.overlay}>
+          <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
+        </View>
+      </SwipeBack>
     </Modal>
   );
 }

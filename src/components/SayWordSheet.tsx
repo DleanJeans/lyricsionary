@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -41,8 +42,8 @@ export default function SayWordSheet({ word, language, entry, onClose }: { word:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+    if (Platform.OS === 'web') return;
+    const sub = appBack.addEventListener('hardwareBackPress', () => {
       onClose();
       return true;
     });

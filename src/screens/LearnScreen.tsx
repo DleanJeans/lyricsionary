@@ -10,7 +10,8 @@ import { useFindShortcut } from '../hooks/useFindShortcut';
 import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, BackHandler, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { appBack } from '../utils/appBack';
 import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import PickWordsBar from '../components/PickWordsBar';
@@ -853,10 +854,10 @@ export default function LearnScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedWord]);
   useEffect(() => closeSettings(), [mode, writing]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Android Back closes them
+  // Back closes them
   useEffect(() => {
-    if (Platform.OS !== 'android' || !learnFocused || !settingsOpen) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+    if (Platform.OS === 'web' || !learnFocused || !settingsOpen) return;
+    const sub = appBack.addEventListener('hardwareBackPress', () => {
       closeSettings();
       return true;
     });

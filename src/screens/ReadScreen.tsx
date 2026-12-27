@@ -1,6 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shortcut } from '../utils/webShortcuts';
-import { ActivityIndicator, Animated as SlideAnimated, AppState, BackHandler, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated as SlideAnimated, AppState, FlatList, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Text as SpanText, useWindowDimensions } from 'react-native';
+import { appBack } from '../utils/appBack';
 import Animated, { Easing, FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -1695,8 +1696,8 @@ export default function ReadScreen() {
   }, closeListen, closeTimer, closeSettings, closeCard: () => setClosingCard(true), exitMarkMode, closeSearch: closeBothSearches };
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== 'android') return;
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (Platform.OS === 'web') return;
+      const sub = appBack.addEventListener('hardwareBackPress', () => {
         const step = readerBackStep(backStateRef.current);
         if (step === 'listen') backActions.current.closeListen();
         else if (step === 'timer') backActions.current.closeTimer();

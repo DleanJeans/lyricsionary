@@ -9,6 +9,7 @@ import { Appearance, AppState, Linking, Platform, View } from 'react-native';
 import { DefaultTheme, NavigationContainer, getPathFromState } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import SwipeBack from './src/components/SwipeBack';
 import * as Updates from 'expo-updates';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -563,7 +564,9 @@ function AppContent() {
           setNavigationReady(true);
           startOpened('navigation');
         }}>
-          <AppNavigator />
+          <SwipeBack>
+            <AppNavigator />
+          </SwipeBack>
         </NavigationContainer>
         <BackToQuizPill />
         <LoadTimerPopup />

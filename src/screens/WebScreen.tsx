@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { CommonActions, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BackHandler,
   Image,
   Platform,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TimedSpinner from '../components/TimedSpinner';
 import FabBubble from '../components/FabBubble';
@@ -347,19 +347,22 @@ export default function WebScreen() {
     }
   };
 
-  // Handle Android back button, while this screen shows (a focus effect: the focus hook drew the screen and
+  // Handle Android back button and the iPhone's swipe back, while this screen shows (a focus effect: the focus hook drew the screen and
   // its web view again on leaving it)
   useFocusEffect(React.useCallback(() => {
-    if (Platform.OS !== 'android') {
+    if (Platform.OS === 'web') {
       return;
     }
 
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+    const backHandler = appBack.addEventListener('hardwareBackPress', () => {
       if (canGoBack && webViewRef.current) {
         // Go back in WebView history
         webViewRef.current.goBack();
         return true; // Prevent default behavior
       }
+
+      // An iPhone app has no Back to quit with
+      if (Platform.OS !== 'android') return false;
 
       // No history - show "back to quit" behavior
       if (backPressedOnce.current) {

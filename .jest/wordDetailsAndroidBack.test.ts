@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 const screen = readFileSync(join(__dirname, '../src/screens/WordLookupScreen.tsx'), 'utf8');
-const listener = screen.slice(screen.indexOf("BackHandler.addEventListener('hardwareBackPress'"), screen.indexOf('backHandler.remove()'));
+const listener = screen.slice(screen.indexOf("appBack.addEventListener('hardwareBackPress'"), screen.indexOf('backHandler.remove()'));
 
 describe('Word Details: Android Back', () => {
   // The listener outlives the word it was added on, so going anywhere from its own closure went back to

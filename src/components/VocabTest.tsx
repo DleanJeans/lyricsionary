@@ -16,6 +16,7 @@ import {
   answersFromMarked, BAND_SIZE, bandCount, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
 } from '../utils/vocabTest';
+import SwipeBack from './SwipeBack';
 import { Text } from './Text';
 
 const n = (value: number) => value.toLocaleString('en-US');
@@ -129,6 +130,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
+      <SwipeBack onBack={onClose}>
       <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
@@ -218,6 +220,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
           <Result language={language} list={list} answers={answers} done={phase === 'done'} onDone={() => setPhase('done')} onRetake={() => setPhase('intro')} onClose={onClose} />
         )}
       </View>
+      </SwipeBack>
     </Modal>
   );
 }
@@ -248,6 +251,7 @@ function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]
   const insets = useSafeAreaInsets();
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
+      <SwipeBack onBack={onClose}>
       <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to the result">
@@ -291,6 +295,7 @@ function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]
           ))}
         </ScrollView>
       </View>
+      </SwipeBack>
     </Modal>
   );
 }

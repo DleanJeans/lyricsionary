@@ -2,7 +2,8 @@ import { DrawerStatusContext } from '@react-navigation/drawer';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import React from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { appBack } from '../utils/appBack';
 import BackHeader from '../components/BackHeader';
 import AccountCard from '../components/AccountCard';
 import AutoUpdateRow from '../components/AutoUpdateRow';
@@ -94,7 +95,7 @@ export default function SettingsScreen() {
   // which drew all of Settings again on leaving it
   useFocusEffect(
     React.useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const sub = appBack.addEventListener('hardwareBackPress', () => {
         back();
         return true;
       });

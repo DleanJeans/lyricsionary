@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TimedSpinner from '../components/TimedSpinner';
 import BackHeader from '../components/BackHeader';
@@ -311,7 +312,7 @@ export default function ReviewHistoryScreen() {
   // Focus effects, not the focus hook, which drew the whole screen (its cards included) again on leaving it
   useFocusEffect(
     useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const sub = appBack.addEventListener('hardwareBackPress', () => {
         back();
         return true;
       });

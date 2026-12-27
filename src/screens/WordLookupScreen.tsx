@@ -15,7 +15,6 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -23,6 +22,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
 import * as Clipboard from 'expo-clipboard';
@@ -889,11 +889,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const cancelRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || embedded) {
+    if (Platform.OS === 'web' || embedded) {
       return;
     }
 
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+    const backHandler = appBack.addEventListener('hardwareBackPress', () => {
       if (!focusedRef.current) return false;
       if (menuOpen) {
         setMenuOpen(false);

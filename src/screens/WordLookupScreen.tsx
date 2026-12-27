@@ -1420,6 +1420,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     if (!shownUrl) return;
     if (isWebApp && typeof window !== 'undefined') {
       window.open(shownUrl.replace('igu=1&', ''), '_blank', 'noopener');
+      // The page now has its own tab: the frame returns to the one before, if it has one
+      if (canGoBackInWebView) handleWebViewGoBack();
       return;
     }
     setWebUrl(shownUrl);

@@ -22,6 +22,9 @@ interface DropdownProps {
   buttonStyle?: StyleProp<ViewStyle>;
   /** The ⋮ icon's color, with a custom buttonStyle */
   iconColor?: string;
+  /** Shows a ✕ in the ▾'s place that clears the filter the button names */
+  onClear?: () => void;
+  clearLabel?: string;
   /** Web: Alt and this key open it (LYR-474) */
   shortcutKey?: string;
   /** The menu's items; `close` closes the menu */
@@ -29,7 +32,7 @@ interface DropdownProps {
 }
 
 /** A small button with a ▾ that opens its menu right under it */
-export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, shortcutKey, children }: DropdownProps) {
+export default function Dropdown({ icon, label, selected = false, plain = false, link = false, accessibilityLabel, buttonStyle, iconColor, onClear, clearLabel, shortcutKey, children }: DropdownProps) {
   const buttonRef = useRef<View>(null);
   // The anchor outlives `shown`: the menu keeps its place while the Modal fades out (LYR-324)
   const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -68,7 +71,11 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
             {label}
           </Text>
         )}
-        {!plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : link ? Colors.primaryLight : Colors.textMuted} />}
+        {onClear ? (
+          <Pressable onPress={onClear} hitSlop={10} accessibilityRole="button" accessibilityLabel={clearLabel}>
+            <Ionicons name="close" size={15} color={color} />
+          </Pressable>
+        ) : !plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : link ? Colors.primaryLight : Colors.textMuted} />}
       </Pressable>
       <Modal visible={shown} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Close menu">

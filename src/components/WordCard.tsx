@@ -88,6 +88,8 @@ interface WordCardProps {
   inSheet?: boolean;
   /** Words: show the lyric line the word was saved from, with its song */
   showLyricLine?: boolean;
+  /** Words: one language is picked, so its flag on every word would say nothing (LYR-492) */
+  hideFlag?: boolean;
   /** Words on wide web: the word as one table row across the full width */
   tableRow?: boolean;
   /** Words on wide web: each skill's % in the table row (LYR-437) */
@@ -141,6 +143,7 @@ function WordCard({
   inSheet = false,
   showLyricLine = true,
   tableRow = false,
+  hideFlag = false,
   tableSkills = null,
   cardSkills = false,
   rowUndo,
@@ -417,7 +420,7 @@ function WordCard({
         ) : tableRow ? (
           <WordsRowContent
             item={item}
-            flag={flag}
+            flag={hideFlag ? '' : flag}
             context={context}
             artistName={context?.bookId ? lineBook?.author : contextArtist}
             sourceName={sourceName}
@@ -430,7 +433,7 @@ function WordCard({
         ) : (
           <WordsCardContent
             item={item}
-            flag={flag}
+            flag={hideFlag ? '' : flag}
             context={context}
             artistName={context?.bookId ? lineBook?.author : contextArtist}
             sourceName={sourceName}
@@ -490,7 +493,7 @@ interface WordsCardContentProps {
  * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
  * with "…" (LYR-178)
  */
-function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; dragRef?: React.MutableRefObject<GestureType | undefined>; struck?: boolean }) {
+function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck, pill = true }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; dragRef?: React.MutableRefObject<GestureType | undefined>; struck?: boolean; pill?: boolean }) {
   return (
     <RollingText fadeColor={Colors.surface} dragRef={dragRef}>
       <HighlightedText text={item.word} query={searchQuery} style={struck ? [styles.wordsWord, styles.wordStruck] : styles.wordsWord} />
@@ -500,7 +503,7 @@ function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck }: { item: W
           <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
         </View>
       )}
-      <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
+      {pill && <WordLevelPill word={item.word} language={item.language} forms={item.forms} />}
     </RollingText>
   );
 }
@@ -564,7 +567,7 @@ function WordsRowContent({ item, flag, context, artistName, sourceName, searchQu
       {...(pending ? { onPointerEnter: () => rowUndo.onHover(item.id, true), onPointerLeave: () => rowUndo.onHover(item.id, false) } : {})}
     >
       <View style={[styles.rowCell, width(cols.word)]}>
-        <Text style={styles.wordsEmoji}>{flag}</Text>
+        {!!flag && <Text style={styles.wordsEmoji}>{flag}</Text>}
         <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} struck={pending} />
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
@@ -634,8 +637,8 @@ function WordsCardContent({ item, flag, context, artistName, sourceName, searchQ
   return (
     <View>
       <View style={styles.wordsTop}>
-        <Text style={styles.wordsEmoji}>{flag}</Text>
-        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} />
+        {!!flag && <Text style={styles.wordsEmoji}>{flag}</Text>}
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} pill={false} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
       <View style={[styles.wordsMeaningRow, showSkills && styles.wordsMeaningRowWrap]}>
@@ -643,7 +646,7 @@ function WordsCardContent({ item, flag, context, artistName, sourceName, searchQ
           <LevelDots item={item} color={getMasteryLevelColor(level)} />
           <Text style={styles.levelPillText}>{`${wordScore(item)}%`}</Text>
         </View>
-        {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} numberOfLines={1} />}
+        {!!meaning && <HighlightedText text={meaning} query={searchQuery} style={styles.wordsMeaning} />}
         {!!partOfSpeech && <Text style={styles.wordsPos}>{partOfSpeech}</Text>}
         {!!item.forms?.length && (
           <View style={styles.formsChip} accessibilityLabel={`Also ${item.forms.join(', ')}`}>
@@ -651,6 +654,10 @@ function WordsCardContent({ item, flag, context, artistName, sourceName, searchQ
           </View>
         )}
         {showSkills && <SkillPercents item={item} layout="line" />}
+        {/* A card's level sits at the far right of this line; a table row's stays beside its word */}
+        <View style={styles.wordsCefr}>
+          <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
+        </View>
       </View>
       {showLyricLine && !!line && (
         <View style={styles.wordsLine}>
@@ -774,6 +781,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   wordsMeaningRowWrap: { flexWrap: 'wrap', rowGap: 6 },
+  wordsCefr: { marginLeft: 'auto' },
   levelPill: {
     flexDirection: 'row',
     alignItems: 'center',

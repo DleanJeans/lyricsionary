@@ -23,6 +23,7 @@ import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/u
 import { Colors, getMasteryLevelColor, ui } from '../constants/theme';
 import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
 import { MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
+import { LEVEL_RANGES } from '../utils/skills';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -339,6 +340,15 @@ const openWord: typeof openWordDetails = (params, options) => {
   perfMark('word details tap');
   return openWordDetails(params, options);
 };
+
+// Saved's list: the level bar and the level card scroll away with the words, and only the filter row stays
+// docked (LYR-492). The row is the list's first item, held at the top. Both read their content from context,
+// so a filter change redraws them without redrawing the list
+const SavedHeaderContext = React.createContext<{ stats: React.ReactNode; tools: React.ReactNode }>({ stats: null, tools: null });
+const SavedStats = () => <>{React.useContext(SavedHeaderContext).stats}</>;
+const SavedTools = () => <>{React.useContext(SavedHeaderContext).tools}</>;
+const TOOLS_ROW = { id: 'words-tools-row' } as const;
+const STICKY_TOOLS = [1];
 
 export default function WordsScreen() {
   usePerfRender('Words screen');
@@ -1077,10 +1087,12 @@ export default function WordsScreen() {
     </Dropdown>
   );
 
-  const extraFilterLabel = [thisWeekOnly && 'This week', trickyOnly && 'Tricky'].filter(Boolean).join(', ');
+  const extraFilterLabel = [selectedLevel && LEVEL_RANGES[selectedLevel], thisWeekOnly && 'This week', trickyOnly && 'Tricky'].filter(Boolean).join(', ');
   const filtersMenu = (
     <Dropdown
-      icon={trickyOnly ? 'alert-circle-outline' : thisWeekOnly ? 'calendar-outline' : 'options-outline'}
+      icon={selectedLevel ? <View style={[styles.levelFilterDot, { backgroundColor: getMasteryLevelColor(selectedLevel) }]} /> : trickyOnly ? 'alert-circle-outline' : thisWeekOnly ? 'calendar-outline' : 'options-outline'}
+      onClear={selectedLevel ? () => setSelectedLevel(null) : undefined}
+      clearLabel="Clear level filter"
       label={extraFilterLabel || 'Filters'}
       selected={!!extraFilterLabel}
       accessibilityLabel="Filters, sort and card options"
@@ -1328,24 +1340,9 @@ export default function WordsScreen() {
     }
     return map;
   }, [rowUndoOn, pendingDeletions, undoPausedId, foldingIds, handleUndo, handleUndoHover]);
-  const savedList = React.useMemo(() => stableSearchedWords.length === 0 ? (
-    source === 'books' && sourceWords.length === 0 ? (
-      <EmptyState
-        icon="book-outline"
-        title="No words from books yet"
-        message="Words you save while reading a book show here."
-        actionLabel="Open Books"
-        onAction={() => navigation.navigate('Books')}
-      />
-    ) : words.length === 0 ? (
-      <EmptyState
-        icon="book-outline"
-        title="Build your word bank"
-        message="Tap a word in Learn to save its pronunciation and meaning."
-        actionLabel="Open Learn"
-        onAction={() => navigation.navigate('Learn')}
-      />
-    ) : (
+  const oneLanguage = selectedLanguages.length === 1;
+  const savedRows = React.useMemo(() => [TOOLS_ROW, ...stableSearchedWords], [stableSearchedWords]);
+  const noMatches = (
       <EmptyState
         icon="search-outline"
         title="No words found"
@@ -1360,13 +1357,40 @@ export default function WordsScreen() {
           setSelectedSongId(null);
         }}
       />
+  );
+  const savedList = React.useMemo(() => sourceWords.length === 0 && (source === 'books' || words.length === 0) ? (
+    source === 'books' ? (
+      <EmptyState
+        icon="book-outline"
+        title="No words from books yet"
+        message="Words you save while reading a book show here."
+        actionLabel="Open Books"
+        onAction={() => navigation.navigate('Books')}
+      />
+    ) : (
+      <EmptyState
+        icon="book-outline"
+        title="Build your word bank"
+        message="Tap a word in Learn to save its pronunciation and meaning."
+        actionLabel="Open Learn"
+        onAction={() => navigation.navigate('Learn')}
+      />
     )
-  ) : (
+  ) : sourceWords.length === 0 ? noMatches : (
     <FlatList
-      data={stableSearchedWords}
+      data={savedRows}
       keyExtractor={(item) => item.id}
-      extraData={[selecting ? selectedIds : showLyricLines, rowUndos]}
-      renderItem={({ item }) => {
+      extraData={[selecting ? selectedIds : showLyricLines, rowUndos, oneLanguage]}
+      // The level bar and card scroll away; the filter row (the first item) stays at the top
+      ListHeaderComponent={SavedStats}
+      stickyHeaderIndices={STICKY_TOOLS}
+      ListFooterComponent={stableSearchedWords.length === 0 ? noMatches : null}
+      renderItem={({ item, index }) => {
+        if (!('word' in item)) return <SavedTools />;
+        // A table's box is drawn row by row, so it starts under the docked row rather than around the whole list
+        const boxed = (row: React.ReactElement) => savedAsTable
+          ? <View style={[styles.tableBox, index === 1 && tableSkills !== 'columns' && styles.tableBoxFirst, index === savedRows.length - 1 && styles.tableBoxLast]}>{row}</View>
+          : row;
         const card = (
           <WordCard
             item={item}
@@ -1379,13 +1403,14 @@ export default function WordsScreen() {
             onDelete={handleDelete}
             source="Words"
             showLyricLine={showLyricLines}
+            hideFlag={oneLanguage}
             rowUndo={rowUndos.get(item.id)}
           />
         );
-        if (!selecting) return card;
+        if (!selecting) return boxed(card);
         const checked = selectedIds.has(item.id);
         // The card under a cover that takes the taps, to select it instead of opening it
-        return (
+        return boxed(
           <View style={styles.selectable}>
             {card}
             <TouchableOpacity
@@ -1414,12 +1439,103 @@ export default function WordsScreen() {
           </View>
         );
       }}
-      contentContainerStyle={[styles.list, savedAsTable && stableSearchedWords.length > 0 && styles.table, tableSkills === 'columns' && styles.tableUnderHead]}
+      contentContainerStyle={styles.list}
       showsVerticalScrollIndicator={false}
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [savedRows, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+
+  const savedStats = sourceWords.length > 0 && (
+    <>
+        <LevelBar levelCounts={levelCounts} selectedLevel={selectedLevel} onLevelChange={setSelectedLevel} />
+        {cefrSelected ? (
+          <CefrCard progress={cefrSelected} onOpen={() => setCefrSheet(cefrSelected)} />
+        ) : (
+          !selectedLanguage && levelChips.length > 0 && (
+            <View
+              style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 38 }]}
+            >
+              {levelChips.map((p, i) => (
+                <TouchableOpacity
+                  key={p.language}
+                  style={styles.cefrChip}
+                  onLayout={(e) => {
+                    const { y, height } = e.nativeEvent.layout;
+                    if (i === 0) setCefrRowH(height);
+                    else if (y > 1) setCefrWraps(true);
+                  }}
+                  onPress={() => setCefrSheet(p)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.language} vocabulary level ${p.level}`}
+                >
+                  <Text style={styles.menuFlag}>{getFlagForLanguage(p.language)}</Text>
+                  <CefrPill level={p.level} small />
+                </TouchableOpacity>
+              ))}
+              {cefrWraps && cefrExpanded && (
+                <TouchableOpacity
+                  style={[styles.cefrChip, styles.cefrToggle]}
+                  onPress={() => setCefrExpanded(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show fewer languages"
+                >
+                  <Ionicons name="chevron-up" size={18} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+              {cefrWraps && !cefrExpanded && (
+                <TouchableOpacity
+                  style={[styles.cefrChip, styles.cefrToggle, { position: 'absolute', right: 0, top: 0, height: cefrRowH || undefined }]}
+                  onPress={() => setCefrExpanded(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show all languages"
+                >
+                  <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )
+        )}
+    </>
+  );
+  const savedTools = (
+    <View style={styles.savedTools}>
+      {sourceWords.length > 0 && (
+        <View style={styles.filterRow}>
+          {source !== 'books' && <SongFilter songs={songsWithWords} selectedSongId={songFilterId} onChange={setSelectedSongId} />}
+          {filtersMenu}
+          <IconButton
+            icon="checkbox-outline"
+            label="Select words to edit together"
+            selected={selecting}
+            onPress={() => {
+              setSelecting(!selecting);
+              setSelectedIds(new Set());
+            }}
+            style={[styles.selectButton, selecting && styles.selectButtonOn]}
+          />
+        </View>
+      )}
+      {selecting && (
+        <BulkEditBar
+          count={selectedIds.size}
+          allSelected={searchedWords.length > 0 && searchedWords.every((w) => selectedIds.has(w.id))}
+          onToggleAll={() =>
+            setSelectedIds(searchedWords.every((w) => selectedIds.has(w.id)) ? new Set() : new Set(searchedWords.map((w) => w.id)))
+          }
+          onDelete={() => {
+            void deleteWords([...selectedIds]);
+            setSelectedIds(new Set());
+          }}
+          onDone={() => {
+            setSelecting(false);
+            setSelectedIds(new Set());
+          }}
+        />
+      )}
+      {tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} books={booksMode} />}
+    </View>
+  );
 
   return (
     <ScreenWrapper>
@@ -1501,92 +1617,8 @@ export default function WordsScreen() {
           {topColumns ? <View style={styles.topFiltersSort}><Text style={styles.topFiltersHint}>Seen by</Text>{topSortMenu}</View> : topMode === 'seen' && topSortMenu}
         </View>}
         </>
-      ) : (
-        sourceWords.length > 0 && (
-          <>
-            <LevelBar levelCounts={levelCounts} selectedLevel={selectedLevel} onLevelChange={setSelectedLevel} />
-            {cefrSelected ? (
-              <CefrCard progress={cefrSelected} onOpen={() => setCefrSheet(cefrSelected)} />
-            ) : (
-              !selectedLanguage && levelChips.length > 0 && (
-                <View
-                  style={[styles.cefrChips, !cefrExpanded && cefrWraps && { maxHeight: cefrRowH, overflow: 'hidden', paddingRight: 38 }]}
-                >
-                  {levelChips.map((p, i) => (
-                    <TouchableOpacity
-                      key={p.language}
-                      style={styles.cefrChip}
-                      onLayout={(e) => {
-                        const { y, height } = e.nativeEvent.layout;
-                        if (i === 0) setCefrRowH(height);
-                        else if (y > 1) setCefrWraps(true);
-                      }}
-                      onPress={() => setCefrSheet(p)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${p.language} vocabulary level ${p.level}`}
-                    >
-                      <Text style={styles.menuFlag}>{getFlagForLanguage(p.language)}</Text>
-                      <CefrPill level={p.level} small />
-                    </TouchableOpacity>
-                  ))}
-                  {cefrWraps && cefrExpanded && (
-                    <TouchableOpacity
-                      style={[styles.cefrChip, styles.cefrToggle]}
-                      onPress={() => setCefrExpanded(false)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Show fewer languages"
-                    >
-                      <Ionicons name="chevron-up" size={18} color={Colors.textSecondary} />
-                    </TouchableOpacity>
-                  )}
-                  {cefrWraps && !cefrExpanded && (
-                    <TouchableOpacity
-                      style={[styles.cefrChip, styles.cefrToggle, { position: 'absolute', right: 0, top: 0, height: cefrRowH || undefined }]}
-                      onPress={() => setCefrExpanded(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Show all languages"
-                    >
-                      <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )
-            )}
-            <View style={styles.filterRow}>
-              {source !== 'books' && <SongFilter songs={songsWithWords} selectedSongId={songFilterId} onChange={setSelectedSongId} />}
-              {filtersMenu}
-              <IconButton
-                icon="checkbox-outline"
-                label="Select words to edit together"
-                selected={selecting}
-                onPress={() => {
-                  setSelecting(!selecting);
-                  setSelectedIds(new Set());
-                }}
-                style={[styles.selectButton, selecting && styles.selectButtonOn]}
-              />
-            </View>
-          </>
-        )
-      )}
-      {!listsFrequencies && selecting && (
-        <BulkEditBar
-          count={selectedIds.size}
-          allSelected={searchedWords.length > 0 && searchedWords.every((w) => selectedIds.has(w.id))}
-          onToggleAll={() =>
-            setSelectedIds(searchedWords.every((w) => selectedIds.has(w.id)) ? new Set() : new Set(searchedWords.map((w) => w.id)))
-          }
-          onDelete={() => {
-            void deleteWords([...selectedIds]);
-            setSelectedIds(new Set());
-          }}
-          onDone={() => {
-            setSelecting(false);
-            setSelectedIds(new Set());
-          }}
-        />
-      )}
-      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}>{tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} books={booksMode} />}{savedList}</View>}
+      ) : null}
+      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}><SavedHeaderContext.Provider value={{ stats: savedStats, tools: savedTools }}>{savedList}</SavedHeaderContext.Provider></View>}
       {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
@@ -1730,6 +1762,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
+  // Opaque, so the words pass under it
+  savedTools: { backgroundColor: Colors.background },
+  levelFilterDot: { width: 8, height: 8, borderRadius: 4 },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1803,7 +1838,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     overflow: 'hidden',
   },
-  tableUnderHead: { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  tableBox: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
+  tableBoxFirst: { borderTopWidth: 1, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
+  tableBoxLast: { borderBottomWidth: 1, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   selectable: {
     position: 'relative',
   },

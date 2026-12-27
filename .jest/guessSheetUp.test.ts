@@ -16,3 +16,18 @@ describe('the word card while it asks to guess a meaning (LYR-537)', () => {
     expect(sheet.match(/settleTo\(opensAt\)/g)).toHaveLength(2);
   });
 });
+
+describe('Skip on the phone\'s guess (LYR-537)', () => {
+  it('leaves the quiz without answering it', () => {
+    const hook = src('hooks/useMeaningGuess.ts');
+    expect(hook).toContain('skipped !== tap');
+    expect(hook).toContain('const skip = () => setSkipped(tap);');
+    expect(src('components/MeaningGuess.tsx')).toContain('const skipQuiz = onOpenEditor ?? onSkip;');
+  });
+
+  it('is given to the card in songs, where the meaning quiz stays off too, and in books', () => {
+    const learn = src('screens/LearnScreen.tsx');
+    expect(learn).toMatch(/onSkip=\{isWide \? undefined : \(\) => \{[^}]*\n\s*setAnsweredMeanings[^\n]*\n\s*guess\.skip\(\);/);
+    expect(src('screens/ReadScreen.tsx')).toContain('onSkip={isWide ? undefined : guess.skip}');
+  });
+});

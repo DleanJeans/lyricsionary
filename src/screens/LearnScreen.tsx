@@ -2284,6 +2284,11 @@ export default function LearnScreen() {
       excludeWords={isGermanSong ? getCompoundParts(selectedWordEntry.word, compoundSplits, knownGermanWords)?.map((p) => p.lemma) : undefined}
       result={guess.result}
       onOpenEditor={isWide ? guess.openEditor : undefined}
+      onSkip={isWide ? undefined : () => {
+        // Nor does the card's own meaning quiz ask in its place
+        setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
+        guess.skip();
+      }}
       ignoreLanguage={ignoreLanguage}
       // Nor asked by the card's own meaning quiz once its skills are set here
       onSetSkills={() => setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()))}

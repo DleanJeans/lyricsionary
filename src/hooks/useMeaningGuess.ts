@@ -39,13 +39,16 @@ export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = fals
 }) {
   const guessMeaning = useStore((s) => s.guessMeaning);
   const [answered, setResult] = useState<GuessResult | null>(null);
-  // Closing the card or tapping elsewhere lets the answer go
+  // The spot whose quiz was skipped on the phone (LYR-537)
+  const [skipped, setSkipped] = useState<string | null>(null);
+  // Closing the card or tapping elsewhere lets the answer and the skip go
   useEffect(() => {
     setResult((r) => (r && r.tap !== tap ? null : r));
+    setSkipped((s) => (s !== tap ? null : s));
   }, [tap]);
   const result = answered && answered.tap === tap && answered.before.id === entry?.id ? answered : null;
   const key = sense ? meaningKey(sense.answer) : undefined;
-  const active = enabled && !!tap && !!entry && !!sense && (!!result || (!coolingDown && guessedPoints(entry, key) === 0));
+  const active = enabled && !!tap && skipped !== tap && !!entry && !!sense && (!!result || (!coolingDown && guessedPoints(entry, key) === 0));
 
   const updateWordEntry = useStore((s) => s.updateWordEntry);
 
@@ -66,5 +69,8 @@ export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = fals
       setResult((r) => (r && r.tap === tap ? { ...r, at } : r)));
   };
 
-  return { active, pending: active && !result, result: active ? result : null, answer };
+  /** Leaves the quiz for the card with its meaning, without an answer, so no score changes */
+  const skip = () => setSkipped(tap);
+
+  return { active, pending: active && !result, result: active ? result : null, answer, skip };
 }

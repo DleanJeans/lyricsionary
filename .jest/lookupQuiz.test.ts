@@ -39,7 +39,7 @@ describe('the meaning quiz before the Word Editor on wide screens (LYR-444)', ()
     expect(quiz).toContain('act(openMeanings)');
     expect(quiz).toContain('onPress={openMeanings}');
     // Skip keeps the tab used last
-    expect(quiz).toContain('<SkipButton onPress={onOpenEditor} />');
+    expect(quiz).toContain('<SkipButton onPress={skipQuiz} />');
   });
 
   it('has a button that just says Skip', () => {

@@ -2020,6 +2020,7 @@ export default function ReadScreen() {
       result={guess.result}
       onAnswer={guess.answer}
       onOpenEditor={isWide ? guess.openEditor : undefined}
+      onSkip={isWide ? undefined : guess.skip}
       ignoreLanguage={languages[0] || 'unknown'}
     />
   ) : undefined;

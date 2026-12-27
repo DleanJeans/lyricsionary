@@ -27,6 +27,8 @@ interface Props {
   onAnswer: (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => void;
   /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
   onOpenEditor?: () => void;
+  /** Phone (LYR-537): Skip shows the card with its meaning instead */
+  onSkip?: () => void;
   /** The language the word is ignored in */
   ignoreLanguage: string;
   /** A skill was set from under the quiz */
@@ -43,7 +45,7 @@ function typingSomewhere() {
  * "What does X mean here?" on a new word's card (LYR-335): typing it fills Meaning, Pick from 4 fills
  * 50%, and the meaning shows only once answered
  */
-export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor, ignoreLanguage, onSetSkills }: Props) {
+export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor, onSkip, ignoreLanguage, onSetSkills }: Props) {
   // French starts with the word itself, selected (LYR-503)
   const [typed, setTyped] = useState(() => meaningPrefill(entry));
   const [picking, setPicking] = useState(false);
@@ -170,6 +172,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
   }
 
   const canPick = !!quiz && quiz.options.length > 1;
+  const skipQuiz = onOpenEditor ?? onSkip;
   return (
     <View style={styles.container} ref={rootRef}>
       <Text style={styles.prompt}>
@@ -236,7 +239,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
           )}
         </>
       )}
-      {onOpenEditor && <SkipButton onPress={onOpenEditor} />}
+      {skipQuiz && <SkipButton onPress={skipQuiz} />}
       <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} />
     </View>
   );
@@ -325,7 +328,7 @@ export function MeaningGuessSkeleton({ word, onSkip }: { word: string; onSkip: (
   );
 }
 
-/** Opens the Word Editor without answering, which changes no score */
+/** Leaves the quiz without answering, which changes no score: wide opens the Word Editor, the phone shows the card */
 export function SkipButton({ onPress }: { onPress: () => void }) {
   return (
     <TouchableOpacity style={[styles.skip, styles.next]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Skip">

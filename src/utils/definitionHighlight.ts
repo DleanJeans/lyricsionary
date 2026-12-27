@@ -476,6 +476,11 @@ export function pickDefinition(definitions: WiktionaryDefinition[], translation?
       const future = futuresOf(text).find((f) => findDefinitionHighlight(translation, [f]));
       if (future) return future;
     }
+    // A Vietnamese noun made of a verb or adjective, e.g. "sự chạy" (running) in "Trẻ em thích chạy"
+    for (const { text } of unique) {
+      const bare = text.replace(/^(?:sự|việc|cuộc|lòng|tính|niềm|nỗi)\s+/i, '');
+      if (bare !== text && findWhole(normalize(translation), normalize(bare))) return bare;
+    }
   }
   return unique.length === 1 ? unique[0].text : null;
 }

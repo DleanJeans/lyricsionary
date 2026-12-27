@@ -3,6 +3,8 @@ import { cleanLyricWord, isLyricWord, splitLyricTokens } from '../utils/cleanLyr
 import { getWiktionaryDefinitions, getWiktionaryPronunciation } from '../utils/wiktionary';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
 import { hasPreloadedIpa, preloadedIpaKey, setPreloadedWord } from '../utils/preloadedIpa';
+import { useLearnFrom } from '../utils/learnFrom';
+import { meaningsKey } from '../utils/meaningsWiktionary';
 import { isNativeLanguage } from '../utils/nativeLanguages';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 
@@ -100,6 +102,10 @@ export function useBookPreload({
   }, []);
 
   const language = languages[0];
+  // Words are looked up again when the language is learned from another one, whose meanings aren't read yet
+  const [learnFrom] = useLearnFrom();
+  const readAs = meaningsKey(language ?? '');
+  useEffect(() => requested.current.clear(), [readAs]);
   useEffect(() => {
     if (!enabled || !visible || !language || isNativeLanguage(language, nativeLanguages)) return;
     // What's on screen first, then a screen's worth below it
@@ -153,6 +159,7 @@ export function useBookPreload({
             definition: definition?.text,
             partOfSpeech: definition ? normalizePartOfSpeech(definition.partOfSpeech) : undefined,
             language: job.language,
+            readAs,
             definitions: definitions?.length ? definitions : undefined,
           });
         })
@@ -173,7 +180,7 @@ export function useBookPreload({
       flushSoon();
     }
     pump();
-  }, [enabled, visible, paragraphs, language, nativeLanguages, alsoKey]);
+  }, [enabled, visible, paragraphs, language, nativeLanguages, alsoKey, readAs, learnFrom]);
 
   return {
     version,

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { languageKey } from '../constants/languages';
 import { persist } from '../services/storageWrites';
 import { loadKnownLookups, onKnownLookup } from './knownLookups';
+import { meaningsKey, splitMeaningsKey } from './meaningsWiktionary';
 import { normalizePartOfSpeech } from './partOfSpeech';
 import { seedWiktionaryDefinitions, WIKTIONARY_SUGGESTIONS_VERSION, type WiktionaryDefinition } from './wiktionary';
 
@@ -23,6 +24,8 @@ export interface PreloadedWord {
   definitions?: WiktionaryDefinition[];
   /** The song language the word was found in, e.g. French in a German and French song */
   language?: string;
+  /** meaningsKey the meanings were read under, when it isn't just the language: "english<vi" for Vietnamese ones (LYR-539) */
+  readAs?: string;
   /** The WIKTIONARY_SUGGESTIONS_VERSION its meanings were read with */
   v?: number;
 }
@@ -35,12 +38,19 @@ let loading: Promise<void> | undefined;
 let version = 0;
 export const preloadedIpaVersion = (): number => version;
 
+/** Whether its meanings are from the Wiktionary the language is read on now, not from before Learn from was changed */
+const isReadNow = (key: string, found: PreloadedWord): boolean => {
+  const language = found.language ?? key.split('\u0000')[0];
+  return (found.readAs ?? languageKey(language)) === meaningsKey(language);
+};
+
 export const preloadedIpaKey = (language: string | undefined, word: string) => `${languageKey(language ?? '')}\u0000${word}`;
 
 // A known-list word another device looked up
-onKnownLookup(({ word, language, ipa, definitions }) => {
+onKnownLookup(({ word, language: readAs, ipa, definitions }) => {
+  const { language, suffix } = splitMeaningsKey(readAs);
   const key = preloadedIpaKey(language, word);
-  if (!ipa || (cache.has(key) && !stale.has(key))) return;
+  if (!ipa || hasPreloadedIpa(key)) return;
   const first = definitions?.[0];
   stale.delete(key);
   cache.set(key, {
@@ -49,6 +59,7 @@ onKnownLookup(({ word, language, ipa, definitions }) => {
     partOfSpeech: first ? normalizePartOfSpeech(first.partOfSpeech) : undefined,
     definitions: definitions?.length ? definitions : undefined,
     language,
+    ...(suffix && { readAs }),
     v: WIKTIONARY_SUGGESTIONS_VERSION,
   });
   version++;
@@ -75,10 +86,10 @@ function loadSaved(): Promise<void> {
         const value = Array.isArray(entry) ? (entry[1] as Partial<PreloadedWord> | undefined) : undefined;
         if (typeof entry?.[0] === 'string' && typeof value?.ipa === 'string' && !cache.has(entry[0])) {
           const current = value.v === WIKTIONARY_SUGGESTIONS_VERSION;
-          if (current && Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.language, value.definitions);
+          if (current && Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.readAs ?? value.language, value.definitions);
           if (!current) stale.add(entry[0]);
           version++;
-          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, definitions: Array.isArray(value.definitions) ? value.definitions : undefined, v: value.v });
+          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, readAs: value.readAs, definitions: Array.isArray(value.definitions) ? value.definitions : undefined, v: value.v });
         }
       }
     })
@@ -86,7 +97,10 @@ function loadSaved(): Promise<void> {
 }
 
 export const getPreloadedWord = (language: string | undefined, word: string): PreloadedWord | undefined => {
-  const found = cache.get(preloadedIpaKey(language, word));
+  const key = preloadedIpaKey(language, word);
+  const found = cache.get(key);
+  // Its IPA stays while its meanings are read again
+  if (found && !isReadNow(key, found)) return found.ipa ? { ipa: found.ipa, language: found.language } : undefined;
   return found && (found.ipa || found.definition) ? found : undefined;
 };
 
@@ -94,11 +108,14 @@ export const getPreloadedIpa = (language: string | undefined, word: string): str
   getPreloadedWord(language, word)?.ipa || undefined;
 
 /** Whether Learn already looked the word up with the current way of reading Wiktionary */
-export const hasPreloadedIpa = (key: string): boolean => cache.has(key) && !stale.has(key);
+export const hasPreloadedIpa = (key: string): boolean => {
+  const found = cache.get(key);
+  return !!found && !stale.has(key) && isReadNow(key, found);
+};
 
 /** The preloaded word, only when its meanings were read the current way, so it can stand in for a lookup */
 export const getFreshPreloadedWord = (language: string | undefined, word: string): PreloadedWord | undefined =>
-  stale.has(preloadedIpaKey(language, word)) ? undefined : getPreloadedWord(language, word);
+  hasPreloadedIpa(preloadedIpaKey(language, word)) ? getPreloadedWord(language, word) : undefined;
 
 const wordListeners = new Set<(preloaded: { word: string; language: string; found: PreloadedWord }) => void>();
 

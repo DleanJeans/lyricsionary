@@ -17,6 +17,28 @@ export async function reloadPersistedKeys(keys: string[]): Promise<void> {
   for (const [key, json] of entries) notify(key, json);
 }
 
+/** Calls back with a setting's value now, then with each change to it, before the screens showing it draw it */
+export async function watchPersistedState<T>(key: string, isValid: (value: unknown) => value is T, onValue: (value: T) => void): Promise<void> {
+  let changed = false;
+  const apply = (json: string | null) => {
+    if (json === null) return;
+    try {
+      const saved: unknown = JSON.parse(json);
+      if (isValid(saved)) onValue(saved);
+    } catch (e) {
+      console.error(`Failed to read ${key}`, e);
+    }
+  };
+  let set = listeners.get(key);
+  if (!set) listeners.set(key, (set = new Set()));
+  set.add((json) => {
+    changed = true;
+    apply(json);
+  });
+  const json = await AsyncStorage.getItem(key).catch(() => null);
+  if (!changed) apply(json);
+}
+
 /** Sets a persisted value from outside a screen: every hook showing the key follows, mounted later or not */
 export function setPersistedState<T>(key: string, value: T): Promise<void> {
   const json = JSON.stringify(value);

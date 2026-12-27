@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { languageKey } from '../constants/languages';
 import { persist } from '../services/storageWrites';
+import { meaningsKey } from './meaningsWiktionary';
 import { seedWiktionaryRead, WIKTIONARY_SUGGESTIONS_VERSION, type WiktionaryDefinition } from './wiktionary';
 
 /**
@@ -11,7 +12,7 @@ import { seedWiktionaryRead, WIKTIONARY_SUGGESTIONS_VERSION, type WiktionaryDefi
  */
 export interface KnownLookup {
   word: string;
-  /** languageKey of the language it was looked up in */
+  /** meaningsKey of the language it was looked up in: Vietnamese meanings are kept apart from English ones (LYR-539) */
   language: string;
   /** The WIKTIONARY_SUGGESTIONS_VERSION it was read with: an older one isn't used, and is replaced once the word is looked up again */
   v: number;
@@ -138,7 +139,7 @@ export function loadKnownLookups(): Promise<void> {
   return loading;
 }
 
-/** Keeps what was just read about a word the user knows */
+/** Keeps what was just read about a word the user knows; `language` as its meaningsKey */
 export function rememberLookup(read: Pick<KnownLookup, 'word' | 'language' | 'definitions' | 'lemmas' | 'ipa'>): void {
   const id = idOf(read.language, read.word);
   const kept = lookups.get(id);
@@ -162,7 +163,7 @@ export function rememberLookup(read: Pick<KnownLookup, 'word' | 'language' | 'de
 
 /** Whether the word's meanings are kept, read the current way */
 export function hasKnownDefinitions(language: string, word: string): boolean {
-  const kept = lookups.get(idOf(language, word));
+  const kept = lookups.get(idOf(meaningsKey(language), word));
   return !!kept?.definitions && isCurrent(kept);
 }
 

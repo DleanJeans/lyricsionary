@@ -9,7 +9,9 @@ import { italianAccentedSpellings, isItalianYouPresent } from '../languages/ital
 import { isPortugueseLanguage, parseRegionalIpa, type RegionalIpa } from '../languages/portuguese';
 import { languageKey } from '../constants/languages';
 import { wiktionaryFetch } from './wiktionaryFetch';
-import { getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
+import { fetchWiktionaryHtml, getNativeWiktionaryBaseForm, getNativeWiktionaryIpa } from './nativeWiktionary';
+import { meaningsKey, readsVietnamese, splitMeaningsKey, vietnameseSections } from './meaningsWiktionary';
+import { parseVietnamesePage } from './vietnameseWiktionaryPage';
 import { fullFormsFor, isFrenchPhrase } from './phraseEntry';
 const API_URL = 'https://en.wiktionary.org/w/api.php?action=query&format=json&formatversion=2&origin=*&titles=';
 
@@ -808,7 +810,8 @@ export async function readWiktionaryBaseForm(word: string, language: string): Pr
  * Resolves [] when it isn't a form of anything or the page can't be read.
  */
 export async function getWiktionaryLemmas(word: string, language: string): Promise<string[]> {
-  const known = lemmaResults.get(definitionKey(word, language));
+  const readAs = meaningsKey(language);
+  const known = lemmaResults.get(keptUnder(word, readAs));
   if (known) return known;
   const lemmas: string[] = [];
   const visit = async (title: string, depth: number) => {
@@ -825,8 +828,8 @@ export async function getWiktionaryLemmas(word: string, language: string): Promi
     // e.g. warten for gewartet, which has no page of its own
     const participleLemma = lemmas.length === 0 ? await findGermanParticipleLemma(word, language) : undefined;
     if (participleLemma) lemmas.push(participleLemma);
-    lemmaResults.set(definitionKey(word, language), lemmas);
-    readListeners.forEach((listener) => listener({ word, language, lemmas, at: Date.now() }));
+    lemmaResults.set(keptUnder(word, readAs), lemmas);
+    readListeners.forEach((listener) => listener({ word, language, readAs, lemmas, at: Date.now() }));
   } catch {
     // No hint is better than a wrong one
   }
@@ -862,17 +865,23 @@ function pageTitles(word: string, language: string): string[] {
  */
 const definitionResults = new Map<string, { definitions: WiktionaryDefinition[]; at: number }>();
 const lemmaResults = new Map<string, string[]>();
-const definitionKey = (word: string, language: string) => `${getWiktionaryLanguage(languageKey(language)).toLowerCase()}\u0000${word}`;
+const keptUnder = (word: string, readAs: string) => {
+  const { language, suffix } = splitMeaningsKey(readAs);
+  return `${getWiktionaryLanguage(languageKey(language)).toLowerCase()}${suffix}\u0000${word}`;
+};
+const definitionKey = (word: string, language: string) => keptUnder(word, meaningsKey(language));
 
-/** Definitions already known for a word, e.g. read from Wiktionary in an earlier session, so they aren't asked for again */
-export function seedWiktionaryDefinitions(word: string, language: string, definitions: WiktionaryDefinition[]): void {
-  if (definitions.length > 0) definitionResults.set(definitionKey(word, language), { definitions, at: Date.now() });
+/** Definitions already known for a word, e.g. read from Wiktionary in an earlier session, so they aren't asked for again; `readAs` is their meaningsKey */
+export function seedWiktionaryDefinitions(word: string, readAs: string, definitions: WiktionaryDefinition[]): void {
+  if (definitions.length > 0) definitionResults.set(keptUnder(word, readAs), { definitions, at: Date.now() });
 }
 
 /** What was read about a word: its meanings ([] when it has none) or the words it's a form of */
 export interface WiktionaryRead {
   word: string;
   language: string;
+  /** The meaningsKey it was read under, when not just the language */
+  readAs?: string;
   definitions?: WiktionaryDefinition[];
   lemmas?: string[];
   /** When, in ms */
@@ -887,9 +896,9 @@ export function onWiktionaryRead(listener: (read: WiktionaryRead) => void): () =
   return () => readListeners.delete(listener);
 }
 
-/** What an earlier session or another device read, used in place of asking again; what this session read stays when it's newer */
+/** What an earlier session or another device read, used in place of asking again; what this session read stays when it's newer. `language` is its meaningsKey */
 export function seedWiktionaryRead({ word, language, definitions, lemmas, at }: WiktionaryRead): void {
-  const key = definitionKey(word, language);
+  const key = keptUnder(word, language);
   if (definitions && !((definitionResults.get(key)?.at ?? -1) >= at)) definitionResults.set(key, { definitions, at });
   if (lemmas && !lemmaResults.has(key)) lemmaResults.set(key, lemmas);
 }
@@ -904,7 +913,9 @@ export function peekWiktionaryDefinitions(word: string, language: string): Wikti
 
 /** recheck: the word is opened, so meanings read long ago, or none, are asked for again */
 export async function getWiktionaryDefinitions(word: string, language: string, { recheck = false } = {}): Promise<WiktionaryDefinition[] | null> {
-  const known = definitionResults.get(definitionKey(word, language));
+  // Learn from can change while it's read
+  const readAs = meaningsKey(language);
+  const known = definitionResults.get(keptUnder(word, readAs));
   if (known && !(recheck && (known.definitions.length === 0 || Date.now() - known.at > RECHECK_MS))) return known.definitions;
   const fetched = await fetchWiktionaryDefinitions(word, language);
   const definitions = fetched && fetched.map((d) =>
@@ -912,13 +923,52 @@ export async function getWiktionaryDefinitions(word: string, language: string, {
   // Failures (null) are asked again next time
   if (!definitions) return known?.definitions ?? null;
   const at = Date.now();
-  definitionResults.set(definitionKey(word, language), { definitions, at });
-  readListeners.forEach((listener) => listener({ word, language, definitions, at }));
+  definitionResults.set(keptUnder(word, readAs), { definitions, at });
+  readListeners.forEach((listener) => listener({ word, language, readAs, definitions, at }));
   return definitions;
+}
+
+/** Suggestions from one page of Vietnamese Wiktionary, its base forms' too, as getDefinitionsForTitle reads the English one's */
+async function getVietnameseForTitle(title: string, language: string, depth: number): Promise<WiktionaryDefinition[]> {
+  const html = await fetchWiktionaryHtml('vi', title);
+  const entry = html ? parseVietnamesePage(html, vietnameseSections(language) ?? []) : undefined;
+  if (!entry) return [];
+  const own = entry.glosses.length > 0 ? entry.glosses : entry.definitions.length > 0 ? [entry.definitions] : [];
+  const sources: { list: WiktionaryDefinition[]; limit?: number }[] = own.map((list) => ({ list }));
+  if (depth < MAX_LEMMA_DEPTH) {
+    for (const { word, partOfSpeech } of entry.lemmas.filter((l) => l.word !== title).slice(0, MAX_LEMMAS)) {
+      const all = await getVietnameseForTitle(word, language, depth + 1);
+      // The verb loves means what the verb love does before what the noun does
+      const list = [...all.filter((d) => d.partOfSpeech === partOfSpeech), ...all.filter((d) => d.partOfSpeech !== partOfSpeech)];
+      if (list.length > 0) sources.push({ list, limit: own.length > 0 ? MAX_LEMMA_SUGGESTIONS : Infinity });
+    }
+  }
+  return mergeSuggestions(sources);
+}
+
+/**
+ * A word's meanings on Vietnamese Wiktionary, [] when it has none there. It lacks many forms, e.g. goes, so those
+ * the English one knows the base form of take that word's.
+ */
+async function getVietnameseDefinitions(word: string, language: string): Promise<WiktionaryDefinition[]> {
+  for (const title of pageTitles(word, language)) {
+    const definitions = await getVietnameseForTitle(title, language, 0);
+    if (definitions.length > 0) return definitions;
+  }
+  for (const lemma of await getWiktionaryLemmas(word, language)) {
+    const definitions = await getVietnameseForTitle(lemma, language, 1);
+    if (definitions.length > 0) return definitions;
+  }
+  return [];
 }
 
 async function fetchWiktionaryDefinitions(word: string, language: string): Promise<WiktionaryDefinition[] | null> {
   try {
+    // A word it doesn't have gets its English meanings
+    if (readsVietnamese(language)) {
+      const definitions = await getVietnameseDefinitions(word, language);
+      if (definitions.length > 0) return definitions;
+    }
     for (const title of pageTitles(word, language)) {
       const definitions = await getDefinitionsForTitle(title, language, 0);
       if (definitions.length > 0) return definitions;

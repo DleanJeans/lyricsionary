@@ -37,6 +37,8 @@ import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
 import { getChineseSeeTarget } from '../languages/chinese';
 import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
+import { useLearnFrom } from '../utils/learnFrom';
+import { readsVietnamese, vietnameseSections } from '../utils/meaningsWiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -115,6 +117,9 @@ const wiktionaryUrlForPath = (path: string) => `https://en.m.wiktionary.org/wiki
 const wiktionaryPageUrl = (word: string, language: string) => wiktionaryUrlForPath(wiktionaryPagePath(word, language));
 // The id of a language's heading on a Wiktionary page, e.g. "Serbo-Croatian" for Croatian
 const wiktionarySectionId = (language: string) => getWiktionaryLanguage(language).replace(/ /g, '_');
+// The same on the page shown, which can be Vietnamese Wiktionary's, e.g. "Tiếng_Anh" for English
+const shownSectionId = (url: string, language: string) =>
+  (wiktionaryPageOf(url)?.code === 'vi' && vietnameseSections(language)?.[0]) || wiktionarySectionId(language);
 // Google's AI overview usually gives the IPA for "<language> IPA: <word>", e.g. "Deutsch IPA: Herz"
 const googleIpaQuery = (word: string, language: string) => `${getEndonym(language)} IPA: ${word}`;
 const googleIpaUrl = (word: string, language: string) =>
@@ -402,7 +407,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [nativePage, setNativePage] = useState<{ key: string; url: string } | null>(null);
   // Which of the two the flag button last chose, over that fallback
   const [flagChoice, setFlagChoice] = useState<{ key: string; url?: string } | null>(null);
-  const nativeKey = `${wiktionaryWord}|${language}`;
+  // A language learned from Vietnamese opens on Vietnamese Wiktionary (LYR-539)
+  const [learnFrom] = useLearnFrom();
+  const readsVi = readsVietnamese(language, learnFrom);
+  const nativeKey = `${wiktionaryWord}|${language}|${readsVi}`;
   const nativeUrl = flagChoice?.key === nativeKey ? flagChoice.url
     : nativePage?.key === nativeKey ? nativePage.url : undefined;
   /** The flag for the page on screen, which links may have taken off the looked-up word's Wiktionary */
@@ -669,11 +677,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     return () => {
       cancelled = true;
     };
-  }, [wiktionaryWord, language]);
+  }, [wiktionaryWord, language, readsVi]);
 
   useEffect(() => {
     setSuggestionSynonyms(new Map());
-    if (definitionSuggestions.length === 0) return;
+    // Only an English meaning has English synonyms
+    if (definitionSuggestions.length === 0 || readsVi) return;
     let cancelled = false;
     void getSynonymsFor(definitionSuggestions).then((found) => {
       if (!cancelled && found.size > 0) setSuggestionSynonyms(found);
@@ -783,12 +792,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     if (!wiktionaryWord || !language || isNumberWord(wiktionaryWord)) return;
     let cancelled = false;
     void findNativeWiktionaryPage(wiktionaryWord, language).then((url) => {
-      if (!cancelled && url) setNativePage({ key: `${wiktionaryWord}|${language}`, url });
+      if (!cancelled && url) setNativePage({ key: nativeKey, url });
     });
     return () => {
       cancelled = true;
     };
-  }, [wiktionaryWord, language]);
+  }, [wiktionaryWord, language, readsVi]);
 
   // Moves an open Wiktionary tab to the language's own Wiktionary, and back for a language that has an entry
   const shownNativeRef = useRef<string | undefined>(undefined);
@@ -862,12 +871,13 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             return;
           }
         }
-        // With no English page at all, the language's own Wiktionary comes before Google
-        const native = exists === false ? await findNativeWiktionaryPage(displayWord, languageRef.current) : null;
+        // Vietnamese Wiktionary comes first for a language learned from it. With no English page at all, the language's own Wiktionary comes before Google
+        const readsViNow = readsVietnamese(languageRef.current);
+        const native = exists === false || readsViNow ? await findNativeWiktionaryPage(displayWord, languageRef.current) : null;
         if (cancelled) return;
         if (native) {
           nativeUrlRef.current = native;
-          setNativePage({ key: `${displayWord}|${languageRef.current}`, url: native });
+          setNativePage({ key: `${displayWord}|${languageRef.current}|${readsViNow}`, url: native });
         }
         const source = exists === false && !native ? 'google' : 'wiktionary';
         if (source === lookupSource) {
@@ -1521,7 +1531,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               setLoading(false);
               if (lookupSource === 'wiktionary' && webViewRef.current) {
                 // Night theme, the word's language only, and "+ Use" on each meaning
-                webViewRef.current.injectJavaScript(focusWiktionaryJS(wiktionarySectionId(language)));
+                webViewRef.current.injectJavaScript(focusWiktionaryJS(shownSectionId(pageUrlRef.current || currentUrl, language)));
                 const shownFlag = flagFor(pageUrlRef.current || currentUrl);
                 if (shownFlag) webViewRef.current.injectJavaScript(wiktionaryFlagJS(shownFlag));
               }

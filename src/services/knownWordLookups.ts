@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { makeKnownListChecker } from '../utils/knownList';
 import { loadKnownLookups, rememberLookup } from '../utils/knownLookups';
+import { meaningsKey } from '../utils/meaningsWiktionary';
 import { fillPartsOfSpeech } from '../utils/partOfSpeech';
 import { onPreloadedWord } from '../utils/preloadedIpa';
 import { onWiktionaryRead, peekWiktionaryDefinitions, type WiktionaryDefinition } from '../utils/wiktionary';
@@ -49,15 +50,15 @@ let started = false;
 export function startKnownWordLookups(): void {
   if (started) return;
   started = true;
-  onWiktionaryRead(({ word, language, definitions, lemmas }) => {
+  onWiktionaryRead(({ word, language, readAs = language, definitions, lemmas }) => {
     if (!isKnownWord(word, language)) return;
-    rememberLookup({ word, language, definitions, lemmas });
+    rememberLookup({ word, language: readAs, definitions, lemmas });
     if (definitions) void fillTypes(word, language, definitions);
   });
   // A known-list word has no saved word to keep its IPA; one found in another language is left to this device
   onPreloadedWord(({ word, language, found }) => {
     if (found.ipa && isSameLanguage(found.language ?? language, language) && isKnownWord(word, language)) {
-      rememberLookup({ word, language, definitions: found.definitions, ipa: found.ipa });
+      rememberLookup({ word, language: found.readAs ?? language, definitions: found.definitions, ipa: found.ipa });
     }
   });
   void loadKnownLookups();
@@ -69,6 +70,6 @@ export function startKnownWordLookups(): void {
 export function keepReadMeanings(entry: WordEntry): void {
   const definitions = peekWiktionaryDefinitions(entry.word, entry.language);
   if (!definitions) return;
-  rememberLookup({ word: entry.word, language: entry.language, definitions });
+  rememberLookup({ word: entry.word, language: meaningsKey(entry.language), definitions });
   if (hasUntypedMeaning(entry)) void fillTypes(entry.word, entry.language, definitions);
 }

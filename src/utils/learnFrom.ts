@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { usePersistedState } from '../hooks/usePersistedState';
+import { usePersistedState, watchPersistedState } from '../hooks/usePersistedState';
 import { getLanguageNameFromCode, isSameLanguage } from '../constants/languages';
 
 /**
@@ -72,16 +71,13 @@ export function learnFromFirst<T extends { language?: string }>(items: T[], lang
 
 export const useLearnFrom = () => usePersistedState<LearnFrom>(LEARN_FROM_KEY, NO_LEARN_FROM, isLearnFrom);
 
-// The setting as it is now, for code outside of components (quiz lines, book versions)
+// The setting as it is now, for code outside of components (quiz lines, book versions, Wiktionary meanings)
 let current: LearnFrom = NO_LEARN_FROM;
 export const currentLearnFrom = (): LearnFrom => current;
 export const setCurrentLearnFrom = (setting: LearnFrom): void => {
   current = setting;
 };
 
-/** Keeps currentLearnFrom in step with Settings and cloud sync; drawn once, in App */
-export function LearnFromWatcher(): null {
-  const [setting] = useLearnFrom();
-  useEffect(() => setCurrentLearnFrom(setting), [setting]);
-  return null;
-}
+let watching: Promise<void> | undefined;
+/** Reads the setting and keeps currentLearnFrom in step with Settings and cloud sync; App waits for it before it draws */
+export const watchLearnFrom = (): Promise<void> => (watching ??= watchPersistedState(LEARN_FROM_KEY, isLearnFrom, setCurrentLearnFrom));

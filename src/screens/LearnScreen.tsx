@@ -125,6 +125,7 @@ import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
+import { meaningsKey } from '../utils/meaningsWiktionary';
 import { hasKnownDefinitions } from '../utils/knownLookups';
 import { hasUntypedMeaning, isKnownWord, keepReadMeanings } from '../services/knownWordLookups';
 import { wiktionaryRequestsWaiting } from '../utils/wiktionaryFetch';
@@ -1224,6 +1225,17 @@ export default function LearnScreen() {
   // the background, so a review isn't slowed down or rate-limited
   const appActive = useAppActive();
   const songShown = learnFocused && !inQuiz && !writing && appActive;
+  // Another Learn from language has its own meanings: the words are looked up again, and the lines drawn with them
+  const learnFromReadRef = useRef(learnFrom);
+  useEffect(() => {
+    if (learnFromReadRef.current === learnFrom) return;
+    learnFromReadRef.current = learnFrom;
+    preloadRequestedRef.current.clear();
+    fittingRequestedRef.current.clear();
+    meaningsRequestedRef.current.clear();
+    setPreloadedLines((prev) => Object.fromEntries(lines.map((_, i) => [i, (prev[i] ?? 0) + 1])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [learnFrom]);
   // A mixed line's words that common words and spellings don't tell apart have their meanings read in each of the
   // song's languages, so the line's translation tells which one they're in: ma "but" is Italian (LYR-13)
   const meaningsRequestedRef = useRef(new Set<string>());
@@ -1245,7 +1257,7 @@ export default function LearnScreen() {
         }
       }
     }
-  }, [song, songShown, visibleRange, lines]);
+  }, [song, songShown, visibleRange, lines, learnFrom]);
 
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.
@@ -1310,7 +1322,7 @@ export default function LearnScreen() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songShown, preloadCacheLoaded, showMeaning, visibleRange, lines]);
+  }, [songShown, preloadCacheLoaded, showMeaning, visibleRange, lines, learnFrom]);
 
   // What each drawn line looked up about its words, by line and its text
   const lineLookupsRef = useRef(new Map<number, Map<string, LineLookupNotes>>());
@@ -1721,6 +1733,7 @@ export default function LearnScreen() {
     if (preloadDirtyRef.current.size && !preloadFlushRef.current) preloadFlushRef.current = setTimeout(flush, 50);
     // A song in several languages, e.g. German then French, has each word looked up in the first language that has it
     const lookUpIn = async (word: string, wordLanguage: string, translation: string | undefined, fallbacks: boolean): Promise<PreloadedWord> => {
+      const readAs = meaningsKey(wordLanguage);
       const first = async (candidate: string) => (await getWiktionaryPronunciation(candidate, wordLanguage))?.ipa.find(Boolean);
       const [direct, definitions] = await Promise.all([
         first(word),
@@ -1744,7 +1757,7 @@ export default function LearnScreen() {
       // The meaning that appears in the line's translation, else the first
       const definition = definitions?.length ? pickDefinition(definitions, translation) ?? definitions[0].text : undefined;
       const partOfSpeech = definition ? normalizePartOfSpeech(definitions!.find((d) => d.text === definition)?.partOfSpeech) : undefined;
-      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, definitions: definitions?.length ? definitions : undefined };
+      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined };
     };
     const lookUp = async (word: string, languages: string[], translation?: string): Promise<PreloadedWord> => {
       let firstFound: PreloadedWord | undefined;
@@ -1786,9 +1799,9 @@ export default function LearnScreen() {
       preloadPendingRef.current.add(started.key);
       started.lines.forEach((i) => preloadDirtyRef.current.add(i));
       flushSoon(20);
-      lookUp(started.word, started.languages, started.translation).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, definitions }) => {
+      lookUp(started.word, started.languages, started.translation).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, readAs, definitions }) => {
         // A failed or empty lookup is left empty, and not asked again this session
-        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, definitions });
+        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, readAs, definitions });
         preloadPendingRef.current.delete(started.key);
         preloadActiveRef.current--;
         // The spinner goes even when there's no IPA
@@ -1805,7 +1818,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf, nativeLanguages]);
+  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf, nativeLanguages, learnFrom]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled

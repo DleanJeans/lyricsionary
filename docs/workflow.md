@@ -32,6 +32,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 
 ## Wiktionary requests
 - Every request goes through `wiktionaryFetch` (src/utils/wiktionaryFetch.ts). What was read about a known word (saved or on the known list) is kept and synced by `src/utils/knownLookups.ts` (LYR-467); raise `WIKTIONARY_SUGGESTIONS_VERSION` when the way pages are read changes, so kept words are read again as they come on screen.
+- Meanings of a language learned from Vietnamese (Settings > Learning > Learn from) come from vi.wiktionary.org, with the English one for words it lacks (LYR-539, `src/utils/meaningsWiktionary.ts`); IPA, recordings and base forms stay on the English one. Keep anything read from Wiktionary under `meaningsKey(language)`, never the bare language, so English and Vietnamese meanings don't mix.
 - Never fetch for known words that aren't on screen, and never loop over all the saved words.
 
 ## Language rules

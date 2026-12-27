@@ -22,7 +22,7 @@ export interface DictationResult {
 
 /** A line's words, or for a line written without spaces, e.g. Japanese, its characters */
 function pieces(line: string): string[] {
-  return splitLyricTokens(line).filter((token) => token.trim() && removeSpecialChars(token));
+  return splitLyricTokens(line).filter((token) => token.trim() && /[\p{L}\p{N}]/u.test(removeSpecialChars(token)));
 }
 
 const plain = (word: string) => removeSpecialChars(word).toLowerCase().replace(/[’`]/g, "'");

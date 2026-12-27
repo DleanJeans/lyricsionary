@@ -62,7 +62,7 @@ import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/sk
 import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
-import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitLyricTokens } from '../utils/cleanLyrics';
+import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitHyphenSentence, splitLyricTokens } from '../utils/cleanLyrics';
 import { pickDefinition, withWordForms } from '../utils/definitionHighlight';
 import { formatSongSections } from '../utils/songSections';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
@@ -2140,7 +2140,7 @@ export default function LearnScreen() {
     // The line with this occurrence of the word blanked out, filled in with the word once answered
     const answered = answeredGaps.has(gapWordEntry.id);
     let seen = 0;
-    const gapLine = quizLine.split(/(\s+)/).map((token, i) => {
+    const gapLine = quizLine.split(/(\s+)/).flatMap(splitHyphenSentence).map((token, i) => {
       if (removeSpecialChars(token).toLowerCase() !== selectedWord!.toLowerCase()) return token;
       seen++;
       if (seen !== quizOccurrence) return token;

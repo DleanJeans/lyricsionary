@@ -243,7 +243,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   // song's languages is bracketed by small raised flags of it (LYR-70)
   const flagRuns = flagsOn
     ? lineFlagRuns(textWords.map((w) => {
-        const cleaned = w.trim() ? cleanLyricWord(w) : '';
+        const cleaned = w.trim() && !CHAIN_HYPHEN.test(w) ? cleanLyricWord(w) : '';
         return cleaned ? (wordLanguagesOf(text, cleaned) ?? lineLanguages)?.[0] : undefined;
       }), lineLanguages?.[0])
     : lineFlagRuns([], undefined);
@@ -263,6 +263,8 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     >
       {!!lineFlag && <Text style={[styles.lineFlag, { fontSize: fontSize - 4, lineHeight: lineH }]}>{lineFlag}</Text>}
       {textWords.map((word, i) => {
+        // Drawn with the word before it
+        if (hyphenAfter(i - 1)) return null;
         const runStart = flagRuns.starts.get(i);
         const runEnd = flagRuns.ends.get(i);
         // A run's flags wrap together with their word, so a flag is never left alone at the end of a line
@@ -270,7 +272,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
           if (!word.trim()) return null;
           const drawn = drawWord(word, i);
           // Words with no space between them, e.g. "Ich—" "du", take back the parent's gap
-          if (textWords[i + 1]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
+          if (textWords[i + (hyphenAfter(i) ? 2 : 1)]?.trim()) return React.cloneElement(drawn, { style: [drawn.props.style, { marginRight: -input.justifyGap }] });
           return drawn;
         }
         if (!runStart && !runEnd) return <React.Fragment key={i}>{drawWord(word, i)}</React.Fragment>;
@@ -287,7 +289,21 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
   function drawWord(word: string, i: number): ReactElement<{ style?: any }> {
     const tail = tails.get(i);
-    return withUnder(withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i), i);
+    const drawn = withUnder(withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i), i);
+    return hyphenAfter(i) ? withHyphen(drawn, i) : drawn;
+  }
+  function hyphenAfter(i: number): boolean {
+    return !!textWords[i]?.trim() && CHAIN_HYPHEN.test(textWords[i + 1] ?? '');
+  }
+  // A word of a sentence written with hyphens, kept together with its hyphen so a line never starts with one.
+  // The pair takes over the word's layout report
+  function withHyphen(drawn: ReactElement<{ style?: unknown }>, i: number): ReactElement<{ style?: unknown }> {
+    return (
+      <View key={i} onLayout={onWordLayout?.(i)} style={{ flexDirection: isRtlSong !== !!I18nManager.isRTL ? 'row-reverse' : 'row', alignItems: 'flex-end' }}>
+        {React.cloneElement(drawn as ReactElement<{ onLayout?: unknown }>, { onLayout: undefined })}
+        {withUnder(withBand(renderWord(textWords[i + 1], i + 1), i + 1), i + 1)}
+      </View>
+    );
   }
   // Every token gets a place under it, so the words stay on one baseline. It takes over the word's layout report
   function withUnder(drawn: ReactElement<{ style?: unknown }>, i: number): ReactElement<{ style?: unknown }> {
@@ -831,6 +847,8 @@ const inkColor = (said: boolean | undefined, own: string): string => (said ? Col
 
 // A gap in the lyrics, the same length whatever the missing word, so it doesn't give it away
 const GAP = '_____';
+/** The hyphen between two words of a sentence written with hyphens, a token of its own (splitHyphenSentence) */
+const CHAIN_HYPHEN = /^[-‐‑]$/;
 
 // A token of only closing punctuation, e.g. ? ! : ; » ” ) …
 export const isSpacedClosingPunctuation = (token: string) => /^[?!:;»”’)\]}….,]+$/.test(token);

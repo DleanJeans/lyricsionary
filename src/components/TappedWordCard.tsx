@@ -137,8 +137,9 @@ export default function TappedWordCard({
         onListen={onListen}
         levelOpen={skillsOpenFor.current === word}
       />
-      {/* Kept for a saved word with an apostrophe (l'envers), to look up and save the part after it */}
-      {/['’‘]/.test(entry.word) && (
+      {/* Kept for a saved word with an apostrophe (l'envers), to look up and save the part after it.
+          The card itself shows them for a word with a space or hyphen too */}
+      {/['’‘]/.test(entry.word) && !/[\s-]/.test(entry.word.trim().replace(/^-+|-+$/g, '')) && (
         <View style={styles.savedAlsoLookUp}>
           <WordTransformButtons
             word={entry.word}

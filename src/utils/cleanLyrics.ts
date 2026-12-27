@@ -78,9 +78,27 @@ const FOOTNOTE_MARK = /(?<=[^\s[])\[\d{1,4}\]/g;
 export const removeSpecialChars = (word: string) => {
   return removeStutter(word.replace(FOOTNOTE_MARK, '').replace(/(?<=\p{L})[\u2019\u2018\u02BC\u2032`´](?=\p{L})/gu, "'").replace(/[^\p{L}\p{N}\u0E31\u0E34-\u0E3A\u0E47-\u0E4E'-]/gu, ''));
 }
+// A real hyphenated word rarely has more parts than this, e.g. state-of-the-art and je-ne-sais-quoi have 4
+const MIN_SENTENCE_PARTS = 5;
+
+/**
+ * A sentence written with hyphens for spaces, e.g. tu-ne-fumeras-plus-jamais, as its words and the hyphens
+ * between them; any other token alone. Hyphenated words (grand-mère), spelled-out letters (b-e-a-u-t-y)
+ * and stutters (la-la-la-la-la) stay whole.
+ */
+export const splitHyphenSentence = (token: string): string[] => {
+  const pieces = token.split(/([-‐‑])/);
+  const parts = pieces.filter((_, i) => i % 2 === 0);
+  if (parts.length < MIN_SENTENCE_PARTS || !parts.every((part) => /\p{L}/u.test(part))) return [token];
+  if (parts.filter((part) => /\p{L}.*\p{L}/u.test(part)).length < 2) return [token];
+  const { core } = splitEdgePunctuation(token);
+  return removeStutter(core) === core ? pieces : [token];
+};
+
 /**
  * A lyric line's words, spaces and punctuation, as Learn lays them out to tap: a dash between words
- * ends the word before it, e.g. "Ich—du" -> "Ich—", "du". Chinese, Japanese
+ * ends the word before it, e.g. "Ich—du" -> "Ich—", "du". A sentence written with hyphens splits into
+ * its words, each hyphen a token of its own (splitHyphenSentence). Chinese, Japanese
  * and Thai don't separate words with spaces, so each of their characters is its own token, with a
  * Japanese long vowel mark kept on the kana before it, e.g. "「ラーメン」" -> "「", "ラー", "メ", "ン", "」",
  * and a Thai consonant kept with its vowels and tone marks, e.g. "ไม่เป็นไร" -> "ไม่", "เป็", "น", "ไร"
@@ -88,15 +106,26 @@ export const removeSpecialChars = (word: string) => {
 export const splitLyricTokens = (text: string): string[] =>
   text.match(
     /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]ー*|[เแโใไ]?[\u0E01-\u0E2E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*[ะาำๅ]?|\p{Script=Thai}|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}‒–—―⸺⸻]+[‒–—―⸺⸻]*|[‒–—―⸺⸻]+|\s+/gu
-  ) ?? [];
+  )?.flatMap(splitHyphenSentence) ?? [];
 
 /**
  * Text split into words at spaces and at dashes, which often join words with no space around them,
  * e.g. "chair—even" -> "chair—", "even". The dash stays on the word before it; a hyphen doesn't
- * split, so "well-known" stays one word. Each word comes with where it starts in the text.
+ * split, so "well-known" stays one word, unless it's a whole sentence written with hyphens, e.g.
+ * "never-ever-smoking-weed-again" -> "never-", "ever-", ... Each word comes with where it starts in the text.
  */
 export const splitDashedWords = (text: string): { text: string; start: number }[] =>
-  Array.from(text.matchAll(/[^\s‒–—―⸺⸻]+[‒–—―⸺⸻]*|[‒–—―⸺⸻]+/g), (match) => ({ text: match[0], start: match.index ?? 0 }));
+  Array.from(text.matchAll(/[^\s‒–—―⸺⸻]+[‒–—―⸺⸻]*|[‒–—―⸺⸻]+/g)).flatMap((match) => {
+    const pieces = splitHyphenSentence(match[0]);
+    let start = match.index ?? 0;
+    const words: { text: string; start: number }[] = [];
+    for (let i = 0; i < pieces.length; i += 2) {
+      const word = pieces[i] + (pieces[i + 1] ?? '');
+      words.push({ text: word, start });
+      start += word.length;
+    }
+    return words;
+  });
 
 // A lyric token's punctuation before and after the word, e.g. "(mich?)" -> "(", "mich", "?)"
 export const splitEdgePunctuation = (token: string) => {

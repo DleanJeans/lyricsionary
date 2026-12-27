@@ -224,6 +224,8 @@ export default function SelectableTranslation({ translation, onSelect, value, va
               style={[
                 styles.word,
                 covered && !whole && styles.wordPart,
+                // Words written together, like never-ever, read without a space between their boxes
+                tokens[index + 1]?.start === end && /[-‐‑]$/.test(token.text) && styles.wordJoined,
               ]}
             >
               {covered && !whole ? (
@@ -279,6 +281,9 @@ const styles = StyleSheet.create({
   },
   wordPart: {
     paddingVertical: 0,
+  },
+  wordJoined: {
+    marginRight: -2 * WORD_PADDING,
   },
   runBox: {
     position: 'absolute',

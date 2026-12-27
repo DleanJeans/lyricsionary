@@ -1,7 +1,7 @@
 import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { removeSpecialChars } from './cleanLyrics';
+import { removeSpecialChars, splitHyphenSentence } from './cleanLyrics';
 import { isCoolingDown, quizKindFor } from './wordQuiz';
 
 /** Saved words in the song's languages by lowercased word, the first one saved for a word winning */
@@ -41,7 +41,7 @@ export function gapWord(index: Map<string, WordEntry>, cleanedWord: string, now:
 /** How many saved words the lyrics have as gaps */
 export function countGaps(lyrics: string, gapFor: (cleanedWord: string) => WordEntry | undefined): number {
   const gaps = new Set<string>();
-  for (const token of lyrics.split(/\s+/)) {
+  for (const token of lyrics.split(/\s+/).flatMap(splitHyphenSentence)) {
     const entry = gapFor(removeSpecialChars(token));
     if (entry) gaps.add(entry.id);
   }

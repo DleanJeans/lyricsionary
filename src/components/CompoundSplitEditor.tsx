@@ -8,11 +8,12 @@ import { Text } from './Text';
 
 /** A German word's manual split: its parts, and the state of the editor that sets them */
 export function useCompoundSplit(word: string, enabled: boolean) {
-  const words = useStore((s) => s.words);
+  // Every card in the Words list has this turned off, and none of them is drawn again for another word's answer (LYR-513)
+  const words = useStore((s) => (enabled ? s.words : null));
   const compoundSplits = useStore((s) => s.compoundSplits);
   const setCompoundSplit = useStore((s) => s.setCompoundSplit);
-  const knownGermanWords = useMemo(() => (enabled ? buildKnownGermanWords(words) : null), [enabled, words]);
-  const parts = enabled && knownGermanWords ? getCompoundParts(word, compoundSplits, knownGermanWords) : null;
+  const knownGermanWords = useMemo(() => (words ? buildKnownGermanWords(words) : null), [words]);
+  const parts = knownGermanWords ? getCompoundParts(word, compoundSplits, knownGermanWords) : null;
   const [editing, setEditing] = useState(false);
   // Character positions the word is cut at while editing, e.g. [6] for Liebes|brief
   const [positions, setPositions] = useState<number[]>([]);

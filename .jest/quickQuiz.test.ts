@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
-import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizWords } from '../src/utils/quickQuiz';
+import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
+import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizWords, withAnswers, withGiven } from '../src/utils/quickQuiz';
+import { dueWords } from '../src/utils/reviewQuiz';
+import { answerChanges } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
 
 // LYR-480: the sidebar's Quick quiz asks due words, picked from options only
@@ -50,5 +55,71 @@ describe('quick quiz', () => {
     expect(reviewingWords()).toEqual(['b']);
     second();
     expect(reviewingWords()).toEqual([]);
+  });
+});
+
+// LYR-513: an answer shows and leaves the due words before it's saved and every word is counted again
+describe('answers on their way', () => {
+  const now = Date.now();
+  const answeredAs = (w: WordEntry, typeId = 'meaning') => ({ ...w, ...answerChanges(w, 'meaning', true, now, 1, false, typeId, w.contexts[0].definition) });
+
+  it('takes the answered word off its list at once, and keeps the map when none are on their way', () => {
+    const counted = quickQuizWords(all, now, none);
+    expect(withAnswers(counted, new Map(), now)).toBe(counted);
+    const [porte] = french;
+    const given = withGiven(new Map(), porte, answeredAs(porte));
+    const shown = withAnswers(counted, given, now);
+    // Asked Meaning, it can still be picked for another skill only if the counted words would say so too
+    const saved = all.map((w) => (w === porte ? given.get(w)! : w));
+    expect(shown.get('fr')!.map((w) => w.id)).toEqual(quickQuizWords(saved, now, none).get('fr')!.map((w) => w.id));
+    expect(shown.get('fr')).not.toContain(porte);
+    expect(shown.get('de')).toBe(counted.get('de'));
+    // Once the saved words are counted, they're used as they are
+    const caughtUp = quickQuizWords(saved, now, none);
+    expect(withAnswers(caughtUp, given, now)).toBe(caughtUp);
+  });
+
+  it('drops a language whose last due word was just answered', () => {
+    const haus = all[4];
+    const cooling = { ...answeredAs(haus), quiz: { ...answeredAs(haus).quiz!, skillAt: { meaning: now, listening: now, writing: now, speaking: now } } };
+    expect([...withAnswers(quickQuizWords(all, now, none), withGiven(new Map(), haus, cooling), now).keys()]).toEqual(['fr']);
+  });
+
+  it('keeps only the last answers', () => {
+    let given = withGiven(new Map(), french[0], french[0]);
+    for (let i = 0; i < 12; i++) given = withGiven(given, word(`w${i}`, `m${i}`), french[1]);
+    expect(given.size).toBe(10);
+    expect(given.has(french[0])).toBe(false);
+  });
+
+  it('finds the same words as before when every word is checked anew', () => {
+    const phrase = word('petit chat', 'little cat');
+    const words = [...all, phrase];
+    // chat is asked as part of its phrase; checked twice, kept answers give the same
+    for (let i = 0; i < 2; i++) expect(quickQuizWords(words, now, none).get('fr')!.map((w) => w.id)).toEqual(['porte', 'chien', 'pomme', 'petit chat']);
+    expect(quickQuizWords(words, now, none).get('fr')!.map((w) => w.id)).toEqual(dueWords(words, now, words).filter((w) => w.language === 'fr').map((w) => w.id));
+  });
+
+  it('saves once, after the result is drawn or sooner when the app is left', async () => {
+    let saves = 0;
+    saveAfterPaint(() => void saves++);
+    expect(saves).toBe(0);
+    await flushPendingQuizSaves();
+    expect(saves).toBe(1);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(saves).toBe(1);
+    saveAfterPaint(() => void saves++);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(saves).toBe(2);
+    expect(pendingQuizSaves.size).toBe(0);
+  });
+
+  it("doesn't draw every line of Learn, or every card in Words, for one answer", () => {
+    const read = (path: string) => readFileSync(join(__dirname, '../src', path), 'utf8');
+    // A new footer each time Learn is drawn isn't passed on to its lines, which compare what they get
+    expect(read('components/LearnLyricsView.tsx')).toMatch(/<MemoLyricsLine\s+\{\.\.\.props\}[^>]*footer=\{undefined\}/s);
+    expect(read('components/CompoundSplitEditor.tsx')).toContain('enabled ? s.words : null');
+    // The screen under the phone's open sidebar waits for it to close
+    expect(read('navigation/AppNavigator.tsx')).toContain("useDeferredValue(!isWide && status === 'open')");
   });
 });

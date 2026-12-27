@@ -4,7 +4,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Colors, Radius } from '../constants/theme';
-import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { displayIpa } from '../utils/ipaList';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { localDay } from '../utils/wordQuiz';
@@ -20,7 +20,7 @@ const FULL_MS = 250;
 
 /** One saved word a day in the sidebar, with its meaning and line; tapping opens its song at that line */
 export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focus: { word: string; line: string; occurrence?: number }) => void }) {
-  const words = useStoreWhileShown((s) => s.words);
+  const words = useWordsLater();
   const songs = useStoreWhileShown((s) => s.songs);
   const day = localDay(Date.now());
   const excluded = useStore((s) => s.excludedLanguages);

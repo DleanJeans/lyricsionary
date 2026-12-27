@@ -578,6 +578,8 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         onChangeLineLanguage={props.onChangeLineLanguage ? onChangeLineLanguage : undefined}
         onEditLineTranslation={props.onEditLineTranslation ? onEditLineTranslation : undefined}
         isLineIgnored={undefined}
+        // Made anew each time Learn is drawn, which drew every line again (LYR-513)
+        footer={undefined}
         lineIgnored={props.isLineIgnored?.(lines[lineIndex].original)}
         onPlayLine={props.onPlayLine ? onPlayLine : undefined}
         line={lines[lineIndex]}

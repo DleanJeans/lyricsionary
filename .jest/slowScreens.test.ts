@@ -38,11 +38,15 @@ describe('screens left behind draw nothing (the focus hook drew the whole screen
   it.each([
     ['src/screens/ReviewHistoryScreen.tsx'],
     ['src/components/AnkiExport.tsx'],
-    ['src/components/SidebarStreaks.tsx'],
+    ['src/hooks/useStoreWhileShown.ts', 'useStoreWhileShown((state) => state.words)'],
+    // Those counted from every word a moment after a change (LYR-513)
+    ['src/components/SidebarStreaks.tsx', 'useWordsLater()'],
+    ['src/components/WordOfTheDay.tsx', 'useWordsLater()'],
+    ['src/components/QuickQuiz.tsx', 'useWordsLater()'],
     ['src/components/WordFrequency.tsx'],
-  ])('%s reads the saved words only while it shows', (path) => {
+  ])('%s reads the saved words only while it shows', (path, how = 'useStoreWhileShown((s) => s.words)') => {
     const src = read(path);
-    expect(src).toContain('useStoreWhileShown((s) => s.words)');
+    expect(src).toContain(how);
     expect(src).not.toContain('useStore((s) => s.words)');
   });
 

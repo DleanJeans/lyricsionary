@@ -46,7 +46,7 @@ import { lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords } from '../utils/wordFrequency';
 import { makeKnownListChecker } from '../utils/knownList';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
-import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
 import { comparePlain, songsCountBehind, songsToCount, type PlainSongSort } from '../utils/songCounting';
 import { SongRating } from '../features/cefrlex';
@@ -282,7 +282,7 @@ export default function SongsScreen() {
   const counting = statsSongs.length < songs.length;
   const wordProgress = useWordProgress(statsSongs);
   // A render behind the store, so a change to a word, e.g. a merge, shows before every song is counted again
-  const words = useDeferredValue(useStoreWhileShown((s) => s.words));
+  const words = useWordsLater();
   const wordIndexFor = useMemo(() => makeWordIndexFor(words), [words]);
   // The same from the words as they're known, which a quiz answer doesn't change, to find each song's words
   const knownWords = useKnownWords();

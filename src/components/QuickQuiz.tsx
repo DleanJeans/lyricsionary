@@ -1,19 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
-import { gapLine, quickQuizItem, quickQuizWords } from '../utils/quickQuiz';
+import { afterPaint } from '../utils/afterPaint';
+import { saveAfterPaint } from '../utils/pendingQuizSaves';
+import { gapLine, type GivenAnswers, quickQuizItem, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, type ReviewItem } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_NAMES, skillScores, skillType } from '../utils/skills';
 import { wordsOfTheDay } from '../utils/wordOfTheDay';
-import { dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
+import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
 import DueLabel from './DueLabel';
 import { Text } from './Text';
 
@@ -25,22 +27,48 @@ const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
 interface Answer {
   /** The option picked, or null for "I don't remember" */
   picked: number | null;
-  /** The word as it was, where its bars move from */
-  before: WordEntry;
+}
+
+const NO_ANSWERS: GivenAnswers = new Map();
+const NO_WORDS: WordEntry[] = [];
+
+/** Shown when there's no question: whether only Review can ask what's due, or when the next word is due */
+function NothingAsked({ words, now, isExcluded }: { words: WordEntry[]; now: number; isExcluded: (language: string) => boolean }) {
+  const { due, next } = useMemo(() => {
+    if (dueWords(words, now, words).some((w) => !isExcluded(w.language))) return { due: true, next: null };
+    const next = words.reduce<number | null>((first, w) => {
+      const at = isExcluded(w.language) ? null : nextDueAt(w, now);
+      return at !== null && (first === null || at < first) ? at : first;
+    }, null);
+    return { due: false, next };
+  }, [words, now, isExcluded]);
+  return (
+    <View style={styles.none}>
+      <Text style={styles.noneTitle}>{due ? 'Nothing to pick from' : 'All caught up'}</Text>
+      {due ? <Text style={styles.hint}>Review has the words due for typing or speaking.</Text> : null}
+      {next !== null ? <Text style={styles.hint}>{dueLabel(next, now)}</Text> : null}
+    </View>
+  );
 }
 
 /**
  * The sidebar's Today tab (phone and wide): one due word at a time, picked from options, counting like a
- * Review answer (LYR-480)
+ * Review answer (LYR-480).
+ *
+ * An answer shows its result at once (LYR-513): the word as the answer makes it is worked out here, it's saved after
+ * that is on screen, and counting the due words again and making the next question come after both.
  */
 export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
-  const words = useStoreWhileShown((s) => s.words);
+  const words = useWordsLater();
   const songs = useStoreWhileShown((s) => s.songs);
   const excluded = useStore((s) => s.excludedLanguages);
   const reviewing = useReviewingWords();
   const [chosen, setChosen] = usePersistedState<string>(LANGUAGE_KEY, '', isText);
   const [folded, setFolded] = usePersistedState<boolean>(FOLDED_KEY, false, isBoolean);
   const [asked, setAsked] = useState<{ item: ReviewItem; answer?: Answer } | null>(null);
+  const [given, setGiven] = useState(NO_ANSWERS);
+  // The words no question could be made from
+  const [nothingIn, setNothingIn] = useState<WordEntry[] | null>(null);
   // Words come due with time, not only with answers
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -48,28 +76,46 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     return () => clearInterval(timer);
   }, []);
 
-  const isExcluded = (language: string) => isLanguageExcluded(excluded, language);
-  const byLanguage = useMemo(() => {
+  const isExcluded = useCallback((language: string) => isLanguageExcluded(excluded, language), [excluded]);
+  const counted = useMemo(() => {
     // Today's words of the day show their meaning just below
     const shown = wordsOfTheDay(words, localDay(Date.now()), isExcluded).map((p) => p.pick.entry.id);
     return quickQuizWords(words, Math.max(now, Date.now()), isExcluded, new Set([...shown, ...reviewing]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [words, excluded, reviewing, now]);
+  }, [words, isExcluded, reviewing, now]);
+  const byLanguage = useMemo(() => withAnswers(counted, given, Date.now()), [counted, given]);
   const languages = [...byLanguage.keys()].sort();
   const answered = !!asked?.answer;
   // An answered question stays until Next; otherwise the chosen language, or the next one with due words
-  const language = answered ? asked!.item.entry.language : byLanguage.has(chosen) ? chosen : languages[0];
+  const nextLanguage = byLanguage.has(chosen) ? chosen : languages[0];
+  const language = answered ? asked!.item.entry.language : nextLanguage;
+  const nextList = byLanguage.get(nextLanguage) ?? NO_WORDS;
   // Still to be asked, and not answered or removed somewhere else meanwhile
   const current = asked && (answered || (asked.item.entry.language === language && byLanguage.get(language)?.some((w) => w.id === asked.item.entry.id))) ? asked : null;
-  const entry = current && words.find((w) => w.id === current.item.entry.id);
+  const saved = current && words.find((w) => w.id === current.item.entry.id);
+  const entry = saved && (given.get(saved) ?? saved);
 
+  const prepared = useRef<{ list: WordEntry[]; item: ReviewItem | null } | null>(null);
   // Before the paint, so "All caught up" doesn't flash between questions
   useLayoutEffect(() => {
     if (folded || (current && entry)) return;
-    const list = language ? byLanguage.get(language) : undefined;
-    const item = list ? quickQuizItem(list, words, songs) : null;
+    const item = prepared.current?.list === nextList ? prepared.current.item : quickQuizItem(nextList, words, songs);
+    prepared.current = null;
     if (item || asked) setAsked(item ? { item } : null);
-  }, [folded, current, entry, language, byLanguage]);
+    if (!item) setNothingIn(nextList);
+  }, [folded, current, entry, nextList]);
+
+  // While a result is read, the next question is made, once the due words have its answer
+  const settled = byLanguage === counted;
+  useEffect(() => {
+    if (folded || !answered || !settled || !nextList.length) return;
+    let live = true;
+    void afterPaint(() => {
+      if (live) prepared.current = { list: nextList, item: quickQuizItem(nextList, words, songs) };
+    });
+    return () => {
+      live = false;
+    };
+  }, [folded, answered, settled, nextList]);
 
   if (!words.length) return null;
 
@@ -79,16 +125,20 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   };
 
   const answer = (picked: number | null) => {
-    if (!current || current.answer || !entry) return;
+    if (!current || current.answer || !entry || !saved) return;
     const { item } = current;
     const correct = picked === item.quiz.answerIndex;
-    const { recordQuizAnswer, boostLineMeaning, words: saved } = useStore.getState();
-    setAsked({ item, answer: { picked, before: entry } });
-    // A line's other saved words get their share for filling its gap, as in Review
-    if (correct && item.line && LINE_BOOST_TYPES.includes(item.typeId ?? '')) {
-      void boostLineMeaning(lineBoostIds(item.line, entry.language, saved, entry.id), entry.word, item.line);
-    }
-    void recordQuizAnswer(entry.id, item.kind, correct, 1, false, item.typeId, item.target?.answer);
+    const meaning = item.target?.answer;
+    setAsked({ item, answer: { picked } });
+    setGiven(withGiven(given, saved, { ...entry, ...answerChanges(entry, item.kind, correct, Date.now(), 1, false, item.typeId, meaning) }));
+    saveAfterPaint(() => {
+      const { recordQuizAnswer, boostLineMeaning, words: all } = useStore.getState();
+      // A line's other saved words get their share for filling its gap, as in Review
+      if (correct && item.line && LINE_BOOST_TYPES.includes(item.typeId ?? '')) {
+        void boostLineMeaning(lineBoostIds(item.line, entry.language, all, entry.id), entry.word, item.line);
+      }
+      return recordQuizAnswer(entry.id, item.kind, correct, 1, false, item.typeId, meaning);
+    });
   };
 
   const openEditor = () => {
@@ -97,23 +147,11 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   };
 
   const body = () => {
-    if (!current || !entry) {
-      const due = dueWords(words, now, words).some((w) => !isExcluded(w.language));
-      const next = due ? null : words.reduce<number | null>((first, w) => {
-        const at = isExcluded(w.language) ? null : nextDueAt(w, now);
-        return at !== null && (first === null || at < first) ? at : first;
-      }, null);
-      return (
-        <View style={styles.none}>
-          <Text style={styles.noneTitle}>{due ? 'Nothing to pick from' : 'All caught up'}</Text>
-          {due ? <Text style={styles.hint}>Review has the words due for typing or speaking.</Text> : null}
-          {next !== null ? <Text style={styles.hint}>{dueLabel(next, now)}</Text> : null}
-        </View>
-      );
-    }
-    const { item, answer: given } = current;
+    // Just before the paint, the next question or that there's none
+    if (!current || !entry) return nothingIn === nextList ? <NothingAsked words={words} now={now} isExcluded={isExcluded} /> : null;
+    const { item, answer: picked } = current;
     const gap = item.kind === 'lyric';
-    const correct = given?.picked === item.quiz.answerIndex;
+    const correct = picked?.picked === item.quiz.answerIndex;
     return (
       <>
         {gap ? (
@@ -125,7 +163,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           </View>
         )}
         {item.line && item.wordAt ? (
-          gap && !given ? (
+          gap && !picked ? (
             <Text style={styles.line}>{gapLine(item.line, item.wordAt)}</Text>
           ) : (
             <Text style={styles.line}>
@@ -136,16 +174,16 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           )
         ) : null}
         {gap && !item.noTranslation && item.hint ? <Text style={styles.hint}>{item.hint}</Text> : null}
-        {!gap && given && item.lineTranslation ? <Text style={styles.hint}>{item.lineTranslation}</Text> : null}
+        {!gap && picked && item.lineTranslation ? <Text style={styles.hint}>{item.lineTranslation}</Text> : null}
         <View style={styles.options}>
           {item.quiz.options.map((option, i) => {
-            const right = !!given && i === item.quiz.answerIndex;
-            const wrong = !!given && i === given.picked && !right;
+            const right = !!picked && i === item.quiz.answerIndex;
+            const wrong = !!picked && i === picked.picked && !right;
             return (
               <TouchableOpacity
                 key={option}
                 style={[styles.option, right && styles.right, wrong && styles.wrong]}
-                disabled={!!given}
+                disabled={!!picked}
                 onPress={() => answer(i)}
                 accessibilityRole="button"
                 accessibilityLabel={`${option}${right ? ', right answer' : wrong ? ', your pick, not right' : ''}`}
@@ -155,7 +193,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             );
           })}
         </View>
-        {!given ? (
+        {!picked ? (
           <TouchableOpacity style={styles.link} onPress={() => answer(null)} hitSlop={8} accessibilityRole="button">
             <Text style={styles.linkText}>I don't remember</Text>
           </TouchableOpacity>

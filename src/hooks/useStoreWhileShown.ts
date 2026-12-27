@@ -1,5 +1,5 @@
 import { NavigationContext } from '@react-navigation/native';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { onShownAgain } from '../utils/shownAgain';
 
@@ -56,6 +56,12 @@ export function useStoreWhileShown<T>(selector: (state: StoreState) => T): T {
 
   return value;
 }
+
+/**
+ * The saved words for something counted from all of them, like the sidebar's streaks: a changed word shows everywhere
+ * else first, then this follows with its counting (LYR-513)
+ */
+export const useWordsLater = () => useDeferredValue(useStoreWhileShown((state) => state.words));
 
 let leaves = 0;
 /** A number no screen has caught up to yet */

@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { removeStressMarks } from '../languages/russian';
 import { getLanguageNameFromCode } from '../constants/languages';
 import { makeIgnoredWordChecker, type IgnoredWord } from '../store/useStore';
@@ -11,7 +11,7 @@ import { isLineIgnored, lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords, countWords } from '../utils/wordFrequency';
 import { makeKnownListChecker, type KnownLists } from '../utils/knownList';
 import { changedSpellings, SongWordCache } from '../utils/songWordCache';
-import { useStoreWhileShown } from './useStoreWhileShown';
+import { useStoreWhileShown, useWordsLater } from './useStoreWhileShown';
 
 export interface WordProgress {
   known: number;
@@ -31,7 +31,7 @@ export interface WordProgress {
  * counted again after it.
  */
 export function useKnownWords(): WordEntry[] {
-  return knownWordsOf(useDeferredValue(useStoreWhileShown((s) => s.words)));
+  return knownWordsOf(useWordsLater());
 }
 
 // Shared by every screen and hook, so Learn's progress and next line don't each read every word again

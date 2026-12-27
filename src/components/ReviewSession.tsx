@@ -17,6 +17,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
 import { reviewAsksSetup, setupOnly, stillDueIn } from '../utils/dueReviewSetup';
@@ -397,7 +398,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     [props.dueItems, props.dueTotals, byLanguage]
   );
   // Each language's CEFR level, shown beside its due count
-  const allWords = useStore((s) => s.words);
+  const allWords = useStoreWhileShown((s) => s.words);
   const knownLists = useStore((s) => s.knownLists);
   // Languages ticked for this review; none to start with
   const [ticked, setPicked] = useState<string[] | null>(null);

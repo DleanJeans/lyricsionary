@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, ui } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { useWordsLater } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { gradientStyle } from '../utils/gradientStyle';
 import {
@@ -270,7 +270,7 @@ function StreakCalendar({
 export default function SidebarStreaks() {
   // Kept while the phone's sidebar is closed (like Progress): counting every answer of every word for the
   // streaks on each answer slowed the quiz down behind it
-  const words = useStoreWhileShown((s) => s.words);
+  const words = useWordsLater();
   const excluded = useStore((s) => s.excludedLanguages);
   const [hidden, setHidden] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, [], isHiddenStreaks);
   const [goals, setGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, {}, isStreakGoals);

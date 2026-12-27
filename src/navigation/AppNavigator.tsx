@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useDeferredValue, useEffect, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
@@ -19,6 +19,7 @@ import CustomTabBar from './CustomTabBar';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
 import DrawerContent from './DrawerContent';
+import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
 import { RootTabParamList } from '../types';
 import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
@@ -66,6 +67,8 @@ function TabNavigator() {
   );
 }
 
+const tabs = <TabNavigator />;
+
 // The drawer's one screen: the tabs. On wide layouts the drawer stays closed and the tab bar's sidebar
 // counts as open (its storage bar measures when shown)
 function TabsScreen() {
@@ -75,9 +78,12 @@ function TabsScreen() {
   useEffect(() => {
     if (isWide) navigation.closeDrawer();
   }, [isWide, navigation]);
+  // Under the phone's open sidebar the screen keeps its words, so a Quick quiz answer doesn't draw it again too. It
+  // catches up after the sidebar closes, a piece at a time (LYR-513)
+  const covered = useDeferredValue(!isWide && status === 'open');
   return (
     <DrawerStatusContext.Provider value={isWide ? 'open' : status}>
-      <TabNavigator />
+      <StoreHiddenContext.Provider value={covered}>{tabs}</StoreHiddenContext.Provider>
     </DrawerStatusContext.Provider>
   );
 }

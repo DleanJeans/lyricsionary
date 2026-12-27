@@ -1,11 +1,26 @@
 import type { WordEntry } from '../types';
-import { canReview, dueWords, reviewItems, type ReviewItem, type ReviewSong } from './reviewQuiz';
+import { isIgnoredForLines } from './lineTyping';
+import { askedAlone, canReview, reviewItems, type ReviewItem, type ReviewSong } from './reviewQuiz';
 import { dueTypes } from './wordQuiz';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
 export const QUICK_QUIZ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
 
-const pickable = (w: WordEntry, now: number) => dueTypes(w, now).some((t) => QUICK_QUIZ_TYPES.includes(t.id));
+const pickable = (w: WordEntry, now: number) => dueTypes(w, now).some((t) => QUICK_QUIZ_TYPES.includes(t.id)) && canReview(w);
+
+/**
+ * Which words could be picked, kept for a minute (a changed word is a new object): after an answer only the words it
+ * changed are checked again, not every saved one (LYR-513)
+ */
+const KEPT_MS = 60_000;
+const checked = new WeakMap<WordEntry, { at: number; can: boolean }>();
+function canPick(w: WordEntry, now: number): boolean {
+  const kept = checked.get(w);
+  if (kept && now >= kept.at && now - kept.at < KEPT_MS) return kept.can;
+  const can = pickable(w, now);
+  checked.set(w, { at: now, can });
+  return can;
+}
 
 /** The due words the Quick quiz can ask, by language. `skip` has the words shown or asked elsewhere */
 export function quickQuizWords(
@@ -15,13 +30,41 @@ export function quickQuizWords(
   skip: ReadonlySet<string> = new Set()
 ): Map<string, WordEntry[]> {
   const byLanguage = new Map<string, WordEntry[]>();
-  for (const w of dueWords(words, now, words)) {
-    if (skip.has(w.id) || isExcluded(w.language) || !canReview(w) || !pickable(w, now)) continue;
+  const alone = askedAlone(words);
+  for (const w of words) {
+    if (skip.has(w.id) || isExcluded(w.language) || !canPick(w, now) || isIgnoredForLines(w.word, w.language) || !alone(w)) continue;
     const list = byLanguage.get(w.language);
     if (list) list.push(w);
     else byLanguage.set(w.language, [w]);
   }
   return byLanguage;
+}
+
+/** Words answered here whose answer the counted words don't have yet: the word they have, and what the answer makes it */
+export type GivenAnswers = ReadonlyMap<WordEntry, WordEntry>;
+
+/** One more answer; only the last few can still be on their way */
+export const withGiven = (given: GivenAnswers, was: WordEntry, after: WordEntry): GivenAnswers =>
+  new Map([...given].filter(([w]) => w !== was).slice(-9).concat([[was, after]]));
+
+/**
+ * The due words with the answers just given: an answered word leaves its list at once, before every saved word is
+ * counted again (LYR-513). The same map when none of them are on their way.
+ */
+export function withAnswers(byLanguage: Map<string, WordEntry[]>, given: GivenAnswers, now: number): Map<string, WordEntry[]> {
+  if (!given.size) return byLanguage;
+  let changed = false;
+  const result = new Map<string, WordEntry[]>();
+  for (const [language, list] of byLanguage) {
+    if (!list.some((w) => given.has(w))) {
+      result.set(language, list);
+      continue;
+    }
+    changed = true;
+    const left = list.map((w) => given.get(w) ?? w).filter((w, i) => w === list[i] || pickable(w, now));
+    if (left.length) result.set(language, left);
+  }
+  return changed ? result : byLanguage;
 }
 
 /** The next question for one language's words, in Review's order, or null when none can be built */

@@ -845,18 +845,23 @@ function phraseWordsOf(words: WordEntry[]): Map<string, Set<string>> {
   return result;
 }
 
+/** Whether a word is asked by itself: not a single word that is part of a saved phrase of its language */
+export function askedAlone(all: WordEntry[]): (w: WordEntry) => boolean {
+  const inPhrases = phraseWordsOf(all);
+  return (w) => isCjkWord(w.word) || /\s/.test(w.word.trim()) || !inPhrases.get(w.language)?.has(phraseWordKey(w.word));
+}
+
 /**
  * The words due for review. A single word that is part of a saved phrase of the same language
  * (`all` is every saved word, by default `words`) isn't asked on its own: the phrase is.
  */
 export const dueWords = (words: WordEntry[], now: number, all: WordEntry[] = words, skills?: readonly Skill[]) => {
-  const inPhrases = phraseWordsOf(all);
+  const alone = askedAlone(all);
   return words.filter((w) => {
     if (!isDue(w, now) || isIgnoredForLines(w.word, w.language)) return false;
     // Words whose ticked skills are all full add no points, so they're not asked
     if (skills && !dueTypes(w, now, skills).length) return false;
-    const isPhrase = isCjkWord(w.word) || /\s/.test(w.word.trim());
-    return isPhrase || !inPhrases.get(w.language)?.has(phraseWordKey(w.word));
+    return alone(w);
   });
 };
 

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { shortcut } from '../utils/webShortcuts';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -766,6 +766,7 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
   const away = book.notHere && part === undefined;
   const progress = bookProgress(book);
   const fill = part ?? progress;
+  const fade = useFadeOnSwitch(book.id);
   return (
     <View style={[styles.tile, { width }]}>
       <Pressable
@@ -776,9 +777,11 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
         accessibilityLabel={away ? `Download ${book.title}` : `Open ${book.title}`}
         accessibilityHint={group.length > 1 ? 'Opens the version shown. Hold for its menu.' : 'Opens the book. Hold for its menu.'}
       >
-        <View style={away && styles.awayCover}>
-          {/* Keyed, so a switched version never shows the last one's cover */}
-          <BookCover key={book.id} book={book} width={width} />
+        {/* Every version's cover, one over another, so a switch fades between them with both already loaded */}
+        <View>
+          {group.map((v, i) => (
+            <CoverLayer key={v.id} book={v} width={width} shown={v.id === book.id} over={i > 0} away={!!v.notHere && downloading[v.id] === undefined} />
+          ))}
         </View>
         {group.length === 1 && (
           <View style={styles.tileFlag}>
@@ -800,13 +803,15 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
       </Pressable>
       <View style={styles.tileUnder}>
         <View style={styles.cardText}>
-          {reimporting[book.id] !== undefined && <ReimportBar part={reimporting[book.id]} />}
-          <Text style={styles.tileTitle}>
-            {book.title}
-            {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
-          </Text>
-          {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
-          <BookRating book={book} />
+          <Animated.View style={[styles.tileText, { opacity: fade }]}>
+            {reimporting[book.id] !== undefined && <ReimportBar part={reimporting[book.id]} />}
+            <Text style={styles.tileTitle}>
+              {book.title}
+              {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
+            </Text>
+            {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
+            <BookRating book={book} />
+          </Animated.View>
           {group.map((v) => (
             <UploadStatus key={v.id} bookId={v.id} />
           ))}
@@ -834,6 +839,37 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
       </View>
     </View>
   );
+}
+
+const SWITCH_MS = 260;
+const useNativeDriver = Platform.OS !== 'web';
+
+/** One version's cover in a grid tile, faded in while it's the one shown (LYR-535) */
+function CoverLayer({ book, width, shown, over, away }: { book: Book; width: number; shown: boolean; over: boolean; away: boolean }) {
+  const opacity = useRef(new Animated.Value(shown ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(opacity, { toValue: shown ? 1 : 0, duration: SWITCH_MS, useNativeDriver }).start();
+  }, [shown, opacity]);
+  return (
+    <Animated.View style={[over && styles.coverOver, { opacity }]}>
+      <View style={away && styles.awayCover}>
+        <BookCover book={book} width={width} />
+      </View>
+    </Animated.View>
+  );
+}
+
+/** An opacity that starts again from nothing each time `id` changes, not when first drawn */
+function useFadeOnSwitch(id: string): Animated.Value {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const last = useRef(id);
+  useLayoutEffect(() => {
+    if (last.current === id) return;
+    last.current = id;
+    opacity.setValue(0);
+    Animated.timing(opacity, { toValue: 1, duration: SWITCH_MS, useNativeDriver }).start();
+  }, [id, opacity]);
+  return opacity;
 }
 
 /** Where a book is: its chapter and how much is read, or that it isn't opened yet */
@@ -921,6 +957,8 @@ const styles = StyleSheet.create({
   tile: { gap: 6 },
   tileCover: { borderRadius: 6, overflow: 'hidden' },
   awayCover: { opacity: 0.45 },
+  coverOver: { position: 'absolute', top: 0, left: 0 },
+  tileText: { gap: 4 },
   tileFlag: { position: 'absolute', top: 6, right: 6, backgroundColor: 'rgba(15,15,26,0.8)', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
   tileFlagText: { fontSize: 13 },
   tileBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.55)' },

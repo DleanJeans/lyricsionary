@@ -80,3 +80,11 @@ describe('linked versions on a grid tile', () => {
     expect(pills).not.toContain('onOpen(');
   });
 });
+
+describe('the switch on a grid tile', () => {
+  it('fades between covers that are all drawn, and fades the text in', () => {
+    const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
+    expect(screen).toContain('shown={v.id === book.id}');
+    expect(screen).toContain('useFadeOnSwitch(book.id)');
+  });
+});

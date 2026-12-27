@@ -7,6 +7,12 @@ import { Colors, ui, Opacity } from '../constants/theme';
 import type { WordProgress } from '../hooks/useWordProgress';
 import { Text } from './Text';
 import { learnModeIcon } from '../utils/learnModeIcon';
+import { useNavigation } from '@react-navigation/native';
+import { useLiveTexts } from '../hooks/useLiveTexts';
+import { readerId } from '../utils/lastTexts';
+import { TEXT_KIND_ICONS, TEXT_KIND_LABELS } from '../utils/textKinds';
+import type { TextKind } from '../types';
+import OpenedLately from './OpenedLately';
 
 interface LearnActionBarProps {
   lineCount: number;
@@ -83,23 +89,40 @@ export type LearnMode = 'song' | 'quiz' | 'write';
 const MODE_LABELS: Record<LearnMode, string> = LEARN_MODE_LABELS;
 const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'musical-notes-outline', quiz: 'school-outline', write: 'create-outline' };
 
-/** The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences) */
-export function LearnModeSwitch({ mode, onModeChange, quizBadge = 0, quizTotal, disabledModes = [], hiddenModes = [], short = false, noSongOpen = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; hiddenModes?: LearnMode[]; short?: boolean; /** Song is off only because no song is open (no review): no lock */ noSongOpen?: boolean }) {
+/**
+ * The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences). Its first
+ * segment is the text opened last (LYR-494): a book or snippet opens in the reader, which shows this switch too
+ */
+export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, quizTotal, disabledModes = [], short = false, noSongOpen = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; /** On the reader: what it shows, its segment picked */ reading?: TextKind; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; short?: boolean; /** Song is off only because no song is open (no review): no lock */ noSongOpen?: boolean }) {
+  const navigation = useNavigation<any>();
+  const texts = useLiveTexts();
+  const last = texts[0];
+  const kind = reading ?? last?.kind ?? 'song';
   return (
     <TabSwitch
       selected={mode}
-      onSelect={onModeChange}
+      onSelect={(next) => {
+        if (next === 'song' && !reading && kind !== 'song') navigation.navigate('Read', { bookId: readerId(last) });
+        else onModeChange(next);
+      }}
       short={short}
-      options={(['song', 'quiz', 'write'] as const).filter((m) => !hiddenModes.includes(m)).map((m) => ({
-        key: m,
-        shortcut: { song: '1', quiz: '2', write: '3' }[m],
-        label: MODE_LABELS[m],
-        icon: learnModeIcon(m, MODE_ICONS[m], disabledModes.includes(m), noSongOpen),
-        badge: m === 'quiz' ? quizBadge : 0,
-        badgeTotal: m === 'quiz' ? quizTotal : undefined,
-        disabled: disabledModes.includes(m),
-        accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Review mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${MODE_LABELS[m]} mode`,
-      }))}
+      options={(['song', 'quiz', 'write'] as const).map((m) => {
+        const text = m === 'song';
+        // A song's rules only: a book or snippet is never locked or missing
+        const disabled = disabledModes.includes(m) && !(text && kind !== 'song');
+        const label = text ? TEXT_KIND_LABELS[kind] : MODE_LABELS[m];
+        return {
+          key: m,
+          shortcut: { song: '1', quiz: '2', write: '3' }[m],
+          label,
+          icon: learnModeIcon(m, text ? TEXT_KIND_ICONS[kind] : MODE_ICONS[m], disabled, noSongOpen),
+          badge: m === 'quiz' ? quizBadge : 0,
+          badgeTotal: m === 'quiz' ? quizTotal : undefined,
+          disabled,
+          accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Review mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${label} mode`,
+          trailing: text && texts.length > 0 ? <OpenedLately texts={texts} /> : undefined,
+        };
+      })}
     />
   );
 }

@@ -23,3 +23,12 @@ export function liveTexts(texts: LastText[], { songs, books, snippets }: { songs
 
 /** The id the reader opens a book or snippet by */
 export const readerId = (text: Pick<LastText, 'kind' | 'id'>): string => (text.kind === 'snippet' ? snippetBookId(text.id) : text.id);
+
+export type LearnRoute = 'Learn' | 'Read';
+
+/** Where the Learn tab goes (LYR-494): whichever of Learn and the reader showed last, else the text opened last */
+export function learnTarget(shown: LearnRoute | null, last: Pick<LastText, 'kind' | 'id'> | undefined): { name: LearnRoute; params?: object } {
+  if (shown) return { name: shown };
+  if (!last) return { name: 'Learn' };
+  return last.kind === 'song' ? { name: 'Learn', params: { songId: last.id } } : { name: 'Read', params: { bookId: readerId(last) } };
+}

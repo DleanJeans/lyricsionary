@@ -55,7 +55,7 @@ import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextSty
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import FindBar from '../components/FindBar';
-import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, HEADER_PILL } from '../utils/books/readerHeader';
+import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, phoneReaderPills, HEADER_PILL } from '../utils/books/readerHeader';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
@@ -101,6 +101,10 @@ import { useSnippets } from '../store/useSnippets';
 import { isSnippetBookId, snippetAsBook, snippetBookId, snippetDate, snippetIdOf, snippetNeighbors, snippetSavedTitle, snippetSource, snippetText } from '../utils/snippets/snippets';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { openSong } from '../navigation/navigationRef';
+import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
+import { resumeHostedReview } from '../navigation/reviewHost';
+import { startDueReview } from '../navigation/reviewSource';
+import { useLastTexts } from '../store/useLastTexts';
 import ChapterListDialog from '../components/ChapterListDialog';
 import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
@@ -531,6 +535,17 @@ export default function ReadScreen() {
   const setPickedWordsSkills = useStore((s) => s.setPickedWordsSkills);
   const ignoreWords = useStore((s) => s.ignoreWords);
   const focused = useIsFocused();
+  // A book or snippet read, not a look from a saved context, is the text opened last (LYR-494)
+  const readKind = snippetId ? 'snippet' : 'book';
+  const readId = snippetId ? snippet?.id : book?.id;
+  useEffect(() => {
+    if (focused && readId && !route.params?.peek) useLastTexts.getState().record(readKind, readId);
+  }, [focused, readId, route.params?.peek]);
+  // The reader shows Learn's switch: Review and Write are Learn's (LYR-494)
+  const changeMode = (next: LearnMode) => {
+    if (next === 'write') (navigation.navigate as any)('Learn', { write: Date.now() }, { merge: true });
+    else if (next === 'quiz' && !resumeHostedReview()) startDueReview();
+  };
   // Reading counts towards the book's language (LYR-221)
   const bookLanguage = book?.languages?.[0];
   useEffect(() => {
@@ -1808,6 +1823,10 @@ export default function ReadScreen() {
   // The chapter select under the title, the pills at the right of both; a title too long for that takes the row (LYR-443)
   const headerParts = readerHeaderLayout({ width: headerWidth, title: book.title, icons: versions.length ? 6 : 5, quick: !!quick, mini: coverMini, fontScale: PixelRatio.getFontScale() });
   const timerButton = <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />;
+  // A phone has the timer beside the title, and the pills in two rows (LYR-494)
+  const timerInChapter = isWide && headerParts.timer === 'chapter';
+  const phonePills = phoneReaderPills({ width: headerWidth, versions: versions.length > 0, quick: !!quick, fontScale: PixelRatio.getFontScale() });
+  const narrowPill = !isWide && { width: phonePills.pill };
   // Both arrows come before the name, so they stay where they are when it changes
   const chapterRow = (
     <Animated.View style={styles.chapterRow} layout={rightSlide.sliding ? undefined : LinearTransition.duration(220)}>
@@ -1820,7 +1839,7 @@ export default function ReadScreen() {
         </TouchableOpacity>
         <ChapterSelectButton hug shortcutKey="C" label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
       </View>
-      {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
+      {timerInChapter && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
   );
   const snippetRow = !!snippet && (
@@ -1834,12 +1853,12 @@ export default function ReadScreen() {
         </TouchableOpacity>
         <ChapterSelectButton hug shortcutKey="C" label={`${snippetNav.index + 1} of ${snippetNav.list.length} ${getFlagForLanguage(snippet.language)}`} accessibilityLabel="Snippets" onPress={() => setSnippetPickerOpen(true)} />
       </View>
-      {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
+      {timerInChapter && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
   );
   const navRow = snippet ? snippetRow : chapterRow;
-  const pills = (
-    <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, rightSlide.pushedStyle(pushed)]}>
+  const listenPill = (
+    <>
       <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
       <TouchableOpacity
         {...shortcut('H')}
@@ -1852,10 +1871,14 @@ export default function ReadScreen() {
         <Ionicons name="headset-outline" size={17} color={listening.on ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
       </View>
+    </>
+  );
+  const versionsPill = (
+    <>
       {versions.length > 0 && (
         <TouchableOpacity
           {...shortcut('V')}
-          style={[styles.pill, styles.headerPill, !!beside && styles.pillOn]}
+          style={[styles.pill, styles.headerPill, narrowPill, !!beside && styles.pillOn]}
           hitSlop={6}
           onPress={() => setVersionsOpen(true)}
           accessibilityRole="button"
@@ -1864,6 +1887,10 @@ export default function ReadScreen() {
           <Ionicons name="language-outline" size={16} color={beside ? Colors.white : Colors.textSecondary} />
         </TouchableOpacity>
       )}
+    </>
+  );
+  const quickPill = (
+    <>
       {quick && (
         <TouchableOpacity
           {...shortcut('U')}
@@ -1877,6 +1904,10 @@ export default function ReadScreen() {
           <Ionicons name="reorder-two-outline" size={18} color={quick.on ? Colors.white : Colors.primaryLight} />
         </TouchableOpacity>
       )}
+    </>
+  );
+  const searchPill = (
+    <>
       <TouchableOpacity
         {...shortcut(searchOpen ? 'Esc' : 'Find')}
         style={[styles.pill, styles.headerPill, searchOpen && styles.pillOn]}
@@ -1887,9 +1918,13 @@ export default function ReadScreen() {
       >
         <Ionicons name="search-outline" size={16} color={searchOpen ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
+    </>
+  );
+  const pickPill = (
+    <>
       <TouchableOpacity
         {...shortcut('P')}
-        style={[styles.pill, styles.headerPill, markMode && styles.pillOn]}
+        style={[styles.pill, styles.headerPill, narrowPill, markMode && styles.pillOn]}
         hitSlop={6}
         onPress={markMode ? exitMarkMode : startMarkMode}
         accessibilityRole="button"
@@ -1897,6 +1932,10 @@ export default function ReadScreen() {
       >
         <Ionicons name="checkmark-done-outline" size={16} color={markMode ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
+    </>
+  );
+  const settingsPill = (
+    <>
       <TouchableOpacity
         {...shortcut('O')}
         style={[styles.pill, styles.headerPill, settingsOpen && !settingsClosing && styles.pillOn]}
@@ -1907,11 +1946,47 @@ export default function ReadScreen() {
       >
         <Ionicons name="settings-outline" size={16} color={settingsOpen && !settingsClosing ? Colors.white : Colors.textSecondary} />
       </TouchableOpacity>
-      <TouchableOpacity {...shortcut('Z')} style={[styles.pill, styles.headerPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
+    </>
+  );
+  const hidePill = (
+    <>
+      <TouchableOpacity {...shortcut('Z')} style={[styles.pill, styles.headerPill, narrowPill]} hitSlop={6} onPress={hideUi} accessibilityRole="button" accessibilityLabel="Hide the menus">
         <Ionicons name="expand-outline" size={16} color={Colors.textSecondary} />
       </TouchableOpacity>
+    </>
+  );
+  // Wide: one set of pills beside or under the title
+  const pills = (
+    <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, rightSlide.pushedStyle(pushed)]}>
+      {listenPill}
+      {versionsPill}
+      {quickPill}
+      {searchPill}
+      {pickPill}
+      {settingsPill}
+      {hidePill}
       {headerParts.timer === 'pills' && timerButton}
     </SlideAnimated.View>
+  );
+  const phoneChapterPills = (
+    <View style={[styles.pills, !phonePills.beside && styles.pillsRow]}>
+      {versionsPill}
+      {quickPill}
+      {pickPill}
+      {hidePill}
+    </View>
+  );
+  const switchRow = (
+    <View style={styles.switchRow}>
+      <LearnModeSwitch mode="song" reading={readKind} short={!isWide} onModeChange={changeMode} />
+      {!isWide && (
+        <View style={[styles.pills, styles.topPills]}>
+          {listenPill}
+          {searchPill}
+          {settingsPill}
+        </View>
+      )}
+    </View>
   );
 
   const listenSettings = { language: bookLanguage, hasVersion: shownPaired, noVoice: listening.noVoice, onSpeed: () => setSpeedOpen(true) };
@@ -1987,6 +2062,7 @@ export default function ReadScreen() {
         ) : (
         <View style={styles.header} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
           <View style={styles.headerTop} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+            {switchRow}
             <View style={[styles.titleRow, coverMini && styles.titleRowMini]} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -2008,7 +2084,7 @@ export default function ReadScreen() {
                       {!!book.author && <Text style={styles.author}>{book.author}</Text>}
                       {!!snippet && <Text style={styles.author}>{[snippet.sourceName ? snippetSource({ ...snippet, sourceName: undefined }) : '', snippetDate(snippet.createdAt)].filter((part) => part && part !== 'Snippet').join(' · ')}</Text>}
                     </TouchableOpacity>
-                    {headerParts.beside && headerParts.timer === 'chapter' && pills}
+                    {isWide && headerParts.beside && headerParts.timer === 'chapter' && pills}
                   </Animated.View>
                 )}
                 {!coverMini && !!snippetSongName && (
@@ -2016,12 +2092,26 @@ export default function ReadScreen() {
                     <Text style={styles.snippetSong}>{`♫ ${snippetSongName}`}</Text>
                   </TouchableOpacity>
                 )}
-                {(headerParts.beside || coverMini) && navRow}
+                {(isWide ? headerParts.beside || coverMini : coverMini) && navRow}
               </View>
-              {headerParts.beside && headerParts.timer === 'pills' && pills}
+              {isWide ? headerParts.beside && headerParts.timer === 'pills' && pills : timerButton}
             </View>
-            {!headerParts.beside && !coverMini && navRow}
-            {!headerParts.beside && pills}
+            {isWide && !headerParts.beside && !coverMini && navRow}
+            {isWide && !headerParts.beside && pills}
+            {!isWide &&
+              (coverMini ? (
+                <View style={styles.pillsLine}>{phoneChapterPills}</View>
+              ) : phonePills.beside ? (
+                <View style={styles.chapterAndPills}>
+                  <View style={styles.chapterSide}>{navRow}</View>
+                  {phoneChapterPills}
+                </View>
+              ) : (
+                <>
+                  {navRow}
+                  {phoneChapterPills}
+                </>
+              ))}
           </View>
           {!!beside && !besideLoading && !split && (
             <View style={[styles.besideRow, sideBySide && { maxWidth: margins.content.maxWidth }, sideBySide && margins.sides]}>
@@ -2502,6 +2592,11 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },
   headerTop: { gap: 8 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topPills: { marginLeft: 'auto', paddingTop: 0 },
+  chapterAndPills: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chapterSide: { flex: 1, minWidth: 0 },
+  pillsLine: { flexDirection: 'row', justifyContent: 'flex-end' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   titleRowMini: { alignItems: 'center' },
   titleColumn: { flex: 1, minWidth: 0, gap: 2 },

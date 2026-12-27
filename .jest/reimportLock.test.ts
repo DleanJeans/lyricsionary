@@ -14,13 +14,15 @@ describe("A book doesn't open while it's being reimported (LYR-468)", () => {
 
   it('lifts the lock when the reimport fails or is cancelled', () => {
     const screen = read('src/screens/BooksScreen.tsx');
-    const reimport = screen.slice(screen.indexOf('const reimport = async'), screen.indexOf('const open = async'));
+    const reimport = screen.slice(screen.indexOf('const reimport = async'), screen.indexOf('const open = (book'));
     expect(reimport).toMatch(/finally \{\s*setReimportPart\(book\.id, null\);/);
   });
 
   it("doesn't open from its card, and says why there", () => {
     const screen = read('src/screens/BooksScreen.tsx');
-    const open = screen.slice(screen.indexOf('const open = async'), screen.indexOf('const finishImport'));
+    const opener = read('src/navigation/openText.ts');
+    const open = opener.slice(opener.indexOf('function openBookCard'), opener.indexOf('openSnippetCard ='));
+    expect(screen).toContain('openBookCard(book, navigation)');
     expect(open.indexOf('isReimporting(book.id)) return')).toBeGreaterThan(-1);
     expect(open.indexOf('isReimporting(book.id)) return')).toBeLessThan(open.indexOf('openBook(book.id)'));
     expect(screen).toContain('opens when done');

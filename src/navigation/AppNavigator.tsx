@@ -8,6 +8,8 @@ import LearnScreen from '../screens/LearnScreen';
 import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
 import BooksScreen from '../screens/BooksScreen';
+import LibraryScreen from '../screens/LibraryScreen';
+import SnippetsScreen from '../screens/SnippetsScreen';
 import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -40,11 +42,13 @@ function TabNavigator() {
       <Tab.Screen name="Editor" component={EditorScreen} />
       {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebScreen} />}
       <Tab.Screen name="Learn" component={LearnScreen} />
+      {/* The Library (LYR-494): All, Songs, Books and Snippets, under one header */}
+      <Tab.Screen name="Library" component={LibraryScreen} />
       {/* Drawn out of sight as the app opens, not on the first tap (tabs are lazy by default), so its
           song cards are counted behind Learn and show whole the first time Songs is opened */}
       <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
-      {/* Books mode (LYR-187): shown in the tab bar instead of Songs and Learn while it's on */}
       <Tab.Screen name="Books" component={BooksScreen} />
+      <Tab.Screen name="Snippets" component={SnippetsScreen} />
       <Tab.Screen name="Read" component={ReadScreen} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen

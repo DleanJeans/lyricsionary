@@ -51,6 +51,7 @@ export async function loadBookCounts(): Promise<string | null> {
 }
 
 /** A picked EPUB that can be read again: on Android its content URI, which the picker keeps access to (LYR-359) */
+export type PickedBookFile = { name: string; data: Uint8Array; ref?: BookFileRef };
 export type BookFileRef = string;
 
 /** Each book's file, on this device only: a map of book id to content URI */
@@ -89,7 +90,7 @@ export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
 }
 
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
-export async function pickBookFile(): Promise<{ name: string; data: Uint8Array; ref?: BookFileRef } | null> {
+export async function pickBookFile(): Promise<PickedBookFile | null> {
   const { File } = fileSystem();
   try {
     const picked = await File.pickFileAsync(undefined, 'application/epub+zip');

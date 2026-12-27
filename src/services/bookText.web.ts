@@ -52,6 +52,7 @@ export async function deleteUploadCopy(bookId: string): Promise<void> {
  * A picked EPUB that can be read again (LYR-359): the browser's handle on the file. Only Chrome and Edge give one
  * (the File System Access API); elsewhere every read asks for the file again. No copy of the EPUB is kept.
  */
+export type PickedBookFile = { name: string; data: Uint8Array; ref?: BookFileRef };
 export type BookFileRef = FileSystemFileHandle;
 
 const files = createWebStore<BookFileRef>('lyricsionary-book-files', 'handles');
@@ -94,7 +95,7 @@ export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
 type OpenFilePicker = (options: { types: { description: string; accept: Record<string, string[]> }[] }) => Promise<BookFileRef[]>;
 
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
-export async function pickBookFile(): Promise<{ name: string; data: Uint8Array; ref?: BookFileRef } | null> {
+export async function pickBookFile(): Promise<PickedBookFile | null> {
   const openPicker = (globalThis as { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
   if (openPicker) {
     try {

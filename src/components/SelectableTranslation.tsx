@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, Platform, StyleProp, TextStyle } from 'react-native';
+import { View, Pressable, TouchableOpacity, StyleSheet, Platform, StyleProp, TextStyle, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
@@ -36,6 +36,9 @@ export interface WordRect {
 // The space inside each side of a word's box
 const WORD_PADDING = 2;
 const HOLD_MS = 400;
+// The iPhone app doesn't get the gesture handler's taps here (LYR-523), so each word is pressed like any button
+// there, and the gesture handler only takes the drags
+const PRESS_WORDS = Platform.OS === 'ios';
 
 const EDGE_PUNCTUATION = /^[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+|[\s"'“”‘’«»„.,;:!?¡¿()[\]{}…\-–—]+$/g;
 
@@ -199,7 +202,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   );
 
   return (
-    <GestureDetector gesture={Gesture.Race(pan, hold, tap)}>
+    <GestureDetector gesture={PRESS_WORDS ? pan : Gesture.Race(pan, hold, tap)}>
       <View style={styles.container} accessibilityHint="Tap or drag across words to use them as the definition, hold a word to add or drop it">
         {runBoxes.map((box, index) => (
           <View key={`run${index}`} pointerEvents="none" style={[styles.runBox, { left: box.x, top: box.y, width: box.width, height: box.height }]} />
@@ -212,10 +215,12 @@ export default function SelectableTranslation({ translation, onSelect, value, va
           const to = highlight ? Math.min(highlight[1], end) - token.start : 0;
           const covered = from < to;
           const whole = covered && from === 0 && to === token.text.length;
+          const Word: React.ElementType = PRESS_WORDS ? Pressable : View;
           return (
-            <View
+            <Word
               key={index}
-              onLayout={(event) => {
+              {...(PRESS_WORDS && { onPress: () => commit(index, index), onLongPress: () => toggle(index), delayLongPress: HOLD_MS })}
+              onLayout={(event: LayoutChangeEvent) => {
                 const next = measuredRect(event);
                 const old = rects.current[index];
                 rects.current[index] = next;
@@ -249,7 +254,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
               ) : (
                 <Text style={[flatStyle, whole && styles.textSelected]}>{token.text}</Text>
               )}
-            </View>
+            </Word>
           );
         })}
         {occurrences.length > 1 ? (

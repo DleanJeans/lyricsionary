@@ -9,7 +9,7 @@ import { PickedSkillBars } from './WordSkills';
 
 /**
  * Pick mode's bar (Learn's check-all pill, and the Read screen's, LYR-214): how many words are picked, and a
- * "Set to" menu that drops down with the skill bars, score ring and Ignore. Closing it ends pick mode.
+ * "Set to" menu that drops down with the skill bars, Total and Ignore. Closing it ends pick mode.
  * It follows the picks itself, so a tap on a word doesn't draw the screen around it again (LYR-330)
  */
 export default function PickWordsBar({

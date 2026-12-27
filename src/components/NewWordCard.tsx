@@ -100,16 +100,15 @@ export default function NewWordCard({
   const unsaved = unsavedSkillEntry(word, language, wiktionary.loaded ? wiktionary.audio : undefined, listed);
 
   // Saves an unsaved word, keeping the recordings so it doesn't fetch them again, then sets what was picked
-  const saveAndSet = async (set: (id: string) => Promise<void>) => {
+  const saveAndSet = async <T,>(set: (id: string) => Promise<T>): Promise<T | undefined> => {
     if (!saved) {
       await addOrUpdateWord(word, language, undefined, undefined, listed ? 'Known' : 'Seen', wiktionary.loaded ? wiktionary.audio : undefined);
     }
     const entry = findSavedWord(useStore.getState().words, word, language);
-    if (entry) await set(entry.id);
+    return entry ? set(entry.id) : undefined;
   };
-  const handleSetSkill = (skill: Skill, value: SkillSetting, meaning?: string) =>
-    void saveAndSet((id) => setWordSkill(id, skill, value, meaning));
-  const handleSetAll = (value: SkillSetting) => void saveAndSet((id) => setAllWordSkills(id, value));
+  const handleSetSkill = (skill: Skill, value: SkillSetting, meaning?: string) => saveAndSet((id) => setWordSkill(id, skill, value, meaning));
+  const handleSetAll = (value: SkillSetting) => saveAndSet((id) => setAllWordSkills(id, value));
 
   const handleLookupOriginalWord = () => {
     openWordDetails({
@@ -210,7 +209,7 @@ export default function NewWordCard({
 
       {choosingLevel && (
         <View style={styles.levelPicker}>
-          <WordSkillBars entry={saved ?? unsaved} bare={inSheet} onSetSkill={handleSetSkill} onSetAll={handleSetAll} />
+          <WordSkillBars entry={saved ?? unsaved} onSetSkill={handleSetSkill} onSetAll={handleSetAll} />
         </View>
       )}
 

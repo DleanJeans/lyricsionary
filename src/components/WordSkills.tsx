@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import type { WordEntry } from '../types';
 import {
@@ -14,7 +14,6 @@ import {
   SKILL_ICONS,
   SKILL_NAMES,
   SKILL_TYPE_ROWS,
-  SKILL_SETTINGS,
   SKILLS,
   skillState,
   wordScore,
@@ -24,35 +23,96 @@ import {
   type SkillWord,
   type SkillSetting,
 } from '../utils/skills';
+import { barTapValue } from '../utils/meaningBars';
 import { wordMeanings } from '../utils/wordMeanings';
+import { useBarUndos, type Undo } from './barUndo';
 import { Text } from './Text';
 import { ScoreBar } from './WordQuiz';
 
+/**
+ * A bar set by tapping it, as the Meanings tab's are (LYR-424): the left half fills it to 50%, the right half to
+ * 100%, and the last filled half again takes it back a step. Without `onSet` it only shows. `value` is what every
+ * word or meaning behind the bar is at, -1 when they differ.
+ */
+function TapBar({ value, label, onSet, barRef, children }: { value: number; label: string; onSet?: (value: SkillSetting) => void; barRef?: React.RefObject<View | null>; children: React.ReactNode }) {
+  return (
+    <View style={styles.tapBar}>
+      <View ref={barRef} collapsable={barRef ? false : undefined} style={styles.barRoom}>{children}</View>
+      {onSet && (
+        <View style={styles.taps}>
+          {([1, 2] as const).map((half) => {
+            const to = barTapValue(value, half);
+            return <TouchableOpacity key={half} style={styles.tap} onPress={() => onSet(to)} accessibilityRole="button" accessibilityLabel={`Set ${label} to ${to}%`} />;
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** A bar's icon and name, which are its Undo button for a moment after a tap */
+function Head({ label, undo, style, headRef, children }: { label: string; undo?: Undo; style?: StyleProp<ViewStyle>; headRef?: React.RefObject<View | null>; children: React.ReactNode }) {
+  const inner = (
+    <View ref={headRef} collapsable={headRef ? false : undefined} style={[styles.skillHead, style]}>
+      {children}
+    </View>
+  );
+  if (!undo) return <View style={styles.headBox}>{inner}</View>;
+  return (
+    <TouchableOpacity style={[styles.headBox, styles.undoBox]} onPress={undo} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Undo ${label}`}>
+      {inner}
+    </TouchableOpacity>
+  );
+}
+
+const UndoIcon = () => (
+  <View style={styles.icon}>
+    <Ionicons name="arrow-undo" size={16} color={Colors.text} />
+  </View>
+);
+
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
-function SkillRow({ state, skill, editing, onEdit, onSet, rowRef, barRef }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
+function SkillRow({ state, skill, onSet, undo, rowRef, barRef }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
   const { counted, locked, points: value } = state;
   // A locked skill still shows what it carried over from the old levels
   const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
-  const row = (
-    <View style={[styles.skillRow, !counted && styles.faded]}>
-      <View ref={rowRef} collapsable={rowRef ? false : undefined} style={styles.skillHead}>
-        <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
-        <Text style={styles.skillName}>{note ? SKILL_NAMES[skill] : `${SKILL_NAMES[skill]} ${value}%`}</Text>
+  const name = note ? SKILL_NAMES[skill] : `${SKILL_NAMES[skill]} ${value}%`;
+  const noteRow = note ? (
+    <View style={styles.noteRow} pointerEvents="none">
+      {locked && <Ionicons name="lock-closed" size={11} color={Colors.textMuted} />}
+      <Text style={styles.skillNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{note}</Text>
+    </View>
+  ) : null;
+  const halves = (
+    <View style={styles.bar}>
+      <View style={styles.half}>
+        <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%` }]} />
       </View>
-      {note ? (
-        <View style={styles.noteRow}>
-          {locked && <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />}
-          <Text style={styles.skillNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{note}</Text>
-        </View>
-      ) : (
-        <View ref={barRef} collapsable={barRef ? false : undefined} style={styles.bar}>
-          <View style={styles.half}>
-            <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%` }]} />
+      <View style={styles.half}>
+        <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%` }]} />
+      </View>
+    </View>
+  );
+  return (
+    <View style={[styles.skillRow, !counted && styles.faded]}>
+      <Head label={`${SKILL_NAMES[skill]}, now ${value}%`} undo={undo} headRef={rowRef}>
+        {undo ? <UndoIcon /> : (
+          <View style={styles.icon}>
+            <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
           </View>
-          <View style={styles.half}>
-            <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%` }]} />
-          </View>
-        </View>
+        )}
+        <Text style={styles.skillName}>{name}</Text>
+      </Head>
+      {!counted ? noteRow : (
+        // A locked skill can be set too: it says what unlocks it above its empty bar
+        <TapBar value={state.same} label={SKILL_NAMES[skill]} onSet={onSet} barRef={barRef}>
+          {noteRow && !onSet ? noteRow : (
+            <>
+              {noteRow}
+              {halves}
+            </>
+          )}
+        </TapBar>
       )}
       {!note && locked && (
         <View accessibilityLabel={`Unlocks when Meaning is ${UNLOCK_MEANING[skill]}`}>
@@ -61,106 +121,65 @@ function SkillRow({ state, skill, editing, onEdit, onSet, rowRef, barRef }: { ro
       )}
     </View>
   );
-  if (!onEdit || !counted) return row;
-  return (
-    <View>
-      <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={`${SKILL_NAMES[skill]} ${value} points. Tap to set it`}>
-        {row}
-      </TouchableOpacity>
-      {editing && onSet && (
-        <View style={styles.segSet}>
-          {SKILL_SETTINGS.map((v) => {
-            const current = v === state.same;
-            return (
-              <TouchableOpacity
-                key={v}
-                style={[styles.segSetItem, current && styles.segSetItemOn]}
-                onPress={() => onSet(v)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: current }}
-                accessibilityLabel={`Set ${SKILL_NAMES[skill]} to ${v}%`}
-              >
-                <Text style={[styles.segSetText, current && styles.segSetTextOn]}>{`${v}%`}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-    </View>
-  );
 }
 
-/** The word's score under its skill bars, where a ring used to be (LYR-558). Tapping it sets all the skills */
-function TotalRow({ score, onPress, headRef, barRef }: { score: number; onPress?: () => void; headRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null> }) {
-  const row = (
-    <View style={styles.skillRow}>
-      <View ref={headRef} collapsable={headRef ? false : undefined} style={styles.skillHead}>
-        <Ionicons name="stats-chart-outline" size={18} color={Colors.textSecondary} />
-        <Text style={[styles.skillName, styles.totalName]}>{`Total ${score}%`}</Text>
-      </View>
-      <View ref={barRef} collapsable={barRef ? false : undefined} style={styles.totalBar}>
-        <ScoreBar from={score} to={score} />
-      </View>
-    </View>
-  );
+/** The word's score under its skill bars, where a ring used to be (LYR-558). Tapping its bar sets all the skills */
+function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: number; value: number; onSet?: (value: SkillSetting) => void; undo?: Undo; headRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null> }) {
   return (
     <View style={styles.total}>
-      {onPress ? (
-        <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={`Total ${score}%. Tap to set all skills`}>
-          {row}
-        </TouchableOpacity>
-      ) : <View accessible accessibilityLabel={`Total ${score}%`}>{row}</View>}
-    </View>
-  );
-}
-
-/** The 0 / 50 / 100% buttons a tapped row shows */
-function SetButtons({ value, label, onSet, alignEnd }: { value: number; label: string; onSet: (value: SkillSetting) => void; alignEnd?: boolean }) {
-  return (
-    <View style={[styles.segSet, alignEnd && styles.segSetEnd]}>
-      {SKILL_SETTINGS.map((v) => {
-        const current = v === value;
-        return (
-          <TouchableOpacity
-            key={v}
-            style={[styles.segSetItem, current && styles.segSetItemOn]}
-            onPress={() => onSet(v)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: current }}
-            accessibilityLabel={`Set ${label} to ${v}%`}
-          >
-            <Text style={[styles.segSetText, current && styles.segSetTextOn]}>{`${v}%`}</Text>
-          </TouchableOpacity>
-        );
-      })}
+      <View style={styles.skillRow}>
+        <Head label={`all skills, Total now ${score}%`} undo={undo} headRef={headRef}>
+          {undo ? <UndoIcon /> : (
+            <View style={styles.icon}>
+              <Ionicons name="stats-chart-outline" size={18} color={Colors.textSecondary} />
+            </View>
+          )}
+          <Text style={[styles.skillName, styles.totalName]}>{`Total ${score}%`}</Text>
+        </Head>
+        <TapBar value={value} label="all skills" onSet={onSet} barRef={barRef}>
+          <View style={styles.totalBar}>
+            <ScoreBar from={score} to={score} />
+          </View>
+        </TapBar>
+      </View>
     </View>
   );
 }
 
 /** One meaning's Meaning bar under the Meaning row (LYR-80), in its level's color */
-function SenseRow({ text, points, editing, onEdit, onSet }: { text: string; points: number; editing: boolean; onEdit?: () => void; onSet?: (value: SkillSetting) => void }) {
+function SenseRow({ text, points, onSet, undo }: { text: string; points: number; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
   const color = getMasteryLevelColor(scoreLevel(points));
-  const row = (
-    <View style={[styles.skillRow, styles.senseRow]}>
-      <View style={styles.senseElbow} />
-      <Text style={styles.senseName}>{`${text} ${points}%`}</Text>
-      <View style={styles.bar}>
-        <View style={styles.half}>
-          <View style={[styles.fill, { width: `${Math.min(100, points * 2)}%`, backgroundColor: color }]} />
+  return (
+    <View style={styles.skillRow} accessible={!onSet} accessibilityLabel={onSet ? undefined : `Meaning “${text}” ${points} points`}>
+      <Head label={`Meaning of “${text}”, now ${points}%`} undo={undo} style={styles.senseRow}>
+        {undo ? <Ionicons name="arrow-undo" size={14} color={Colors.text} /> : <View style={styles.senseElbow} />}
+        <Text style={styles.senseName}>{`${text} ${points}%`}</Text>
+      </Head>
+      <TapBar value={points} label={`Meaning of “${text}”`} onSet={onSet}>
+        <View style={styles.bar}>
+          <View style={styles.half}>
+            <View style={[styles.fill, { width: `${Math.min(100, points * 2)}%`, backgroundColor: color }]} />
+          </View>
+          <View style={styles.half}>
+            <View style={[styles.fill, { width: `${Math.max(0, points * 2 - 100)}%`, backgroundColor: color }]} />
+          </View>
         </View>
-        <View style={styles.half}>
-          <View style={[styles.fill, { width: `${Math.max(0, points * 2 - 100)}%`, backgroundColor: color }]} />
-        </View>
-      </View>
+      </TapBar>
     </View>
   );
-  if (!onEdit) return <View accessible accessibilityLabel={`Meaning “${text}” ${points} points`}>{row}</View>;
+}
+
+/** What the bars' halves stand for, above them */
+function Scale() {
   return (
-    <View>
-      <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Meaning “${text}” ${points} points. Tap to set it`}>
-        {row}
-      </TouchableOpacity>
-      {editing && onSet && <SetButtons value={points} label={`“${text}”`} onSet={onSet} />}
+    <View style={[styles.skillRow, styles.scale]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <View style={styles.headBox}>
+        <View style={styles.scaleHead} />
+      </View>
+      <View style={styles.scaleBar}>
+        <Text style={styles.scaleText}>50%</Text>
+        <Text style={styles.scaleText}>100%</Text>
+      </View>
     </View>
   );
 }
@@ -195,58 +214,49 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
 }
 
 /**
- * A saved word's skill bars (and one per meaning) and its Total; tapping a bar sets it. Shared by Word Details and the word card.
- * `bare` (the word sheet, LYR-224) leaves out the "Tap a skill to set it" hint. Total stays there too, to set all skills (LYR-315).
- * `showAll` keeps the all skills buttons showing without a tap on Total (under the meaning guess, LYR-508).
+ * A saved word's skill bars (and one per meaning) and its Total; tapping a half of a bar sets it, and Undo shows for
+ * a moment. Shared by Word Details, the word card and the meaning guess.
  */
-export function WordSkillBars({ entry, onSetSkill, onSetAll, bare = false, showAll = false, meaningRef, barRef, totalRef, totalBarRef }: { /** The meaning guess reads where the Meaning and Total rows and their bars are (LYR-537) */ meaningRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; totalRef?: React.RefObject<View | null>; totalBarRef?: React.RefObject<View | null>; entry: WordEntry; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void; bare?: boolean; showAll?: boolean }) {
-  // The skill (or a meaning's key, or 'all' for Total) whose 0 / 50 / 100% buttons are showing, after tapping its row
-  const [editing, setEditing] = useState<string | null>(null);
+export function WordSkillBars({ entry, onSetSkill, onSetAll, meaningRef, barRef, totalRef, totalBarRef }: { /** The meaning guess reads where the Meaning and Total rows and their bars are (LYR-537) */ meaningRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; totalRef?: React.RefObject<View | null>; totalBarRef?: React.RefObject<View | null>; entry: WordEntry; /** Both give back what undoes them */ onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => unknown; onSetAll?: (value: SkillSetting) => unknown }) {
+  // By the word, not its id: a new word's bars stay through its save
+  const undos = useBarUndos(`skills ${entry.language} ${entry.word.toLowerCase()}`);
   const score = wordScore(entry);
   // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
-  // The value every counted skill is at, lit up in Total's buttons (-1 when they differ)
   const states = SKILLS.map((s) => skillState([entry], s));
-  const allAt = sharedValue(states);
+  const set = (row: string, run: () => unknown) => void undos.set(row, run);
   return (
-    <View style={styles.all}>
-      <View style={styles.skills}>
-        {SKILLS.map((skill, i) => (
-          <React.Fragment key={skill}>
-            <SkillRow
-              rowRef={skill === 'meaning' ? meaningRef : undefined}
-              barRef={skill === 'meaning' ? barRef : undefined}
-              state={states[i]}
-              skill={skill}
-              editing={editing === skill}
-              onEdit={onSetSkill ? () => setEditing((e) => (e === skill ? null : skill)) : undefined}
-              onSet={onSetSkill ? (v) => { onSetSkill(skill, v); setEditing(null); } : undefined}
-            />
-            {skill === 'meaning' &&
-              senses.map(({ key, points }) => (
-                <SenseRow
-                  key={key}
-                  text={texts.get(key) ?? key}
-                  points={points}
-                  editing={editing === `sense:${key}`}
-                  onEdit={onSetSkill ? () => setEditing((e) => (e === `sense:${key}` ? null : `sense:${key}`)) : undefined}
-                  onSet={onSetSkill ? (v) => { onSetSkill('meaning', v, key); setEditing(null); } : undefined}
-                />
-              ))}
-          </React.Fragment>
-        ))}
-      </View>
-      <TotalRow score={score} headRef={totalRef} barRef={totalBarRef} onPress={onSetAll ? () => setEditing((e) => (e === 'all' ? null : 'all')) : undefined} />
-      {onSetSkill && !editing && !bare && <Text style={styles.setHint}>{senses.length ? 'Tap a skill, a meaning or Total to set it' : 'Tap a skill or Total to set it'}</Text>}
-      {(showAll || editing === 'all') && onSetAll && (
-        <SetButtons value={allAt} label="all skills" alignEnd onSet={(v) => { onSetAll(v); setEditing(null); }} />
-      )}
+    <View>
+      {onSetSkill && <Scale />}
+      {SKILLS.map((skill, i) => (
+        <React.Fragment key={skill}>
+          <SkillRow
+            rowRef={skill === 'meaning' ? meaningRef : undefined}
+            barRef={skill === 'meaning' ? barRef : undefined}
+            state={states[i]}
+            skill={skill}
+            undo={undos.undo(skill)}
+            onSet={onSetSkill ? (v) => set(skill, () => onSetSkill(skill, v)) : undefined}
+          />
+          {skill === 'meaning' &&
+            senses.map(({ key, points }) => (
+              <SenseRow
+                key={key}
+                text={texts.get(key) ?? key}
+                points={points}
+                undo={undos.undo(`sense:${key}`)}
+                onSet={onSetSkill ? (v) => set(`sense:${key}`, () => onSetSkill('meaning', v, key)) : undefined}
+              />
+            ))}
+        </React.Fragment>
+      ))}
+      <TotalRow score={score} value={sharedValue(states)} undo={undos.undo('all')} headRef={totalRef} barRef={totalBarRef} onSet={onSetAll ? (v) => set('all', () => onSetAll(v)) : undefined} />
     </View>
   );
 }
 
-/** The value every counted skill is at, lit up in Total's buttons (-1 when they differ) */
+/** The value every counted skill is at (-1 when they differ), which a tap on Total's bar steps back from */
 const sharedValue = (states: SkillState[]) => {
   const same = states.filter((s) => s.counted).map((s) => s.same);
   return same.every((v) => v === same[0]) ? same[0] : -1;
@@ -254,28 +264,18 @@ const sharedValue = (states: SkillState[]) => {
 
 /**
  * Pick mode's "Set to" (LYR-317): the same skill bars and Total, averaged over the picked words.
- * Tapping a bar sets that skill on all of them, tapping Total sets every skill.
+ * Tapping a bar sets that skill on all of them, tapping Total's sets every skill. Its Undo is on the toast.
  */
 export function PickedSkillBars({ words, onSet }: { words: SkillWord[]; onSet: (change: PickedChange) => void }) {
-  const [editing, setEditing] = useState<Skill | 'all' | null>(null);
   const states = SKILLS.map((s) => skillState(words, s));
   const score = words.length ? Math.round(words.reduce((sum, w) => sum + wordScore(w), 0) / words.length) : 0;
   return (
-    <View style={styles.all}>
-      <View style={styles.skills}>
-        {SKILLS.map((skill, i) => (
-          <SkillRow
-            key={skill}
-            state={states[i]}
-            skill={skill}
-            editing={editing === skill}
-            onEdit={() => setEditing((e) => (e === skill ? null : skill))}
-            onSet={(value) => onSet({ skill, value })}
-          />
-        ))}
-      </View>
-      <TotalRow score={score} onPress={() => setEditing((e) => (e === 'all' ? null : 'all'))} />
-      {editing === 'all' && <SetButtons value={sharedValue(states)} label="all skills" alignEnd onSet={(value) => onSet({ value })} />}
+    <View>
+      <Scale />
+      {SKILLS.map((skill, i) => (
+        <SkillRow key={skill} state={states[i]} skill={skill} onSet={(value) => onSet({ skill, value })} />
+      ))}
+      <TotalRow score={score} value={sharedValue(states)} onSet={(value) => onSet({ value })} />
     </View>
   );
 }
@@ -284,7 +284,7 @@ export function PickedSkillBars({ words, onSet }: { words: SkillWord[]; onSet: (
  * On a saved word's page: its score, each skill's points, and the quiz types it was asked, with Easy
  * and Hard columns. Tapping a result previews that type for the word, without counting the answer.
  */
-export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => void; onSetAll?: (value: SkillSetting) => void }) {
+export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: { entry: WordEntry; onPreview?: (typeId: string) => void; onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => unknown; onSetAll?: (value: SkillSetting) => unknown }) {
   const [open, setOpen] = useState(false);
   const score = wordScore(entry);
   const senses = meaningScores(entry);
@@ -358,19 +358,30 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
 
 const styles = StyleSheet.create({
   container: { backgroundColor: Colors.surface, borderRadius: 12, padding: 12, gap: 8 },
-  all: { gap: 2 },
-  skills: { gap: 8 },
   skillRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  skillHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Bordered all the time, so turning into Undo moves nothing
+  headBox: { borderWidth: 1, borderColor: 'transparent', borderRadius: 8 },
+  undoBox: { borderColor: Colors.primary, backgroundColor: Colors.surfaceLight },
+  skillHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
+  icon: { width: 18, alignItems: 'center' },
   skillName: { width: 104, fontSize: 13, color: Colors.text },
   noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  skillNote: { flexShrink: 1, fontSize: 12, color: Colors.textMuted },
-  total: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.border },
+  skillNote: { flexShrink: 1, fontSize: 11, color: Colors.textMuted },
+  total: { marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: Colors.border },
   totalName: { color: Colors.textSecondary },
-  totalBar: { flex: 1, flexDirection: 'row' },
-  bar: { flex: 1, flexDirection: 'row', gap: 3 },
-  half: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 3 },
+  totalBar: { flexDirection: 'row' },
+  tapBar: { flex: 1, alignSelf: 'stretch', minHeight: 36 },
+  barRoom: { flex: 1, justifyContent: 'center', gap: 3 },
+  // Over the bar, taller than it, so a thumb finds a half
+  taps: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  tap: { flex: 1 },
+  bar: { flexDirection: 'row', gap: 3 },
+  half: { flex: 1, height: 8, borderRadius: 4, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: Colors.primaryLight, borderRadius: 4 },
+  scale: { marginBottom: -4 },
+  scaleHead: { width: 130 },
+  scaleBar: { flex: 1, flexDirection: 'row', gap: 3 },
+  scaleText: { flex: 1, textAlign: 'right', fontSize: 10, color: Colors.textMuted },
   faded: { opacity: 0.45 },
   senseRow: { paddingLeft: 9 },
   senseElbow: { width: 9, height: 10, marginTop: -8, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: Colors.textMuted, borderBottomLeftRadius: 3 },
@@ -380,13 +391,9 @@ const styles = StyleSheet.create({
   // Shaped like TabSwitch, the one switch look across the app (LYR-183)
   senseSwitch: { flexDirection: 'row', flexShrink: 1, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
   senseSwitchItem: { paddingHorizontal: 9, maxWidth: 120, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  segSet: { flexDirection: 'row', alignSelf: 'center', marginTop: 6, height: 30, padding: 2, borderWidth: 1, borderColor: Colors.border, borderRadius: 15, backgroundColor: Colors.surface },
-  segSetEnd: { alignSelf: 'flex-end' },
-  segSetItem: { minWidth: 64, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   segSetItemOn: { backgroundColor: Colors.primary },
   segSetText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   segSetTextOn: { color: Colors.white },
-  setHint: { fontSize: 11, color: Colors.textMuted },
   refresh: { fontSize: 12, color: Colors.textSecondary },
   typesHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
   typesTitle: { fontSize: 13, fontWeight: '600', color: Colors.text },

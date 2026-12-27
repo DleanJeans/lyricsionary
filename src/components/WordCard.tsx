@@ -375,7 +375,7 @@ function WordCard({
             {/* A word with several meanings names them there, which would give a guess away (LYR-335) */}
             {choosingLevel && !(quizPending && hasSenses(item)) && (
               <View style={styles.levelPicker}>
-                <WordSkillBars entry={item} bare={inSheet} onSetSkill={(skill, value, meaning) => void setWordSkill(item.id, skill, value, meaning)} onSetAll={(value) => void setAllWordSkills(item.id, value)} />
+                <WordSkillBars entry={item} onSetSkill={(skill, value, meaning) => setWordSkill(item.id, skill, value, meaning)} onSetAll={(value) => setAllWordSkills(item.id, value)} />
               </View>
             )}
             {split.parts && !split.editing && (

@@ -15,6 +15,7 @@ import { ActivityIndicator, Keyboard, LayoutChangeEvent, Modal, PanResponder, Pl
 import { appBack } from '../utils/appBack';
 import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
+import { UNDO_MS } from '../components/barUndo';
 import PickWordsBar from '../components/PickWordsBar';
 import SongLevelBar from '../components/SongLevelBar';
 import WrapAroundNames from '../components/WrapAroundNames';
@@ -1047,11 +1048,14 @@ export default function LearnScreen() {
   // Kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
   const [picks] = useState(() => createWordPicks<{ word: string; line: string; lineIndex: number; occurrence: number }>());
   const [markedToast, setMarkedToast] = useState<string | null>(null);
+  // The Undo of the toast saying what the picked words were set to
+  const [markedUndo, setMarkedUndo] = useState<{ toast: string; run: () => unknown } | null>(null);
+  const undoMarked = markedUndo && markedUndo.toast === markedToast ? markedUndo.run : undefined;
   useEffect(() => {
     if (!markedToast) return;
-    const timer = setTimeout(() => setMarkedToast(null), 3000);
+    const timer = setTimeout(() => setMarkedToast(null), undoMarked ? UNDO_MS : 3000);
     return () => clearTimeout(timer);
-  }, [markedToast]);
+  }, [markedToast, undoMarked]);
   const pickWord = (word: string, line: string, lineIndex: number, occurrence: number, toggle: boolean) => {
     const cleaned = isSplitPhrase(word) ? word : cleanLyricWord(word);
     if (!cleaned || !isTappableLyric(cleaned)) return;
@@ -1103,9 +1107,15 @@ export default function LearnScreen() {
     const count = [...byLanguage.values()].reduce((sum, list) => sum + list.length, 0);
     if (!count) return;
     // Pick mode stays on with nothing picked, so more words can be picked; only its button ends it
-    setMarkedToast(pickedChangeText(count, change));
+    const done = pickedChangeText(count, change);
+    setMarkedToast(done);
+    setMarkedUndo(null);
     changePickedRef.current(() => {
-      for (const [language, picked] of byLanguage) void setPickedWordsSkills(picked, language, change);
+      const saves = [...byLanguage].map(([language, picked]) => setPickedWordsSkills(picked, language, change));
+      // The last one saved is put back first
+      void Promise.all(saves).then((undos) =>
+        setMarkedUndo({ toast: done, run: () => [...undos].reverse().forEach((undo) => void undo?.()) })
+      );
     });
   };
 
@@ -3193,7 +3203,7 @@ export default function LearnScreen() {
       <YouTubePicker />
       {markedToast && (
         <View style={[styles.toastStack, underBar && { bottom: 50 + barSpace }]} pointerEvents="box-none">
-          <Toast message={markedToast} />
+          <Toast message={markedToast} onUndo={undoMarked && (() => { setMarkedToast(null); setMarkedUndo(null); undoMarked(); })} />
         </View>
       )}
       {removedWord && (

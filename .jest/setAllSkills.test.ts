@@ -31,10 +31,9 @@ describe('setting all skills from the score ring', () => {
     }
   });
 
-  it('opens right-aligned buttons from the ring, on Word Details and the word card', () => {
+  it('sets all skills from the Total bar, on Word Details and the word card', () => {
     const src = (p: string) => readFileSync(`src/${p}`, 'utf8');
-    expect(src('components/WordSkills.tsx')).toContain("setEditing((e) => (e === 'all' ? null : 'all'))");
-    expect(src('components/WordSkills.tsx')).toContain("segSetEnd: { alignSelf: 'flex-end' }");
+    expect(src('components/WordSkills.tsx')).toContain("set('all', () => onSetAll(v))");
     expect(src('screens/WordLookupScreen.tsx')).toContain('setAllWordSkills(id, value)');
     expect(src('components/WordCard.tsx')).toContain('setAllWordSkills(item.id, value)');
   });

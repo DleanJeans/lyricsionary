@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
@@ -6,6 +6,7 @@ import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
+import { useBarUndos, type Undo } from './barUndo';
 import MarqueeRow from './MarqueeRow';
 import WordTypeGroups from './WordTypeGroups';
 
@@ -16,9 +17,6 @@ const ANIMATE = {
   // Not on web, where the copy that fades out moves the page's scroll
   ...(Platform.OS === 'web' ? {} : { exiting: FadeOut.duration(160) }),
 };
-
-/** How long a set bar offers Undo */
-const UNDO_MS = 5000;
 
 /** A pill's height */
 const PILL_HEIGHT = 36;
@@ -33,7 +31,9 @@ interface WordMeaningsProps {
   bars: Record<string, MeaningBar>;
   unsavedPoints?: number;
   /** A tapped bar: sets that meaning's Meaning (saving it first when needed) and gives back its undo */
-  onSetMeaning: (key: string, value: SkillSetting) => Promise<(() => void) | undefined>;
+  onSetMeaning: (key: string, value: SkillSetting) => Promise<Undo | undefined>;
+  /** Whose bars these are, so their Undos stay with the word */
+  scope: string;
 }
 
 /**
@@ -42,24 +42,8 @@ interface WordMeaningsProps {
  * and dashed pills for Wiktionary meanings no context uses yet (tap to jump to an unsaved sentence
  * using it, when there is one; nothing is saved)
  */
-export default function WordMeanings({ saved, suggested, selectedKey, onSelect, bars, unsavedPoints = 0, onSetMeaning }: WordMeaningsProps) {
-  // The bars just set, each with what brings it back, until its Undo runs out
-  const [undos, setUndos] = useState<Record<string, () => void>>({});
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
-  const dropUndo = (key: string) => {
-    clearTimeout(timers.current[key]);
-    delete timers.current[key];
-    setUndos(({ [key]: _dropped, ...rest }) => rest);
-  };
-  const set = async (key: string, value: SkillSetting) => {
-    const undo = await onSetMeaning(key, value);
-    if (!undo) return;
-    clearTimeout(timers.current[key]);
-    // Set again before Undo ran out: Undo still goes back to before the first tap
-    setUndos((current) => ({ ...current, [key]: current[key] ?? undo }));
-    timers.current[key] = setTimeout(() => dropUndo(key), UNDO_MS);
-  };
+export default function WordMeanings({ saved, suggested, selectedKey, onSelect, bars, unsavedPoints = 0, onSetMeaning, scope }: WordMeaningsProps) {
+  const undos = useBarUndos(`meanings ${scope}`);
   // The rows' width and each pill's own, which size the pills' column
   const [rowWidth, setRowWidth] = useState(0);
   const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
@@ -109,7 +93,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
             const selected = meaning.key === selectedKey;
             const points = bars[meaning.key]?.points ?? unsavedPoints;
             const color = getMasteryLevelColor(scoreLevel(points));
-            const undo = undos[meaning.key];
+            const undo = undos.undo(meaning.key);
             // Too wide for the column even at its widest: the word rolls inside a pill that fills it
             const rolls = nameWidth !== undefined && pillRoom(pillWidths[meaning.key] ?? 0) > nameWidth;
             return (
@@ -148,7 +132,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
                       <TouchableOpacity
                         key={half}
                         style={styles.half}
-                        onPress={() => void set(meaning.key, to)}
+                        onPress={() => void undos.set(meaning.key, () => onSetMeaning(meaning.key, to))}
                         accessibilityRole="button"
                         accessibilityLabel={`Set Meaning of “${meaning.text}” to ${to}%`}
                       >
@@ -163,10 +147,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
                 {undo ? (
                   <TouchableOpacity
                     style={[styles.value, styles.undoButton]}
-                    onPress={() => {
-                      dropUndo(meaning.key);
-                      undo();
-                    }}
+                    onPress={undo}
                     hitSlop={5}
                     accessibilityRole="button"
                     accessibilityLabel={`Undo Meaning of “${meaning.text}”, now ${points}%`}

@@ -42,12 +42,11 @@ describe('One word sheet for songs and books (LYR-224)', () => {
 });
 
 describe('Word sheet skill list (LYR-224)', () => {
-  it('the sheet leaves out the "Tap a skill to set it" hint but keeps the ring that sets all skills (LYR-315)', () => {
+  it('the sheet has no "Tap a skill to set it" hint, and sets all skills from Total (LYR-315)', () => {
     const skills = src('components/WordSkills.tsx');
-    expect(skills).toContain('{onSetAll ? (');
-    expect(skills).not.toContain('!bare && (onSetAll');
-    expect(skills).toContain('onSetSkill && !editing && !bare &&');
-    expect(src('components/WordCard.tsx')).toContain('<WordSkillBars entry={item} bare={inSheet}');
+    expect(skills).not.toContain('Tap a skill');
+    expect(skills).toContain('label="all skills"');
+    expect(src('components/WordCard.tsx')).toContain('<WordSkillBars entry={item} onSetSkill=');
     expect(skills).toContain('<WordSkillBars entry={entry} onSetSkill={onSetSkill} onSetAll={onSetAll} />');
   });
 });

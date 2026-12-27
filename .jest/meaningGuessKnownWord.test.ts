@@ -5,10 +5,9 @@ const src = (path: string) => readFileSync(`src/${path}`, 'utf8');
 describe('A known word under the meaning guess (LYR-508)', () => {
   const quiz = src('components/MeaningGuess.tsx');
 
-  it('shows its skills with the all skills buttons already open, and Ignore', () => {
-    expect(quiz).toMatch(/<WordSkillBars\s+entry=\{entry\}\s+bare\s+showAll/);
+  it('shows its skills, each set by tapping its bar, and Ignore', () => {
+    expect(quiz).toMatch(/<WordSkillBars\s+entry=\{entry\}/);
     expect(quiz).toContain('accessibilityLabel="Ignore this word"');
-    expect(src('components/WordSkills.tsx')).toContain("(showAll || editing === 'all') && onSetAll");
   });
 
   it('is there only while the quiz is unanswered', () => {

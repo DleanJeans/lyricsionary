@@ -29,6 +29,7 @@ import { useQuizCooldown } from '../hooks/useQuizCooldown';
 import { guessSense } from '../utils/meaningGuess';
 import { useAutoBaseForm } from '../hooks/useAutoBaseForm';
 import Toast from '../components/Toast';
+import { UNDO_MS } from '../components/barUndo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasNavigationBar, setNavigationBarHidden } from '../utils/navigationBar';
 import WordSheet, { BOOK_SETTINGS_SHEET, SESSION_SHEET } from '../components/WordSheet';
@@ -235,6 +236,8 @@ export default function ReadScreen() {
   // The picked words, kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
   const [picks] = useState(() => createWordPicks<{ word: string; line: number; occurrence: number }>());
   const [toast, setToast] = useState<string | null>(null);
+  // The Undo of the toast saying what the picked words were set to
+  const [toastUndo, setToastUndo] = useState<{ toast: string; run: () => unknown } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
   // The session timer's panel (LYR-357): a sheet on phones, a popover on wide layouts
@@ -1503,9 +1506,9 @@ export default function ReadScreen() {
   // Pick words (LYR-214), as Learn's check-all pill: tapped words are picked, then set to a level or ignored
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3000);
+    const timer = setTimeout(() => setToast(null), toastUndo?.toast === toast ? UNDO_MS : 3000);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastUndo]);
   const closeTimer = () => setTimerSheet((shown) => shown && 'closing');
   const closeListen = () => {
     listenPopover.close();
@@ -1573,8 +1576,10 @@ export default function ReadScreen() {
       };
     });
     // The menu closes and the toast shows first, and the words change right after
-    setToast(pickedChangeText(picked.length, change));
-    changePicked(() => void setPickedWordsSkills(picked, language, change));
+    const done = pickedChangeText(picked.length, change);
+    setToast(done);
+    setToastUndo(null);
+    changePicked(() => void setPickedWordsSkills(picked, language, change).then((undo) => undo && setToastUndo({ toast: done, run: undo })));
   };
   // Ignores the picked words that aren't saved; saved ones are left as they are
   const pickedWords = (): SkillWord[] =>
@@ -2469,7 +2474,10 @@ export default function ReadScreen() {
 
       {toast && (
         <View style={[styles.toastStack, barRoom > 0 && { bottom: 24 + barRoom }]} pointerEvents="box-none">
-          <Toast message={toast} />
+          <Toast
+            message={toast}
+            onUndo={toastUndo?.toast === toast ? () => { setToast(null); setToastUndo(null); void toastUndo.run(); } : undefined}
+          />
         </View>
       )}
 

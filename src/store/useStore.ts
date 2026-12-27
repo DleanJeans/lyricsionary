@@ -66,6 +66,14 @@ const pointsMoved = (before: WordEntry, after: WordEntry) => {
   return sum(after) - sum(before);
 };
 
+/** What puts a word's skills back to how they are now */
+const skillsUndo = (get: () => AppState, id: string): (() => Promise<void>) | undefined => {
+  const word = get().words.find((w) => w.id === id);
+  if (!word) return undefined;
+  const { quizTypes, skillCarry, refresh, senses } = word;
+  return () => get().restoreWordSkills(id, { quizTypes, skillCarry, refresh, senses });
+};
+
 /** The word with the level its score stands for (skills.ts) */
 const withScoreLevel = (w: WordEntry): WordEntry => {
   const masteryLevel = scoreLevel(wordScore(w));
@@ -252,11 +260,12 @@ interface AppState {
   setWordsLevel: (ids: string[], level: MasteryLevel) => Promise<void>;
   /** One skill of a word set by hand to 0, 50 or 100 points (skillsForSetting) */
   /** `meaning` (a meaningKey) sets Meaning for one of a word's meanings only */
-  setWordSkill: (id: string, skill: Skill, value: SkillSetting, meaning?: string) => Promise<void>;
+  /** Both give back what undoes them */
+  setWordSkill: (id: string, skill: Skill, value: SkillSetting, meaning?: string) => Promise<(() => Promise<void>) | undefined>;
   /** Undo of a skill set by hand: the word's progress as it was (LYR-424) */
   restoreWordSkills: (id: string, progress: SkillChanges) => Promise<void>;
   /** All of a word's skills set to one value (the score ring's buttons) */
-  setAllWordSkills: (id: string, value: SkillSetting) => Promise<void>;
+  setAllWordSkills: (id: string, value: SkillSetting) => Promise<(() => Promise<void>) | undefined>;
   /** The same skill of many words set at once */
   setWordsSkill: (ids: string[], skill: Skill, value: SkillSetting) => Promise<void>;
   /**
@@ -267,7 +276,7 @@ interface AppState {
     picked: { word: string; pronunciation?: string; context: WordContext; savedId?: string }[],
     language: string,
     change: PickedChange
-  ) => Promise<void>;
+  ) => Promise<(() => Promise<void>) | undefined>;
   /** Merges a form saved apart into a word, e.g. voulez into veux, keeping its contexts and quiz answers */
   /** Links words as forms of a base word (or unlinks them when baseId is undefined); each stays its own saved word */
   linkForms: (ids: string[], baseId: string | undefined) => Promise<void>;
@@ -1046,9 +1055,11 @@ export const useStore = create<AppState>((set, get) => ({
 
   setWordSkill: async (id, skill, value, meaning) => {
     const now = Date.now();
+    const undo = skillsUndo(get, id);
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForSetting(w, skill, value, now, meaning) }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
+    return undo;
   },
 
   restoreWordSkills: async (id, progress) => {
@@ -1059,9 +1070,11 @@ export const useStore = create<AppState>((set, get) => ({
 
   setAllWordSkills: async (id, value) => {
     const now = Date.now();
+    const undo = skillsUndo(get, id);
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...skillsForAll(w, value, now) }) : w));
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
+    return undo;
   },
 
   setWordsLevel: async (ids, level) => {
@@ -1082,6 +1095,7 @@ export const useStore = create<AppState>((set, get) => ({
       withScoreLevel({ ...w, ...(skill ? skillsForSetting(w, skill, value, now) : skillsForAll(w, value, now)) });
     const byId = new Map<string, WordEntry>();
     const added: WordEntry[] = [];
+    const before = new Map(get().words.map((w) => [w.id, w]));
     let words = get().words;
     const entries = new Map(words.map((w) => [w.id, w]));
     let finder = savedWordFinder(words, language);
@@ -1137,6 +1151,21 @@ export const useStore = create<AppState>((set, get) => ({
       ignoredWords !== current ? persist(IGNORED_WORDS_KEY, () => JSON.stringify(ignoredWords)) : null,
       added.length ? persist(ACTIVITY_KEY, () => JSON.stringify(activity)) : null,
     ]);
+    // Puts the words back as they were, and takes out the ones this saved
+    const changed = new Map(words.flatMap((w) => (before.has(w.id) && before.get(w.id) !== w ? [[w.id, before.get(w.id)!] as const] : [])));
+    const addedIds = new Set(added.map((w) => w.id));
+    const unignored = current.filter((w) => !ignoredWords.includes(w));
+    return async () => {
+      const restored = get().words.filter((w) => !addedIds.has(w.id)).map((w) => changed.get(w.id) ?? w);
+      const ignored = [...get().ignoredWords, ...unignored];
+      const log = added.length ? addActivity(get().activity, { saved: -added.length }, now) : get().activity;
+      set({ words: restored, ignoredWords: ignored, activity: log });
+      await Promise.all([
+        persist(WORDS_KEY, () => JSON.stringify(restored)),
+        unignored.length ? persist(IGNORED_WORDS_KEY, () => JSON.stringify(ignored)) : null,
+        added.length ? persist(ACTIVITY_KEY, () => JSON.stringify(log)) : null,
+      ]);
+    };
   },
 
   linkForms: async (ids, baseId) => {

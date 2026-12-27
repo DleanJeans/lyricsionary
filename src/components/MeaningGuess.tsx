@@ -396,19 +396,17 @@ function KnownWord({ entry, ignoreLanguage, wide, onSetSkills, meaningRef, barRe
     <View style={styles.known}>
       <WordSkillBars
         entry={entry}
-        bare
-        showAll
         meaningRef={meaningRef}
         barRef={barRef}
         totalRef={totalRef}
         totalBarRef={totalBarRef}
         onSetSkill={(skill, value, meaning) => {
           onSetSkills?.();
-          void setWordSkill(entry.id, skill, value, meaning);
+          return setWordSkill(entry.id, skill, value, meaning);
         }}
         onSetAll={(value) => {
           onSetSkills?.();
-          void setAllWordSkills(entry.id, value);
+          return setAllWordSkills(entry.id, value);
         }}
       />
       <TouchableOpacity style={styles.ignore} onPress={ignore} accessibilityRole="button" accessibilityLabel="Ignore this word">

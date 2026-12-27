@@ -23,7 +23,7 @@ describe('a Total bar where the score ring was, percentages beside the names (LY
   });
 
   it('still sets every skill from Total', () => {
-    expect(skills).toContain('Tap to set all skills');
-    expect(skills).toContain("setEditing((e) => (e === 'all' ? null : 'all'))");
+    expect(skills).toContain('label="all skills"');
+    expect(skills).toContain("set('all', () => onSetAll(v))");
   });
 });

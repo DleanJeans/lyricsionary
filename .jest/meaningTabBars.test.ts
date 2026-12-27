@@ -73,7 +73,7 @@ describe('meaning bars', () => {
     const read = (file: string) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     const screen = read('src/screens/WordLookupScreen.tsx');
     expect(screen).toContain('onSetMeaning={setMeaning}');
-    expect(screen).toContain('restoreWordSkills(before.id');
+    expect(screen).toContain("return id ? await setWordSkill(id, 'meaning', value, key) : undefined;");
     expect(read('src/components/WordMeanings.tsx')).toContain('barTapValue(points, half)');
   });
 });

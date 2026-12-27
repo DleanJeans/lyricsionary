@@ -244,7 +244,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const unmergeForm = useStore((s) => s.unmergeForm);
   const deleteWord = useStore((s) => s.deleteWord);
   const setWordSkill = useStore((s) => s.setWordSkill);
-  const restoreWordSkills = useStore((s) => s.restoreWordSkills);
   const setAllWordSkills = useStore((s) => s.setAllWordSkills);
   const ignoredWords = useStore((s) => s.ignoredWords);
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
@@ -1326,10 +1325,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const skillsEntry = existingWord ?? (displayWord
     ? unsavedSkillEntry(displayWord, language, wiktionaryPronunciation.loaded ? pronunciationAudio : undefined, listedKnown)
     : undefined);
-  const saveAndSet = async (set: (id: string) => Promise<void>) => {
+  const saveAndSet = async <T,>(set: (id: string) => Promise<T>): Promise<T | undefined> => {
     if (!existingWord) await handleSave();
     const entry = existingWord ?? findSavedWord(useStore.getState().words, displayWord, language);
-    if (entry) await set(entry.id);
+    return entry ? set(entry.id) : undefined;
   };
 
   // Meanings section: the meanings the contexts use and Wiktionary's other ones
@@ -1363,11 +1362,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         const saved = existingWord ? now.find((w) => w.id === existingWord.id) : findSavedWord(now, displayWord, language);
         id = saved && meaningBars([saved, ...groupMates(now, saved)])[key]?.id;
       }
-      const before = useStore.getState().words.find((w) => w.id === id);
-      if (!before) return undefined;
-      const { quizTypes, skillCarry, refresh, senses } = before;
-      await setWordSkill(before.id, 'meaning', value, key);
-      return () => void restoreWordSkills(before.id, { quizTypes, skillCarry, refresh, senses });
+      return id ? await setWordSkill(id, 'meaning', value, key) : undefined;
     } finally {
       settingMeaningRef.current = false;
     }
@@ -2013,6 +2008,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             bars={bars}
             unsavedPoints={listedKnown ? 100 : 0}
             onSetMeaning={setMeaning}
+            scope={lookupKey ?? ''}
           />
           </View>
 
@@ -2098,7 +2094,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           {skillsEntry && (
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Skills</Text>
-              <WordSkills entry={skillsEntry} onPreview={existingWord ? previewType : undefined} onSetSkill={(skill, value, meaning) => void saveAndSet((id) => setWordSkill(id, skill, value, meaning))} onSetAll={(value) => void saveAndSet((id) => setAllWordSkills(id, value))} />
+              <WordSkills entry={skillsEntry} onPreview={existingWord ? previewType : undefined} onSetSkill={(skill, value, meaning) => saveAndSet((id) => setWordSkill(id, skill, value, meaning))} onSetAll={(value) => saveAndSet((id) => setAllWordSkills(id, value))} />
               {previewNote && <Text style={styles.previewNote}>{previewNote}</Text>}
             </View>
           )}

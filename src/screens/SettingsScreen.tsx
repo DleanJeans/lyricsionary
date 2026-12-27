@@ -25,6 +25,8 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import type { RootTabParamList } from '../types';
 import { isSettingsTab, SETTINGS_TAB_KEY, SETTINGS_TABS, settingsTabsAsPills, type SettingsTab } from '../utils/panelTabs';
 import { settingsBackTarget } from '../utils/settingsNav';
+import { currentLastText } from '../hooks/useLiveTexts';
+import { learnTarget } from '../utils/lastTexts';
 import { useBooks } from '../store/useBooks';
 import { useSettingsTabAsk } from '../store/useSettingsTabAsk';
 import { startLoad } from '../utils/loadTimer';
@@ -82,7 +84,10 @@ function Pane({ shown, children }: { shown: boolean; children: React.ReactNode }
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Settings'>>();
-  const back = () => navigation.navigate(settingsBackTarget(route.params?.from, useBooks.getState().appMode));
+  const back = () => {
+    const to = settingsBackTarget(route.params?.from, learnTarget(null, currentLastText()));
+    navigation.navigate(to.name, to.params);
+  };
 
   // Android's back goes where the arrow does, not to the first tab. A focus effect, not the focus hook,
   // which drew all of Settings again on leaving it

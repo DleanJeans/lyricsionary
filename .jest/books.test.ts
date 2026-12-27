@@ -1,7 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { resplitBookText, splitAfterEtc, splitSentences, trimRunOnContext } from '../src/utils/books/sentences';
 import { countBookWords, EpubError, hashBytes, parseEpub, resolvePath, xhtmlParagraphs } from '../src/utils/books/epub';
-import { counterpartTab, modeOfTab, tabInMode } from '../src/utils/appMode';
 import { wordsToPreload } from '../src/hooks/useBookPreload';
 import { bookLineIndex, sentencePlace } from '../src/utils/books/place';
 
@@ -167,23 +166,6 @@ describe('parseEpub', () => {
   });
 });
 
-describe('Books mode tabs', () => {
-  it('shows Songs, Learn and Editor only in Songs mode, and Books and the reader only in Books mode', () => {
-    expect(['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'Read'].filter((t) => tabInMode(t, 'songs'))).toEqual(['Editor', 'Web', 'Learn', 'Songs', 'Words']);
-    expect(['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'Read'].filter((t) => tabInMode(t, 'books'))).toEqual(['Web', 'Words', 'Books', 'Read']);
-  });
-
-  it('swaps a tab for its counterpart in the other mode, and leaves shared tabs alone', () => {
-    expect(counterpartTab('Learn', 'books')).toBe('Read');
-    expect(counterpartTab('Songs', 'books')).toBe('Books');
-    expect(counterpartTab('Read', 'songs')).toBe('Learn');
-    expect(counterpartTab('Words', 'books')).toBeUndefined();
-    expect(modeOfTab('Books')).toBe('books');
-    expect(modeOfTab('Songs')).toBe('songs');
-    expect(modeOfTab('Words')).toBeUndefined();
-  });
-});
-
 describe('the reader', () => {
   it('preloads each unsaved word once, in reading order, skipping saved words and numbers', () => {
     const words = wordsToPreload([['Es war kein Traum.', 'Kein Traum, 1915!'], ['Es regnet.']], (w) => w === 'war', () => false);
@@ -206,8 +188,6 @@ describe('the books store', () => {
     expect(savedTexts.get('book-1')).toEqual({ bookId: 'book-1', chapters: parsed.chapters });
     useBooks.getState().setPosition('book-1', { chapter: 0, paragraph: 2 });
     expect(bookProgress(useBooks.getState().books[0])).toBe(0.5);
-    useBooks.getState().setAppMode('books');
-    expect(useBooks.getState().appMode).toBe('books');
     await useBooks.getState().deleteBook('book-1');
     expect(useBooks.getState().books).toEqual([]);
     expect(savedTexts.has('book-1')).toBe(false);

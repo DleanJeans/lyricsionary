@@ -90,16 +90,15 @@ def seconds_until_drawn(url):
 
 
 def test_screens():
-    device.launch()
-    wait(r'Books', 120)
+    device.launch('lyricsionary://books')
+    wait(r'No books yet.*', 120)
     device.screenshot('01-books-empty')
     alive('the start')
-    # Books and Snippets are both kept built, one hidden (LYR-493): each switch must show only its own list
-    title_y = tap(r'Snippets').center[1]
+    # The Library's lists are kept built, the others hidden (LYR-493, LYR-494): each switch must show only its own
+    tap(r'Snippets')
     wait(r'Nothing here yet.*', 30)
     device.screenshot('01b-snippets-empty')
-    # The mode switch and the tab bar say Books too: the title is the one level with Snippets
-    device.tap_at(*min(device.find(r'Books'), key=lambda n: abs(n.center[1] - title_y)).center)
+    tap(r'Books')
     wait(r'No books yet.*', 30)
     device.screenshot('01c-books-again')
     alive('Books and Snippets')
@@ -145,7 +144,8 @@ def test_screens():
 def test_import():
     push_books()
     device.launch('lyricsionary://books')
-    tap(r'Import( EPUB)?')
+    tap(r'Add')
+    tap(r'(?s).*Import a book.*')
     pick_file('testbuch-eins.epub')
     wait(r'Import and open', 120)
     device.screenshot('06-import-dialog')

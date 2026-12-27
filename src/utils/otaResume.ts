@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import * as SystemUI from 'expo-system-ui';
-import { BOOK_SCREENS } from './appMode';
 import { navigationRef } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import { getHostedReview } from '../navigation/reviewHost';
@@ -10,7 +9,9 @@ import { flushPendingQuizSaves } from './pendingQuizSaves';
 import { DARK_RELOAD } from './darkReload';
 
 const KEY = '@lyricsionary_ota_resume';
-const SCREENS = ['Editor', 'Web', 'Learn', 'Songs', 'Words', 'Books', 'BookLearn', 'Read'];
+const SCREENS = ['Editor', 'Web', 'Learn', 'Library', 'Songs', 'Words', 'Books', 'Snippets', 'Read'];
+/** Screens that come back without a song: the reader opens what was read last */
+export const NO_SONG_SCREENS = ['Library', 'Books', 'Snippets', 'Read'];
 
 /**
  * The screen to come back to: the one shown, or, over it (Word Details, Settings, Review history), the tab it
@@ -55,7 +56,7 @@ export async function reloadForUpdate({ resume = true }: { resume?: boolean } = 
     // A quiz running in Learn comes back as a quiz, not as the song that only held its screen; a song being read
     // while a review waits comes back as that song (LYR-367)
     if (!resume || (getHostedReview() && !readingSong())) await AsyncStorage.removeItem(KEY);
-    else if (name && BOOK_SCREENS.includes(name)) await AsyncStorage.setItem(KEY, JSON.stringify({ songId: '', screen: name }));
+    else if (name && NO_SONG_SCREENS.includes(name)) await AsyncStorage.setItem(KEY, JSON.stringify({ songId: '', screen: name }));
     else if (songId) {
       const screen = name && SCREENS.includes(name) ? name : 'Learn';
       await AsyncStorage.setItem(KEY, JSON.stringify({ songId, screen }));
@@ -76,6 +77,7 @@ export async function takeOtaResume(): Promise<{ songId: string; screen: string 
     if (!raw) return null;
     await AsyncStorage.removeItem(KEY);
     const { songId, screen } = JSON.parse(raw);
+    // A screen since removed (Books mode's 'BookLearn') comes back as Learn
     return typeof songId === 'string' ? { songId, screen: SCREENS.includes(screen) ? screen : 'Learn' } : null;
   } catch {
     return null;
@@ -85,7 +87,7 @@ export async function takeOtaResume(): Promise<{ songId: string; screen: string 
 /** Opens the remembered song on its screen */
 export function applyOtaResume(resume: { songId: string; screen: string }) {
   const { songs, setCurrentSongId } = useStore.getState();
-  if (BOOK_SCREENS.includes(resume.screen)) {
+  if (NO_SONG_SCREENS.includes(resume.screen)) {
     const nav = navigationRef as any;
     if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: resume.screen });
     else nav.navigate(resume.screen);

@@ -230,8 +230,6 @@ export interface Book {
   notHere?: boolean;
 }
 
-/** Which half of the app shows: songs (Songs, Learn, Editor) or books (Books and the reader) */
-export type AppMode = 'songs' | 'books';
 /** All | Songs | Books | Snippets: where words were saved from (LYR-494) */
 export type TextSource = 'all' | 'songs' | 'books' | 'snippets';
 /** A text that can be opened */
@@ -348,10 +346,9 @@ export type RootTabParamList = {
   Library: undefined;
   Snippets: undefined;
   Songs: { searchQuery?: string } | undefined;
-  /** Books mode's list of books (LYR-187) */
+  /** The Library's list of books (LYR-187) */
   Books: undefined;
-  /** Books mode's reader, Learn's place in Books mode; at: a place to open, e.g. from a word's context */
-  /** Learn in Books mode: Review and Write (LYR-267) */
+  /** The reader, part of Learn (LYR-494); at: a place to open, e.g. from a word's context */
   Read: { bookId?: string; at?: BookPlace; word?: string; openKey?: number; /** A look from a saved context: the reading place isn't saved (utils/books/peek) */ peek?: boolean; from?: { name: string; params?: object } } | undefined;
   Words: undefined;
   WordLookup: {

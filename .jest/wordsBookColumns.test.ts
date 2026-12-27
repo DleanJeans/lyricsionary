@@ -1,16 +1,16 @@
 import { readFileSync } from 'fs';
 import type { WordContext } from '../src/types';
-import { wordsLineContext } from '../src/utils/wordsSource';
+import { wordsLineContext } from '../src/utils/textSource';
 
 const song: WordContext = { context: 'a lyric', songId: 's1', songName: 'Song' };
 const book: WordContext = { context: 'a sentence', bookId: 'b1', bookTitle: 'Book' };
 
-describe('Words in Book mode (LYR-466)', () => {
-  it("shows a book's sentence in Book mode and a song's line otherwise", () => {
-    expect(wordsLineContext([song, book], true)).toBe(book);
-    expect(wordsLineContext([book, song], false)).toBe(song);
-    expect(wordsLineContext([song], true)).toBe(song);
-    expect(wordsLineContext([book], false)).toBe(book);
+describe('Words under Books (LYR-466)', () => {
+  it("shows a book's sentence under Books and a song's line under Songs", () => {
+    expect(wordsLineContext([song, book], 'books')).toBe(book);
+    expect(wordsLineContext([book, song], 'songs')).toBe(song);
+    expect(wordsLineContext([song], 'books')).toBe(song);
+    expect(wordsLineContext([book], 'songs')).toBe(book);
   });
 
   it('heads the columns Sentence and Book, and names the book on its rows', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { bookCountsKey, ensureBookCounts, latestBookCounts } from '../services/bookCounts';
 import { useBooks } from '../store/useBooks';
-import { makeIgnoredWordChecker, useStore } from '../store/useStore';
+import { makeIgnoredWordChecker, useStore, type IgnoredWord } from '../store/useStore';
 import type { WordFrequency } from '../utils/wordFrequency';
 
 /**
@@ -21,9 +21,16 @@ export function useBookFrequencies(enabled: boolean): WordFrequency[] | null {
     };
   }, [enabled, key]);
   const list = enabled ? latestBookCounts() : null;
-  return useMemo(() => {
-    if (!list) return null;
+  return useMemo(() => (list ? withoutIgnored(list, ignored) : null), [list, ignored, version]);
+}
+
+// The same list for every screen showing it, so what's worked out from it is kept
+let shownList: { list: WordFrequency[]; ignored: IgnoredWord[]; result: WordFrequency[] } | null = null;
+
+function withoutIgnored(list: WordFrequency[], ignored: IgnoredWord[]): WordFrequency[] {
+  if (shownList?.list !== list || shownList.ignored !== ignored) {
     const isIgnored = makeIgnoredWordChecker(ignored);
-    return list.filter((w) => !isIgnored(w.word, w.language));
-  }, [list, ignored, version]);
+    shownList = { list, ignored, result: list.filter((w) => !isIgnored(w.word, w.language)) };
+  }
+  return shownList.result;
 }

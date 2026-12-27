@@ -231,7 +231,7 @@ function Summary({ ended, book, chapter, chapterCount, snippetOf }: { ended: { s
   const { closeSummary } = useReadingSession.getState();
   const review = () => {
     closeSummary();
-    startReview({ dueItems: items, startSize: items.length }, { host: 'books' });
+    startReview({ dueItems: items, startSize: items.length });
   };
   return (
     <Dialog

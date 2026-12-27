@@ -56,7 +56,7 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
 
   it('shows Mark 100% and Ignore on hover on Unsaved rows (web), with tooltips, in place of the long press', () => {
     const words = read('src/screens/WordsScreen.tsx');
-    expect(words).toMatch(/renderItem=\{unsaved\s*\? \(info\) => renderFrequencyItem\(info, !inColumn && unsavedTable, true, inColumn, unsavedFromBooks\)/);
+    expect(words).toMatch(/renderItem=\{unsaved\s*\? \(info\) => renderFrequencyItem\(info, !inColumn && unsavedTable, true, inColumn\)/);
     expect(words).toContain("const hoverable = !!hoverActions && Platform.OS === 'web'");
     expect(words).toContain('tip="Mark 100%" onPress={() => actions.mark100(item)}');
     expect(words).toContain('tip="Ignore" onPress={() => actions.ignore(item)}');
@@ -76,7 +76,7 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toContain('{countOnTop && trailing}');
     expect(words).toContain('{!countOnTop && trailing}');
-    expect(words).toContain('renderFrequencyItem(info, false, false, topColumns, booksMode)');
+    expect(words).toContain('renderFrequencyItem(info, false, false, topColumns)');
     expect(words).toMatch(/topColumns \? <View style=\{styles\.topFiltersSort\}>/);
   });
 

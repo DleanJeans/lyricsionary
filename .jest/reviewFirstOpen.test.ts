@@ -74,15 +74,15 @@ describe('Learn > Review opens without building every due word (LYR-290)', () =>
     expect(readFileSync('src/navigation/reviewHost.ts', 'utf8')).not.toContain('buildRestInBackground');
     const learn = readFileSync('src/screens/LearnScreen.tsx', 'utf8');
     const reviewAllDue = learn.slice(learn.indexOf('const reviewAllDue'), learn.indexOf('const allDueStrip'));
-    expect(reviewAllDue).toContain('startSongsReview');
+    expect(reviewAllDue).toContain('startDueReview');
     expect(reviewAllDue).toContain('afterPaint');
     expect(reviewAllDue).not.toMatch(/buildReviewItems|buildRestInBackground/);
-    // Songs' review of every due word (Learn's Quiz, Review's Songs tab) starts from the counts only
+    // The review of every due word (Learn's Quiz, Review's source switch) starts from the counts only
     const source = readFileSync('src/navigation/reviewSource.ts', 'utf8');
-    expect(source).toContain('dueReviewSetup');
+    expect(source).toContain('sourceReviewSetup');
+    expect(readFileSync('src/utils/textSource.ts', 'utf8')).toContain('dueReviewSetup');
     expect(source).not.toMatch(/buildReviewItems|buildRestInBackground/);
-    // Quiz's tap shows that the review is being prepared, and Books' Review shows it until its setup is made
+    // Quiz's tap shows that the review is being prepared
     expect(learn).toContain('<ReviewPreparing />');
-    expect(readFileSync('src/screens/BookLearnScreen.tsx', 'utf8')).toContain('preparing={!review}');
   });
 });

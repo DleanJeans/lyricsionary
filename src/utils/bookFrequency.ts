@@ -1,4 +1,4 @@
-import type { BookChapter } from '../types';
+import type { BookChapter, Snippet, TextSource } from '../types';
 
 /** A chapter as the word counts read a song: one sentence a line, in the book's languages */
 export interface ChapterText {
@@ -10,8 +10,25 @@ export interface ChapterText {
 export const chapterTexts = (languages: string[], chapters: BookChapter[]): ChapterText[] =>
   chapters.map((c) => ({ originalLyrics: c.paragraphs.flat().join('\n'), originalLanguages: languages }));
 
-/** A Top row's "n songs · n lines", or "n chapters · n sentences" for words counted from books */
-export function frequencyCounts(item: { songCount: number; sentenceCount: number }, fromBooks = false): string {
+const UNITS: Record<TextSource, [string, string]> = {
+  all: ['text', 'line'],
+  songs: ['song', 'line'],
+  books: ['chapter', 'sentence'],
+  snippets: ['text', 'line'],
+};
+
+/** A Top row's "n songs · n lines", "n chapters · n sentences" for books, or "n texts · n lines" */
+export function frequencyCounts(item: { songCount: number; sentenceCount: number }, source: TextSource = 'songs'): string {
   const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-  return `${plural(item.songCount, fromBooks ? 'chapter' : 'song')} · ${plural(item.sentenceCount, fromBooks ? 'sentence' : 'line')}`;
+  const [text, line] = UNITS[source];
+  return `${plural(item.songCount, text)} · ${plural(item.sentenceCount, line)}`;
 }
+
+/** A snippet as the word counts read a song: a line of it is a line */
+const snippetChapters = new WeakMap<Snippet, ChapterText>();
+export const snippetTexts = (snippets: Snippet[]): ChapterText[] =>
+  snippets.map((s) => {
+    let text = snippetChapters.get(s);
+    if (!text) snippetChapters.set(s, (text = { originalLyrics: s.text, originalLanguages: [s.language] }));
+    return text;
+  });

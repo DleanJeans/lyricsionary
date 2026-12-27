@@ -32,11 +32,11 @@ function stubWiktionary(english: string[]) {
 
 // Fresh modules, so what one test read from Wiktionary isn't remembered in the next
 let fullFormsFor: typeof import('../src/utils/phraseEntry').fullFormsFor;
-let getWiktionaryBaseForm: typeof import('../src/utils/wiktionary').getWiktionaryBaseForm;
+let readWiktionaryBaseForm: typeof import('../src/utils/wiktionary').readWiktionaryBaseForm;
 
 beforeEach(async () => {
   vi.resetModules();
-  ({ getWiktionaryBaseForm } = await import('../src/utils/wiktionary'));
+  ({ readWiktionaryBaseForm } = await import('../src/utils/wiktionary'));
   ({ fullFormsFor } = await import('../src/utils/phraseEntry'));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -60,6 +60,6 @@ describe('the entry of a French phrase without a page', () => {
 
   it('sets the entry as the base form', async () => {
     stubWiktionary(['maître-mot']);
-    expect(await getWiktionaryBaseForm('maîtres mots', 'French')).toBe('maître-mot');
+    expect(await readWiktionaryBaseForm('maîtres mots', 'French')).toBe('maître-mot');
   });
 });

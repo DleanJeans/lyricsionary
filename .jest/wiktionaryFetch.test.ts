@@ -36,6 +36,16 @@ describe('wiktionaryFetch (LYR-129)', () => {
     for (let i = 1; i < startedAt.length; i++) expect(startedAt[i] - startedAt[i - 1]).toBeGreaterThanOrEqual(100);
   });
 
+  it('puts a request marked next ahead of those waiting (LYR-500)', async () => {
+    const fetchMock = vi.fn(async (_url: string) => ok());
+    vi.stubGlobal('fetch', fetchMock);
+    const all = Promise.all(['a', 'b', 'c'].map((word) => wiktionaryFetch(word)));
+    const next = wiktionaryFetch('base', { next: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all([all, next]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['a', 'base', 'b', 'c']);
+  });
+
   it('stays under the per-minute budget', async () => {
     const fetchMock = vi.fn(async () => ok());
     vi.stubGlobal('fetch', fetchMock);

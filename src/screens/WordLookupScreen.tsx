@@ -36,7 +36,7 @@ import LanguageSelect from '../components/LanguageSelect';
 import { Text, TextInput } from '../components/Text';
 import { WebView } from '../components/WebView';
 import { getChineseSeeTarget } from '../languages/chinese';
-import { getWiktionaryBaseForm, getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
+import { getWiktionaryDefinitions, getWiktionaryLanguage, getWiktionaryPronunciation, hasWiktionaryEntry, wiktionaryPagePath, wiktionaryPagePaths, type WiktionaryDefinition } from '../utils/wiktionary';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { lookupPageIpa } from '../utils/lookupPageIpa';
 import { findPartOfSpeech, normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -87,7 +87,7 @@ import { explainInGoogleFrameUrl, explainInGoogleTabUrl } from '../utils/explain
 import { getScrapeGoogleIpaJS, getScrapeGoogleNumberJS, googleIpaTabUrl, ipaFromCopiedText } from '../utils/scrapeGoogleIpaJS';
 import { findSavedWord, groupMates, hasCapitals, hasSpelling } from '../utils/wordForms';
 import WordForms, { PendingBaseForm } from '../components/WordForms';
-import { autoSetBaseForm, isBaseFormSkipped, skipBaseForm } from '../utils/autoBaseForm';
+import { autoSetBaseForm, baseFormFilled, findBaseForm, isBaseFormSkipped, skipBaseForm } from '../utils/autoBaseForm';
 import UnsavedContextCards, { useUnsavedContexts } from '../components/UnsavedContextCards';
 import { WordFacts } from '../components/WordStanding';
 import AnswerHistory from '../components/AnswerHistory';
@@ -444,7 +444,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     setShowDeleteConfirm(false);
   }, [word]);
 
-  // The base and other forms whose cards the form was filled in with, the only ones Save writes back
+  // The base and other forms whose cards the form was filled in with, the only ones Save writes back: not one
+  // without cards, which can get its meaning after that
   const loadedMatesRef = useRef(new Set<string>());
   // The word (and where it was looked up from) that the form was last filled in for
   const filledLookupRef = useRef<string | undefined>(undefined);
@@ -491,7 +492,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       // The form is filled in again from the saved word, which then is what counts as saved
       formResetRef.current = true;
       setSavedSnapshot(null);
-      loadedMatesRef.current = new Set(existingWord ? groupMates(useStore.getState().words, existingWord).map((m) => m.id) : []);
+      loadedMatesRef.current = new Set(existingWord ? groupMates(useStore.getState().words, existingWord).filter((m) => m.contexts.length).map((m) => m.id) : []);
       if (existingWord) {
         setLanguage(existingWord.language);
         setPronunciation(existingWord.pronunciation || cardIpa?.[0] || '');
@@ -716,11 +717,22 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   useEffect(() => {
     if (!savedWord) return;
     const clean = nothingUnsavedRef.current;
-    void autoSetBaseForm(savedWord.id).then((set) => {
-      if (!set || !clean || !nothingUnsavedRef.current || leftCleanRef.current) return;
+    const { id } = savedWord;
+    let current = true;
+    const refill = () => {
+      if (!current || !clean || !nothingUnsavedRef.current || leftCleanRef.current) return;
       filledLookupRef.current = undefined;
       setRefillCount((count) => count + 1);
+    };
+    void autoSetBaseForm(id).then((set) => {
+      if (!set) return;
+      refill();
+      // A base saved just now gets its meaning a moment later (LYR-500)
+      void baseFormFilled(id).then(refill);
     });
+    return () => {
+      current = false;
+    };
   }, [savedWord?.id, savedWord?.language]);
 
   // A word not saved yet shows the base form it gets once it's saved
@@ -728,7 +740,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   useEffect(() => {
     if (!displayWord || !language || savedWord || isBaseFormSkipped(displayWord, language)) return;
     let cancelled = false;
-    void getWiktionaryBaseForm(displayWord, language).then((base) => {
+    void findBaseForm(displayWord, language, () => !cancelled).then((base) => {
       if (!cancelled && base) setPendingBase({ word: displayWord, language, base });
     });
     return () => {

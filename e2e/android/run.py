@@ -291,11 +291,14 @@ def test_base():
     device.stop()
     kept = device.read_storage()
     device.write_storage(fixtures.form_storage())
-    device.launch('lyricsionary://words')
     late = []
-    for word in fixtures.FORMS:
-        device.launch('lyricsionary://words')
-        tap(rf'(?s).*\b{word}\b.*', 60)
+    for word, language in fixtures.FORMS.items():
+        # Words lists one language at a time, German here
+        if language == 'German':
+            device.launch('lyricsionary://words')
+            tap(rf'(?s).*\b{word}\b.*', 60)
+        else:
+            device.launch(f'lyricsionary://word/{word}?lang={language}')
         opened = time.time()
         shown = base_form_after(40)
         device.screenshot(f'20-base-{word}')
@@ -309,7 +312,6 @@ def test_base():
             note(f'{word} (saved): no base form after 40 s; with the browser opened: {"none" if after is None else f"{time.time() - opened:.0f} s after opening"}')
         else:
             note(f'{word} (saved): base form after {shown:.1f} s')
-        device.back()
     for word, language in fixtures.UNSAVED_FORMS:
         device.launch(f'lyricsionary://word/{word}?lang={language}')
         shown = base_form_after(40)
@@ -317,7 +319,6 @@ def test_base():
         note(f'{word} (not saved): ' + ('no base form after 40 s' if shown is None else f'base form after {shown:.1f} s'))
         if shown is None:
             late.append(word)
-        device.back()
     alive('the base forms')
     device.stop()
     device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_words',)})

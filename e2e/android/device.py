@@ -70,6 +70,9 @@ def wait(pattern, timeout=60):
         found = find(pattern, nodes)
         if found:
             return found[0]
+        # The emulator's own home screen can stop responding while it starts, with its message over the app
+        if find(r"Pixel Launcher isn't responding", nodes):
+            tap_at(*find(r'Wait', nodes)[0].center)
         if time.time() > end:
             seen = [n.text or n.desc for n in nodes if n.text or n.desc]
             raise AssertionError(f'"{pattern}" never showed. On screen: {seen[:40]}')

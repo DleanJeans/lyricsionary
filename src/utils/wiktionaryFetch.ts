@@ -63,10 +63,10 @@ export function wiktionaryRequestsWaiting(): number {
   return queue.length;
 }
 
-/** fetch for Wiktionary URLs, queued and spaced out as described above */
-export function wiktionaryFetch(url: string): Promise<Response> {
+/** fetch for Wiktionary URLs, queued and spaced out as described above; `next` goes ahead of what's waiting */
+export function wiktionaryFetch(url: string, { next = false } = {}): Promise<Response> {
   return new Promise((resolve, reject) => {
-    queue.push({ url, attempt: 0, resolve, reject });
+    queue[next ? 'unshift' : 'push']({ url, attempt: 0, resolve, reject });
     pump();
   });
 }

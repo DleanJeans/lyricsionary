@@ -600,11 +600,11 @@ export function parseDefinitions(response: unknown, language: string): Wiktionar
 
 const definitionRequests = new Map<string, Promise<unknown>>();
 
-function fetchDefinitionResponse(title: string): Promise<unknown> {
+function fetchDefinitionResponse(title: string, next = false): Promise<unknown> {
   const cached = definitionRequests.get(title);
   if (cached) return cached;
 
-  const request = wiktionaryFetch(DEFINITION_API_URL + encodeURIComponent(title))
+  const request = wiktionaryFetch(DEFINITION_API_URL + encodeURIComponent(title), { next })
     .then((res) => {
       // 404 means there's no page for this title
       if (res.status === 404) return null;
@@ -783,28 +783,24 @@ export function parseBaseForm(response: unknown, language: string): string | und
 
 /**
  * The base form to set for a word, following chains of forms to their end. Resolves undefined when the word
- * has none, or its page can't be read.
+ * has none, and rejects when its page can't be read.
  */
-export async function getWiktionaryBaseForm(word: string, language: string): Promise<string | undefined> {
-  const baseOfTitle = async (title: string) => parseBaseForm(await fetchDefinitionResponse(title), language);
-  try {
-    let base = await baseOfTitle(word);
-    // A capitalized word, e.g. first in a line, whose own page is missing
-    if (!base && word !== word.toLowerCase() && !(await fetchDefinitionResponse(word))) base = await baseOfTitle(word.toLowerCase());
-    for (let depth = 1; base && depth < MAX_LEMMA_DEPTH; depth++) {
-      const next = await baseOfTitle(base);
-      if (!next || next === base || next === word) break;
-      base = next;
-    }
-    // A French phrase without a page is a form or spelling of its entry, e.g. maîtres mots of maître-mot
-    if (!base && isFrenchPhrase(word, language) && !(await fetchDefinitionResponse(word))) [base] = await fullFormsFor(word, language);
-    // With no English entry, the language's own Wiktionary may say
-    base ??= await getNativeWiktionaryBaseForm(word, language);
-    return base && base.toLowerCase() !== word.toLowerCase() ? base : undefined;
-  } catch {
-    // No base form is better than a wrong one
-    return undefined;
+export async function readWiktionaryBaseForm(word: string, language: string): Promise<string | undefined> {
+  // Ahead of the other lookups: it takes a few requests one after another, and the open word shows it (LYR-500)
+  const baseOfTitle = async (title: string) => parseBaseForm(await fetchDefinitionResponse(title, true), language);
+  let base = await baseOfTitle(word);
+  // A capitalized word, e.g. first in a line, whose own page is missing
+  if (!base && word !== word.toLowerCase() && !(await fetchDefinitionResponse(word))) base = await baseOfTitle(word.toLowerCase());
+  for (let depth = 1; base && depth < MAX_LEMMA_DEPTH; depth++) {
+    const next = await baseOfTitle(base);
+    if (!next || next === base || next === word) break;
+    base = next;
   }
+  // A French phrase without a page is a form or spelling of its entry, e.g. maîtres mots of maître-mot
+  if (!base && isFrenchPhrase(word, language) && !(await fetchDefinitionResponse(word))) [base] = await fullFormsFor(word, language);
+  // With no English entry, the language's own Wiktionary may say
+  base ??= await getNativeWiktionaryBaseForm(word, language);
+  return base && base.toLowerCase() !== word.toLowerCase() ? base : undefined;
 }
 
 /**

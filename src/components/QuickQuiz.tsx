@@ -189,7 +189,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.link} onPress={openEditor} hitSlop={8} accessibilityRole="button">
-              <Text style={styles.linkText}>Open in Word Editor</Text>
+              <Text style={styles.linkText}>Look up</Text>
             </TouchableOpacity>
           </>
         )}

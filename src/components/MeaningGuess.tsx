@@ -161,7 +161,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
         )}
         {onOpenEditor && (
           <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={openMeanings} accessibilityRole="button">
-            <Text style={styles.checkText}>Open Word Editor</Text>
+            <Text style={styles.checkText}>Look up</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.white} />
           </TouchableOpacity>
         )}

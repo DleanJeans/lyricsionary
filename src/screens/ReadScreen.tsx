@@ -2063,9 +2063,10 @@ export default function ReadScreen() {
       onShow={(word) => setShownMeanings((set) => new Set(set).add(word))}
       onPress={(item) => pressWord(item.paragraph, item.sentence, item.word, 1, true)}
     />
-  ) : (
+  ) : lookupParams ? (
+    // Not without a word: the kept list leaving for the version's column drew an empty Word Editor there (LYR-535)
     wordEditor
-  );
+  ) : null;
 
   return (
     <ScreenWrapper row sidebarHidden={uiHidden || leftOpen}>

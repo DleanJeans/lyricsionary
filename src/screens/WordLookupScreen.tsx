@@ -390,7 +390,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [undoData, setUndoData] = useState<{ block: WordSenseData; index: number } | null>(null);
 
-  const [displayWord, setDisplayWord] = useState(word);
+  // A side panel can draw the editor with no word in it, e.g. while it slides out (LYR-535)
+  const [displayWord, setDisplayWord] = useState(word ?? '');
   // The Look Up card's IPA for this word, used instead of scraping the Wiktionary page
   const cardIpa = routeIpa && routeIpa.length > 0 && displayWord === word ? routeIpa : undefined;
   // Page the Wiktionary tab shows instead of displayWord when it has no entry (e.g. "hab'n" -> "haben")
@@ -424,7 +425,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const findExistingWord = () => (wordId ? words.find((entry) => entry.id === wordId) : findSavedWord(words, displayWord, language));
 
   useEffect(() => {
-    setDisplayWord(word);
+    setDisplayWord(word ?? '');
   }, [word]);
 
   // A form merged into another word before forms were linked opens as a word of its own

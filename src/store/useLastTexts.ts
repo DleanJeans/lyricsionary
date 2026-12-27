@@ -40,6 +40,8 @@ interface LastTextsState {
   /** Once the saved songs and books are loaded, which seed a new list */
   load: (songs: Opened[], books: Opened[]) => Promise<void>;
   record: (kind: TextKind, id: string) => void;
+  /** Drops the text opened last, so the app no longer starts on it: the way out of one that crashes (LYR-535) */
+  forgetLatest: () => Promise<void>;
 }
 
 let loading: Promise<void> | null = null;
@@ -74,5 +76,11 @@ export const useLastTexts = create<LastTextsState>((set, get) => ({
     const texts = withOpened(get().texts, { kind, id, at: Date.now() });
     set({ texts });
     void save(texts);
+  },
+
+  forgetLatest: async () => {
+    const texts = get().texts.slice(1);
+    set({ texts });
+    await save(texts);
   },
 }));

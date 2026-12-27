@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as SplashScreen from 'expo-splash-screen';
@@ -18,10 +18,12 @@ import {
 import { CRASH_UPDATE_TEXT, CrashUpdateResult, downloadUpdateFromCrash } from '../utils/crashUpdate';
 import { clearReviewProgress } from '../utils/reviewProgress';
 import { markStartupCrashed } from '../services/startupProgress';
+import { flushWrites } from '../services/storageWrites';
+import { useLastTexts } from '../store/useLastTexts';
 
 installGlobalCrashHandlers();
 
-const CrashScreen = ({ report, previous, onRetry }: { report: CrashReport; previous: boolean; onRetry: () => void }) => {
+const CrashScreen = ({ report, previous, onRetry, onLibrary }: { report: CrashReport; previous: boolean; onRetry: () => void; onLibrary: () => void }) => {
   const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -64,6 +66,10 @@ const CrashScreen = ({ report, previous, onRetry }: { report: CrashReport; previ
         <Pressable style={[styles.button, styles.outline, updating && { opacity: 0.6 }]} onPress={getUpdate} disabled={updating} accessibilityRole="button" accessibilityLabel="Download update">
           <Ionicons name="cloud-download-outline" size={18} color={Colors.text} />
           <Text style={styles.buttonText}>{updating ? 'Updating…' : 'Update'}</Text>
+        </Pressable>
+        <Pressable style={[styles.button, styles.outline]} onPress={onLibrary} accessibilityRole="button" accessibilityLabel="Open the Library">
+          <Ionicons name="library-outline" size={18} color={Colors.text} />
+          <Text style={styles.buttonText}>Library</Text>
         </Pressable>
         <Pressable style={[styles.button, styles.filled]} onPress={onRetry}>
           <Ionicons name="refresh" size={18} color={Colors.white} />
@@ -138,10 +144,18 @@ export default function CrashGuard({ children }: { children: React.ReactNode }) 
     setAttempt((a) => a + 1);
   }, []);
 
+  // Out of a page that crashes every time it opens: the app no longer starts on the text opened last
+  const openLibrary = useCallback(async () => {
+    await useLastTexts.getState().forgetLatest();
+    await flushWrites();
+    if (Platform.OS === 'web') window.location.assign('/library');
+    else retry();
+  }, [retry]);
+
   return (
     <SafeAreaProvider>
       {report ? (
-        <CrashScreen report={report} previous={previous} onRetry={retry} />
+        <CrashScreen report={report} previous={previous} onRetry={retry} onLibrary={() => void openLibrary()} />
       ) : (
         <Boundary key={attempt} onCrash={setReport}>
           {children}
@@ -164,8 +178,8 @@ const styles = StyleSheet.create({
   section: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 14, marginBottom: 4 },
   stack: { color: Colors.textSecondary, fontSize: 11, fontFamily: 'monospace', lineHeight: 16 },
   updateStatus: { color: Colors.textSecondary, fontSize: 13, textAlign: 'center', paddingTop: 10 },
-  buttons: { flexDirection: 'row', gap: 12, paddingTop: 12 },
-  button: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 12 },
+  button: { flexGrow: 1, flexBasis: 130, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12 },
   outline: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   filled: { backgroundColor: Colors.primary },
   buttonText: { color: Colors.text, fontSize: 15, fontWeight: '600' },

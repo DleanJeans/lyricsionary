@@ -3,22 +3,30 @@ import { readFileSync } from 'node:fs';
 const read = (file: string) => readFileSync(file, 'utf8');
 
 // LYR-524: on Android every switch of tabs laid the shown tab out from nothing, since display: none drops a layout
-describe('hidden tabs on Android', () => {
+describe('hidden tabs on phones', () => {
   const fallback = read('node_modules/@react-navigation/bottom-tabs/lib/module/views/ScreenFallback.js');
 
   it('keep their layout once they have been shown', () => {
-    expect(fallback).toContain("if (!enabled && Platform.OS === 'android')");
+    expect(fallback).toContain("if (!enabled && (Platform.OS === 'android' || Platform.OS === 'ios'))");
     expect(fallback).toContain("hidden && (shown.current ? { opacity: 0 } : { display: 'none' })");
   });
 
   it('stay in place in the native tree: moving one stopped its layout animations halfway', () => {
-    expect(fallback).toContain('style: [style, { zIndex: 0 }, hidden &&');
+    expect(fallback).toContain("style: [style, Platform.OS === 'android' && { zIndex: 0 }, hidden &&");
   });
 
   it('take no taps, are not read out, and let go of the keyboard', () => {
     expect(fallback).toContain("pointerEvents: hidden ? 'none' : 'auto'");
     expect(fallback).toContain("importantForAccessibility: hidden ? 'no-hide-descendants' : 'auto'");
     expect(fallback).toContain('if (hidden && shown.current) Keyboard.dismiss();');
+  });
+
+  // LYR-569: on iPhone, views dropped by display: none are reused with their drag recognizers still on them
+  it('keep the views of the Quiz and Write panes of Learn on iPhone too', () => {
+    const learn = read('src/screens/LearnScreen.tsx');
+    expect(learn).toMatch(/hiddenPane: Platform\.OS === 'ios' \? \{ \.\.\.StyleSheet\.absoluteFillObject, opacity: 0, zIndex: -1 \}/);
+    expect(learn).toContain("pointerEvents={inQuiz ? 'auto' : 'none'}");
+    expect(learn).toContain("pointerEvents={writing ? 'auto' : 'none'}");
   });
 
   it('stay attached, so the page in Web keeps running, but Web does not go on drawing', () => {

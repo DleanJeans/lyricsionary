@@ -11,7 +11,7 @@ import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import Collapse from '../components/Collapse';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { appBack } from '../utils/appBack';
 import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
@@ -854,6 +854,10 @@ export default function LearnScreen() {
   const [writing, setWriting] = useState(false);
   const writeOpened = useRef(false);
   if (writing) writeOpened.current = true;
+  // A kept pane keeps its focused box too: back on the song, iPhone's keyboard goes (LYR-569)
+  useEffect(() => {
+    if (Platform.OS === 'ios' && !writing && !inQuiz) Keyboard.dismiss();
+  }, [writing, inQuiz]);
   // Whatever takes the Display Settings' place closes them: a word, Word Details, Quiz or Write
   useEffect(() => {
     if (!isWide && selectedWord !== null) closeSettings();
@@ -2657,7 +2661,7 @@ export default function LearnScreen() {
       )}
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
-        <View style={inQuiz ? styles.quizPane : styles.hiddenPane}>
+        <View style={inQuiz ? styles.quizPane : styles.hiddenPane} pointerEvents={inQuiz ? 'auto' : 'none'}>
         <QuizAwayContext.Provider value={!inQuiz}>
           {allDueStripShown({ reviewScope: hostedReview.scope, reviewRunning: true, lineQuiz: false, allDueCount }) && allDueStrip}
           <HostedReviewSession
@@ -3165,7 +3169,7 @@ export default function LearnScreen() {
       />
       {/* Write mode over the song, kept once opened so a sentence isn't lost on a look at the song */}
       {writeOpened.current && (
-        <View style={writing ? styles.writePane : styles.hiddenPane}>
+        <View style={writing ? styles.writePane : styles.hiddenPane} pointerEvents={writing ? 'auto' : 'none'}>
           <WriteMode
             songLanguage={song.originalLanguages?.[0]}
             modeSwitch={<LearnModeSwitch mode="write" disabledModes={(namesHidden && placeholderSong === song.id) || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />}
@@ -3293,7 +3297,9 @@ const styles = StyleSheet.create({
   videoWrap: { marginHorizontal: 16, marginTop: 4 },
   timingRow: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
-  hiddenPane: { display: 'none' },
+  // iPhone keeps a hidden pane's views, see-through: display: none hands them to Fabric to reuse with their drag
+  // recognizers still on, which then take drags on other text (LYR-569)
+  hiddenPane: Platform.OS === 'ios' ? { ...StyleSheet.absoluteFillObject, opacity: 0, zIndex: -1 } : { display: 'none' },
   // Review's source switch, pulled up under the mode switch's row
   headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 40, elevation: 20, backgroundColor: Colors.background },

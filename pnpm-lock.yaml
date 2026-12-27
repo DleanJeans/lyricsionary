@@ -164,7 +164,7 @@ settings:
 
 patchedDependencies:
   '@react-native-async-storage/async-storage@2.2.0': 2f24eb5345b167f0f84f7421014da29079f3efbbb7782b4795a5fadf697740db
-  '@react-navigation/bottom-tabs@7.15.9': 026c104c8ab88baab635f71f08636987469b6bda7e57dc8edc5e5fb578931fee
+  '@react-navigation/bottom-tabs@7.15.9': 0e0046d6d33cd313d646833e8e514e128f2aae3e929dd3d273de93233e027113
   expo@55.0.19: 7fe86fc55d45f27720ff0ec76fc0c3667f9efe01186cec2f8ed1add239c54c67
   react-native-reanimated@4.2.1: 428d2a5ef638be3d14d4875003c1a0ce909379f1040a94576b782bfe0bae2a91
   rn-emoji-keyboard@1.7.0: ddfbedbd111ca38641db22a844152480c6f13fb9d4d82f62ac173340671c3877
@@ -187,7 +187,7 @@ importers:
         version: 17.0.0(expo@55.0.19)(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)
       '@react-navigation/bottom-tabs':
         specifier: ^7.15.9
-        version: 7.15.9(patch_hash=026c104c8ab88baab635f71f08636987469b6bda7e57dc8edc5e5fb578931fee)(41dd72b84cdb076e01db0a33b51fe5e5)
+        version: 7.15.9(patch_hash=0e0046d6d33cd313d646833e8e514e128f2aae3e929dd3d273de93233e027113)(41dd72b84cdb076e01db0a33b51fe5e5)
       '@react-navigation/drawer':
         specifier: ^7.9.9
         version: 7.9.9(c285add18af8af2c300f23b503bd7633)
@@ -6318,7 +6318,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.14
 
-  '@react-navigation/bottom-tabs@7.15.9(patch_hash=026c104c8ab88baab635f71f08636987469b6bda7e57dc8edc5e5fb578931fee)(41dd72b84cdb076e01db0a33b51fe5e5)':
+  '@react-navigation/bottom-tabs@7.15.9(patch_hash=0e0046d6d33cd313d646833e8e514e128f2aae3e929dd3d273de93233e027113)(41dd72b84cdb076e01db0a33b51fe5e5)':
     dependencies:
       '@react-navigation/elements': 2.9.14(@react-navigation/native@7.2.2(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0))(react-native-safe-area-context@5.6.2(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0))(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)
       '@react-navigation/native': 7.2.2(react-native@0.83.6(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.85.2(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.14)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0)

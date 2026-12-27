@@ -26,13 +26,18 @@ export interface AccountStatusInput {
 
 export type StatusTone = 'muted' | 'busy' | 'warning' | 'ok';
 
+/** Signed out on a narrow sidebar, the text goes under the avatar rather than wrapping beside it (LYR-510) */
+export function textGoesUnder(boxWidth: number, textWidth: number, avatarWidth: number, gap: number): boolean {
+  return boxWidth > 0 && textWidth > 0 && avatarWidth + gap + textWidth > boxWidth;
+}
+
 /** The account row's second line and the colour of its dot */
 export function accountStatus(s: AccountStatusInput): { text: string; tone: StatusTone } {
   const account = shownAccount(s.user, s.cachedUser, s.authReady);
-  if (!account) return { text: s.authReady ? 'Sign in to back up and sync' : 'Checking account…', tone: s.authReady ? 'muted' : 'busy' };
+  if (!account) return { text: s.authReady ? 'Sign in to sync' : 'Checking account…', tone: s.authReady ? 'muted' : 'busy' };
   // Remembered account, sign-in not confirmed yet: slow, or no internet
   if (!s.user) return { text: s.error && isOfflineError(s.error) ? 'Offline' : 'Loading…', tone: s.error && isOfflineError(s.error) ? 'warning' : 'busy' };
   if (s.syncing) return { text: 'Syncing…', tone: 'busy' };
-  if (s.error) return { text: isOfflineError(s.error) ? 'Offline, will sync later' : "Couldn't sync", tone: 'warning' };
+  if (s.error) return { text: isOfflineError(s.error) ? 'Offline, syncs later' : "Couldn't sync", tone: 'warning' };
   return s.lastSyncAt ? { text: `Synced ${s.ago(s.lastSyncAt)}`, tone: 'ok' } : { text: 'Not synced yet', tone: 'ok' };
 }

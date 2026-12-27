@@ -16,13 +16,13 @@ describe('Account status', () => {
 
   it('shows Not signed in only once Firebase says nobody is', () => {
     expect(shownAccount(null, me, true)).toBeNull();
-    expect(accountStatus(base).text).toBe('Sign in to back up and sync');
+    expect(accountStatus(base).text).toBe('Sign in to sync');
     expect(accountStatus({ ...base, authReady: false }).text).toBe('Checking account…');
   });
 
   it('keeps syncing for a slow connection and warns for no internet once signed in', () => {
     expect(accountStatus({ ...base, user: me, syncing: true }).text).toBe('Syncing…');
-    expect(accountStatus({ ...base, user: me, error: 'unavailable' })).toEqual({ text: 'Offline, will sync later', tone: 'warning' });
+    expect(accountStatus({ ...base, user: me, error: 'unavailable' })).toEqual({ text: 'Offline, syncs later', tone: 'warning' });
     expect(accountStatus({ ...base, user: me, error: 'permission-denied' }).text).toBe("Couldn't sync");
     expect(accountStatus({ ...base, user: me, lastSyncAt: 1 }).text).toBe('Synced 2 min ago');
   });

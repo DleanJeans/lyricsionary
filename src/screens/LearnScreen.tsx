@@ -654,6 +654,7 @@ export default function LearnScreen() {
   const autoPlayAudio = useStore((s) => s.autoPlayAudio);
   const setPortugueseVariant = useStore((s) => s.setPortugueseVariant);
   const toggleAutoPlayAudio = useStore((s) => s.toggleAutoPlayAudio);
+  const toggleAutoSave = useStore((s) => s.toggleAutoSave);
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
   const spotify = useSpotifyLyricsSync(song, originalLines, musicOn);
@@ -1407,7 +1408,9 @@ export default function LearnScreen() {
   };
   const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
   const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
-  // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave)
+  // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave),
+  // unless Auto save is off
+  const autoSave = useStore((s) => s.autoSave);
   const tapSource = useMemo(() => (song ? { songId: song.id, songName: song.songName } : null), [song?.id, song?.songName]);
   const { fetchingWord, justSavedWord } = useTapAutoSave({
     word: selectedWord,
@@ -1418,6 +1421,7 @@ export default function LearnScreen() {
     languages: activeLanguages,
     saved: selectedWordSaved,
     ignored: selectedWordIgnored,
+    autoSave,
     source: tapSource,
     isKorean: isKoreanSong,
     elidedStartsOf,
@@ -1462,11 +1466,11 @@ export default function LearnScreen() {
     enabled: !isWide || !(inQuiz || writing),
     coolingDown: quizCooling || quizGivenAway,
     givenAway: quizGivenAway,
-    unsavable: selectedWordIgnored || (!!selectedWord && isListedWord(selectedWord, song?.originalLanguages?.[0] ?? '')),
+    unsavable: selectedWordIgnored || (!autoSave && !guessEntry) || (!!selectedWord && isListedWord(selectedWord, song?.originalLanguages?.[0] ?? '')),
     loading: !!selectedWord && fetchingWord === selectedWord,
   });
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
-  const guessHidden = selectedWord && ((isWide ? guess.step === 'loading' : !selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
+  const guessHidden = selectedWord && ((isWide ? guess.step === 'loading' : autoSave && !selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
 
   const lyricLevels = useLyricLevels();
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
@@ -2989,6 +2993,8 @@ export default function LearnScreen() {
       onToggleAutoLineByLine={toggleAutoLineByLine}
       autoPlayAudio={autoPlayAudio}
       onToggleAutoPlayAudio={toggleAutoPlayAudio}
+      autoSave={autoSave}
+      onToggleAutoSave={toggleAutoSave}
       portugueseVariant={portugueseVariant}
       onTogglePortugueseVariant={() => setPortugueseVariant(portugueseVariant === 'br' ? 'pt' : 'br')}
       showMasteryLevelColors={showMasteryLevelColors}

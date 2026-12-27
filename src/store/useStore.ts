@@ -118,7 +118,7 @@ export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): (word: stri
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
 // current song's selected translation languages.
-const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'portugueseVariant'] as const;
+const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'autoSave', 'portugueseVariant'] as const;
 export type LearnSettings = Pick<AppState, (typeof LEARN_SETTINGS)[number]>;
 
 interface AppState {
@@ -172,6 +172,8 @@ interface AppState {
   quietKnownWords: boolean;
   autoLineByLine: boolean;
   autoPlayAudio: boolean;
+  /** Learn: a tapped word is saved at Seen with its line; off, only its card or Word Editor saves it */
+  autoSave: boolean;
   portugueseVariant: PortugueseVariant;  // Which Portuguese IPA goes first: Brazilian or European
   matchedSongsSearchQuery: string | null;
   matchedSongsCount: number;
@@ -220,6 +222,7 @@ interface AppState {
   toggleAutoLineByLine: () => void;
   setPortugueseVariant: (variant: PortugueseVariant) => void;
   toggleAutoPlayAudio: () => void;
+  toggleAutoSave: () => void;
   loadLearnSettings: () => Promise<void>;
 
   // Word actions
@@ -404,6 +407,7 @@ export const useStore = create<AppState>((set, get) => ({
   quietKnownWords: true,
   autoLineByLine: true,
   autoPlayAudio: false,
+  autoSave: true,
   portugueseVariant: 'br',
   matchedSongsSearchQuery: null,
   matchedSongsCount: 0,
@@ -567,6 +571,7 @@ export const useStore = create<AppState>((set, get) => ({
   toggleAutoLineByLine: () => setLearnSettings({ autoLineByLine: !get().autoLineByLine }),
   setPortugueseVariant: (portugueseVariant) => setLearnSettings({ portugueseVariant }),
   toggleAutoPlayAudio: () => setLearnSettings({ autoPlayAudio: !get().autoPlayAudio }),
+  toggleAutoSave: () => setLearnSettings({ autoSave: !get().autoSave }),
 
   loadLearnSettings: async () => {
     try {

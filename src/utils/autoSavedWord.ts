@@ -60,3 +60,12 @@ export function tapChanges<C, A>(
     ...(found.word !== entry.word && found.word === entry.word.toLowerCase() ? { word: found.word } : {}),
   };
 }
+
+/**
+ * What a tap on a word does: look it up to save it ('save'), look it up to add its line to the entry its card
+ * just saved with Auto save off ('fromCard'), or nothing.
+ */
+export function tapRun(autoSave: boolean, saved: boolean, sameUnsavedTap: boolean, entry: { contexts: unknown[] } | undefined): 'save' | 'fromCard' | 'none' {
+  if (!saved) return autoSave ? 'save' : 'none';
+  return !autoSave && sameUnsavedTap && awaitsTapContext(entry, false) ? 'fromCard' : 'none';
+}

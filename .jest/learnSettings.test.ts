@@ -22,6 +22,7 @@ describe('Learn settings', () => {
     store.setShowIpa(false);
     store.toggleShowSections();
     store.toggleReverseLyrics();
+    store.toggleAutoSave();
     await flush();
 
     expect(JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}')).toEqual({
@@ -41,6 +42,7 @@ describe('Learn settings', () => {
       framePadding: 5,
       autoLineByLine: true,
       autoPlayAudio: false,
+      autoSave: false,
       portugueseVariant: 'br',
       showMeaning: false,
     });

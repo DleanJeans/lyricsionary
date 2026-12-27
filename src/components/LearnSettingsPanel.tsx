@@ -58,6 +58,8 @@ interface LearnSettingsPanelProps {
   onToggleAutoLineByLine: () => void;
   autoPlayAudio: boolean;
   onToggleAutoPlayAudio: () => void;
+  autoSave: boolean;
+  onToggleAutoSave: () => void;
   portugueseVariant: PortugueseVariant;
   onTogglePortugueseVariant: () => void;
   showMasteryLevelColors: boolean;
@@ -135,6 +137,8 @@ export default function LearnSettingsPanel({
   portugueseVariant,
   onTogglePortugueseVariant,
   onToggleAutoPlayAudio,
+  autoSave,
+  onToggleAutoSave,
   showMasteryLevelColors,
   onToggleShowMasteryLevelColors,
   showSections,
@@ -306,6 +310,13 @@ export default function LearnSettingsPanel({
                 icon={<Ionicons name="checkmark-done-outline" size={18} color={chipIconColor(quietKnownWords)} />}
                 on={quietKnownWords}
                 onPress={onToggleQuietKnownWords}
+              />
+              {/* A tapped word is saved at Seen; off, it's saved only from its card */}
+              <Chip
+                label="Auto save"
+                icon={<Ionicons name="bookmark-outline" size={18} color={chipIconColor(autoSave)} />}
+                on={autoSave}
+                onPress={onToggleAutoSave}
               />
               {/* A tapped word shows only its line (1 by 1) while its card is open */}
               <Chip

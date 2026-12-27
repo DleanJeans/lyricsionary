@@ -7,7 +7,7 @@ import { getRomanceBaseWord } from '../languages/romance';
 import { findSavedWord } from '../utils/wordForms';
 import { isWordIgnored, useStore } from '../store/useStore';
 import type { WordContext } from '../types';
-import { awaitsTapContext, markAutoSaved, savedTapAfter, tapChanges } from '../utils/autoSavedWord';
+import { awaitsTapContext, markAutoSaved, savedTapAfter, tapChanges, tapRun } from '../utils/autoSavedWord';
 import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
 import { makeKnownListChecker } from '../utils/knownList';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -37,6 +37,8 @@ export interface TapAutoSaveParams {
   /** The word is saved already (as the screen finds it) or ignored: nothing is saved */
   saved: boolean;
   ignored: boolean;
+  /** Off: a tap saves nothing; a word then saved from its card while selected still gets its line */
+  autoSave?: boolean;
   /** The song or book place it's saved from; null while there's none to save it into */
   source: TapSource | null;
   isKorean?: boolean;
@@ -69,6 +71,7 @@ export function useTapAutoSave({
   languages: activeLanguages,
   saved: selectedWordSaved,
   ignored: selectedWordIgnored,
+  autoSave = true,
   source,
   isKorean = false,
   elidedStartsOf,
@@ -88,19 +91,27 @@ export function useTapAutoSave({
   }, [selectedWord]);
   // The tap whose word was saved, so it isn't saved again when deleted while it stays selected
   const savedTapRef = useRef<string | null>(null);
+  // With auto save off, the tap whose word isn't saved yet, to give it its line if its card saves it
+  const unsavedTapRef = useRef<string | null>(null);
   useEffect(() => {
     const tap = selectedWord ? tapKey(selectedWord, selectedLineIndex, selectedOccurrence) : null;
     const savedBefore = !!tap && savedTapRef.current === tap;
     savedTapRef.current = savedTapAfter(savedTapRef.current, tap, selectedWordSaved, selectedWordIgnored);
-    if (!selectedWord || selectedWordSaved || selectedWordIgnored || !songLanguage || !source) return;
+    const unsavedTap = unsavedTapRef.current;
+    unsavedTapRef.current = !autoSave && !selectedWordSaved ? tap : null;
+    if (!selectedWord || selectedWordIgnored || !songLanguage || !source) return;
+    // With auto save off: only a word its card just saved, with no line yet, is looked up
+    const run = tapRun(autoSave, selectedWordSaved, unsavedTap === tap, findSavedWord(useStore.getState().words, selectedWord, songLanguage));
+    if (run === 'none') return;
+    const fromCard = run === 'fromCard';
     // Deleted (e.g. in Word Details, opened over Learn) while this tap still has it selected: left unsaved
     if (savedBefore) return;
     // A word on the known list, e.g. marked known by a vocabulary test, isn't saved by a tap: only its card's
     // Save word or level picker saves it, at 100% on every skill
-    if (makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;
+    if (!fromCard && makeKnownListChecker(useStore.getState().knownLists)(selectedWord, songLanguage)) return;
     // An elided word, e.g. j'vois or l'abîme, isn't saved whole: its parts are tapped and saved on their own
-    if (elidedStartsOf(selectedWord).length > 1) return;
-    const job = { word: selectedWord, cancelled: false, savedFromCard: false };
+    if (!fromCard && elidedStartsOf(selectedWord).length > 1) return;
+    const job = { word: selectedWord, cancelled: false, savedFromCard: fromCard };
     if (wordFetchRef) wordFetchRef.current = job;
     const loadingKey = tapKey(selectedWord, selectedLineIndex, selectedOccurrence);
     onLoading?.(loadingKey, true);

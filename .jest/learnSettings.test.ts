@@ -39,7 +39,7 @@ describe('Learn settings', () => {
       highlightNewWords: false,
       quietKnownWords: true,
       annotationGap: 1.5,
-      framePadding: 5,
+      framePadding: 3,
       autoLineByLine: true,
       autoPlayAudio: false,
       autoSave: false,

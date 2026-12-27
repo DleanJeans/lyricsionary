@@ -1,4 +1,5 @@
 import React, { type ReactElement, type ReactNode } from 'react';
+import { spaceBetween } from '../utils/frameGeometry';
 import { ActivityIndicator, I18nManager, type LayoutChangeEvent, Platform, Pressable, StyleSheet, type TextStyle, View, Text as SpanText } from 'react-native';
 import { webHoldProps } from '../utils/webHold';
 import { Text } from './Text';
@@ -158,9 +159,14 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   // The frame around a selected, picked or dragged over word (LYR-463), put in a box that hugs the word's text
   const spaceWidth = fontSize * (wideWordSpacing ? 0.9 : 0.35);
   // `edges`: the punctuation and footnote mark around the word, kept outside the frame
-  const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle; part?: number; parts?: number }): ReactNode =>
+  const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle; part?: number; parts?: number; letters?: string }): ReactNode =>
     picks || selected ? (
-      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} padding={framePadding} {...edges} />
+      <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} padding={framePadding} fontSize={fontSize}
+        space={input.justifyGap ?? spaceBetween(fontSize, wideWordSpacing)}
+        // Tokens with no space between them, e.g. CJK words or a hyphen and its words
+        tightBefore={!!textWords[ink.token - 1]?.trim() || (edges?.part ?? 0) > 0}
+        tightAfter={!!textWords[ink.token + 1]?.trim() || (edges?.part ?? 0) < (edges?.parts ?? 1) - 1}
+        {...edges} />
     ) : null;
   const hidden = input.hideMeaningOf?.toLowerCase();
   const guessing = (word: string) => !!hidden && word.toLowerCase() === hidden;
@@ -542,11 +548,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         );
                       })}
                       </Text>
-                      {outline(partInks[pi], selectedParts[pi], { part: pi, parts: elisionParts.length, leading: pi === 0 ? leading : '', trailing: pi === elisionParts.length - 1 ? trailing : '', textStyle: { ...font, fontSize, lineHeight: lineH } })}
+                      {outline(partInks[pi], selectedParts[pi], { part: pi, parts: elisionParts.length, letters: displayPart, leading: pi === 0 ? leading : '', trailing: pi === elisionParts.length - 1 ? trailing : '', textStyle: { ...font, fontSize, lineHeight: lineH } })}
                     </View>
                   );
                 })}
-                {isWholeSelected && outline({ word: cleanedWord.toLowerCase(), token: i }, true, { leading, trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
+                {isWholeSelected && outline({ word: cleanedWord.toLowerCase(), token: i }, true, { letters: word, leading, trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
               </View>
             </View>
           );
@@ -725,7 +731,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                     </Text>
                   </View>
                 ))}
-                {outline(ink, !!isSelected, { ...edgePunctuation, textStyle: { ...font, fontSize, lineHeight: lineH } })}
+                {outline(ink, !!isSelected, { ...edgePunctuation, letters: word, textStyle: { ...font, fontSize, lineHeight: lineH } })}
               </View>
             );
           }
@@ -861,7 +867,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                 </>
               ))}
             </Text>
-            {!!cleanedWord && outline(ownInk, !!isSelected, { leading: edgePunctuation.leading, trailing: edgePunctuation.trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
+            {!!cleanedWord && outline(ownInk, !!isSelected, { letters: edgePunctuation.core, leading: edgePunctuation.leading, trailing: edgePunctuation.trailing, textStyle: { ...font, fontSize, lineHeight: lineH } })}
             </View>
           </View>
         );

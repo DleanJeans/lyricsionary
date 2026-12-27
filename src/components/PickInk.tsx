@@ -3,6 +3,7 @@ import { View, type TextStyle } from 'react-native';
 import { Text } from './Text';
 import { Colors, Tint } from '../constants/theme';
 import { FRAME_PADDING_DEFAULT } from '../utils/framePadding';
+import { frameHeight, frameSide, TIGHT_SIDE } from '../utils/frameGeometry';
 import { gapToNext, type FrameBox } from '../utils/frameGap';
 import type { WordPicks } from '../utils/wordPicks';
 
@@ -95,7 +96,7 @@ function useGap(picks: WordPicks<any> | undefined, line: number, token: number, 
  * over, whose frames are open towards each other and reach over the space between, so they read as one. It sits over the
  * word's text without taking room, so nothing moves when it shows.
  */
-export function WordOutline({ picks, word, line, token, part = 0, parts = 1, selected, height, reach, rtl, leading, trailing, textStyle, padding = FRAME_PADDING_DEFAULT }: {
+export function WordOutline({ picks, word, line, token, part = 0, parts = 1, selected, height, reach, rtl, leading, trailing, textStyle, padding = FRAME_PADDING_DEFAULT, letters = word, fontSize, space, tightBefore, tightAfter }: {
   picks?: WordPicks<any>;
   word: string;
   line: number;
@@ -115,6 +116,14 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
   textStyle?: TextStyle;
   /** Display Settings' Selection padding */
   padding?: number;
+  /** The word as written, whose ascenders and descenders the frame fits */
+  letters?: string;
+  fontSize: number;
+  /** The space to the next word */
+  space: number;
+  /** No space on that side, e.g. before a hyphen */
+  tightBefore?: boolean;
+  tightAfter?: boolean;
 }) {
   const subscribe = useCallback((listener: () => void) => (picks ? picks.onWord(word, line, listener) : () => {}), [picks, word, line]);
   const shapeOf = () => outlineShape(picks, word, line, token, selected, part, parts);
@@ -128,8 +137,10 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
   const before = !openBefore && leading ? leading : '';
   const after = !openAfter && trailing ? trailing : '';
   // Next to punctuation or a mark the side stays close, so it doesn't cover them
-  const tight = Math.min(padding, TIGHT_OUTSET);
-  const rise = Math.min(padding, MAX_VERTICAL_PADDING) - BASE_PADDING;
+  const outset = frameSide(padding, space);
+  const beforeSide = before || tightBefore ? TIGHT_SIDE : outset;
+  const afterSide = after || tightAfter ? TIGHT_SIDE : outset;
+  const tall = frameHeight({ letters, fontSize, lineHeight: height, padding, joined: openBefore || openAfter });
   // A little past the next frame's start: sides that only touch leave a hairline where the phone rounds them
   const towards = -(gap === null ? reach : gap + SEAM_OVERLAP);
   // Every width and corner is given in both states: a phone that only drops one of them can leave a side that
@@ -144,12 +155,10 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
       style={{
         position: 'absolute',
         // Only the side towards the word after reaches: the one towards the word before is met by its frame
-        left: openLeft ? (rtl ? towards : 0) : -((rtl ? after : before) ? tight : padding),
-        right: openRight ? (rtl ? 0 : towards) : -((rtl ? before : after) ? tight : padding),
-        // A little short of the top at little padding: the meaning and IPA above a word overlap its line box.
-        // Taller stops at MAX_VERTICAL_PADDING: past it the translation below would paint over the frame
-        bottom: -rise,
-        height: height - 4 + 2 * rise,
+        left: openLeft ? (rtl ? towards : 0) : -(rtl ? afterSide : beforeSide),
+        right: openRight ? (rtl ? 0 : towards) : -(rtl ? beforeSide : afterSide),
+        bottom: tall.bottom,
+        height: tall.height,
         borderColor: Colors.selectionOutline,
         borderTopWidth: OUTLINE_WIDTH,
         borderBottomWidth: OUTLINE_WIDTH,
@@ -183,7 +192,3 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
 const OUTLINE_WIDTH = 1.5;
 const OUTLINE_RADIUS = 6;
 const SEAM_OVERLAP = 1;
-/** The padding at which the frame's bottom sits on the line box's */
-const BASE_PADDING = 3;
-const TIGHT_OUTSET = 2;
-const MAX_VERTICAL_PADDING = 5;

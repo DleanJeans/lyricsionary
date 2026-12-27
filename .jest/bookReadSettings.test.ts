@@ -14,7 +14,7 @@ const learn = {
   showIpaBrackets: true,
   wideWordSpacing: false,
   annotationGap: 1.5,
-  framePadding: 5,
+  framePadding: 3,
   highlightNewWords: false,
   quietKnownWords: true,
   showMasteryLevelColors: true,

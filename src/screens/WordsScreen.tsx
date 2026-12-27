@@ -1873,7 +1873,7 @@ const styles = StyleSheet.create({
   // With the source switch: both sides grow alike so the view switch stays centered while there's
   // room, and the row wraps rather than overlap when there isn't
   titleRowWrap: { flexWrap: 'wrap' },
-  sourceRow: { flexDirection: 'row', marginBottom: 10 },
+  sourceRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 10 },
   titleSideWithSource: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 236, flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleSideEnd: { width: 'auto', flexGrow: 1, flexBasis: 0, minWidth: 40 },
   titleCenterFit: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },

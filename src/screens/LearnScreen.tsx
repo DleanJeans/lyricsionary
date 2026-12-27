@@ -150,7 +150,7 @@ import WordSheet, { SETTINGS_SHEET } from '../components/WordSheet';
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import Dictation from '../components/Dictation';
 import SayLine from '../components/SayLine';
-import { SAY_LINE_TYPE } from '../utils/sayLine';
+import { linePoints, SAY_LINE_TYPE, sayLineWords } from '../utils/sayLine';
 import SplitPhraseHint from '../components/SplitPhraseHint';
 import { findSavedWord, hasExactSpelling, hasSpelling, isCapitalizedWord, spellingsOf } from '../utils/wordForms';
 import { withPreferredVariant } from '../languages/portuguese';
@@ -2415,13 +2415,14 @@ export default function LearnScreen() {
     />
   ) : null;
 
+  const findEntryIn = (text: string) => (word: string) => ctxFor(wordLanguagesOf(text, word)).findSavedEntry(word);
   const sayLineText = sayLineIndex !== null ? lines[sayLineIndex]?.original : undefined;
   const sayLinePanel = sayLineIndex !== null && sayLineText?.trim() ? (
     <SayLine
       key={sayLineIndex}
       line={sayLineText}
       language={lineLanguagesOf(sayLineText)?.[0] ?? song?.originalLanguages?.[0] ?? ''}
-      findEntry={(word) => ctxFor(wordLanguagesOf(sayLineText, word)).findSavedEntry(word)}
+      findEntry={findEntryIn(sayLineText)}
       onPlay={musicOn && spotify.timings === 'ready' ? () => void spotify.playLine(sayLineIndex) : undefined}
       onSaid={(ids) => void recordLineAnswer(SAY_LINE_TYPE, ids.map((id) => ({ id, correct: true })), sayLineText)}
       onClose={() => setSayLineIndex(null)}
@@ -2798,6 +2799,7 @@ export default function LearnScreen() {
           maxHeight={lineMenuMax}
           onSize={(height, screen) => setLineMenuSize({ height, screen })}
           onSay={inQuiz || isLineIgnored(song, lines[heldLine].original) ? undefined : () => openSayLine(heldLine)}
+          sayPoints={linePoints(sayLineWords(lines[heldLine].original, findEntryIn(lines[heldLine].original), Date.now()))}
           onCopy={() => copyLine(heldLine)}
           onEditLine={() => navigation.navigate('Editor', { songId: song.id, lineIndex: heldLine, lineKey: Date.now() })}
           ignored={isLineIgnored(song, lines[heldLine].original)}

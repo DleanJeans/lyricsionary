@@ -9,6 +9,8 @@ interface Props {
   onClose: () => void;
   /** Opens Say the line for it (LYR-211); left out for an ignored line */
   onSay?: () => void;
+  /** The Speaking points saying the whole line right would add now */
+  sayPoints?: number;
   onCopy: () => void;
   onEditLine: () => void;
   /** Whether the line is left out of learning */
@@ -34,14 +36,22 @@ interface Props {
  * What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation). The line itself
  * is the only one left in the lyrics, right over the menu (LYR-585)
  */
-export default function LineActionSheet({ visible, translationLanguages, onClose, onSay, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage, maxHeight, onSize }: Props) {
+export default function LineActionSheet({ visible, translationLanguages, onClose, onSay, sayPoints = 0, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage, maxHeight, onSize }: Props) {
   const pick = (action: () => void) => () => {
     onClose();
     action();
   };
   return (
     <ActionSheet visible={visible} onClose={onClose} clear maxHeight={maxHeight} onSize={onSize}>
-      {onSay && <SheetAction icon="mic-outline" label="Say this line" onPress={pick(onSay)} />}
+      {onSay && (
+        <SheetAction
+          icon="mic-outline"
+          label="Say this line"
+          pill={sayPoints > 0 ? `+${sayPoints}` : undefined}
+          spoken={sayPoints > 0 ? `Say this line, up to ${sayPoints} Speaking points` : undefined}
+          onPress={pick(onSay)}
+        />
+      )}
       <SheetAction icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
       <SheetAction icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
       <SheetAction

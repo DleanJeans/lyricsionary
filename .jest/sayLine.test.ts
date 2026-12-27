@@ -3,7 +3,7 @@ import { join } from 'path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { listenOptions, listenWith } from '../src/services/speechRecognition';
 import type { WordEntry } from '../src/types';
-import { heardWord, liveSaid, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
+import { heardWord, linePoints, liveSaid, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
 import { afterTypeAnswer, setSpeakingOff, skillPoints, skillType, type SkillWord } from '../src/utils/skills';
 import { lineAnswerChanges } from '../src/utils/wordQuiz';
 
@@ -49,6 +49,19 @@ describe('Say the line (LYR-211)', () => {
     const words = sayLineWords(`${LINE} Regen`, (w) => saved.get(w), now);
     expect(words.map((w) => w.text)).toEqual(["Steh'", 'im', 'Regen', 'und', "rauch'", 'Regen']);
     expect(words.map((w) => w.earn)).toEqual(['none', 'none', 'points', 'none', 'points', 'none']);
+  });
+
+  it("adds up what the whole line can earn, for the menu's +n pill (LYR-586)", () => {
+    const saved = new Map([
+      ['Regen', word('regen')],
+      ["rauch'", word('rauch')],
+      ['im', word('im', { quiz: { lastAnsweredAt: now - HOUR, skillAt: { speaking: now - HOUR } } } as Partial<WordEntry>)],
+    ]);
+    // Two words earn, one rests, one comes up again, the others aren't saved
+    expect(linePoints(sayLineWords(`${LINE} Regen`, (w) => saved.get(w), now))).toBe(50);
+    expect(linePoints(sayLineWords(LINE, () => undefined, now))).toBe(0);
+    const menu = src('components/LineActionSheet.tsx');
+    expect(menu).toContain('pill={sayPoints > 0 ? `+${sayPoints}` : undefined}');
   });
 
   it('matches each word of the line in what was heard, keeping words already said', () => {

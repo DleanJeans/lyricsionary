@@ -5,7 +5,7 @@ import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
-import { restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
+import { linePoints, restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import { SaidStage } from './Celebration';
 import { BelowMark } from './MoreBelowScroll';
 import { useLinePlayback } from './PlayLineButton';
@@ -51,7 +51,7 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
   // What each word would earn said on its own, and what the whole line would
   const alone = sayLineWords(line, findEntry, now);
   if (alone.length < 2) return null;
-  const toEarn = sayLineWords(line, findEntry, now, said).reduce((sum, w) => sum + w.points, 0);
+  const toEarn = linePoints(sayLineWords(line, findEntry, now, said));
 
   if (open) {
     return (

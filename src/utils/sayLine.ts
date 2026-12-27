@@ -99,6 +99,9 @@ export function sayLineEarn(entry: WordEntry | undefined, now: number): Pick<Say
   return points > 0 ? { earn: 'points', points } : { earn: 'full', points: 0 };
 }
 
+/** All the points a line can earn, said right to its last word (LYR-586) */
+export const linePoints = (words: readonly SayLineWord[]): number => words.reduce((sum, w) => sum + w.points, 0);
+
 /**
  * Whether a right review answer (of quiz type `typeId`) offers to say the word for Speaking (LYR-205):
  * whenever Speaking has points left to earn and isn't resting, however often it was said before

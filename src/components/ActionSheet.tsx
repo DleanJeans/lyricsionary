@@ -64,21 +64,30 @@ interface SheetActionProps {
   onPress?: () => void;
   /** Red, for deleting */
   destructive?: boolean;
+  /** A small pill at the row's end, e.g. the points it can earn */
+  pill?: string;
+  /** Read out in place of the label, e.g. to say what the pill means */
+  spoken?: string;
   /** A control after the label, e.g. the line's language picker */
   children?: React.ReactNode;
 }
 
-export function SheetAction({ icon, label, onPress, destructive, children }: SheetActionProps) {
+export function SheetAction({ icon, label, onPress, destructive, pill, spoken, children }: SheetActionProps) {
   const content = (
     <>
       {typeof icon === 'string' ? <Ionicons name={icon} size={22} color={destructive ? Colors.danger : Colors.primaryLight} /> : icon}
       <Text style={[styles.label, destructive && { color: Colors.danger }]}>{label}</Text>
+      {pill !== undefined && (
+        <View style={styles.pill}>
+          <Text style={styles.pillText}>{pill}</Text>
+        </View>
+      )}
       {children && <View style={styles.control}>{children}</View>}
     </>
   );
   if (!onPress) return <View style={[styles.action, styles.actionWithControl]}>{content}</View>;
   return (
-    <TouchableOpacity style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+    <TouchableOpacity style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken ?? label}>
       {content}
     </TouchableOpacity>
   );
@@ -95,4 +104,6 @@ const styles = StyleSheet.create({
   actionWithControl: { paddingVertical: 6, paddingRight: 6 },
   label: { flexShrink: 1, fontSize: 16, color: Colors.text },
   control: { flex: 1 },
+  pill: { marginLeft: 'auto', flexShrink: 0, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: Colors.surfaceLight },
+  pillText: { fontSize: 14, fontWeight: '700', color: Colors.primaryLight },
 });

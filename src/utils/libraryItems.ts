@@ -11,6 +11,9 @@ export type LibraryItem = { id: string; title: string; by: string; flags: string
   | { kind: 'snippet' }
 );
 
+// A snippet with no source says only "Snippet", which its card's kind label already says
+const snippetByline = (s: Snippet) => (s.sourceName || s.sourceKind ? snippetSource(s) : '');
+
 const unique = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))];
 
 /** Songs (not archived), books and snippets, newest first: by when each was opened, else added */
@@ -30,7 +33,7 @@ export function libraryItems(songs: Song[], books: Book[], snippets: Snippet[], 
       flags: unique(group.flatMap((b) => b.languages)),
       at: group[0].lastOpenedAt ?? group[0].importedAt,
     })),
-    ...snippets.map((s) => ({ kind: 'snippet' as const, id: s.id, title: s.text, by: snippetSource(s), flags: [s.language], at: opened.get(s.id) ?? s.createdAt })),
+    ...snippets.map((s) => ({ kind: 'snippet' as const, id: s.id, title: s.text, by: snippetByline(s), flags: [s.language], at: opened.get(s.id) ?? s.createdAt })),
   ];
   return items.sort((a, b) => b.at - a.at);
 }

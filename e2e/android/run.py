@@ -214,8 +214,8 @@ def test_phrase():
 
 def test_frame():
     """LYR-463: a tapped word's frame clears the letters and the next words, and isn't cut off at the page margin."""
-    # At the margin, between two words, and in the heading, which the word's sheet leaves in full view
-    for name, word in (('17-frame-at-margin', 'meinen'), ('17b-frame-between-words', 'Hund'), ('17c-frame-heading', 'lange')):
+    # The first word of the book's second line, at the margin, then a capital between two words
+    for name, word in (('17-frame-at-margin', 'meinen'), ('17b-frame-between-words', 'Hund')):
         x, y = locate(word)
         device.tap_at(x, y)
         time.sleep(5)

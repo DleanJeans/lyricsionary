@@ -3218,7 +3218,7 @@ const styles = StyleSheet.create({
   timingRow: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   hiddenPane: { display: 'none' },
-  // Review's Songs | Books, pulled up under the mode switch's row
+  // Review's source switch, pulled up under the mode switch's row
   headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
   writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },

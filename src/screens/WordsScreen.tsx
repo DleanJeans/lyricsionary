@@ -1870,7 +1870,7 @@ const styles = StyleSheet.create({
   },
   // Narrow enough that the switch fits between them on a 360-wide phone; the flag ring may spill into the gap
   titleSide: { width: 40, alignItems: 'flex-start', overflow: 'visible' },
-  // With the Songs | Books switch: both sides grow alike so the view switch stays centered while there's
+  // With the source switch: both sides grow alike so the view switch stays centered while there's
   // room, and the row wraps rather than overlap when there isn't
   titleRowWrap: { flexWrap: 'wrap' },
   sourceRow: { flexDirection: 'row', marginBottom: 10 },

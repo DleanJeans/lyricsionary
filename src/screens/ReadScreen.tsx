@@ -146,7 +146,7 @@ const CHAPTER_ARROW_SLOP = { top: 6, bottom: 6 };
 const SPLIT_COVER_WIDTH = 26;
 
 /**
- * Books mode's reader, in Learn's place (LYR-187): one chapter at a time, each sentence drawn by Learn's line
+ * The reader, part of Learn (LYR-187, LYR-494): one chapter at a time, each sentence drawn by Learn's line
  * code (renderLyricLine) so words have their level's color and their meaning and IPA above, flowing into
  * paragraphs like a page. Tapping a word opens Word Details with its sentence as the context, from this book.
  * A book linked with other versions (LYR-217) shows one of them beside it, paragraph pair by paragraph pair:
@@ -1670,7 +1670,7 @@ export default function ReadScreen() {
   useFocusEffect(useCallback(() => () => useReadingFocus.getState().setHidden(false), []));
 
   // Android Back (LYR-214): closes what's open over the page first (settings, the word, pick mode, search),
-  // then goes back to the Books list rather than leaving Books mode
+  // then goes back to the Books list
   const backState = { listenOpen: listenSheet === 'open', timerOpen: timerSheet === 'open', settingsOpen, settingsClosing, selected: !isWide && !!selected, footnote: !!openNote || !!versionFootnote, uiHidden, markMode, searchOpen: searchOpen || vSearchOpen };
   const backStateRef = useRef(backState);
   backStateRef.current = backState;

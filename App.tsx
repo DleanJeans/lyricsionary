@@ -37,7 +37,8 @@ import { useBooks } from './src/store/useBooks';
 import { useSnippets } from './src/store/useSnippets';
 import { useLastTexts } from './src/store/useLastTexts';
 import { keepBookCountsFresh } from './src/services/bookCounts';
-import { startsInBooksMode } from './src/utils/appMode';
+import { currentLastText } from './src/hooks/useLiveTexts';
+import { learnTarget } from './src/utils/lastTexts';
 import CrashGuard from './src/components/CrashGuard';
 import { startReview, type ReviewSetup } from './src/navigation/reviewHost';
 import BackToQuizPill from './src/components/BackToQuizPill';
@@ -79,6 +80,8 @@ restoreLookupScreenPath();
 
 // Web: the address a reload came back to, without a trailing slash ('' is the home page)
 const webPath = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : undefined);
+// Books mode's own Learn is gone (LYR-494): its address opens Learn
+if (webPath() === '/book-learn') window.history.replaceState(window.history.state, '', '/learn');
 // A reload on any screen but home and Learn stays on it, instead of a launch review in Learn
 const reloadedElsewhere = () => {
   const path = webPath();
@@ -414,7 +417,8 @@ function AppContent() {
           const languages = [...new Set(items.map((i) => i.entry.language))];
           shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: items.length, total: items.length + carried.saved.results.length, languages }), waitFor: 'review' };
           setResumedReview(carried.review);
-        } else if (!reloadedElsewhere() && !startsInBooksMode(useBooks.getState().appMode)) {
+        } else if (!reloadedElsewhere() && learnTarget(null, currentLastText()).name === 'Learn') {
+          // A book or snippet opened last starts on its page instead, without a launch review (LYR-494)
           markStartupStep('launch review');
           const launch = perfTime('start: launch review built', () => launchReviewNow());
           // The bar gets a frame to move on before the review is drawn, which holds the app up (LYR-177)

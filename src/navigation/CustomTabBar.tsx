@@ -167,7 +167,8 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     if (there || event.defaultPrevented) return;
     if (route.name === 'Learn') {
       const to = learnTarget(learnShown.current, currentLastText());
-      navigation.navigate(to.name, to.params);
+      // With nothing to say, the screen keeps what it was showing (its address too)
+      navigation.navigate(to.name, to.params ?? state.routes.find((r) => r.name === to.name)?.params);
     } else navigation.navigate(target.name);
   };
 

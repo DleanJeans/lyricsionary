@@ -891,6 +891,24 @@ export function ScoreBar({ from, to }: { from: number; to: number }) {
   );
 }
 
+/** ScoreBar in two halves like the skill bars, for where each half is tapped to set all skills. The gradient runs across both */
+export function SplitScoreBar({ score }: { score: number }) {
+  return (
+    <View style={styles.splitBar}>
+      {[0, 1].map((half) => {
+        const fill = Math.max(0, Math.min(100, score * 2 - half * 100));
+        return (
+          <View key={half} style={[styles.scoreBar, styles.splitHalf]}>
+            {fill > 0 && <View style={[styles.splitGradient, { left: half ? '-100%' : 0 }, SCORE_GRADIENT_STYLE]} />}
+            {/* Past the edges, or the gradient shows as a rim around the rounded end */}
+            {fill > 0 && fill < 100 && <View style={[styles.splitCover, { left: `${fill}%` }]} />}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** The meaning whose Meaning an answer moved, on a word with several (LYR-80) */
 function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: string; was: number; now: number } | undefined {
   const keys = meaningKeys(entry);
@@ -1287,6 +1305,10 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     overflow: 'hidden',
   },
+  splitBar: { flex: 1, flexDirection: 'row', gap: 3 },
+  splitHalf: { backgroundColor: Colors.surfaceLight },
+  splitCover: { position: 'absolute', top: -1, bottom: -1, right: -1, backgroundColor: Colors.surfaceLight },
+  splitGradient: { position: 'absolute', top: 0, bottom: 0, width: '200%' },
   scoreCover: {
     position: 'absolute',
     top: 0,

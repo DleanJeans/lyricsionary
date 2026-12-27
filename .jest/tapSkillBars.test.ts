@@ -26,6 +26,10 @@ describe('tapping a bar sets a skill, everywhere', () => {
     expect(skills).toContain('barTapValue(value, half)');
   });
 
+  it('draws the Total bar in two halves like the others', () => {
+    expect(src('components/WordSkills.tsx')).toContain('<SplitScoreBar score={score} />');
+  });
+
   it('gives back what undoes a skill, and all of them', async () => {
     const undoMeaning = await useStore.getState().setWordSkill('a', 'meaning', 50);
     expect(skillPoints(word(), 'meaning')).toBe(50);

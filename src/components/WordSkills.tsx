@@ -27,7 +27,7 @@ import { barTapValue } from '../utils/meaningBars';
 import { wordMeanings } from '../utils/wordMeanings';
 import { useBarUndos, type Undo } from './barUndo';
 import { Text } from './Text';
-import { ScoreBar } from './WordQuiz';
+import { SplitScoreBar } from './WordQuiz';
 
 /**
  * A bar set by tapping it, as the Meanings tab's are (LYR-424): the left half fills it to 50%, the right half to
@@ -138,7 +138,7 @@ function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: numbe
         </Head>
         <TapBar value={value} label="all skills" onSet={onSet} barRef={barRef}>
           <View style={styles.totalBar}>
-            <ScoreBar from={score} to={score} />
+            <SplitScoreBar score={score} />
           </View>
         </TapBar>
       </View>

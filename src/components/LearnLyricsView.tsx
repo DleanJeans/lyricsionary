@@ -7,6 +7,7 @@ import { Text } from './Text';
 import LineHoverActions from './LineHoverActions';
 import { GlassScroll } from './GlassHeader';
 import type { GlassHeader } from '../hooks/useGlassHeader';
+import { useLineOverMenu, type LineMenu } from '../hooks/useLineOverMenu';
 import { lineBlockHover } from '../utils/lineBlockHover';
 import type { WordContext } from '../types';
 import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
@@ -51,6 +52,10 @@ interface LearnLyricsViewProps {
    */
   lineVersions?: number[];
   onTranslationPress: (lineIndex: number, translationIndex: number) => void;
+  /** A translation held, for the line's menu, as holding the line itself */
+  onHoldLine?: (lineIndex: number) => void;
+  /** The line menu open over the lyrics, which show only its line: keeps the line clear of it */
+  lineMenu?: LineMenu | null;
   /** Web: the buttons shown while the mouse is over a line, one for each action of the long-press sheet */
   onCopyLine?: (lineIndex: number) => void;
   /** Opens Say the line for it (LYR-211) */
@@ -121,6 +126,7 @@ function TranslationLine({
   fontSize,
   isBlurred,
   onPress,
+  onHold,
   highlightDefinitions,
   highlightOccurrence,
   highlightPick,
@@ -133,6 +139,7 @@ function TranslationLine({
   fontSize: number;
   isBlurred: boolean;
   onPress: () => void;
+  onHold?: () => void;
   highlightDefinitions?: string[][];
   highlightOccurrence?: number;
   highlightPick?: Pick<WordContext, 'definition' | 'definitionAt' | 'highlight'>;
@@ -148,6 +155,7 @@ function TranslationLine({
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={onHold}
       activeOpacity={isBlurred ? 0.7 : 1}
       style={[styles.translationContainer, styles.translationRow, !!flag && !icon && styles.translationRowBaseline, isBlurred && styles.blurredContainer]}
     >
@@ -202,6 +210,7 @@ export function LearnLyricsLine({
   reverse = false,
   revealedOriginals,
   onRevealOriginal,
+  onHoldLine,
   onCopyLine,
   onSayLine,
   onEditLine,
@@ -248,6 +257,7 @@ export function LearnLyricsLine({
   });
   // With several translations on, each starts with its site's icon or its language's flag
   const several = shown.filter((translation) => !isRomanized(translation.language) && translation.text.trim()).length > 1;
+  const hold = onHoldLine && line.original.trim() ? () => onHoldLine(lineIndex) : undefined;
   return (
     <View
       style={styles.lineBlock}
@@ -284,7 +294,9 @@ export function LearnLyricsLine({
         </View>
       )}
       {!!romanized && !hidden && (
-        <Text style={[styles.romanizedLine, { fontSize: fontSize - 2 }]}>{romanized}</Text>
+        <TouchableOpacity activeOpacity={1} onLongPress={hold} style={styles.romanizedHold}>
+          <Text style={[styles.romanizedLine, { fontSize: fontSize - 2 }]}>{romanized}</Text>
+        </TouchableOpacity>
       )}
       {shown
         .filter((translation) => !isRomanized(translation.language))
@@ -299,6 +311,7 @@ export function LearnLyricsLine({
               fontSize={fontSize}
               isBlurred={!reverse && blurTranslations && !unblurredTranslations.has(translationKey)}
               onPress={() => onTranslationPress(lineIndex, translationIndex)}
+              onHold={hold}
               highlightDefinitions={lineIndex === highlightLineIndex ? highlightDefinitions : undefined}
               highlightOccurrence={lineIndex === highlightLineIndex ? highlightOccurrence : undefined}
               highlightPick={lineIndex === highlightLineIndex ? highlightPick : undefined}
@@ -361,6 +374,7 @@ export function sameLine(prev: LineProps, next: LineProps): boolean {
       // What the view draws around the line, not the line
       case 'lines':
       case 'scrollToLine':
+      case 'onHoldLine':
       case 'onCopyLine':
       case 'onSayLine':
       case 'onEditLine':
@@ -376,6 +390,7 @@ export function sameLine(prev: LineProps, next: LineProps): boolean {
       case 'scrollKey':
       case 'showSections':
       case 'bottomInset':
+      case 'lineMenu':
       case 'onVisibleRange':
         break;
       case 'preloadedLines':
@@ -551,6 +566,12 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
     if (visibleTimerRef.current) clearTimeout(visibleTimerRef.current);
   }, []);
 
+  const lyricsResized = useLineOverMenu(props.lineMenu, { scroll: scrollRef, content: contentRef, lines: lineRefs, scrollY: scrollYRef, glass: props.glass, reveal });
+  // The menu's line isn't brought back to the middle, which the menu covers
+  useEffect(() => {
+    if (props.lineMenu) centeringRef.current = null;
+  }, [!!props.lineMenu]);
+
   // Goes back to where the song was left, once its lines have laid out
   const restoredRef = useRef<string | null>(null);
   const restoreScroll = () => {
@@ -565,6 +586,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const onTranslationPress = useCallback((lineIndex: number, translationIndex: number) => latest.current.onTranslationPress(lineIndex, translationIndex), []);
+  const onHoldLine = useCallback((lineIndex: number) => latest.current.onHoldLine?.(lineIndex), []);
   const onCopyLine = useCallback((lineIndex: number) => latest.current.onCopyLine?.(lineIndex), []);
   const onSayLine = useCallback((lineIndex: number) => latest.current.onSayLine?.(lineIndex), []);
   const onToggleIgnoreLine = useCallback((lineIndex: number) => latest.current.onToggleIgnoreLine?.(lineIndex), []);
@@ -588,6 +610,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         {...props}
         onTranslationPress={onTranslationPress}
         onRevealOriginal={onRevealOriginal}
+        onHoldLine={props.onHoldLine ? onHoldLine : undefined}
         onCopyLine={props.onCopyLine ? onCopyLine : undefined}
         onSayLine={props.onSayLine ? onSayLine : undefined}
         onEditLine={props.onEditLine ? onEditLine : undefined}
@@ -597,6 +620,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         isLineIgnored={undefined}
         // Made anew each time Learn is drawn, which drew every line again (LYR-513)
         footer={undefined}
+        lineMenu={undefined}
         glass={undefined}
         lineIgnored={props.isLineIgnored?.(lines[lineIndex].original)}
         onPlayLine={props.onPlayLine ? onPlayLine : undefined}
@@ -645,12 +669,14 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       }}
       onContentSizeChange={(_w, h) => {
         if (h > 0 && lines.length > 0) restoreScroll();
+        lyricsResized(h);
         reportVisibleSoon();
       }}
       onScroll={(event) => {
         scrollYRef.current = event.nativeEvent.contentOffset.y;
         reportVisibleSoon();
-        if (scrollKey && restoredRef.current === scrollKey) setScrollPosition(scrollKey, event.nativeEvent.contentOffset.y);
+        // Where the held line alone is scrolled to isn't where the song was left
+        if (scrollKey && !props.lineMenu && restoredRef.current === scrollKey) setScrollPosition(scrollKey, event.nativeEvent.contentOffset.y);
       }}
       scrollEventThrottle={200}
     >
@@ -728,6 +754,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
     paddingVertical: 4,
   },
+  romanizedHold: { alignSelf: 'flex-start' },
   romanizedLine: {
     color: Colors.textSecondary,
     fontStyle: 'italic',

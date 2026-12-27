@@ -1,14 +1,9 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { Colors } from '../constants/theme';
 import ActionSheet, { SheetAction } from './ActionSheet';
-import { Text } from './Text';
 import LanguageSelect from './LanguageSelect';
 
 interface Props {
   visible: boolean;
-  /** The held line, shown at the top so it's clear which one the buttons act on */
-  line: string;
   /** Languages of the line's translations that can be edited */
   translationLanguages: string[];
   onClose: () => void;
@@ -29,16 +24,23 @@ interface Props {
   songLanguages?: string[];
   /** Picks the line's language; the song's own language puts the line back to it */
   onPickLanguage: (language: string) => void;
+  /** How tall it may be, so the held line and its translation show over it */
+  maxHeight?: number;
+  /** Its full height, and the screen's */
+  onSize: (height: number, screen: number) => void;
 }
 
-/** What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation) */
-export default function LineActionSheet({ visible, line, translationLanguages, onClose, onSay, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage }: Props) {
+/**
+ * What to do with a line held in Learn: copy it, or open it in the Editor (original or a translation). The line itself
+ * is the only one left in the lyrics, right over the menu (LYR-585)
+ */
+export default function LineActionSheet({ visible, translationLanguages, onClose, onSay, onCopy, onEditLine, ignored, onToggleIgnored, onEditTranslation, language, languageOverridden, songLanguage, songLanguages, onPickLanguage, maxHeight, onSize }: Props) {
   const pick = (action: () => void) => () => {
     onClose();
     action();
   };
   return (
-    <ActionSheet visible={visible} onClose={onClose} head={<Text style={styles.line}>{line}</Text>}>
+    <ActionSheet visible={visible} onClose={onClose} clear maxHeight={maxHeight} onSize={onSize}>
       {onSay && <SheetAction icon="mic-outline" label="Say this line" onPress={pick(onSay)} />}
       <SheetAction icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
       <SheetAction icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
@@ -64,7 +66,3 @@ export default function LineActionSheet({ visible, line, translationLanguages, o
     </ActionSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  line: { fontSize: 14, fontStyle: 'italic', color: Colors.textSecondary },
-});

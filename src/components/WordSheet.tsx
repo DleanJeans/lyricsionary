@@ -56,6 +56,7 @@ export default function WordSheet({
   closing = false,
   onClosed,
   onHeight,
+  hidden,
   name = 'word card',
   parentInset = 0,
   bottomInset = 0,
@@ -72,6 +73,8 @@ export default function WordSheet({
   closing?: boolean;
   onClosed?: () => void;
   onHeight?: (height: number) => void;
+  /** Out of sight but kept as it was, e.g. while the line menu is open (LYR-585) */
+  hidden?: boolean;
   /** How far the sheet's parent already sits in from the screen's sides, e.g. a padded ScreenWrapper's SCREEN_PADDING */
   parentInset?: number;
   /** Room under the content when nothing sits below the sheet (e.g. the tab bar is hidden), so buttons clear the system navbar */
@@ -285,7 +288,7 @@ export default function WordSheet({
   );
 
   return (
-    <View ref={roomRef} style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none" onLayout={(e) => { setParentHeight(e.nativeEvent.layout.height); measureRoom(); }}>
+    <View ref={roomRef} style={[styles.clip, sheetInset(parentInset), hidden && { opacity: 0 }]} pointerEvents={hidden ? 'none' : 'box-none'} onLayout={(e) => { setParentHeight(e.nativeEvent.layout.height); measureRoom(); }}>
       <Animated.View style={[styles.sheet, { height: most }, sheetStyle]}>
         <GestureDetector gesture={pan}>
           <View>

@@ -1,23 +1,58 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 
 /** What to do with something held, from the bottom of the screen: a line in Learn, a word in Words, a book (LYR-347) */
-export default function ActionSheet({ visible, onClose, head, children }: { visible: boolean; onClose: () => void; head: React.ReactNode; children: React.ReactNode }) {
-  const bottomSpace = Math.max(useSafeAreaInsets().bottom, 48) + 16;
+export default function ActionSheet({ visible, onClose, ...sheet }: SheetProps & { visible: boolean }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: bottomSpace }]}>
-          <View style={styles.head}>{head}</View>
-          {children}
-        </View>
-      </View>
+      {/* Measures the system's buttons from inside the Modal, a window of its own on Android */}
+      <SafeAreaProvider>
+        <Sheet onClose={onClose} {...sheet} />
+      </SafeAreaProvider>
     </Modal>
+  );
+}
+
+interface SheetProps {
+  onClose: () => void;
+  /** What the buttons act on, unless it still shows behind the sheet */
+  head?: React.ReactNode;
+  children: React.ReactNode;
+  /** The screen behind stays as bright, to read what was held there */
+  clear?: boolean;
+  /** Its rows scroll past this height */
+  maxHeight?: number;
+  /** Its height with every row shown, and the screen's */
+  onSize?: (height: number, screen: number) => void;
+}
+
+function Sheet({ onClose, head, children, clear, maxHeight, onSize }: SheetProps) {
+  // Only just clear of the system's buttons
+  const bottomSpace = useSafeAreaInsets().bottom + 12;
+  const [screen, setScreen] = useState(0);
+  const [rows, setRows] = useState(0);
+  useEffect(() => {
+    if (screen && rows) onSize?.(Math.ceil(rows), screen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, rows]);
+  return (
+    <View style={styles.overlay} onLayout={(e) => setScreen(e.nativeEvent.layout.height)}>
+      <Pressable style={[styles.backdrop, !clear && styles.dim]} onPress={onClose} accessibilityLabel="Close" />
+      <ScrollView
+        style={[styles.sheet, { maxHeight: maxHeight ?? '100%' }]}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
+        onContentSizeChange={(_w, h) => setRows(h)}
+        bounces={false}
+        showsVerticalScrollIndicator={maxHeight !== undefined}
+      >
+        {head !== undefined && <View style={styles.head}>{head}</View>}
+        {children}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -51,8 +86,10 @@ export function SheetAction({ icon, label, onPress, destructive, children }: She
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', ...({ cursor: 'auto' } as object) },
-  sheet: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingTop: 16, paddingHorizontal: 16, gap: 6, backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  backdrop: { ...StyleSheet.absoluteFillObject, ...({ cursor: 'auto' } as object) },
+  dim: { backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: { width: '100%', maxWidth: 560, alignSelf: 'center', flexGrow: 0, backgroundColor: Colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  content: { paddingTop: 16, paddingHorizontal: 16, gap: 6 },
   head: { paddingHorizontal: 4, paddingBottom: 10 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, backgroundColor: Colors.surface },
   actionWithControl: { paddingVertical: 6, paddingRight: 6 },

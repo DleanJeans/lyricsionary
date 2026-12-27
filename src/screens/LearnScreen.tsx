@@ -218,7 +218,17 @@ export default function LearnScreen() {
   const storedFontSize = useStore((s) => s.fontSize);
   // Line by line: one line at a time in bigger text, with the index of the line shown
   const [lineByLine, setLineByLine] = useState<number | null>(null);
-  const fontSize = lineByLine !== null ? Math.min(storedFontSize + 8, 40) : storedFontSize;
+  // A held line, or its translation, opens its menu, with the line shown 1 by 1 until the menu closes (LYR-585)
+  const [heldLine, setHeldLine] = useState<number | null>(null);
+  const [lineMenuSize, setLineMenuSize] = useState({ height: 0, screen: 0 });
+  const [lineMenuMax, setLineMenuMax] = useState<number | undefined>();
+  const closeLineMenu = () => {
+    setHeldLine(null);
+    setLineMenuSize({ height: 0, screen: 0 });
+    setLineMenuMax(undefined);
+  };
+  const shownLine = heldLine ?? lineByLine;
+  const fontSize = shownLine !== null ? Math.min(storedFontSize + 8, 40) : storedFontSize;
   const setFontSize = useStore((s) => s.setFontSize);
   const showTranslations = useStore((s) => s.showTranslations);
   const toggleTranslations = useStore((s) => s.toggleTranslations);
@@ -676,8 +686,6 @@ export default function LearnScreen() {
     const timer = setTimeout(() => setCopiedLine(false), 2000);
     return () => clearTimeout(timer);
   }, [copiedLine]);
-  // A held line offers copying and editing, instead of copying straight away
-  const [heldLine, setHeldLine] = useState<number | null>(null);
   const copyLine = (lineIndex: number) => {
     const line = lines[lineIndex];
     if (!line?.original.trim()) return;
@@ -2059,7 +2067,7 @@ export default function LearnScreen() {
   // the header is in use, over a video, and with a single line shown
   const glass = useGlassHeader('learn', {
     on: !!song && !isWide && showSwitch && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
-    pinned: searchOpen || markMode || settingsOpen || videoOpen || lineByLine !== null,
+    pinned: searchOpen || markMode || settingsOpen || videoOpen || (lineByLine !== null && heldLine === null),
     resetKey: song?.id,
   });
   const glassOn = !!glass?.on;
@@ -2753,6 +2761,7 @@ export default function LearnScreen() {
         revealedOriginals={revealedOriginals}
         onRevealOriginal={(lineIndex) => setRevealedOriginals((prev) => new Set(prev).add(lineIndex))}
         scrollToLine={scrollToLine}
+        onHoldLine={setHeldLine}
         onCopyLine={copyLine}
         onSayLine={inQuiz ? undefined : openSayLine}
         onEditLine={(lineIndex) => navigation.navigate('Editor', { songId: song.id, lineIndex, lineKey: Date.now() })}
@@ -2770,22 +2779,24 @@ export default function LearnScreen() {
         playingLineIndex={spotify.currentLine}
         dictationLineIndex={dictation && !dictation.checked ? dictation.lineIndex : null}
         foundLineIndex={foundLine}
-        onlyLines={lineByLine !== null ? new Set([lineByLine]) : trickyLinesOnly ? trickyLines : null}
+        onlyLines={shownLine !== null ? new Set([shownLine]) : trickyLinesOnly ? trickyLines : null}
         scrollKey={song.id}
-        footer={lineByLine === null && !trickyLinesOnly ? <SongSnippets song={song} /> : undefined}
+        footer={shownLine === null && !trickyLinesOnly ? <SongSnippets song={song} /> : undefined}
         lineNotes={song.lineNotes}
-        bottomInset={isWide ? 0 : underBar ? barSpace : sheetHeight}
+        lineMenu={heldLine !== null ? { lineIndex: heldLine, ...lineMenuSize, onMaxHeight: setLineMenuMax } : null}
+        bottomInset={heldLine !== null ? lineMenuSize.height : isWide ? 0 : underBar ? barSpace : sheetHeight}
       />
       </>
       )}
       {heldLine !== null && lines[heldLine] && (
         <LineActionSheet
           visible
-          line={lines[heldLine].original.trim()}
           translationLanguages={lines[heldLine].translations
             .filter((t) => localSelectedLanguages.includes(t.language) && t.text.trim())
             .map((t) => t.language)}
-          onClose={() => setHeldLine(null)}
+          onClose={closeLineMenu}
+          maxHeight={lineMenuMax}
+          onSize={(height, screen) => setLineMenuSize({ height, screen })}
           onSay={inQuiz || isLineIgnored(song, lines[heldLine].original) ? undefined : () => openSayLine(heldLine)}
           onCopy={() => copyLine(heldLine)}
           onEditLine={() => navigation.navigate('Editor', { songId: song.id, lineIndex: heldLine, lineKey: Date.now() })}
@@ -3176,6 +3187,7 @@ export default function LearnScreen() {
             closing={closingWordCard}
             onClosed={() => setSelectedWord(null)}
             onHeight={setSheetHeight}
+            hidden={heldLine !== null}
             onClose={dictationPanel ? () => setDictation(null) : sayLinePanel ? () => setSayLineIndex(null) : selectedWord && !gapPanel ? closeWordCard : undefined}
           >
             {wordPanel}

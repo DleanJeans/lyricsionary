@@ -161,6 +161,20 @@ def streak_storage():
     return {'@lyricsionary_words': json.dumps(words), '@lyricsionary_app_mode': 'books'}
 
 
+MENU_LINE = 'Der Junge spielt heute mit dem Ball im Hof'
+MENU_TRANSLATION = 'The boy is playing with the ball today'
+
+
+def menu_storage():
+    """A translated song long enough to scroll, whose line in the middle is held for its menu (LYR-585)."""
+    now = int(time.time() * 1000)
+    rows = [(f'Zeile {i} vom Garten', f'Row {i} of the garden') for i in range(24)]
+    rows[12] = (MENU_LINE, MENU_TRANSLATION)
+    song = {'id': 'song-1', 'songName': SONG_TITLE, 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(a for a, _ in rows), 'originalLanguages': ['German'],
+            'translations': [{'language': 'English', 'lyrics': '\n'.join(b for _, b in rows)}], 'createdAt': now, 'updatedAt': now, 'lastOpenedAt': now, 'openCount': 1}
+    return {'@lyricsionary_songs': json.dumps([song])}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

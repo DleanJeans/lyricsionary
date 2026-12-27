@@ -359,6 +359,46 @@ def test_streaks():
     device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
 
 
+def test_linemenu():
+    """LYR-585: a held translation opens the line's menu with only that line over it, and the lyrics come back where they were."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.menu_storage())
+    device.launch('lyricsionary://songs')
+    tap(rf'.*{fixtures.SONG_TITLE}.*', 120)
+    time.sleep(6)
+    width, height = device.size()
+    held = rf'.*{fixtures.MENU_TRANSLATION}.*'
+    for _ in range(8):
+        found = find(held)
+        if found and height * 0.3 < found[0].center[1] < height * 0.7:
+            break
+        device.swipe(width // 2, int(height * 0.6), width // 2, int(height * 0.4), 900)
+        time.sleep(2)
+    before = wait(held, 10).center
+    device.screenshot('42-line-menu-before')
+    device.hold_at(*before)
+    last = wait(r'Ignore line', 20)
+    time.sleep(2)
+    device.screenshot('43-line-menu')
+    alive('holding a translation')
+    note(f'the last row is centered {height - last.center[1]} px over the screen\'s end, of {height}')
+    # The menu is a window of its own, so the lyrics behind it are read off a screenshot
+    first = wait(r'Language', 5).center[1]
+    boy = locate('playing')[1]
+    note(f'the translation is at {boy}, the menu\'s first row at {first}')
+    assert boy < first, 'the menu covers the translation'
+    device.back()
+    time.sleep(3)
+    device.screenshot('44-line-menu-closed')
+    after = wait(held, 10).center
+    note(f'the translation was at {before[1]} and is back at {after[1]}')
+    assert abs(after[1] - before[1]) < 12, 'the lyrics did not come back to where they were'
+    alive('closing the line menu')
+    device.stop()
+    device.write_storage({'@lyricsionary_songs': kept['@lyricsionary_songs']})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -855,13 +895,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu') and name not in only:
             continue
         notes.clear()
         started = time.time()

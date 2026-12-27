@@ -30,6 +30,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | shake | Only when named: films words of a context card opened in turn, its header scrolled away: the card and the bar over Save must not jump (LYR-564) |
 | synonyms | Only when named: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary (LYR-568) |
 | streaks | Only when named: the Streak calendar's language buttons, tapped there and back (LYR-577) |
+| linemenu | Only when named: a held translation opens the line menu clear of the line and the system's buttons, and the lyrics come back where they were (LYR-585) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

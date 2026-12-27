@@ -1,0 +1,58 @@
+diff --git a/lib/module/views/ScreenFallback.js b/lib/module/views/ScreenFallback.js
+index e27e9c2de250819ed3519fb1dbd32af652bc89c3..d8b3344c94e5f3fb51050ae9b887466921e7b0a9 100644
+--- a/lib/module/views/ScreenFallback.js
++++ b/lib/module/views/ScreenFallback.js
+@@ -1,7 +1,7 @@
+ "use strict";
+ 
+ import * as React from 'react';
+-import { View } from 'react-native';
++import { Keyboard, Platform, View } from 'react-native';
+ import { jsx as _jsx } from "react/jsx-runtime";
+ let Screens;
+ try {
+@@ -23,11 +23,44 @@ export const MaybeScreenContainer = ({
+     ...rest
+   });
+ };
++// Tabs kept attached (detachInactiveScreens off) were hidden with display: none, which drops the layout of
++// everything in them: showing one again laid out and measured all its texts anew. See-through, a tab opened
++// before keeps its layout and what it had drawn, so showing it only changes its opacity (LYR-524). Android only
++function KeptScreen({
++  active,
++  style,
++  freezeOnBlur,
++  shouldFreeze,
++  ...rest
++}) {
++  const shown = React.useRef(false);
++  const hidden = active === 0;
++  if (!hidden) shown.current = true;
++  // A search box left focused kept the keyboard up over the next tab; hidden with display: none it lost it by itself
++  React.useLayoutEffect(() => {
++    if (hidden && shown.current) Keyboard.dismiss();
++  }, [hidden]);
++  // The same zIndex for all: a hidden one is see-through and takes no taps, so their order doesn't matter, and another
++  // zIndex took the whole screen out of the native tree and put it back, which left its layout animations half done
++  return /*#__PURE__*/_jsx(View, {
++    ...rest,
++    collapsable: false,
++    pointerEvents: hidden ? 'none' : 'auto',
++    importantForAccessibility: hidden ? 'no-hide-descendants' : 'auto',
++    style: [style, { zIndex: 0 }, hidden && (shown.current ? { opacity: 0 } : { display: 'none' })]
++  });
++}
+ export function MaybeScreen({
+   enabled,
+   active,
+   ...rest
+ }) {
++  if (!enabled && Platform.OS === 'android') {
++    return /*#__PURE__*/_jsx(KeptScreen, {
++      active: active,
++      ...rest
++    });
++  }
+   if (Screens?.screensEnabled?.()) {
+     return /*#__PURE__*/_jsx(Screens.Screen, {
+       enabled: enabled,

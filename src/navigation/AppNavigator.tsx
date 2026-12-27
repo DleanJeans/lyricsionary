@@ -1,5 +1,6 @@
 import React, { useContext, useDeferredValue, useEffect, useState } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { View } from 'react-native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
 import EditorScreen from '../screens/EditorScreen';
@@ -28,6 +29,14 @@ import { HAS_WEB_TAB } from '../utils/webTab';
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
 
+const webScreen = <WebScreen />;
+
+// Android's hidden tabs keep their layout (the bottom-tabs patch, LYR-524). Not this one: a web page that counts as shown
+// would go on drawing behind the other tabs, where it only has to keep running
+function WebTab() {
+  return <View style={[{ flex: 1 }, !useIsFocused() && { display: 'none' }]}>{webScreen}</View>;
+}
+
 function TabNavigator() {
   // The app opens on the text opened last: Learn for a song (where the launch review runs too, so Songs never
   // flashes first), the reader for a book or snippet (LYR-494)
@@ -41,7 +50,7 @@ function TabNavigator() {
       detachInactiveScreens={false}
     >
       <Tab.Screen name="Editor" component={EditorScreen} />
-      {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebScreen} />}
+      {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebTab} />}
       <Tab.Screen name="Learn" component={LearnScreen} />
       {/* The Library (LYR-494): All, Songs, Books and Snippets, under one header */}
       <Tab.Screen name="Library" component={LibraryScreen} />

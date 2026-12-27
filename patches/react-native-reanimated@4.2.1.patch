@@ -1,3 +1,47 @@
+diff --git a/lib/module/createAnimatedComponent/AnimatedComponent.js b/lib/module/createAnimatedComponent/AnimatedComponent.js
+index 0245012fbae387969b3c3d6c052db1c76c3fe8e3..485481224edf4755e0029855dcccce51a3275312 100644
+--- a/lib/module/createAnimatedComponent/AnimatedComponent.js
++++ b/lib/module/createAnimatedComponent/AnimatedComponent.js
+@@ -11,6 +11,7 @@ import { getStaticFeatureFlag } from '../featureFlags';
+ import { SharedTransition } from '../layoutReanimation/SharedTransition';
+ import { configureWebLayoutAnimations, getReducedMotionFromConfig, saveSnapshot, startWebLayoutAnimation, tryActivateLayoutTransition } from '../layoutReanimation/web';
+ import { addHTMLMutationObserver } from '../layoutReanimation/web/domUtils';
++import { isReducedMotionEnabledInSystem } from '../ReducedMotion';
+ import { PropsRegistryGarbageCollector } from '../PropsRegistryGarbageCollector';
+ import { updateLayoutAnimations } from '../UpdateLayoutAnimations';
+ import { InlinePropManager } from './InlinePropManager';
+@@ -263,6 +264,11 @@ export default class AnimatedComponent extends ReanimatedAnimatedComponent {
+     if (IS_WEB || currentConfig === previousConfig) {
+       return;
+     }
++    // Lyricsionary: with the system's animations off, a move of a view that isn't on screen yet ended before it could
++    // be applied and left the view at its old place. Without a transition it's put in its new place at once (LYR-524)
++    if (type === LayoutAnimationType.LAYOUT && isReducedMotionEnabledInSystem()) {
++      return;
++    }
+     if (__DEV__ && currentConfig && type !== LayoutAnimationType.LAYOUT && this.props.style && !this._hasWarnedAboutLayoutAnimationStyleOverwriting) {
+       const onWarn = () => this._hasWarnedAboutLayoutAnimationStyleOverwriting = true;
+       checkStyleOverwriting(currentConfig, this.props.style, this._displayName, onWarn);
+diff --git a/lib/module/layoutReanimation/animationsManager.js b/lib/module/layoutReanimation/animationsManager.js
+index 97825c3e17b2f7786ea21ca5d83cd5d6e0dcb777..756da9a4e7e00102797d66bf804a17ca132fa076 100644
+--- a/lib/module/layoutReanimation/animationsManager.js
++++ b/lib/module/layoutReanimation/animationsManager.js
+@@ -60,7 +60,14 @@ function createLayoutAnimationManager() {
+           currentAnimationForTag.delete(tag);
+           mutableValuesForTag.delete(tag);
+           const shouldRemoveView = type === LayoutAnimationType.EXITING;
+-          stopObservingProgress(tag, value, shouldRemoveView);
++          if (type === LayoutAnimationType.LAYOUT) {
++            // Lyricsionary: ending in the same frame let a commit from the JS thread drop the last step before it was
++            // drawn, which left the view partway, or at its old place on a slow phone. End one frame later (LYR-524)
++            value.removeListener(tag + TAG_OFFSET);
++            requestAnimationFrame(() => global._notifyAboutEnd(tag, false));
++          } else {
++            stopObservingProgress(tag, value, shouldRemoveView);
++          }
+         }
+         if (style.callback) {
+           style.callback(finished === undefined ? false : finished);
 diff --git a/lib/module/layoutReanimation/web/animationsManager.js b/lib/module/layoutReanimation/web/animationsManager.js
 index ba896aaf4532577b08ca53b0293165cd590290b0..5a30dede54362e737ef61403fc0ae01a1c37fb91 100644
 --- a/lib/module/layoutReanimation/web/animationsManager.js
@@ -22,6 +66,50 @@ index ba896aaf4532577b08ca53b0293165cd590290b0..5a30dede54362e737ef61403fc0ae01a
      reversed: false,
      // This field is used only in `SequencedTransition`, so by default it will be false
      easingX: props.layout.easingXV?.[EasingNameSymbol] ?? 'ease',
+diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnimatedComponent/AnimatedComponent.tsx
+index 42642428755bc287afd91a2fee1e5a8ea2989fd4..2283e7509a940c3815e0c35e7f931b005eddabde 100644
+--- a/src/createAnimatedComponent/AnimatedComponent.tsx
++++ b/src/createAnimatedComponent/AnimatedComponent.tsx
+@@ -24,6 +24,7 @@ import {
+ import type { CustomConfig } from '../layoutReanimation/web/config';
+ import { addHTMLMutationObserver } from '../layoutReanimation/web/domUtils';
+ import { PropsRegistryGarbageCollector } from '../PropsRegistryGarbageCollector';
++import { isReducedMotionEnabledInSystem } from '../ReducedMotion';
+ import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
+ import { updateLayoutAnimations } from '../UpdateLayoutAnimations';
+ import type {
+@@ -398,6 +399,11 @@ export default class AnimatedComponent
+     if (IS_WEB || currentConfig === previousConfig) {
+       return;
+     }
++    // Lyricsionary: with the system's animations off, a move of a view that isn't on screen yet ended before it could
++    // be applied and left the view at its old place. Without a transition it's put in its new place at once (LYR-524)
++    if (type === LayoutAnimationType.LAYOUT && isReducedMotionEnabledInSystem()) {
++      return;
++    }
+ 
+     if (
+       __DEV__ &&
+diff --git a/src/layoutReanimation/animationsManager.ts b/src/layoutReanimation/animationsManager.ts
+index 61d747e55055c8d092fe4bf40b5b0d0c9721a4a2..8fe60944c085eb28cc8b53857f1f5b05b749b290 100644
+--- a/src/layoutReanimation/animationsManager.ts
++++ b/src/layoutReanimation/animationsManager.ts
+@@ -82,7 +82,14 @@ function createLayoutAnimationManager(): {
+           currentAnimationForTag.delete(tag);
+           mutableValuesForTag.delete(tag);
+           const shouldRemoveView = type === LayoutAnimationType.EXITING;
+-          stopObservingProgress(tag, value, shouldRemoveView);
++          if (type === LayoutAnimationType.LAYOUT) {
++            // Lyricsionary: ending in the same frame let a commit from the JS thread drop the last step before it was
++            // drawn, which left the view partway, or at its old place on a slow phone. End one frame later (LYR-524)
++            value.removeListener(tag + TAG_OFFSET);
++            requestAnimationFrame(() => global._notifyAboutEnd(tag, false));
++          } else {
++            stopObservingProgress(tag, value, shouldRemoveView);
++          }
+         }
+         if (style.callback) {
+           style.callback(finished === undefined ? false : finished);
 diff --git a/src/layoutReanimation/web/animationsManager.ts b/src/layoutReanimation/web/animationsManager.ts
 index c202a2584b2b076a94c62c7db1141e81ac33823a..272c82ed856f2aedd3014c5712084b5e090b8198 100644
 --- a/src/layoutReanimation/web/animationsManager.ts

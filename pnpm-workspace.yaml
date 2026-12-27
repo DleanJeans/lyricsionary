@@ -1,5 +1,6 @@
 patchedDependencies:
   '@react-native-async-storage/async-storage@2.2.0': patches/@react-native-async-storage__async-storage@2.2.0.patch
+  '@react-navigation/bottom-tabs@7.15.9': patches/@react-navigation__bottom-tabs@7.15.9.patch
   expo@55.0.19: patches/expo@55.0.19.patch
   react-native-reanimated@4.2.1: patches/react-native-reanimated@4.2.1.patch
   rn-emoji-keyboard@1.7.0: patches/rn-emoji-keyboard@1.7.0.patch

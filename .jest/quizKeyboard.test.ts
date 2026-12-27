@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 const platform = vi.hoisted(() => ({ OS: 'android' }));
-vi.mock('react-native', () => ({ Platform: platform }));
+const dismiss = vi.hoisted(() => vi.fn());
+vi.mock('react-native', () => ({ Platform: platform, Keyboard: { dismiss } }));
 
-import { quizKeyboardType } from '../src/utils/quizKeyboard';
+import { closeQuizKeyboard, quizKeyboardType } from '../src/utils/quizKeyboard';
 
 describe('the keyboard for typed answers (LYR-574)', () => {
   it('is visible password on Android where plain letters and the accent keys are enough', () => {
@@ -28,6 +29,18 @@ describe('the keyboard for typed answers (LYR-574)', () => {
     expect(source).toContain('keyboardType={quizKeyboardType(');
     expect(source).toContain('onSelectionChange={onSelectionChange}');
     expect(source).toContain('cursor={cursor} />');
+  });
+
+  it('closes on Check on Android, in every typing quiz', () => {
+    closeQuizKeyboard();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    platform.OS = 'web';
+    closeQuizKeyboard();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    platform.OS = 'android';
+    for (const name of ['WordQuiz', 'LineTypingQuiz', 'Dictation']) {
+      expect(readFileSync(`src/components/${name}.tsx`, 'utf8')).toContain('closeQuizKeyboard();');
+    }
   });
 
   it('has the accent keys on phones too', () => {

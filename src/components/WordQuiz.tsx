@@ -35,7 +35,7 @@ import { openWordDetails } from '../navigation/embeddedLookup';
 import { refreshedOption } from '../utils/quizOptionRefresh';
 import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
 import AccentKeys, { useInputCursor } from './AccentKeys';
-import { quizKeyboardType } from '../utils/quizKeyboard';
+import { closeQuizKeyboard, quizKeyboardType } from '../utils/quizKeyboard';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
 import { WordFacts } from './WordStanding';
@@ -520,6 +520,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const submitTyped = async (giveUp = false, result?: 'right' | 'accents' | 'capital' | 'wrong') => {
     const box = typedBox.current;
     if (answered || (!giveUp && !result && !box.text.trim())) return;
+    closeQuizKeyboard();
     if (giveUp || result) box.lock();
     result = giveUp ? 'wrong' : result ?? box.check(entry.word, mustCapitalize(entry)).result;
     // The box as it was checked, so the answer card shows the text the verdict is for

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import AccentKeys, { useInputCursor } from './AccentKeys';
-import { quizKeyboardType } from '../utils/quizKeyboard';
+import { closeQuizKeyboard, quizKeyboardType } from '../utils/quizKeyboard';
 import LinePanel from './LinePanel';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
@@ -34,6 +34,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
 
   const check = () => {
     if (!typed.trim()) return;
+    closeQuizKeyboard();
     setResult(checkDictation(line, typed));
     onChecked(true);
   };

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import AccentKeys, { useInputCursor } from './AccentKeys';
-import { quizKeyboardType } from '../utils/quizKeyboard';
+import { closeQuizKeyboard, quizKeyboardType } from '../utils/quizKeyboard';
 import BusyTouchable from './BusyTouchable';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
@@ -127,6 +127,7 @@ export default function LineTypingQuiz({
   const [checking, setChecking] = useState<null | 'check' | 'giveUp'>(null);
   const check = (giveUp = false) => {
     if (checking || result || (!giveUp && !typed.trim())) return;
+    closeQuizKeyboard();
     timer.end();
     setChecking(giveUp ? 'giveUp' : 'check');
     requestAnimationFrame(() => setTimeout(() => { runCheck(giveUp); setChecking(null); }, 0));

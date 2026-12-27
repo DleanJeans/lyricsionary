@@ -1,4 +1,4 @@
-import { Platform, type KeyboardTypeOptions } from 'react-native';
+import { Keyboard, Platform, type KeyboardTypeOptions } from 'react-native';
 import { isLanguage } from '../languages';
 import { accentKeysFor } from './accentKeys';
 
@@ -11,4 +11,12 @@ import { accentKeysFor } from './accentKeys';
 export function quizKeyboardType(language: string): KeyboardTypeOptions | undefined {
   if (Platform.OS !== 'android') return undefined;
   return isLanguage(language, 'English') || accentKeysFor(language).length > 0 ? 'visible-password' : undefined;
+}
+
+/**
+ * Closes the keyboard as a typed answer is checked. With "visible password" Android leaves it up after
+ * the box stops taking text or goes away, so the box is left while it still has focus.
+ */
+export function closeQuizKeyboard() {
+  if (Platform.OS === 'android') Keyboard.dismiss();
 }

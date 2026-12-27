@@ -17,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   press:
@@ -44,12 +45,14 @@ jobs:
 
       - name: Press
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           since=()
-          if [[ "${{ github.event_name }}" == "push" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            since=(--since "$BEFORE")
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            # Since the last run that passed, not just this push: a newer push cancels the run before it
+            last=$(gh api "repos/${{ github.repository }}/actions/workflows/buttons.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)
+            if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then since=(--since "$last"); fi
           fi
           node scripts/press-buttons.js --max-minutes 60 "${since[@]}"
 

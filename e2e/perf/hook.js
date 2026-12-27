@@ -50,3 +50,7 @@ setInterval(() => { const t = now(); if (t - last > 90) log({ k: 'busy', at: Mat
 let kept = 0;
 setInterval(() => { if (!lastRoot) return; hosts = 0; count(lastRoot.current.child); if (hosts !== kept) { kept = hosts; log({ k: 'hosts', at: Math.round(now()), n: hosts }); } }, 4000);
 globalThis.__perfPush = (e) => { if (e.kind === 'time' && e.ms > 4) log({ k: 'time', at: Math.round(now()), ms: e.ms, label: e.label }); else if (e.kind === 'mark') log({ k: 'mark', at: Math.round(now()), label: e.label }); };
+globalThis.__perfT = (label, fn) => () => {
+  const t = now();
+  try { return fn(); } finally { const ms = now() - t; if (ms > 8) log({ k: 'hook', at: Math.round(t), ms: Math.round(ms), label }); }
+};

@@ -114,20 +114,22 @@ def perf_library():
         word = ''.join(rnd.choice(parts) for _ in range(rnd.choice((1, 2, 2, 3, 3))))
         if word not in vocabulary:
             vocabulary.append(word)
-    pick = lambda: vocabulary[min(3999, int(rnd.paretovariate(0.55)) + rnd.randrange(12) - 1)]
-    line = lambda low, high: ' '.join(pick() for _ in range(rnd.randint(low, high))).capitalize()
+    # Three languages, each with its own third of the words, like a learner of several
+    languages = ['German', 'French', 'Spanish']
+    pick = lambda k: vocabulary[min(1332, int(rnd.paretovariate(0.55)) + rnd.randrange(12) - 1) * 3 + k]
+    line = lambda low, high, k=0: ' '.join(pick(k) for _ in range(rnd.randint(low, high))).capitalize()
     songs = []
     for n in range(114):
-        lines = [line(5, 9) for _ in range(44)]
+        lines = [line(5, 9, n % 3) for _ in range(44)]
         songs.append({'id': f'song-{n}', 'songName': f'{PERF_SONG} {n}', 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines),
-                      'originalLanguages': ['German'], 'translations': [{'id': f'tr-{n}', 'language': 'English', 'lyrics': '\n'.join(line(5, 9) for _ in lines)}],
+                      'originalLanguages': [languages[n % 3]], 'translations': [{'id': f'tr-{n}', 'language': 'English', 'lyrics': '\n'.join(line(5, 9) for _ in lines)}],
                       'createdAt': now - n * day, 'updatedAt': now - n * day, 'lastOpenedAt': now - n * day, 'openCount': 1})
     types = ['meaning', 'lyric', 'lyric-blind', 'meaning-ipa', 'lyric-typed', 'lyric-ipa']
     words = []
     for i, word in enumerate(vocabulary[:2000]):
-        song = songs[i % 114]
+        song = songs[(i % 38) * 3 + i % 3]
         at = now - rnd.randint(1, 60) * day
-        words.append({'id': f'word-{i}', 'word': word, 'language': 'German', 'pronunciation': f'/{word}/', 'savedAt': at, 'lastLookedUp': at, **({'emoji': '🌱'} if i % 3 == 0 else {}),
+        words.append({'id': f'word-{i}', 'word': word, 'language': languages[i % 3], 'pronunciation': f'/{word}/', 'savedAt': at, 'lastLookedUp': at, **({'emoji': '🌱'} if i % 3 == 0 else {}),
                       'quizTypes': {t: {'correct': rnd.random() < 0.7, 'at': at} for t in types if rnd.random() < 0.5},
                       'masteryLevel': ['Seen', 'Recognized', 'Recalled', 'Known'][i % 4],
                       'history': [{'at': at + k * 1000, 'kind': 'quiz', 'correct': k % 3 != 0} for k in range(8)],

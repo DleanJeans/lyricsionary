@@ -22,3 +22,10 @@ module.exports = config;""")
 open('metro.config.js', 'w').write(s)
 PY
 grep -q profiling metro.config.js
+cp "$here/babel.js" ./perfBabel.js
+cat > babel.config.js <<'JS'
+module.exports = (api) => {
+  api.cache(true);
+  return { presets: [require.resolve('babel-preset-expo', { paths: [require.resolve('expo/package.json')] })], plugins: ['./perfBabel.js'] };
+};
+JS

@@ -56,13 +56,27 @@ export const canAskSpeaking = () => speechMode() !== 'none';
 /** The words for what can't recognize speech: the browser's device on web, the phone in the app */
 export const speechDeviceWord = () => (platformOS() === 'web' ? 'device' : 'phone');
 
+// iPhones only listen in one of these exact locales, so a bare "en" is refused as an unsupported language, though
+// Android and browsers take it (LYR-511). One per language, in the region the iPhone's own voice is asked for
+// (services/textToSpeech.ts). A language that isn't here can't be recognized by an iPhone at all.
+const IPHONE_LOCALES = new Map(
+  (
+    'ar-SA ca-ES cs-CZ da-DK de-DE el-GR en-US es-ES fi-FI fr-FR he-IL hi-IN hr-HR hu-HU id-ID it-IT ja-JP ko-KR ' +
+    'ms-MY nl-NL pl-PL pt-PT ro-RO ru-RU sk-SK sv-SE th-TH tr-TR uk-UA vi-VN zh-CN'
+  )
+    .split(' ')
+    .map((locale) => [locale.split('-')[0], locale] as const),
+);
+IPHONE_LOCALES.set('no', 'nb-NO').set('yue', 'zh-HK');
+
 /** The recognizer's locale for a saved word's language, given as a name or a code */
-export function speechLocale(language: string): string {
+export function speechLocale(language: string, os: string = platformOS()): string {
   const lower = language.toLowerCase();
   const found =
     LANGUAGES.find((l) => l.code === lower || l.name.toLowerCase() === lower) ??
     LANGUAGES.find((l) => l.code === lower.split(/[-_]/)[0]);
   const code = found?.code ?? lower;
+  if (os === 'ios') return IPHONE_LOCALES.get(code) ?? code;
   return code === 'zh' ? 'zh-CN' : code === 'yue' ? 'yue-HK' : code;
 }
 
@@ -140,10 +154,10 @@ export interface ListenHow {
 }
 
 /** The recognizer's options for hearing one word (or a short phrase), or a whole line */
-export function listenOptions(language: string, word: string, how: ListenHow = {}) {
+export function listenOptions(language: string, word: string, how: ListenHow = {}, os: string = platformOS()) {
   if (how.line) {
     return {
-      lang: speechLocale(language),
+      lang: speechLocale(language, os),
       interimResults: true,
       maxAlternatives: 5,
       contextualStrings: [word],
@@ -156,7 +170,7 @@ export function listenOptions(language: string, word: string, how: ListenHow = {
     };
   }
   return {
-    lang: speechLocale(language),
+    lang: speechLocale(language, os),
     // Partial guesses too, since a short word may get no final one
     interimResults: true,
     maxAlternatives: 10,

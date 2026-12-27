@@ -1,17 +1,16 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getFlagForLanguage, LANGUAGES } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useNativeLanguages } from '../utils/nativeLanguages';
-import LanguagePicker from './LanguagePicker';
+import LanguageSelect from './LanguageSelect';
 import { AddLanguageRow, languageRowStyles as styles } from './LanguageRows';
 import { Text } from './Text';
 
 /** Settings: the languages the user already knows, a row each. Their words aren't looked up on Wiktionary in the background */
 export default function NativeLanguages() {
   const [native, setNative] = useNativeLanguages();
-  const [adding, setAdding] = useState(false);
   return (
     <View style={styles.box}>
       <Text style={styles.title}>Native languages</Text>
@@ -31,20 +30,13 @@ export default function NativeLanguages() {
             </TouchableOpacity>
           </View>
         ))}
-        <AddLanguageRow label="Add native language" onPress={() => setAdding(true)} />
+        <LanguageSelect
+          value=""
+          languages={LANGUAGES.filter((l) => !native.includes(l.name))}
+          onValueChange={(language) => setNative([...native, language])}
+          trigger={(open) => <AddLanguageRow label="Add native language" onPress={open} />}
+        />
       </View>
-      <LanguagePicker
-        visible={adding}
-        title="Add native language"
-        value={[]}
-        languages={LANGUAGES.filter((l) => !native.includes(l.name))}
-        confirmText="Add"
-        onConfirm={([language]) => {
-          setNative([...native, language]);
-          setAdding(false);
-        }}
-        onClose={() => setAdding(false)}
-      />
     </View>
   );
 }

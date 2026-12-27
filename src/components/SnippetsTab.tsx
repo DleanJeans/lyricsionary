@@ -48,7 +48,6 @@ function SnippetsTab({ width, query, request, setRequest, hiding }: Props) {
   const loaded = useSnippets((s) => s.loaded);
   const [filter, setFilter] = useState<string | null>(null);
   const [menu, setMenu] = useState<Snippet | null>(null);
-  const [languageFor, setLanguageFor] = useState<Snippet | null>(null);
   const [songFor, setSongFor] = useState<Snippet | null>(null);
   const [deleted, setDeleted] = useState<Snippet | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,7 +78,7 @@ function SnippetsTab({ width, query, request, setRequest, hiding }: Props) {
   }, [held, snippets]);
 
   // Ctrl+V outside a text field opens the paste dialog on what was pasted
-  const open = !!request || !!menu || !!languageFor || !!songFor;
+  const open = !!request || !!menu || !!songFor;
   useEffect(() => {
     if (Platform.OS !== 'web' || !focused || open || typeof document === 'undefined') return;
     const onPaste = (event: ClipboardEvent) => {
@@ -166,14 +165,15 @@ function SnippetsTab({ width, query, request, setRequest, hiding }: Props) {
       )}
 
       <ActionSheet visible={!!menu} onClose={() => setMenu(null)} head={<Text style={styles.menuTitle}>{menu ? snippetSource(menu) : ''}</Text>}>
-        <SheetAction
-          icon="language-outline"
-          label="Change language"
-          onPress={() => {
-            setLanguageFor(menu);
-            setMenu(null);
-          }}
-        />
+        <SheetAction icon="globe-outline" label="Language">
+          <LanguageSelect
+            value={menu?.language ?? ''}
+            onValueChange={(language) => {
+              if (menu) useSnippets.getState().updateSnippet(menu.id, { language });
+              setMenu(null);
+            }}
+          />
+        </SheetAction>
         <SheetAction
           icon="create-outline"
           label="Edit text or source"
@@ -192,12 +192,6 @@ function SnippetsTab({ width, query, request, setRequest, hiding }: Props) {
         />
         <SheetAction icon="trash-outline" label="Delete" destructive onPress={() => menu && remove(menu)} />
       </ActionSheet>
-      <LanguageSelect
-        open={!!languageFor}
-        value={languageFor?.language ?? ''}
-        onValueChange={(language) => languageFor && useSnippets.getState().updateSnippet(languageFor.id, { language })}
-        onClose={() => setLanguageFor(null)}
-      />
       <SongPickDialog
         visible={!!songFor}
         linked={!!songFor?.songId}

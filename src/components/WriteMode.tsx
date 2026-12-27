@@ -264,7 +264,6 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const [today, setToday] = usePersistedState<WriteToday>(TODAY_KEY, { day: '', points: 0, sentences: 0 }, isToday);
   const from = settings.from;
   const to = settings.to ?? (songLanguage && !isSameLanguage(songLanguage, from) ? getLanguageNameFromCode(songLanguage) ?? songLanguage : 'German');
-  const [picking, setPicking] = useState<'from' | 'to' | null>(null);
 
   const [tabPicked, setTab] = useState<'new' | 'saved'>('new');
   // Translate (LYR-190): the other way round, foreign text from anywhere into your language
@@ -634,6 +633,14 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
 
   /* ─── Parts ─────────────────────────────────────── */
   const flag = (language: string) => <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>;
+  const languagePill = (side: 'from' | 'to', trigger: (open: () => void) => React.ReactNode) => (
+    <LanguageSelect
+      value={side === 'from' ? from : to}
+      priorityLanguages={writePickerLanguages(entries, from, to, songLanguage)}
+      onValueChange={(language) => setSettings(side === 'from' ? { ...settings, from: language } : { from: pickedLearnFrom(language, learnFrom) ?? settings.from, to: language })}
+      trigger={trigger}
+    />
+  );
 
   const label = (language: string, text: string, right?: React.ReactNode) => (
     <View style={styles.labelRow}>
@@ -700,11 +707,13 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       {sideBySide && <View style={styles.flex} />}
       <View style={[styles.langRow, sideBySide && styles.langRowWide]}>
         {/* Translate swaps the pills: the language you learn first, as that's what's pasted */}
-        <TouchableOpacity style={styles.langPill} onPress={() => setPicking(translating ? 'to' : 'from')} accessibilityRole="button" accessibilityLabel={translating ? `Translate from ${to}` : `Write from ${from}`}>
-          {flag(sourceLang)}
-          {(!compact || translating) && <Text style={styles.langText}>{sourceLang}</Text>}
-          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        {languagePill(translating ? 'to' : 'from', (open) => (
+          <TouchableOpacity style={styles.langPill} onPress={open} accessibilityRole="button" accessibilityLabel={translating ? `Translate from ${to}` : `Write from ${from}`}>
+            {flag(sourceLang)}
+            {(!compact || translating) && <Text style={styles.langText}>{sourceLang}</Text>}
+            <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        ))}
         <TouchableOpacity
           {...shortcut('X')}
           style={styles.swap}
@@ -718,11 +727,13 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
         >
           <Ionicons name="swap-horizontal" size={17} color={Colors.primaryLight} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.langPill} onPress={() => setPicking(translating ? 'from' : 'to')} accessibilityRole="button" accessibilityLabel={translating ? `Translate into ${from}` : `Write in ${to}`}>
-          {flag(guessLang)}
-          {(!compact || !translating) && <Text style={styles.langText}>{guessLang}</Text>}
-          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        {languagePill(translating ? 'from' : 'to', (open) => (
+          <TouchableOpacity style={styles.langPill} onPress={open} accessibilityRole="button" accessibilityLabel={translating ? `Translate into ${from}` : `Write in ${to}`}>
+            {flag(guessLang)}
+            {(!compact || !translating) && <Text style={styles.langText}>{guessLang}</Text>}
+            <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        ))}
       </View>
       {compact && (
         <TouchableOpacity
@@ -1202,18 +1213,6 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
       <DeepLWorker from={sourceLang} to={guessLang} text={textForDeepL} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setDeepl({ source: s, text, dir: direction })} />
       {/* Yours back into the pasted text's language: another way of saying it (Write), the words understood (Translate) */}
       <DeepLWorker from={guessLang} to={sourceLang} text={step === 'write' ? guess : ''} reloadKey={reloadKey} flushKey={flushKey} onTranslation={(s, text) => setBack({ source: s, text, dir: direction })} />
-      {picking && (
-        <LanguageSelect
-          value={picking === 'from' ? from : to}
-          open
-          onClose={() => setPicking(null)}
-          priorityLanguages={writePickerLanguages(entries, from, to, songLanguage)}
-          onValueChange={(language) => {
-            setSettings(picking === 'from' ? { ...settings, from: language } : { from: pickedLearnFrom(language, learnFrom) ?? settings.from, to: language });
-            setPicking(null);
-          }}
-        />
-      )}
       {toast && (
         <View style={[styles.toast, tab === 'new' && step === 'result' && styles.toastOverDock]} pointerEvents="box-none">
           <Toast message={toast.message} onUndo={toast.undo} />

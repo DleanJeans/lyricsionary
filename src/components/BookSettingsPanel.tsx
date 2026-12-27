@@ -32,7 +32,6 @@ export default function BookSettingsPanel({ book, onClose, onEditBook, editLabel
   const updateBook = useBooks((b) => b.updateBook);
   const portugueseVariant = useStore((st) => st.portugueseVariant);
   const setPortugueseVariant = useStore((st) => st.setPortugueseVariant);
-  const [languageOpen, setLanguageOpen] = useState(false);
   const [fontsOpen, setFontsOpen] = useState(false);
   // Where Word Editor opens is a choice on wide web screens only; phones keep the sheet (LYR-247)
   const placeChoice = isWide && Platform.OS === 'web';
@@ -207,11 +206,22 @@ export default function BookSettingsPanel({ book, onClose, onEditBook, editLabel
 
         <Text style={styles.section}>{onLanguage ? 'Snippet' : 'Book'}</Text>
         <View style={styles.chips}>
-          <Chip
-            label={`Language: ${language || 'not set'}`}
-            icon={language ? <Text style={styles.flag}>{getFlagForLanguage(language)}</Text> : <Ionicons name="language-outline" size={18} color={Colors.textSecondary} />}
-            on={false}
-            onPress={() => setLanguageOpen(true)}
+          <LanguageSelect
+            value={language}
+            onValueChange={(next) => {
+              if (next && next !== language) {
+                if (onLanguage) onLanguage(next);
+                else updateBook(book.id, { languages: [next, ...book.languages.slice(1).filter((l) => l !== next)] });
+              }
+            }}
+            trigger={(open) => (
+              <Chip
+                label={`Language: ${language || 'not set'}`}
+                icon={language ? <Text style={styles.flag}>{getFlagForLanguage(language)}</Text> : <Ionicons name="language-outline" size={18} color={Colors.textSecondary} />}
+                on={false}
+                onPress={open}
+              />
+            )}
           />
         </View>
         <TouchableOpacity style={styles.editButton} onPress={onEditBook} accessibilityRole="button">
@@ -219,18 +229,6 @@ export default function BookSettingsPanel({ book, onClose, onEditBook, editLabel
           <Text style={styles.editButtonText}>{editLabel ?? 'Edit book'}</Text>
         </TouchableOpacity>
       </View>
-      <LanguageSelect
-        value={language}
-        open={languageOpen}
-        onClose={() => setLanguageOpen(false)}
-        onValueChange={(next) => {
-          if (next && next !== language) {
-                if (onLanguage) onLanguage(next);
-                else updateBook(book.id, { languages: [next, ...book.languages.slice(1).filter((l) => l !== next)] });
-              }
-          setLanguageOpen(false);
-        }}
-      />
     </View>
   );
 }

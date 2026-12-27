@@ -1,5 +1,6 @@
 import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
+import type { Rect } from '../utils/dropdownPlace';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import BusyTouchable from './BusyTouchable';
@@ -60,7 +61,7 @@ interface WordQuizProps {
   /** The meaning asked about: on a word with several, the answer counts toward that one's Meaning (LYR-80) */
   meaning?: string;
   /** A small report-flag button beside the language flag, e.g. to say the line is in another language */
-  onReportLanguage?: () => void;
+  onReportLanguage?: (from: Rect) => void;
   /** Builds the options once, when the quiz first shows, so saving the answer doesn't reshuffle them */
   build: () => Quiz | null;
   /** Hides a quiz not answered yet, e.g. once the line's translation has been seen */
@@ -356,6 +357,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   useLayoutEffect(() => () => onPickCheck?.(null), [onPickCheck]);
   // Wide web: 1-4 picks an option and Enter checks it, only while this quiz's options are on screen
   const optionsRef = useRef<View>(null);
+  const flagRef = useRef<View>(null);
   const keysRef = useRef<{ pick: (index: number) => void; check: () => void; count: number } | null>(null);
   const keyed = Platform.OS === 'web' && picking;
   useEffect(() => {
@@ -679,9 +681,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
         <View style={[styles.promptRow, (spoken || centered) && styles.promptRowCentered]}>
           {/* The language flag is itself the button that says the line is in another language (LYR-201) */}
           {onReportLanguage && !answered ? (
-            <BusyTouchable spinnerColor={Colors.primaryLight} onPress={onReportLanguage} hitSlop={8} style={styles.flagButton} accessibilityRole="button" accessibilityLabel={`${entry.language} line. Tap if it's in another language`}>
-              <Text style={styles.flag}>{getFlagForLanguage(entry.language)}</Text>
-            </BusyTouchable>
+            <View ref={flagRef} collapsable={false}>
+              <BusyTouchable spinnerColor={Colors.primaryLight} onPress={() => flagRef.current?.measureInWindow((x, y, width, height) => onReportLanguage({ x, y, width, height }))} hitSlop={8} style={styles.flagButton} accessibilityRole="button" accessibilityLabel={`${entry.language} line. Tap if it's in another language`}>
+                <Text style={styles.flag}>{getFlagForLanguage(entry.language)}</Text>
+              </BusyTouchable>
+            </View>
           ) : (
             <Text style={styles.flag} accessibilityLabel={`${entry.language} word`}>
               {getFlagForLanguage(entry.language)}

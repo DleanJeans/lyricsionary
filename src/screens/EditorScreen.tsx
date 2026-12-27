@@ -47,7 +47,7 @@ import LyricsEditor from '../components/LyricsEditor';
 import { normalizeApostrophes } from '../utils/normalizeApostrophes';
 import EditorActionButtons from '../components/EditorActionButtons';
 import Dialog, { DialogButtons, dialogStyles } from '../components/Dialog';
-import LanguagePicker from '../components/LanguagePicker';
+import LanguageSelect from '../components/LanguageSelect';
 import EditorColumns from '../components/EditorColumns';
 import { hasSongTitle } from '../utils/songTitle';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
@@ -111,7 +111,6 @@ export default function EditorScreen() {
   const [extraOriginals, setExtraOriginals] = useState<ExtraOriginal[]>([]);
   const [version, setVersion] = useState(0);
   const [showSourceUrl, setShowSourceUrl] = useState(true);
-  const [showAddDialog, setShowAddDialog] = useState(false);
   const [pendingSourceUrls, setPendingSourceUrls] = useState<Record<number, string>>({});
   const [pendingPageTitles, setPendingPageTitles] = useState<Record<number, string>>({});
   const [metadataOpen, setIsEditingMetadata] = useState(true);
@@ -921,7 +920,6 @@ export default function EditorScreen() {
     // A second translation in a language is fine, to compare translations from different sites
     setTranslations([...translations, { language, lyrics: '' }]);
     setActiveTab(translations.length + 1);
-    setShowAddDialog(false);
   };
 
   const handleGetCurrentlyPlaying = async () => {
@@ -1068,10 +1066,18 @@ export default function EditorScreen() {
   );
   const buttonDisplayPositions = isEditMode ? 'flex-end' : (currentSongId ? 'space-between' : 'flex-end');
   const addTranslationButton = (
-    <TouchableOpacity style={styles.addTab} onPress={() => setShowAddDialog(true)}>
-      <Ionicons name="add" size={14} color={Colors.primaryLight} />
-      <Text style={styles.addTabText}>Add Translation</Text>
-    </TouchableOpacity>
+    <LanguageSelect
+      value=""
+      languages={addChoices}
+      priorityLanguages={[pickedFrom]}
+      onValueChange={handleAddTranslation}
+      trigger={(open) => (
+        <TouchableOpacity style={styles.addTab} onPress={open}>
+          <Ionicons name="add" size={14} color={Colors.primaryLight} />
+          <Text style={styles.addTabText}>Add Translation</Text>
+        </TouchableOpacity>
+      )}
+    />
   );
   const infoPanel = (
     <View style={styles.infoPanel}>
@@ -1494,16 +1500,6 @@ export default function EditorScreen() {
           onSubmitEditing={saveRename}
         />
       </Dialog>
-
-      <LanguagePicker
-        visible={showAddDialog}
-        title="Add translation"
-        value={addChoices.slice(0, 1).map((l) => l.name)}
-        languages={addChoices}
-        confirmText="Add"
-        onConfirm={([language]) => handleAddTranslation(language)}
-        onClose={() => setShowAddDialog(false)}
-      />
 
       {/* FAB for matched songs */}
       {!isEditMode && matchedSongsSearchQuery && matchedSongsCount > 0 && (

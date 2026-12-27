@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
+import { InModal } from './InModal';
 import { Text } from './Text';
 
 /** What to do with something held, from the bottom of the screen: a line in Learn, a word in Words, a book (LYR-347) */
@@ -50,7 +51,7 @@ function Sheet({ onClose, head, children, clear, maxHeight, onSize }: SheetProps
         showsVerticalScrollIndicator={maxHeight !== undefined}
       >
         {head !== undefined && <View style={styles.head}>{head}</View>}
-        {children}
+        <InModal.Provider value>{children}</InModal.Provider>
       </ScrollView>
     </View>
   );

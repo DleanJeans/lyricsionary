@@ -15,7 +15,12 @@ export interface LanguageDropdownProps {
   anchor: Rect;
   width: number;
   align: 'left' | 'right';
-  value?: string;
+  /** The language picked now, or every one picked when `multiple` */
+  value?: string | string[];
+  /** Several can be ticked: a tap ticks or unticks and the list stays open */
+  multiple?: boolean;
+  /** `anchor` was measured inside a Modal */
+  inModal?: boolean;
   languages: Language[];
   /** Listed first */
   likely: (string | undefined)[];
@@ -31,14 +36,14 @@ export interface LanguageDropdownProps {
 const hasKeyboard = () => Platform.OS === 'web' && !!globalThis.matchMedia?.('(pointer: fine)').matches;
 
 /** A searchable list of languages attached to what opened it (LYR-540). Drawn while there is something to pick */
-export default function LanguageDropdown({ anchor, width, align, value, languages, likely, onPick, removeText, onRemove, onClose }: LanguageDropdownProps) {
+export default function LanguageDropdown({ anchor, width, align, value, multiple, inModal, languages, likely, onPick, removeText, onRemove, onClose }: LanguageDropdownProps) {
   const [query, setQuery] = useState('');
   const screen = useWindowDimensions();
   // The Modal's own height: on Android the window's leaves out the system bars
   const [height, setHeight] = useState(screen.height);
   const keyboardTop = useKeyboardTop();
-  // On Android the translucent Modal starts above the status bar, but measureInWindow doesn't count it
-  const statusBar = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
+  // On Android the translucent Modal starts above the status bar, but measureInWindow of the app's window doesn't count it
+  const statusBar = Platform.OS === 'android' && !inModal ? StatusBar.currentHeight ?? 0 : 0;
   // A browser's keyboard or toolbars shrink the window but not the Modal
   const floor = keyboardTop ?? (Platform.OS === 'web' ? Math.min(height, screen.height) : height);
   const place = placeDropdown({ ...anchor, y: anchor.y + statusBar }, { width: screen.width, height }, floor, width, align);
@@ -65,15 +70,15 @@ export default function LanguageDropdown({ anchor, width, align, value, language
             initialNumToRender={12}
             ListEmptyComponent={<Text style={styles.none}>No languages match your search</Text>}
             renderItem={({ item }) => {
-              const on = item.name === value;
+              const on = Array.isArray(value) ? value.includes(item.name) : item.name === value;
               return (
                 <>
                   {item.name === firstOfRest && <View style={styles.separator} />}
                   <TouchableOpacity
                     style={[styles.row, on && styles.rowOn]}
-                    accessibilityRole="radio"
+                    accessibilityRole={multiple ? 'checkbox' : 'radio'}
                     accessibilityLabel={item.name}
-                    accessibilityState={{ selected: on }}
+                    accessibilityState={multiple ? { checked: on } : { selected: on }}
                     onPress={() => onPick(item.name)}
                   >
                     <Text style={styles.flag}>{item.flag}</Text>

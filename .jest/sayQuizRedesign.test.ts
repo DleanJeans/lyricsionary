@@ -89,7 +89,7 @@ describe('speaking quiz screens (LYR-201)', () => {
 
   it('makes the language flag itself the report button', () => {
     expect(quiz).not.toMatch(/flag-outline/);
-    expect(quiz).toMatch(/onPress=\{onReportLanguage\}[^>]*style=\{styles\.flagButton\}/);
+    expect(quiz).toMatch(/onReportLanguage\(\{ x, y, width, height \}\)\)\}[^>]*style=\{styles\.flagButton\}/);
   });
 });
 

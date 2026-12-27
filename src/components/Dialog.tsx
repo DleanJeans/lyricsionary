@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, ui } from '../constants/theme';
+import { InModal } from './InModal';
 import { Text } from './Text';
 
 interface DialogProps {
@@ -84,7 +85,7 @@ export default function Dialog({ visible, title, icon, onClose, action, closeBut
   if (inline) return card;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      {card}
+      <InModal.Provider value>{card}</InModal.Provider>
     </Modal>
   );
 }

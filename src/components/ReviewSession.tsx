@@ -14,6 +14,8 @@ import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedSty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage, languageKey } from '../constants/languages';
 import LanguageSelect from './LanguageSelect';
+import { InModal } from './InModal';
+import type { Rect } from '../utils/dropdownPlace';
 import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
@@ -198,7 +200,9 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SwipeBack onBack={onRequestClose}>
           <View style={styles.overlay}>
-            <View style={[styles.card, isWide && styles.cardWide]}>{children}</View>
+            <View style={[styles.card, isWide && styles.cardWide]}>
+              <InModal.Provider value>{children}</InModal.Provider>
+            </View>
           </View>
         </SwipeBack>
       </GestureHandlerRootView>
@@ -1910,7 +1914,8 @@ function ReviewQuestion({
   if (questionState) questionState.current = { key: questionKey, hints, pickSwitched, sayHints, cantSay, sayIt, sayItSaved: sayItSaved.current };
   // The hints wait 10 seconds, to give the answer a try first; a quiz coming back with one taken shows them at once
   const hintsReady = useDelayed(HINT_DELAY_MS, hints > 0 || sayHints.length > 0 || pickSwitched);
-  const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
+  // The tapped language flag, while its list of languages is open
+  const [lineLanguageFrom, setLineLanguageFrom] = useState<Rect | null>(null);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
   // The meanings asked about, and their synonyms for a translation that has none of them (LYR-561)
@@ -2087,8 +2092,8 @@ function ReviewQuestion({
       {!answered && !practice && songId && song && line ? (
         <View>
           <LanguageSelect
-            open={pickingLineLanguage}
-            onClose={() => setPickingLineLanguage(false)}
+            anchor={lineLanguageFrom}
+            onClose={() => setLineLanguageFrom(null)}
             priorityLanguages={song.originalLanguages}
             value={lineLanguagesOf(song, line, useStore.getState().words)?.[0] ?? ''}
             onValueChange={(language) => {
@@ -2204,7 +2209,7 @@ function ReviewQuestion({
           onShownEntry?.(word, quick);
         }}
         awaitsAudio={listen && !heard}
-        onReportLanguage={!practice && songId && song && line ? () => setPickingLineLanguage(true) : undefined}
+        onReportLanguage={!practice && songId && song && line ? setLineLanguageFrom : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}
         entry={entry}

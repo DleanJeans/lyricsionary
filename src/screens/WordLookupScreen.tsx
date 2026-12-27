@@ -280,6 +280,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [pageTitle, setPageTitle] = useState('');
   // Where the browser is now, after any links followed on the page
   const [pageUrl, setPageUrl] = useState('');
+  // Web: a followed link's page didn't show in the frame, so a new tab is offered for it
+  const [frameBlocked, setFrameBlocked] = useState(false);
   // The address being edited in the browser's header, null while its title shows
   const [addressText, setAddressText] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -319,6 +321,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   };
   useEffect(() => {
     setPageUrl('');
+    setFrameBlocked(false);
     pageUrlRef.current = currentUrl;
     setAddressText(null);
   }, [currentUrl]);
@@ -1412,6 +1415,17 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     loadUrl(url);
   };
 
+  const openInWebTab = () => {
+    setMenuOpen(false);
+    if (!shownUrl) return;
+    if (isWebApp && typeof window !== 'undefined') {
+      window.open(shownUrl.replace('igu=1&', ''), '_blank', 'noopener');
+      return;
+    }
+    setWebUrl(shownUrl);
+    navigation.navigate('Web');
+  };
+
   const browser = (
     <View style={styles.webViewContainer}>
       <View style={styles.webViewHeader}>
@@ -1450,6 +1464,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
       </View>
 
+      {frameBlocked && (
+        <View style={styles.blockedBar}>
+          <Text style={styles.blockedText}>Page not showing?</Text>
+          <TouchableOpacity onPress={openInWebTab} style={styles.blockedButton} accessibilityRole="button">
+            <Ionicons name="open-outline" size={16} color={Colors.primary} />
+            <Text style={styles.blockedButtonText}>Open in new tab</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.webViewWrapper}>
         {currentUrl ? (
           <WebView
@@ -1461,6 +1485,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
               setPageUrl(navState.url ?? '');
+              setFrameBlocked(false);
               if (navState.url) pageUrlRef.current = navState.url;
 
               if (lookupSource === 'wiktionary' && showsNativeWiktionary(navState.url ?? '', language) !== true && navState.url && webViewRef.current) {
@@ -1478,6 +1503,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               onFrameUrl: (page: { url: string; title: string }) => {
                 setPageUrl(page.url);
                 setPageTitle(page.title);
+                setFrameBlocked(false);
+              },
+              onFrameBlocked: (url: string) => {
+                setPageUrl(url);
+                setFrameBlocked(true);
               },
             })}
             onLoadStart={() => {
@@ -1525,17 +1555,6 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       </View>
     </View>
   );
-
-  const openInWebTab = () => {
-    setMenuOpen(false);
-    if (!shownUrl) return;
-    if (isWebApp && typeof window !== 'undefined') {
-      window.open(shownUrl.replace('igu=1&', ''), '_blank', 'noopener');
-      return;
-    }
-    setWebUrl(shownUrl);
-    navigation.navigate('Web');
-  };
 
   const copyWord = async () => {
     setMenuOpen(false);
@@ -2441,6 +2460,34 @@ const styles = StyleSheet.create({
   flagButtonText: { fontSize: 22, lineHeight: 30 },
   webViewWrapper: {
     flex: 1,
+  },
+  blockedBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: Colors.surface,
+    gap: 12,
+  },
+  blockedText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  blockedButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  blockedButtonText: {
+    fontSize: 13,
+    color: Colors.primary,
   },
   webview: {
     flex: 1,

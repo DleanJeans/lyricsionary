@@ -10,3 +10,13 @@ export function readFrameUrl(data: unknown): { url: string; title: string } | nu
   if (typeof d.url !== 'string' || !/^https?:\/\//.test(d.url)) return null;
   return { url: d.url, title: typeof d.title === 'string' ? d.title : '' };
 }
+
+/** Where a link clicked in the frame goes, or null for any other message */
+export function readFrameLeaving(data: unknown): string | null {
+  const d = data as { source?: unknown; type?: unknown; url?: unknown } | null;
+  if (!d || d.source !== EXTENSION_SOURCE || d.type !== 'frame-leaving') return null;
+  return typeof d.url === 'string' && /^https?:\/\//.test(d.url) ? d.url : null;
+}
+
+/** How long a loaded page has to say where it is before it's taken as one the frame couldn't show */
+export const FRAME_ANSWER_MS = 1500;

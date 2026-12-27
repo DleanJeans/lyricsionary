@@ -12,6 +12,12 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     setupFiles: ['.jest/setup.ts'],
+    coverage: {
+      // Every source file, so one no test ever runs shows as 0% instead of being left out
+      include: ['src/**/*.{ts,tsx}'],
+      reporter: ['text-summary', 'html'],
+      reportOnFailure: true,
+    },
     projects: [
       { extends: true, test: { name: 'isolated', include: stateful } },
       { extends: true, test: { name: 'shared', include: ['.jest/**/*.test.ts'], exclude: stateful, isolate: false } },

@@ -13,6 +13,7 @@
     "emulator:stop": "adb emu kill",
     "android:rebuild": "npx expo run:android",
     "test:unit": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "ota": "bash scripts/ota.sh",
     "apk": "bash scripts/apk.sh",
     "iphone": "bash scripts/iphone.sh",
@@ -73,6 +74,7 @@
     "@biomejs/biome": "^2.4.16",
     "@expo/config-plugins": "^55.0.8",
     "@types/react": "~19.2.14",
+    "@vitest/coverage-v8": "5.1.2",
     "typescript": "~5.9.2",
     "vitest": "^5.1.2"
   },

@@ -6,6 +6,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 ## Building and shipping
 - Commit straight to main, no branches or PRs.
 - Every fix or feature needs a Vitest test in `.jest/` (the folder kept its old name; use `vi.fn`/`vi.mock`, not `jest.*`; vitest.config.ts runs files that mock modules or change globals in isolation and the rest in shared workers, so a test that changes shared state in another way needs `vi.stubGlobal` or `vi.mock` to be isolated too); run `pnpm test:unit` before pushing. Tests run only in the cloud thread; the workflows have no test step, so a failing test does not stop the OTA.
+- `pnpm test:coverage` writes a coverage report to `coverage/index.html`. No test renders a screen, so a button's code showing as not run is expected and a run line does not mean the button was pressed.
 - pnpm only: never commit `package-lock.json`; update `pnpm-lock.yaml` when `package.json` changes.
 - Add `build-apk` to the commit message when the APK needs an update (new native deps or permissions). The APK job only reads the pushed head commit's message; if that run fails, start `eas.yml` with workflow_dispatch on main.
 - Threads never publish OTA or web themselves; the pushed workflows do. `pnpm ota` is a manual fallback for DJ only.

@@ -50,3 +50,6 @@ test-results.xml
 *.bundle
 e2e-results/
 __pycache__/
+
+# Unit test coverage report (pnpm test:coverage)
+coverage/

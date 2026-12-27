@@ -72,7 +72,9 @@ import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
 import { wantsFittingMeaning, fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
-import { keptLookups, lineHasWord, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
+import { textHasWord } from '../utils/textHasWord';
+import { keepSameLines } from '../utils/keepSameLines';
+import { keptLookups, noteLookups, sameLookups, selectionChangedLines, type LineLookupNotes, type LineSelection, type WordLookups } from '../utils/lineLookups';
 import { canFillGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { draggedPhrase, isCjkWord } from '../utils/cjkWords';
 import { getKoreanStem, isKoreanLanguage } from '../languages/korean';
@@ -158,6 +160,8 @@ const PRELOAD_BATCH = 5;
 const PRELOAD_STAGGER_MS = 150;
 // The fewest milliseconds between draws of the lines that preloaded or fitted meanings came in for
 const PRELOAD_FLUSH_MIN_MS = 120;
+
+const NO_LINES: LearnLine[] = [];
 
 export default function LearnScreen() {
   usePerfRender('Learn screen');
@@ -429,7 +433,10 @@ export default function LearnScreen() {
   useEffect(() => {
     if (launchPhase.kind === 'preparing' && launchPhase.waitFor === 'song' && !isLoadingSong && !isRendering) launchSongShown();
   }, [launchPhase, isLoadingSong, isRendering]);
-  const [computedLines, setComputedLines] = useState<LearnLine[]>([]);
+  // The lines and the song they are of. A song just opened has none until its own are worked out: the last song's were
+  // drawn once more with the new one's words, and then again as the new one's (LYR-522)
+  const [computed, setComputed] = useState<{ songId?: string; lines: LearnLine[] }>({ lines: NO_LINES });
+  const computedLines = computed.songId === song?.id ? computed.lines : NO_LINES;
 
   // Whether a lyric word is a gap to fill in, until it's answered
   const gapEntry = useCallback(
@@ -497,7 +504,7 @@ export default function LearnScreen() {
   // Compute lines asynchronously to avoid blocking initial render
   useEffect(() => {
     if (!song) {
-      setComputedLines([]);
+      setComputed({ lines: NO_LINES });
       return;
     }
 
@@ -536,7 +543,12 @@ export default function LearnScreen() {
           romanized: romanizeLanguage !== null ? romanizeLine(line, romanizeLanguage) ?? undefined : undefined,
         };
       });
-      setComputedLines(newLines);
+      // Opening a song notes when, which makes a new song of the same lyrics: its lines stay the ones drawn, or the
+      // whole song was drawn twice each time it's opened (LYR-515)
+      setComputed((before) => {
+        const kept = before.songId === song.id ? keepSameLines(before.lines, newLines) : newLines;
+        return kept === before.lines ? before : { songId: song.id, lines: kept };
+      });
     }, 0);
 
     return () => clearTimeout(timer);
@@ -1276,7 +1288,7 @@ export default function LearnScreen() {
           // Only the lines with the word are drawn again, and the meanings that come in together are drawn in
           // one go: each one drew every line of the song again before
           lines.forEach((l, i) => {
-            if (lineHasWord(l.original, entry.word)) preloadDirtyRef.current.add(i);
+            if (textHasWord(l.original, entry.word)) preloadDirtyRef.current.add(i);
           });
           if (fittingFlushRef.current) return;
           fittingFlushRef.current = setTimeout(() => {

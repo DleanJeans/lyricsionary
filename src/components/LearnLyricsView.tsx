@@ -318,7 +318,7 @@ type LineProps = LearnLyricsViewProps & { line: LearnLine; lineIndex: number; li
  * Whether a line would look the same: only what concerns this line is compared, e.g. whether it's the
  * highlighted one, so answering a quiz or tapping a word redraws the lines it changes, not all of them
  */
-function sameLine(prev: LineProps, next: LineProps): boolean {
+export function sameLine(prev: LineProps, next: LineProps): boolean {
   const i = next.lineIndex;
   for (const key of Object.keys(next) as (keyof LineProps)[]) {
     if (prev[key] === next[key]) continue;
@@ -346,6 +346,13 @@ function sameLine(prev: LineProps, next: LineProps): boolean {
         break;
       case 'revealedOriginals':
         if (!!prev.revealedOriginals?.has(i) !== !!next.revealedOriginals?.has(i)) return false;
+        break;
+      // A translation unblurred in another line, or the same languages in a new list, as when a song is opened (LYR-515)
+      case 'unblurredTranslations':
+        if (next.line.translations.some((_, t) => prev.unblurredTranslations.has(`${i}-${t}`) !== next.unblurredTranslations.has(`${i}-${t}`))) return false;
+        break;
+      case 'selectedLanguages':
+        if (prev.selectedLanguages.join('\n') !== next.selectedLanguages.join('\n')) return false;
         break;
       // What the view draws around the line, not the line
       case 'lines':

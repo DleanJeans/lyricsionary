@@ -1,3 +1,5 @@
+import { textHasWord } from './textHasWord';
+
 /**
  * What a lyric line looked up about its words as it was drawn, e.g. which saved word "Haus" is or
  * whether "la" is ignored, so a change to the saved or ignored words redraws only the lines whose
@@ -90,9 +92,6 @@ export interface LineSelection {
   hidden?: string | null;
 }
 
-// Letters and digits only, so a word is found in a line however it's written there (J’ai, b-b-baby)
-const lettersOf = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
 /**
  * The lines a change of the tapped word or the words being looked up draws differently: the old and new
  * selected lines, the lines with the old or new word in them (every one of its spots is highlighted) and
@@ -110,14 +109,10 @@ export function selectionChangedLines(prev: LineSelection, next: LineSelection, 
     add(next.lineIndex);
   }
   if (prev.word !== next.word || (prev.hidden ?? null) !== (next.hidden ?? null)) {
-    const words = [prev.word, next.word, prev.hidden, next.hidden].map((w) => (w ? lettersOf(w) : '')).filter(Boolean);
+    const words = [...new Set([prev.word, next.word, prev.hidden, next.hidden])].filter((w): w is string => !!w);
     if (words.length) {
       for (let i = 0; i < lineCount; i++) {
-        if (changed.has(i)) continue;
-        if (textsOf(i).some((text) => {
-          const letters = lettersOf(text);
-          return words.some((w) => letters.includes(w));
-        })) changed.add(i);
+        if (!changed.has(i) && textsOf(i).some((text) => words.some((w) => textHasWord(text, w)))) changed.add(i);
       }
     }
   }
@@ -132,9 +127,3 @@ export function selectionChangedLines(prev: LineSelection, next: LineSelection, 
   }
   return changed;
 }
-
-/** Whether a word is in a line, however it's written there (a superset: "la" is in "là-bas" too) */
-export const lineHasWord = (text: string, word: string): boolean => {
-  const letters = lettersOf(word);
-  return !!letters && lettersOf(text).includes(letters);
-};

@@ -1391,6 +1391,18 @@ export default function WordsScreen() {
   }, [rowUndoOn, pendingDeletions, undoPausedId, foldingIds, handleUndo, handleUndoHover]);
   const oneLanguage = selectedLanguages.length === 1;
   const dock = useRef<Dock>({ y: 0, mark: 0, stats: 0, content: 0, list: 0, show: () => {} }).current;
+  // A song or book opened elsewhere sets its language here: Saved then starts anew from the top. Keeping its place, it drew
+  // all 80 or so words it had drawn before once more, behind the song just opened (LYR-522)
+  const savedFor = useRef({ languages: selectedLanguages, key: 0 });
+  if (savedFor.current.languages !== selectedLanguages) {
+    const anew = savedFor.current.languages.join() !== selectedLanguages.join() && !navigation.isFocused();
+    savedFor.current = { languages: selectedLanguages, key: savedFor.current.key + (anew ? 1 : 0) };
+  }
+  const savedKey = savedFor.current.key;
+  React.useLayoutEffect(() => {
+    dock.y = 0;
+    updateDock(dock);
+  }, [dock, savedKey]);
   const noMatches = (
       <EmptyState
         icon="search-outline"
@@ -1427,6 +1439,7 @@ export default function WordsScreen() {
     )
   ) : sourceWords.length === 0 ? noMatches : (
     <FlatList
+      key={savedKey}
       data={stableSearchedWords}
       keyExtractor={(item) => item.id}
       extraData={[selecting ? selectedIds : showLyricLines, rowUndos, oneLanguage]}
@@ -1505,7 +1518,7 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [savedKey, stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   const savedStats = sourceWords.length > 0 && (
     <>

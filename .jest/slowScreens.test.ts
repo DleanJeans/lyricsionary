@@ -1,6 +1,7 @@
 import type { Song, WordEntry } from '../src/types';
 import { ankiExportCounts, buildAnkiExport } from '../src/utils/ankiExport';
-import { lineHasWord, selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
+import { selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
+import { textHasWord } from '../src/utils/textHasWord';
 import { findSearchMatches, foldText, matchesSearch, searchRank } from '../src/utils/search';
 import { hashText, localRecords, mergeRecord, planSync, recordHash } from '../src/services/sync/records';
 import { lineProgressAt, playbackProgressAt, samePlayback } from '../src/utils/syncedLyrics';
@@ -126,10 +127,10 @@ describe('a tap in Learn draws only the lines it shows on', () => {
   });
 
   it('a word is found however the line writes it', () => {
-    expect(lineHasWord("J’ai vu la mer", "j'ai")).toBe(true);
-    expect(lineHasWord('B-b-baby', 'baby')).toBe(true);
-    expect(lineHasWord('On va rester', 'veux')).toBe(false);
-    expect(lineHasWord('anything', '...')).toBe(false);
+    expect(textHasWord("J’ai vu la mer", "j'ai")).toBe(true);
+    expect(textHasWord('B-b-baby', 'baby')).toBe(true);
+    expect(textHasWord('On va rester', 'veux')).toBe(false);
+    expect(textHasWord('anything', '...')).toBe(false);
   });
 
   it('a lookup starting or ending draws its word’s line', () => {

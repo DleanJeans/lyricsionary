@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
+import { StoreHiddenContext, useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
@@ -71,10 +71,14 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const [nothingIn, setNothingIn] = useState<WordEntry[] | null>(null);
   // Words come due with time, not only with answers
   const [now, setNow] = useState(() => Date.now());
+  // Not while the sidebar is closed: every saved word was gone through again each minute behind the other screens (LYR-520)
+  const hidden = useContext(StoreHiddenContext);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+    if (hidden) return;
+    // Opened again after more than a minute: a moment later, once the sidebar has slid in
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(1000, now + 60_000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [hidden, now]);
 
   const isExcluded = useCallback((language: string) => isLanguageExcluded(excluded, language), [excluded]);
   const counted = useMemo(() => {

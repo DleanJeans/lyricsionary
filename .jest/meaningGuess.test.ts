@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { WordEntry } from '../src/types';
 import { useStore } from '../src/store/useStore';
-import { guessMatches, guessSense, matchedMeaning, takesGuessedMeaning } from '../src/utils/meaningGuess';
+import { guessMatches, guessSense, matchedMeaning, meaningPrefill, takesGuessedMeaning } from '../src/utils/meaningGuess';
 import { guessedPoints, wordScore } from '../src/utils/skills';
 import { meaningKey } from '../src/utils/wordMeanings';
 import { selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
@@ -124,5 +124,19 @@ describe('a right guess of another meaning (LYR-456)', () => {
     const entry = word([context('to arrive', 'nous arrivons')]);
     expect(guessSense(entry, 'nous arrivons')?.context).toBe(entry.contexts[0]);
     expect(guessSense(entry, 'another line')?.context).toBeUndefined();
+  });
+});
+
+describe('meaningPrefill (LYR-503)', () => {
+  it('starts a French word with the word itself, other languages empty', () => {
+    expect(meaningPrefill({ word: 'mystère', language: 'French' })).toBe('mystère');
+    expect(meaningPrefill({ word: 'Haus', language: 'German' })).toBe('');
+    expect(meaningPrefill({ word: 'casa', language: '' })).toBe('');
+  });
+
+  it('the box starts selected, so Backspace or typing clears it and an arrow key or tap keeps it', () => {
+    const src = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
+    expect(src).toContain('useState(() => meaningPrefill(entry))');
+    expect(src).toContain('selectTextOnFocus={!!meaningPrefill(entry)}');
   });
 });

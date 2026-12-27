@@ -74,3 +74,12 @@ export function takesGuessedMeaning(context: WordContext, meaning: string): bool
 }
 
 export const shownGuess = (sense: GuessSense) => shownDefinition(sense.answer, sense.partOfSpeech);
+
+/**
+ * What the "Type the meaning" box starts with (LYR-503): a French word itself, since many are nearly the
+ * English one (passion, mystère). It starts selected, so Backspace or a typed letter clears it all and an
+ * arrow key or a tap in the text keeps it to edit. Other languages start empty
+ */
+export function meaningPrefill(entry: Pick<WordEntry, 'word' | 'language'>): string {
+  return entry.language?.toLowerCase() === 'french' ? entry.word : '';
+}

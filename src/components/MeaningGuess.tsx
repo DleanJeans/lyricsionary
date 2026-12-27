@@ -8,7 +8,7 @@ import { useStore } from '../store/useStore';
 import { useWordTab } from '../store/useWordTab';
 import type { WordEntry } from '../types';
 import type { GuessResult, OtherMeaning } from '../hooks/useMeaningGuess';
-import { guessMatches, matchedMeaning, shownGuess, type GuessSense } from '../utils/meaningGuess';
+import { guessMatches, matchedMeaning, meaningPrefill, shownGuess, type GuessSense } from '../utils/meaningGuess';
 import { enterGoesNext, quizKeyAction } from '../utils/quizKeys';
 import { buildMeaningQuiz } from '../utils/wordQuiz';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
@@ -38,7 +38,8 @@ function typingSomewhere() {
  * 50%, and the meaning shows only once answered
  */
 export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor }: Props) {
-  const [typed, setTyped] = useState('');
+  // French starts with the word itself, selected (LYR-503)
+  const [typed, setTyped] = useState(() => meaningPrefill(entry));
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
@@ -202,6 +203,7 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
               style={styles.input}
               value={typed}
               onChangeText={setTyped}
+              selectTextOnFocus={!!meaningPrefill(entry)}
               onSubmitEditing={() => void checkTyped()}
               editable={!checking}
               autoCapitalize="none"

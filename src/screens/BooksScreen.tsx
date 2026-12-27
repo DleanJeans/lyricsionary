@@ -501,7 +501,8 @@ export default function BooksScreen() {
             {canCheckFolder && (
               <TouchableOpacity
                 {...shortcut('C')}
-                style={[styles.checkButton, !wide && styles.viewToggle]}
+                // Not both: checkButton's side padding would squeeze the icon in the 40pt square
+                style={wide ? styles.checkButton : styles.viewToggle}
                 onPress={() => void checkFolder()}
                 disabled={checking}
                 accessibilityRole="button"

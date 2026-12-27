@@ -77,8 +77,8 @@ import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import FoldAway from '../components/FoldAway';
 import GlassSourceBar, { type WordSource } from '../components/GlassSourceBar';
-import { Glass } from '../navigation/floatingTabBar';
-import { GLASS_SOURCE_HEIGHT, glassSourceBottom } from '../utils/glassHeader';
+import { OVER_TEXT_BARS } from '../navigation/floatingTabBar';
+import { glassSourceBottom, SOLID_SOURCE_PADDING, sourceBarSpace } from '../utils/glassHeader';
 import { isSaveEnter } from '../utils/enterSaves';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
@@ -1415,10 +1415,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   };
   const closePreview = useCallback(() => setPreview(null), []);
 
-  // iPhone: the tabs are Liquid Glass over the details' end, with Save beside them, and stay there over the page (LYR-566)
-  const sourceGlass = !!Glass && !isWide && !embedded;
-  const glassBottom = glassSourceBottom(insets.bottom);
-  const detailsEnd = sourceGlass ? GLASS_SOURCE_HEIGHT + glassBottom + 16 : SHEET_PEEK_HEIGHT + 16;
+  // iPhone: the tabs are Liquid Glass over the details' end, with Save beside them, and stay there over the page (LYR-566).
+  // Android: the same in a solid bar, which the page ends above
+  const sourceGlass = !!OVER_TEXT_BARS && !isWide && !embedded;
+  const solidBar = OVER_TEXT_BARS === 'solid';
+  const barSpace = sourceBarSpace(solidBar, insets.bottom);
+  const detailsEnd = (sourceGlass ? barSpace : SHEET_PEEK_HEIGHT) + 16;
   const pickSource = (source: WordSource) => {
     // Tapping a tab also pulls the browser up
     if (source === 'google') switchToGoogle();
@@ -1526,7 +1528,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             source={{ uri: currentUrl }}
             style={styles.webview}
             // The page runs behind the glass tabs, and its end can still be scrolled clear of them
-            {...(sourceGlass && { contentInset: { top: 0, left: 0, right: 0, bottom: GLASS_SOURCE_HEIGHT + glassBottom + 8 } })}
+            {...(sourceGlass && !solidBar && { contentInset: { top: 0, left: 0, right: 0, bottom: barSpace + 8 } })}
             onNavigationStateChange={(navState) => {
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
@@ -1768,8 +1770,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         onExpandedChange={setSheetUp}
         peekHeight={SHEET_PEEK_HEIGHT}
         top={sourceTabs}
+        barRoom={sourceGlass && solidBar ? barSpace : 0}
         bar={sourceGlass && (
-          <View style={{ paddingBottom: glassBottom }} pointerEvents="box-none">
+          <View style={solidBar ? [styles.solidSourceBar, { paddingBottom: SOLID_SOURCE_PADDING + insets.bottom }] : { paddingBottom: glassSourceBottom(insets.bottom) }} pointerEvents={solidBar ? 'auto' : 'box-none'}>
             <GlassSourceBar
               options={SOURCE_TABS}
               open={sheetUp ? (lookupSource as WordSource) : null}
@@ -2568,6 +2571,8 @@ const styles = StyleSheet.create({
   sheetDownButton: {
     padding: 4,
   },
+  // Its top line is inside the padding, so the bar covers just what sourceBarSpace says
+  solidSourceBar: { paddingTop: SOLID_SOURCE_PADDING - StyleSheet.hairlineWidth, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border, backgroundColor: Colors.surface },
   saveArea: {
     backgroundColor: Colors.surface,
   },

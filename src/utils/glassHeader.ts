@@ -1,4 +1,4 @@
-/** The Liquid Glass header of Read and Song on an iPhone (LYR-566): its sizes, and how its plain rows hide */
+/** The bars over the text (LYR-566), Liquid Glass on an iPhone and solid on Android: their sizes, and how the plain rows hide */
 
 /** The glass pills: the Book or Song switch, and the buttons at the right */
 export const GLASS_BAR_HEIGHT = 40;
@@ -6,6 +6,15 @@ export const GLASS_BAR_HEIGHT = 40;
 export const GLASS_SOURCE_HEIGHT = 48;
 /** From the screen's bottom to them: just over the home indicator */
 export const glassSourceBottom = (insetBottom: number) => Math.max(insetBottom - 6, 12);
+/** Over and under them in Android's solid bar, which ends above the system's own buttons */
+export const SOLID_SOURCE_PADDING = 8;
+/** How much of the screen's bottom they cover */
+export const sourceBarSpace = (solid: boolean, insetBottom: number) =>
+  GLASS_SOURCE_HEIGHT + (solid ? 2 * SOLID_SOURCE_PADDING + insetBottom : glassSourceBottom(insetBottom));
+/** Android's solid top bar reaches this far under its pills */
+export const SOLID_BAR_BELOW = 8;
+/** A pill on a solid bar, over either of the bar's two colors */
+export const SOLID_PILL = 'rgba(255, 255, 255, 0.07)';
 /** From the glass to the first plain row */
 export const GLASS_BAR_GAP = 10;
 /** The fade ends this far under the glass, so the text doesn't stop at an edge */

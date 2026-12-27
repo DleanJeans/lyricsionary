@@ -83,6 +83,14 @@ def list_storage():
     return {'@lyricsionary_songs': json.dumps(songs)}
 
 
+def bar_words():
+    """Words enough to scroll, and one with lines enough to scroll in the Word Editor (LYR-566)."""
+    now = int(time.time() * 1000)
+    hund = {'id': 'word-bars', 'word': 'Hund', 'language': 'German', 'pronunciation': '/hʊnt/', 'savedAt': now, 'lastLookedUp': now,
+            'contexts': [{'context': f'{FIRST_SENTENCE} Zeile {n}', 'definition': 'dog', 'songName': SONG_TITLE} for n in range(8)]}
+    return json.dumps([hund, *(_word(i, {'songId': 'song-1', 'songName': SONG_TITLE}) for i in range(40))])
+
+
 def big_words(book_id, count=6000):
     """Enough saved words from one book to pass 2 MB, Android's usual limit for one saved value (LYR-475)."""
     return json.dumps([_word(i, {'bookId': book_id, 'bookTitle': BOOK_TITLE, 'bookAt': {'chapter': i % 50, 'paragraph': i % 200}}) for i in range(count)])

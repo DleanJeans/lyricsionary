@@ -3,7 +3,7 @@ import type { LayoutChangeEvent } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Glass } from '../navigation/floatingTabBar';
+import { OVER_TEXT_BARS } from '../navigation/floatingTabBar';
 import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT } from '../utils/glassHeader';
 import { headerTop } from '../utils/headerTop';
 import { useIsWide } from './useLayout';
@@ -17,15 +17,15 @@ const measured: { tabs: number; rows: Partial<Record<LibraryRoute, number>> } = 
  * The pills and filter rows over a Library list, which slide away as it scrolls down and back as it scrolls up
  * (LYR-553). They lie over the list, which keeps `top` of room for them: nothing is laid out again while scrolling.
  *
- * In Liquid Glass (an iPhone from iOS 26, LYR-566) the pills are in the glass bar, which stays. The list then starts at the
- * screen's top, behind the bar, and the bar's place counts as the pills' height
+ * In Liquid Glass (an iPhone from iOS 26, LYR-566) and in Android's solid bar the pills are in the bar, which stays. The
+ * list then starts at the screen's top, behind the bar, and the bar's place counts as the pills' height
  */
 export function useHidingRows(route: LibraryRoute) {
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
-  /** From the screen's top to the glass bar; null where the header isn't glass */
-  const glassTop = Glass && !wide ? headerTop(Math.max(insets.top, 20)) : null;
+  /** From the screen's top to the bar that stays; null where there's none */
+  const glassTop = OVER_TEXT_BARS && !wide ? headerTop(Math.max(insets.top, 20)) : null;
   const [pillsHeight, setTabs] = useState(measured.tabs);
   const tabsHeight = glassTop === null ? pillsHeight : glassTop + GLASS_BAR_HEIGHT + GLASS_BAR_GAP;
   const [rowsHeight, setRows] = useState(measured.rows[route] ?? 0);

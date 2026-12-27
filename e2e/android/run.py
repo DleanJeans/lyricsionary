@@ -384,6 +384,94 @@ def test_library():
     device.write_storage({'@lyricsionary_songs': kept.get('@lyricsionary_songs', '[]')})
 
 
+def test_bars():
+    """LYR-566: the solid bars that stay over the text in Read, Song, the Library, Words and the Word Editor. Only runs when named."""
+    width, height = device.size()
+
+    def down(times=2):
+        for _ in range(times):
+            device.swipe(width // 2, height * 3 // 4, width // 2, height * 3 // 10, 300)
+        time.sleep(3)
+
+    def back_up():
+        device.swipe(width // 2, height // 2, width // 2, height * 7 // 10, 600)
+        time.sleep(3)
+
+    def look(name, bar):
+        """The screen at its top, scrolled down, and scrolled back a little: the bar's button never moves."""
+        at = wait(bar, 60).center
+        time.sleep(2)
+        device.screenshot(f'50-{name}-top')
+        down()
+        device.screenshot(f'50-{name}-down')
+        assert wait(bar, 30).center == at, f'the bar moved in {name}'
+        back_up()
+        device.screenshot(f'50-{name}-back')
+        alive(name)
+
+    look('read', r'Search the book')
+    tap(r'Search the book')
+    time.sleep(3)
+    device.screenshot('50-read-search')
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage({**fixtures.list_storage(), '@lyricsionary_words': fixtures.bar_words(), '@lyricsionary_word_tab': json.dumps('meanings')})
+    try:
+        open_library()
+        device.launch('lyricsionary://songs')
+        wait(r'(?s).*Listenlied 0.*', 60)
+        look('songs', r'Open search')
+        tap(r'(?s)French language filter', 20)
+        time.sleep(2)
+        device.screenshot('50-songs-french')
+        tap(r'Add')
+        time.sleep(2)
+        device.screenshot('50-songs-add')
+        device.back()
+        device.launch('lyricsionary://words')
+        wait(r'(?s).*Test[a-z]{3}.*', 60)
+        look('words', r'(?s)Top.*')
+        tap(r'(?s).*Filters.*')
+        time.sleep(2)
+        device.screenshot('50-words-filters')
+        device.back()
+        tap(r'(?s)Top.*')
+        time.sleep(4)
+        device.screenshot('50-words-top-list')
+        device.launch('lyricsionary://word/Hund?lang=German')
+        wiktionary = wait(r'Wiktionary', 60)
+        time.sleep(4)
+        device.screenshot('50-word')
+        down(3)
+        device.screenshot('50-word-end')
+        device.tap_at(*wiktionary.center)
+        time.sleep(12)
+        device.screenshot('50-word-page')
+        tap(r'Back to the Word Editor', 20)
+        time.sleep(3)
+        device.screenshot('50-word-closed')
+        # An edit brings Save beside the tabs, over the keyboard's place once it's gone
+        tap(r'(?s)Word(, .*)?', 20)
+        time.sleep(2)
+        wait(r'/hʊnt/', 20)
+        # The title row reads it too, above the box
+        device.tap_at(*find(r'/hʊnt/')[-1].center)
+        time.sleep(3)
+        shell('input text x')
+        time.sleep(2)
+        device.screenshot('50-word-typing')
+        device.back()
+        time.sleep(2)
+        device.screenshot('50-word-save')
+        tap(r'Save( changes)?', 20)
+        time.sleep(3)
+        device.screenshot('50-word-saved')
+        alive('the Word Editor')
+    finally:
+        device.stop()
+        device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_songs', '@lyricsionary_words')})
+
+
 def test_suggest():
     """LYR-563, LYR-564: films two picks of a Wiktionary meaning, with the real Wiktionary. Only runs when named."""
     device.stop()
@@ -693,19 +781,19 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'load', 'base', 'suggest', 'synonyms') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'synonyms') and name not in only:
             continue
         notes.clear()
         started = time.time()
         try:
-            # These two reopen the book; frame carries on in the one already open
-            if name in ('read header', 'phrase'):
+            # These reopen the book; frame carries on in the one already open
+            if name in ('read header', 'phrase', 'bars'):
                 device.stop()
                 device.launch('lyricsionary://books')
                 open_book()

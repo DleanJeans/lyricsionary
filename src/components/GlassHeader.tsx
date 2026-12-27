@@ -5,14 +5,14 @@ import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } 
 import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
 import { useGlassRoom, type GlassHeader } from '../hooks/useGlassHeader';
-import { Glass } from '../navigation/floatingTabBar';
-import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT, GLASS_FADE_BELOW, GLASS_ICON, glassFade, glassFadeOpacity, glassHiddenAfter } from '../utils/glassHeader';
+import { Glass, OVER_TEXT_BARS } from '../navigation/floatingTabBar';
+import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT, GLASS_FADE_BELOW, GLASS_ICON, SOLID_BAR_BELOW, SOLID_PILL, glassFade, glassFadeOpacity, glassHiddenAfter } from '../utils/glassHeader';
 import { gradientStyle } from '../utils/gradientStyle';
 import { scrolledTo } from '../utils/hidingRows';
 
 /**
  * The pieces of the Liquid Glass headers of Read, Song, the Library and Words (LYR-566, useGlassHeader). Each takes the
- * `glass` of its screen, and without one draws what the screen drew before.
+ * `glass` of its screen, and without one draws what the screen drew before. On Android the glass is a solid bar.
  */
 
 /** Plain rows of the header: over the text on a background of their own, and slid up behind the glass as it scrolls */
@@ -41,10 +41,17 @@ export function GlassBar({ glass, side, children }: { glass: Pick<GlassHeader, '
   const shown = useAnimatedStyle(() => ({ opacity: glassFadeOpacity(hidden.value) }));
   return (
     <View style={styles.over} pointerEvents="box-none">
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.fade, { top: -top, height: top + GLASS_BAR_HEIGHT + GLASS_FADE_BELOW, left: side - 16, right: side - 16 }, gradientStyle(Platform.OS, glassFade(top)), shown]}
-      />
+      {OVER_TEXT_BARS === 'solid' ? (
+        // Android: the full width, a little lighter with a line under it once the text runs behind
+        <View style={[styles.solid, { top: -top, height: top + GLASS_BAR_HEIGHT + SOLID_BAR_BELOW, left: side - 16, right: side - 16 }]}>
+          <Animated.View style={[styles.lifted, shown]} />
+        </View>
+      ) : (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.fade, { top: -top, height: top + GLASS_BAR_HEIGHT + GLASS_FADE_BELOW, left: side - 16, right: side - 16 }, gradientStyle(Platform.OS, glassFade(top)), shown]}
+        />
+      )}
       <View style={[styles.bar, { left: side, right: side }]} pointerEvents="box-none">
         {children}
       </View>
@@ -52,9 +59,9 @@ export function GlassBar({ glass, side, children }: { glass: Pick<GlassHeader, '
   );
 }
 
-/** One piece of glass, as tall as the bar */
+/** One piece of glass, as tall as the bar; a plain lighter fill on a solid bar */
 export function GlassPill({ style, children }: { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  if (!Glass) return null;
+  if (!Glass) return OVER_TEXT_BARS ? <View style={[styles.pill, styles.solidPill, style]}>{children}</View> : null;
   return (
     <Glass style={[styles.pill, style]} colorScheme="dark" glassEffectStyle="regular">
       {children}
@@ -196,6 +203,9 @@ const styles = StyleSheet.create({
   gap: { height: GLASS_BAR_HEIGHT + GLASS_BAR_GAP },
   over: { position: 'absolute', top: 0, left: 0, right: 0, height: GLASS_BAR_HEIGHT, zIndex: 3 },
   fade: { position: 'absolute' },
+  solid: { position: 'absolute', backgroundColor: Colors.background },
+  lifted: { ...StyleSheet.absoluteFillObject, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  solidPill: { backgroundColor: SOLID_PILL },
   bar: { position: 'absolute', top: 0, height: GLASS_BAR_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   pill: { height: GLASS_BAR_HEIGHT, borderRadius: GLASS_BAR_HEIGHT / 2 },
   // Narrower on a small iPhone, where the switch with its review count leaves less room

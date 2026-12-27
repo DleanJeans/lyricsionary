@@ -13,6 +13,8 @@ interface PullUpSheetProps {
   // In place of `top`: stays at the bottom, over the sheet too, and dragging it moves the sheet, which is all out of
   // sight while down (the Liquid Glass tabs, LYR-566)
   bar?: React.ReactNode;
+  // Room under the sheet's content for a bar it doesn't run behind
+  barRoom?: number;
   // Fills the rest of the sheet once it's up; kept mounted while it's down
   sheet: React.ReactNode;
   // What the sheet covers when it's up
@@ -21,7 +23,7 @@ interface PullUpSheetProps {
 
 // A sheet that peeks at the bottom of its parent and slides up to fill it, by a drag on its top or by
 // `expanded` changing
-export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, top, bar, sheet, children }: PullUpSheetProps) {
+export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, top, bar, barRoom = 0, sheet, children }: PullUpSheetProps) {
   const [height, setHeight] = useState(0);
   const travel = Math.max(0, height - (bar ? 0 : peekHeight));
   // 0 is down, 1 is up
@@ -84,7 +86,7 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
             <View style={styles.handle} />
             {!bar && top}
           </View>
-          <View style={styles.body}>{sheet}</View>
+          <View style={[styles.body, barRoom > 0 && { paddingBottom: barRoom }]}>{sheet}</View>
         </Animated.View>
       )}
       {bar && (

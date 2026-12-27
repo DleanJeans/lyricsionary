@@ -21,6 +21,12 @@ export const Glass: typeof GlassView | null = (() => {
   return glass.isGlassEffectAPIAvailable() && glass.isLiquidGlassAvailable() ? glass.GlassView : null;
 })();
 
+/**
+ * What the bars that stay over the text are made of (LYR-566): Liquid Glass on the iPhones that have it, a plain fill on
+ * Android, where blurring what scrolls behind is slow. Null: web, and other iPhones, whose headers are as before
+ */
+export const OVER_TEXT_BARS: 'glass' | 'solid' | null = Glass ? 'glass' : Platform.OS === 'android' ? 'solid' : null;
+
 /** The room a list leaves at its end: over the floating bar, or over the home indicator where there's no such bar */
 export function useListBottomInset() {
   const insets = useSafeAreaInsets();

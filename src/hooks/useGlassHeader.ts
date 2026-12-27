@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { Glass } from '../navigation/floatingTabBar';
+import { OVER_TEXT_BARS } from '../navigation/floatingTabBar';
 import { headerTop } from '../utils/headerTop';
 
 /** Last measured, so a screen opened again has its text in the right place at once */
@@ -29,7 +29,9 @@ export interface GlassHeader {
  * open under it still fit. Only the text reaches up behind it to the screen's top (GlassScroll), with that much room
  * over its first line, and the plain rows slide up out of the way as it's scrolled (GlassRows).
  *
- * Null where there's no Liquid Glass: Android, web, and iPhones before iOS 26. It never turns null or back, so the text
+ * On Android the same header is a solid bar, with no blur.
+ *
+ * Null on web, and on iPhones without Liquid Glass (before iOS 26). It never turns null or back, so the text
  * isn't mounted anew.
  *
  * `view` is for a screen whose views have headers of different heights: each keeps its own room, so a view shown again has
@@ -81,7 +83,7 @@ export function useGlassHeader(name: string, { on, pinned, resetKey, view = '' }
 
   return useMemo(
     () =>
-      Glass
+      OVER_TEXT_BARS
         ? {
             on,
             top,

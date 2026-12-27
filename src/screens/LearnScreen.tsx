@@ -2055,7 +2055,7 @@ export default function LearnScreen() {
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
   // The song's video plays between the header and the lyrics on a phone
   const videoOpen = musicSource === 'youtube' && !!song?.youtube && !isWide;
-  // iPhone: the lyrics run behind the header's Liquid Glass (LYR-566). The rows under the glass stay while something in
+  // iPhone and Android: the lyrics run behind the header's glass or solid bar (LYR-566). The rows under the glass stay while something in
   // the header is in use, over a video, and with a single line shown
   const glass = useGlassHeader('learn', {
     on: !!song && !isWide && showSwitch && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),

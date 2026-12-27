@@ -1,4 +1,5 @@
 """LYR-515: what each step of using the app costs, by thread. Only runs when named (tests=perf)."""
+import os
 import re
 import time
 
@@ -128,6 +129,8 @@ def test_perf(note):
         step(label, f'input tap {bar[name][0]} {bar[name][1]}', seconds)
         device.screenshot('p-' + re.sub(r'\W+', '-', label))
 
+    if 'switch' in os.environ.get('E2E_TESTS', ''):
+        return switches(note, bar, step, tap, swipe, mark)
     tab('Library, first', 'Library', 12)
     idle('Library')
     tab('Words, first', 'Words', 12)
@@ -187,3 +190,54 @@ def test_perf(note):
             if nexts:
                 step(f'next {k + 1}', f'input tap {nexts[0].center[0]} {nexts[0].center[1]}', 6)
                 device.screenshot(f'p-next-{k + 1}')
+
+
+def switches(note, bar, step, tap, swipe, mark):
+    """Only moves between screens, each already opened once: what a tap on a tab costs with a song and a book open."""
+    width, height = device.size()
+    rounds = {}
+
+    def press(x, y, seconds=2.2):
+        return measure(f'input tap {x} {y}', seconds)
+
+    def go(label, x, y):
+        time.sleep(1.2)
+        mark('switch ' + label)
+        totals, span, _, _ = press(x, y)
+        rounds.setdefault(label, []).append((span, totals.get('js', 0), totals.get('ui', 0), totals.get('render', 0)))
+
+    def play(name, times=4):
+        """Learn holds the `name` just opened. Every tab from every other, then the Library's own four."""
+        for k in range(times):
+            for a in ('Words', 'Learn', 'Library', 'Learn', 'Words', 'Library'):
+                go(f'{name}: {last[0]} to {a}', *bar[a])
+                last[0] = a
+            if k == 0:
+                device.screenshot(f'p-switch-{name}')
+            for f in ('Books', 'Snippets', 'Songs', 'All'):
+                nodes = [n for n in find(f) if n.center[1] < height * 0.25]
+                if nodes:
+                    pills[f] = nodes[0].center
+                if f in pills:
+                    go(f'{name}: Library to {f}', *pills[f])
+            go(f'{name}: Library to Songs again', *pills['Songs'])
+
+    pills, last = {}, ['Library']
+    step('open Words', f"input tap {bar['Words'][0]} {bar['Words'][1]}", 10)
+    swipe('Words')
+    step('open Library', f"input tap {bar['Library'][0]} {bar['Library'][1]}", 8)
+    tap('Songs list', r'Songs')
+    tap('open a song', rf'(?s).*{fixtures.PERF_SONG} \d+.*', 12, below=0.4)
+    step('back to Library', f"input tap {bar['Library'][0]} {bar['Library'][1]}", 5)
+    play('song')
+    tap('Books list', r'Books')
+    tap('open the book', rf'(?s).*{fixtures.PERF_BOOK}.*', 15, below=0.2)
+    step('back to Library', f"input tap {bar['Library'][0]} {bar['Library'][1]}", 5)
+    tap('Songs list', r'Songs')
+    play('book')
+    note('switches: median of the rounds, ms (tap to settled | js | ui | render)')
+    for label, rows in rounds.items():
+        mid = [sorted(c)[len(c) // 2] for c in zip(*rows)]
+        note(f'{label}: {mid[0]:.0f} | {mid[1]:.0f} | {mid[2]:.0f} | {mid[3]:.0f}')
+    frames = shell(f'dumpsys gfxinfo {device.PACKAGE} | grep -E "Total frames|Janky frames:|percentile" | head -8', check=False)
+    note('frames: ' + ' / '.join(x.strip() for x in frames.splitlines()))

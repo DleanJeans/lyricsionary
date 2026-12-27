@@ -490,7 +490,7 @@ def main():
     results, failed = [], False
     seed()
     for name, test in tests:
-        if only and name.split()[-1] not in only and (name != 'import' or only == ['perf']):
+        if only and name.split()[-1] not in only and (name != 'import' or 'perf' in only):
             continue
         if name in ('tabs', 'load', 'base', 'perf') and name not in only:
             continue

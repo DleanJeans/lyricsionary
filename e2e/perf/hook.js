@@ -67,3 +67,7 @@ globalThis.__perfD = (label, names, deps) => {
   }
   return deps;
 };
+globalThis.__perfRoot = (real) => (...args) => {
+  const t = now();
+  try { return real(...args); } finally { const ms = now() - t; if (ms > 4) log({ k: 'layout', at: Math.round(t), ms: Math.round(ms) }); }
+};

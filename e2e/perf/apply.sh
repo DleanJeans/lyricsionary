@@ -29,3 +29,9 @@ module.exports = (api) => {
   return { presets: [require.resolve('babel-preset-expo', { paths: [require.resolve('expo/package.json')] })], plugins: ['./perfBabel.js'] };
 };
 JS
+
+# How long Fabric's own part of a commit takes: the layout and the changes for the native views
+R=node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-profiling.js
+sed 's/completeRoot = _nativeFabricUIManage.completeRoot/completeRoot = globalThis.__perfRoot(_nativeFabricUIManage.completeRoot)/' "$R" > /tmp/fabric.js
+rm "$R"; cp /tmp/fabric.js "$R"
+grep -q __perfRoot "$R"

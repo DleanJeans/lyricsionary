@@ -141,6 +141,12 @@ const isNumberWord = (word: string) => /^\p{N}+(?:[.,]\p{N}+)*$/u.test(word);
 const googleNumberUrl = (number: string, language: string) =>
   `https://www.google.com/search?igu=1&q=${encodeURIComponent(`how is the number ${number} written out in ${language} words, with IPA pronunciation`)}`;
 
+// The details scroll their field clear of the iOS keyboard themselves, and a drag puts it away, as it has no key for that
+const underKeyboard = {
+  automaticallyAdjustKeyboardInsets: true,
+  keyboardDismissMode: Platform.OS === 'ios' ? 'on-drag' : 'none',
+} as const;
+
 /** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
 export default function WordLookupScreen({ embedded = false, placeSwitch = false, onListen }: { embedded?: boolean; placeSwitch?: boolean; /** Beside a book: the voice starts at the word's sentence (LYR-419) */ onListen?: () => void }) {
   usePerfRender(embedded ? 'Word Editor panel' : 'Word Editor');
@@ -1659,8 +1665,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   return (
     <KeyboardAvoidingView
       style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }, !embedded && sidebarTransition]}
-      // Android pans the window for the keyboard already, and 'height' left a gap above the system nav once the tab bar was hidden
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      // On iOS the keyboard covers Save and the Wiktionary | Google tabs rather than pushing them up (LYR-562); only the
+      // browser shrinks above it, for its page's fields. Android pans the window for the keyboard already, and 'height'
+      // left a gap above the system nav once the tab bar was hidden
+      behavior={Platform.OS === 'ios' && sheetUp ? 'padding' : undefined}
       keyboardVerticalOffset={0}
     >
       <View ref={editorRef} style={styles.container}>
@@ -1762,7 +1770,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       {/* Word and Skills start at their top for each word; only the open tab is built, the others once opened */}
       <View style={styles.panes} onLayout={tabSlide.onLayout}>
       <TabPane key={`word\u0001${lookupKey}`} {...tabSlide.pane(0)}>
-        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled" {...underKeyboard}>
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
           <View style={styles.field}>
@@ -1930,6 +1938,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         style={styles.content}
         contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16, minHeight: cardAnchor.minHeight }}
         keyboardShouldPersistTaps="handled"
+        {...underKeyboard}
         {...cardAnchor.scrollProps}
       >
         {cardAnchor.spacer > 0 && <View style={{ height: cardAnchor.spacer }} />}
@@ -2076,7 +2085,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       </ScrollView>
       </TabPane>
       <TabPane key={`skills\u0001${lookupKey}`} {...tabSlide.pane(2)}>
-        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled" {...underKeyboard}>
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
           {skillsEntry && (

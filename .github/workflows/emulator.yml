@@ -72,6 +72,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.apk.outputs.cache-hit != 'true'
 
+      - name: Perf harness
+        if: contains(inputs.tests, 'perf')
+        run: bash e2e/perf/apply.sh app
+
       - name: Build the APK
         run: bash e2e/android/build.sh app "$PWD/apk-cache/base.apk"
 

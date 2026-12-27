@@ -486,13 +486,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('perf', lambda: __import__('perf').test_perf(note))]
     results, failed = [], False
     seed()
     for name, test in tests:
-        if only and name.split()[-1] not in only and name != 'import':
+        if only and name.split()[-1] not in only and (name != 'import' or only == ['perf']):
             continue
-        if name in ('tabs', 'load', 'base') and name not in only:
+        if name in ('tabs', 'load', 'base', 'perf') and name not in only:
             continue
         notes.clear()
         started = time.time()

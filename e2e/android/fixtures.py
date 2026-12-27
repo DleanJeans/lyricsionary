@@ -95,3 +95,48 @@ def tab_storage():
                  'language': 'German', 'sourceKind': 'comment', 'sourceName': 'jemand', 'createdAt': now - i * 1000, 'updatedAt': now}
                 for i in range(150)]
     return {'@lyricsionary_books': json.dumps(books), '@lyricsionary_snippets': json.dumps(snippets), '@lyricsionary_app_mode': 'books'}
+
+
+# LYR-515: a library like a real one, where the lyrics and the book are made of the saved words
+PERF_SONG = 'Leistungslied'
+PERF_BOOK = 'Leistungsbuch'
+
+
+def perf_library():
+    """Storage and book text: 2,000 saved words with progress, 114 songs and a 110,000-word book made of them."""
+    import random
+    rnd = random.Random(5)
+    day = 86_400_000
+    now = int(time.time() * 1000)
+    parts = ['ba', 'le', 'mi', 'ro', 'tus', 'ken', 'ga', 'fel', 'no', 'wer', 'sa', 'dil', 'hu', 'mer', 'pro', 'ti', 'lan', 'ge']
+    vocabulary = []
+    while len(vocabulary) < 4000:
+        word = ''.join(rnd.choice(parts) for _ in range(rnd.choice((1, 2, 2, 3, 3))))
+        if word not in vocabulary:
+            vocabulary.append(word)
+    pick = lambda: vocabulary[min(3999, int(rnd.paretovariate(0.55)) + rnd.randrange(12) - 1)]
+    line = lambda low, high: ' '.join(pick() for _ in range(rnd.randint(low, high))).capitalize()
+    songs = []
+    for n in range(114):
+        lines = [line(5, 9) for _ in range(44)]
+        songs.append({'id': f'song-{n}', 'songName': f'{PERF_SONG} {n}', 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines),
+                      'originalLanguages': ['German'], 'translations': [{'id': f'tr-{n}', 'language': 'English', 'lyrics': '\n'.join(line(5, 9) for _ in lines)}],
+                      'createdAt': now - n * day, 'updatedAt': now - n * day, 'lastOpenedAt': now - n * day, 'openCount': 1})
+    types = ['meaning', 'lyric', 'lyric-blind', 'meaning-ipa', 'lyric-typed', 'lyric-ipa']
+    words = []
+    for i, word in enumerate(vocabulary[:2000]):
+        song = songs[i % 114]
+        at = now - rnd.randint(1, 60) * day
+        words.append({'id': f'word-{i}', 'word': word, 'language': 'German', 'pronunciation': f'/{word}/', 'savedAt': at, 'lastLookedUp': at, **({'emoji': '🌱'} if i % 3 == 0 else {}),
+                      'quizTypes': {t: {'correct': rnd.random() < 0.7, 'at': at} for t in types if rnd.random() < 0.5},
+                      'masteryLevel': ['Seen', 'Recognized', 'Recalled', 'Known'][i % 4],
+                      'history': [{'at': at + k * 1000, 'kind': 'quiz', 'correct': k % 3 != 0} for k in range(8)],
+                      'contexts': [{'context': song['originalLyrics'].split('\n')[i % 44], 'definition': f'meaning {i}', 'fromSong': True, 'songId': song['id'], 'songName': song['songName']} for _ in range(1 + i % 2)]})
+    chapters = [{'title': f'Kapitel {c + 1}', 'paragraphs': [[line(6, 18) + '.' for _ in range(rnd.randint(1, 5))] for _ in range(110)]} for c in range(30)]
+    book = {'id': 'perf-book', 'title': PERF_BOOK, 'author': 'Test Autor', 'format': 'epub', 'fileHash': 'perf', 'languages': ['German'], 'parser': 2,
+            'chapters': [{'title': c['title'], 'paragraphs': len(c['paragraphs'])} for c in chapters], 'wordCount': 110000, 'importedAt': now - 90 * day, 'lastOpenedAt': now - 89 * day,
+            'position': {'chapter': 2, 'paragraph': 20}}
+    return {
+        '@lyricsionary_songs': json.dumps(songs), '@lyricsionary_words': json.dumps(words), '@lyricsionary_books': json.dumps([book]),
+        '@lyricsionary_perf_log': '1',
+    }, json.dumps({'bookId': 'perf-book', 'chapters': chapters})

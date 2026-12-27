@@ -14,13 +14,13 @@ describe('Book mode Top Seen (LYR-313)', () => {
   });
 
   it('names them chapters and sentences in Book mode only', () => {
-    expect(frequencyCounts({ songCount: 2, sentenceCount: 1 }, true)).toBe('2 chapters · 1 sentence');
+    expect(frequencyCounts({ songCount: 2, sentenceCount: 1 }, 'books')).toBe('2 chapters · 1 sentence');
     expect(frequencyCounts({ songCount: 1, sentenceCount: 2 })).toBe('1 song · 2 lines');
   });
 
   it('keeps the Top #n pills on the same list as Seen', () => {
     const src = readFileSync('src/components/WordStanding.tsx', 'utf8');
-    expect(src.match(/useBookFrequencies\(booksSeen/g)).toHaveLength(2);
-    expect(readFileSync('src/screens/WordsScreen.tsx', 'utf8')).toMatch(/renderFrequencyItem\(info, false, false, topColumns, booksMode\)/);
+    expect(src.match(/useSeenFrequencies\(source, otherSeen/g)).toHaveLength(2);
+    expect(readFileSync('src/screens/WordsScreen.tsx', 'utf8')).toMatch(/renderFrequencyItem\(info, false, false, topColumns\)/);
   });
 });

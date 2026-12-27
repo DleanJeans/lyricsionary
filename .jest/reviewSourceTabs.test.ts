@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { isBookWord, isSongWord } from '../src/utils/bookReview';
+import { isBookWord, isSongWord } from '../src/utils/textSource';
 import { reviewSourceOf } from '../src/navigation/reviewHost';
 import type { WordEntry } from '../src/types';
 
@@ -8,10 +8,10 @@ vi.mock('../src/services/quizSongStatus', () => ({ resetQuizSongSkip: vi.fn(), s
 
 const word = (...contexts: object[]) => ({ contexts }) as unknown as WordEntry;
 
-describe("Review's All | Songs | Books (LYR-327)", () => {
-  it('has All first', () => {
-    const source = readFileSync('src/components/ReviewSourceSwitch.tsx', 'utf8');
-    expect(source).toContain("options={[{ key: 'all', label: 'All', icon: 'layers-outline' }, ...SOURCE_OPTIONS]}");
+describe("Review's All | Songs | Books | Snippets (LYR-327, LYR-494)", () => {
+  it('shows on every layout, and remembers the source picked', () => {
+    expect(readFileSync('src/components/ReviewSourceSwitch.tsx', 'utf8')).toContain('<SourceSwitch current={current} onSelect={openReviewSource} />');
+    expect(readFileSync('src/navigation/reviewSource.ts', 'utf8')).toContain("'@lyricsionary_review_source'");
   });
 
   it('tells song words from book words; a word from both counts in both', () => {
@@ -27,6 +27,8 @@ describe("Review's All | Songs | Books (LYR-327)", () => {
     expect(reviewSourceOf({})).toBe('all');
     expect(reviewSourceOf({ scope: 'song' })).toBe('songs');
     expect(reviewSourceOf({ source: 'books' })).toBe('books');
+    expect(reviewSourceOf({ source: 'snippets' })).toBe('snippets');
+    expect(readFileSync('src/components/HostedReviewPane.tsx', 'utf8')).toContain("snippets: 'No words from your snippets are due.'");
   });
 
   it('has no "Include words from Songs" box', () => {

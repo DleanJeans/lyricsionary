@@ -8,7 +8,6 @@ import LearnScreen from '../screens/LearnScreen';
 import SongsScreen from '../screens/SongsScreen';
 import WordsScreen from '../screens/WordsScreen';
 import BooksScreen from '../screens/BooksScreen';
-import BookLearnScreen from '../screens/BookLearnScreen';
 import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -23,9 +22,7 @@ import { HAS_WEB_TAB } from '../utils/webTab';
 import { useBooks } from '../store/useBooks';
 import { counterpartTab, modeOfTab, webAddressKeepsTab } from '../utils/appMode';
 import { navigationRef } from './navigationRef';
-import { getHostedReview, setReviewModeSource, useIsReviewHosted } from './reviewHost';
-
-setReviewModeSource(() => useBooks.getState().appMode);
+import { getHostedReview, useIsReviewHosted } from './reviewHost';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
@@ -48,7 +45,6 @@ function TabNavigator() {
       <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
       {/* Books mode (LYR-187): shown in the tab bar instead of Songs and Learn while it's on */}
       <Tab.Screen name="Books" component={BooksScreen} />
-      <Tab.Screen name="BookLearn" component={BookLearnScreen} />
       <Tab.Screen name="Read" component={ReadScreen} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen

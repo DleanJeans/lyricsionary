@@ -8,7 +8,7 @@ import {
   isSnippetBookId, mergeSnippets, snippetAsBook, snippetBookId, snippetDate, snippetIdOf, snippetNeighbors, snippetPlace, snippetSavedTitle, snippetSource, snippetText,
 } from '../src/utils/snippets/snippets';
 import { orphanedBooks } from '../src/utils/books/adopt';
-import { isBookWord } from '../src/utils/bookReview';
+import { isBookWord, isSnippetWord } from '../src/utils/textSource';
 import type { Snippet, WordEntry } from '../src/types';
 
 // LYR-488: snippets, short pasted texts read like a one-chapter book each
@@ -134,9 +134,9 @@ describe('sync', () => {
 describe('words saved from a snippet', () => {
   const word = { id: 'w', word: 'kennen', language: 'German', contexts: [{ context: 'x', fromSong: true, bookId: snippetBookId('a'), bookTitle: 'T' }] } as unknown as WordEntry;
 
-  it('never move to a book, and count as words read', () => {
+  it('never move to a book, and count as Snippets words, not Books', () => {
     expect(orphanedBooks([word], []).size).toBe(0);
-    expect(isBookWord(word)).toBe(true);
+    expect([isSnippetWord(word), isBookWord(word)]).toEqual([true, false]);
   });
 });
 

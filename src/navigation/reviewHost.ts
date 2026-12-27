@@ -1,15 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { createListeners } from '../utils/listeners';
 import type { ReviewItem } from '../utils/reviewQuiz';
-import type { AppMode, WordEntry } from '../types';
+import type { TextSource, WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
 import { clearReviewProgress, type ReviewPast } from '../utils/reviewProgress';
 import type { Skill } from '../utils/skills';
 import { setQuizLockedSong } from '../utils/quizSongLock';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
-
-/** Whose words a review asks: every due word, or only those saved from songs or from books (LYR-327) */
-export type ReviewSource = 'all' | AppMode;
 
 /**
  * The review running in Learn's Quiz mode. Every review (the launch review, Words, Songs, a song's own
@@ -20,10 +17,8 @@ export interface HostedReview {
   key: number;
   /** New each time the review is started or come back to, so Learn switches to Quiz mode */
   shown: number;
-  /** Which mode's Learn shows it: Songs' Learn, or Books' (LYR-267) */
-  host: AppMode;
-  /** Which of All | Songs | Books the review is, when it was started as one of them (see reviewSourceOf) */
-  source?: ReviewSource;
+  /** Which of All | Songs | Books | Snippets the review is, when it was started as one of them (see reviewSourceOf) */
+  source?: TextSource;
   /** Only these words are asked, "more words" and swaps included */
   wordFilter?: (word: WordEntry) => boolean;
   /** 'song': only the opened song's due words; Learn offers to widen it to every due word */
@@ -48,19 +43,13 @@ export interface HostedReview {
 }
 
 let current: HostedReview | null = null;
-// The app's mode, told by AppNavigator (importing the books store here would pull Expo into every test of this file)
-let appMode: () => AppMode = () => 'songs';
-export function setReviewModeSource(source: () => AppMode) {
-  appMode = source;
-}
 const { subscribe, notify } = createListeners();
 
 function openLearn() {
   if (!navigationRef.isReady()) return;
   const nav = navigationRef as any;
-  const screen = current?.host === 'books' ? 'BookLearn' : 'Learn';
-  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen });
-  else nav.navigate(screen);
+  if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: 'Learn' });
+  else nav.navigate('Learn');
 }
 
 /**
@@ -68,10 +57,10 @@ function openLearn() {
  * screen that's showing (a review taken over from another device, LYR-204): Learn shows it when it's open,
  * and the other screens' strip leads back to it
  */
-export type ReviewSetup = Omit<HostedReview, 'key' | 'shown' | 'host'>;
+export type ReviewSetup = Omit<HostedReview, 'key' | 'shown'>;
 
-export function startReview(review: ReviewSetup, { open = true, host }: { open?: boolean; host?: AppMode } = {}) {
-  current = { ...review, host: host ?? appMode(), key: Date.now(), shown: Date.now() };
+export function startReview(review: ReviewSetup, { open = true }: { open?: boolean } = {}) {
+  current = { ...review, key: Date.now(), shown: Date.now() };
   resetQuizSongSkip();
   notify();
   if (open) openLearn();
@@ -79,7 +68,7 @@ export function startReview(review: ReviewSetup, { open = true, host }: { open?:
 }
 
 /** Goes back to the review running in Learn, if one is; true if one is */
-export function resumeHostedReview(only?: ReviewSource): boolean {
+export function resumeHostedReview(only?: TextSource): boolean {
   if (!current || (only && reviewSourceOf(current) !== only)) return false;
   current = { ...current, shown: Date.now(), behind: false };
   notify();
@@ -104,16 +93,12 @@ export function endReview() {
 }
 
 /** A song's own due words are Songs'; a review from Words and the like may ask any word */
-export const reviewSourceOf = (review: Pick<HostedReview, 'source' | 'scope'>): ReviewSource =>
+export const reviewSourceOf = (review: Pick<HostedReview, 'source' | 'scope'>): TextSource =>
   review.source ?? (review.scope === 'song' ? 'songs' : 'all');
 
 export const getHostedReview = () => current;
 
 export const useHostedReview = () => useSyncExternalStore(subscribe, () => current, () => current);
-
-/** The review Songs' Learn shows: not one that belongs to Books' Learn */
-export const getSongsReview = () => (current?.host === 'books' ? null : current);
-export const useSongsReview = () => useSyncExternalStore(subscribe, getSongsReview, getSongsReview);
 
 /**
  * Whether a review is running, for screens that only show or hide something for it (Words' strip back to

@@ -1,18 +1,18 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { ReviewSource } from '../navigation/reviewHost';
+import type { TextSource } from '../types';
 import ReviewSourceSwitch from './ReviewSourceSwitch';
 
 /**
- * What's above a review with no song names, the same in Songs' Learn and Books' (LYR-346): each drew its
- * own, and the gap under All | Songs | Books differed.
+ * What's above a review with no song names (LYR-346): one header, so the gap under the source switch is the same
+ * everywhere
  */
 export default function ReviewHeader({ children }: { children: React.ReactNode }) {
   return <View style={styles.header}>{children}</View>;
 }
 
-/** Learn's mode switch with All | Songs | Books under it, when `source` says whose review shows */
-export function ReviewSwitches({ source, children }: { source?: ReviewSource; children: React.ReactNode }) {
+/** Learn's mode switch with the source switch under it, when `source` says whose review shows */
+export function ReviewSwitches({ source, children }: { source?: TextSource; children: React.ReactNode }) {
   return (
     <View style={styles.switches}>
       {children}

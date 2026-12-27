@@ -1,18 +1,19 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { endReview, reviewSourceOf, type HostedReview, type ReviewSource } from '../navigation/reviewHost';
+import { endReview, reviewSourceOf, type HostedReview } from '../navigation/reviewHost';
+import type { TextSource } from '../types';
 import { useLearnSplit } from '../hooks/useLearnSplit';
 import { fixedSplitWidth } from '../utils/splitWidth';
 import { LearnWordPlaceholder, learnSplitStyles } from './learnSplitStyles';
 import SidePanel from './SidePanel';
 import ReviewHeader from './ReviewHeader';
-import ReviewPreparing from './ReviewPreparing';
 import ReviewSession, { type ReviewStatus } from './ReviewSession';
 
-export const EMPTY_TEXT: Record<ReviewSource, string> = {
+export const EMPTY_TEXT: Record<TextSource, string> = {
   all: 'No words are due.',
   songs: 'No words from your songs are due.',
   books: 'No words from your books are due.',
+  snippets: 'No words from your snippets are due.',
 };
 
 /** The review open in Learn: its language picker, quizzes and done screen. Keyed by review.key where used */
@@ -44,26 +45,24 @@ export function HostedReviewSession({ review, onStatus, isWide, onClose = endRev
 }
 
 /**
- * The review with only the mode switch above it, no song: Songs' Learn with no song open, and Books' Learn
- * (LYR-267). Wide layouts split off a panel on the right for Word Details.
+ * The review with only the mode switch above it, no song: Learn with no song open. Wide layouts split off a
+ * panel on the right for Word Details.
  */
-export default function HostedReviewPane({ review, modeSwitch, onStatus, isWide, lookupPanel, preparing }: {
-  review: HostedReview | null;
+export default function HostedReviewPane({ review, modeSwitch, onStatus, onClose, isWide, lookupPanel }: {
+  review: HostedReview;
   modeSwitch: React.ReactNode;
   onStatus: (status: ReviewStatus) => void;
+  onClose: () => void;
   isWide: boolean;
   /** Word Details on the right, from the screen hosting it, while a word is open there */
   lookupPanel: React.ReactNode;
-  /** No review yet, while the screen makes its setup (LYR-290) */
-  preparing?: boolean;
 }) {
   const { rightWidth, setMainWidth, splitResizer } = useLearnSplit();
   return (
     <View style={learnSplitStyles.row} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
       <View style={isWide ? learnSplitStyles.left : styles.main}>
         <ReviewHeader>{modeSwitch}</ReviewHeader>
-        {!review && preparing && <ReviewPreparing />}
-        {review && <HostedReviewSession key={review.key} review={review} onStatus={onStatus} isWide={isWide} />}
+        <HostedReviewSession key={review.key} review={review} onStatus={onStatus} onClose={onClose} isWide={isWide} />
       </View>
       {/* Wide: split like Learn with a song open, the panel there before a word is tapped (LYR-326) */}
       {isWide && (

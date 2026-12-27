@@ -39,7 +39,7 @@ describe('Reimport shows its progress (LYR-361)', () => {
 
   it("draws the bar on the card and leaves Import's spinner alone", () => {
     const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
-    const reimport = screen.slice(screen.indexOf('const reimport = async'), screen.indexOf('const open = async'));
+    const reimport = screen.slice(screen.indexOf('const reimport = async'), screen.indexOf('const open = (book'));
     expect(reimport).not.toContain('setBusy');
     expect(screen.match(/<ReimportBar /g)).toHaveLength(3);
   });

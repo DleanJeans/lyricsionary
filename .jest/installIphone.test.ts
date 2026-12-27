@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const { buildHint, iphonesFrom, iphonesFromTrace, reachable, teamsFrom } = require('../scripts/installIphone.js');
+const { buildHint, iphonesFrom, iphonesFromTrace, reachable, teamsFrom, teamsFromXcode } = require('../scripts/installIphone.js');
 const fixture = (name: string) => path.join(__dirname, 'fixtures/iphone', name);
 
 // The shape `xcrun devicectl list devices --json-output` writes; Xcode 27 also lists simulators there
@@ -53,14 +53,34 @@ describe('finding the iPhone', () => {
 
 it('takes the team from usable development certificates only, by their OU', () => {
   const read = (name: string) => readFileSync(fixture(name), 'utf8');
-  expect(teamsFrom(read('identities.txt'), read('certificates.txt'))).toEqual([{ id: 'TEAM123456', name: 'Test Person' }]);
+  expect(teamsFrom(read('identities.txt'), read('certificates.txt'))).toEqual(['TEAM123456']);
   expect(teamsFrom('     0 valid identities found\n', read('certificates.txt'))).toEqual([]);
+});
+
+it("reads the team from Xcode's own account, paid or free", () => {
+  const settings = `{
+    "someone@example.com" =     (
+                {
+            isFreeProvisioningTeam = 1;
+            teamID = PERSONAL12;
+            teamName = "Someone (Personal Team)";
+            teamType = "Personal Team";
+        },
+                {
+            isFreeProvisioningTeam = 0;
+            teamID = "12COMPANY3";
+        }
+    );
+}`;
+  expect(teamsFromXcode(settings)).toEqual(['PERSONAL12', '12COMPANY3']);
+  expect(teamsFromXcode('')).toEqual([]);
 });
 
 it('names the step to take for the failures a free account meets', () => {
   expect(buildHint('error: iOS 27.2 is not installed. Please download it')).toMatch(/-downloadPlatform iOS/);
   expect(buildHint("error: No Account for Team \"TEAM123456\". Add a new account")).toMatch(/Settings > Accounts/);
   expect(buildHint('error: Signing for "Lyricsionary" requires a development team.')).toMatch(/Signing & Capabilities/);
+  expect(buildHint('error: No signing certificate "iOS Development" found')).toMatch(/Worldwide Developer Relations - G3/);
   expect(buildHint("error: cannot find 'x' in scope")).toBeNull();
 });
 
@@ -72,10 +92,22 @@ describe('the whole run, with stand-ins for Apple\'s tools', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  // No certificate that macOS calls valid, though it's there; or none at all
+  let keychain: 'valid' | 'untrusted' | 'empty' = 'valid';
+  let xcodeSettings = '';
+  beforeEach(() => {
+    keychain = 'valid';
+    xcodeSettings = '';
+  });
+
   const run = (list: object, xcodebuild = 'mkdir -p "$HOME/Library/Developer/Xcode/DerivedData/Lyricsionary-free/Build/Products/Release-iphoneos/Lyricsionary.app"') => {
     writeFileSync(path.join(dir, 'devices.json'), JSON.stringify(list));
     const stubs = {
-      security: `case "$1" in find-identity) cat "${fixture('identities.txt')}";; *) cat "${fixture('certificates.txt')}";; esac`,
+      security:
+        keychain === 'empty'
+          ? 'echo "     0 valid identities found"'
+          : `case "$*" in ${keychain === 'untrusted' ? '"find-identity -v"*) echo "     0 valid identities found";; ' : ''}find-identity*) cat "${fixture('identities.txt')}";; *) cat "${fixture('certificates.txt')}";; esac`,
+      defaults: `printf '%s' '${xcodeSettings}'`,
       xcrun: 'echo "xcrun $*" >> "$CALLS/calls"\ncase "$*" in *"devicectl list devices"*) for last; do :; done; cp "$CALLS/devices.json" "$last";; esac',
       xcodebuild: `echo "xcodebuild $*" >> "$CALLS/calls"\n${xcodebuild}`,
       plutil: 'echo com.dleanjeans.lyricsionary.free',
@@ -102,6 +134,16 @@ describe('the whole run, with stand-ins for Apple\'s tools', () => {
     expect(calls[2]).toMatch(/device install app --device UDID1 .*Release-iphoneos\/Lyricsionary\.app$/);
     expect(calls[3]).toBe('xcrun devicectl device process launch --terminate-existing --device UDID1 com.dleanjeans.lyricsionary.free');
     expect(stdout).toContain('installed and open');
+  });
+
+  it("still finds the team when macOS doesn't call the certificate valid, or there is only Xcode's account", () => {
+    keychain = 'untrusted';
+    expect(run(devices(device('UDID1'))).calls[1]).toContain('DEVELOPMENT_TEAM=TEAM123456');
+    keychain = 'empty';
+    xcodeSettings = '{ teamID = PERSONAL12; }';
+    expect(run(devices(device('UDID1'))).calls.at(-3)).toContain('DEVELOPMENT_TEAM=PERSONAL12');
+    xcodeSettings = '';
+    expect(run(devices(device('UDID1'))).stderr).toMatch(/No Apple Account found/);
   });
 
   it('stops before the long build when the iPhone is missing or has Developer Mode off', () => {

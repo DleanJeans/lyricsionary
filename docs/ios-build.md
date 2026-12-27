@@ -50,7 +50,8 @@ First time:
 5. On the iPhone, in Settings > General > VPN & Device Management, trust your Apple Account. Then open the app.
 
 After that, step 4 every 7 days. When it stops, it says what to do next, and the whole build log is in
-`.expo/xcodebuild.log`. If signing still fails, open `ios/Lyricsionary.xcworkspace`, pick your Personal Team under
+`.expo/xcodebuild.log`. It signs with the team of your Apple Development certificate, or else of the account in Xcode. If signing
+still fails, open `ios/Lyricsionary.xcworkspace`, pick your Personal Team under
 Signing & Capabilities, and set Product > Scheme > Edit Scheme > Run to Release before pressing Run.
 
 Google sign-in, sync and Drive come from `GoogleService-Info-free.plist`, the Firebase iOS app with the `.free` bundle ID.

@@ -45,17 +45,21 @@ function reachable(phones) {
   throw new Stop('No iPhone found. Plug it in, unlock it and tap Trust if it asks, then run this again.');
 }
 
-/** Teams with a usable Apple Development certificate. The team ID is the certificate's OU, not the code in its name. */
+/** Teams with an Apple Development certificate. The team ID is the certificate's OU, not the code in its name. */
 function teamsFrom(identities, pems) {
   const usable = new Set([...identities.matchAll(/^\s*\d+\) ([0-9A-F]{40}) "/gm)].map((match) => match[1]));
-  const teams = new Map();
+  const teams = new Set();
   for (const pem of pems.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []) {
     const { fingerprint, subject } = new X509Certificate(pem);
     const field = (key) => subject.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1];
-    if (!usable.has(fingerprint.replaceAll(':', '')) || !/Develop(ment|er)/.test(field('CN') ?? '') || !field('OU')) continue;
-    teams.set(field('OU'), { id: field('OU'), name: field('O') ?? field('CN') });
+    if (usable.has(fingerprint.replaceAll(':', '')) && /Develop(ment|er)/.test(field('CN') ?? '') && field('OU')) teams.add(field('OU'));
   }
-  return [...teams.values()];
+  return [...teams];
+}
+
+/** Teams of the accounts signed in to Xcode, from its settings. The free one is "Personal Team". */
+function teamsFromXcode(settings) {
+  return [...new Set([...settings.matchAll(/\bteamID = "?([A-Z0-9]{10})"?;/g)].map((match) => match[1]))];
 }
 
 function buildArgs(udid, team) {
@@ -77,6 +81,8 @@ function buildHint(output) {
   if (/maximum (App ID|number of apps)/i.test(output)) return 'Your free Apple account is at its limit of apps. Remove another one you installed this way, or wait 7 days.';
   if (/device is locked|unlock/i.test(output)) return 'Unlock the iPhone and keep it unlocked, then run this again.';
   if (/errSecInternalComponent/.test(output)) return "macOS didn't let the signing certificate be used. Run this again and choose Always Allow when it asks for your Mac password.";
+  if (/No signing certificate|not trusted|unable to build chain|doesn't include signing certificate/i.test(output))
+    return 'macOS doesn\'t trust the signing certificate yet. Download "Worldwide Developer Relations - G3" from https://www.apple.com/certificateauthority/, double-click it to add it to Keychain Access, then run this again.';
   if (/Signing|provisioning profile/i.test(output))
     return `Signing failed. Open ios/${NAME}.xcworkspace, pick your Personal Team under Signing & Capabilities, then run this again.`;
   return null;
@@ -111,11 +117,24 @@ function listIphones() {
   }
 }
 
+/**
+ * Who signs. A certificate macOS doesn't call valid still names its team, and with none, Xcode's own account does:
+ * xcodebuild then makes or repairs what's missing, or says what's wrong.
+ */
 function listTeams() {
-  const security = (...args) => spawnSync('security', args, { encoding: 'utf8', maxBuffer: 2 ** 26 }).stdout ?? '';
-  const teams = teamsFrom(security('find-identity', '-v', '-p', 'codesigning'), security('find-certificate', '-a', '-p'));
-  if (teams.length) return teams;
-  throw new Stop('This Mac has no signing certificate yet. In Xcode > Settings > Accounts, add your Apple Account, then Manage Certificates > + > Apple Development. Then run this again.');
+  const read = (command, ...args) => spawnSync(command, args, { encoding: 'utf8', maxBuffer: 2 ** 26 }).stdout ?? '';
+  const pems = read('security', 'find-certificate', '-a', '-p');
+  const found = [
+    () => teamsFrom(read('security', 'find-identity', '-v', '-p', 'codesigning'), pems),
+    () => teamsFrom(read('security', 'find-identity', '-p', 'codesigning'), pems),
+    () => teamsFromXcode(read('defaults', 'read', 'com.apple.dt.Xcode', 'IDEProvisioningTeamByIdentifier')),
+    () => teamsFromXcode(read('defaults', 'read', 'com.apple.dt.Xcode', 'IDEProvisioningTeams')),
+  ];
+  for (const look of found) {
+    const teams = look();
+    if (teams.length) return teams;
+  }
+  throw new Stop('No Apple Account found to sign with. In Xcode > Settings > Accounts, add yours, then run this again. If it is there already, open ios/Lyricsionary.xcworkspace and pick your Personal Team under Signing & Capabilities first.');
 }
 
 /** Expo's own short build log, or null to print Xcode's lines as they are. */
@@ -187,16 +206,16 @@ function open(udid) {
 
 async function main() {
   // Both checked before the long build, so a missing step shows at once
-  const team = await choose('Sign with which team?', listTeams(), ({ id, name }) => `${name} (${id})`);
+  const team = await choose('Sign with which team?', listTeams(), (id) => id);
   const phone = await choose('Install on which iPhone?', reachable(listIphones()), ({ name }) => name);
   if (phone.developerModeOff) throw new Stop(DEVELOPER_MODE);
-  console.log(`Building for ${phone.name}, signed by ${team.name}. The first time takes a while.`);
-  await build(buildArgs(phone.udid, team.id));
+  console.log(`Building for ${phone.name}, signed by team ${team}. The first time takes a while.`);
+  await build(buildArgs(phone.udid, team));
   install(phone.udid);
   open(phone.udid);
 }
 
-module.exports = { iphonesFrom, iphonesFromTrace, reachable, teamsFrom, buildArgs, buildHint };
+module.exports = { iphonesFrom, iphonesFromTrace, reachable, teamsFrom, teamsFromXcode, buildArgs, buildHint };
 
 if (require.main === module) {
   main().catch((error) => {

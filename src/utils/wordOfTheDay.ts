@@ -1,3 +1,4 @@
+import { currentLearnFrom, learnFromFirst } from './learnFrom';
 import { isRomanized, languageKey } from '../constants/languages';
 import type { Song, WordContext, WordEntry } from '../types';
 import { findWordOccurrences } from './wordOccurrences';
@@ -79,11 +80,12 @@ export function highlightWord(
 
 /**
  * The song's translation of a line (each line of it, for a saved context over a few lines), from
- * every translation that isn't the Romanized one and says something other than the line itself
+ * every translation that isn't the Romanized one and says something other than the line itself. The one in
+ * the language the song's is learned from (Settings) comes first
  */
 export function lineTranslation(song: Song, line: string): string | null {
   const originalLines = song.originalLyrics.split('\n').map((l) => l.trim());
-  const translations = song.translations
+  const translations = learnFromFirst(song.translations, song.originalLanguages?.[0], currentLearnFrom())
     .filter((t) => !isRomanized(t.language))
     .map((t) => t.lyrics.split('\n'));
   if (!translations.length) return null;

@@ -1,17 +1,20 @@
-import { isRomanized } from '../constants/languages';
+import { isRomanized, isSameLanguage } from '../constants/languages';
 
 // Supported lyrics sites to follow from Google results when Google has no lyrics panel
 export const LYRICS_SITE_DOMAINS = ['genius.com', 'musixmatch.com', 'songlyrics.com', 'lyrics.com', 'lyrics.lyricfind.com', 'lyricsify.com', 'paroles-musique.com'];
 
 /**
- * Pick the translation language for the automatic lyrics flow: the language
+ * Pick the translation language for the automatic lyrics flow: `picked`, the one set in Settings
+ * for the song's language (LYR-499), else the language
  * used most often in saved songs' translations, falling back to English.
  * Returns null when every candidate is one of the song's original languages.
  */
 export function pickTranslationLanguage(
   songs: { translations: { language: string }[] }[],
-  originalLanguages: string[]
+  originalLanguages: string[],
+  picked?: string
 ): string | null {
+  if (picked && !originalLanguages.some((l) => isSameLanguage(l, picked))) return picked;
   const counts: Record<string, number> = {};
   songs.forEach((s) => s.translations.forEach((t) => {
     if (isRomanized(t.language)) return;

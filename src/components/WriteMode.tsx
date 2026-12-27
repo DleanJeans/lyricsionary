@@ -43,6 +43,7 @@ import {
 import { useExtensionDeepL } from '../hooks/useExtensionDeepL';
 import { recheckExtensionDeepL, writeModeLock, type ExtensionDeepLStatus } from '../utils/extensionDeepL';
 import BrowserExtension from './BrowserExtension';
+import { pickedLearnFrom, useLearnFrom, writeStartPair } from '../utils/learnFrom';
 import DeepLWorker, { TYPING_PAUSE_MS } from './DeepLWorker';
 import LanguageSelect from './LanguageSelect';
 import SidePanel from './SidePanel';
@@ -250,7 +251,15 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
   const boostLineMeaning = useStore((s) => s.boostLineMeaning);
   // The saved words the checked sentence gave points to, shown under the sentence
   const [gains, setGains] = useState<WriteGain[]>([]);
-  const [settings, setSettings] = usePersistedState<WriteSettings>(SETTINGS_KEY, { from: 'English' }, isSettings);
+  const [saved, setSaved] = usePersistedState<WriteSettings>(SETTINGS_KEY, { from: 'English' }, isSettings);
+  const [learnFrom] = useLearnFrom();
+  // The song whose languages were changed by hand: until then a song starts on the pair set in Settings (LYR-499)
+  const [pairPickedFor, setPairPickedFor] = useState<string | null>(null);
+  const settings = (pairPickedFor !== (songLanguage ?? '') && writeStartPair(songLanguage, learnFrom)) || saved;
+  const setSettings = (next: WriteSettings) => {
+    setPairPickedFor(songLanguage ?? '');
+    setSaved(next);
+  };
   const [entries, setEntries] = usePersistedState<WriteEntry[]>(ENTRIES_KEY, [], isEntries);
   const [today, setToday] = usePersistedState<WriteToday>(TODAY_KEY, { day: '', points: 0, sentences: 0 }, isToday);
   const from = settings.from;
@@ -1200,7 +1209,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
           onClose={() => setPicking(null)}
           priorityLanguages={writePickerLanguages(entries, from, to, songLanguage)}
           onValueChange={(language) => {
-            setSettings(picking === 'from' ? { ...settings, from: language } : { ...settings, to: language });
+            setSettings(picking === 'from' ? { ...settings, from: language } : { from: pickedLearnFrom(language, learnFrom) ?? settings.from, to: language });
             setPicking(null);
           }}
         />

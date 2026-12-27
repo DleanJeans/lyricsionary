@@ -19,23 +19,27 @@ interface LanguagePickerProps {
   languages?: { code: string; name: string; flag: string }[];
   /** Listed first (e.g. the song's); the rest sit behind "Show more languages", though searching still finds them all */
   priorityLanguages?: string[];
-  confirmText: string;
+  /** Or made from what is ticked, e.g. "Use Vietnamese" */
+  confirmText: string | ((picked: string[]) => string);
   onConfirm: (languages: string[]) => void;
+  /** A red last row under the languages that takes the pick away */
+  removeText?: string;
+  onRemove?: () => void;
   onClose: () => void;
 }
 
 /** Picks one language or several, everywhere in the app (LYR-347). Nothing changes until the confirm button */
-export default function LanguagePicker({ visible, title, value, multiple, languages = LANGUAGES, priorityLanguages, confirmText, onConfirm, onClose }: LanguagePickerProps) {
+export default function LanguagePicker({ visible, title, value, multiple, languages = LANGUAGES, priorityLanguages, confirmText, onConfirm, removeText, onRemove, onClose }: LanguagePickerProps) {
   const [picked, setPicked] = useState(value);
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
-  // Each opening starts from what is picked now, with an empty search
+  // Each opening (or next question in the same picker) starts from what is picked now, with an empty search
   useEffect(() => {
     if (!visible) return;
     setPicked(value);
     setQuery('');
     setShowAll(false);
-  }, [visible]);
+  }, [visible, title]);
 
   // By the saved value, so rows don't jump while ticking
   const ordered = useMemo(() => (multiple ? selectedFirst(languages, value) : languages), [multiple, languages, value]);
@@ -49,7 +53,7 @@ export default function LanguagePicker({ visible, title, value, multiple, langua
   };
 
   return (
-    <Dialog visible={visible} title={title} onClose={onClose} footer={<DialogButtons onCancel={onClose} confirmText={confirmText} disabled={!multiple && !picked.length} onConfirm={() => onConfirm(picked)} />}>
+    <Dialog visible={visible} title={title} onClose={onClose} footer={<DialogButtons onCancel={onClose} confirmText={typeof confirmText === 'string' ? confirmText : confirmText(picked)} disabled={!multiple && !picked.length} onConfirm={() => onConfirm(picked)} />}>
       {languages.length > 8 && <LanguageSearchInput value={query} onChangeText={setQuery} />}
       <FlatList
         data={collapsed ? priorityList : searchLanguages(ordered, query)}
@@ -83,6 +87,12 @@ export default function LanguagePicker({ visible, title, value, multiple, langua
           ) : null
         }
       />
+      {!!removeText && (
+        <TouchableOpacity style={styles.row} accessibilityRole="button" onPress={onRemove}>
+          <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+          <Text style={[styles.name, { color: Colors.danger }]}>{removeText}</Text>
+        </TouchableOpacity>
+      )}
     </Dialog>
   );
 }

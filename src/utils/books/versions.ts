@@ -1,4 +1,5 @@
 import type { Book } from '../../types';
+import { currentLearnFrom, type LearnFrom, learnFromFirst } from '../learnFrom';
 import { isWeb } from '../platformKeys';
 
 /** Which version is beside a book is kept apart for the web and the phone app (LYR-300) */
@@ -66,25 +67,34 @@ export function unlinkBook(books: Book[], id: string): Book[] {
   });
 }
 
-/** The version the reader shows beside a book: the one picked last, else the version opened most recently */
-export function besideVersion(books: Book[], id: string): Book | undefined {
+/**
+ * The version for a book when none was picked: one in the language the book's is learned from (Settings, LYR-499),
+ * else the one opened most recently. `others` run most recently opened first.
+ */
+export function defaultVersion(book: Book | undefined, others: Book[], setting: LearnFrom = currentLearnFrom()): Book | undefined {
+  const byLanguage = others.map((version) => ({ version, language: version.languages?.[0] }));
+  return learnFromFirst(byLanguage, book?.languages?.[0], setting)[0]?.version;
+}
+
+/** The version the reader shows beside a book: the one picked last, else its defaultVersion */
+export function besideVersion(books: Book[], id: string, setting?: LearnFrom): Book | undefined {
   const book = books.find((b) => b.id === id);
   if (!book || besideIdOf(book) === NO_VERSION) return undefined;
   const others = versionsOf(books, id);
-  return others.find((b) => b.id === besideIdOf(book)) ?? others[0];
+  return others.find((b) => b.id === besideIdOf(book)) ?? defaultVersion(book, others, setting);
 }
 
 /**
  * The version a book's sentences are matched with for a word's translation: the one beside it, else, with the
- * book read alone, the one shown last (or opened most recently). Linked books match with Side by side off too.
+ * book read alone, the one shown last (or its defaultVersion). Linked books match with Side by side off too.
  */
-export function matchVersion(books: Book[], id: string): Book | undefined {
-  const shown = besideVersion(books, id);
+export function matchVersion(books: Book[], id: string, setting?: LearnFrom): Book | undefined {
+  const shown = besideVersion(books, id, setting);
   if (shown) return shown;
   const book = books.find((b) => b.id === id);
   const last = book && lastBesideIdOf(book);
   const others = versionsOf(books, id);
-  return others.find((b) => b.id === last) ?? others[0];
+  return others.find((b) => b.id === last) ?? defaultVersion(book, others, setting);
 }
 
 /** besideVersionId meaning "this book alone" */

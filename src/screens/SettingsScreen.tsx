@@ -10,6 +10,7 @@ import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import DriveBooksSettings from '../components/DriveBooksSettings';
 import LoadTimerPanel from '../components/LoadTimerPanel';
+import LearnFromSettings from '../components/LearnFromSettings';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
@@ -140,6 +141,8 @@ export default function SettingsScreen() {
         <Pane shown={tab === 'learning'}>
           <Section title="Languages">
             <NativeLanguages />
+            <View style={styles.divider} />
+            <LearnFromSettings />
           </Section>
           {Platform.OS !== 'web' && (
             <Section title="Notifications">
@@ -193,6 +196,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
+  divider: { height: 1, backgroundColor: Colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   flex: { flex: 1 },
   rowLabel: { fontSize: 15, color: Colors.text },

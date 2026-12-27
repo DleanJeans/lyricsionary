@@ -1,6 +1,6 @@
 import type { Book } from '../../types';
 import type { ParagraphPair } from './align';
-import { besideChanges, besideIdOf, lastBesideIdOf, NO_VERSION, versionsOf } from './versions';
+import { besideChanges, besideIdOf, defaultVersion, lastBesideIdOf, NO_VERSION, versionsOf } from './versions';
 
 /**
  * Book side by side as a top/bottom split (LYR-229). Where the version beside used to sit between the book's
@@ -48,14 +48,14 @@ export function draggedSplitRatio(from: number, dy: number, height: number): num
 }
 
 /**
- * The version the quick switch shows beside a book read alone: the one shown last, else the version opened most
- * recently. Undefined when the book has no versions, or one is already beside it (the pill only shows when off).
+ * The version the quick switch shows beside a book read alone: the one shown last, else its
+ * defaultVersion. Undefined when the book has no versions, or one is already beside it (the pill only shows when off).
  */
 export function quickSwitchVersion(books: Book[], id: string): Book | undefined {
   const book = books.find((b) => b.id === id);
   if (!book || besideIdOf(book) !== NO_VERSION) return undefined;
   const others = versionsOf(books, id);
-  return others.find((b) => b.id === lastBesideIdOf(book)) ?? others[0];
+  return others.find((b) => b.id === lastBesideIdOf(book)) ?? defaultVersion(book, others);
 }
 
 /**

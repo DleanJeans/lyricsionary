@@ -78,6 +78,8 @@ export const SYNCED_KEYS = [
   'review_progress',
   // Languages the user already knows, so Wiktionary isn't fetched for them (LYR-215)
   'native_languages',
+  // The language each learning language is translated into (LYR-499)
+  'learn_from',
   // Which skills the review picker has ticked, and the Spotify song mode and header menu choices (LYR-210)
   'review_skills',
   'quiz_song_mode',

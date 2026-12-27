@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
 import DeepLWorker from './DeepLWorker';
+import { learnFromFor, useLearnFrom } from '../utils/learnFrom';
 import BesideSentencePicker from './BesideSentencePicker';
 import { isLookupSentence, useBesideSentences } from '../store/useBesideSentences';
 import { pickKey } from '../utils/books/besideSentence';
@@ -176,6 +177,7 @@ export default function WordSenseList({
   };
 
   // A context's line being translated by its DeepL button: a hidden DeepL page, kept on the context once it answers
+  const [learnFrom] = useLearnFrom();
   const [translating, setTranslating] = useState<{ uid: number; text: string } | null>(null);
   const sentenceTranslations = useSentenceTranslations((s) => s.sentences);
   const setSentenceTranslation = useSentenceTranslations((s) => s.set);
@@ -260,7 +262,7 @@ export default function WordSenseList({
   return (
     <>
       {translating ? (
-        <DeepLWorker from={language ?? 'English'} to="English" text={translating.text} flushKey={flushKey} onTranslation={(_source, text) => saveDeepLTranslation(text)} />
+        <DeepLWorker from={language ?? 'English'} to={learnFromFor(language, learnFrom)} text={translating.text} flushKey={flushKey} onTranslation={(_source, text) => saveDeepLTranslation(text)} />
       ) : null}
       {pickingLookup && pickingBlock ? (
         <BesideSentencePicker

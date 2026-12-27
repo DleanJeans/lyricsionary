@@ -25,6 +25,7 @@ import { wordPathFromState, songPathFromState, peekPathFromState, isSongPath, st
 import { restoreLookupScreenPath, startEmbeddedLookupUrlSync } from './src/navigation/embeddedLookupUrl';
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
+import { LearnFromWatcher } from './src/utils/learnFrom';
 import { findSavedSong } from './src/utils/nowPlaying';
 import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQuizNotification';
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
@@ -554,6 +555,7 @@ function AppContent() {
       }}
     >
       <StatusBar style="light" />
+      <LearnFromWatcher />
       <NotificationSchedules ready={dataLoaded} />
       <SafeAreaProvider>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>

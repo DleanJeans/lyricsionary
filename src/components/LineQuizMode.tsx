@@ -69,10 +69,13 @@ export default function LineQuizMode({
   const wayCounts = useRef(new Map<ReviewWay, number>());
 
   // The line's translation in the first of Learn's shown languages, its hint and what it's typed from
-  const translationOf = (lineIndex: number) =>
-    lines[lineIndex]?.translations.find(
+  // (the one in the language the song's is learned from, when it has one)
+  const translationOf = (lineIndex: number) => {
+    const usable = lines[lineIndex]?.translations.filter(
       (t) => t.show && t.text.trim() && !isRomanized(t.language) && translationLanguages.includes(t.key)
-    )?.text.trim() || undefined;
+    );
+    return (usable?.find((t) => t.first) ?? usable?.[0])?.text.trim() || undefined;
+  };
 
   /** Quizzes the line, or the next one with something to ask (unless it's the one Spotify plays) */
   const startAt = (target: number, step: 1 | -1 = 1, followingSpotify = false) => {

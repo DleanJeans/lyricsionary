@@ -38,6 +38,8 @@ import FabBubble from '../components/FabBubble';
 import SongMetadataHeader from '../components/SongMetadataHeader';
 import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation } from '../utils/deeplTranslation';
 import { deeplCode } from '../components/DeepLWorker';
+import { pickedLearnFrom, useLearnFrom } from '../utils/learnFrom';
+import { selectedFirst } from '../utils/selectedFirst';
 import { lyricsSearchQuery, lyricsSearchUrl } from '../utils/lyricsSearchUrl';
 import { hasExtensionDeepL, translateViaExtension } from '../utils/extensionDeepL';
 import LyricsEditor from '../components/LyricsEditor';
@@ -76,6 +78,7 @@ export default function EditorScreen() {
   const resetDeeplTranslation = useStore((s) => s.resetDeeplTranslation);
   const autoFetch = useStore((s) => s.autoFetch);
   const setAutoFetch = useStore((s) => s.setAutoFetch);
+  const [learnFrom] = useLearnFrom();
 
   const paramSongId = route.params?.songId as string | undefined;
   const [editSongId, setEditSongId] = useState<string | undefined>(paramSongId);
@@ -839,11 +842,12 @@ export default function EditorScreen() {
     openWebPage(navigation, url, setWebUrl);
   }, [route.params?.autoFetchSong]);
 
+  const pickedFrom = pickedLearnFrom(originalLanguages[0], learnFrom);
   // Once lyrics arrive, save the song right away so it can be opened in Learn, then add a translation tab
   // and send the lyrics to DeepL. The translation is saved into the song when it comes back
   useEffect(() => {
     if (autoFetch?.step !== 'translation' || !originalLyrics) return;
-    const language = pickTranslationLanguage(songs, originalLanguages);
+    const language = pickTranslationLanguage(songs, originalLanguages, pickedFrom);
     const existingIndex = language ? translations.findIndex((t) => t.language === language) : -1;
     const tab = (existingIndex >= 0 ? existingIndex : translations.length) + 1;
     const withTab = language && existingIndex < 0 ? [...translations, { language, lyrics: '' }] : translations;
@@ -897,6 +901,8 @@ export default function EditorScreen() {
     setRenameTab(null);
   };
 
+  // Add translation starts on the language the song's is learned from, at the top of the list
+  const addChoices = selectedFirst(translationLanguagesFor(originalLanguages), pickedFrom ? [pickedFrom] : []);
   const handleAddTranslation = (language: string) => {
     // A second translation in a language is fine, to compare translations from different sites
     setTranslations([...translations, { language, lyrics: '' }]);
@@ -1478,8 +1484,8 @@ export default function EditorScreen() {
       <LanguagePicker
         visible={showAddDialog}
         title="Add translation"
-        value={translationLanguagesFor(originalLanguages).slice(0, 1).map((l) => l.name)}
-        languages={translationLanguagesFor(originalLanguages)}
+        value={addChoices.slice(0, 1).map((l) => l.name)}
+        languages={addChoices}
         confirmText="Add"
         onConfirm={([language]) => handleAddTranslation(language)}
         onClose={() => setShowAddDialog(false)}

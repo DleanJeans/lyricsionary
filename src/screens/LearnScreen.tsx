@@ -57,6 +57,7 @@ import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
+import { pickedLearnFrom, useLearnFrom } from '../utils/learnFrom';
 import { TextSource, MasteryLevel, RootTabParamList, WordContext, WordEntry, HighlightPart } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import { isMultilingualSong } from '../utils/lineFlags';
@@ -489,6 +490,10 @@ export default function LearnScreen() {
     return pickWordContext(wordEntry.contexts, song?.id, line, occurrence);
   }, [song?.id]);
 
+  // The language this song's is learned from, when picked in Settings (LYR-499): its translation is shown first
+  const [learnFrom] = useLearnFrom();
+  const songFrom = pickedLearnFrom(song?.originalLanguages?.[0], learnFrom);
+
   // Compute lines asynchronously to avoid blocking initial render
   useEffect(() => {
     if (!song) {
@@ -522,6 +527,7 @@ export default function LearnScreen() {
             icon: names[ti].icon,
             text: translationText,
             show: isDifferent,
+            first: !!songFrom && isSameLanguage(song.translations[ti].language, songFrom),
           };
         });
         return {
@@ -534,7 +540,7 @@ export default function LearnScreen() {
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [song]);
+  }, [song, songFrom]);
 
   // Fill in the lyrics hides the romanized lines, which would give the gaps away
   const lines = useMemo(
@@ -1362,6 +1368,7 @@ export default function LearnScreen() {
     selectedLineIndex !== null && lines[selectedLineIndex]
       ? lines[selectedLineIndex].translations
           .filter((tl) => tl.show && !isRomanized(tl.language) && (!languages || languages.includes(tl.key)))
+          .sort((a, b) => Number(!!b.first) - Number(!!a.first))
           .map((tl) => tl.text)
           .join(' / ')
       : undefined;

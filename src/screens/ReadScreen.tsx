@@ -113,6 +113,7 @@ import { pageChars, rowLengths } from '../utils/books/pageOpen';
 import { useBookPreload, wordsToPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import { getFlagForLanguage } from '../constants/languages';
+import { useLearnFrom } from '../utils/learnFrom';
 import { besideChanges, besideVersion, matchVersion, NO_VERSION, versionsOf } from '../utils/books/versions';
 import { pairAhead, pairChapters, pairedRows, rowOfParagraph, singleRows, textRatio, type ParagraphPair } from '../utils/books/align';
 import { besideChoices, besideMatches, besideText as besideSentenceText, markedPieces, refKey, refsOfText, revealedSentences, spreadRanges } from '../utils/books/besideSentence';
@@ -196,10 +197,11 @@ export default function ReadScreen() {
   const updateBook = useBooks((s) => s.updateBook);
   // The book's other versions (LYR-217) and the one shown beside it
   const versions = useMemo(() => (bookId ? versionsOf(books, bookId) : []), [books, bookId]);
-  const beside = bookId ? besideVersion(books, bookId) : undefined;
+  const [learnFrom] = useLearnFrom();
+  const beside = bookId ? besideVersion(books, bookId, learnFrom) : undefined;
   const besideId = beside?.id;
   // The version a word's translation comes from: the one beside, or, read alone, a linked one not drawn
-  const source = bookId ? matchVersion(books, bookId) : undefined;
+  const source = bookId ? matchVersion(books, bookId, learnFrom) : undefined;
   const sourceId = source?.id;
 
   const [text, setText] = useState<BookText | null>(null);

@@ -23,6 +23,8 @@ export interface LearnLine {
     icon?: string | null;
     text: string;
     show: boolean;
+    /** In the language the song's is learned from (Settings), so it's shown first */
+    first?: boolean;
   }[];
   /** Made offline for a song in Cyrillic, Greek, Korean, Hindi or Arabic without a Romanized version */
   romanized?: string;
@@ -217,6 +219,7 @@ export function LearnLyricsLine({
   const hoverable = Platform.OS === 'web' && !!(onSayLine || onCopyLine || onEditLine || onToggleIgnoreLine || onChangeLineLanguage || onEditLineTranslation || onPlayLine);
   const shown = showTranslations
     ? line.translations.filter((translation) => translation.show && selectedLanguages.includes(translation.key))
+        .sort((a, b) => Number(!!b.first) - Number(!!a.first))
     : [];
   // The romanized line reads the original out, so it sits right under it and is never blurred
   const romanizedText = shown.find((translation) => isRomanized(translation.language))?.text ||

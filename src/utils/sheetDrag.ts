@@ -42,3 +42,14 @@ export const releasedHeight = ({ start, height, velocityY, resting, biggest, nat
 
 /** How much of a sheet's room the keyboard covers, from the room's bottom edge and the keyboard's top one */
 export const keyboardCover = (roomBottom: number, keyboardTop: number): number => Math.max(0, roomBottom - keyboardTop);
+
+/**
+ * How much of the sheet shows while the keyboard covers `cover` of its room (LYR-537). It goes from its own height,
+ * `rest`, to `above` sitting on the keyboard, in step with the keyboard: `fullCover` is what that covers once open
+ */
+export function keyboardVisible(rest: number, above: number, cover: number, fullCover: number, most: number): number {
+  'worklet';
+  if (cover <= 0) return rest;
+  if (fullCover <= 0 || cover >= fullCover) return Math.min(most, cover + above);
+  return rest + (cover / fullCover) * (Math.min(most, fullCover + above) - rest);
+}

@@ -1,12 +1,14 @@
 import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Keyboard, LayoutChangeEvent, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, KeyboardState, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Colors } from '../constants/theme';
-import { useKeyboardTop } from '../hooks/useKeyboardTop';
-import { draggedHeight, keyboardCover, releasedHeight, visibleHeight } from '../utils/sheetDrag';
+import { useSheetKeyboard } from '../hooks/useSheetKeyboard';
+import { draggedHeight, keyboardVisible, releasedHeight, visibleHeight } from '../utils/sheetDrag';
 import { sheetInset } from '../utils/sheetInset';
+import { SheetFoldContext } from './SheetFold';
+import { useSafeAreaFrame } from 'react-native-safe-area-context';
 
 // How much of the screen the sheet can take, resting and dragged up
 const RESTING = 0.45;
@@ -18,6 +20,10 @@ const SETTLE_MS = 250;
 const easing = Easing.out(Easing.cubic);
 // How far the finger moves on the handle before it's a drag and not a tap
 const DRAG_START = 6;
+// What a keyboard is taken to cover, as a share of the screen, until one has opened
+const GUESSED_COVER = 0.4;
+// What the last one covered
+let lastCover = 0;
 // The handle's row and the sheet's top border, above the content
 const HANDLE_HEIGHT = 18;
 const CHROME = HANDLE_HEIGHT + 1;
@@ -37,8 +43,8 @@ export const BOOK_SETTINGS_SHEET = { resting: 0.5, expandedTo: 'full' } as const
  * closing, it slides back down and calls onClosed. It sits in from the screen's sides as far as the screen's
  * content (the slimmer frame the reader's sheet had, LYR-224), so a song's and a book's sheets look the same.
  *
- * While the keyboard is up (typing a meaning on the card, LYR-335, LYR-416) the sheet sits on top of it, as tall as its
- * content needs, and goes back down when the keyboard hides.
+ * While the keyboard is up (typing a meaning on the card, LYR-335, LYR-416) the sheet moves with it, frame by frame, to
+ * sit on top of it as tall as its content needs, or with only what's above its SheetFold showing (LYR-537).
  *
  * The sheet is always laid out at its biggest and hangs below the bottom edge, cut off there; resizing only
  * moves it up and down on the UI thread, so a drag lays out and renders nothing (LYR-272).
@@ -94,7 +100,52 @@ export default function WordSheet({
   const height = useSharedValue(restingHeight);
   const natural = useSharedValue(0);
   const slidIn = useSharedValue(0);
-  const visible = useDerivedValue(() => visibleHeight(height.value, natural.value));
+
+  // The keyboard covers the bottom of the screen without resizing it. `gap` is what's under the sheet's room, `above`
+  // what of the content goes over the keyboard: down to its SheetFold, else all of it
+  const keyboard = useSheetKeyboard();
+  const gap = useSharedValue(0);
+  const above = useSharedValue(0);
+  const fullCover = useSharedValue(lastCover || windowHeight * GUESSED_COVER);
+  // The sheet as laid out: tall enough to sit on the keyboard with the most it can show
+  const most = Math.max(biggest, parentHeight - topInset);
+  const cover = useDerivedValue(() => Math.max(0, keyboard.height.value - gap.value));
+  const visible = useDerivedValue(() => keyboardVisible(visibleHeight(height.value, natural.value), above.value, cover.value, fullCover.value, most), [most]);
+  const [covered, setCovered] = useState(0);
+  const openedTo = useCallback((to: number) => {
+    lastCover = to;
+    setCovered(to);
+  }, []);
+  useAnimatedReaction(
+    () => ({ open: keyboard.state.value === KeyboardState.OPEN, to: cover.value }),
+    ({ open, to }, before) => {
+      if (open && to > 0 && (!before?.open || before.to !== to)) {
+        fullCover.value = withTiming(to, { duration: SETTLE_MS, easing });
+        scheduleOnRN(openedTo, to);
+      } else if (to === 0 && before && before.to > 0) scheduleOnRN(setCovered, 0);
+    },
+  );
+  const roomRef = useRef<View>(null);
+  const frame = useSafeAreaFrame();
+  const measureRoom = () => roomRef.current?.measure((_x, _y, _width, h, _pageX, pageY) => {
+    gap.value = Math.max(0, frame.y + frame.height - pageY - h);
+  });
+  const foldRef = useRef<View | null>(null);
+  const contentRef = useRef<View>(null);
+  const glide = (to: number) => {
+    above.value = shown.current ? withTiming(to, { duration: SETTLE_MS, easing }) : to;
+  };
+  const measureFold = () => {
+    const fold = foldRef.current;
+    if (!fold) glide(naturalRef.current);
+    else contentRef.current?.measure((_x, _y, _w, _h, _pageX, top) => fold.measure((_a, _b, _c, _d, _e, y) => glide(y - top + CHROME)));
+  };
+  const measureFoldRef = useRef(measureFold);
+  measureFoldRef.current = measureFold;
+  const setFold = useCallback((node: View | null) => {
+    foldRef.current = node;
+    measureFoldRef.current();
+  }, []);
 
   const settleAt = useCallback((to: number) => setSettled(to / windowHeight), [windowHeight]);
   const settleTo = useCallback((to: number) => {
@@ -123,30 +174,6 @@ export default function WordSheet({
     if (pulledUp) settleTo(biggest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pulledUp]);
-
-  // The keyboard covers the bottom of the screen without resizing it, so the sheet's room ends at its top edge
-  const roomRef = useRef<View>(null);
-  const [covered, setCovered] = useState(0);
-  const coveredRef = useRef(0);
-  coveredRef.current = covered;
-  const keyboardTop = useKeyboardTop();
-  useEffect(() => {
-    if (keyboardTop === null) setCovered(0);
-    // The room as measured already ends above a keyboard that was up, so what it was lifted by is added back. Not
-    // measureInWindow: on Android that leaves out the status bar, which the keyboard's top edge counts
-    else roomRef.current?.measure((_x, _y, _width, h, _pageX, pageY) => setCovered(keyboardCover(pageY + h + coveredRef.current, keyboardTop)));
-  }, [keyboardTop]);
-  const lifted = useRef(false);
-  useEffect(() => {
-    if (covered > 0 && parentHeight) {
-      lifted.current = true;
-      height.value = withTiming(Math.min(biggest, parentHeight - topInset), { duration: SETTLE_MS, easing });
-    } else if (covered === 0 && lifted.current) {
-      lifted.current = false;
-      height.value = withTiming(settledRef.current, { duration: SETTLE_MS, easing });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered, parentHeight]);
 
   // Dragged down to close: the parent usually answers with closing. If it keeps the sheet (another card takes
   // the place), it goes back to resting.
@@ -192,6 +219,7 @@ export default function WordSheet({
     naturalRef.current = e.nativeEvent.layout.height + CHROME;
     // Once up, it glides to what its content needs now, e.g. a guess turning into its result (LYR-537)
     natural.value = shown.current ? withTiming(naturalRef.current, { duration: SETTLE_MS, easing }) : naturalRef.current;
+    measureFold();
     if (!shown.current && !closing) {
       shown.current = true;
       slidIn.value = withTiming(1, { duration: SLIDE_MS, easing });
@@ -233,6 +261,8 @@ export default function WordSheet({
         })
         .onStart((e) => {
           scheduleOnRN(setDragged, true);
+          // The finger takes over from the keyboard
+          if (cover.value > 0) scheduleOnRN(Keyboard.dismiss);
           // From where it is now, also when caught while it settles. Measured from where the finger went down, less
           // the few px that started the drag: translationY starts over here and would lose a quick swipe's first stretch.
           from.value = visibleHeight(height.value, natural.value);
@@ -251,12 +281,12 @@ export default function WordSheet({
         .onFinalize(() => {
           scheduleOnRN(setDragged, false);
         }),
-    [askClose, biggest, canClose, from, grabbedY, height, natural, restingHeight, setDragged, settleTo],
+    [askClose, biggest, canClose, cover, from, grabbedY, height, natural, restingHeight, setDragged, settleTo],
   );
 
   return (
-    <View ref={roomRef} style={[styles.clip, sheetInset(parentInset), covered > 0 && { bottom: covered }]} pointerEvents="box-none" onLayout={(e) => setParentHeight(e.nativeEvent.layout.height)}>
-      <Animated.View style={[styles.sheet, { height: biggest }, sheetStyle]}>
+    <View ref={roomRef} style={[styles.clip, sheetInset(parentInset)]} pointerEvents="box-none" onLayout={(e) => { setParentHeight(e.nativeEvent.layout.height); measureRoom(); }}>
+      <Animated.View style={[styles.sheet, { height: most }, sheetStyle]}>
         <GestureDetector gesture={pan}>
           <View>
             <TouchableOpacity
@@ -280,11 +310,11 @@ export default function WordSheet({
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >
-          <View style={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]} onLayout={onContentLayout}>
-            {children}
+          <View ref={contentRef} collapsable={false} style={[styles.content, bottomInset ? { paddingBottom: 8 + bottomInset } : null]} onLayout={onContentLayout}>
+            <SheetFoldContext.Provider value={setFold}>{children}</SheetFoldContext.Provider>
           </View>
           {/* As tall as the part of the sheet below the edge, so the content's end can scroll into sight */}
-          <View style={{ height: Math.max(0, biggest - settledHeight) }} />
+          <View style={{ height: Math.max(0, most - settledHeight) + covered }} />
         </Animated.ScrollView>
       </Animated.View>
     </View>

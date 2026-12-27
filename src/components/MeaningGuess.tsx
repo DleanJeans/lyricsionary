@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, Platform, TextInput as RNTextInput, StyleS
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { captureFlight, Fly, FLIGHT_MS, Morph, Struck } from './GuessFlight';
+import { SheetFold } from './SheetFold';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
@@ -105,7 +106,8 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     }
     setChecking(false);
     busy.current = false;
-    // The answer shows with the whole card in sight
+    // The answer shows with the whole card in sight. The blur too: Android was left with its keyboard up
+    inputRef.current?.blur();
     Keyboard.dismiss();
     await captureAnswer(boxRef.current, typedRef.current);
     onAnswer(right ? 100 : 0, typed.trim(), other);
@@ -360,6 +362,8 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       )}
       {/* What the result has no place for fades out */}
       <Animated.View exiting={FadeOut.duration(150)}>
+        {/* With the keyboard up, the sheet shows down to here */}
+        <SheetFold />
         <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} meaningRef={meaningRef} barRef={barRef} totalRef={totalRef} totalBarRef={totalBarRef} />
       </Animated.View>
     </View>

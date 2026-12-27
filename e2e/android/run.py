@@ -270,14 +270,17 @@ def guess_shots(where, name, answer):
         time.sleep(pause)
 
     def open_guess():
+        # A cold start lands on Learn whatever address opened it (LYR-494)
+        device.launch()
+        time.sleep(20)
         if where == 'book':
             device.launch('lyricsionary://books')
-            time.sleep(20)
+            time.sleep(8)
             press('tab', r'Books', 5)
             press('card', BOOK_CARD, 15)
         else:
             device.launch('lyricsionary://songs')
-            time.sleep(20)
+            time.sleep(8)
             press('card', rf'.*{fixtures.SONG_TITLE}.*', 10)
         device.tap_at(*locate('Hund'))
         time.sleep(8)
@@ -299,10 +302,10 @@ def guess_shots(where, name, answer):
     # The app reads reduced motion from this setting as it starts
     shell('settings put global transition_animation_scale 1')
     open_guess()
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', f'/sdcard/{name}.mp4'])
+    time.sleep(3)
     press('input', r'Your answer', 4)
     shell(f'input text {answer}')
-    time.sleep(3)
-    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', f'/sdcard/{name}.mp4'])
     time.sleep(3)
     press('check', r'Check answer', 5)
     shell('pkill -INT screenrecord', check=False)

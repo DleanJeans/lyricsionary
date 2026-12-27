@@ -564,6 +564,9 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
+    // Never left out: Android turns a border width that goes away into NaN, and a gradient drawn inside a NaN border
+    // crashes the app. A ringed day did that when it became a goal day on another language's button (LYR-577)
+    borderWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },

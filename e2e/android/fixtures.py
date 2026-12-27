@@ -148,6 +148,19 @@ def synonym_storage():
     return {'@lyricsionary_songs': json.dumps([song]), '@lyricsionary_words': json.dumps(words), '@lyricsionary_word_tab': json.dumps('meanings')}
 
 
+def streak_storage():
+    """12 words quizzed on different days in each of 3 languages, so their calendars share no pattern (LYR-577)."""
+    now = int(time.time() * 1000)
+    words = []
+    for language, met, some in (('French', range(20), ()), ('German', (1, 2, 3, 4, 8, 9, 14, 21), (0, 5, 10)), ('Italian', (2, 6, 7), (0, 1, 3, 4, 12))):
+        for i in range(12):
+            # Every word on a goal day, 3 of them on a day with only some words
+            days = sorted({*met, *(some if i < 3 else ())}, reverse=True)
+            history = [{'at': now - day * 86_400_000 - 60_000, 'kind': 'meaning', 'correct': True} for day in days]
+            words.append({**_word(i, {}), 'id': f'{language}-{i}', 'language': language, 'history': history})
+    return {'@lyricsionary_words': json.dumps(words), '@lyricsionary_app_mode': 'books'}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

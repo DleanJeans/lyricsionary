@@ -66,4 +66,10 @@ describe('screens use the shared styles', () => {
     expect(versions).toContain('ui.chip,');
     expect(versions).toContain('ui.addChip');
   });
+
+  it("a calendar day always has a border width, as Android crashes on a gradient in a border that went away (LYR-577)", () => {
+    const src = read('src/components/SidebarStreaks.tsx');
+    expect(src).toMatch(/styles\.dot, d\.met && FLAME_GRADIENT/);
+    expect(src).toMatch(/\n  dot: \{[^}]*borderWidth: 0,/);
+  });
 });

@@ -377,6 +377,40 @@ def test_skills():
     device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
 
 
+def test_streaks():
+    """LYR-577: the Streak calendar's language buttons, there and back. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.streak_storage())
+    device.launch('lyricsionary://songs')
+    tap(rf'.*{fixtures.SONG_TITLE}.*', 120)
+    time.sleep(5)
+    width, height = device.size()
+    # On the song's names: across the lyrics, the swipe can pick words instead of opening the sidebar
+    for y in (0.155, 0.155, 0.85, 0.5):
+        device.swipe(width - 110, int(height * y), width // 4, int(height * y), 300)
+        time.sleep(8)
+        if device.word_at('French'):
+            break
+
+    # Something in the sidebar keeps moving, so Android can't list what's on screen: words are read off a screenshot
+    device.tap_at(*locate('French'))
+    time.sleep(4)
+    device.screenshot('40-streaks-french')
+    alive('opening the Streak calendar')
+    for i, language in enumerate(('German', 'Italian', 'French', 'Italian', 'German', 'French')):
+        # The buttons are a row right under the title; the sidebar behind has the same names
+        device.tap_at(int(width * {'French': 0.22, 'German': 0.5, 'Italian': 0.78}[language]), locate('calendar')[1] + 120)
+        time.sleep(4)
+        device.screenshot(f'41-streaks-{i}-{language.lower()}')
+        alive(f'the {language} button')
+        assert device.word_at('calendar'), f'the calendar is gone after the {language} button'
+        note(f'{language}: calendar still open')
+    device.back()
+    device.stop()
+    device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -873,13 +907,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'skills') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'skills', 'streaks') and name not in only:
             continue
         notes.clear()
         started = time.time()

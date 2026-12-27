@@ -295,6 +295,8 @@ def test_tabs():
     snippets = wait(r'Snippets', 120)
     books = min(find(r'Books'), key=lambda n: abs(n.center[1] - snippets.center[1]))
     shell('settings put system show_touches 1')
+    # The other tests run without animations; the film is to show the lists sliding (LYR-549)
+    shell('settings put global animator_duration_scale 1')
     for run in (1, 2):
         open_library()
         wait(r'.*Probebuch 0.*', 120)
@@ -310,6 +312,7 @@ def test_tabs():
         device.adb('pull', '/sdcard/tabs.mp4', os.path.join(device.OUT, f'tabs-{run}.mp4'))
         alive('switching tabs')
     note(f'taps: Snippets at {snippets.center}, Books at {books.center}')
+    shell('settings put global animator_duration_scale 0')
     shell('settings put system show_touches 0')
     device.stop()
     device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets')})

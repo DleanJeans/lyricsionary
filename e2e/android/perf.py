@@ -81,14 +81,14 @@ def test_perf(note):
         totals, span, window, others = measure(action, seconds)
         note(f"{label}: busy {span:.0f} ms | js {totals.get('js', 0):.0f} ui {totals.get('ui', 0):.0f} render {totals.get('render', 0):.0f} other {totals.get('other', 0):.0f} ({window / 1000:.0f} s) {', '.join(f'{n} {ms:.0f}' for n, ms in others)}")
 
-    def at(pattern, lowest=False):
-        nodes = find(pattern) or [device.wait(pattern, 40)]
+    def at(pattern, lowest=False, below=0):
+        nodes = [n for n in find(pattern) if n.center[1] > height * below] or [device.wait(pattern, 40)]
         node = (max if lowest else min)(nodes, key=lambda n: n.center[1])
         return node.center
 
-    def tap(label, pattern, seconds=8, lowest=False):
+    def tap(label, pattern, seconds=8, lowest=False, below=0):
         try:
-            x, y = at(pattern, lowest)
+            x, y = at(pattern, lowest, below)
         except AssertionError as error:
             note(f'{label}: not found ({str(error)[:300]})')
             device.screenshot('p-missing-' + re.sub(r'\W+', '-', label))
@@ -141,7 +141,7 @@ def test_perf(note):
     swipe('Songs')
     device.shell(f'input swipe {width // 2} {height // 3} {width // 2} {height * 9 // 10} 150')
     time.sleep(3)
-    if tap('open a song', rf'(?s).*{fixtures.PERF_SONG} \d+.*', 15):
+    if tap('open a song', rf'(?s).*{fixtures.PERF_SONG} \d+.*', 15, below=0.4):
         idle('song')
         swipe('song')
         texts = [n for n in screen() if n.text and height * 0.35 < n.center[1] < height * 0.6 and re.fullmatch(r'[A-Za-z]{4,}', n.text)]
@@ -156,7 +156,7 @@ def test_perf(note):
     device.screenshot('p-after-word')
     tab('Library after song', 'Library')
     tap('Books list', r'Books')
-    if tap('open the book', rf'(?s).*{fixtures.PERF_BOOK}.*', 15):
+    if tap('open the book', rf'(?s).*{fixtures.PERF_BOOK}.*', 15, below=0.2):
         idle('book')
         swipe('book')
         step('tap in book', f'input tap {width // 2} {height // 2}', 8)
@@ -171,6 +171,19 @@ def test_perf(note):
     step('open sidebar again', f'input swipe {width - 110} {height // 2} {width // 4} {height // 2} 250', 8)
     step('close sidebar again', f'input tap 40 {height // 2}', 6)
     tab('Words last', 'Words')
-    if tap('Review', r'(?s).*Review.*', 10):
-        device.screenshot('p-review')
-        note('review screen: ' + ' / '.join((n.text or n.desc) for n in screen() if (n.text or n.desc))[:1500])
+    # A review: the goal's words, answered with the first option
+    tab('Learn for a review', 'Learn')
+    if tap('start a review', r"(?s).*(Finish today|Start review).*", 15):
+        for k in range(4):
+            note('quiz: ' + ' / '.join((n.text or n.desc) for n in screen() if (n.text or n.desc))[:500])
+            options = [n for n in screen() if re.fullmatch(r'meaning \d+', n.text or '') and n.center[1] > height * 0.3]
+            if not options:
+                options = [n for n in screen() if re.fullmatch(r'(?s).*(Show answer|I don.t know|Skip|Next).*', n.text or n.desc or '')]
+            if not options:
+                break
+            step(f'answer {k + 1}', f'input tap {options[0].center[0]} {options[0].center[1]}', 6)
+            device.screenshot(f'p-answer-{k + 1}')
+            nexts = [n for n in screen() if re.fullmatch(r'Next', n.text or n.desc or '')]
+            if nexts:
+                step(f'next {k + 1}', f'input tap {nexts[0].center[0]} {nexts[0].center[1]}', 6)
+                device.screenshot(f'p-next-{k + 1}')

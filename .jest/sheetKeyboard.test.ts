@@ -23,7 +23,7 @@ describe('the word sheet moving with the keyboard (LYR-537)', () => {
   it('the meaning guess marks where the keyboard may start covering, and closes it on Check', () => {
     const quiz = src('components/MeaningGuess.tsx');
     expect(quiz).toMatch(/<SheetFold \/>\s*<KnownWord/);
-    expect(quiz).toContain('inputRef.current?.blur();');
+    expect(quiz).toMatch(/Keyboard\.dismiss\(\);\s*if \(Platform\.OS !== 'web'\) await/);
     expect(src('components/WordSheet.tsx')).toContain('SheetFoldContext.Provider');
   });
 });

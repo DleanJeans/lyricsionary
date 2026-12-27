@@ -324,8 +324,8 @@ def test_panel():
     with open(os.path.join(device.OUT, 'panel-logcat.txt'), 'wb') as out:
         log = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=out)
         try:
-            guess_shots('song', '31-panel-song', 'cat')
-            guess_shots('book', '30-panel-book', 'dog')
+            guess_shots('book', '30-panel-book', 'cat')
+            guess_shots('song', '31-panel-song', 'dog')
         finally:
             log.kill()
 

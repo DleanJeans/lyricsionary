@@ -49,6 +49,8 @@ function typingSomewhere() {
   return !!at && (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.isContentEditable);
 }
 
+// Time for a blur to reach its view
+const BLUR_MS = 50;
 const RIGHT_TINT = 'rgba(0, 184, 148, 0.12)';
 const WRONG_TINT = 'rgba(255, 107, 107, 0.12)';
 // The result's own words, once the flying ones are on their way
@@ -105,11 +107,12 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
       right ||= !!other;
     }
     setChecking(false);
-    busy.current = false;
-    // The answer shows with the whole card in sight. The blur too: Android was left with its keyboard up
-    inputRef.current?.blur();
-    Keyboard.dismiss();
     await captureAnswer(boxRef.current, typedRef.current);
+    // The answer shows with the whole card in sight. The blur has to reach the input before the result takes its place:
+    // Android dropped it for an input already gone, and was left with its keyboard up
+    Keyboard.dismiss();
+    if (Platform.OS !== 'web') await new Promise((resolve) => setTimeout(resolve, BLUR_MS));
+    busy.current = false;
     onAnswer(right ? 100 : 0, typed.trim(), other);
   };
 

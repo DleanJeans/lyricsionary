@@ -1,4 +1,5 @@
 import { noteLookups, sameLookups, type LineLookupNotes, type WordLookups } from '../lineLookups';
+import { textHasWord } from '../textHasWord';
 import type { ParagraphPair } from './align';
 
 /**
@@ -8,22 +9,10 @@ import type { ParagraphPair } from './align';
 
 type Selected = { word: string; line: number; occurrence: number } | null;
 
-const lowered = new WeakMap<string[], string>();
-const fold = (text: string) => text.toLowerCase().replace(/[’ʼ‘`]/g, "'");
-/** A paragraph's text in lower case, worked out once per paragraph */
-function paragraphText(sentences: string[]): string {
-  let text = lowered.get(sentences);
-  if (text === undefined) {
-    text = fold(sentences.join(' '));
-    lowered.set(sentences, text);
-  }
-  return text;
-}
 
 /** Whether a word may show in a row: the selected word is marked in every line that has it */
 export function rowMayHave(row: ParagraphPair, paragraphs: string[][], word: string): boolean {
-  const w = fold(word);
-  return row.a.some((p) => paragraphText(paragraphs[p] ?? []).includes(w));
+  return row.a.some((p) => (paragraphs[p] ?? []).some((sentence) => textHasWord(sentence, word)));
 }
 
 export function readRowSig(
@@ -49,7 +38,7 @@ export function readRowSig(
 ): string {
   const parts: string[] = [];
   if (selected) {
-    if (row.a.includes(Math.floor(selected.line / 1000))) parts.push(`s${selected.line}:${selected.occurrence}`);
+    if (row.a.includes(Math.floor(selected.line / 1000))) parts.push(`s${selected.line}:${selected.occurrence}:${selected.word}`);
     if (rowMayHave(row, paragraphs, selected.word)) parts.push(`w${selected.word}`);
   }
   if (hidden && rowMayHave(row, paragraphs, hidden)) parts.push(`h${hidden}`);
@@ -97,4 +86,23 @@ export function rowLookupsVersion(rows: WeakMap<ParagraphPair, RowLookups>, row:
     drawn.checked = lookups;
   }
   return drawn.version;
+}
+
+/** How many of the looked up words' batches a row has seen, and a number that changes when one had a word of its own */
+export interface RowPreloads {
+  seen: number;
+  version: number;
+}
+
+/**
+ * Changes when IPA or a meaning came in for an unsaved word in the row (useBookPreload's batches). Every few words
+ * looked up drew every row of the page again before, for as long as the words of the page came in (LYR-515)
+ */
+export function rowPreloadsVersion(rows: WeakMap<ParagraphPair, RowPreloads>, row: ParagraphPair, paragraphs: string[][], batches: readonly string[][]): number {
+  let kept = rows.get(row);
+  if (!kept) rows.set(row, (kept = { seen: batches.length, version: 0 }));
+  for (; kept.seen < batches.length; kept.seen++) {
+    if (batches[kept.seen].some((word) => rowMayHave(row, paragraphs, word))) kept.version++;
+  }
+  return kept.version;
 }

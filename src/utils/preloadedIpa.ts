@@ -56,9 +56,14 @@ onKnownLookup(({ word, language, ipa, definitions }) => {
 
 /** Reads the cache saved by earlier sessions, once, and what's kept about known words */
 export function loadPreloadedIpa(): Promise<void> {
-  loading ??= Promise.all([loadSaved(), loadKnownLookups()]).then(() => {});
+  loading ??= Promise.all([loadSaved(), loadKnownLookups()]).then(() => {
+    loaded = true;
+  });
   return loading;
 }
+let loaded = false;
+/** Whether the cache is read already, so a page opened now draws with it at once */
+export const isPreloadedIpaLoaded = (): boolean => loaded;
 
 function loadSaved(): Promise<void> {
   return AsyncStorage.getItem(STORAGE_KEY)

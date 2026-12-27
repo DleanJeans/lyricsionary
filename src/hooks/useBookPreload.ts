@@ -39,7 +39,8 @@ export function wordsToPreload(
 /**
  * The reader's IPA and meanings for unsaved words (LYR-187), as Learn preloads them for a song's lines on screen:
  * looked up from Wiktionary for the paragraphs on screen and a few around them, kept in the same cache
- * (utils/preloadedIpa), so renderLyricLine shows them above the words. `version` goes up as they come in.
+ * (utils/preloadedIpa), so renderLyricLine shows them above the words. `version` goes up as they come in, and
+ * `batches` has the words that did each time, so only the paragraphs with them are drawn again (LYR-515).
  */
 export function useBookPreload({
   paragraphs,
@@ -67,6 +68,9 @@ export function useBookPreload({
 }) {
   const alsoKey = also.join(' ');
   const [version, setVersion] = useState(0);
+  const batches = useRef<string[][]>([]);
+  // Words whose lookup started or ended since the page last heard of it
+  const changed = useRef(new Set<string>());
   const pending = useRef(new Set<string>());
   const requested = useRef(new Set<string>());
   const queue = useRef<{ key: string; word: string; language: string }[]>([]);
@@ -114,7 +118,11 @@ export function useBookPreload({
       flushTimer.current = setTimeout(() => {
         flushTimer.current = null;
         if (!enabledRef.current) missed.current = true;
-        else if (alive.current) setVersion((v) => v + 1);
+        else if (alive.current && changed.current.size) {
+          batches.current.push([...changed.current]);
+          changed.current.clear();
+          setVersion((v) => v + 1);
+        }
       }, FLUSH_MS);
     };
     const pump = () => {
@@ -131,6 +139,7 @@ export function useBookPreload({
       if (!job) return;
       requested.current.add(job.key);
       pending.current.add(job.key);
+      changed.current.add(job.word);
       active.current++;
       flushSoon();
       Promise.all([
@@ -149,6 +158,7 @@ export function useBookPreload({
         })
         .finally(() => {
           pending.current.delete(job.key);
+          changed.current.add(job.word);
           active.current--;
           flushSoon();
           pump();
@@ -167,6 +177,7 @@ export function useBookPreload({
 
   return {
     version,
+    batches: batches.current,
     isPending: (lang: string | undefined, word: string) => pending.current.has(preloadedIpaKey(lang, word)),
   };
 }

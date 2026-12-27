@@ -380,6 +380,47 @@ def test_library():
     device.write_storage({'@lyricsionary_songs': kept.get('@lyricsionary_songs', '[]')})
 
 
+def test_suggest():
+    """LYR-563, LYR-564: films two picks of a Wiktionary meaning, with the real Wiktionary. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+
+    def open_word():
+        device.stop()
+        device.write_storage(fixtures.suggest_storage())
+        device.launch('lyricsionary://word/%C3%A9ternel?lang=French')
+        time.sleep(20)
+
+    # With motion on, Android can't read the screen: this pass finds where the chips are, and checks what a pick does
+    open_word()
+    wait(r'Use definition: .*', 90)
+    device.screenshot('40-suggest-before')
+    spots = [node.center for node in find(r'Use definition: .*')][:2]
+    device.tap_at(*spots[-1])
+    time.sleep(3)
+    device.screenshot('41-suggest-after')
+    spots.append([node.center for node in find(r'Use definition: .*')][0])
+
+    shell('settings put global transition_animation_scale 1')
+    shell('settings put global animator_duration_scale 1')
+    open_word()
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '6000000', '/sdcard/suggest.mp4'])
+    time.sleep(3)
+    for spot in (spots[1], spots[2]):
+        device.tap_at(*spot)
+        time.sleep(3)
+    shell('pkill -INT screenrecord', check=False)
+    film.wait(timeout=60)
+    time.sleep(2)
+    device.adb('pull', '/sdcard/suggest.mp4', os.path.join(device.OUT, 'suggest.mp4'))
+    device.screenshot('42-suggest-filmed')
+    alive('picking a meaning')
+    shell('settings put global transition_animation_scale 0')
+    shell('settings put global animator_duration_scale 0')
+    device.stop()
+    device.write_storage({'@lyricsionary_words': kept.get('@lyricsionary_words', '[]')})
+
+
 def base_form_after(seconds):
     """How long until "Form of" shows on the open Word tab, or None."""
     started = time.time()
@@ -592,13 +633,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'load', 'base') and name not in only:
+        if name in ('tabs', 'library', 'load', 'base', 'suggest') and name not in only:
             continue
         notes.clear()
         started = time.time()

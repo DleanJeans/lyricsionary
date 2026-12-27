@@ -101,6 +101,14 @@ def form_storage():
     return {'@lyricsionary_words': json.dumps(words), '@lyricsionary_word_tab': json.dumps('word')}
 
 
+def suggest_storage():
+    """A French word whose meaning is one of Wiktionary's, and the Word Editor on its Meanings tab (LYR-563)."""
+    now = int(time.time() * 1000)
+    word = {'id': 'word-suggest', 'word': 'éternel', 'language': 'French', 'pronunciation': '', 'savedAt': now, 'lastLookedUp': now,
+            'contexts': [{'context': 'Un amour éternel', 'definition': 'eternal', 'partOfSpeech': 'adjective'}]}
+    return {'@lyricsionary_words': json.dumps([word]), '@lyricsionary_word_tab': json.dumps('meanings')}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

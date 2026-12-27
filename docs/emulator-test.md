@@ -25,6 +25,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | library | Only when named: the Library's pills and filter rows sliding away and back as Songs scrolls (LYR-553) |
 | base | Only when named: how soon the Word Editor shows a base form, from the real Wiktionary (LYR-500) |
 | load | Only when named: loading times with 2,300 saved words, 116 songs and a 110,000-word book (made up): opening the book and Settings' Books tab, from the app's loading timer |
+| suggest | Only when named: films picking a Wiktionary meaning in the Word Editor, from the real Wiktionary (LYR-563) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

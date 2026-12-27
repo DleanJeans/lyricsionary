@@ -329,9 +329,15 @@ def test_skills():
     """LYR-575: the skills panel, gone for the bonus Speaking quiz, comes back at a swipe up. Only runs when named."""
     device.stop()
     kept = device.read_storage()
-    device.write_storage({'@lyricsionary_app_mode': 'songs', '@lyricsionary_review_skills': json.dumps(['Meaning']), '@lyricsionary_review_progress': ''})
+    device.write_storage({'@lyricsionary_review_skills': json.dumps(['Meaning']), '@lyricsionary_review_source': 'all'})
     device.launch()
-    tap(r'Review all \d+', 120)
+    # Learn opens on the text opened last, so Review is a tab away
+    tap(r'Review mode.*', 120)
+    time.sleep(3)
+    for chip in find(r'All')[:1]:
+        device.tap_at(*chip.center)
+        time.sleep(3)
+    tap(r'Review all \d+', 60)
     time.sleep(5)
     progress = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
     answer = progress['options'][progress['answerIndex']]

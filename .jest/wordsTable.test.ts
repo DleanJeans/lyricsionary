@@ -23,6 +23,16 @@ describe('Words table rows on wide web', () => {
   });
 });
 
+describe('CEFR level column (LYR-532)', () => {
+  it('has a thin column of its own, after the word and out of its cell', () => {
+    for (const lines of [true, false]) expect(wordsTableColumns(lines).level).toBeLessThanOrEqual(40);
+    const card = readFileSync('src/components/WordCard.tsx', 'utf8');
+    expect(card).toMatch(/width\(cols\.level\)\]\}>\s+<WordLevelPill/);
+    expect(card.slice(card.indexOf('function WordAndIpa'), card.indexOf('function FoldingRow'))).not.toContain('WordLevelPill');
+    expect(readFileSync('src/components/WordsTableHead.tsx', 'utf8')).toContain('width(cols.level)]}>CEFR<');
+  });
+});
+
 describe('Unsaved row action buttons (LYR-220)', () => {
   it('keeps a slot wide enough for Mark 100% and Ignore (two 30px buttons and a 2px gap)', () => {
     expect(ROW_ACTIONS_SLOT_WIDTH).toBeGreaterThanOrEqual(30 * 2 + 2);
@@ -48,8 +58,8 @@ describe('Skill % in the rows (LYR-437)', () => {
   it('leaves the line and song room at the narrowest width of each layout', () => {
     for (const [width, skills] of [[1360, 'columns'], [960, 'block']] as const) {
       const c = wordsTableColumns(true, skills);
-      const cells = skills === 'columns' ? 8 : 7;
-      const fixed = c.word + c.score + SKILLS_WIDTH[skills] + (c.meaning as number) + c.due + (cells - 1) * 12 + 40 + 30;
+      const cells = skills === 'columns' ? 9 : 8;
+      const fixed = c.word + c.level + c.score + SKILLS_WIDTH[skills] + (c.meaning as number) + c.due + (cells - 1) * 12 + 40 + 30;
       expect(width - fixed).toBeGreaterThanOrEqual(180);
     }
   });

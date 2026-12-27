@@ -494,7 +494,7 @@ interface WordsCardContentProps {
  * A saved word and its IPA (and a +n chip for more IPA) on one line that rolls when it's too long, never cut
  * with "…" (LYR-178)
  */
-function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck, pill = true }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; dragRef?: React.MutableRefObject<GestureType | undefined>; struck?: boolean; pill?: boolean }) {
+function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck }: { item: WordEntry; ipa: string; ipas: string[]; searchQuery: string; dragRef?: React.MutableRefObject<GestureType | undefined>; struck?: boolean }) {
   return (
     <RollingText fadeColor={Colors.surface} dragRef={dragRef}>
       <HighlightedText text={item.word} query={searchQuery} style={struck ? [styles.wordsWord, styles.wordStruck] : styles.wordsWord} />
@@ -504,7 +504,6 @@ function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck, pill = true
           <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
         </View>
       )}
-      {pill && <WordLevelPill word={item.word} language={item.language} forms={item.forms} />}
     </RollingText>
   );
 }
@@ -570,6 +569,9 @@ function WordsRowContent({ item, flag, context, artistName, sourceName, searchQu
       <View style={[styles.rowCell, width(cols.word)]}>
         {!!flag && <Text style={styles.wordsEmoji}>{flag}</Text>}
         <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} struck={pending} />
+      </View>
+      <View style={[styles.rowCell, width(cols.level)]}>
+        <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
       </View>
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
@@ -639,7 +641,7 @@ function WordsCardContent({ item, flag, context, artistName, sourceName, searchQ
     <View>
       <View style={styles.wordsTop}>
         {!!flag && <Text style={styles.wordsEmoji}>{flag}</Text>}
-        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} pill={false} />
+        <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} dragRef={wordDragRef} />
         {due && <Text style={[styles.wordsDue, due.due && styles.wordsDueNow]}>{due.text}</Text>}
       </View>
       <View style={[styles.wordsMeaningRow, showSkills && styles.wordsMeaningRowWrap]}>

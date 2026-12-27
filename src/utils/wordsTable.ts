@@ -5,10 +5,12 @@ export type TableSkills = 'columns' | 'block';
 export const SKILLS_WIDTH: Record<TableSkills, number> = { columns: 248, block: 112 };
 
 /** Words on wide web: one table row per word. Widths of its columns, in order:
- * word + IPA, score, skills, meaning, lyric line (flex), song (flex), next quiz. The line and the song share the free width, so
+ * word + IPA, CEFR level, score, skills, meaning, lyric line (flex), song (flex), next quiz. The line and the song share the free width, so
  * song and artist names have room; whatever still doesn't fit wraps. Without lyric lines the meaning takes the rest. */
 export interface WordsTableColumns {
   word: number;
+  /** The CEFR level pill, in a thin column of its own (LYR-532) */
+  level: number;
   score: number;
   /** Null off the web, whose rows have no skills */
   skills: TableSkills | null;
@@ -21,10 +23,12 @@ export interface WordsTableColumns {
 
 export function wordsTableColumns(showLyricLine: boolean, skills: TableSkills | null = null): WordsTableColumns {
   const block = skills === 'block';
-  const word = block ? 200 : 240;
+  // Narrower than it was by about the level column, whose pill used to sit in it
+  const word = block ? 170 : 210;
+  const level = 34;
   return showLyricLine
-    ? { word, score: 64, skills, meaning: block ? 170 : 210, line: 'flex', song: block ? 'under' : 'flex', due: 84 }
-    : { word, score: 64, skills, meaning: 'flex', line: null, song: null, due: 84 };
+    ? { word, level, score: 64, skills, meaning: block ? 160 : 210, line: 'flex', song: block ? 'under' : 'flex', due: 84 }
+    : { word, level, score: 64, skills, meaning: 'flex', line: null, song: null, due: 84 };
 }
 
 /** Whether Saved words fit as table rows: the fixed columns need this much, else they draw as cards rather than clip */

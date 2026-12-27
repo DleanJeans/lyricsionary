@@ -29,7 +29,7 @@ describe('Words Saved list header', () => {
   it('puts the CEFR level at the far right of a card\'s second line, and never cuts the meaning', () => {
     const card = read('components/WordCard.tsx');
     expect(card).toContain("wordsCefr: { marginLeft: 'auto' }");
-    expect(card).toContain('pill={false}');
+    expect(card.slice(card.indexOf('function WordAndIpa'), card.indexOf('function FoldingRow'))).not.toContain('WordLevelPill');
     expect(card).not.toContain('style={styles.wordsMeaning} numberOfLines');
   });
 });

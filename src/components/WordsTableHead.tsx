@@ -13,6 +13,7 @@ export default function WordsTableHead({ showLyricLine }: { showLyricLine: boole
   return (
     <View style={styles.head}>
       <Text style={[styles.label, width(cols.word)]}>Word</Text>
+      <Text style={[styles.label, width(cols.level)]}>CEFR</Text>
       <Text style={[styles.label, width(cols.score)]}>Score</Text>
       <View style={[styles.skills, { width: SKILLS_WIDTH.columns }]}>
         {SKILLS.map((s) => (

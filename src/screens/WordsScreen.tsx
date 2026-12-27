@@ -1573,8 +1573,11 @@ export default function WordsScreen() {
         )}
     </>
   );
+  // On phones, Top's Common | Seen | Missed takes the source switch into its row, where both fit (LYR-514)
+  const sourceBesideModes = !isWide && view === 'top' && !topColumns;
   const sourceSwitch = (
     <SourceSwitch
+      compact={sourceBesideModes}
       current={source}
       onSelect={(next) => {
         setSelecting(false);
@@ -1641,7 +1644,7 @@ export default function WordsScreen() {
       </View>
 
       {/* On phones it sits in Saved's Filters row; where that isn't there, on its own row */}
-      {!isWide && (view !== 'saved' || sourceWords.length === 0) && <View style={styles.sourceRow}>{sourceSwitch}</View>}
+      {!isWide && !sourceBesideModes && (view !== 'saved' || sourceWords.length === 0) && <View style={styles.sourceRow}>{sourceSwitch}</View>}
 
       {lookUpWord && (
         <TouchableOpacity
@@ -1664,7 +1667,9 @@ export default function WordsScreen() {
         {/* Sub-tabs only when one list shows at a time; in columns each list has its own header */}
         {showFrequency && !topColumns && (
           <View style={styles.topModes}>
+            {sourceBesideModes && sourceSwitch}
             <TabSwitch
+              compact={sourceBesideModes}
               selected={topMode}
               onSelect={setTopMode}
               options={TOP_MODES.map((key) => {
@@ -1994,7 +1999,7 @@ const styles = StyleSheet.create({
   topFiltersHint: { fontSize: 12, color: Colors.textMuted },
   hoverAction: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   hoverActionOn: { backgroundColor: Colors.surfaceLight },
-  topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 4, paddingBottom: 8 },
+  topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginHorizontal: -4, paddingBottom: 8 },
   // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick
   unsavedToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28, flexShrink: 1, minWidth: 0 },
   unsavedBox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: Colors.textMuted, alignItems: 'center', justifyContent: 'center' },

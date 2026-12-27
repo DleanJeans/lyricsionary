@@ -38,8 +38,8 @@ export default function PickWordsBar({
         <TouchableOpacity onPress={() => act(onClose)} style={styles.close} accessibilityRole="button" accessibilityLabel="Stop picking words">
           <Ionicons name="close" size={22} color={Colors.textSecondary} />
         </TouchableOpacity>
-        <Text style={styles.count} numberOfLines={1}>
-          {count === 0 ? 'Pick words' : `${count} picked`}
+        <Text style={styles.count}>
+          {count === 0 ? 'Pick multiple words' : `${count} picked`}
         </Text>
         <TouchableOpacity
           onPress={() => setMenuOpen((open) => !open)}
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 8,
   },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   skills: { paddingHorizontal: 12, paddingVertical: 8 },
   menuText: { color: Colors.text, fontSize: 15, fontWeight: '600' },
   menuDivider: { height: 1, marginVertical: 4, backgroundColor: Colors.background },

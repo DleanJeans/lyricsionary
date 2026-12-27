@@ -340,7 +340,7 @@ export function SkipButton({ onPress }: { onPress: () => void }) {
 
 const styles = StyleSheet.create({
   known: { marginTop: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border, gap: 10 },
-  ignore: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border },
+  ignore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   ignoreText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
   next: { flexDirection: 'row', gap: 6 },
   skip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surface, paddingVertical: 11, marginTop: 4 },

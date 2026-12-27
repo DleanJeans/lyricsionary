@@ -2895,7 +2895,7 @@ export default function LearnScreen() {
                       // The closing menu hands focus back to the ⋮ button, after the field has taken it
                       setTimeout(() => searchInputRef.current?.focus(), 400);
                     } },
-                    { label: 'Pick words', shortcut: 'P', icon: 'checkmark-done-outline', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
+                    { label: 'Pick multiple words', shortcut: 'P', icon: 'checkmark-done-outline', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
                     { label: 'Display settings', shortcut: 'O', icon: 'settings-outline', on: settingsShown, onPress: toggleSettings },
                   ]}
                 />

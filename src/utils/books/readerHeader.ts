@@ -82,9 +82,9 @@ export function readerHeaderLayout(o: { width: number; title: string; icons: num
 
 /** An icon pill on a phone's chapter row when full width pills leave the chapter's name too little room */
 export const PHONE_NARROW_PILL = 36;
-/** The chapter's arrows, and the least room for its name at font scale 1 */
+/** The chapter's arrows, and the least room for its button (name, chevron and padding) at font scale 1 */
 const ARROWS_WIDTH = 56;
-const NAME_ROOM = 72;
+const NAME_ROOM = 104;
 
 /**
  * A phone's third Read header row (LYR-494): the chapter, then versions, the quick pill, pick words and hide menus.

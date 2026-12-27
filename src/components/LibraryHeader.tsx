@@ -85,7 +85,8 @@ export default function LibraryHeader({ filter, actions, search }: Props) {
           selected={filter}
           onSelect={(key) => navigation.navigate(libraryRouteOf(key))}
           fill={pillsFill(Platform.OS, wide)}
-          fit
+          // Equal widths would squeeze "Snippets" on a narrow phone with large text
+          fit={pillsFill(Platform.OS, wide)}
           cycleKey="X"
         />
       </View>

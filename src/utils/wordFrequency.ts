@@ -182,6 +182,25 @@ export function countWordOccurrences(
     .sort((a, b) => b.count - a.count || compareWords(a.word, b.word));
 }
 
+/** Several rankings as one: a word's counts in each added up, and ranked again */
+export function mergeFrequencies(lists: WordFrequency[][]): WordFrequency[] {
+  const merged = new Map<string, WordFrequency>();
+  // The longest list first, whose spelling of a word is the one kept
+  for (const list of [...lists].sort((a, b) => b.length - a.length)) {
+    for (const item of list) {
+      const key = `${item.language}\u0000${item.word.toLowerCase()}`;
+      const found = merged.get(key);
+      if (!found) merged.set(key, { ...item });
+      else {
+        found.count += item.count;
+        found.songCount += item.songCount;
+        found.sentenceCount += item.sentenceCount;
+      }
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count || compareWords(a.word, b.word));
+}
+
 // The last ranking of every saved song's words, kept until the songs or ignored words change; Words and
 // each word's Top #n share it
 let lastRanking: { songs: SongLyrics[]; ignored: unknown; list: WordFrequency[] } | null = null;

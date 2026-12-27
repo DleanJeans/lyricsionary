@@ -57,7 +57,7 @@ import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
-import { MasteryLevel, RootTabParamList, WordContext, WordEntry, HighlightPart } from '../types';
+import { TextSource, MasteryLevel, RootTabParamList, WordContext, WordEntry, HighlightPart } from '../types';
 import { pickedChangeText, type PickedChange, type SkillWord } from '../utils/skills';
 import { isMultilingualSong } from '../utils/lineFlags';
 import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFor, wordLanguagesOf as wordLanguagesFor, wordsNeedingMeanings, type LineLanguageCache } from '../utils/lineLanguage';
@@ -93,12 +93,11 @@ import { QuizAwayContext } from '../hooks/useAnswerTimer';
 import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
-import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
-import { startSongsReview } from '../navigation/reviewSource';
+import { startDueReview } from '../navigation/reviewSource';
 import WriteMode from '../components/WriteMode';
 import { allDueStripShown } from '../utils/allDueStrip';
 import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview, useQuizLockedSong } from '../utils/quizSongLock';
-import { endReview, getSongsReview, reviewSourceOf, startReview, updateReview, useSongsReview } from '../navigation/reviewHost';
+import { endReview, getHostedReview, reviewSourceOf, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
 import LineDrill from '../components/LineDrill';
@@ -692,14 +691,13 @@ export default function LearnScreen() {
   // Quiz mode: one quiz on each line in turn, or on the line Spotify plays, in place of the lyrics
   // Learn shows the song (Song mode) or quizzes (Quiz mode). Quiz mode runs the review open in Learn
   // (the song's due words, or one started from launch, Words or Songs), then a quiz on each line in turn
-  const hostedReview = useSongsReview();
-  const allScreens = useAllScreensSidebar();
+  const hostedReview = useHostedReview();
   // The song of the question being asked can't be read until it's answered: its Song button stays off
   const quizLockedSong = useQuizLockedSong();
   const songLocked = songButtonLocked(quizLockedSong, song?.id, !!hostedReview);
   // A song opened only to hold Learn's layout while a review starts with no song selected: it shows no names
   const [placeholderSong, setPlaceholderSong] = useState<string | null>(null);
-  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getSongsReview() && !getSongsReview()?.behind ? 'quiz' : 'song'));
+  const [mode, setMode] = useState<'song' | 'quiz'>(() => (getHostedReview() && !getHostedReview()?.behind ? 'quiz' : 'song'));
   const inQuiz = mode === 'quiz';
   const [quizMode, setQuizMode] = useState<{ startLine: number } | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
@@ -714,7 +712,7 @@ export default function LearnScreen() {
     // A review going from song to song keeps Quiz mode; a song opened from elsewhere shows in Song mode
     const opened = songOpenedMidReview(songSeen.current, song?.id, reviewDrivenSong.current);
     songSeen.current = song?.id;
-    if (getSongsReview()) {
+    if (getHostedReview()) {
       if (opened) setMode('song');
       return;
     }
@@ -756,7 +754,7 @@ export default function LearnScreen() {
       if (musicReady(useStore.getState())) {
         void getPlayback()
           .then((playing) => {
-            if (!playing?.isPlaying || getSongsReview()?.key !== hostedReview.key) return;
+            if (!playing?.isPlaying || getHostedReview()?.key !== hostedReview.key) return;
             const match = useStore.getState().songs.find((x) => isSameTrack(x.songName, x.artistName ?? '', playing.trackName, playing.artists));
             if (!match) return;
             setPlaceholderSong(null);
@@ -781,7 +779,7 @@ export default function LearnScreen() {
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));
     // A review waiting behind a song doesn't take Learn to its own (LYR-367)
-    const switchSong = !!songId && songId !== activeSongRef.current && !getSongsReview()?.behind;
+    const switchSong = !!songId && songId !== activeSongRef.current && !getHostedReview()?.behind;
     if (switchSong) reviewDrivenSong.current = songId;
     // Only when another quiz shows (or none), not when the same one reports again
     const shownKey = status.item ? `${status.index}:${status.item.entry.id}` : null;
@@ -818,7 +816,7 @@ export default function LearnScreen() {
   useEffect(() => {
     if (!openKey) return;
     // A review left running from earlier would take Quiz mode back to its own song: the Quiz switch asks this song's words instead
-    if (getSongsReview()) endReview();
+    if (getHostedReview()) endReview();
     setQuizMode(null);
     setMode('song');
     // The same song opened again has nothing new to compute, so Songs' loading state ends here
@@ -1916,13 +1914,13 @@ export default function LearnScreen() {
   // quizzes of the words picked. It used to build 60 on the tap, with nothing on screen, then every other
   // due word's behind them (1,308 for a review of 20) (LYR-290)
   const [preparingReview, setPreparingReview] = useState(false);
-  const reviewAllDue = () => {
+  const reviewAllDue = (source?: TextSource) => {
     if (preparingReview) return;
     setPreparingReview(true);
-    void afterPaint(() => startSongsReview()).finally(() => setPreparingReview(false));
+    void afterPaint(() => startDueReview(source)).finally(() => setPreparingReview(false));
   };
   const allDueStrip = (
-    <TouchableOpacity style={styles.reviewStrip} onPress={reviewAllDue} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
+    <TouchableOpacity style={styles.reviewStrip} onPress={() => reviewAllDue('all')} accessibilityRole="button" accessibilityLabel={`Review all ${allDueCount} due words`}>
       <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
       <Text style={styles.reviewStripText} numberOfLines={1}>
         <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>Review all {allDueCount} due words</Text>
@@ -1987,7 +1985,7 @@ export default function LearnScreen() {
       }
       return (
         <ScreenWrapper noPadding>
-          <HostedReviewPane review={hostedReview} modeSwitch={reviewSwitch} onStatus={onReviewStatus} isWide={isWide} lookupPanel={lookupParams ? <WordLookupScreen embedded /> : undefined} />
+          <HostedReviewPane review={hostedReview} modeSwitch={reviewSwitch} onStatus={onReviewStatus} onClose={endReview} isWide={isWide} lookupPanel={lookupParams ? <WordLookupScreen embedded /> : undefined} />
           {launchCover}
         </ScreenWrapper>
       );
@@ -2818,7 +2816,7 @@ export default function LearnScreen() {
           )}
           {/* With the ⋮ menu the search gets its own row, so it isn't squeezed */}
           {buttonsCollapsed && searchOpen && searchBar}
-          {showSwitch && inQuiz && allScreens && (
+          {showSwitch && inQuiz && (
             <Animated.View style={styles.headerSource} layout={headerMove}>
               <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
             </Animated.View>

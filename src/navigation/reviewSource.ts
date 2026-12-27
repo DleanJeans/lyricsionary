@@ -1,33 +1,30 @@
-import { isLanguageExcluded, useStore } from '../store/useStore';
-import { bookReviewSetup, isSongWord } from '../utils/bookReview';
-import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
-import { resumeHostedReview, startReview, type ReviewSource } from './reviewHost';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useStore } from '../store/useStore';
+import type { TextSource } from '../types';
+import { isTextSource, sourceReviewSetup } from '../utils/textSource';
+import { resumeHostedReview, startReview } from './reviewHost';
 
-/** Every due word, or only those saved from songs, as a setup for Songs' Learn */
-function songsLearnSetup(source: 'all' | 'songs') {
-  const state = useStore.getState();
-  const wordFilter = source === 'songs' ? isSongWord : undefined;
-  const setup = dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l), wordFilter);
-  return { source, ...setup, wordFilter };
-}
+export const REVIEW_SOURCE_KEY = '@lyricsionary_review_source';
 
-/**
- * Starts Songs' review of every due word (its language picker), as Words' review does; false with none due.
- * Only each language's due count is worked out; the picker builds the quizzes of the words picked (LYR-290)
- */
-export function startSongsReview(): boolean {
-  const setup = songsLearnSetup('all');
-  if (!dueTotal(setup)) return false;
-  startReview(setup, { host: 'songs' });
-  return true;
-}
+// The source picked last on this device, which Review asks
+let remembered: TextSource = 'all';
+AsyncStorage.getItem(REVIEW_SOURCE_KEY)
+  ?.then((saved) => {
+    if (isTextSource(saved)) remembered = saved;
+  })
+  .catch((e) => console.error('Failed to load the review source', e));
 
 /**
- * Review's All | Songs | Books sub-tabs (LYR-295, LYR-327): that review, carried on if it's already open.
- * With nothing due its picker says so
+ * Starts the review of a source's due words (its language picker), the one picked last unless told. With
+ * nothing due its picker says so
  */
-export function openReviewSource(source: ReviewSource) {
-  if (resumeHostedReview(source)) return;
-  if (source === 'books') startReview(bookReviewSetup(useStore.getState()), { host: 'books' });
-  else startReview(songsLearnSetup(source), { host: 'songs' });
+export function startDueReview(source: TextSource = remembered) {
+  startReview(sourceReviewSetup(source, useStore.getState()));
+}
+
+/** Review's All | Songs | Books | Snippets (LYR-295, LYR-494): that review, carried on if it's already open */
+export function openReviewSource(source: TextSource) {
+  remembered = source;
+  AsyncStorage.setItem(REVIEW_SOURCE_KEY, source)?.catch((e) => console.error('Failed to save the review source', e));
+  if (!resumeHostedReview(source)) startDueReview(source);
 }

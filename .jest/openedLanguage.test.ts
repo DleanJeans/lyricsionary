@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '../src/store/useStore';
 import { useBooks } from '../src/store/useBooks';
 import { flushWrites } from '../src/services/storageWrites';
-import { followOpenedLanguage, setHasSourceSwitch, WORDS_BOOK_LANGUAGES_KEY, WORDS_LANGUAGES_KEY } from '../src/utils/openedLanguage';
+import { followOpenedLanguage, WORDS_LANGUAGES_KEY } from '../src/utils/openedLanguage';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
   default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
@@ -40,19 +40,8 @@ describe('Words follows the opened song or book', () => {
     expect(await pick(WORDS_LANGUAGES_KEY)).toEqual(['German']);
   });
 
-  it('keeps a book to its own pick beside the Songs | Books switch', async () => {
-    setHasSourceSwitch(true);
-    await byHand(WORDS_LANGUAGES_KEY, ['Spanish']);
+  it('sets a book in the same pick', async () => {
     useBooks.getState().openBook('k');
-    expect(await pick(WORDS_BOOK_LANGUAGES_KEY)).toEqual(['Italian']);
-    expect(await pick(WORDS_LANGUAGES_KEY)).toEqual(['Spanish']);
-    setHasSourceSwitch(false);
-    useStore.getState().setCurrentSongId('b');
-  });
-
-  it('sets a book to both picks on phones, which show only one', async () => {
-    useBooks.getState().openBook('k');
-    expect(await pick(WORDS_BOOK_LANGUAGES_KEY)).toEqual(['Italian']);
     expect(await pick(WORDS_LANGUAGES_KEY)).toEqual(['Italian']);
 
     // The song again is another opening than the book

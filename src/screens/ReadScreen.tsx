@@ -1501,7 +1501,7 @@ export default function ReadScreen() {
       endReview();
       openBookInReader(bookId);
     };
-    if (items.length) startReview({ dueItems: items, startSize: items.length, onDone }, { host: 'books' });
+    if (items.length) startReview({ dueItems: items, startSize: items.length, onDone });
   };
   const exitMarkMode = () => {
     picks.stop();

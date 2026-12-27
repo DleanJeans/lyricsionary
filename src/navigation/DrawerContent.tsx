@@ -17,6 +17,10 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
   const insets = useSafeAreaInsets();
   // While closed, the progress and word of the day don't count every saved word again on each answer
   const closed = useDrawerStatus() === 'closed';
+  // Nothing of the sidebar is built until it's first opened: its progress counts every saved word
+  const opened = React.useRef(false);
+  if (!closed) opened.current = true;
+  if (!opened.current) return <View style={styles.container} />;
   return (
     <StoreHiddenContext.Provider value={closed}>
     <View style={styles.container}>

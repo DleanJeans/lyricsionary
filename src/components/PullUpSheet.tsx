@@ -36,6 +36,17 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
   onExpandedChangeRef.current = onExpandedChange;
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
+  // Down and still, it hangs from the bottom edge by the height it last had, so what grows under its parent lifts it in
+  // the same frame. Measured first, it was out of view until the new height came back (LYR-564)
+  const [settled, setSettled] = useState(!expanded);
+  const resting = settled && !expanded;
+  const restingRef = useRef(resting);
+  restingRef.current = resting;
+  const parentHeight = useRef(0);
+  const leaveRest = () => {
+    setSettled(false);
+    setHeight(parentHeight.current);
+  };
 
   useEffect(() => {
     const id = progress.addListener(({ value }) => {
@@ -45,10 +56,13 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
   }, [progress]);
 
   const snap = (up: boolean) => {
-    Animated.spring(progress, { toValue: up ? 1 : 0, useNativeDriver: USE_NATIVE_DRIVER, bounciness: 0, speed: 18 }).start();
+    Animated.spring(progress, { toValue: up ? 1 : 0, useNativeDriver: USE_NATIVE_DRIVER, bounciness: 0, speed: 18 }).start(({ finished }) => {
+      if (finished && !up && !expandedRef.current) setSettled(true);
+    });
   };
 
   useEffect(() => {
+    if (expanded) leaveRest();
     snap(expanded);
   }, [expanded]);
 
@@ -59,6 +73,7 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: () => {
           progress.stopAnimation();
+          leaveRest();
           dragStart.current = progressValue.current;
         },
         onPanResponderMove: (_, g) => {
@@ -78,10 +93,16 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] });
 
   return (
-    <View style={styles.container} onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}>
+    <View
+      style={styles.container}
+      onLayout={(e: LayoutChangeEvent) => {
+        parentHeight.current = e.nativeEvent.layout.height;
+        if (!restingRef.current || !travelRef.current) setHeight(parentHeight.current);
+      }}
+    >
       {children}
       {height > 0 && (
-        <Animated.View style={[styles.sheet, { height, transform: [{ translateY }] }]}>
+        <Animated.View style={[styles.sheet, resting ? styles.fromBottom : styles.fromTop, { height, transform: [{ translateY }] }]}>
           <View {...panResponder.panHandlers} style={{ height: bar ? HANDLE_ROOM : peekHeight }}>
             <View style={styles.handle} />
             {!bar && top}
@@ -111,7 +132,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 0,
     backgroundColor: Colors.surface,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
@@ -119,6 +139,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     overflow: 'hidden',
   },
+  fromTop: { top: 0 },
+  fromBottom: { bottom: 0 },
   handle: {
     alignSelf: 'center',
     width: 36,

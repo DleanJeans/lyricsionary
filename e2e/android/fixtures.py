@@ -117,6 +117,22 @@ def suggest_storage():
     return {'@lyricsionary_words': json.dumps([word]), '@lyricsionary_word_tab': json.dumps('meanings')}
 
 
+def shake_storage():
+    """A saved French word whose long line holds an unsaved one, so opening that adds a row over the line's card (LYR-564)."""
+    now = int(time.time() * 1000)
+    line = ('Nous faisons de notre mieux pour rester en forme : nous prenons des vitamines, nous nous inscrivons à des cours de danse, '
+            'nous changeons de menu encore et encore, nous payons des tests, et nous nous tournons vers des conseils ou des thérapies '
+            'alternatives pour le corps et la tête.')
+    english = ('We do our best to stay in shape: we take vitamins, we sign up for dance classes, we change menus again and again, '
+               'we shell out for tests, and we turn to advice or alternative therapies for the body and the head.')
+    song = {'id': 'song-shake', 'songName': 'Essai', 'artistName': 'Die Emulatoren', 'originalLyrics': f'{line}\nEncore', 'originalLanguages': ['French'],
+            'translations': [{'language': 'English', 'lyrics': f'{english}\nAgain'}], 'createdAt': now, 'updatedAt': now}
+    word = {'id': 'word-shake', 'word': 'payons', 'language': 'French', 'pronunciation': '/x/', 'savedAt': now, 'lastLookedUp': now,
+            'contexts': [{'context': line, 'definition': 'shell out', 'partOfSpeech': 'verb', 'fromSong': True, 'songId': 'song-shake', 'songName': 'Essai',
+                          'occurrence': 1, 'translation': english}]}
+    return {'@lyricsionary_songs': json.dumps([song]), '@lyricsionary_words': json.dumps([word]), '@lyricsionary_word_tab': json.dumps('meanings')}
+
+
 SYNONYM_SONG = 'Synonymlied'
 
 

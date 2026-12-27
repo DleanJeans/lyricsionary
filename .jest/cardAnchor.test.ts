@@ -30,7 +30,8 @@ describe('keeping a context card in place across a lookup (LYR-259)', () => {
   it('is aimed by a tapped line word', () => {
     const screen = fs.readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     expect(screen.match(/openOnto\(/g)).toHaveLength(1);
-    expect(screen).toContain('{...cardAnchor.scrollProps}');
+    expect(screen).toContain('anchor={cardAnchor}');
+    expect(fs.readFileSync('src/components/CardPage.tsx', 'utf8')).toContain('{...anchor.scrollProps}');
   });
 });
 

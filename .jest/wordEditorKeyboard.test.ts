@@ -11,7 +11,7 @@ describe('Word Editor under the iOS keyboard', () => {
 
   it('every tab scrolls its field clear of the keyboard, and a drag closes it', () => {
     const tabs = editor.slice(editor.indexOf('<TabPane key={`word'), editor.indexOf('</PullUpSheet>'));
-    const scrollViews = tabs.match(/<ScrollView\b/g) ?? [];
+    const scrollViews = tabs.match(/<(ScrollView|CardPage)\b/g) ?? [];
     expect(scrollViews).toHaveLength(3);
     expect(tabs.match(/\{\.\.\.underKeyboard\}/g)).toHaveLength(scrollViews.length);
     expect(editor).toContain('automaticallyAdjustKeyboardInsets: true');

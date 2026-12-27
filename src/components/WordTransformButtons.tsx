@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Text } from './Text';
@@ -26,6 +26,8 @@ interface WordTransformButtonsProps {
   extraWords?: string[];
   /** Small chips without icons after an "Also look up" label */
   compact?: boolean;
+  /** A button came or went, before it's drawn */
+  onChange?: () => void;
 }
 
 export default function WordTransformButtons({
@@ -43,6 +45,7 @@ export default function WordTransformButtons({
   hideOriginalWord = false,
   extraWords = [],
   compact = false,
+  onChange,
 }: WordTransformButtonsProps) {
   const navigation = useNavigation<any>();
 
@@ -102,6 +105,8 @@ export default function WordTransformButtons({
 
   // Always show at least the original word as a button
   const wordsToShow = hideOriginalWord ? transforms : [word, ...transforms];
+
+  useLayoutEffect(() => onChange?.(), [capitalizedNoun, wordsToShow.length, onChange]);
 
   const handleLookup = (transformedWord: string) => {
     openWordDetails({

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, View } from 'react-native';
+import { PanResponder, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 /** Swipe handlers for a bar: what an upward and a downward swipe do */
 export function useSwipe(onUp: () => void, onDown: () => void) {
@@ -22,26 +23,31 @@ export function useSwipe(onUp: () => void, onDown: () => void) {
   ).current;
 }
 
-/** Slides its children under whatever is above it while collapsed, and back out when not */
+/**
+ * Slides its children under whatever is above it while collapsed, and back out when not. It moves on the UI thread:
+ * played by JavaScript, a word opening held it up, then it showed whole, went and came again (LYR-564)
+ */
 export default function FoldAway({ collapsed, onSwipeUp, onSwipeDown, children }: { collapsed: boolean; onSwipeUp?: () => void; onSwipeDown?: () => void; children: React.ReactNode }) {
-  const open = useRef(new Animated.Value(collapsed ? 0 : 1)).current;
+  const open = useSharedValue(collapsed ? 0 : 1);
   const [height, setHeight] = useState<number | null>(null);
+  const [startsAway] = useState(collapsed);
   const swipe = useSwipe(() => onSwipeUp?.(), () => onSwipeDown?.());
   useEffect(() => {
-    Animated.timing(open, { toValue: collapsed ? 0 : 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    open.value = withTiming(collapsed ? 0 : 1, { duration: 220, easing: Easing.out(Easing.cubic) });
   }, [collapsed, open]);
+  const style = useAnimatedStyle(() => ({
+    opacity: open.value,
+    ...(height === null ? {} : { height: open.value * height }),
+  }), [height]);
   return (
     <Animated.View
-      style={{
-        overflow: 'hidden',
-        opacity: open,
-        height: height === null ? (collapsed ? 0 : undefined) : open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
-      }}
+      // Until it's measured: away, or as tall as what's in it
+      style={[{ overflow: 'hidden', height: startsAway ? 0 : height ?? undefined }, style]}
       pointerEvents={collapsed ? 'none' : 'auto'}
       {...(onSwipeUp || onSwipeDown ? swipe.panHandlers : {})}
     >
       <View
-        style={height === null && !collapsed ? undefined : { position: 'absolute', left: 0, right: 0, top: 0 }}
+        style={height === null && !startsAway ? undefined : { position: 'absolute', left: 0, right: 0, top: 0 }}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       >
         {children}

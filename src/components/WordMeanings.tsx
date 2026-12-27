@@ -10,7 +10,7 @@ import { useBarUndos, type Undo } from './barUndo';
 import MarqueeRow from './MarqueeRow';
 import WordTypeGroups from './WordTypeGroups';
 
-/** A meaning's row or chip coming or going (LYR-564). Not the ones there when the word opens */
+/** A meaning's row or chip coming or going (LYR-564). Not the ones there when the word opens, or when another one does */
 const ANIMATE = {
   entering: FadeIn.duration(220),
   layout: LinearTransition.duration(220),
@@ -51,7 +51,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
   const nameWidth = pillColumnWidth(saved.flatMap((m) => pillWidths[m.key] || []), rowWidth);
   const nameStyle = [styles.name, nameWidth !== undefined && { width: nameWidth }];
   return (
-    <LayoutAnimationConfig skipEntering>
+    <LayoutAnimationConfig skipEntering skipExiting>
     <View style={styles.section}>
       <View style={styles.header}>
         <Text style={styles.label}>Meanings</Text>

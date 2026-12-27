@@ -554,6 +554,43 @@ def test_suggest():
     device.write_storage({'@lyricsionary_words': kept.get('@lyricsionary_words', '[]')})
 
 
+def test_shake():
+    """LYR-564: films words of a context card opened in turn, its header scrolled away. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.shake_storage())
+    for setting in ('transition_animation_scale', 'animator_duration_scale'):
+        shell(f'settings put global {setting} 1')
+    device.launch('lyricsionary://word/payons?lang=French')
+    time.sleep(25)
+    width, height = device.size()
+    device.swipe(width // 2, height * 6 // 10, width // 2, height * 6 // 10 - height // 6, 1500)
+    time.sleep(3)
+    device.screenshot('50-shake-start')
+    # The card stays put, so both words are still there after each tap
+    spots = {word.strip('.,'): (x, y) for word, x, y in device.words_on_screen() if y > height // 4}
+    new, saved = locate('alternatives'), next(at for word, at in spots.items() if 'payons' in word)
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '8000000', '/sdcard/shake.mp4'])
+    time.sleep(3)
+    for spot in (new, saved, new, saved):
+        device.tap_at(*spot)
+        time.sleep(9)
+    shell('pkill -INT screenrecord', check=False)
+    film.wait(timeout=60)
+    time.sleep(2)
+    device.adb('pull', '/sdcard/shake.mp4', os.path.join(device.OUT, 'shake.mp4'))
+    device.screenshot('51-shake-end')
+    # The room made above the card is gone again by the time the page's top is in view
+    device.swipe(width // 2, height * 4 // 10, width // 2, height * 7 // 10, 1000)
+    time.sleep(3)
+    device.screenshot('52-shake-top')
+    alive('opening words of a card')
+    for setting in ('transition_animation_scale', 'animator_duration_scale'):
+        shell(f'settings put global {setting} 0')
+    device.stop()
+    device.write_storage({'@lyricsionary_words': kept.get('@lyricsionary_words', '[]')})
+
+
 def test_synonyms():
     """LYR-568: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary. Only runs when named."""
     device.stop()
@@ -822,13 +859,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'synonyms', 'skills') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'skills') and name not in only:
             continue
         notes.clear()
         started = time.time()

@@ -23,6 +23,11 @@ describe('libraryItems', () => {
     expect(items.map((i) => i.id)).toEqual(['n2', 's1', 'b2', 'n1']);
   });
 
+  it('gives a snippet with no source no byline, so its card says Snippet once', () => {
+    expect(items.find((i) => i.id === 'n2')!.by).toBe('');
+    expect(items.find((i) => i.id === 'n1')!.by).toBe('@sonnenfan');
+  });
+
   it('shows linked versions as one entry, with every flag and each author once', () => {
     const book = items.find((i) => i.kind === 'book')!;
     expect(book).toMatchObject({ flags: ['English', 'French'], by: 'Saint-Exupéry' });

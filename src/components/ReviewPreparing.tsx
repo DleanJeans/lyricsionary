@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Colors } from '../constants/theme';
+import TimedSpinner from './TimedSpinner';
 import { Text } from './Text';
 
 /**
@@ -10,7 +11,7 @@ import { Text } from './Text';
 export default function ReviewPreparing() {
   return (
     <View style={styles.box} accessibilityRole="progressbar" accessibilityLabel="Preparing your review">
-      <ActivityIndicator size="small" color={Colors.primaryLight} />
+      <TimedSpinner label="Preparing your review" size="small" color={Colors.primaryLight} />
       <Text style={styles.text}>Preparing your review</Text>
     </View>
   );

@@ -1,4 +1,5 @@
 import { perfMark, perfMarkPainted, usePerfRender } from '../utils/perfLog';
+import { useLoadTimer } from '../utils/loadTimer';
 import { afterPaint } from '../utils/afterPaint';
 import { TabSwitch } from '../components/TabSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -698,6 +699,13 @@ export default function WordsScreen() {
   // count the songs' words first, a few songs at a time so the screen keeps answering taps
   const viewKey = view === 'top' ? `top:${topColumns ? 'columns' : topMode}` : view;
   const viewDrawn = drawnViews.has(viewKey);
+  // The loading timer: from the view's spinner until its list shows, the book words' count included
+  const countingThisView = countingBooks && (view === 'top' ? booksMode : view === 'unsaved' && unsavedFromBooks);
+  useLoadTimer(
+    viewDrawn && !countingThisView
+      ? null
+      : `Words · ${view === 'saved' ? 'Saved' : view === 'unsaved' ? 'Unsaved' : topColumns ? 'Top' : `Top, ${TOP_COLUMN_LABELS[topMode]}`}${view !== 'saved' && (view === 'top' ? booksMode : unsavedFromBooks) ? ' (books)' : ''}`,
+  );
   const songsRef = useRef(songs);
   songsRef.current = songs;
   React.useEffect(() => {

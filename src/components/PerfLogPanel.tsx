@@ -9,7 +9,7 @@ import { clearPerf, onPerfChange, perfCount, perfOn, perfReport, setPerfOn } fro
 import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
-/** Sidebar row for Quiz timing: turn the recorder on, then copy what it caught to send it */
+/** Settings > Dev row for Quiz timing: turn the recorder on, then copy what it caught to send it */
 export default function PerfLogPanel() {
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onPerfChange(refresh), []);

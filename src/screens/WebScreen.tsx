@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { CommonActions, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   Image,
   Platform,
@@ -13,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import TimedSpinner from '../components/TimedSpinner';
 import FabBubble from '../components/FabBubble';
 import { Text, TextInput } from '../components/Text';
 import Toast from '../components/Toast';
@@ -570,7 +570,8 @@ export default function WebScreen() {
           accessibilityLabel="Loading Overlay"
           style={styles.loadingOverlay}
         >
-          <ActivityIndicator
+          <TimedSpinner
+label="Web page"
             size="large"
             color={Colors.primary}
           />

@@ -18,6 +18,7 @@ import {
   useLaunchProgress,
   type LaunchPhase,
 } from '../navigation/launchLoading';
+import { useLoadTimer } from '../utils/loadTimer';
 
 const BAR_WIDTH = 180;
 /** Where the bar is headed, kept outside the screen so a remount (Learn switching layout) carries on from it */
@@ -91,6 +92,7 @@ export function launchTitle(phase: LaunchPhase): { title: string; detail?: strin
  * status bar.
  */
 export default function LaunchLoading({ phase }: { phase: LaunchPhase }) {
+  useLoadTimer(phase.kind === 'ready' ? null : 'Starting the app');
   const reduce = useReduceMotion();
   const download = useDownloadProgress(phase.kind === 'downloading');
   const steps = useLaunchProgress();

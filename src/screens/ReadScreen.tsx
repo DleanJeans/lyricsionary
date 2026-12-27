@@ -5,6 +5,7 @@ import Animated, { Easing, FadeIn, LinearTransition, useAnimatedStyle, useShared
 import { Ionicons } from '@expo/vector-icons';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import TimedSpinner from '../components/TimedSpinner';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -1787,7 +1788,7 @@ export default function ReadScreen() {
     return (
       <ScreenWrapper>
         <View style={styles.center}>
-          <ActivityIndicator color={Colors.primary} />
+          <TimedSpinner label="Reimporting a book" color={Colors.primary} />
           <Text style={styles.emptyText}>{`Reimporting ${book.title}… ${Math.round(reimportPart * 100)}%\nIt opens here when it's done.`}</Text>
           <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Books')}>
             <Text style={styles.primaryText}>Go to Books</Text>
@@ -2126,7 +2127,7 @@ export default function ReadScreen() {
           </View>
         ) : !text || besideLoading || !openedFor ? (
           <View style={styles.center}>
-            <ActivityIndicator color={Colors.primary} />
+            <TimedSpinner label="Opening a book" color={Colors.primary} />
           </View>
         ) : (
           split && beside && versionText && besideChapter !== null ? (

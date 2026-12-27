@@ -18,7 +18,7 @@ describe('Word Details opens at once from Words', () => {
   it('draws the details a frame after the header, with a spinner meanwhile (not in the web panel)', () => {
     const src: string = readFileSync('src/screens/WordLookupScreen.tsx', 'utf8');
     expect(src).toContain('const detailsDrawn = embedded || drawnKey === lookupKey || anchorRef.current?.key === lookupKey;');
-    expect(src).toMatch(/const detailsLoading = \(\s*<View style=\{styles\.detailsLoading\}[^>]*>\s*<ActivityIndicator/);
+    expect(src).toMatch(/const detailsLoading = \(\s*<View style=\{styles\.detailsLoading\}[^>]*>\s*<TimedSpinner/);
     // On whichever of its three tabs it opens (LYR-332)
     expect(src.match(/\{!detailsDrawn \? detailsLoading : \(/g)).toHaveLength(3);
     // The browser sheet starts down for each new word

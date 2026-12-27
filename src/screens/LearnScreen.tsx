@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { useFindShortcut } from '../hooks/useFindShortcut';
+import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
 import { ActivityIndicator, BackHandler, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -3034,7 +3035,7 @@ export default function LearnScreen() {
             Phones have the header above this view; wide layouts have it inside, so it is measured */}
         {(isLoadingSong || isRendering) && !(inQuiz && hostedReview) && (
           <View style={[styles.loadingOverlay, isWide && { top: wideHeaderHeight }]}>
-            <ActivityIndicator size="large" color={Colors.primary} />
+            <TimedSpinner label="Opening a song" size="large" color={Colors.primary} />
             <Text style={styles.loadingText}>Loading song...</Text>
           </View>
         )}

@@ -17,7 +17,7 @@ describe('Review history screen (LYR-67)', () => {
   });
 
   it('shows a spinner while the reviews are worked out', () => {
-    expect(screen).toMatch(/!reviews \? \(\s*<ActivityIndicator/);
+    expect(screen).toMatch(/!reviews \? \(\s*<TimedSpinner/);
   });
 
   it('keeps the rebuilt note in an info button beside the duration', () => {

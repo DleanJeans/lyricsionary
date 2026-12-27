@@ -1,5 +1,8 @@
 import { loadPerfOn, perfMark, perfTime, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
+import { initLoadTimer } from './src/utils/loadTimer';
+import LoadTimerPopup from './src/components/LoadTimerPopup';
+void initLoadTimer();
 import React, { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Appearance, AppState, Linking, Platform, View } from 'react-native';
@@ -554,6 +557,7 @@ function AppContent() {
           <AppNavigator />
         </NavigationContainer>
         <BackToQuizPill />
+        <LoadTimerPopup />
         </View>
         <CoverShrinker />
       </SafeAreaProvider>

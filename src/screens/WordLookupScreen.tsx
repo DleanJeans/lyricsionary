@@ -1,6 +1,7 @@
 import { setStudyLanguage } from '../services/usageTime';
 import { isSnippetBookId } from '../utils/snippets/ids';
 import { shortcut, shortcutMenu } from '../utils/webShortcuts';
+import TimedSpinner from '../components/TimedSpinner';
 import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
@@ -1481,7 +1482,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         ) : null}
         {loading && (
           <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="large" color={Colors.primary} />
+            <TimedSpinner label="Word Editor look up" size="large" color={Colors.primary} />
           </View>
         )}
       </View>
@@ -1567,7 +1568,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   );
   const detailsLoading = (
     <View style={styles.detailsLoading} accessibilityLabel="Loading the Word Editor">
-      <ActivityIndicator size="large" color={Colors.primary} />
+      <TimedSpinner label="Opening the Word Editor" size="large" color={Colors.primary} />
     </View>
   );
 

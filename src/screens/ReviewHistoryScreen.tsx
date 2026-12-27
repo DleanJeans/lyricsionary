@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import TimedSpinner from '../components/TimedSpinner';
 import BackHeader from '../components/BackHeader';
 import Chip from '../components/Chip';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -325,7 +326,7 @@ export default function ReviewHistoryScreen() {
       <View style={styles.splitMain}>
       <BackHeader title={title} onBack={back} />
       {!reviews ? (
-        <ActivityIndicator style={styles.loading} color={Colors.primaryLight} accessibilityLabel="Loading reviews" />
+        <TimedSpinner label="Review history" style={styles.loading} color={Colors.primaryLight} accessibilityLabel="Loading reviews" />
       ) : open ? (
         <ReviewDetail review={open} />
       ) : (

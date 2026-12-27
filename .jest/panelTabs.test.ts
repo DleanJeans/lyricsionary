@@ -50,11 +50,12 @@ describe('Settings tabs', () => {
   const pane = (tab: string) => settings.slice(settings.indexOf(`<Pane shown={tab === '${tab}'}>`)).split('</Pane>')[0];
 
   it.each([
-    ['general', ['AccountCard', 'AutoUpdateRow', 'VersionInfo', 'PerfLogPanel', 'PushTokenRow']],
+    ['general', ['AccountCard', 'AutoUpdateRow', 'VersionInfo']],
     ['learning', ['NativeLanguages', 'NotificationSettings']],
     ['books', ['DriveBooksSettings']],
     ['anki', ['AnkiExport']],
     ['data', ['DataTransfer']],
+    ['dev', ['LoadTimerPanel', 'PerfLogPanel', 'PushTokenRow']],
   ])('%s has its settings', (tab, parts) => {
     for (const part of parts) expect(pane(tab)).toContain(`<${part}`);
   });

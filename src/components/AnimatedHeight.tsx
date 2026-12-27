@@ -1,5 +1,5 @@
 import React, { ReactNode, useEffect, useRef } from 'react';
-import { LayoutChangeEvent, StyleSheet } from 'react-native';
+import { LayoutChangeEvent, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 const APPEAR_MS = 220;
@@ -17,11 +17,13 @@ export default function AnimatedHeight({
   appear = false,
   closing = false,
   onClosed,
+  style: outerStyle,
 }: {
   children: ReactNode;
   appear?: boolean;
   closing?: boolean;
   onClosed?: () => void;
+  style?: StyleProp<ViewStyle>;
 }) {
   const height = useSharedValue<number | null>(null);
   const shown = useSharedValue(appear ? 0 : 1);
@@ -66,7 +68,7 @@ export default function AnimatedHeight({
     transform: [{ translateY: (1 - shown.value) * APPEAR_OFFSET }],
   }));
   return (
-    <Animated.View style={[styles.clip, style]}>
+    <Animated.View style={[styles.clip, outerStyle, style]} pointerEvents={closing ? 'none' : 'auto'}>
       <Animated.View style={[styles.content, contentStyle]} onLayout={onLayout}>
         {children}
       </Animated.View>

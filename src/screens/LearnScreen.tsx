@@ -9,10 +9,11 @@ import * as Clipboard from 'expo-clipboard';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
+import Collapse from '../components/Collapse';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
 import { ActivityIndicator, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { appBack } from '../utils/appBack';
-import Animated, { LinearTransition, SlideOutUp } from 'react-native-reanimated';
+import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
 import PickWordsBar from '../components/PickWordsBar';
 import SongLevelBar from '../components/SongLevelBar';
@@ -2838,7 +2839,7 @@ export default function LearnScreen() {
   const searchBar = (
     <FindBar
       inputRef={searchInputRef}
-      style={searchBesideSwitch ? styles.searchBarInline : buttonsCollapsed ? styles.searchBarRow : styles.searchBar}
+      style={searchBesideSwitch ? undefined : buttonsCollapsed ? styles.searchBarRow : styles.searchBar}
       value={searchText}
       onChangeText={setSearchText}
       placeholder="Search lyrics"
@@ -2884,7 +2885,11 @@ export default function LearnScreen() {
               <View onLayout={(e) => setModeSwitchWidth(e.nativeEvent.layout.width)}>
                 <LearnModeSwitch mode={inQuiz ? 'quiz' : 'song'} disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!inQuiz && !isWide} />
               </View>
-              {searchBesideSwitch && searchOpen && searchBar}
+              {searchBesideSwitch && searchOpen && (
+                <Animated.View style={styles.searchBarInline} entering={FadeInRight.duration(220)} exiting={FadeOutRight.duration(160)}>
+                  {searchBar}
+                </Animated.View>
+              )}
               {/* Wide layouts: the buttons sit right next to the switch */}
               {searchBesideSwitch && headerButtons}
               {buttonsCollapsed && (
@@ -2903,7 +2908,7 @@ export default function LearnScreen() {
             </Animated.View>
           )}
           {/* With the ⋮ menu the search gets its own row, so it isn't squeezed */}
-          {buttonsCollapsed && searchOpen && searchBar}
+          <Collapse open={buttonsCollapsed && searchOpen} style={styles.searchRow}>{searchBar}</Collapse>
           {showSwitch && inQuiz && (
             <Animated.View style={styles.headerSource} layout={headerMove}>
               <ReviewSourceSwitch current={hostedReview ? reviewSourceOf(hostedReview) : 'songs'} />
@@ -3048,7 +3053,7 @@ export default function LearnScreen() {
         </Modal>
       )}
 
-      {searchOpen && !besideSwitch && searchBar}
+      <Collapse open={searchOpen && !besideSwitch}>{searchBar}</Collapse>
 
       {launchCover}
 
@@ -3415,7 +3420,8 @@ const styles = StyleSheet.create({
   ignoreButton: { backgroundColor: Colors.background },
   searchBar: { marginHorizontal: 12, marginBottom: 6 },
   searchBarInline: { flex: 1 },
-  searchBarRow: { width: '100%', marginBottom: 14 },
+  searchBarRow: { marginBottom: 14 },
+  searchRow: { width: '100%' },
   // Pills like the Next / Quiz row below, so the two rows look alike
   headerBtn: {
     flexDirection: 'row',

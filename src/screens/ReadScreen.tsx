@@ -57,6 +57,7 @@ import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextSty
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import FindBar from '../components/FindBar';
+import Collapse from '../components/Collapse';
 import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, phoneReaderPills, readerNameRoom, HEADER_PILL } from '../utils/books/readerHeader';
 import { shortName } from '../utils/books/shortName';
 import FullNamesSheet from '../components/FullNamesSheet';
@@ -2187,7 +2188,7 @@ export default function ReadScreen() {
               </TouchableOpacity>
             </View>
           )}
-          {searchOpen && (
+          <Collapse open={searchOpen}>
             <View>
               <FindBar
                 inputRef={searchInputRef}
@@ -2214,7 +2215,7 @@ export default function ReadScreen() {
                 ))}
               </View>
             </View>
-          )}
+          </Collapse>
           {markMode && <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />}
         </View>
         )}
@@ -2319,7 +2320,7 @@ export default function ReadScreen() {
                   )}
                 </View>
               </GestureDetector>
-              {barParts.search && (
+              <Collapse open={barParts.search}>
                 <FindBar
                   style={styles.vSearchBar}
                   value={vSearchText}
@@ -2330,7 +2331,7 @@ export default function ReadScreen() {
                   onStep={stepVSearch}
                   onClose={closeVSearch}
                 />
-              )}
+              </Collapse>
               <Animated.View style={bottomPaneStyle}>
                 <FlatList
                   key={`beside:${besideId}:${besideChapter}`}
@@ -2404,9 +2405,9 @@ export default function ReadScreen() {
           )
         )}
         {listening.on && listening.away && <BackToVoice onPress={listening.backToVoice} bottom={uiHidden ? sheetBottomInset + 56 : 10} />}
-        {listening.on && !uiHidden && (
+        <Collapse open={listening.on && !uiHidden}>
           <ListenBar listener={listener} playing={listening.playing} index={listening.index} total={listening.total} onOptions={toggleListenSettings} optionsRef={listenPopover.ref} onSpeed={() => setSpeedOpen(true)} />
-        )}
+        </Collapse>
         {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="chapter" side={SCREEN_PADDING} onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         {openNote && (
           // Side by side, it stays over the book's column, so Word Details has the version's (LYR-486)

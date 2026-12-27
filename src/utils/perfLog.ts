@@ -26,6 +26,7 @@ const now = () => (typeof performance !== 'undefined' && performance.now ? perfo
 
 function push(e: Event) {
   events.push(e);
+  console.log('[perf]', Math.round(e.t), e.kind, e.label, e.ms ?? '');
   if (events.length > MAX) events = events.slice(events.length - MAX);
 }
 

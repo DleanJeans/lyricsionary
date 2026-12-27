@@ -1,3 +1,4 @@
+import { perfMark } from '../utils/perfLog';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
@@ -209,6 +210,7 @@ export const useBooks = create<BooksState>((set, get) => ({
   },
 
   openBook: (id) => {
+    perfMark('openBook');
     const now = Date.now();
     const books = get().books.map((b) => (b.id === id ? { ...b, lastOpenedAt: now, openCount: (b.openCount ?? 0) + 1 } : b));
     set({ books, currentBookId: id });

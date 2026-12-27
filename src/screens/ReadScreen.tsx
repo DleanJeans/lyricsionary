@@ -71,6 +71,7 @@ const FOCUS_HINT_KEY = '@lyricsionary_read_focus_hint';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { loadBookText } from '../services/bookText';
 import { timeLoadPart } from '../utils/loadTimer';
+import { perfMark, usePerfRender } from '../utils/perfLog';
 import { downloadBook, useDriveBooks } from '../services/driveBooks';
 import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { ctxForWords } from '../utils/lineLanguage';
@@ -157,6 +158,7 @@ const SPLIT_COVER_WIDTH = 26;
 const ReadRow = React.memo(
   function ReadRow({ draw, info }: { draw: React.RefObject<(info: { item: ParagraphPair; index: number }, notes: LineLookupNotes) => React.ReactNode>; info: { item: ParagraphPair; index: number }; drawKey: object; sig: string; words: number }) {
     // What this drawing looked up, dropped once it's drawn again or scrolled far away
+    usePerfRender('Row');
     const notes: LineLookupNotes = new Map();
     useEffect(() => () => notes.clear());
     return <>{draw.current(info, notes)}</>;
@@ -169,6 +171,7 @@ const PEEK_SCROLL_MS = 400;
 const PEEK_HEADROOM = 80;
 
 export default function ReadScreen() {
+  usePerfRender('Read screen');
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<RootTabParamList, 'Read'>>();
   const isWide = useIsWide();
@@ -352,6 +355,7 @@ export default function ReadScreen() {
         if (!loaded) setLoadError("This book's text isn't on this device.");
         else if (notHere) setLoadError('This book was imported again on another device. Download its new text to go on reading.');
         textOf.current = bookId;
+        perfMark('text loaded');
         setText(notHere ? null : loaded);
       })
       .catch((e) => !cancelled && setLoadError(`The book couldn't be opened: ${e instanceof Error ? e.message : String(e)}`));
@@ -410,6 +414,7 @@ export default function ReadScreen() {
     setChapter(Math.min(at.chapter, text.chapters.length - 1));
     setVisible(null);
     scrollTarget.current = at.paragraph;
+    perfMark('page asked for');
     setOpenedFor(openingFor);
   }, [book, text, route.params?.at, openingFor, openedFor]);
 

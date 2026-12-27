@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLayoutEffect, useRef } from 'react';
 import { createListeners } from './listeners';
+import { perfMark } from './perfLog';
 
 /**
  * The loading timer (Settings > Dev, LYR-491): how long each loading indicator stayed up. A screen says
@@ -59,6 +60,7 @@ export async function initLoadTimer() {
 function record(label: string, ms: number) {
   if (!on || ms < LOAD_MIN_MS) return;
   const entry = { label, ms: Math.round(ms), at: Date.now() };
+  perfMark(`recorded ${label} ${entry.ms}`);
   log = [entry, ...log].slice(0, LOAD_LOG_MAX);
   keepLog();
   changes.notify();

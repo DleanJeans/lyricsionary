@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { usePerfRender } from '../utils/perfLog';
 import { moreRows, openingRows, rowsOnPage, rowsToKeep, type DrawnRows } from '../utils/books/pageOpen';
 import type { ParagraphPair } from '../utils/books/align';
 
@@ -71,6 +72,7 @@ export default function ReaderList(props: Props) {
 
 function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, onHand, style, contentContainerStyle, empty, reopen }: Props & { reopen: (row: number) => void }) {
   const [drawn, setDrawn] = useState<DrawnRows>(() => openingRows(lengths, openAt, page));
+  usePerfRender(`Reader list ${drawn.first}-${drawn.last} of page ${page}`);
   // The rows drawn in full; the others drawn once are blanks of the same height
   const [kept, setKept] = useState<DrawnRows>({ first: 0, last: Infinity });
   const scrollRef = useRef<ScrollView>(null);

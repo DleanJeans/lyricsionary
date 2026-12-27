@@ -64,6 +64,7 @@ def load_storage():
         '@lyricsionary_words': json.dumps([_word(i, {'songId': f'song-{i % 116}', 'songName': f'Testlied {i % 116}'}) for i in range(2300)]),
         '@lyricsionary_load_timer': '1',
         '@lyricsionary_load_log': '[]',
+        '@lyricsionary_perf_log': '1',
     }
 
 

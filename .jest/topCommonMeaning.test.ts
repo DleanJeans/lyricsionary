@@ -11,6 +11,11 @@ describe('Words > Top > Common shows the meaning on the right of the word (LYR-5
     expect(style('commonMeaning')).toContain('flex: 1');
   });
 
+  it('puts the IPA beside the word and the meaning right after it (LYR-567)', () => {
+    expect(style('commonWordSide')).toContain("flexDirection: 'row'");
+    expect(style('commonWordSide')).not.toContain('minWidth');
+  });
+
   it('wraps the meaning in full, and drops it under only when a long word leaves no room', () => {
     expect(row).not.toContain('numberOfLines');
     expect(style('commonColumns')).toContain("flexWrap: 'wrap'");

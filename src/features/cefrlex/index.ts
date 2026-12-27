@@ -3,4 +3,4 @@
  * paid app. Everything is in this folder, and the app imports only this file, so a build with
  * EXCLUDE_CEFRLEX=1 takes stub.tsx instead (metro.config.js) and carries none of it.
  */
-export { BookRating, LyricLevelsSwitch, SongRating, WordLevelPill, useLyricLevels } from './views';
+export { BookRating, LyricLevelsSwitch, SongRating, WordLevelPill, useLyricLevels, hasLevelColumn } from './views';

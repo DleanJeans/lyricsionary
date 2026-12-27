@@ -73,9 +73,18 @@ describe('CEFRLex word levels', () => {
 });
 
 describe('CEFR pill in Words lists', () => {
+  it('has no column for a language without a list (LYR-567)', () => {
+    expect(hasLevels('French')).toBe(true);
+    expect(hasLevels('Italian')).toBe(false);
+    expect(read('src/features/cefrlex/views.tsx')).toContain('words.some((w) => hasLevels(w.language))');
+    expect(read('src/features/cefrlex/stub.tsx')).toContain('hasLevelColumn: typeof feature.hasLevelColumn = () => false');
+    expect(read('src/components/WordCard.tsx')).toMatch(/\{levelColumn && \(\s*<View style=\{\[styles\.rowCell, width\(cols\.level\)/);
+    expect(read('src/components/WordsTableHead.tsx')).toContain('{levelColumn && <Text');
+  });
+
   it('sits left of the word on the Common, Seen (and Unsaved) and Missed rows', () => {
     const screen = readFileSync(join(__dirname, '../src/screens/WordsScreen.tsx'), 'utf8');
-    const rows = [...screen.matchAll(/styles\.frequencyRank\}>\{[^}]+\}<\/Text>\n +<WordLevelPill [^\n]*column \/>/g)];
+    const rows = [...screen.matchAll(/styles\.frequencyRank\}>\{[^}]+\}<\/Text>\n +\{[^\n]+&& <WordLevelPill [^\n]*column \/>\}/g)];
     expect(rows).toHaveLength(3);
     expect(screen.match(/<WordLevelPill/g)).toHaveLength(3);
   });

@@ -7,13 +7,13 @@ import { SKILLS_WIDTH, wordsTableColumns } from '../utils/wordsTable';
 import { Text } from './Text';
 
 /** The column names over Words' table while it shows a column per skill; the widths match WordsRowContent (LYR-437) */
-export default function WordsTableHead({ showLyricLine }: { showLyricLine: boolean }) {
+export default function WordsTableHead({ showLyricLine, levelColumn }: { showLyricLine: boolean; levelColumn: boolean }) {
   const cols = wordsTableColumns(showLyricLine, 'columns');
   const width = (w: number | string) => (typeof w === 'number' ? { width: w } : styles.flex);
   return (
     <View style={styles.head}>
       <Text style={[styles.label, width(cols.word)]}>Word</Text>
-      <Text style={[styles.label, width(cols.level)]}>CEFR</Text>
+      {levelColumn && <Text style={[styles.label, width(cols.level)]}>CEFR</Text>}
       <Text style={[styles.label, width(cols.score)]}>Score</Text>
       <View style={[styles.skills, { width: SKILLS_WIDTH.columns }]}>
         {SKILLS.map((s) => (

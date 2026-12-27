@@ -77,7 +77,7 @@ import { useIsReviewHosted } from '../navigation/reviewHost';
 import { formatEventDay } from '../utils/wordHistory';
 import { makeKnownListChecker } from '../utils/knownList';
 import RollingText from '../components/RollingText';
-import { WordLevelPill } from '../features/cefrlex';
+import { WordLevelPill, hasLevelColumn } from '../features/cefrlex';
 
 interface PendingDeletion {
   id: string;
@@ -144,6 +144,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
   countOnTop,
   from,
   actions,
+  levelColumn,
 }: {
   item: WordFrequency;
   rank: number;
@@ -164,6 +165,8 @@ const FrequencyRow = React.memo(function FrequencyRow({
   /** Tells when Learn preloaded more IPA and meanings, read here from the cache */
   preloadedVersion: number;
   actions: FrequencyRowActions;
+  /** Whether a language in the list has levels */
+  levelColumn: boolean;
 }) {
   const ipa = saved ? undefined : getPreloadedIpa(item.language, item.word);
   const meaning = saved ? undefined : getPreloadedWord(item.language, item.word)?.definition;
@@ -189,7 +192,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{rank}</Text>
-      <WordLevelPill word={item.word} language={item.language} column />
+      {levelColumn && <WordLevelPill word={item.word} language={item.language} column />}
       {table ? (
         <>
           <View style={[styles.tableCell, styles.tableWordCell]}>
@@ -325,7 +328,7 @@ const CommonRow = React.memo(function CommonRow({
       accessibilityHint="Long press for Mark 100% or Ignore"
     >
       <Text style={styles.frequencyRank}>{item.rank}</Text>
-      <WordLevelPill word={item.word} language={item.language} column />
+      {hasLevelColumn([item]) && <WordLevelPill word={item.word} language={item.language} column />}
       <View style={styles.commonColumns}>
         <View style={styles.commonWordSide}>
           <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
@@ -868,6 +871,8 @@ export default function WordsScreen() {
     mark100: (item) => rowActionsRef.current.markKnown(item),
     ignore: (item) => rowActionsRef.current.ignoreFrequencyWord(item),
   }), []);
+  // Seen and Unsaved keep the CEFR column while any of their words' languages has levels
+  const seenLevelColumn = React.useMemo(() => hasLevelColumn(seenFrequencies), [seenFrequencies]);
   const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }, table = false, hoverActions = false, countOnTop = false, from: TextSource = source) => {
     const key = wordKey(item.language, item.word);
     const savedWord = savedWordIndex.get(key);
@@ -886,6 +891,7 @@ export default function WordsScreen() {
         countOnTop={countOnTop}
         from={from}
         actions={rowActions}
+        levelColumn={seenLevelColumn}
       />
     );
   };
@@ -907,6 +913,7 @@ export default function WordsScreen() {
       />
     );
   };
+  const missedLevelColumn = hasLevelColumn(missedItems);
   // A Missed row: how often and when it was last answered wrong ("6 times · today"; the tab already says Missed)
   const renderMissedItem = ({ item, index }: { item: WordEntry; index: number }) => {
     const wrong = item.quiz?.wrong ?? 0;
@@ -917,7 +924,7 @@ export default function WordsScreen() {
         onPress={() => openWord({ word: item.word, originalLanguages: [item.language], source: 'Words' }, { navigation })}
       >
         <Text style={styles.frequencyRank}>{index + 1}</Text>
-        <WordLevelPill word={item.word} language={item.language} forms={item.forms} column />
+        {missedLevelColumn && <WordLevelPill word={item.word} language={item.language} forms={item.forms} column />}
         <View style={styles.frequencyWordColumn}>
           <View style={styles.frequencyWordLine}>
             <Text style={[styles.frequencyWord, { color: getMasteryLevelColor(item.masteryLevel) }]}>{item.word}</Text>
@@ -1247,6 +1254,7 @@ export default function WordsScreen() {
   );
 
   const stableSearchedWords = useStableArray(searchedWords);
+  const savedLevelColumn = hasLevelColumn(stableSearchedWords);
   // Each view's list, drawn again only when what it shows changes, so switching views is quick
   // inColumn: Unsaved as Top's fourth column, stacked like Seen's rows
   const frequencyList = (data: WordFrequency[], unsaved: boolean, inColumn = false) =>
@@ -1471,6 +1479,7 @@ export default function WordsScreen() {
             item={item}
             tableRow={savedAsTable}
             tableSkills={tableSkills}
+            levelColumn={savedLevelColumn}
             cardSkills={cardSkills}
             searchQuery={listQuery}
             showDelete={!selecting}
@@ -1622,7 +1631,7 @@ export default function WordsScreen() {
           }}
         />
       )}
-      {tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} />}
+      {tableSkills === 'columns' && stableSearchedWords.length > 0 && <WordsTableHead showLyricLine={showLyricLines} levelColumn={savedLevelColumn} />}
     </View>
   );
 
@@ -2051,10 +2060,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // A Common row: the word (IPA under it) on the left, its meaning on the right (LYR-551). The meaning goes
-  // under only when a long word in a narrow column leaves it too little room; neither is ever cut
-  commonColumns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
-  commonWordSide: { minWidth: '36%', maxWidth: '100%' },
+  // A Common row: the word, its IPA and then its meaning (LYR-551, LYR-567). The meaning goes under only
+  // when a long word in a narrow column leaves it too little room; neither is ever cut
+  commonColumns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2 },
+  commonWordSide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, maxWidth: '100%' },
   commonMeaning: { flex: 1, minWidth: 100, fontSize: 13, color: Colors.textSecondary },
   frequencyIpa: {
     flexShrink: 1,

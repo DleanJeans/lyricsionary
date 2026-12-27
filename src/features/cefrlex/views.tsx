@@ -33,6 +33,9 @@ function Pill({ level, label, width, children }: { level: string | null; label: 
   );
 }
 
+/** Whether any of these words' languages has a list, so a list of them keeps a level column (LYR-567) */
+export const hasLevelColumn = (words: { language: string }[]) => words.some((w) => hasLevels(w.language));
+
 /**
  * A word's level. With `detail` (a word's card and page) it opens how often each level's textbooks use it,
  * and a word the list hasn't says so; without (a list's row) such a word shows nothing. `column` is for the

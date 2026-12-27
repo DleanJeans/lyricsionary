@@ -95,6 +95,8 @@ interface WordCardProps {
   hideFlag?: boolean;
   /** Words on wide web: the word as one table row across the full width */
   tableRow?: boolean;
+  /** Table rows: whether a language in the list has levels, so it keeps the CEFR column */
+  levelColumn?: boolean;
   /** Words on wide web: each skill's % in the table row (LYR-437) */
   tableSkills?: TableSkills | null;
   /** Words on wide web: a card, where the table doesn't fit, shows each skill's % beside its meaning */
@@ -146,6 +148,7 @@ function WordCard({
   inSheet = false,
   showLyricLine = true,
   tableRow = false,
+  levelColumn = true,
   hideFlag = false,
   tableSkills = null,
   cardSkills = false,
@@ -432,6 +435,7 @@ function WordCard({
             searchQuery={searchQuery}
             showLyricLine={showLyricLine}
             skills={tableSkills}
+            levelColumn={levelColumn}
             onDelete={!swipeDelete && showDelete && onDelete ? () => onDelete(item, () => {}) : undefined}
             rowUndo={swipeDelete ? undefined : rowUndo}
           />
@@ -568,7 +572,7 @@ function BookSentence({ text, word, style }: { text: string; word: string; style
 }
 
 /** Words on wide web: one row across the width, with word + IPA, score, skills, meaning, lyric line, song and next quiz in columns */
-function WordsRowContent({ item, flag, context, artistName, sourceName, searchQuery, showLyricLine, skills, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; onDelete?: () => void; rowUndo?: RowUndo }) {
+function WordsRowContent({ item, flag, context, artistName, sourceName, searchQuery, showLyricLine, skills, levelColumn, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; levelColumn: boolean; onDelete?: () => void; rowUndo?: RowUndo }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due } = wordsDetails(item, context);
   const cols = wordsTableColumns(showLyricLine, skills);
   const pending = !!rowUndo;
@@ -591,9 +595,11 @@ function WordsRowContent({ item, flag, context, artistName, sourceName, searchQu
         {!!flag && <Text style={styles.wordsEmoji}>{flag}</Text>}
         <WordAndIpa item={item} ipa={ipa} ipas={ipas} searchQuery={searchQuery} struck={pending} />
       </View>
-      <View style={[styles.rowCell, width(cols.level)]}>
-        <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
-      </View>
+      {levelColumn && (
+        <View style={[styles.rowCell, width(cols.level)]}>
+          <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
+        </View>
+      )}
       <View style={[styles.rowCell, width(cols.score)]}>
         <View style={styles.levelPill}>
           <LevelDots item={item} color={getMasteryLevelColor(item.masteryLevel || 'Seen')} />

@@ -213,14 +213,17 @@ def test_phrase():
 
 
 def test_frame():
-    """LYR-463: the frame of a tapped word that starts a line isn't cut off at the page margin."""
-    x, y = locate('meinen')  # the first word of the book's second line
-    device.tap_at(x, y)
-    time.sleep(5)
-    note(f'tapped "meinen", at {x},{y}')
-    device.screenshot('17-frame-at-margin')
-    alive('tapping a word at the margin')
-    device.back()
+    """LYR-463: a tapped word's frame clears the letters and the next words, and isn't cut off at the page margin."""
+    # The first word of the book's second line, at the margin, then a capital between two words
+    for name, word in (('17-frame-at-margin', 'meinen'), ('17b-frame-between-words', 'Hund')):
+        x, y = locate(word)
+        device.tap_at(x, y)
+        time.sleep(5)
+        note(f'tapped "{word}", at {x},{y}')
+        device.screenshot(name)
+        alive('tapping a word')
+        device.back()
+        time.sleep(2)
 
 
 def test_drag():

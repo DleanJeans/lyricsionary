@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type ScrollView, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { moreRows, openingRows, rowsOnPage, rowsToKeep, type DrawnRows } from '../utils/books/pageOpen';
 import type { ParagraphPair } from '../utils/books/align';
+import { GlassScroll } from './GlassHeader';
+import type { GlassHeader } from '../hooks/useGlassHeader';
 
 /** Pages of text kept drawn past the screen, below and above */
 const PAGES_BELOW = 4;
@@ -13,6 +15,10 @@ const FIRST_STEP_MS = 100;
 /** A row counts as read once it has shown this long */
 const SHOWN_MS = 250;
 const HOLD_PLACE = { minIndexForVisible: 0 };
+/** Under a glass header the first child is the room for it, which never moves */
+const HOLD_PLACE_UNDER_GLASS = { minIndexForVisible: 1 };
+/** A header that grows over the start of the chapter is laid out by then */
+const GROWN_MS = 60;
 const isWeb = Platform.OS === 'web';
 
 export interface ReaderListHandle {
@@ -52,6 +58,8 @@ interface Props {
   onHand?: () => void;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /** The Liquid Glass header the page runs behind (LYR-566): the page starts under it, wherever a row is put or looked for */
+  glass?: GlassHeader | null;
   /** Shown for a chapter without text */
   empty?: React.ReactNode;
 }
@@ -69,7 +77,7 @@ export default function ReaderList(props: Props) {
   return <OpenedList key={opening.id} {...props} openAt={opening.row} reopen={reopen} />;
 }
 
-function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, onHand, style, contentContainerStyle, empty, reopen }: Props & { reopen: (row: number) => void }) {
+function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, renderItem, extraData, onScroll, onHand, style, contentContainerStyle, glass, empty, reopen }: Props & { reopen: (row: number) => void }) {
   const [drawn, setDrawn] = useState<DrawnRows>(() => openingRows(lengths, openAt, page));
   // The rows drawn in full; the others drawn once are blanks of the same height
   const [kept, setKept] = useState<DrawnRows>({ first: 0, last: Infinity });
@@ -96,7 +104,11 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     for (let i = from; i <= to; i++) sum += heights.current[i] ?? 0;
     return sum;
   };
+  /** What a glass header covers of the page's top */
+  const covered = () => glass?.room() ?? 0;
   const allMeasured = () => {
+    // The rows are laid out again once the header is measured
+    if (glass?.on && (!covered() || top.current < covered() - 1)) return false;
     const { first, last } = latest.current.drawn;
     for (let i = first; i <= last; i++) if (heights.current[i] === undefined) return false;
     return pageHeight.current > 0;
@@ -107,7 +119,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     if (!to || !allMeasured()) return;
     target.current = null;
     const { first } = latest.current.drawn;
-    const y = top.current + heightOf(first, to.row - 1) - to.viewPosition * Math.max(0, pageHeight.current - (heights.current[to.row] ?? 0)) + (to.offset?.(heights.current[to.row] ?? 0) ?? 0);
+    const y = top.current - covered() + heightOf(first, to.row - 1) - to.viewPosition * Math.max(0, pageHeight.current - covered() - (heights.current[to.row] ?? 0)) + (to.offset?.(heights.current[to.row] ?? 0) ?? 0);
     if (opened.current || to.row > first) scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: to.animated });
     if (opened.current) return;
     opened.current = true;
@@ -142,7 +154,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
       shownTimer.current = null;
       if (!opened.current) return;
       const now = latest.current;
-      const shown = rowsOnPage(heights.current, now.drawn, top.current, offset.current, pageHeight.current);
+      const shown = rowsOnPage(heights.current, now.drawn, top.current, offset.current + covered(), pageHeight.current - covered());
       const key = shown.join(',');
       if (key === shownKey.current) return;
       shownKey.current = key;
@@ -170,6 +182,18 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     stepSoon(wasOpen ? NEXT_STEP_MS : FIRST_STEP_MS);
     if (opened.current) noteShown();
   };
+
+  // The phone holds the text where it is as the header grows, e.g. for the search. At the start of the chapter the header
+  // pushes it down instead, as nothing could be scrolled up from under it
+  useEffect(
+    () =>
+      glass?.onRoom(() => {
+        const atStart = opened.current && latest.current.drawn.first === 0 && offset.current <= 1;
+        if (atStart) setTimeout(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), GROWN_MS);
+        else layoutChanged.current();
+      }),
+    [glass],
+  );
 
   // The web can't hold the page in place by itself, so what the rows added above take is scrolled past before it's painted
   useLayoutEffect(() => {
@@ -200,9 +224,9 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     rowPlace: (row) => {
       if (!opened.current || !allMeasured()) return null;
       const { first, last } = latest.current.drawn;
-      const page = pageHeight.current;
+      const page = pageHeight.current - covered();
       if (row < first || row > last) return { top: row < first ? -Infinity : Infinity, height: 0, page };
-      return { top: top.current + heightOf(first, row - 1) - offset.current, height: heights.current[row] ?? 0, page };
+      return { top: top.current + heightOf(first, row - 1) - offset.current - covered(), height: heights.current[row] ?? 0, page };
     },
   }));
 
@@ -236,11 +260,12 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
   }, [rows, drawn, kept, renderItem, extraData, onRowLayout]);
 
   return (
-    <ScrollView
+    <GlassScroll
+      glass={glass}
       ref={scrollRef}
       style={[style, isWeb && NO_ANCHOR]}
       contentContainerStyle={contentContainerStyle}
-      maintainVisibleContentPosition={isWeb ? undefined : HOLD_PLACE}
+      maintainVisibleContentPosition={isWeb ? undefined : glass ? HOLD_PLACE_UNDER_GLASS : HOLD_PLACE}
       // Every scroll event: Android drops the ones closer together than this, and the page's own move when rows join above
       // could be one of them
       scrollEventThrottle={16}
@@ -261,7 +286,7 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
       }}
     >
       {rows.length ? children : empty}
-    </ScrollView>
+    </GlassScroll>
   );
 }
 

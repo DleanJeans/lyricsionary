@@ -35,6 +35,8 @@ import WordSheet, { BOOK_SETTINGS_SHEET, SESSION_SHEET } from '../components/Wor
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
+import { GlassActions, GlassBar, GlassGap, GlassPill, GlassPlace, GlassRows, type GlassAction } from '../components/GlassHeader';
+import { useGlassHeader } from '../hooks/useGlassHeader';
 import WarmUpCard from '../components/WarmUpCard';
 import { useWarmUp } from '../hooks/useWarmUp';
 import { openBookInReader } from '../navigation/navigationRef';
@@ -1789,6 +1791,15 @@ export default function ReadScreen() {
     [],
   );
 
+  // iPhone: the page runs behind the header's Liquid Glass (LYR-566). The rows under the glass stay while something in
+  // the header is in use, or where it's not one page of the book that scrolls
+  const glass = useGlassHeader('read', {
+    on: !isWide && !uiHidden,
+    pinned: searchOpen || markMode || settingsOpen || !!timerSheet || split || !text || !!loadError,
+    resetKey: pageKey,
+  });
+  const glassOn = !!glass?.on;
+
   const showSnippets = () => {
     navigation.navigate('Snippets');
   };
@@ -1849,7 +1860,7 @@ export default function ReadScreen() {
   const quick = quickToggle(books, book.id, beside);
   // Long names show their main part (LYR-517); a snippet's title is left as it is
   const fontScale = PixelRatio.getFontScale();
-  const nameRoom = readerNameRoom({ width: headerWidth, wide: isWide, mini: coverMini, versions: versions.length > 0, quick: !!quick, fontScale });
+  const nameRoom = readerNameRoom({ width: headerWidth, wide: isWide, mini: coverMini, versions: versions.length > 0, quick: !!quick, pickAbove: glassOn, fontScale });
   const shownTitle = snippet ? { text: book.title, cut: false, long: false } : shortName(book.title, nameRoom.title, 20, fontScale);
   const shownChapter = shortName(readingTitle, nameRoom.chapter, 14, fontScale);
   const namesCut = shownTitle.cut || shownChapter.cut;
@@ -1859,7 +1870,7 @@ export default function ReadScreen() {
   const timerButton = <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />;
   // A phone has the timer beside the title, and the pills in two rows (LYR-494)
   const timerInChapter = isWide && headerParts.timer === 'chapter';
-  const phonePills = phoneReaderPills({ width: headerWidth, versions: versions.length > 0, quick: !!quick, fontScale: PixelRatio.getFontScale() });
+  const phonePills = phoneReaderPills({ width: headerWidth, versions: versions.length > 0, quick: !!quick, pickAbove: glassOn, fontScale: PixelRatio.getFontScale() });
   const narrowPill = !isWide && { width: phonePills.pill };
   // An arrow on each side of the name, which fills the room between them, so neither moves when it changes (LYR-517)
   const chapterRow = (
@@ -2006,11 +2017,20 @@ export default function ReadScreen() {
     <View style={[styles.pills, !phonePills.beside && styles.pillsRow]}>
       {versionsPill}
       {quickPill}
-      {pickPill}
+      {!glassOn && pickPill}
       {hidePill}
     </View>
   );
-  const switchRow = (
+  // Liquid Glass (LYR-566): the switch and these stay at the top, over the text, and the rows under them slide away
+  const glassActions: GlassAction[] = [
+    { key: 'listen', icon: 'headset-outline', label: listening.on ? 'Stop listening' : 'Listen to the book', on: listening.on, onPress: toggleListening, anchor: noVoicePopover.ref },
+    { key: 'search', icon: 'search-outline', label: searchOpen ? 'Close search' : 'Search the book', on: searchOpen, onPress: searchOpen ? closeSearch : () => setSearchOpen(true) },
+    { key: 'pick', icon: 'checkmark-done-outline', label: markMode ? 'Stop picking words' : 'Pick words to set their score', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
+    { key: 'settings', icon: 'settings-outline', label: 'Book display settings', on: settingsOpen && !settingsClosing, onPress: openSettings },
+  ];
+  const switchRow = glassOn ? (
+    <GlassGap />
+  ) : (
     <View style={styles.switchRow}>
       <LearnModeSwitch mode="song" reading={readKind} short={!isWide} onModeChange={changeMode} />
       {!isWide && (
@@ -2117,7 +2137,8 @@ export default function ReadScreen() {
             </TouchableOpacity>
           </Animated.View>
         ) : (
-        <View style={styles.header} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
+        <View style={styles.header} pointerEvents={glassOn ? 'box-none' : 'auto'} onLayout={(e) => setHeaderTop(e.nativeEvent.layout.y)}>
+          <GlassRows glass={glass} first bleed={SCREEN_PADDING} style={styles.headerRows}>
           <View style={styles.headerTop} onLayout={(e) => setControlsEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             {switchRow}
             <View style={[styles.titleRow, coverMini && styles.titleRowMini]} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
@@ -2227,8 +2248,18 @@ export default function ReadScreen() {
             </View>
           </Collapse>
           {markMode && <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />}
+          </GlassRows>
+          {glass && glassOn && (
+            <GlassBar glass={glass} side={0}>
+              <GlassPill>
+                <LearnModeSwitch mode="song" reading={readKind} short glass onModeChange={changeMode} />
+              </GlassPill>
+              <GlassActions actions={glassActions} />
+            </GlassBar>
+          )}
         </View>
         )}
+        <GlassPlace glass={glass} />
 
         {searchOpen && searchScope === 'book' && searchText.trim() ? (
           <FlatList
@@ -2389,6 +2420,7 @@ export default function ReadScreen() {
             }}
           >
           <ReaderList
+            glass={glass}
             key={pageKey}
             ref={listRef}
             rows={rows}
@@ -2648,6 +2680,7 @@ const styles = StyleSheet.create({
   toastStack: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
   main: { flex: 1, minWidth: 0 },
   header: { gap: 8, marginBottom: 12, zIndex: 10 },
+  headerRows: { gap: 8 },
   headerTop: { gap: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   topPills: { marginLeft: 'auto', paddingTop: 0 },

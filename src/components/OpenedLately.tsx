@@ -14,7 +14,7 @@ import PopoverRow from './PopoverRow';
 import { Text } from './Text';
 
 /** The chevron beside Learn's first segment, and the list of texts opened lately it opens (LYR-494) */
-export default function OpenedLately({ texts }: { texts: LiveText[] }) {
+export default function OpenedLately({ texts, color = Colors.textSecondary }: { texts: LiveText[]; color?: string }) {
   const navigation = useNavigation<any>();
   const { ref, anchor, open, close } = usePopover();
   const quizLockedSong = useQuizLockedSong();
@@ -34,7 +34,7 @@ export default function OpenedLately({ texts }: { texts: LiveText[] }) {
   return (
     <>
       <TouchableOpacity ref={ref} style={styles.chevron} onPress={open} hitSlop={4} accessibilityRole="button" accessibilityLabel="Texts opened lately">
-        <Ionicons name="chevron-down" size={15} color={Colors.textSecondary} />
+        <Ionicons name="chevron-down" size={15} color={color} />
       </TouchableOpacity>
       <Popover anchor={anchor} onClose={close}>
         <Text style={styles.head}>Opened lately</Text>

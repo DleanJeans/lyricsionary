@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, StyleSheet, TouchableOpacity, View, type ScrollView } from 'react-native';
 import { getFlagForLanguage, isRomanized } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { Text } from './Text';
 import LineHoverActions from './LineHoverActions';
+import { GlassScroll } from './GlassHeader';
+import type { GlassHeader } from '../hooks/useGlassHeader';
 import { lineBlockHover } from '../utils/lineBlockHover';
 import type { WordContext } from '../types';
 import { findDefinitionHighlights, findPickedHighlight } from '../utils/definitionHighlight';
@@ -94,6 +96,8 @@ interface LearnLyricsViewProps {
   scrollKey?: string;
   /** How much of the bottom a sheet covers, e.g. the word sheet: the lyrics scroll clear of it and center above it */
   bottomInset?: number;
+  /** The Liquid Glass header the lyrics run behind (LYR-566) */
+  glass?: GlassHeader | null;
   /** The lines on screen and a little around them, once the lyrics stop scrolling, e.g. to preload their words; shownFrom to shownTo are the ones on screen */
   onVisibleRange?: (range: VisibleLines) => void;
   /** How many times each line's preloaded IPA changed, so only the lines that got some are drawn again */
@@ -414,6 +418,9 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   const contentRef = useRef<View>(null);
   const lineRefs = useRef(new Map<number, View>());
 
+  /** What a glass header covers of the lyrics area's top (LYR-566) */
+  const covered = () => latest.current.glass?.room() ?? 0;
+
   // The line to keep in the middle, and how tall the lyrics area is
   const centeringRef = useRef<number | null>(null);
   const viewportHeightRef = useRef(0);
@@ -429,7 +436,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       const line = lineRefs.current.get(target);
       if (!line || !contentRef.current) return;
       line.measureLayout(contentRef.current, (_x, y, _w, h) =>
-        scrollRef.current?.scrollTo({ y: Math.max(0, y + h / 2 - (viewportHeightRef.current - bottomInsetRef.current) / 2), animated: true })
+        scrollRef.current?.scrollTo({ y: Math.max(0, y + h / 2 - (viewportHeightRef.current - bottomInsetRef.current - covered()) / 2), animated: true })
       );
     }, 80);
   };
@@ -506,7 +513,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
     if (visibleTimerRef.current) clearTimeout(visibleTimerRef.current);
     visibleTimerRef.current = setTimeout(() => {
       const content = contentRef.current;
-      const viewport = viewportHeightRef.current;
+      const viewport = viewportHeightRef.current - covered();
       if (!content || !viewport) return;
       const top = scrollYRef.current - viewport / 2;
       const bottom = scrollYRef.current + viewport * 1.5;
@@ -590,6 +597,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         isLineIgnored={undefined}
         // Made anew each time Learn is drawn, which drew every line again (LYR-513)
         footer={undefined}
+        glass={undefined}
         lineIgnored={props.isLineIgnored?.(lines[lineIndex].original)}
         onPlayLine={props.onPlayLine ? onPlayLine : undefined}
         line={lines[lineIndex]}
@@ -621,7 +629,8 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   }
 
   return (
-    <ScrollView
+    <GlassScroll
+      glass={props.glass}
       ref={scrollRef}
       style={[styles.lyricsScroll, hidden && { opacity: 0 }]}
       contentContainerStyle={[styles.lyricsContent, bottomInset > 0 && { paddingBottom: 40 + bottomInset }]}
@@ -649,7 +658,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         {content}
       </View>
       {props.footer}
-    </ScrollView>
+    </GlassScroll>
   );
 }
 

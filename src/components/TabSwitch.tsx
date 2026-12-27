@@ -5,6 +5,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { Colors, Opacity } from '../constants/theme';
+import { GLASS_BAR_HEIGHT, GLASS_ICON } from '../utils/glassHeader';
 
 export interface TabSwitchOption<K extends string> {
   key: K;
@@ -26,7 +27,7 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false, cycleKey }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false, cycleKey, glass = false }: {
   options: TabSwitchOption<K>[];
   selected: K;
   onSelect: (key: K) => void;
@@ -44,6 +45,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   stacked?: boolean;
   /** Web: Alt and this key pick the tab after the open one, round the row (LYR-474) */
   cycleKey?: string;
+  /** On a piece of Liquid Glass, as tall as it: nothing drawn behind the tabs but the open one's plain fill (LYR-566) */
+  glass?: boolean;
 }) {
   const next = options[(options.findIndex((o) => o.key === selected) + 1) % options.length]?.key;
   const keyOf = (o: TabSwitchOption<K>) => o.shortcut ?? (cycleKey && o.key === next ? cycleKey : undefined);
@@ -79,7 +82,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
     );
   }
   return (
-    <View style={[styles.switch, fill && styles.fill]} accessibilityRole="tablist">
+    <View style={[styles.switch, fill && styles.fill, glass && styles.switchGlass]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === selected && !o.disabled;
         const iconOnly = short && o.key !== selected && !!o.icon;
@@ -87,7 +90,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           <TouchableOpacity
             key={o.key}
             {...(keyOf(o) && shortcut(keyOf(o)!))}
-            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, glass && styles.optionGlass, glass && iconOnly && styles.optionGlassShort, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -95,8 +98,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
             accessibilityState={{ selected: on, disabled: !!o.disabled }}
             accessibilityLabel={o.accessibilityLabel ?? o.label}
           >
-            {o.icon ? <Ionicons name={o.icon} size={14} color={on ? Colors.white : Colors.textSecondary} /> : null}
-            {iconOnly ? null : <Text style={[styles.text, compact && styles.textCompact, on && styles.textOn]} numberOfLines={1}>{o.label}</Text>}
+            {o.icon ? <Ionicons name={o.icon} size={glass ? (iconOnly ? 18 : 16) : 14} color={on ? Colors.white : glass ? GLASS_ICON : Colors.textSecondary} /> : null}
+            {iconOnly ? null : <Text style={[styles.text, compact && styles.textCompact, glass && styles.textGlass, on && styles.textOn]} numberOfLines={1}>{o.label}</Text>}
             {o.warning ? <Ionicons name="warning" size={12} color={Colors.orange} /> : null}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
@@ -129,6 +132,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   fill: { alignSelf: 'stretch' },
+  switchGlass: { height: GLASS_BAR_HEIGHT, padding: 4, borderWidth: 0, backgroundColor: 'transparent' },
+  optionGlass: { justifyContent: 'center', gap: 5, paddingHorizontal: 11, borderRadius: GLASS_BAR_HEIGHT / 2 },
+  optionGlassShort: { minWidth: 32, paddingHorizontal: 7 },
+  textGlass: { fontSize: 14, color: GLASS_ICON },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

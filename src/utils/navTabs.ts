@@ -13,8 +13,8 @@ export const isLibraryFilter = (value: unknown): value is LibraryFilter => LIBRA
 export const libraryRouteOf = (filter: LibraryFilter): LibraryRoute => LIBRARY_FILTERS.find((f) => f.key === filter)!.route;
 export const isLibraryRoute = (name: string | undefined) => (LIBRARY_ROUTES as readonly string[]).includes(name ?? '');
 
-/** The bar's items in order; Web's route is only there on the phone app */
-const PHONE_TABS = ['Library', 'Learn', 'Words', 'Web'];
+/** The bar's items in order. A phone opens Web from Add, the Editor and Word Editor, not from the bar (LYR-566); its route is only there in the app */
+const PHONE_TABS = ['Library', 'Learn', 'Words'];
 const SIDEBAR_TABS = ['Learn', 'Words', 'Library', 'Editor', 'Web'];
 export const tabsOf = (wide: boolean) => (wide ? SIDEBAR_TABS : PHONE_TABS);
 /** Drawn indented under the item it belongs to in the sidebar */
@@ -22,7 +22,7 @@ export const SIDEBAR_CHILDREN = ['Editor'];
 
 /** The bar item that lights up while `current` shows */
 export function litTab(current: string, wide: boolean): string {
-  if (isLibraryRoute(current) || (current === 'Editor' && !wide)) return 'Library';
+  if (isLibraryRoute(current) || ((current === 'Editor' || current === 'Web') && !wide)) return 'Library';
   return current === 'Read' ? 'Learn' : current;
 }
 

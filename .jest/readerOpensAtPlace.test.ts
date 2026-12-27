@@ -7,6 +7,11 @@ vi.mock('react-native', () => ({
   ScrollView: ({ children }: { children?: React.ReactNode }) => React.createElement('main', null, children),
 }));
 
+// The page's own ScrollView, without the glass header's animations (LYR-566)
+vi.mock('../src/components/GlassHeader', () => ({
+  GlassScroll: ({ children }: { children?: React.ReactNode }) => React.createElement('main', null, children),
+}));
+
 import ReaderList from '../src/components/ReaderList';
 import { moreRows, openingRows, pageChars, rowLengths, rowsOnPage, rowsToKeep } from '../src/utils/books/pageOpen';
 import { singleRows } from '../src/utils/books/align';

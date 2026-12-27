@@ -13,6 +13,7 @@ import { readerId } from '../utils/lastTexts';
 import { TEXT_KIND_ICONS, TEXT_KIND_LABELS } from '../utils/textKinds';
 import type { TextKind } from '../types';
 import OpenedLately from './OpenedLately';
+import { GLASS_ICON } from '../utils/glassHeader';
 
 interface LearnActionBarProps {
   lineCount: number;
@@ -93,7 +94,7 @@ const MODE_ICONS: Record<LearnMode, keyof typeof Ionicons.glyphMap> = { song: 'm
  * The Song | Quiz | Write switch, under the song's names (Write: practice writing your own sentences). Its first
  * segment is the text opened last (LYR-494): a book or snippet opens in the reader, which shows this switch too
  */
-export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, quizTotal, disabledModes = [], short = false, noSongOpen = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; /** On the reader: what it shows, its segment picked */ reading?: TextKind; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; short?: boolean; /** Song is off only because no song is open (no review): no lock */ noSongOpen?: boolean }) {
+export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, quizTotal, disabledModes = [], short = false, noSongOpen = false, glass = false }: { mode: LearnMode; onModeChange: (mode: LearnMode) => void; /** On the reader: what it shows, its segment picked */ reading?: TextKind; quizBadge?: number; quizTotal?: number; disabledModes?: LearnMode[]; short?: boolean; /** Song is off only because no song is open (no review): no lock */ noSongOpen?: boolean; /** On a piece of Liquid Glass (LYR-566) */ glass?: boolean }) {
   const navigation = useNavigation<any>();
   const texts = useLiveTexts();
   const last = texts[0];
@@ -106,6 +107,7 @@ export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, qu
         else onModeChange(next);
       }}
       short={short}
+      glass={glass}
       options={(['song', 'quiz', 'write'] as const).map((m) => {
         const text = m === 'song';
         // A song's rules only: a book or snippet is never locked or missing
@@ -120,7 +122,7 @@ export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, qu
           badgeTotal: m === 'quiz' ? quizTotal : undefined,
           disabled,
           accessibilityLabel: m === 'quiz' && quizBadge > 0 ? `Review mode, ${quizBadge}${quizTotal ? ` of ${quizTotal}` : ''} to review` : `${label} mode`,
-          trailing: text && texts.length > 0 ? <OpenedLately texts={texts} /> : undefined,
+          trailing: text && texts.length > 0 ? <OpenedLately texts={texts} color={glass ? GLASS_ICON : undefined} /> : undefined,
         };
       })}
     />

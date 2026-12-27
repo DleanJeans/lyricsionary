@@ -23,6 +23,8 @@ import { countKnownWords } from '../utils/wordFrequency';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
+import { GlassActions, GlassBar, GlassGap, GlassPill, GlassPlace, GlassRows, type GlassAction } from '../components/GlassHeader';
+import { useGlassHeader } from '../hooks/useGlassHeader';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
 import SongSnippets from '../components/SongSnippets';
@@ -2039,6 +2041,18 @@ export default function LearnScreen() {
     navigation.navigate('Read', { bookId: readerId(last) });
   };
 
+  const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
+  // The song's video plays between the header and the lyrics on a phone
+  const videoOpen = musicSource === 'youtube' && !!song?.youtube && !isWide;
+  // iPhone: the lyrics run behind the header's Liquid Glass (LYR-566). The rows under the glass stay while something in
+  // the header is in use, over a video, and with a single line shown
+  const glass = useGlassHeader('learn', {
+    on: !!song && !isWide && showSwitch && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
+    pinned: searchOpen || markMode || settingsOpen || videoOpen || lineByLine !== null,
+    resetKey: song?.id,
+  });
+  const glassOn = !!glass?.on;
+
   if (!song) {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
@@ -2619,6 +2633,7 @@ export default function LearnScreen() {
           <YouTubeVideo song={song} note={videoNote} />
         </View>
       )}
+      <GlassRows glass={glass}>
       {musicOn && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}
@@ -2660,6 +2675,7 @@ export default function LearnScreen() {
         </TouchableOpacity>
         </Animated.View>
       )}
+      </GlassRows>
       {hostedReview && (
         // Kept while the song shows, so Quiz comes back to the quiz as it was
         <View style={inQuiz ? styles.quizPane : styles.hiddenPane} pointerEvents={inQuiz ? 'auto' : 'none'}>
@@ -2698,7 +2714,10 @@ export default function LearnScreen() {
         />
         </>
       ) : (
+      <>
+      <GlassPlace glass={glass} />
       <LearnLyricsView
+        glass={glass}
         lines={lines}
         fontSize={fontSize}
         showTranslations={showTranslations}
@@ -2744,6 +2763,7 @@ export default function LearnScreen() {
         lineNotes={song.lineNotes}
         bottomInset={isWide ? 0 : underBar ? barSpace : sheetHeight}
       />
+      </>
       )}
       {heldLine !== null && lines[heldLine] && (
         <LineActionSheet
@@ -2775,7 +2795,6 @@ export default function LearnScreen() {
   );
 
   const headerMove = LinearTransition.duration(250);
-  const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
   // Song tab with no full controls bar: the icon of what plays songs opens Play / Queue. On YouTube, the button to
   // pick the song's video (the right panel has it once there's one, on wide screens)
   const musicMenu =
@@ -2798,6 +2817,12 @@ export default function LearnScreen() {
     setSettingsClosing(false);
     setSettingsOpen(true);
   };
+  // Liquid Glass (LYR-566): these and the switch stay at the top, over the lyrics
+  const glassActions: GlassAction[] = [
+    { key: 'search', icon: 'search-outline', label: searchOpen ? 'Close search' : 'Search the lyrics', on: searchOpen, onPress: searchOpen ? closeSearch : () => setSearchOpen(true) },
+    { key: 'pick', icon: 'checkmark-done-outline', label: markMode ? 'Stop picking words' : 'Pick words to set their score', on: markMode, onPress: markMode ? exitMarkMode : startMarkMode },
+    { key: 'settings', icon: 'settings-outline', label: 'Lyrics display settings', on: settingsShown, onPress: toggleSettings },
+  ];
   const headerButtons = (
     <View style={styles.headerRight}>
       {menuInButtons && musicMenu}
@@ -2877,11 +2902,14 @@ export default function LearnScreen() {
           </ReviewSwitches>
         </ReviewHeader>
       ) : (
-      <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad]} {...headerSwipe.panHandlers}>
+      <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad, glassOn && styles.headerGlass]} pointerEvents={glassOn ? 'box-none' : 'auto'} {...(glassOn ? {} : headerSwipe.panHandlers)}>
+        <GlassRows glass={glass} first>
+        <View style={glassOn && styles.headerGlassRows} {...(glassOn ? headerSwipe.panHandlers : {})}>
+        {glassOn && <GlassGap />}
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
         <Animated.View style={styles.headerFlow} layout={headerMove}>
-          {showSwitch && (
+          {showSwitch && !glassOn && (
             <Animated.View
               style={[styles.headerSwitch, besideSwitch && styles.headerSwitchRow]}
               layout={headerMove}
@@ -2946,7 +2974,7 @@ export default function LearnScreen() {
               </View>
             )}
           </Animated.View>
-          {!inQuiz && !besideSwitch && (
+          {!inQuiz && !besideSwitch && !glassOn && (
           <Animated.View
             style={headerCompact || showSwitch ? styles.headerButtonsAside : styles.headerButtonsBelow}
             layout={headerMove}
@@ -2959,6 +2987,16 @@ export default function LearnScreen() {
           </Animated.View>
           )}
         </Animated.View>
+        </View>
+        </GlassRows>
+        {glass && glassOn && (
+          <GlassBar glass={glass} side={16}>
+            <GlassPill>
+              <LearnModeSwitch mode="song" disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short glass />
+            </GlassPill>
+            <GlassActions actions={glassActions} />
+          </GlassBar>
+        )}
       </View>
       )}
     </>
@@ -3059,17 +3097,24 @@ export default function LearnScreen() {
         </Modal>
       )}
 
-      <Collapse open={searchOpen && !besideSwitch}>{searchBar}</Collapse>
+      <GlassRows glass={glass}>
+        <Collapse open={searchOpen && !besideSwitch}>{searchBar}</Collapse>
+      </GlassRows>
 
       {launchCover}
 
       {/* One tree for both layouts, only styles change: the lyrics (and the review or line quiz held in them)
           stay mounted when a browser window is resized across the breakpoint */}
-      <View style={isWide ? styles.wideMain : styles.narrowMain} onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : undefined}>
+      <View
+        style={isWide ? styles.wideMain : [styles.narrowMain, glassOn && styles.narrowMainGlass]}
+        onLayout={isWide ? (e) => setMainWidth(e.nativeEvent.layout.width) : glass ? (e) => glass.place('main', e.nativeEvent.layout.y) : undefined}
+      >
         <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
           {isWide && <View onLayout={(e) => setWideHeaderHeight(e.nativeEvent.layout.height)}>{learnHeader}</View>}
-          {inQuiz ? null : markMode ? markBar : actionBar}
-          {levelBar}
+          <GlassRows glass={glass}>
+            {inQuiz ? null : markMode ? markBar : actionBar}
+            {levelBar}
+          </GlassRows>
           {lyricsView}
           {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         </View>
@@ -3311,6 +3356,8 @@ const styles = StyleSheet.create({
     // The word sheet starts below, out of sight, and slides up
     overflow: 'hidden',
   },
+  // The lyrics reach up out of it, behind the header; the word sheet cuts itself off at the bottom
+  narrowMainGlass: { overflow: 'visible' },
   // Holds the bars and lyrics on phones as the wide layout's left panel does, so they keep their place in the tree
   narrowLeft: {
     flex: 1,
@@ -3335,6 +3382,9 @@ const styles = StyleSheet.create({
     zIndex: 1,
     backgroundColor: Colors.background,
   },
+  // The rows bring their own background, up to the screen's top, so the lyrics can be seen once they're gone
+  headerGlass: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, zIndex: 3 },
+  headerGlassRows: { paddingHorizontal: 16, paddingBottom: 12 },
   reviewStripWrap: { zIndex: 0 },
   // Names folded up beside the buttons: keep room above the colored bar
   headerCompactPad: { paddingBottom: 12 },

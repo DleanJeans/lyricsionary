@@ -15,6 +15,7 @@ import SidebarAccountRow from '../components/SidebarAccountRow';
 import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
 import { Glass } from './floatingTabBar';
+import { GLASS_ICON } from '../utils/glassHeader';
 import { BARLESS_ROUTES, FLOATING_BAR_HEIGHT, FLOATING_BAR_SIDE, floatingBarBottom, hasFloatingTabBar } from '../utils/floatingTabBar';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget, type LearnRoute } from '../utils/lastTexts';
@@ -316,15 +317,11 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
               selected: focused,
             }}
           >
-            {route.name === 'Web' ? (
-              <WebTabIcon focused={focused} size={22} />
-            ) : (
-              <Ionicons
-                name={focused ? meta.iconFocused : meta.icon}
-                size={22}
-                color={focused ? (glass ? Colors.primaryLight : Colors.primary) : glass ? GLASS_ICON : Colors.textMuted}
-              />
-            )}
+            <Ionicons
+              name={focused ? meta.iconFocused : meta.icon}
+              size={22}
+              color={focused ? (glass ? Colors.primaryLight : Colors.primary) : glass ? GLASS_ICON : Colors.textMuted}
+            />
             <Text
               style={[
                 styles.bottomLabel,
@@ -364,9 +361,6 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     </View>
   );
 }
-
-// Brighter than the muted grey, which is hard to read over glass
-const GLASS_ICON = '#D4D4E4';
 
 const styles = StyleSheet.create({
   /* Sidebar */

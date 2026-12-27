@@ -3,8 +3,8 @@ import { isLibraryFilter, libraryRouteOf, litTab, SIDEBAR_CHILDREN, tabsOf } fro
 // LYR-494: one Library, no Songs | Books modes
 
 describe('bar items', () => {
-  it('are Library, Learn, Words and Web on phones', () => {
-    expect(tabsOf(false)).toEqual(['Library', 'Learn', 'Words', 'Web']);
+  it('are Library, Learn and Words on phones: Web opens from other screens (LYR-566)', () => {
+    expect(tabsOf(false)).toEqual(['Library', 'Learn', 'Words']);
   });
 
   it('are Learn, Words, Library and Editor under it in the sidebar', () => {
@@ -12,13 +12,15 @@ describe('bar items', () => {
     expect(SIDEBAR_CHILDREN).toEqual(['Editor']);
   });
 
-  it('light Library on all four lists, and on Editor on phones', () => {
+  it('light Library on all four lists, and on Editor and Web on phones', () => {
     for (const route of ['Library', 'Songs', 'Books', 'Snippets']) {
       expect(litTab(route, false)).toBe('Library');
       expect(litTab(route, true)).toBe('Library');
     }
     expect(litTab('Editor', false)).toBe('Library');
     expect(litTab('Editor', true)).toBe('Editor');
+    expect(litTab('Web', false)).toBe('Library');
+    expect(litTab('Web', true)).toBe('Web');
   });
 
   it('light Learn on the reader', () => {

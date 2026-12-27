@@ -86,12 +86,15 @@ export const PHONE_NARROW_PILL = 36;
 const ARROWS_WIDTH = 56;
 const NAME_ROOM = 104;
 
+/** Versions, pick words and hide menus. `pickAbove`: pick words is in the glass row at the top instead (LYR-566) */
+const phoneIcons = (o: { versions: boolean; pickAbove?: boolean }) => (o.versions ? 1 : 0) + (o.pickAbove ? 0 : 1) + 1;
+
 /**
  * A phone's third Read header row (LYR-494): the chapter, then versions, the quick pill, pick words and hide menus.
  * `beside`: they share the row, the pills `pill` wide; else the pills go on their own line under the chapter.
  */
-export function phoneReaderPills(o: { width: number; versions: boolean; quick: boolean; fontScale?: number }): { beside: boolean; pill: number } {
-  const icons = o.versions ? 3 : 2;
+export function phoneReaderPills(o: { width: number; versions: boolean; quick: boolean; pickAbove?: boolean; fontScale?: number }): { beside: boolean; pill: number } {
+  const icons = phoneIcons(o);
   const room = (pill: number) => o.width - (icons * pill + (icons - 1) * PILL_GAP + (o.quick ? QUICK_WIDTH + PILL_GAP : 0)) - PILL_GAP;
   const needed = ARROWS_WIDTH + NAME_ROOM * (o.fontScale ?? 1);
   for (const pill of [HEADER_PILL.width, PHONE_NARROW_PILL]) if (room(pill) >= needed) return { beside: true, pill };
@@ -102,7 +105,7 @@ export function phoneReaderPills(o: { width: number; versions: boolean; quick: b
 const NAME_PADDING = 40;
 
 /** How wide the Read header's book title and chapter name can be, which decides when they're shortened (LYR-517) */
-export function readerNameRoom(o: { width: number; wide: boolean; mini: boolean; versions: boolean; quick: boolean; fontScale?: number }): { title: number; chapter: number } {
+export function readerNameRoom(o: { width: number; wide: boolean; mini: boolean; versions: boolean; quick: boolean; pickAbove?: boolean; fontScale?: number }): { title: number; chapter: number } {
   const scale = o.fontScale ?? 1;
   const timer = TIMER_WIDTH * scale;
   const row = o.width - ARROWS_WIDTH - NAME_PADDING;
@@ -113,7 +116,7 @@ export function readerNameRoom(o: { width: number; wide: boolean; mini: boolean;
   if (o.mini) return { title, chapter: row - coverBox(1).width - 2 * TITLE_GAP - timer };
   const phone = phoneReaderPills(o);
   if (!phone.beside) return { title, chapter: row };
-  const icons = o.versions ? 3 : 2;
+  const icons = phoneIcons(o);
   const pills = icons * phone.pill + (icons - 1) * PILL_GAP + (o.quick ? QUICK_WIDTH + PILL_GAP : 0);
   return { title, chapter: row - pills - PILL_GAP };
 }

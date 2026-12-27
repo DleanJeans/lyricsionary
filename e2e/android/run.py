@@ -329,19 +329,27 @@ def test_skills():
     """LYR-575: the skills panel, gone for the bonus Speaking quiz, comes back at a swipe up. Only runs when named."""
     device.stop()
     kept = device.read_storage()
-    device.write_storage({'@lyricsionary_review_skills': json.dumps(['Meaning']), '@lyricsionary_review_source': 'all'})
+    device.write_storage({'@lyricsionary_review_skills': json.dumps(['meaning']), '@lyricsionary_review_source': 'all'})
     device.launch()
     # Learn opens on the text opened last, so Review is a tab away
     tap(r'Review mode.*', 120)
     time.sleep(3)
-    for chip in find(r'All')[:1]:
-        device.tap_at(*chip.center)
-        time.sleep(3)
     tap(r'Review 5', 60)
+    tap(r'(?s)Start review.*', 30)
     time.sleep(5)
-    progress = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
-    answer = progress['options'][progress['answerIndex']]
-    tap(rf'(?s).*{re.escape(answer)}.*', 30)
+    # A made-up word and its meaning share a number (fixtures._word): whichever the quiz shows once is its question
+    texts = ' | '.join(n.text or n.desc for n in screen())
+    letters = 'abcdefghijklmnoprstu'
+    words = sorted(set(re.findall(r'Test([a-t]{3})', texts)))
+    meanings = sorted(set(re.findall(r'made-up meaning (\d+)', texts)))
+    device.screenshot('32-skills-question')
+    if len(words) == 1:
+        index = sum(letters.index(letter) * 20 ** place for place, letter in enumerate(words[0]))
+        tap(rf'(?s)(.*\W)?made-up meaning {index}(\D.*)?', 30)
+    else:
+        assert len(meanings) == 1, f'no question to answer on the screen: {texts[:600]}'
+        word = 'Test' + ''.join(letters[(int(meanings[0]) // 20 ** place) % 20] for place in range(3))
+        tap(rf'(?s).*{word}.*', 30)
     time.sleep(4)
     width, height = device.size()
 

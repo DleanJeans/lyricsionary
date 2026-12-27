@@ -130,7 +130,8 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
   // Next to punctuation or a mark the side stays close, so it doesn't cover them
   const tight = Math.min(padding, TIGHT_OUTSET);
   const rise = Math.min(padding, MAX_VERTICAL_PADDING) - BASE_PADDING;
-  const towards = -(gap ?? reach);
+  // A little past the next frame's start: sides that only touch leave a hairline where the phone rounds them
+  const towards = -(gap === null ? reach : gap + SEAM_OVERLAP);
   // Every width and corner is given in both states: a phone that only drops one of them can leave a side that
   // was open without its border but with its round corner, which looks cut off (LYR-498)
   const side = (open: boolean) => ({ width: open ? 0 : OUTLINE_WIDTH, radius: open ? 0 : OUTLINE_RADIUS });
@@ -181,6 +182,7 @@ export function WordOutline({ picks, word, line, token, part = 0, parts = 1, sel
 
 const OUTLINE_WIDTH = 1.5;
 const OUTLINE_RADIUS = 6;
+const SEAM_OVERLAP = 1;
 /** The padding at which the frame's bottom sits on the line box's */
 const BASE_PADDING = 3;
 const TIGHT_OUTSET = 2;

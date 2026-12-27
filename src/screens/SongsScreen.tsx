@@ -48,7 +48,7 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
-import { comparePlain, songsToCount, type PlainSongSort } from '../utils/songCounting';
+import { comparePlain, songsCountBehind, songsToCount, type PlainSongSort } from '../utils/songCounting';
 
 const NO_SONGS: Song[] = [];
 /** Songs counted at a time before the screen gets to draw */
@@ -238,7 +238,7 @@ export default function SongsScreen() {
   // takes a moment with many songs, so they're counted a few songs at a time, in the order the list shows
   // them. The screen is drawn out of sight as the app opens (AppNavigator mounts it with Learn), so a few
   // songs at a time keeps the launch review answering quickly meanwhile, and every card is whole by the
-  // time Songs is opened. Opened before that (or drawn first when opened), the songs that fill the
+  // time Songs is opened. While a screen other than Learn shows, the counting waits. Opened before that (or drawn first when opened), the songs that fill the
   // screen are counted before its first frame, so its cards never show cut down first. Sorting by
   // progress waits for them all, so the list doesn't jump.
   const [statsCount, setStatsCount] = useState(() => (navigation.isFocused() ? FIRST_COUNTED : 0));
@@ -251,6 +251,8 @@ export default function SongsScreen() {
     songsShownRef.current = navigation.isFocused();
     const offFocus = navigation.addListener('focus', () => {
       songsShownRef.current = true;
+      // Opened while the counting waited: the songs that fill the screen are counted at once
+      setStatsCount((count) => Math.max(count, FIRST_COUNTED));
       redrawShown();
     });
     const offBlur = navigation.addListener('blur', () => {
@@ -264,9 +266,16 @@ export default function SongsScreen() {
   const heldListRef = useRef<React.ReactElement | null>(null);
   useEffect(() => {
     if (statsCount >= songs.length) return;
-    const timer = setTimeout(() => setStatsCount((count) => count + STATS_CHUNK), 0);
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const tabs = navigation.getState();
+      // Another screen is busy with its own work: ask again in a moment (LYR-489)
+      if (!songsCountBehind(tabs.routes[tabs.index]?.name)) timer = setTimeout(step, 500);
+      else setStatsCount((count) => count + STATS_CHUNK);
+    };
+    timer = setTimeout(step, 0);
     return () => clearTimeout(timer);
-  }, [statsCount, songs.length]);
+  }, [statsCount, songs.length, navigation]);
   const needsStats = sortMode === 'progress' || sortMode === 'nextToLearn';
   const statsSongs = useMemo(() => {
     if (needsStats || statsCount >= songs.length) return songs;

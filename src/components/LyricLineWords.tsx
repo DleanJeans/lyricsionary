@@ -158,7 +158,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   // The frame around a selected, picked or dragged over word (LYR-463), put in a box that hugs the word's text
   const spaceWidth = fontSize * (wideWordSpacing ? 0.9 : 0.35);
   // `edges`: the punctuation and footnote mark around the word, kept outside the frame
-  const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle }): ReactNode =>
+  const outline = (ink: Ink, selected: boolean, edges?: { leading?: string; trailing?: string; textStyle?: TextStyle; part?: number; parts?: number }): ReactNode =>
     picks || selected ? (
       <WordOutline picks={picks} word={ink.word} line={lineIndex} token={ink.token} selected={selected} height={lineH} reach={input.justifyGap ?? spaceWidth} rtl={isRtlSong} padding={framePadding} {...edges} />
     ) : null;
@@ -542,7 +542,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
                         );
                       })}
                       </Text>
-                      {outline(partInks[pi], selectedParts[pi], { leading: pi === 0 ? leading : '', trailing: pi === elisionParts.length - 1 ? trailing : '', textStyle: { ...font, fontSize, lineHeight: lineH } })}
+                      {outline(partInks[pi], selectedParts[pi], { part: pi, parts: elisionParts.length, leading: pi === 0 ? leading : '', trailing: pi === elisionParts.length - 1 ? trailing : '', textStyle: { ...font, fontSize, lineHeight: lineH } })}
                     </View>
                   );
                 })}

@@ -276,3 +276,12 @@ describe('the sentence a voice is reading (LYR-419)', () => {
     expect(count(draw([], { picks, inline: true }))).toEqual([0, 0]);
   });
 });
+
+describe('the frames of an elided word dragged over (LYR-498)', () => {
+  it('are open towards each other, so no border stands between the pieces', () => {
+    const picks = createWordPicks<string>();
+    picks.drag({ line: 0, from: 2, to: 2 });
+    expect(outlineShape(picks, "l'", 0, 2, false, 0, 2)).toBe(' after');
+    expect(outlineShape(picks, 'essence', 0, 2, false, 1, 2)).toBe('before ');
+  });
+});

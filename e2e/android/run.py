@@ -14,6 +14,7 @@ import traceback
 
 import device
 import fixtures
+import press
 from device import find, screen, shell, tap, wait
 
 notes = []
@@ -357,6 +358,11 @@ def test_streaks():
     device.back()
     device.stop()
     device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
+
+
+def test_press():
+    """LYR-578: every button Android can list, pressed. Only runs when named, and nightly."""
+    press.run(note)
 
 
 def test_linemenu():
@@ -912,13 +918,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press') and name not in only:
             continue
         notes.clear()
         started = time.time()

@@ -29,6 +29,7 @@ class Node:
         self.desc = element.get('content-desc', '')
         x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', element.get('bounds', '[0,0][0,0]')))
         self.x1, self.y1, self.x2, self.y2 = x1, y1, x2, y2
+        self.clickable = element.get('clickable') == 'true' and element.get('enabled') != 'false'
 
     @property
     def center(self):

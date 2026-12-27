@@ -1,6 +1,7 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { create } from 'zustand';
+import SlidingView, { slideFrom } from '../components/SlidingView';
 import { SCREEN_PADDING } from '../utils/sheetInset';
 import { TAB_SLIDE_MS } from '../hooks/useTabSlide';
 import { librarySeeThrough, librarySlideBetween, libraryPlace, type LibrarySlide } from '../utils/librarySlide';
@@ -49,30 +50,35 @@ export const useLibrarySeeThrough = (route: string) => useSlide((s) => librarySe
 /** Whether this list is sliding away: its header hides, as the picked list's stays put in the same place */
 export const useLibraryLeaving = (route: LibraryRoute) => useSlide((s) => s.slide?.from === route);
 
+/** Where a list starts a slide from and goes to, or its own place with no slide */
+function placed(slide: LibrarySlide | null, route: LibraryRoute) {
+  const { width } = useSlide.getState();
+  const [start, end] = slide && width ? tabSlideRange(libraryPlace(slide.from), libraryPlace(slide.to), libraryPlace(route), width) : [0, 0];
+  const x = slideFrom(start);
+  return { slide, x, end, style: [styles.fill, { transform: [{ translateX: x }] }] };
+}
+
 /** What a Library screen shows under the header: the part that slides */
 export function LibrarySlideBody({ route, children }: { route: LibraryRoute; children: React.ReactNode }) {
   const slide = useSlide((s) => (s.slide?.from === route || s.slide?.to === route ? s.slide : null));
   // Each list moves a value of its own, started once it is on the screen: started by the tabs, before the lists had
-  // the value, Android's native driver never moved them
-  const x = useRef(new Animated.Value(0)).current;
+  // the value, Android's native driver never moved them. A new one for each slide, and for the end of it, when the
+  // list left goes back to its place after the tabs have hidden it (LYR-584)
+  const [at, setAt] = useState(() => placed(slide, route));
+  if (at.slide !== slide) setAt(placed(slide, route));
   useLayoutEffect(() => {
-    if (!slide) return;
-    const { width } = useSlide.getState();
-    if (!width) {
-      if (slide.to === route) arrived();
+    if (!at.slide) return;
+    const picked = at.slide.to === route;
+    if (!useSlide.getState().width) {
+      if (picked) arrived();
       return;
     }
-    const [start, end] = tabSlideRange(libraryPlace(slide.from), libraryPlace(slide.to), libraryPlace(route), width);
-    x.setValue(start);
-    const run = Animated.timing(x, { toValue: end, duration: TAB_SLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
+    const run = Animated.timing(at.x, { toValue: at.end, duration: TAB_SLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
     run.start(({ finished }) => {
-      if (finished && slide.to === route) arrived();
+      if (finished && picked) arrived();
     });
-    return () => {
-      run.stop();
-      x.setValue(0);
-    };
-  }, [slide, route, x]);
+    return () => run.stop();
+  }, [at, route]);
   return (
     <View
       style={styles.body}
@@ -81,7 +87,7 @@ export function LibrarySlideBody({ route, children }: { route: LibraryRoute; chi
       // The four are the same size, so one width does: a screen not yet drawn has none
       onLayout={(e) => e.nativeEvent.layout.width > 0 && useSlide.setState({ width: e.nativeEvent.layout.width })}
     >
-      <Animated.View style={[styles.fill, { transform: [{ translateX: x }] }]}>{children}</Animated.View>
+      <SlidingView style={at.style}>{children}</SlidingView>
     </View>
   );
 }

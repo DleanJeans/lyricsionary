@@ -259,7 +259,7 @@ def test_drag():
 
 
 def guess_shots(where, name, answer):
-    """Films the saved word's card guessing, with the keyboard up, then the answer moving into its result."""
+    """Shoots the saved word's card guessing, with the keyboard up, then, with motion on, the answer's result."""
     spots = {}
 
     def press(key, pattern, pause):
@@ -302,16 +302,11 @@ def guess_shots(where, name, answer):
     # The app reads reduced motion from this setting as it starts
     shell('settings put global transition_animation_scale 1')
     open_guess()
-    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', f'/sdcard/{name}.mp4'])
-    time.sleep(3)
     press('input', r'Your answer', 4)
     shell(f'input text {answer}')
     time.sleep(3)
-    press('check', r'Check answer', 5)
-    shell('pkill -INT screenrecord', check=False)
-    film.wait(timeout=60)
-    time.sleep(2)
-    device.adb('pull', f'/sdcard/{name}.mp4', os.path.join(device.OUT, f'{name}.mp4'))
+    # Not filmed: recording the screen through Check brought the emulator itself down
+    press('check', r'Check answer', 6)
     device.screenshot(f'{name}-result')
     alive(f'the guess in a {where}')
     device.stop()

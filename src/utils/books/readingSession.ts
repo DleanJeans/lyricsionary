@@ -8,6 +8,16 @@ export interface ReadingSession {
   /** When the reader was last in use, paused or not */
   lastAt: number;
   paused: boolean;
+  /** `ms` by the device that counted it, so two devices' time adds up when synced (LYR-556) */
+  parts?: Record<string, number>;
+  /** When it was last paused or resumed: the newer of two devices' wins */
+  toggledAt?: number;
+}
+
+/** The session as it's saved and synced: `endedAt` is the last End session, on any device */
+export interface ReadingTimer {
+  session: ReadingSession | null;
+  endedAt: number;
 }
 
 /** After this long away from the reader, opening it again is a new session */
@@ -23,18 +33,28 @@ export const isSessionOver = (session: ReadingSession, now: number) => now - ses
 /** The time since the session was last counted, as far as it can count by itself */
 const sinceCounted = (session: ReadingSession, now: number, most: number) => (session.paused ? 0 : Math.max(0, Math.min(now - session.lastAt, most)));
 
+const sum = (parts: Record<string, number>) => Object.values(parts).reduce((a, b) => a + b, 0);
+
+/** The session with its time set to `ms`, the difference counted as `device`'s */
+function withTime(session: ReadingSession, ms: number, device: string | undefined): ReadingSession {
+  if (!device) return { ...session, ms };
+  const parts = session.parts ?? (session.ms > 0 ? { [device]: session.ms } : {});
+  const added = ms - session.ms;
+  return { ...session, ms, parts: added > 0 ? { ...parts, [device]: (parts[device] ?? 0) + added } : parts };
+}
+
 /** The session after the reader was in use for another `elapsed` ms; a new one when there's none or the last is over */
-export function countReading(session: ReadingSession | null, elapsed: number, now: number): ReadingSession {
+export function countReading(session: ReadingSession | null, elapsed: number, now: number, device?: string): ReadingSession {
   if (!session || isSessionOver(session, now)) return { startedAt: now, ms: 0, lastAt: now, paused: false };
-  return { ...session, ms: session.ms + sinceCounted(session, now, elapsed), lastAt: now };
+  return { ...withTime(session, session.ms + sinceCounted(session, now, elapsed), device), lastAt: now };
 }
 
 /** The time read so far, moving on between counts so a clock can show seconds */
 export const sessionMs = (session: ReadingSession | null, now: number) =>
   !session || isSessionOver(session, now) ? 0 : session.ms + sinceCounted(session, now, SESSION_TICK_MS);
 
-export function setSessionPaused(session: ReadingSession, paused: boolean, now: number): ReadingSession {
-  return { ...session, ms: sessionMs(session, now), lastAt: now, paused };
+export function setSessionPaused(session: ReadingSession, paused: boolean, now: number, device?: string): ReadingSession {
+  return { ...withTime(session, sessionMs(session, now), device), lastAt: now, paused, toggledAt: now };
 }
 
 /** Whether the goal was reached between two counts; a goal set below the time already read isn't announced */
@@ -66,14 +86,62 @@ export const sessionWords = (words: WordEntry[], startedAt: number | undefined) 
     ? []
     : words.filter((w) => (w.savedAt ?? 0) >= startedAt && w.contexts.some((c) => c.bookId)).sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0));
 
-/** A session kept from before the app closed; null for a broken save or one that's over */
-export function readSession(json: string | null, now: number): ReadingSession | null {
+/** One key order, so the same timer is the same text on every device and doesn't sync back and forth */
+export function timerText({ session: s, endedAt }: ReadingTimer): string {
+  const parts = s?.parts && Object.fromEntries(Object.entries(s.parts).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const session = s && { startedAt: s.startedAt, ms: s.ms, lastAt: s.lastAt, paused: s.paused, parts: parts || undefined, toggledAt: s.toggledAt };
+  return JSON.stringify({ session, endedAt });
+}
+
+function readOne(s: any): ReadingSession | null {
+  if (!s || ![s.startedAt, s.ms, s.lastAt].every((n) => typeof n === 'number')) return null;
+  const session: ReadingSession = { startedAt: s.startedAt, ms: s.ms, lastAt: s.lastAt, paused: s.paused === true };
+  if (s.parts && typeof s.parts === 'object') session.parts = s.parts;
+  if (typeof s.toggledAt === 'number') session.toggledAt = s.toggledAt;
+  return session;
+}
+
+/** A saved timer, or a session saved before it synced; empty for a broken save */
+export function readTimer(json: string | null): ReadingTimer {
   try {
-    const s = json ? JSON.parse(json) : null;
-    if (!s || ![s.startedAt, s.ms, s.lastAt].every((n) => typeof n === 'number')) return null;
-    const session = { startedAt: s.startedAt, ms: s.ms, lastAt: s.lastAt, paused: s.paused === true };
-    return isSessionOver(session, now) ? null : session;
+    const t = json ? JSON.parse(json) : null;
+    if (t && 'endedAt' in t) return { session: readOne(t.session), endedAt: Number(t.endedAt) || 0 };
+    return { session: readOne(t), endedAt: 0 };
   } catch {
-    return null;
+    return { session: null, endedAt: 0 };
   }
+}
+
+/**
+ * Two devices' timers as one. The same sitting (less than the new-session wait apart) adds up what each
+ * device counted, never the same device's twice; otherwise the one read last goes on. One ended on either
+ * device is gone, unless it was read on after that
+ */
+export function mergeTimers(a: ReadingTimer, b: ReadingTimer): ReadingTimer {
+  const endedAt = Math.max(a.endedAt, b.endedAt);
+  const [x, y] = [a.session, b.session].map((s) => (s && s.lastAt > endedAt ? s : null));
+  if (!x || !y) return { session: x ?? y, endedAt };
+  const newer = y.lastAt > x.lastAt ? y : x;
+  const sameSitting = x.startedAt <= y.lastAt + NEW_SESSION_AFTER_MS && y.startedAt <= x.lastAt + NEW_SESSION_AFTER_MS;
+  if (!sameSitting) return { session: newer, endedAt };
+  const parts: Record<string, number> = { ...x.parts };
+  for (const [device, ms] of Object.entries(y.parts ?? {})) parts[device] = Math.max(parts[device] ?? 0, ms);
+  const toggled = (y.toggledAt ?? 0) > (x.toggledAt ?? 0) ? y : x;
+  return {
+    session: {
+      startedAt: Math.min(x.startedAt, y.startedAt),
+      // A session with nothing counted yet has no parts
+      ms: Math.max(sum(parts), x.ms, y.ms),
+      lastAt: newer.lastAt,
+      paused: toggled.toggledAt ? toggled.paused : newer.paused,
+      parts,
+      toggledAt: toggled.toggledAt,
+    },
+    endedAt,
+  };
+}
+
+/** A timer read from storage, without a session that's over */
+export function currentTimer({ session, endedAt }: ReadingTimer, now: number): ReadingTimer {
+  return { session: session && !isSessionOver(session, now) ? session : null, endedAt };
 }

@@ -24,8 +24,11 @@ const DEVICE_ONLY_KEYS = [
   '@lyricsionary_sync_state',
   '@lyricsionary_usage_languages',
   '@lyricsionary_usage_kinds',
-  // The book reader's session still going (LYR-357)
+  // The book reader's session still going (LYR-357), its synced form, and each device's time (LYR-556)
   '@lyricsionary_reading_session',
+  '@lyricsionary_reading_timer',
+  '@lyricsionary_usage_devices',
+  '@lyricsionary_device_id',
   // Books go in the backup's own `books` part, with their text and cover, which are files on this device
   '@lyricsionary_books',
   '@lyricsionary_app_mode',

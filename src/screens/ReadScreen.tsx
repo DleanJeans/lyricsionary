@@ -127,7 +127,8 @@ import { lineBlockHover } from '../utils/lineBlockHover';
 import { useBesideSentences } from '../store/useBesideSentences';
 // Held while another screen shows, so word changes elsewhere don't draw the hidden reader again (LYR-304)
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { markReading, setStudyLanguage } from '../services/usageTime';
+import { markReading, setStudyLanguage, shareTime } from '../services/usageTime';
+import { lookForTimerElsewhere } from '../services/sync/cloudSync';
 import ListenBar, { BackToVoice, ListenCorner, ListenSettings } from '../components/ListenBar';
 import ListenSpeedDialog from '../components/ListenSpeedDialog';
 import { useBookListening } from '../hooks/useBookListening';
@@ -562,9 +563,13 @@ export default function ReadScreen() {
   useEffect(() => {
     if (focused) setStudyLanguage(bookLanguage);
   }, [focused, bookLanguage]);
-  // Opening the reader starts the reading session, or goes on with it (LYR-357)
+  // Opening the reader starts the reading session, or goes on with it (LYR-357). The time read goes to
+  // the other devices on leaving it, and theirs is looked for on opening it (LYR-556)
   useEffect(() => {
-    if (focused) markReading();
+    if (!focused) return;
+    markReading();
+    lookForTimerElsewhere();
+    return shareTime;
   }, [focused]);
   const timerWhenHidden = useBookSettings((s) => s.timerWhenHidden);
   const ignoredWords = useStoreWhileShown((s) => s.ignoredWords);

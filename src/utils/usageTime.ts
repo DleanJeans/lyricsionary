@@ -110,3 +110,35 @@ export function studyKindOf(route: string | undefined, lyricsShown: boolean, las
   if (route === 'Learn') return lyricsShown ? 'lyrics' : null;
   return route === 'WordLookup' ? last : null;
 }
+
+/** What one device counted: in all, by language, and by what it was spent on */
+export type DeviceUsage = { all?: UsageLog; languages?: LanguageUsageLog; kinds?: KindUsageLog };
+
+/** Usage by the device that counted it, and `before`: what was counted before devices were told apart (LYR-556) */
+export type UsageSources = Record<string, DeviceUsage>;
+
+function addInto(into: Record<string, any>, from: Record<string, any>) {
+  for (const [key, value] of Object.entries(from)) {
+    if (typeof value === 'number') into[key] = (typeof into[key] === 'number' ? into[key] : 0) + value;
+    else if (value && typeof value === 'object') addInto((into[key] ??= {}), value);
+  }
+}
+
+/** Every device's time added up */
+export function sumUsage(sources: UsageSources): Required<DeviceUsage> {
+  const total: Required<DeviceUsage> = { all: {}, languages: {}, kinds: {} };
+  for (const source of Object.values(sources)) addInto(total, source);
+  return total;
+}
+
+/** The sources as text, without days older than the logs keep, in one key order so devices don't sync it back and forth */
+export function usageSourcesText(sources: UsageSources, now: number): string {
+  const oldest = new Date(now);
+  oldest.setDate(oldest.getDate() - KEEP_DAYS);
+  const cutoff = localDay(oldest.getTime());
+  return JSON.stringify(sources, (key, value) => {
+    if (/^\d{4}-\d\d-\d\d$/.test(key) && key <= cutoff) return undefined;
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]]));
+  });
+}

@@ -23,6 +23,7 @@ vi.mock('../src/navigation/navigationRef', () => ({ navigationRef: { isReady: ()
 vi.mock('../src/store/useStore', () => ({ useStore: { getState: () => ({ songs: [], currentSongId: null }), subscribe: () => () => {} } }));
 const reading = vi.hoisted(() => ({ counted: 0, calls: 0, idle: false }));
 vi.mock('../src/store/useReadingSession', () => ({
+  READING_TIMER_KEY: '@lyricsionary_reading_timer',
   useReadingSession: { getState: () => ({ load: async () => {}, save: async () => {}, setIdle: (on: boolean) => (reading.idle = on), count: (ms: number) => (reading.calls++, (reading.counted += ms), true) }) },
 }));
 

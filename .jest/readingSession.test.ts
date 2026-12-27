@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { countReading, formatClock, goalPercent, goalReached, NEW_SESSION_AFTER_MS, readSession, sessionMs, sessionWords, setSessionPaused, spokenTime } from '../src/utils/books/readingSession';
+import { countReading, formatClock, goalPercent, goalReached, NEW_SESSION_AFTER_MS, readTimer, currentTimer, sessionMs, sessionWords, setSessionPaused, spokenTime } from '../src/utils/books/readingSession';
 import { readBookSettings } from '../src/utils/books/readSettings';
 import { readerBackStep } from '../src/utils/books/readerHeader';
 
 const T = 1_800_000_000_000;
 const MIN = 60_000;
+
+const readSession = (json: string, now: number) => currentTimer(readTimer(json), now).session;
 
 describe('reading session (LYR-357)', () => {
   it('starts by itself and counts the time the reader is in use', () => {

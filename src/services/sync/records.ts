@@ -1,3 +1,5 @@
+import { mergeTimers, readTimer, timerText } from '../../utils/books/readingSession';
+import { usageSourcesText } from '../../utils/usageTime';
 import { mergeSnippets } from '../../utils/snippets/snippets';
 import type { Book, Song, WordEntry, WordEvent, Snippet } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
@@ -60,6 +62,9 @@ export const SYNCED_KEYS = [
   'usage_time',
   'usage_languages',
   'usage_kinds',
+  // Each device's time on its own, so they add up, and the reader's session timer (LYR-556)
+  'usage_devices',
+  'reading_timer',
   // Words by language and skill at the end of each day, for the growth graphs (LYR-432)
   'level_history',
   // Words a day per language for streaks, and the languages whose streak is hidden
@@ -292,6 +297,12 @@ export function mergeReviewProgress(local: SavedReviewText, remote: SavedReviewT
   return at(remote) > at(local) ? 'remote' : 'local';
 }
 
+/**
+ * Time is merged even when only the cloud changed: two devices can send at once, and the second send
+ * would otherwise take the first device's time out for good (LYR-556)
+ */
+const holdsDeviceTime = (r: SyncRecord) => r.kind === 'key' && (r.id === 'usage_devices' || r.id === 'reading_timer');
+
 /** The record to keep when both this device and the cloud changed it since the last sync */
 export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
   // An edit beats a delete
@@ -315,6 +326,12 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'key' && local.id === 'drive_inbox_seen') {
       const both = [...new Set([...(JSON.parse(remote.data) as string[]), ...(JSON.parse(local.data) as string[])])];
       return { kind: local.kind, id: local.id, data: JSON.stringify(both) };
+    }
+    if (local.kind === 'key' && local.id === 'reading_timer') {
+      return { kind: local.kind, id: local.id, data: timerText(mergeTimers(readTimer(local.data), readTimer(remote.data))) };
+    }
+    if (local.kind === 'key' && local.id === 'usage_devices') {
+      return { kind: local.kind, id: local.id, data: usageSourcesText(mergeUsage(JSON.parse(remote.data), JSON.parse(local.data)), Date.now()) };
     }
     // Picked sentences of a book's version (LYR-237): both devices' picks, this device's where both picked one
     if (local.kind === 'key' && local.id === 'beside_sentence_picks') {
@@ -369,7 +386,7 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
     // would keep the "edit" and bring the deleted record back.
     if (lastHash === remoteHash) continue;
     const changedHere = lastHash !== myHash;
-    const keep = changedHere || losesNewerText(mine, r) ? mergeRecord(mine, r) : r;
+    const keep = changedHere || losesNewerText(mine, r) || holdsDeviceTime(mine) ? mergeRecord(mine, r) : r;
     if (hashText(keep.data) !== myHash) {
       apply.push(keep);
       if (keep.data === null) final.delete(id);
@@ -378,6 +395,9 @@ export function planSync(local: SyncRecord[], remote: SyncRecord[], lastHashes: 
     if (hashText(keep.data) === remoteHash) {
       settled.add(id);
       hashes[id] = remoteHash;
+    } else if (holdsDeviceTime(keep)) {
+      // The cloud lacks some of this device's time: send it, changed here or not
+      delete hashes[id];
     }
   }
 

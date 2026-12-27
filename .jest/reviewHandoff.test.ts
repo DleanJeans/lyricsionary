@@ -135,8 +135,8 @@ describe('LYR-204: an unfinished review syncs between mobile and web', () => {
 
   it('looks for a review moved on the other device when coming back to the app soon after a sync', () => {
     const sync = src('src/services/sync/cloudSync.ts');
-    expect(sync).toMatch(/if \(appState === 'active'\) void lookForReviewElsewhere\(\);/);
-    expect(sync).toMatch(/window\.addEventListener\('focus', \(\) => void lookForReviewElsewhere\(\)\)/);
+    expect(sync).toMatch(/if \(appState === 'active'\) lookElsewhere\(\);/);
+    expect(sync).toMatch(/window\.addEventListener\('focus', lookElsewhere\)/);
     expect(src('App.tsx')).toMatch(/onSyncedReview\(\(change\) => void takeOverSyncedReview\(change/);
   });
 

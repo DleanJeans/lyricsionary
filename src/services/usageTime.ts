@@ -1,31 +1,40 @@
 import { useEffect, useState } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useReadingSession } from '../store/useReadingSession';
+import { READING_TIMER_KEY, useReadingSession } from '../store/useReadingSession';
 import { useStore } from '../store/useStore';
 import { navigationRef } from '../navigation/navigationRef';
 import { isReadingAloud, lastTouchedAt, markTouched } from '../utils/inUse';
 import { SESSION_TICK_MS } from '../utils/books/readingSession';
-import { addLanguageUsage, addUsage, countedTime, isIdle, languageTotals, studyKindOf, usageTotals, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog } from '../utils/usageTime';
+import { addLanguageUsage, addUsage, countedTime, isIdle, languageTotals, studyKindOf, sumUsage, usageSourcesText, usageTotals, type DeviceUsage, type KindUsageLog, type LanguageUsageLog, type StudyKind, type UsageLog, type UsageSources } from '../utils/usageTime';
 import { mergeUsage } from './sync/records';
-import { loadFailed, noteLoaded, noteLoadFailed } from './storageWrites';
+import { loadFailed, noteLoaded, noteLoadFailed, notifyStored } from './storageWrites';
+import { deviceId } from './deviceId';
 
-// Per install, so it's left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
+// Left out of exports and imports (see DEVICE_ONLY_KEYS in backup.ts)
+/** Each device's own time, synced and added up (LYR-556). The three keys below are only read since */
+export const USAGE_DEVICES_KEY = '@lyricsionary_usage_devices';
 export const USAGE_KEY = '@lyricsionary_usage_time';
 export const LANGUAGE_USAGE_KEY = '@lyricsionary_usage_languages';
 export const KIND_USAGE_KEY = '@lyricsionary_usage_kinds';
 const SAVE_EVERY_MS = 60_000;
+/** While reading, the time goes to the other devices this often, not with every save */
+const SHARE_EVERY_MS = 5 * 60_000;
+/** Less than this counted since the last share isn't worth a sync on leaving the app */
+const SHARE_AT_LEAST_MS = 30_000;
 /** Short, so the idle limits and the reading session's clock are right to the second */
 const TICK_MS = SESSION_TICK_MS;
 
-let log: UsageLog = {};
+/** This device's time, and everyone else's as last synced */
+let own: Required<DeviceUsage> = { all: {}, languages: {}, kinds: {} };
+let others: UsageSources = {};
+/** Counted since the time was last sent to the other devices */
+let unshared = 0;
+let sharedAt = 0;
 let loaded: Promise<void> | null = null;
 /** The app is in the foreground */
 let active = false;
 
-let languageLog: LanguageUsageLog = {};
-let kindLog: KindUsageLog = {};
-let languageDirty = false;
 let studyKind: StudyKind | null = null;
 /** Set by Learn while it shows a song's lyrics, not a review or Write */
 let lyricsShown = false;
@@ -51,21 +60,20 @@ export function markReading() {
   if (studyKind === 'books') useReadingSession.getState().count(0, Date.now());
 }
 
-/** Merges the saved logs into the ones in memory, keeping the larger time for each day (and language) */
+const sources = async (): Promise<UsageSources> => ({ ...others, [await deviceId()]: own });
+const totals = () => sumUsage({ ...others, own });
+
+/** Merges the saved time into what's in memory, keeping the larger for each device, day and language */
 const readSaved = () =>
-  Promise.all([AsyncStorage.getItem(USAGE_KEY), AsyncStorage.getItem(LANGUAGE_USAGE_KEY), AsyncStorage.getItem(KIND_USAGE_KEY)])
-    .then(([raw, rawLanguages, rawKinds]) => {
-      if (rawKinds) kindLog = mergeUsage(kindLog as Record<string, unknown>, JSON.parse(rawKinds)) as KindUsageLog;
-      const saved = raw ? (JSON.parse(raw) as UsageLog) : {};
+  Promise.all([deviceId(), ...[USAGE_DEVICES_KEY, USAGE_KEY, LANGUAGE_USAGE_KEY, KIND_USAGE_KEY].map((key) => AsyncStorage.getItem(key))])
+    .then(([id, rawDevices, raw, rawLanguages, rawKinds]) => {
+      const parse = (text: string | null) => (text ? JSON.parse(text) : {});
+      const { [id as string]: mine = {}, ...rest } = parse(rawDevices) as UsageSources;
+      // Time from before devices were told apart was already merged between them, so it's kept as one
+      const before = { all: parse(raw) as UsageLog, languages: parse(rawLanguages) as LanguageUsageLog, kinds: parse(rawKinds) as KindUsageLog };
       // Anything counted before the load finished is kept
-      for (const [day, ms] of Object.entries(saved)) if (typeof ms === 'number') log[day] = Math.max(log[day] ?? 0, ms);
-      const savedLanguages = rawLanguages ? (JSON.parse(rawLanguages) as LanguageUsageLog) : {};
-      for (const [day, languages] of Object.entries(savedLanguages)) {
-        for (const [language, ms] of Object.entries(languages ?? {})) {
-          const current = (languageLog[day] ??= {});
-          if (typeof ms === 'number') current[language] = Math.max(current[language] ?? 0, ms);
-        }
-      }
+      own = mergeUsage(own, mine) as Required<DeviceUsage>;
+      others = mergeUsage(mergeUsage(others, rest), { before }) as UsageSources;
       noteLoaded(USAGE_KEY);
     })
     // Not saved over until a read works (LYR-476)
@@ -77,7 +85,6 @@ const load = () => (loaded ??= readSaved());
 export async function reloadUsage() {
   await load();
   await readSaved();
-  languageDirty = false;
 }
 
 /** Adds the time since the last tick to the Total and the language being studied, without the idle part of it */
@@ -89,28 +96,34 @@ function tick() {
   if (studyKind === 'books') useReadingSession.getState().setIdle(isIdle(now, lastTouchedAt(), studyKind, isReadingAloud()));
   const counted = active ? countedTime(from, now, lastTouchedAt(), studyKind, isReadingAloud()) : 0;
   if (!counted) return;
-  log = addUsage(log, from, from + counted);
+  own.all = addUsage(own.all, from, from + counted);
+  unshared += counted;
   // The reader's session counts with it, so Books time and the session agree; a paused one stops both
   if (studyKind === 'books' && !useReadingSession.getState().count(counted, now)) return;
   if (!studyLanguage) return;
-  languageLog = addLanguageUsage(languageLog, studyLanguage, counted, now);
-  if (studyKind) kindLog = { ...kindLog, [studyKind]: addLanguageUsage(kindLog[studyKind] ?? {}, studyLanguage, counted, now) };
-  languageDirty = true;
+  own.languages = addLanguageUsage(own.languages, studyLanguage, counted, now);
+  if (studyKind) own.kinds = { ...own.kinds, [studyKind]: addLanguageUsage(own.kinds[studyKind] ?? {}, studyLanguage, counted, now) };
+  if (studyKind === 'books' && now - sharedAt >= SHARE_EVERY_MS) void shareTime();
 }
 
 /** Saves what's been counted */
-async function flush() {
+export async function saveTime() {
   await useReadingSession.getState().load();
   await useReadingSession.getState().save();
   await load();
   if (loadFailed(USAGE_KEY)) await readSaved();
   if (loadFailed(USAGE_KEY)) return;
-  await AsyncStorage.setItem(USAGE_KEY, JSON.stringify(log)).catch(() => {});
-  if (languageDirty) {
-    languageDirty = false;
-    await AsyncStorage.setItem(LANGUAGE_USAGE_KEY, JSON.stringify(languageLog)).catch(() => {});
-    await AsyncStorage.setItem(KIND_USAGE_KEY, JSON.stringify(kindLog)).catch(() => {});
-  }
+  await AsyncStorage.setItem(USAGE_DEVICES_KEY, usageSourcesText(await sources(), Date.now())).catch(() => {});
+}
+
+/** Tells cloud sync there's time to send. Called without waiting, so leaving the app sends it in the same go */
+export function shareTime() {
+  if (unshared < SHARE_AT_LEAST_MS) return;
+  unshared = 0;
+  sharedAt = Date.now();
+  // Sync saves the time itself before it reads it
+  notifyStored(USAGE_DEVICES_KEY);
+  notifyStored(READING_TIMER_KEY);
 }
 
 /** Counts the time the app is in use in the foreground; saved every minute and when it goes to the background */
@@ -126,13 +139,14 @@ export function useUsageTracker() {
       } else {
         tick();
         active = false;
-        void flush();
+        shareTime();
+        void saveTime();
       }
     };
     if (AppState.currentState === 'active') active = true;
     const subscription = AppState.addEventListener('change', onChange);
     const timer = setInterval(() => {
-      if (active) void flush();
+      if (active) void saveTime();
     }, SAVE_EVERY_MS);
     // Opening a song makes its language the one being studied
     const setFromSong = (id: string | null) => {
@@ -144,6 +158,7 @@ export function useUsageTracker() {
       if (state.currentSongId !== prev.currentSongId) setFromSong(state.currentSongId);
     });
     lastTick = Date.now();
+    sharedAt = lastTick;
     const tickTimer = setInterval(tick, TICK_MS);
     // On web, the wheel and keys touch nothing, and neither does a click in a dialog, which is outside the app's view
     const inputs = Platform.OS === 'web' && typeof document !== 'undefined' ? (['wheel', 'keydown', 'pointerdown'] as const) : [];
@@ -160,39 +175,40 @@ export function useUsageTracker() {
 
 /** Time in the app today and over the last 7 days */
 export function useUsageTime() {
-  const read = () => usageTotals(log, Date.now());
-  const [totals, setTotals] = useState(read);
+  const read = () => usageTotals(totals().all, Date.now());
+  const [shown, setShown] = useState(read);
   useEffect(() => {
     let alive = true;
-    void load().then(() => alive && setTotals(read()));
-    const timer = setInterval(() => setTotals(read()), 15_000);
+    void load().then(() => alive && setShown(read()));
+    const timer = setInterval(() => setShown(read()), 15_000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   }, []);
-  return totals;
+  return shown;
 }
 
 const readLanguages = () => {
   const now = Date.now();
-  const books = languageTotals(kindLog.books ?? {}, now);
-  const lyrics = languageTotals(kindLog.lyrics ?? {}, now);
+  const { languages, kinds } = totals();
+  const books = languageTotals(kinds.books ?? {}, now);
+  const lyrics = languageTotals(kinds.lyrics ?? {}, now);
   const of = (totals: typeof books, language: string) => totals.find((t) => t.language === language) ?? { today: 0, week: 0 };
-  return languageTotals(languageLog, now).map((l) => ({ ...l, books: of(books, l.language), lyrics: of(lyrics, l.language) }));
+  return languageTotals(languages, now).map((l) => ({ ...l, books: of(books, l.language), lyrics: of(lyrics, l.language) }));
 };
 
 /** Time per language today and over the last 7 days, the most time first, with its time in books and lyrics */
 export function useLanguageUsage() {
-  const [totals, setTotals] = useState(readLanguages);
+  const [shown, setShown] = useState(readLanguages);
   useEffect(() => {
     let alive = true;
-    void load().then(() => alive && setTotals(readLanguages()));
-    const timer = setInterval(() => setTotals(readLanguages()), 15_000);
+    void load().then(() => alive && setShown(readLanguages()));
+    const timer = setInterval(() => setShown(readLanguages()), 15_000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   }, []);
-  return totals;
+  return shown;
 }

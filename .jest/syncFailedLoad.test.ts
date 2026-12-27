@@ -56,7 +56,7 @@ vi.mock('../src/services/cloudAuth', () => ({ canSignIn: false, onCloudUser: () 
 vi.mock('../src/services/backup', () => ({ createBackup: async () => ({}) }));
 vi.mock('../src/services/backupFile', () => ({ saveSafetyCopy: () => {} }));
 vi.mock('../src/services/adoptContexts', () => ({ adoptOrphanedContexts: async () => {} }));
-vi.mock('../src/services/usageTime', () => ({ reloadUsage: async () => {} }));
+vi.mock('../src/services/usageTime', () => ({ reloadUsage: async () => {}, saveTime: async () => {} }));
 vi.mock('../src/services/bookText', () => ({ saveBookText: async () => {}, loadBookText: async () => null, deleteBookText: async () => {}, deleteBookFileRef: async () => {} }));
 vi.mock('../src/services/bookCover', () => ({ saveBookCover: async () => {}, loadBookCover: async () => null, deleteBookCover: async () => {} }));
 

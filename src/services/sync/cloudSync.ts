@@ -16,7 +16,8 @@ import { flushWrites, hasLoaded, onPersist, persist } from '../storageWrites';
 import { forgetHashes, SYNC_STATE_KEY } from './wiped';
 import { firestore } from '../firebase';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
-import { reloadUsage } from '../usageTime';
+import { reloadUsage, saveTime } from '../usageTime';
+import { useReadingSession } from '../../store/useReadingSession';
 import { reloadPersistedKeys } from '../../hooks/usePersistedState';
 import { BESIDE_PICKS_KEY, useBesideSentences } from '../../store/useBesideSentences';
 import { createBackup } from '../backup';
@@ -308,6 +309,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
       keys.some((r) => r.id.startsWith('book_settings')) ? useBookSettings.getState().reload() : undefined,
       store.loadActivity(),
       reloadUsage(),
+      keys.some((r) => r.id === 'reading_timer') ? useReadingSession.getState().reload() : undefined,
       reloadPersistedKeys(keys.map((r) => KEY_PREFIX + r.id)),
       // Picked sentences of a book's version (LYR-237), so another device's picks show at once
       keys.some((r) => KEY_PREFIX + r.id === BESIDE_PICKS_KEY) ? useBesideSentences.getState().reload() : undefined,
@@ -316,6 +318,8 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
 }
 
 async function readLocalRecords(): Promise<SyncRecord[]> {
+  // The time counted since its last save goes too
+  await saveTime();
   await flushWrites();
   const entries = await AsyncStorage.multiGet(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
   const keys: Record<string, string | null> = {};
@@ -446,30 +450,40 @@ function syncSoon() {
 }
 
 const REVIEW_DOC = docId('key', REVIEW_PROGRESS_SYNC_ID);
-/** The quick look at the cloud's review, at most this often */
-const REVIEW_LOOK_MS = 10_000;
-let lastReviewLook = 0;
+const TIMER_DOC = docId('key', 'reading_timer');
+/** The quick look at one of the cloud's records, at most this often */
+const LOOK_MS = 10_000;
+const lastLooks: Record<string, number> = {};
 
-/**
- * Coming back to the app (or, on the web, to its window) soon after a sync doesn't sync again, but a review
- * may have moved on another device meanwhile: one document read tells, and only then does it sync (LYR-204)
- */
-async function lookForReviewElsewhere(): Promise<void> {
+async function lookFor(id: string): Promise<void> {
   const user = useSyncStatus.getState().user;
   const now = Date.now();
-  if (!user || running || now - lastReviewLook < REVIEW_LOOK_MS) return;
-  lastReviewLook = now;
+  if (!user || running || now - (lastLooks[id] ?? 0) < LOOK_MS) return;
+  lastLooks[id] = now;
   try {
-    const snap = await getDoc(doc(firestore(), 'users', user.uid, 'records', REVIEW_DOC));
+    const snap = await getDoc(doc(firestore(), 'users', user.uid, 'records', id));
     if (!snap.exists()) return;
     const v = snap.data();
     const cloudHash = hashText(v.deleted ? null : String(v.data));
     const state = await readState(user.uid);
-    if (cloudHash !== (state.hashes[REVIEW_DOC] ?? 'deleted')) void syncNow();
+    if (cloudHash !== (state.hashes[id] ?? 'deleted')) void syncNow();
   } catch {
     // Offline: the next sync brings it
   }
 }
+
+/**
+ * Coming back to the app (or, on the web, to its window) soon after a sync doesn't sync again, but a review
+ * may have moved on another device meanwhile, or the reading timer: one document read each tells, and only
+ * then does it sync (LYR-204, LYR-556)
+ */
+function lookElsewhere(): void {
+  void lookFor(REVIEW_DOC);
+  void lookFor(TIMER_DOC);
+}
+
+/** The reader is opened: the session may have gone on, or ended, on another device */
+export const lookForTimerElsewhere = () => void lookFor(TIMER_DOC);
 
 let started = false;
 
@@ -512,7 +526,7 @@ export function startCloudSync(): void {
   AppState.addEventListener('change', (appState) => {
     if (!useSyncStatus.getState().user) return;
     if (!syncOnAppState(appState, scheduleState())) {
-      if (appState === 'active') void lookForReviewElsewhere();
+      if (appState === 'active') lookElsewhere();
       return;
     }
     if (changeTimer) clearTimeout(changeTimer);
@@ -520,7 +534,7 @@ export function startCloudSync(): void {
     void syncNow();
   });
   // The web page can stay visible while another window (or the phone) is used: coming back to it looks too
-  if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('focus', () => void lookForReviewElsewhere());
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('focus', lookElsewhere);
 
 }
 

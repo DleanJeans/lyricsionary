@@ -11,6 +11,8 @@ describe('Back from Word Details', () => {
     shown = undefined;
     setWordLookupScreen((params) => (shown = params), () => route);
   });
+  // Files without mocks share a worker, so the screen shown here would be the next file's too
+  afterAll(() => setWordLookupScreen(() => {}));
 
   it('returns to the screen it was opened over', () => {
     route = { name: 'Songs' };

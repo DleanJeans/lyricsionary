@@ -34,6 +34,7 @@ import {
   type StageWords,
 } from '../utils/celebration';
 import { SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
+import { holdLevelUps } from '../utils/earnedPoints';
 import PullDown from './PullDown';
 import { REVEAL, REVEAL_MS } from './Reveal';
 import { Text } from './Text';
@@ -55,14 +56,14 @@ const ARMED_MS = 5000;
 let curves: { back: unknown; out: unknown } | undefined;
 const ease = () => (curves ??= { back: cubicBezier(0.3, 1.6, 0.5, 1), out: cubicBezier(0.2, 0.8, 0.3, 1) });
 
-type Moves = [at: number, pose: Pose, easing?: unknown][];
+export type Moves = [at: number, pose: Pose, easing?: unknown][];
 
 /** One moving piece. Its moves are read once, so drawing the screen again never starts it over */
-const Piece = React.memo(
-  function Piece({ total, moves, style, children }: { total: number; moves: Moves; style?: object; children?: React.ReactNode }) {
+export const Piece = React.memo(
+  function Piece({ total, moves, style, touches = false, children }: { total: number; moves: Moves; style?: object; /** What's in it can be pressed */ touches?: boolean; children?: React.ReactNode }) {
     const [anim] = useState(() => track(total, moves));
     return (
-      <Animated.View pointerEvents="none" style={[style, anim as object]}>
+      <Animated.View pointerEvents={touches ? 'box-none' : 'none'} style={[style, anim as object]}>
         {children}
       </Animated.View>
     );
@@ -71,7 +72,7 @@ const Piece = React.memo(
 );
 
 /** Dots flying out in a ring: one piece that grows, not one for each dot */
-function Burst({ total, at, x, y, r, color, dots = 7 }: { total: number; at: number; x: number; y: number; r: number; color: string; dots?: number }) {
+export function Burst({ total, at, x, y, r, color, dots = 7 }: { total: number; at: number; x: number; y: number; r: number; color: string; dots?: number }) {
   return (
     <Piece total={total} style={{ position: 'absolute', left: x - r, top: y - r, width: r * 2, height: r * 2 }} moves={[[at, { s: 0.15, o: 0 }], [at + 60, { s: 0.35, o: 1 }], [at + 300, { s: 0.85, o: 1 }], [at + 480, { s: 1, o: 0 }]]}>
       {Array.from({ length: dots }, (_, i) => {
@@ -303,8 +304,8 @@ function Unit({ skill, word, meaning, total, start, end, home, flies, iconOnly, 
   );
 }
 
-type Box = { x: number; y: number; width: number; height: number };
-const measure = (node: View | null | undefined) =>
+export type Box = { x: number; y: number; width: number; height: number };
+export const measure = (node: View | null | undefined) =>
   new Promise<Box | null>((done) => {
     if (!node?.measureInWindow) return done(null);
     node.measureInWindow((x, y, width, height) => done(width > 0 && height > 0 ? { x, y, width, height } : null));
@@ -369,12 +370,12 @@ export function CoveredByStage({ playing, style, children }: { /** What's on it 
 }
 
 /** Confetti thrown from a point, falling over a width */
-export function Confetti({ x, y, width, at = 0, total = WORD_MS, up = 1 }: { x: number; y: number; width: number; at?: number; total?: number; up?: number }) {
+export function Confetti({ x, y, width, at = 0, total = WORD_MS, up = 1, colors = CONFETTI_COLORS }: { /** Six of them */ colors?: string[]; x: number; y: number; width: number; at?: number; total?: number; up?: number }) {
   const [pieces] = useState(() => confetti());
   return (
     <>
       {pieces.map((p, i) => (
-        <Piece key={i} total={total} style={{ position: 'absolute', left: x, top: y, width: p.size, height: p.dot ? p.size : p.size * 1.7, borderRadius: p.dot ? p.size / 2 : 1.5, backgroundColor: CONFETTI_COLORS[p.color] }} moves={fallPoses({ ...p, up: p.up * up }, 8 + p.to * (width - 16) - x, at) as Moves} />
+        <Piece key={i} total={total} style={{ position: 'absolute', left: x, top: y, width: p.size, height: p.dot ? p.size : p.size * 1.7, borderRadius: p.dot ? p.size / 2 : 1.5, backgroundColor: colors[p.color] }} moves={fallPoses({ ...p, up: p.up * up }, 8 + p.to * (width - 16) - x, at) as Moves} />
       ))}
     </>
   );
@@ -582,6 +583,8 @@ export function useTrackCelebration(from: WordEntry, entry: WordEntry, on: boole
     if (!active) return;
     const { stageEnd } = celebrationTimes(active);
     const skillsEnd = BARS_FULL_MS + stageEnd + STAGE_BACK_MS;
+    // A new CEFR level comes after it (LYR-580)
+    holdLevelUps(Date.now() + skillsEnd + (active.word ? WORD_MS : 0));
     const go = (part: 'skills' | 'word' | null) => () => setState((s) => (s?.active === active ? (part ? { active, part } : null) : s));
     const timers = [
       setTimeout(go('skills'), BARS_FULL_MS),

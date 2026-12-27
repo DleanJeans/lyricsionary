@@ -16,6 +16,7 @@ import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/them
 import { useStore } from '../store/useStore';
 import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
+import { answerUndone, pointsEarned } from '../utils/earnedPoints';
 import { BelowMark } from './MoreBelowScroll';
 import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
 import { bonusLabel, bonusSkips } from '../utils/quickBonus';
@@ -452,7 +453,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     const now = Date.now();
     const type = switchedHint && right ? undefined : quizType;
     const seconds = details.current?.seconds;
-    setPredicted({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds) });
+    const after = { ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds) };
+    setPredicted(after);
+    // Saved only as the quiz is left, but a new level shows with the answer (LYR-580)
+    pointsEarned({ before: [stored], after: [after] });
     setQuick(answerQuickNote(stored, type, right, hinted || slipped, now, seconds, askedMeaning));
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
@@ -538,6 +542,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   };
 
   const undo = () => {
+    answerUndone(entry.id);
     // Not saved yet: it just isn't
     if (pendingSave.current) {
       clearTimeout(pendingSave.current.timer);

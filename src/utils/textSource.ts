@@ -18,6 +18,9 @@ const fromBook = (c: WordContext) => !!c.bookId && !isSnippetBookId(c.bookId);
 const fromSnippet = (c: WordContext) => isSnippetBookId(c.bookId);
 const fromSong = (c: WordContext) => !c.bookId && !!(c.songId || c.fromSong);
 
+/** A line with a song to name, as Words' Source column shows it */
+const namesSong = (c: WordContext) => !c.bookId && !!c.songName?.trim() && !!c.context?.trim();
+
 /** A word saved from a book, a snippet or a song, whatever else it was saved from */
 export const isBookWord = (word: WordEntry) => !!word.contexts?.some(fromBook);
 export const isSnippetWord = (word: WordEntry) => !!word.contexts?.some(fromSnippet);
@@ -45,17 +48,17 @@ export function sourceReviewSetup(
   return { source, ...setup, wordFilter };
 }
 
-/** Whether Words lists a word under a source. A word from nowhere counts as Songs' */
+/** Whether Words lists a word under a source. Songs needs a line that names its song (LYR-532) */
 export function isWordOfSource(word: WordEntry, source: TextSource): boolean {
   if (source === 'all') return true;
   if (source === 'books') return isBookWord(word);
   if (source === 'snippets') return isSnippetWord(word);
-  return (!isBookWord(word) && !isSnippetWord(word)) || !!word.contexts?.some((c) => c.songId);
+  return !!word.contexts?.some(namesSong);
 }
 
 /** The saved line a Words row shows: the first from the source picked, else the first with a line */
 export function wordsLineContext(contexts: WordContext[] | undefined, source: TextSource): WordContext | undefined {
   const withLine = contexts?.filter((c) => c.context?.trim()) ?? [];
-  const ofSource = source === 'books' ? fromBook : source === 'snippets' ? fromSnippet : source === 'songs' ? (c: WordContext) => !!c.songId : undefined;
+  const ofSource = source === 'books' ? fromBook : source === 'snippets' ? fromSnippet : source === 'songs' ? namesSong : undefined;
   return (ofSource && withLine.find(ofSource)) ?? withLine[0];
 }

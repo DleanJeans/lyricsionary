@@ -8,12 +8,13 @@ import type { TextSource, WordEntry } from '../src/types';
 const word = (id: string, ...contexts: object[]): WordEntry =>
   ({ id, word: id, language: 'french', contexts: contexts.map((c) => ({ context: `a ${id} b`, definition: 'x', ...c })), createdAt: 0, updatedAt: 0 }) as unknown as WordEntry;
 
-const song = word('chanson', { songId: 's1' });
+const song = word('chanson', { songId: 's1', songName: 'La chanson' });
+const unnamed = word('sans', { songId: 's2', fromSong: true });
 const book = word('livre', { bookId: 'b1', fromSong: true });
 const snippet = word('mot', { bookId: 'snippet-n1', fromSong: true });
 const both = word('deux', { bookId: 'snippet-n1' }, { bookId: 'b1' });
 const nowhere = word('rien', {});
-const words = [song, book, snippet, both, nowhere];
+const words = [song, book, snippet, both, nowhere, unnamed];
 const of = (source: TextSource) => words.filter((w) => isWordOfSource(w, source)).map((w) => w.id);
 
 describe('text sources', () => {
@@ -23,26 +24,26 @@ describe('text sources', () => {
     expect(isTextSource('read')).toBe(false);
   });
 
-  it('list Words by where a word was saved; one from nowhere counts as Songs', () => {
-    expect(of('all')).toEqual(['chanson', 'livre', 'mot', 'deux', 'rien']);
-    expect(of('songs')).toEqual(['chanson', 'rien']);
+  it('list Words by where a word was saved; Songs only those with a song as Source (LYR-532)', () => {
+    expect(of('all')).toEqual(['chanson', 'livre', 'mot', 'deux', 'rien', 'sans']);
+    expect(of('songs')).toEqual(['chanson']);
     expect(of('books')).toEqual(['livre', 'deux']);
     expect(of('snippets')).toEqual(['mot', 'deux']);
   });
 
   it('keep a review to the words of the source', () => {
     const asked = (source: TextSource) => words.filter(REVIEW_FILTERS[source] ?? (() => true)).map((w) => w.id);
-    expect(asked('songs')).toEqual(['chanson']);
+    expect(asked('songs')).toEqual(['chanson', 'sans']);
     expect(asked('books')).toEqual(['livre', 'deux']);
     expect(asked('snippets')).toEqual(['mot', 'deux']);
     const setup = sourceReviewSetup('snippets', { words, songs: [], excludedLanguages: [] });
     expect(setup.source).toBe('snippets');
     expect(setup.wordsForLanguage('french').map((w) => w.id).sort()).toEqual(['deux', 'mot']);
-    expect(sourceReviewSetup('all', { words, songs: [], excludedLanguages: [] }).dueTotals).toEqual({ french: 5 });
+    expect(sourceReviewSetup('all', { words, songs: [], excludedLanguages: [] }).dueTotals).toEqual({ french: 6 });
   });
 
   it("show a card's line from the picked source first, and for All the first with a line", () => {
-    const contexts = [{ context: '', songId: 's' }, { context: 'book', bookId: 'b' }, { context: 'song', songId: 's' }, { context: 'snip', bookId: 'snippet-n' }] as any;
+    const contexts = [{ context: '', songId: 's' }, { context: 'book', bookId: 'b' }, { context: 'song', songId: 's', songName: 'S' }, { context: 'snip', bookId: 'snippet-n' }] as any;
     expect(wordsLineContext(contexts, 'all')?.context).toBe('book');
     expect(wordsLineContext(contexts, 'songs')?.context).toBe('song');
     expect(wordsLineContext(contexts, 'books')?.context).toBe('book');

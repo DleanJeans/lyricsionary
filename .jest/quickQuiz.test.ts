@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
 import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
-import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizWords, withAnswers, withGiven } from '../src/utils/quickQuiz';
+import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
 import { dueWords } from '../src/utils/reviewQuiz';
 import { answerChanges, dueTypes } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
@@ -42,6 +42,27 @@ describe('quick quiz', () => {
   it('asks nothing when there are too few words to pick from, rather than typing one', () => {
     const one = [word('porte', 'door')];
     expect(quickQuizItem(one, one, [])).toBeNull();
+  });
+
+  it("has the line's translation for any question type, in any language (LYR-526)", () => {
+    const [porte] = french;
+    const saved = { ...porte, contexts: [{ ...porte.contexts[0], translation: ' Tôi thấy cái cửa ' }] };
+    const item = { ...quickQuizItem(french, all, [])!, entry: saved, line: 'Je vois porte', unsaved: undefined };
+    expect(quickQuizTranslation(item, [])).toBe('Tôi thấy cái cửa');
+    // The song's translation as it reads now wins over the copy saved with the word
+    const song = { id: 's1', originalLyrics: 'Je vois porte', translations: [{ language: 'en', lyrics: 'I see a door' }] };
+    expect(quickQuizTranslation(item, [song])).toBe('I see a door');
+    expect(quickQuizTranslation({ ...item, unsaved: { songId: 's2', songName: 'x', translation: 'other', definition: 'door' } }, [])).toBe('other');
+    expect(quickQuizTranslation({ ...item, line: undefined }, [song])).toBeUndefined();
+  });
+
+  it('offers the next due language after the one just asked, never where Next word goes (LYR-526)', () => {
+    expect(nextQuizLanguage(['de', 'es', 'fr'], 'es', 'es')).toBe('fr');
+    expect(nextQuizLanguage(['de', 'es', 'fr'], 'fr', 'fr')).toBe('de');
+    expect(nextQuizLanguage(['fr'], 'fr', 'fr')).toBeUndefined();
+    // The answered language has no more due words, so Next word already moves on
+    expect(nextQuizLanguage(['de'], 'fr', 'de')).toBeUndefined();
+    expect(nextQuizLanguage(['de', 'es'], 'fr', 'de')).toBe('es');
   });
 
   it('blanks every whole-word copy of the word', () => {

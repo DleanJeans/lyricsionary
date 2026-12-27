@@ -1,7 +1,8 @@
-import type { WordEntry } from '../types';
+import type { Song, WordEntry } from '../types';
 import { isIgnoredForLines } from './lineTyping';
 import { askedAlone, canReview, reviewItems, type ReviewItem, type ReviewSong } from './reviewQuiz';
 import { dueTypes } from './wordQuiz';
+import { contextTranslation } from './wordOfTheDay';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
 export const QUICK_QUIZ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
@@ -75,6 +76,25 @@ export function quickQuizItem(list: WordEntry[], words: WordEntry[], songs: Revi
     if (!item.typed && item.quiz.options.length > 1 && dueTypes(item.entry, now).some((t) => t.id === item.typeId)) return item;
   }
   return null;
+}
+
+/**
+ * The language the skip button beside Next word goes to (LYR-526): the next of the due `languages` (sorted) after the
+ * one just asked, leaving out `nextWord`, where Next word goes anyway
+ */
+export function nextQuizLanguage(languages: string[], asked: string, nextWord: string): string | undefined {
+  const others = languages.filter((l) => l !== asked && l !== nextWord);
+  return others.find((l) => l > asked) ?? others[0];
+}
+
+/** The translation of the question's line, shown once it's answered, as in Review (LYR-526) */
+export function quickQuizTranslation({ entry, line, unsaved }: ReviewItem, songs: ReviewSong[]): string | undefined {
+  if (!line) return undefined;
+  // Another song's line has no saved context to go by
+  const context = unsaved ? undefined : entry.contexts?.find((c) => c.context?.trim() === line);
+  const songId = unsaved?.songId ?? context?.songId;
+  const song = songs.find((s) => s.id === songId) as Song | undefined;
+  return unsaved?.translation || contextTranslation(song, line, context?.translation);
 }
 
 /** The line with every whole-word copy of the word blanked out */

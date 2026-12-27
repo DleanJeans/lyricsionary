@@ -10,7 +10,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
-import { gapLine, type GivenAnswers, quickQuizItem, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, nextQuizLanguage, quickQuizItem, quickQuizTranslation, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, type ReviewItem } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_NAMES, skillScores, skillType } from '../utils/skills';
@@ -156,6 +156,9 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     const { item, answer: picked } = current;
     const gap = item.kind === 'lyric';
     const correct = picked?.picked === item.quiz.answerIndex;
+    // Once answered, the line's translation whatever was asked; before that only a gap quiz's hint
+    const other = picked ? nextQuizLanguage(languages, language, nextLanguage) : undefined;
+    const translation = (picked && item.wordAt ? quickQuizTranslation(item, songs) : undefined) ?? (gap && !item.noTranslation ? item.hint : undefined);
     return (
       <>
         {gap ? (
@@ -177,8 +180,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             </Text>
           )
         ) : null}
-        {gap && !item.noTranslation && item.hint ? <Text style={styles.hint}>{item.hint}</Text> : null}
-        {!gap && picked && item.lineTranslation ? <Text style={styles.hint}>{item.lineTranslation}</Text> : null}
+        {translation ? <Text style={styles.hint}>{translation}</Text> : null}
         <View style={styles.options}>
           {item.quiz.options.map((option, i) => {
             const right = !!picked && i === item.quiz.answerIndex;
@@ -221,10 +223,18 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
               );
             })}
             {languages.length ? (
-              <TouchableOpacity style={styles.next} onPress={() => setAsked(null)} accessibilityRole="button">
-                <Text style={styles.nextText}>Next word</Text>
-                <Ionicons name="chevron-forward" size={16} color={Colors.white} />
-              </TouchableOpacity>
+              <View style={styles.nextRow}>
+                <TouchableOpacity style={[styles.next, styles.nextWord]} onPress={() => setAsked(null)} accessibilityRole="button">
+                  <Text style={styles.nextText}>Next word</Text>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.white} />
+                </TouchableOpacity>
+                {other ? (
+                  <TouchableOpacity style={[styles.next, styles.nextLanguage]} onPress={() => choose(other)} accessibilityRole="button" accessibilityLabel={`Next word in ${other}`}>
+                    <Text style={styles.nextText}>{getFlagForLanguage(other)}</Text>
+                    <Ionicons name="play-skip-forward" size={12} color={Colors.primaryLight} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : (
               <TouchableOpacity style={styles.link} onPress={() => setAsked(null)} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.linkText}>Done</Text>
@@ -302,7 +312,10 @@ const styles = StyleSheet.create({
   skillText: { fontSize: 12, color: Colors.textSecondary },
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: 6, backgroundColor: Colors.primary },
-  next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 10 },
+  next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 10, paddingHorizontal: 8 },
+  nextRow: { flexDirection: 'row', gap: 6 },
+  nextWord: { flex: 1, paddingHorizontal: 4 },
+  nextLanguage: { paddingHorizontal: 6, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.primary },
   nextText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   link: { alignSelf: 'center', paddingVertical: 2 },
   linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },

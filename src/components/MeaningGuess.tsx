@@ -48,7 +48,7 @@ function typingSomewhere() {
  * 50%, and the meaning shows only once answered
  */
 export default function MeaningGuess({ entry, sense, songId, excludeWords, result, onAnswer, onOpenEditor, onSkip, ignoreLanguage, onSetSkills }: Props) {
-  // French starts with the word itself, selected (LYR-503)
+  // French starts with the word itself (LYR-503)
   const [typed, setTyped] = useState(() => meaningPrefill(entry));
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -221,6 +221,11 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
                 value={typed}
                 onChangeText={setTyped}
                 onSubmitEditing={() => void checkTyped()}
+                // iPhone: Delete cleared the whole filled-in word (LYR-537), as if it were all selected, so focusing
+                // puts the cursor at its end
+                onFocus={Platform.OS === 'ios' ? () => {
+                  if (typed === meaningPrefill(entry)) inputRef.current?.setSelection(typed.length, typed.length);
+                } : undefined}
                 editable={!checking}
                 autoCapitalize="none"
                 autoCorrect={false}

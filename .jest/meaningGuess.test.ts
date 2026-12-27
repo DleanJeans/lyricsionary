@@ -149,6 +149,7 @@ describe('meaningPrefill (LYR-503)', () => {
     expect(src).toContain('useState(() => meaningPrefill(entry))');
     // Backspace deletes a letter; the box's button clears it. The word arrives without accents, with no button for that (LYR-537)
     expect(src).not.toContain('selectTextOnFocus');
+    expect(src).toContain('inputRef.current?.setSelection(typed.length, typed.length)');
     expect(src).toContain('accessibilityLabel="Clear"');
     expect(src).not.toContain('Remove tones');
   });

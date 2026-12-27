@@ -45,6 +45,30 @@ export function keptScroll(scrollY: number, spacer: number, growth: number, view
 }
 
 /**
+ * LYR-564: the same place reached with as little scrolling as can be from `scrollY`: blank room above takes up the rest.
+ * `by` is what's left to scroll.
+ */
+export function pagePlace(next: { spacer: number; scrollY: number }, scrollY: number): { spacer: number; by: number } {
+  const spacer = next.spacer - next.scrollY + scrollY;
+  return spacer < 0 ? { spacer: 0, by: -spacer } : { spacer, by: 0 };
+}
+
+/** Whether what's above the cards is out of view, so its change is to go unseen (LYR-564): they begin past the page's top edge */
+export function staysPut(cardsY: number, scrollY: number): boolean {
+  return scrollY >= cardsY;
+}
+
+interface Box { getBoundingClientRect?: () => { top: number; width: number } }
+
+/** A view's top within another as last laid out, drawn yet or not. Undefined while either isn't there */
+export function topIn(view: unknown, page: unknown): number | undefined {
+  const box = (view as Box | null | undefined)?.getBoundingClientRect?.();
+  const around = (page as Box | null | undefined)?.getBoundingClientRect?.();
+  // A view that isn't laid out has no size
+  return box?.width && around?.width ? box.top - around.top : undefined;
+}
+
+/**
  * Where to scroll so a card at `cardY` in the details sits `offset` below the top of the screen again.
  * A page with less above the card than that gets blank room on top (`spacer`), and a short one is made
  * tall enough to scroll that far (`minHeight`).

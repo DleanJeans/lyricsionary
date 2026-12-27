@@ -75,6 +75,7 @@ import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
+import CardPage from '../components/CardPage';
 import FoldAway from '../components/FoldAway';
 import GlassSourceBar, { type WordSource } from '../components/GlassSourceBar';
 import { OVER_TEXT_BARS } from '../navigation/floatingTabBar';
@@ -111,7 +112,7 @@ import { afterPaint } from '../utils/afterPaint';
 import { senseUidPicker } from '../utils/senseCardUids';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import { lookupKeyOf } from '../utils/lookupOpen';
-import { useCardAnchor } from '../hooks/useCardAnchor';
+import { SettleFirst, useCardAnchor } from '../hooks/useCardAnchor';
 import type { CardAnchor } from '../utils/cardAnchor';
 import RollingText from '../components/RollingText';
 import { WordLevelPill } from '../features/cefrlex';
@@ -1391,7 +1392,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     const card = unsavedKey ? unsavedCardRefs.current.get(unsavedKey) : undefined;
     if (!card || !scrollContentRef.current) return;
     card.measureLayout(scrollContentRef.current, (_x, y) =>
-      scrollViewRef.current?.scrollTo({ y: Math.max(0, y + cardAnchor.spacer - 80), animated: true })
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, y + cardAnchor.spacer() - 80), animated: true })
     );
   };
 
@@ -1685,6 +1686,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       behavior={Platform.OS === 'ios' && sheetUp ? 'padding' : undefined}
       keyboardVerticalOffset={0}
     >
+      <SettleFirst settle={cardAnchor.settle} />
       <View ref={editorRef} style={styles.container}>
       <View
         style={[styles.header, { paddingTop: headerTop(insets.top) }]}
@@ -1959,15 +1961,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         </ScrollView>
       </TabPane>
       <TabPane {...tabSlide.pane(1)}>
-      <ScrollView
-        ref={scrollViewRef}
+      <CardPage
+        anchor={cardAnchor}
+        pageKey={lookupKey}
+        hasMeanings={hasMeanings}
+        scrollRef={scrollViewRef}
         style={styles.content}
-        contentContainerStyle={{ paddingBottom: detailsEnd, minHeight: cardAnchor.minHeight }}
+        paddingBottom={detailsEnd}
         keyboardShouldPersistTaps="handled"
         {...underKeyboard}
-        {...cardAnchor.scrollProps}
       >
-        {cardAnchor.spacer > 0 && <View style={{ height: cardAnchor.spacer }} />}
         {/* Measured against to scroll to a card */}
         {!detailsDrawn ? detailsLoading : (
         <View ref={scrollContentRef} collapsable={false} onLayout={cardAnchor.hold}>
@@ -1988,6 +1991,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
               hideOriginalWord
               compact={embedded}
               extraWords={embedded && showSplit ? split.parts?.map((part) => part.lookup) : undefined}
+              onChange={cardAnchor.hold}
             />
           </View>
         )}
@@ -2024,11 +2028,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
 
         <View style={styles.fieldSection}>
-          {/* Its height moves the cards, which stay put while one is edited (LYR-564) */}
-          <View
-            style={!hasMeanings && styles.noMeanings}
-            onLayout={(e) => cardAnchor.aboveChanged(hasMeanings ? e.nativeEvent.layout.height + FIELD_GAP : 0)}
-          >
+          <View ref={cardAnchor.meaningsRef} collapsable={false} style={!hasMeanings && styles.noMeanings}>
           <WordMeanings
             key={lookupKey}
             saved={meaningPills.saved}
@@ -2042,7 +2042,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
           />
           </View>
 
-          <Text style={styles.fieldLabel}>Contexts</Text>
+          {/* The cards stay put while what's above this changes (LYR-564) */}
+          <View ref={cardAnchor.cardsRef} collapsable={false}>
+            <Text style={styles.fieldLabel}>Contexts</Text>
+          </View>
           <WordSenseList
             language={language}
             onWordPress={openLineWord}
@@ -2115,7 +2118,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         </View>
         </View>
         )}
-      </ScrollView>
+      </CardPage>
       </TabPane>
       <TabPane key={`skills\u0001${lookupKey}`} {...tabSlide.pane(2)}>
         <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: detailsEnd }} keyboardShouldPersistTaps="handled" {...underKeyboard}>

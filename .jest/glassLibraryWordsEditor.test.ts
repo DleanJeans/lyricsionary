@@ -44,7 +44,7 @@ describe('Liquid Glass in the Library, Words and the Word Editor (LYR-566)', () 
     expect(GLASS_SOURCE_HEIGHT).toBe(48);
     expect(editor).toContain('bar={sourceGlass && (');
     expect(editor).toContain('{!sheetUp && !sourceGlass && (');
-    expect(editor.match(/paddingBottom: detailsEnd/g)).toHaveLength(3);
+    expect(editor.match(/paddingBottom(: |=\{)detailsEnd/g)).toHaveLength(3);
     // Neither tab is lit until its page is open
     expect(editor).toContain('open={sheetUp ? (lookupSource as WordSource) : null}');
   });

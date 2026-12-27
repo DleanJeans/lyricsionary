@@ -27,7 +27,7 @@ interface Props {
   onAnswer: (points: 0 | 50 | 100, given: string, other?: OtherMeaning) => void;
   /** Wide web (LYR-444): opens the Word Editor. 1-4 then pick, and Enter checks a pick and, once answered, opens it */
   onOpenEditor?: () => void;
-  /** Phone (LYR-537): Skip shows the card with its meaning instead */
+  /** Phone (LYR-537): Skip leaves the quiz and opens the Word Editor */
   onSkip?: () => void;
   /** The language the word is ignored in */
   ignoreLanguage: string;
@@ -328,7 +328,7 @@ export function MeaningGuessSkeleton({ word, onSkip }: { word: string; onSkip: (
   );
 }
 
-/** Leaves the quiz without answering, which changes no score: wide opens the Word Editor, the phone shows the card */
+/** Leaves the quiz without answering, which changes no score: and opens the Word Editor */
 export function SkipButton({ onPress }: { onPress: () => void }) {
   return (
     <TouchableOpacity style={[styles.skip, styles.next]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Skip">

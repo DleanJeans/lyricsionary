@@ -2020,7 +2020,20 @@ export default function ReadScreen() {
       result={guess.result}
       onAnswer={guess.answer}
       onOpenEditor={isWide ? guess.openEditor : undefined}
-      onSkip={isWide ? undefined : guess.skip}
+      onSkip={isWide ? undefined : () => {
+        guess.skip();
+        // Like the card's Look up (and Skip on wide screens)
+        openWordDetails({
+          word: selectedEntry.word,
+          wordId: selectedEntry.id,
+          lyricsLine: selectedSentence,
+          translationLine: selected ? pairedSentence.get(selected.line) : undefined,
+          originalLanguages: languages,
+          source: 'Learn',
+          ...cardBook,
+          occurrence: selected?.occurrence,
+        });
+      }}
       ignoreLanguage={languages[0] || 'unknown'}
     />
   ) : undefined;

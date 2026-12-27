@@ -118,7 +118,7 @@ import { currentLastText } from '../hooks/useLiveTexts';
 import { useLastTexts } from '../store/useLastTexts';
 import { readerId } from '../utils/lastTexts';
 import WordLookupScreen from './WordLookupScreen';
-import { hostLookupWhile, onLookupDismissed, useEmbeddedLookup } from '../navigation/embeddedLookup';
+import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { fixedSplitWidth, headerButtonsBesideSwitch, headerButtonsCollapse, HEADER_BUTTON_GAP, HEADER_SWITCH_GAP, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
@@ -2292,6 +2292,19 @@ export default function LearnScreen() {
         // Nor does the card's own meaning quiz ask in its place
         setAnsweredMeanings((prev) => new Set(prev).add(selectedWordEntry.word.toLowerCase()));
         guess.skip();
+        // Like the card's Look up (and Skip on wide screens)
+        openWordDetails({
+          word: selectedWordEntry.word,
+          wordId: selectedWordEntry.id,
+          songId: song.id,
+          songName: song.songName,
+          artistName: song.artistName,
+          lyricsLine: selectedLine ?? undefined,
+          translationLine: selectedTranslationLine,
+          originalLanguages: activeLanguages,
+          source: 'Learn',
+          occurrence: selectedOccurrence,
+        });
       }}
       ignoreLanguage={ignoreLanguage}
       // Nor asked by the card's own meaning quiz once its skills are set here

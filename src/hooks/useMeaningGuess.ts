@@ -69,7 +69,7 @@ export function useMeaningGuess({ entry, sense, tap, enabled, coolingDown = fals
       setResult((r) => (r && r.tap === tap ? { ...r, at } : r)));
   };
 
-  /** Leaves the quiz for the card with its meaning, without an answer, so no score changes */
+  /** Leaves the quiz without an answer, so no score changes */
   const skip = () => setSkipped(tap);
 
   return { active, pending: active && !result, result: active ? result : null, answer, skip };

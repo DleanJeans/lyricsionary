@@ -28,6 +28,9 @@ describe('Skip on the phone\'s guess (LYR-537)', () => {
   it('is given to the card in songs, where the meaning quiz stays off too, and in books', () => {
     const learn = src('screens/LearnScreen.tsx');
     expect(learn).toMatch(/onSkip=\{isWide \? undefined : \(\) => \{[^}]*\n\s*setAnsweredMeanings[^\n]*\n\s*guess\.skip\(\);/);
-    expect(src('screens/ReadScreen.tsx')).toContain('onSkip={isWide ? undefined : guess.skip}');
+    const read = src('screens/ReadScreen.tsx');
+    expect(read).toMatch(/onSkip=\{isWide \? undefined : \(\) => \{\n\s*guess\.skip\(\);/);
+    // Skip opens Look Up, where the meaning is
+    for (const screen of [learn, read]) expect(screen).toMatch(/guess\.skip\(\);\n[^\n]*\n\s*openWordDetails\(\{/);
   });
 });

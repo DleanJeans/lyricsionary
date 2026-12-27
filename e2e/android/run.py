@@ -6,6 +6,7 @@ e2e-results/. Exits 1 when a check fails or the app crashes.
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -199,6 +200,36 @@ def test_frame():
     device.back()
 
 
+def test_tabs():
+    """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.tab_storage())
+    device.launch('lyricsionary://books')
+    snippets = wait(r'Snippets', 120)
+    books = min(find(r'Books'), key=lambda n: abs(n.center[1] - snippets.center[1]))
+    shell('settings put system show_touches 1')
+    for run in (1, 2):
+        device.stop()
+        device.launch('lyricsionary://books')
+        wait(r'.*Probebuch 0.*', 120)
+        time.sleep(10)
+        film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', '/sdcard/tabs.mp4'])
+        time.sleep(3)
+        for tab in (snippets, books) * 3:
+            device.tap_at(*tab.center)
+            time.sleep(5)
+        shell('pkill -INT screenrecord', check=False)
+        film.wait(timeout=60)
+        time.sleep(2)
+        device.adb('pull', '/sdcard/tabs.mp4', os.path.join(device.OUT, f'tabs-{run}.mp4'))
+        alive('switching tabs')
+    note(f'taps: Snippets at {snippets.center}, Books at {books.center}')
+    shell('settings put system show_touches 0')
+    device.stop()
+    device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets')})
+
+
 def book_state():
     rows = device.read_storage()
     book = json.loads(rows['@lyricsionary_books'])[0]
@@ -293,11 +324,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
+            continue
+        if name == 'tabs' and name not in only:
             continue
         notes.clear()
         started = time.time()

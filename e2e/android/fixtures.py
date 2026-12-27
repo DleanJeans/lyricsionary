@@ -52,3 +52,15 @@ def song_storage():
 def big_words(book_id, count=6000):
     """Enough saved words from one book to pass 2 MB, Android's usual limit for one saved value (LYR-475)."""
     return json.dumps([_word(i, {'bookId': book_id, 'bookTitle': BOOK_TITLE, 'bookAt': {'chapter': i % 50, 'paragraph': i % 200}}) for i in range(count)])
+
+
+def tab_storage():
+    """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
+    now = int(time.time() * 1000)
+    books = [{'id': f'probe-{i}', 'title': f'Probebuch {i}', 'author': 'Test Autor', 'format': 'epub', 'fileHash': f'probe-{i}',
+              'languages': ['German'], 'chapters': [{'title': 'Kapitel 1', 'paragraphs': 10}], 'wordCount': 60000,
+              'importedAt': now - i * 1000, 'position': {'chapter': 0, 'paragraph': 0}} for i in range(12)]
+    snippets = [{'id': f'snippet-{i}', 'text': f'{i}. {FIRST_SENTENCE} Der Junge spielt mit dem Ball im Hof. Alle warten auf den Sommer.',
+                 'language': 'German', 'sourceKind': 'comment', 'sourceName': 'jemand', 'createdAt': now - i * 1000, 'updatedAt': now}
+                for i in range(150)]
+    return {'@lyricsionary_books': json.dumps(books), '@lyricsionary_snippets': json.dumps(snippets), '@lyricsionary_app_mode': 'books'}

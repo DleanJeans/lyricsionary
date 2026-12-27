@@ -19,6 +19,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | header | The Read header's chapter button is neither a sliver nor stretched (LYR-479) |
 | phrase | A phrase dragged across loses a word when it's held, and gets it back (LYR-471) |
 | frame | A word at the page margin is tapped, to look at its frame (LYR-463) |
+| tabs | Only when named: films switching between Books and Snippets (`tabs-1.mp4`, `tabs-2.mp4`), to time it (LYR-493) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

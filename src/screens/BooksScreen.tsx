@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { shortcut } from '../utils/webShortcuts';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -87,6 +87,20 @@ export default function BooksScreen() {
   // Books or Snippets (LYR-488)
   const tab = useBooksTab((s) => s.tab);
   const setTab = useBooksTab((s) => s.setTab);
+  // A tab's list is built once and then kept, hidden while the other one shows, so switching doesn't build it again
+  // and keeps its place (LYR-493). The other tab's is built a moment after the screen, so the first switch is quick too
+  const opened = useRef({ books: false, snippets: false });
+  opened.current[tab] = true;
+  const [prebuild, setPrebuild] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setPrebuild(true), 800);
+    return () => clearTimeout(timer);
+  }, []);
+  // A hidden list measures 0, which would change its columns and build it again
+  const measure = useCallback((e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout;
+    if (width > 0) setListWidth(width);
+  }, []);
   const [snippetRequest, setSnippetRequest] = useState<SnippetDialogRequest | null>(null);
   const columns = grid ? gridColumns(listWidth) : bookColumns(listWidth, wide);
   const tileWidth = gridTileWidth(listWidth, columns);
@@ -343,6 +357,138 @@ export default function BooksScreen() {
 
   const stats = pending ? countBookWords(pending.parsed.chapters) : null;
 
+  // The same element until something on a card changes, so a tab switch doesn't redraw the cards (LYR-493)
+  const list = useMemo(
+    () => (
+    <FlatList
+      key={`${view}-${columns}`}
+      refreshControl={
+        // A browser has no pull gesture, so there the check is in the Import menu only
+        canCheckFolder && Platform.OS !== 'web' ? (
+          <RefreshControl refreshing={pulled} onRefresh={pullToCheck} colors={[Colors.primaryLight]} tintColor={Colors.primaryLight} progressBackgroundColor={Colors.surface} />
+        ) : undefined
+      }
+      numColumns={columns}
+      columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
+      data={groups}
+      keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      ListEmptyComponent={
+        <View style={styles.empty}>
+          <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
+          <Text style={styles.emptyText}>No books yet. Import an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
+        </View>
+      }
+      renderItem={({ item: group }) => {
+        const [first] = group;
+        if (grid)
+          return (
+            <GridTile
+              group={group}
+              width={tileWidth}
+              part={downloading[first.id]}
+              reimporting={reimporting}
+              onOpen={(b) => void open(b)}
+              onMenu={setMenuBook}
+            />
+          );
+        const columnStyle = columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const };
+        if (group.length === 1) {
+          const item = first;
+          const progress = bookProgress(item);
+          const part = downloading[item.id];
+          const away = item.notHere && part === undefined;
+          const rebuilding = reimporting[item.id];
+          return (
+            <Pressable
+              style={({ pressed }) => [styles.card, columnStyle, away && styles.away, pressed && styles.pressed]}
+              onPress={() => void open(item)}
+              onLongPress={() => setMenuBook(item)}
+              accessibilityRole="button"
+              accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
+            >
+              <BookCover book={item} />
+              <View style={styles.cardText}>
+                <Text style={styles.bookTitle}>{item.title}</Text>
+                <Text style={styles.meta}>
+                  {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
+                  {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
+                </Text>
+                {rebuilding !== undefined ? (
+                  <ReimportBar part={rebuilding} />
+                ) : (
+                  <>
+                    <Text style={styles.meta}>{placeText(item, progress)}</Text>
+                    <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
+                  </>
+                )}
+                <BookRating book={item} />
+                <UploadStatus bookId={item.id} />
+              </View>
+            </Pressable>
+          );
+        }
+        // Linked versions (LYR-241): the author on top, then a row per version (cover, flag, title, place, bar).
+        // A row opens its version (with another beside it, as picked in the reader); the top opens the latest one.
+        const authors = [...new Set(group.map((b) => b.author).filter(Boolean))];
+        return (
+          <View style={[styles.card, columnStyle]}>
+            <View style={styles.cardText}>
+              <Pressable
+                style={({ pressed }) => [styles.groupTop, pressed && styles.pressed]}
+                onPress={() => void open(first)}
+                onLongPress={() => setMenuBook(first)}
+                accessibilityRole="button"
+                accessibilityLabel={`${first.title} and ${group.length - 1} other ${group.length === 2 ? 'version' : 'versions'}`}
+                accessibilityHint="Opens the version you read last. Hold for its menu."
+              >
+                <Text style={styles.meta}>{[...authors, 'EPUB'].join(' · ')}</Text>
+              </Pressable>
+              {group.map((v) => {
+                const progress = bookProgress(v);
+                const part = downloading[v.id];
+                const away = v.notHere && part === undefined;
+                return (
+                  <Pressable
+                    key={v.id}
+                    style={({ pressed }) => [styles.versionRow, away && styles.away, pressed && styles.pressed]}
+                    onPress={() => void open(v)}
+                    onLongPress={() => setMenuBook(v)}
+                    accessibilityRole="button"
+                    accessibilityHint="Opens this version. Hold for its menu: cover, versions and delete."
+                  >
+                    <BookCover book={v} width={36} />
+                    <View style={styles.cardText}>
+                      <View style={styles.versionHead}>
+                        <Text style={styles.versionTitle}>
+                          {`${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
+                          {v.driveAt && !v.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
+                        </Text>
+                        {!!v.lastOpenedAt && <Text style={styles.meta}>{`${Math.round(progress * 100)}%`}</Text>}
+                      </View>
+                      {reimporting[v.id] !== undefined ? (
+                        <ReimportBar part={reimporting[v.id]} thin />
+                      ) : (
+                        <>
+                          <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
+                          <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
+                          <BookRating book={v} />
+                        </>
+                      )}
+                      <UploadStatus bookId={v.id} />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        );
+      }}
+    />
+    ),
+    [view, columns, tileWidth, groups, downloading, reimporting, canCheckFolder, pulled, folderName, insets.bottom],
+  );
+
   return (
     <ScreenWrapper>
       <ModeSwitch current="books" />
@@ -404,10 +550,14 @@ export default function BooksScreen() {
           </TouchableOpacity>
         )}
       </View>
-      {tab === 'snippets' ? (
-        <SnippetsTab request={snippetRequest} setRequest={setSnippetRequest} />
-      ) : (
-        <>
+      <View style={styles.body} onLayout={measure}>
+      {(prebuild || opened.current.snippets) && (
+        <View style={tab === 'snippets' ? styles.body : styles.hidden}>
+          <SnippetsTab active={tab === 'snippets'} width={listWidth} request={snippetRequest} setRequest={setSnippetRequest} />
+        </View>
+      )}
+      {(prebuild || opened.current.books) && (
+        <View style={tab === 'books' ? styles.body : styles.hidden}>
       {error ? (
         <NoticeCard failed {...error} onDismiss={() => setError(null)} />
       ) : driveError ? (
@@ -421,134 +571,10 @@ export default function BooksScreen() {
       {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
       {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
 
-      <FlatList
-        key={`${view}-${columns}`}
-        refreshControl={
-          // A browser has no pull gesture, so there the check is in the Import menu only
-          canCheckFolder && Platform.OS !== 'web' ? (
-            <RefreshControl refreshing={pulled} onRefresh={pullToCheck} colors={[Colors.primaryLight]} tintColor={Colors.primaryLight} progressBackgroundColor={Colors.surface} />
-          ) : undefined
-        }
-        numColumns={columns}
-        columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
-        onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
-        data={groups}
-        keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
-        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
-            <Text style={styles.emptyText}>No books yet. Import an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
-          </View>
-        }
-        renderItem={({ item: group }) => {
-          const [first] = group;
-          if (grid)
-            return (
-              <GridTile
-                group={group}
-                width={tileWidth}
-                part={downloading[first.id]}
-                reimporting={reimporting}
-                onOpen={(b) => void open(b)}
-                onMenu={setMenuBook}
-              />
-            );
-          const columnStyle = columns > 1 && { flex: 1, maxWidth: `${100 / columns}%` as const };
-          if (group.length === 1) {
-            const item = first;
-            const progress = bookProgress(item);
-            const part = downloading[item.id];
-            const away = item.notHere && part === undefined;
-            const rebuilding = reimporting[item.id];
-            return (
-              <Pressable
-                style={({ pressed }) => [styles.card, columnStyle, away && styles.away, pressed && styles.pressed]}
-                onPress={() => void open(item)}
-                onLongPress={() => setMenuBook(item)}
-                accessibilityRole="button"
-                accessibilityHint="Opens the book. Hold for its menu: cover, versions and delete."
-              >
-                <BookCover book={item} />
-                <View style={styles.cardText}>
-                  <Text style={styles.bookTitle}>{item.title}</Text>
-                  <Text style={styles.meta}>
-                    {[item.author, item.languages.map((l) => getFlagForLanguage(l)).join(' '), 'EPUB'].filter(Boolean).join(' · ')}
-                    {item.driveAt && !item.notHere ? <Text style={styles.saved}>{' · ☁ saved'}</Text> : null}
-                  </Text>
-                  {rebuilding !== undefined ? (
-                    <ReimportBar part={rebuilding} />
-                  ) : (
-                    <>
-                      <Text style={styles.meta}>{placeText(item, progress)}</Text>
-                      <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
-                    </>
-                  )}
-                  <BookRating book={item} />
-                  <UploadStatus bookId={item.id} />
-                </View>
-              </Pressable>
-            );
-          }
-          // Linked versions (LYR-241): the author on top, then a row per version (cover, flag, title, place, bar).
-          // A row opens its version (with another beside it, as picked in the reader); the top opens the latest one.
-          const authors = [...new Set(group.map((b) => b.author).filter(Boolean))];
-          return (
-            <View style={[styles.card, columnStyle]}>
-              <View style={styles.cardText}>
-                <Pressable
-                  style={({ pressed }) => [styles.groupTop, pressed && styles.pressed]}
-                  onPress={() => void open(first)}
-                  onLongPress={() => setMenuBook(first)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${first.title} and ${group.length - 1} other ${group.length === 2 ? 'version' : 'versions'}`}
-                  accessibilityHint="Opens the version you read last. Hold for its menu."
-                >
-                  <Text style={styles.meta}>{[...authors, 'EPUB'].join(' · ')}</Text>
-                </Pressable>
-                {group.map((v) => {
-                  const progress = bookProgress(v);
-                  const part = downloading[v.id];
-                  const away = v.notHere && part === undefined;
-                  return (
-                    <Pressable
-                      key={v.id}
-                      style={({ pressed }) => [styles.versionRow, away && styles.away, pressed && styles.pressed]}
-                      onPress={() => void open(v)}
-                      onLongPress={() => setMenuBook(v)}
-                      accessibilityRole="button"
-                      accessibilityHint="Opens this version. Hold for its menu: cover, versions and delete."
-                    >
-                      <BookCover book={v} width={36} />
-                      <View style={styles.cardText}>
-                        <View style={styles.versionHead}>
-                          <Text style={styles.versionTitle}>
-                            {`${v.languages.map((l) => getFlagForLanguage(l)).join(' ')} ${v.title}`}
-                            {v.driveAt && !v.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
-                          </Text>
-                          {!!v.lastOpenedAt && <Text style={styles.meta}>{`${Math.round(progress * 100)}%`}</Text>}
-                        </View>
-                        {reimporting[v.id] !== undefined ? (
-                          <ReimportBar part={reimporting[v.id]} thin />
-                        ) : (
-                          <>
-                            <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
-                            <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
-                            <BookRating book={v} />
-                          </>
-                        )}
-                        <UploadStatus bookId={v.id} />
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          );
-        }}
-      />
-        </>
+      {list}
+        </View>
       )}
+      </View>
 
       <Dialog
         visible={!!pending}
@@ -910,6 +936,8 @@ function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book
 }
 
 const styles = StyleSheet.create({
+  body: { flex: 1 },
+  hidden: { display: 'none' },
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   titleRowPhone: { gap: 8 },
   // Grows, so the buttons sit at the right edge (LYR-251); never shrinks, so a word can't break (LYR-477)

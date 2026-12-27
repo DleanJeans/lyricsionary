@@ -93,6 +93,15 @@ def test_screens():
     wait(r'Books', 120)
     device.screenshot('01-books-empty')
     alive('the start')
+    # Books and Snippets are both kept built, one hidden (LYR-493): each switch must show only its own list
+    title_y = tap(r'Snippets').center[1]
+    wait(r'Nothing here yet.*', 30)
+    device.screenshot('01b-snippets-empty')
+    # The mode switch and the tab bar say Books too: the title is the one level with Snippets
+    device.tap_at(*min(device.find(r'Books'), key=lambda n: abs(n.center[1] - title_y)).center)
+    wait(r'No books yet.*', 30)
+    device.screenshot('01c-books-again')
+    alive('Books and Snippets')
     for url, name, shows in (('songs', '02-songs', fixtures.SONG_TITLE), ('words', '03-words', r'Test[a-z]{3}.*')):
         device.launch(f'lyricsionary://{url}')
         wait(shows, 60)

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -20,14 +20,22 @@ import { Text } from './Text';
 import Toast from './Toast';
 import type { Snippet } from '../types';
 
+interface Props {
+  /** Its tab is the one shown; it stays built while the other one is (LYR-493) */
+  active: boolean;
+  /** Books' measured width, so the columns are right the first time */
+  width: number;
+  request: SnippetDialogRequest | null;
+  setRequest: (request: SnippetDialogRequest | null) => void;
+}
+
 /** The Snippets tab of Books (LYR-488). The header's Paste button is the Books screen's: `request` is what it opens */
-export default function SnippetsTab({ request, setRequest }: { request: SnippetDialogRequest | null; setRequest: (request: SnippetDialogRequest | null) => void }) {
+function SnippetsTab({ active, width, request, setRequest }: Props) {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
-  const [listWidth, setListWidth] = useState(0);
-  const columns = bookColumns(listWidth, wide);
+  const columns = bookColumns(width, wide);
   const snippets = useSnippets((s) => s.snippets);
   const loaded = useSnippets((s) => s.loaded);
   const [filter, setFilter] = useState<string | null>(null);
@@ -50,12 +58,12 @@ export default function SnippetsTab({ request, setRequest }: { request: SnippetD
   }, [sorted]);
   // A filter that ran out of snippets shows them all again
   const picked = languages.length > 1 && filter && languages.some((l) => l.language === filter) ? filter : null;
-  const shown = picked ? sorted.filter((s) => isSameLanguage(s.language, picked)) : sorted;
+  const shown = useMemo(() => (picked ? sorted.filter((s) => isSameLanguage(s.language, picked)) : sorted), [sorted, picked]);
 
   // Ctrl+V outside a text field opens the paste dialog on what was pasted
   const open = !!request || !!menu || !!languageFor || !!songFor;
   useEffect(() => {
-    if (Platform.OS !== 'web' || !focused || open || typeof document === 'undefined') return;
+    if (Platform.OS !== 'web' || !focused || !active || open || typeof document === 'undefined') return;
     const onPaste = (event: ClipboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
@@ -66,7 +74,7 @@ export default function SnippetsTab({ request, setRequest }: { request: SnippetD
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
-  }, [focused, open, setRequest]);
+  }, [focused, active, open, setRequest]);
 
   const read = (snippet: Snippet) => navigation.navigate('Read', { bookId: snippetBookId(snippet.id) });
   const remove = (snippet: Snippet) => {
@@ -76,6 +84,40 @@ export default function SnippetsTab({ request, setRequest }: { request: SnippetD
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setDeleted(null), TOAST_UNDO_MS);
   };
+
+  // The same element until the snippets or columns change, so a tab switch doesn't redraw the cards (LYR-493)
+  const list = useMemo(
+    () => (
+    <FlatList
+      key={columns}
+      data={shown}
+      keyExtractor={(s) => s.id}
+      numColumns={columns}
+      columnWrapperStyle={columns > 1 ? styles.columns : undefined}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      ListEmptyComponent={
+        loaded ? (
+          <View style={styles.empty}>
+            <Ionicons name="chatbubble-ellipses-outline" size={40} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>
+              Nothing here yet. Copy a comment, a message or a paragraph, then paste it here to read it with colors, IPA and meanings.
+            </Text>
+            <Pressable style={({ pressed }) => [ui.button, pressed && ui.pressed]} onPress={() => setRequest({})} accessibilityRole="button">
+              <Ionicons name="clipboard-outline" size={18} color={Colors.white} />
+              <Text style={ui.buttonText}>Paste</Text>
+            </Pressable>
+          </View>
+        ) : null
+      }
+      renderItem={({ item }) => (
+        <View style={columns > 1 ? { flex: 1, maxWidth: `${100 / columns}%` as const } : undefined}>
+          <SnippetCard snippet={item} onPress={() => read(item)} onLongPress={() => setMenu(item)} />
+        </View>
+      )}
+    />
+    ),
+    [shown, columns, loaded, insets.bottom],
+  );
 
   return (
     <View style={styles.tab}>
@@ -87,34 +129,7 @@ export default function SnippetsTab({ request, setRequest }: { request: SnippetD
           ))}
         </View>
       )}
-      <FlatList
-        key={columns}
-        onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
-        data={shown}
-        keyExtractor={(s) => s.id}
-        numColumns={columns}
-        columnWrapperStyle={columns > 1 ? styles.columns : undefined}
-        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
-        ListEmptyComponent={
-          loaded ? (
-            <View style={styles.empty}>
-              <Ionicons name="chatbubble-ellipses-outline" size={40} color={Colors.textMuted} />
-              <Text style={styles.emptyText}>
-                Nothing here yet. Copy a comment, a message or a paragraph, then paste it here to read it with colors, IPA and meanings.
-              </Text>
-              <Pressable style={({ pressed }) => [ui.button, pressed && ui.pressed]} onPress={() => setRequest({})} accessibilityRole="button">
-                <Ionicons name="clipboard-outline" size={18} color={Colors.white} />
-                <Text style={ui.buttonText}>Paste</Text>
-              </Pressable>
-            </View>
-          ) : null
-        }
-        renderItem={({ item }) => (
-          <View style={columns > 1 ? { flex: 1, maxWidth: `${100 / columns}%` as const } : undefined}>
-            <SnippetCard snippet={item} onPress={() => read(item)} onLongPress={() => setMenu(item)} />
-          </View>
-        )}
-      />
+      {list}
       {!!deleted && (
         <View style={[styles.toast, { bottom: 12 }]}>
           <Toast
@@ -173,6 +188,8 @@ export default function SnippetsTab({ request, setRequest }: { request: SnippetD
     </View>
   );
 }
+
+export default memo(SnippetsTab);
 
 const styles = StyleSheet.create({
   tab: { flex: 1 },

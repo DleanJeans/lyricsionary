@@ -7,7 +7,7 @@ import { Colors, Radius } from '../constants/theme';
 import { useReadyToCount } from '../hooks/useReadyToCount';
 import { StoreHiddenContext, useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { afterPaint } from '../utils/afterPaint';
-import { dayWordCards, saveTodayCache, useTodayCache } from '../utils/todayCache';
+import { type DayWordCard, dayWordCards, saveTodayCache, useTodayCache } from '../utils/todayCache';
 import { shownDefinition } from '../utils/partOfSpeech';
 import { localDay } from '../utils/wordQuiz';
 import { getFlagForLanguage } from '../constants/languages';
@@ -20,6 +20,47 @@ import { Text } from './Text';
 /** How long the full bar takes to run back to empty, and how long it sits full before the next language */
 const DRAIN_MS = 400;
 const FULL_MS = 250;
+
+/** A day's word, its meaning and the line it was saved from */
+function CardWord({ pick }: { pick: DayWordCard }) {
+  const { word, context, ipa, song, translation } = pick;
+  const definition = shownDefinition(pick.definition, context.partOfSpeech);
+  const line = song ? context.context! : null;
+  const highlight = line ? highlightWord(line, [word, ...(pick.forms ?? [])], context.occurrence) : null;
+
+  return (
+    <>
+      <Text style={styles.word}>
+        {pick.emoji ? `${pick.emoji} ` : ''}
+        {word}
+        {ipa ? <Text style={styles.ipa}>{`  ${ipa}`}</Text> : null}
+      </Text>
+      <Text style={styles.definition}>{definition}</Text>
+      {line && (
+        <>
+          <Text style={styles.line}>
+            {highlight ? (
+              <>
+                <Text style={styles.line}>{highlight.before}</Text>
+                <Text style={[styles.line, styles.lineWord]}>{highlight.word}</Text>
+                <Text style={styles.line}>{highlight.after}</Text>
+              </>
+            ) : (
+              line
+            )}
+          </Text>
+          {translation ? (
+            // Highlights the meaning shown above; taps pass through to the card
+            <View pointerEvents="none">
+              <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} valueAt={context.definitionAt} highlight={context.highlight} style={styles.translation} />
+            </View>
+          ) : null}
+          <Text style={styles.song}>{song!.name}</Text>
+        </>
+      )}
+    </>
+  );
+}
 
 /** One saved word a day in the sidebar, with its meaning and line; tapping opens its song at that line */
 export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focus: { word: string; line: string; occurrence?: number }) => void }) {
@@ -78,10 +119,9 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
   const barStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
   const pick = picks[current];
   if (!pick) return !fresh && !cached ? <Bone raised style={styles.bone} /> : null;
-  const { word, context, definition: saved, ipa, song, translation } = pick;
-  const definition = shownDefinition(saved, context.partOfSpeech);
+  const { word, context, song } = pick;
+  const definition = shownDefinition(pick.definition, context.partOfSpeech);
   const line = song ? context.context! : null;
-  const highlight = line ? highlightWord(line, [word, ...(pick.forms ?? [])], context.occurrence) : null;
 
   return (
     <View style={styles.wrap}>
@@ -111,34 +151,21 @@ export default function WordOfTheDay({ onOpen }: { onOpen: (songId: string, focu
           <Ionicons name="sunny-outline" size={14} color={Colors.warning} />
           <Text style={styles.title}>Word of the day</Text>
         </View>
-        <Text style={styles.word}>
-          {pick.emoji ? `${pick.emoji} ` : ''}
-          {word}
-          {ipa ? <Text style={styles.ipa}>{`  ${ipa}`}</Text> : null}
-        </Text>
-        <Text style={styles.definition} numberOfLines={2}>{definition}</Text>
-        {line && (
-          <>
-            <Text style={styles.line} numberOfLines={2}>
-              {highlight ? (
-                <>
-                  <Text style={styles.line}>{highlight.before}</Text>
-                  <Text style={[styles.line, styles.lineWord]}>{highlight.word}</Text>
-                  <Text style={styles.line}>{highlight.after}</Text>
-                </>
-              ) : (
-                line
-              )}
-            </Text>
-            {translation ? (
-              // Highlights the meaning shown above; taps pass through to the card
-              <View pointerEvents="none">
-                <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} valueAt={context.definitionAt} highlight={context.highlight} style={styles.translation} />
-              </View>
-            ) : null}
-            <Text style={styles.song} numberOfLines={1}>{song!.name}</Text>
-          </>
-        )}
+        {/* Every language's word, on top of each other with one seen: the card is as tall as the tallest, so
+            nothing around it moves as they take turns (LYR-560) */}
+        <View style={styles.words}>
+          {picks.map((p, i) => (
+            <View
+              key={p.language}
+              style={[styles.wordBody, i !== current && styles.unseen]}
+              accessibilityElementsHidden={i !== current}
+              importantForAccessibility={i !== current ? 'no-hide-descendants' : 'auto'}
+              aria-hidden={i !== current}
+            >
+              <CardWord pick={p} />
+            </View>
+          ))}
+        </View>
         {count > 1 && (
           <View style={styles.track}>
             <Animated.View style={[styles.bar, barStyle]} />
@@ -161,6 +188,10 @@ const styles = StyleSheet.create({
     gap: 3,
     overflow: 'hidden',
   },
+  // Each as wide as the card and drawn over the one before; the row is as tall as the tallest
+  words: { flexDirection: 'row' },
+  wordBody: { width: '100%', marginRight: '-100%', gap: 3 },
+  unseen: { opacity: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
   title: { flex: 1, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
   flags: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },

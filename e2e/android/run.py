@@ -255,6 +255,34 @@ def test_drag():
     device.back()
 
 
+def guess_shots(where, name):
+    """Taps the saved word and films its card's guess, then with the keyboard up."""
+    device.tap_at(*locate('Hund'))
+    wait(r'(?s).*Skip.*', 60)
+    time.sleep(3)
+    device.screenshot(f'{name}-guess')
+    tap(r'Your answer')
+    time.sleep(4)
+    device.screenshot(f'{name}-guess-keyboard')
+    alive(f'the guess in a {where}')
+
+
+def test_panel():
+    """LYR-537: the word card pulled all the way up to guess covers the header, to look at."""
+    device.stop()
+    words = json.loads(device.read_storage()['@lyricsionary_words'])
+    device.write_storage({'@lyricsionary_words': json.dumps([w for w in words if w['word'] != 'Hund'] + [fixtures.guess_word()])})
+    device.launch('lyricsionary://books')
+    open_book()
+    guess_shots('book', '30-panel-book')
+    device.stop()
+    device.launch('lyricsionary://songs')
+    tap(rf'.*{fixtures.SONG_TITLE}.*')
+    time.sleep(5)
+    guess_shots('song', '31-panel-song')
+    device.stop()
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -497,7 +525,7 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
     results, failed = [], False
     seed()
     for name, test in tests:

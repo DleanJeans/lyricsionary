@@ -299,6 +299,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     overflow: 'hidden',
     elevation: 12,
+    // Over the reader's header (zIndex 10) and corner buttons (20) once it's pulled up to them (LYR-537)
+    zIndex: 30,
   },
   sheet: {
     position: 'absolute',

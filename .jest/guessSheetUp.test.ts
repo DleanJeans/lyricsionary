@@ -51,3 +51,15 @@ describe('the guess turning into its result (LYR-537)', () => {
     expect(src('components/WordDetailsPopover.tsx')).toContain('resizing && styles.resizing');
   });
 });
+
+describe('the sheet over the reader\'s header (LYR-537)', () => {
+  const zIndexes = (path: string) => [...src(path).matchAll(/zIndex: (\d+)/g)].map((m) => +m[1]);
+
+  it('draws above the header and the corner buttons, which have their own zIndex', () => {
+    const sheet = Math.max(...zIndexes('components/WordSheet.tsx'));
+    expect(src('screens/ReadScreen.tsx')).toContain('header: { gap: 8, marginBottom: 12, zIndex: 10 }');
+    expect(sheet).toBeGreaterThan(20);
+    // Write mode still covers it in Learn
+    expect(+src('screens/LearnScreen.tsx').match(/writePane: \{[^}]*zIndex: (\d+)/)![1]).toBeGreaterThan(sheet);
+  });
+});

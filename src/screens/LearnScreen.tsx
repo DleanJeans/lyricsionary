@@ -3295,7 +3295,7 @@ const styles = StyleSheet.create({
   hiddenPane: { display: 'none' },
   // Review's source switch, pulled up under the mode switch's row
   headerSource: { width: '100%', marginTop: -6, marginBottom: 14, alignItems: 'flex-start' },
-  writePane: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, backgroundColor: Colors.background },
+  writePane: { ...StyleSheet.absoluteFillObject, zIndex: 40, elevation: 20, backgroundColor: Colors.background },
   quizEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   quizEmptyText: { fontSize: 15, color: Colors.textSecondary, textAlign: 'center' },
   narrowMain: {

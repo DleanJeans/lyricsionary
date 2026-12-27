@@ -49,6 +49,13 @@ def song_storage():
     }
 
 
+def guess_word():
+    """A word of the first sentence and of the song, saved a day ago with a meaning at 0%, so its card asks to guess it."""
+    before = int(time.time() * 1000) - 86_400_000
+    return {'id': 'word-guess', 'word': 'Hund', 'language': 'German', 'pronunciation': '', 'savedAt': before, 'lastLookedUp': before,
+            'contexts': [{'context': FIRST_SENTENCE, 'definition': 'dog', 'fromSong': True}]}
+
+
 # About the size of a real user's library, for the loading times
 LOAD_TITLE = 'Emulator Lastbuch'
 

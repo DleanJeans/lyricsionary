@@ -455,6 +455,14 @@ def test_load():
     alive('the loading times')
     note_load_log()
 
+    # Opened again after a restart: the streaks and word of the day are kept from last time (LYR-534)
+    open_library()
+    time.sleep(10)
+    device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    time.sleep(1)
+    device.screenshot('21-load-sidebar-again')
+    alive('the sidebar again')
+
 
 def note_load_log():
     """The loading timer's list so far into the summary, then emptied. Stops the app."""

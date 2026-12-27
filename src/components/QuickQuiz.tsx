@@ -5,6 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { useReadyToCount } from '../hooks/useReadyToCount';
 import { StoreHiddenContext, useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { openWordDetails } from '../navigation/embeddedLookup';
 import { isLanguageExcluded, useStore } from '../store/useStore';
@@ -55,7 +56,8 @@ function highlighted(text: string, ranges: Array<[number, number]> | null) {
 
 /** The card's shape while the first question is made */
 function QuizSkeleton() {
-  useLoadTimer('Quick quiz');
+  // Timed from when it's seen
+  useLoadTimer(useContext(StoreHiddenContext) ? null : 'Quick quiz');
   return (
     <>
       <Bone raised style={styles.languageBone} />
@@ -126,16 +128,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   // The words no question could be made from
   const [nothingIn, setNothingIn] = useState<WordEntry[] | null>(null);
   // False until the skeleton and the cards around it are on screen
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void afterPaint(() => {
-      if (live) setReady(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
+  const ready = useReadyToCount();
   // Words come due with time, not only with answers
   const [now, setNow] = useState(() => Date.now());
   // Not while the sidebar is closed: every saved word was gone through again each minute behind the other screens (LYR-520)

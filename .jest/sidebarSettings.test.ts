@@ -104,10 +104,18 @@ describe('update buttons', () => {
   });
 });
 
-describe("the phone's sidebar as the app starts (LYR-497)", () => {
-  it('builds its progress only once the sidebar is opened', () => {
+describe("the phone's sidebar as the app starts (LYR-497, LYR-534)", () => {
+  it('is drawn at once, with no spinner over it', () => {
     const drawer = read('src/navigation/DrawerContent.tsx');
-    expect(drawer).toContain('if (!closed) opened.current = true;');
-    expect(drawer).toMatch(/built \? \(\s*<ProgressPanel/);
+    expect(drawer).toContain('<ProgressPanel');
+    expect(drawer).not.toContain('TimedSpinner');
+  });
+
+  it.each(['SidebarStreaks', 'WordOfTheDay', 'QuickQuiz', 'ProgressPanel'])('%s counts nothing until the sidebar is opened', (part) => {
+    expect(read(`src/components/${part}.tsx`)).toContain('const ready = useReadyToCount();');
+  });
+
+  it('waits while hidden', () => {
+    expect(read('src/hooks/useReadyToCount.ts')).toContain('if (ready || hidden) return;');
   });
 });

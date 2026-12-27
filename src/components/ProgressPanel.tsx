@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
+import { useReadyToCount } from '../hooks/useReadyToCount';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import { MUSIC_SOURCES, musicReady } from '../utils/musicSources';
@@ -51,6 +52,8 @@ function SidebarTabs({ selected, onSelect }: { selected: SidebarTab; onSelect: (
 export default function ProgressPanel({ onOpenWord, onLeave, inset }: { onOpenWord: OpenWord; /** The phone's drawer closes before another screen opens */ onLeave?: () => void; /** Room left and right */ inset: number }) {
   const [tab, setTab] = usePersistedState<SidebarTab>(SIDEBAR_TAB_KEY, 'today', isSidebarTab);
   const content = [styles.content, { paddingHorizontal: inset }];
+  // The other tabs, left open last time, wait for the sidebar to be on screen
+  const ready = useReadyToCount();
   return (
     <View style={styles.panel}>
       <View style={{ paddingHorizontal: inset }}>
@@ -65,13 +68,17 @@ export default function ProgressPanel({ onOpenWord, onLeave, inset }: { onOpenWo
       </TabPane>
       <TabPane shown={tab === 'progress'}>
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
-          <ProgressStats />
-          <UsageTime />
+          {ready && (
+            <>
+              <ProgressStats />
+              <UsageTime />
+            </>
+          )}
         </ScrollView>
       </TabPane>
       <TabPane shown={tab === 'songs'}>
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-          <SongsSettings />
+          {ready && <SongsSettings />}
         </ScrollView>
       </TabPane>
     </View>

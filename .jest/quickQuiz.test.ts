@@ -188,11 +188,11 @@ describe('the sidebar shows before the first question is made (LYR-534)', () => 
   it('counts no words and makes no question until its skeleton is on screen', () => {
     expect(source).toContain('if (!ready) return NONE_DUE;');
     expect(source).toContain('if (!ready || folded || (current && entry)) return;');
-    expect(source).toContain('void afterPaint(() => {\n      if (live) setReady(true);');
+    expect(source).toContain('const ready = useReadyToCount();');
   });
 
   it('shows a timed skeleton meanwhile', () => {
     expect(source).toContain('ready ? body() : <QuizSkeleton />');
-    expect(source).toContain("useLoadTimer('Quick quiz')");
+    expect(source).toContain("? null : 'Quick quiz')");
   });
 });

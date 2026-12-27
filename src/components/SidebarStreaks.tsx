@@ -5,9 +5,11 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, ui } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { useReadyToCount } from '../hooks/useReadyToCount';
 import { useWordsLater } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { gradientStyle } from '../utils/gradientStyle';
+import { countsFromCache, countsToCache, saveTodayCache, useTodayCache } from '../utils/todayCache';
 import {
   dailyWordCounts,
   DEFAULT_STREAK_GOAL,
@@ -22,6 +24,7 @@ import {
   type GoalStreak,
 } from '../utils/languageStreaks';
 import { streakDay, streakNoon } from '../utils/wordQuiz';
+import Bone from './Bone';
 import ProgressRing from './ProgressRing';
 import Dialog from './Dialog';
 import { Text } from './Text';
@@ -283,7 +286,15 @@ export default function SidebarStreaks() {
     const timer = setInterval(() => setDay(streakDay(Date.now())), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const counts = React.useMemo(() => dailyWordCounts(words), [words]);
+  // As last counted until the sidebar is on screen (LYR-534)
+  const ready = useReadyToCount();
+  const cached = useTodayCache().counts;
+  const fresh = React.useMemo(() => (ready ? dailyWordCounts(words) : null), [ready, words]);
+  const kept = React.useMemo(() => countsFromCache(cached), [cached]);
+  const counts = fresh ?? kept;
+  React.useEffect(() => {
+    if (fresh) saveTodayCache({ counts: countsToCache(fresh) });
+  }, [fresh]);
   const all = React.useMemo(() => {
     const now = Date.now();
     return [...counts.keys()]
@@ -314,7 +325,9 @@ export default function SidebarStreaks() {
           <Ionicons name="options-outline" size={16} color={Colors.textSecondary} />
         </Pressable>
       </View>
-      {!shown.length ? (
+      {!fresh && !cached ? (
+        <Bone raised style={styles.bone} />
+      ) : !shown.length ? (
         <Text style={styles.need}>{all.some((r) => !hidden.includes(r.language)) ? 'Answer quizzes to start a streak in a language' : all.length ? 'All streaks are hidden' : 'Answer quizzes to start a streak in a language'}</Text>
       ) : collapsed ? (
         <View style={styles.rings}>
@@ -384,6 +397,10 @@ export default function SidebarStreaks() {
 const styles = StyleSheet.create({
   container: {
     gap: 10,
+  },
+  bone: {
+    height: 40,
+    borderRadius: 10,
   },
   header: {
     flexDirection: 'row',

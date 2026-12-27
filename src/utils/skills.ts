@@ -1,5 +1,6 @@
-import { canHear } from './voiceAvailable';
+import { canHear, voicesVersion } from './voiceAvailable';
 import { languageKey } from '../constants/languages';
+import { startOfDay } from './days';
 import type { MasteryLevel } from '../types';
 import { meaningKey } from './wordMeanings';
 
@@ -64,7 +65,8 @@ export const SKILL_TYPES: SkillType[] = [
   { id: 'write-sentence', name: 'Write a sentence', version: 'easy', skills: ['writing'], needs: [], bonus: true },
 ];
 
-export const skillType = (id: string | undefined) => (id ? SKILL_TYPES.find((t) => t.id === id) : undefined);
+const typesById = new Map(SKILL_TYPES.map((t) => [t.id, t]));
+export const skillType = (id: string | undefined) => (id ? typesById.get(id) : undefined);
 
 /** The rows of the word page's quiz types table: one per name, with its easy and hard type ids */
 export const SKILL_TYPE_ROWS: { name: string; easy?: string; hard?: string; skills: Skill[] }[] = (() => {
@@ -160,8 +162,10 @@ export const REFRESH_DAYS = 30;
 
 // Languages Speaking is switched off for (languageKey), set by the store from its saved setting
 let speakingOff = new Set<string>();
+let speakingChanges = 0;
 export const setSpeakingOff = (languages: string[]) => {
   speakingOff = new Set(languages.map(languageKey));
+  speakingChanges++;
 };
 export const isSpeakingOn = (language: string) => !speakingOff.has(languageKey(language));
 
@@ -182,13 +186,55 @@ function hasNeed(word: SkillWord, need: Need): boolean {
 }
 
 /** The quiz types the word can be asked (not bonus ones) */
-export const availableTypes = (word: SkillWord): SkillType[] => SKILL_TYPES.filter((t) => !t.bonus && t.needs.every((n) => hasNeed(word, n)));
+export const availableTypes = (word: SkillWord): readonly SkillType[] => typesFor(word).types;
+
+// What's due is asked of every saved word again after each answer, and what a word can be asked only depends on which
+// of the needs it has, so the types are picked out once for each set of needs (LYR-515)
+const NEEDS: readonly Need[] = ['line', 'meaning', 'ipa', 'audio', 'speak'];
+const typesByNeeds = new Map<number, { types: readonly SkillType[]; possible: Record<Skill, number> }>();
+function typesFor(word: SkillWord) {
+  const has = NEEDS.reduce((mask, need, i) => (hasNeed(word, need) ? mask | (1 << i) : mask), 0);
+  let found = typesByNeeds.get(has);
+  if (!found) {
+    const types = SKILL_TYPES.filter((t) => !t.bonus && t.needs.every((n) => has & (1 << NEEDS.indexOf(n))));
+    // Full marks come from the skill's own types; shared types it also gets count toward it as a faster route
+    const possible = Object.fromEntries(
+      SKILLS.map((skill) => {
+        const own = types.filter((t) => t.skills[0] === skill && !t.extra);
+        return [skill, unitPoints(own.filter((t) => t.version === 'easy').length, own.filter((t) => t.version === 'hard').length)];
+      })
+    ) as Record<Skill, number>;
+    typesByNeeds.set(has, (found = { types, possible }));
+  }
+  return found;
+}
 
 /** Whether the skill goes into the word's score: Listening only with a recording or a voice, Speaking only when it's on */
 export function countsSkill(word: SkillWord, skill: Skill): boolean {
   if (skill === 'listening') return hasNeed(word, 'audio');
   if (skill === 'speaking') return isSpeakingOn(word.language);
   return true;
+}
+
+// The store makes a new object of a word that changes, so what's worked out from the others is kept: going through
+// every saved word's quiz types again after each answer took a second or more on an older phone (LYR-515). The device's
+// voices and Speaking being switched off change it too
+interface KeptScores {
+  setup: number;
+  parts: unknown[];
+  points: Partial<Record<Skill, number | null>>;
+  askable?: { day: string; refreshed: boolean; mask: number };
+}
+const SCORED_PARTS = ['quizTypes', 'skillCarry', 'senses', 'refresh', 'contexts', 'pronunciation', 'audio', 'language', 'quiz', 'history'] as const satisfies readonly (keyof SkillWord)[];
+const keptScores = new WeakMap<SkillWord, KeptScores>();
+function keptFor(word: SkillWord): KeptScores {
+  const setup = voicesVersion() * 1000 + speakingChanges;
+  let kept = keptScores.get(word);
+  if (!kept || kept.setup !== setup || !SCORED_PARTS.every((part, i) => kept!.parts[i] === word[part])) {
+    kept = { setup, parts: SCORED_PARTS.map((part) => word[part]), points: {} };
+    keptScores.set(word, kept);
+  }
+  return kept;
 }
 
 /** Points from units: easy ones fill up to 50, hard ones either half, 100 at most */
@@ -200,6 +246,13 @@ const unitPoints = (easy: number, hard: number) => Math.min(100, Math.min(50, ea
  * take are enough. Null when the word can't be scored on it at all.
  */
 export function skillPoints(word: SkillWord, skill: Skill): number | null {
+  const { points } = keptFor(word);
+  let found = points[skill];
+  if (found === undefined) points[skill] = found = findSkillPoints(word, skill);
+  return found;
+}
+
+function findSkillPoints(word: SkillWord, skill: Skill): number | null {
   // A word with several meanings: Meaning is the average of its meanings' own bars (LYR-80)
   if (skill === 'meaning' && hasSenses(word)) {
     const keys = meaningKeys(word);
@@ -223,9 +276,7 @@ function singlePoints(word: SkillWord, skill: Skill): number | null {
   }
   const carried = unitPoints(carryEasy, carryHard);
   const earned = unitPoints(carryEasy + easy, carryHard + hard);
-  // Full marks come from the skill's own types; shared types it also gets count toward it as a faster route
-  const types = availableTypes(word).filter((t) => t.skills[0] === skill && !t.extra);
-  const possible = unitPoints(types.filter((t) => t.version === 'easy').length, types.filter((t) => t.version === 'hard').length);
+  const possible = typesFor(word).possible[skill];
   if (possible === 0) return earned > 0 ? earned : null;
   // Every type the word can take is right: full, however few there are
   if (unitPoints(easy, hard) >= possible) return 100;
@@ -453,13 +504,24 @@ export const localDayOf = (time: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
+/** The local day of a time and when it starts and ends, kept for the time asked last: a list is gone through with one time */
+let lastDay: { time: number; day: string; start: number; end: number } | null = null;
+function dayOf(time: number) {
+  if (lastDay?.time !== time) {
+    const start = startOfDay(time);
+    // The next midnight, also on a day a clock change makes 23 or 25 hours long
+    lastDay = { time, day: localDayOf(time), start, end: startOfDay(start + 36 * 60 * 60 * 1000) };
+  }
+  return lastDay;
+}
+
 /** The skills that already had a hard type ticked off today, since each counts one hard answer a day */
 function hardSkillsToday(word: SkillWord, now: number): Set<Skill> {
-  const today = localDayOf(now);
+  const { start, end } = dayOf(now);
   const skills = new Set<Skill>();
   for (const [id, result] of Object.entries(word.quizTypes ?? {})) {
     const type = skillType(id);
-    if (type?.version === 'hard' && result.correct && localDayOf(result.at) === today) type.skills.forEach((s) => skills.add(s));
+    if (type?.version === 'hard' && result.correct && result.at >= start && result.at < end) type.skills.forEach((s) => skills.add(s));
   }
   return skills;
 }
@@ -487,7 +549,7 @@ const lastTestedAt = (word: SkillWord, skill: Skill) =>
   Object.entries(word.quizTypes ?? {}).reduce((last, [id, r]) => (skillType(id)?.skills.includes(skill) ? Math.max(last, r.at) : last), word.quiz?.skillAt?.[skill] ?? 0);
 
 /** The types a refresh picks from: the hard ones, or all of them for a word that can take no hard one */
-const refreshTypes = (all: SkillType[]) => {
+const refreshTypes = (all: readonly SkillType[]) => {
   const hard = all.filter((t) => t.version === 'hard');
   return hard.length ? hard : all;
 };
@@ -522,7 +584,7 @@ export function askableTypes(word: SkillWord, now: number, only?: readonly Skill
  * with several meanings is asked Meaning's own types about the meaning Review asks next (targetMeaning),
  * with that meaning's results; its other types go by the word's own.
  */
-function openTypes(word: SkillWord, now: number, types: SkillType[]): { type: SkillType; rank: number }[] {
+function openTypes(word: SkillWord, now: number, types: readonly SkillType[]): { type: SkillType; rank: number }[] {
   const scores = skillScores(word);
   const doneToday = hardSkillsToday(word, now);
   const ranked = (w: SkillWord, s: Partial<Record<Skill, number>>) => (t: SkillType) => {
@@ -546,9 +608,10 @@ function openTypes(word: SkillWord, now: number, types: SkillType[]): { type: Sk
 
 /** Whether a type can count now (askableTypes' test for a word that isn't due a refresh) */
 function isOpenType(word: SkillWord, scores: Partial<Record<Skill, number>>, doneToday: Set<Skill>): (t: SkillType) => boolean {
+  const unlocked: Partial<Record<Skill, boolean>> = {};
   return (t) => {
     const skill = t.skills[0];
-    if (!isUnlocked(word, skill) || (scores[skill] ?? 0) >= 100 || isTicked(t.id, word.quizTypes?.[t.id])) return false;
+    if (!(unlocked[skill] ??= isUnlocked(word, skill)) || (scores[skill] ?? 0) >= 100 || isTicked(t.id, word.quizTypes?.[t.id])) return false;
     if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
     // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
     if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
@@ -565,6 +628,15 @@ export const skillMask = (skills: readonly Skill[]): number => skills.reduce((m,
  * picker only compares numbers instead of going through every saved word's quiz types again.
  */
 export function askableSkillMask(word: SkillWord, now: number): number {
+  // It only changes by itself with the day (a hard answer a day) and once a refresh comes
+  const { day } = dayOf(now);
+  const refreshed = !!word.refresh && now >= word.refresh.next;
+  const kept = keptFor(word);
+  if (kept.askable?.day !== day || kept.askable.refreshed !== refreshed) kept.askable = { day, refreshed, mask: findAskableMask(word, now) };
+  return kept.askable.mask;
+}
+
+function findAskableMask(word: SkillWord, now: number): number {
   const all = availableTypes(word);
   const types = isRefreshDue(word, now) ? refreshTypes(all) : openTypes(word, now, all).map((o) => o.type);
   return skillMask(types.map((t) => t.skills[0]));

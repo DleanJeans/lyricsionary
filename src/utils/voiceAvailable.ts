@@ -8,9 +8,13 @@ type Voice = { language?: string; lang?: string };
 // null: no text-to-speech (or not looked yet); []: the engine lists none, so any language gets a try
 let voices: Voice[] | null = null;
 const known = new Map<string, boolean>();
+let changes = 0;
+/** Goes up when the device's voices change, so what was worked out from them is worked out again */
+export const voicesVersion = () => changes;
 
 export function setDeviceVoices(list: Voice[] | null) {
   voices = list;
+  changes++;
   known.clear();
 }
 

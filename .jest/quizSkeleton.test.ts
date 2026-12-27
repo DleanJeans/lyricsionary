@@ -16,7 +16,7 @@ describe('the skeleton while a tapped word is looked up (LYR-458)', () => {
     const quiz = src('MeaningGuess.tsx');
     const skeleton = quiz.slice(quiz.indexOf('function MeaningGuessSkeleton'), quiz.indexOf('export function SkipButton'));
     expect(skeleton).toContain('mean here?');
-    expect(skeleton).toContain('<SkipButton onPress={onSkip} />');
+    expect(skeleton).toContain('<SkipButton onPress={onSkip} short />');
   });
 
   it('focuses the answer box once the quiz is in, only on wide screens and never over other typing', () => {

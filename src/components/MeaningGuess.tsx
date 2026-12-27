@@ -233,13 +233,17 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             </TouchableOpacity>
           </View>
           {canPick && (
-            <TouchableOpacity style={styles.pick} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Pick from 4, a right pick gives 50% instead of 100%">
-              <PickLabel />
-            </TouchableOpacity>
+            <View style={styles.row}>
+              <TouchableOpacity style={[styles.pick, styles.beside]} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Pick from 4, a right pick gives 50% instead of 100%">
+                <PickLabel />
+              </TouchableOpacity>
+              {skipQuiz && <SkipButton onPress={skipQuiz} short />}
+            </View>
           )}
         </>
       )}
-      {skipQuiz && <SkipButton onPress={skipQuiz} />}
+      {/* Beside Pick from 4 while that shows (LYR-537) */}
+      {skipQuiz && (picking || !canPick) && <SkipButton onPress={skipQuiz} />}
       <KnownWord entry={current} ignoreLanguage={ignoreLanguage} wide={!!onOpenEditor} onSetSkills={onSetSkills} />
     </View>
   );
@@ -318,20 +322,26 @@ export function MeaningGuessSkeleton({ word, onSkip }: { word: string; onSkip: (
           </View>
         </Bone>
       </View>
-      <Bone style={styles.pickBone}>
-        <View style={styles.pick}>
-          <PickLabel />
-        </View>
-      </Bone>
-      <SkipButton onPress={onSkip} />
+      <View style={styles.row}>
+        <Bone style={[styles.pickBone, styles.beside]}>
+          <View style={styles.pick}>
+            <PickLabel />
+          </View>
+        </Bone>
+        <SkipButton onPress={onSkip} short />
+      </View>
     </View>
   );
 }
 
-/** Leaves the quiz without answering, which changes no score: and opens the Word Editor */
-export function SkipButton({ onPress }: { onPress: () => void }) {
+/** Leaves the quiz without answering, which changes no score, and opens the Word Editor */
+export function SkipButton({ onPress, short }: {
+  onPress: () => void;
+  /** Only as wide as its word, beside a longer button */
+  short?: boolean;
+}) {
   return (
-    <TouchableOpacity style={[styles.skip, styles.next]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Skip">
+    <TouchableOpacity style={[styles.skip, styles.next, short && styles.skipShort]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Skip">
       <Text style={styles.skipText}>Skip</Text>
       <Ionicons name="chevron-forward" size={16} color={Colors.text} />
     </TouchableOpacity>
@@ -344,6 +354,8 @@ const styles = StyleSheet.create({
   ignoreText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
   next: { flexDirection: 'row', gap: 6 },
   skip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surface, paddingVertical: 11, marginTop: 4 },
+  skipShort: { marginTop: 0, paddingHorizontal: 16 },
+  beside: { flex: 1, minWidth: 0 },
   skipText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   container: { marginTop: 12, gap: 8 },
   inputBone: { flex: 1, minWidth: 0, borderRadius: Radius.tile },

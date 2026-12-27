@@ -34,3 +34,12 @@ describe('Skip on the phone\'s guess (LYR-537)', () => {
     for (const screen of [learn, read]) expect(screen).toMatch(/guess\.skip\(\);\n[^\n]*\n\s*openWordDetails\(\{/);
   });
 });
+
+describe('Skip beside Pick from 4 (LYR-537)', () => {
+  it('shares its row, short, with the quiz and while the word is looked up', () => {
+    const quiz = src('components/MeaningGuess.tsx');
+    expect(quiz).toContain('{skipQuiz && <SkipButton onPress={skipQuiz} short />}');
+    expect(quiz).toContain('<SkipButton onPress={onSkip} short />');
+    expect(quiz).toContain('{skipQuiz && (picking || !canPick) && <SkipButton onPress={skipQuiz} />}');
+  });
+});

@@ -60,7 +60,7 @@ describe('chapterSections', () => {
 
   it('leaves the chapter count off the Read screen\'s chapter buttons', () => {
     const src = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
-    const labels = src.split('\n').filter((line) => /label=\{(readingTitle|`\$\{besideFlag)/.test(line));
+    const labels = src.split('\n').filter((line) => /label=\{(shownChapter\.text\}|`\$\{besideFlag)/.test(line));
     expect(labels).toHaveLength(2);
     for (const line of labels) expect(line).not.toContain(' · ');
   });

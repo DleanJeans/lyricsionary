@@ -55,7 +55,9 @@ import { LINE_HEIGHT_RATIO, PARAGRAPH_GAP_RATIO, annotationExtra, versionTextSty
 import { findInBook, findInChapter, matchParts, type BookMatch } from '../utils/books/search';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import FindBar from '../components/FindBar';
-import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, phoneReaderPills, HEADER_PILL } from '../utils/books/readerHeader';
+import { coverBox, COVER_FULL_WIDTH, readerBackStep, readerHeaderLayout, phoneReaderPills, readerNameRoom, HEADER_PILL } from '../utils/books/readerHeader';
+import { shortName } from '../utils/books/shortName';
+import FullNamesSheet from '../components/FullNamesSheet';
 import { getFreshPreloadedWord, getPreloadedWord } from '../utils/preloadedIpa';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { isLanguageExcluded, isWordIgnored } from '../store/useStore';
@@ -211,6 +213,7 @@ export default function ReadScreen() {
   const downloadingBeside = useDriveBooks((s) => (besideId ? s.downloading[besideId] !== undefined : false));
   const [chapter, setChapter] = useState(book?.position.chapter ?? 0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
+  const [fullNamesOpen, setFullNamesOpen] = useState(false);
   const [selected, setSelected] = useState<{ word: string; line: number; occurrence: number; fromNewWords?: boolean } | null>(null);
   // The new words whose blurred meaning was tapped into sight in the right panel (LYR-509)
   const [shownMeanings, setShownMeanings] = useState<ReadonlySet<string>>(() => new Set());
@@ -1827,8 +1830,15 @@ export default function ReadScreen() {
 
   // Quick switch (LYR-229): a book read alone that has versions gets a pill to show one beside it in one tap
   const quick = quickToggle(books, book.id, beside);
+  // Long names show their main part (LYR-517); a snippet's title is left as it is
+  const fontScale = PixelRatio.getFontScale();
+  const nameRoom = readerNameRoom({ width: headerWidth, wide: isWide, mini: coverMini, versions: versions.length > 0, quick: !!quick, fontScale });
+  const shownTitle = snippet ? { text: book.title, cut: false, long: false } : shortName(book.title, nameRoom.title, 20, fontScale);
+  const shownChapter = shortName(readingTitle, nameRoom.chapter, 14, fontScale);
+  const namesCut = shownTitle.cut || shownChapter.cut;
+
   // The chapter select under the title, the pills at the right of both; a title too long for that takes the row (LYR-443)
-  const headerParts = readerHeaderLayout({ width: headerWidth, title: book.title, icons: versions.length ? 6 : 5, quick: !!quick, mini: coverMini, fontScale: PixelRatio.getFontScale() });
+  const headerParts = readerHeaderLayout({ width: headerWidth, title: shownTitle.text, icons: versions.length ? 6 : 5, quick: !!quick, mini: coverMini, fontScale: PixelRatio.getFontScale() });
   const timerButton = <SessionTimerButton ref={timerPopover.ref} on={timerSheet === 'open' || !!timerPopover.anchor} onPress={toggleTimer} />;
   // A phone has the timer beside the title, and the pills in two rows (LYR-494)
   const timerInChapter = isWide && headerParts.timer === 'chapter';
@@ -1844,7 +1854,7 @@ export default function ReadScreen() {
         <TouchableOpacity {...shortcut('K')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityRole="button" accessibilityLabel="Next chapter">
           <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
         </TouchableOpacity>
-        <ChapterSelectButton hug shortcutKey="C" label={readingTitle} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
+        <ChapterSelectButton hug shortcutKey="C" label={shownChapter.text} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
       </View>
       {timerInChapter && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
@@ -2089,8 +2099,8 @@ export default function ReadScreen() {
               <View style={styles.titleColumn}>
                 {!coverMini && (
                   <Animated.View style={styles.titleLine} entering={FadeIn.duration(180)}>
-                    <TouchableOpacity style={styles.titleText} activeOpacity={0.7} onPress={() => setCoverMini(true)} accessibilityRole="button" accessibilityLabel="Shrink the cover and title">
-                      <Text style={styles.title}>{book.title}</Text>
+                    <TouchableOpacity style={styles.titleText} activeOpacity={0.7} onPress={() => (namesCut ? setFullNamesOpen(true) : setCoverMini(true))} accessibilityRole="button" accessibilityLabel={namesCut ? 'Show the full names' : 'Shrink the cover and title'}>
+                      <Text style={[styles.title, shownTitle.long && styles.titleLong]}>{shownTitle.text}</Text>
                       {!!book.author && <Text style={styles.author}>{book.author}</Text>}
                       {!!snippet && <Text style={styles.author}>{[snippet.sourceName ? snippetSource({ ...snippet, sourceName: undefined }) : '', snippetDate(snippet.createdAt)].filter((part) => part && part !== 'Snippet').join(' · ')}</Text>}
                     </TouchableOpacity>
@@ -2266,7 +2276,7 @@ export default function ReadScreen() {
                       <BookCover book={beside} width={SPLIT_COVER_WIDTH} />
                     </TouchableOpacity>
                     <ChapterSelectButton
-                      label={`${besideFlag ? `${besideFlag} ` : ''}${versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`}`}
+                      label={`${besideFlag ? `${besideFlag} ` : ''}${shortName(versionText.chapters[besideChapter]?.title ?? `Chapter ${besideChapter + 1}`, headerWidth - SPLIT_COVER_WIDTH - 100, 14, PixelRatio.getFontScale()).text}`}
                       accessibilityLabel={`Chapters of ${beside.title}`}
                       onPress={() => setVersionChaptersOpen(true)}
                     />
@@ -2584,6 +2594,7 @@ export default function ReadScreen() {
         }}
         onClose={() => setChapterListOpen(false)}
       />
+      <FullNamesSheet visible={fullNamesOpen} book={book} chapter={readingTitle} onClose={() => setFullNamesOpen(false)} />
     </ScreenWrapper>
   );
 }
@@ -2616,6 +2627,7 @@ const styles = StyleSheet.create({
   coverBox: { overflow: 'hidden' },
   coverScale: { transformOrigin: 'top left' },
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
+  titleLong: { fontSize: 15, lineHeight: 19 },
   author: { fontSize: 13, color: Colors.textSecondary },
   chapterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   snippetSong: { fontSize: 13, color: Colors.primaryLight },

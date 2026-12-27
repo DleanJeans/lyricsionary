@@ -97,3 +97,23 @@ export function phoneReaderPills(o: { width: number; versions: boolean; quick: b
   for (const pill of [HEADER_PILL.width, PHONE_NARROW_PILL]) if (room(pill) >= needed) return { beside: true, pill };
   return { beside: false, pill: HEADER_PILL.width };
 }
+
+/** A chapter button's own room around its name: padding, gap and chevron */
+const NAME_PADDING = 40;
+
+/** How wide the Read header's book title and chapter name can be, which decides when they're shortened (LYR-517) */
+export function readerNameRoom(o: { width: number; wide: boolean; mini: boolean; versions: boolean; quick: boolean; fontScale?: number }): { title: number; chapter: number } {
+  const scale = o.fontScale ?? 1;
+  const timer = TIMER_WIDTH * scale;
+  const row = o.width - ARROWS_WIDTH - NAME_PADDING;
+  // A wide page's title can take the whole row, with the pills under it
+  if (o.wide) return { title: o.width - TITLE_COVER_WIDTH - 2 * TITLE_GAP, chapter: row };
+  const title = o.width - TITLE_COVER_WIDTH - 2 * TITLE_GAP - timer;
+  // The shrunk header has the chapter beside the mini-cover and the timer
+  if (o.mini) return { title, chapter: row - coverBox(1).width - 2 * TITLE_GAP - timer };
+  const phone = phoneReaderPills(o);
+  if (!phone.beside) return { title, chapter: row };
+  const icons = o.versions ? 3 : 2;
+  const pills = icons * phone.pill + (icons - 1) * PILL_GAP + (o.quick ? QUICK_WIDTH + PILL_GAP : 0);
+  return { title, chapter: row - pills - PILL_GAP };
+}

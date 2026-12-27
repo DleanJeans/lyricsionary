@@ -183,6 +183,8 @@ export interface WiktionaryDefinition {
   text: string;
   /** What Wiktionary says when the text isn't it: a given name's meaning is the name, this describes it */
   description?: string;
+  /** Set on an English synonym of another suggestion, e.g. "humiliate" on "debase" */
+  synonymOf?: string;
 }
 
 interface DefinitionSection {

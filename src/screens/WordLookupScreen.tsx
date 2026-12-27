@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { getSynonymsFor, withSynonyms } from '../utils/englishSynonyms';
 import { isSnippetBookId } from '../utils/snippets/ids';
 import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import TimedSpinner from '../components/TimedSpinner';
@@ -349,6 +350,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [ipaSearchGaveUp, setIpaSearchGaveUp] = useState(false);
   ipaSearchRef.current = ipaSearch;
   const [definitionSuggestions, setDefinitionSuggestions] = useState<WiktionaryDefinition[]>([]);
+  // English synonyms of the one-word suggestions, shown after them but never filled in by themselves
+  const [suggestionSynonyms, setSuggestionSynonyms] = useState<Map<string, string[]>>(() => new Map());
 
   const uidRef = useRef(0);
   const mkUid = () => ++uidRef.current;
@@ -662,6 +665,22 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       cancelled = true;
     };
   }, [wiktionaryWord, language]);
+
+  useEffect(() => {
+    setSuggestionSynonyms(new Map());
+    if (definitionSuggestions.length === 0) return;
+    let cancelled = false;
+    void getSynonymsFor(definitionSuggestions).then((found) => {
+      if (!cancelled && found.size > 0) setSuggestionSynonyms(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [definitionSuggestions]);
+  const shownSuggestions = useMemo(
+    () => withSynonyms(definitionSuggestions, suggestionSynonyms, wiktionaryWord),
+    [definitionSuggestions, suggestionSynonyms, wiktionaryWord]
+  );
 
   // Fill in empty definitions with the word's saved meaning that's in the line's translation (e.g. "truck" for
   // "trucks"), else the only suggestion, or the one that matches the translation. Each context is filled once per
@@ -1271,8 +1290,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const unsavedContexts = useUnsavedContexts(detailsDrawn ? existingWord?.word ?? (displayWord || undefined) : undefined, existingWord?.language ?? language, wordSenses, definitionSuggestions, tab !== 'meanings');
   const meaningPills = useMemo(
     // Only the contexts that have a card: a base form's hidden meaning isn't counted
-    () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), definitionSuggestions, unsavedContexts),
-    [wordSenses, definitionSuggestions, unsavedContexts]
+    () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), shownSuggestions, unsavedContexts),
+    [wordSenses, shownSuggestions, unsavedContexts]
   );
   // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)
   const bars = useMemo(
@@ -1928,7 +1947,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             ipaPlaceholder={ipaPlaceholder}
             wordIpas={wordIpas}
             isNewWord={!!isNewWord}
-            definitionSuggestions={definitionSuggestions}
+            definitionSuggestions={shownSuggestions}
             onUpdateWordSense={updateWordSense}
             onEmojiPress={setEmojiPickerIndex}
             onRemoveWordSense={removeWordSense}

@@ -1,8 +1,11 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Text } from './Text';
 import { Colors } from '../constants/theme';
 import { groupByType } from '../utils/partOfSpeech';
+
+const SLIDE_MS = 280;
 
 interface Props<T> {
   items: T[];
@@ -16,10 +19,11 @@ interface Props<T> {
 export default function WordTypeGroups<T extends { partOfSpeech?: string }>({ items, children, chipHeight }: Props<T>) {
   const groups = groupByType(items);
   const types = groups.flatMap((group) => group.type ?? []);
+  // Each its own view, so a group moving up slides too. collapsable: Android would otherwise flatten them
   return (
-    <View style={styles.groups}>
+    <View style={styles.groups} collapsable={false}>
       {groups.map(({ type, items: meanings }) => (
-        <View key={type ?? ''} style={styles.group}>
+        <Animated.View key={type ?? ''} style={styles.group} layout={LinearTransition.duration(SLIDE_MS)} collapsable={false}>
           {types.length > 0 && (
             <View>
               <View style={[styles.name, { minHeight: chipHeight }]}>
@@ -35,15 +39,16 @@ export default function WordTypeGroups<T extends { partOfSpeech?: string }>({ it
               </View>
             </View>
           )}
-          <View style={styles.chips}>{meanings.map(children)}</View>
-        </View>
+          <View style={styles.chips} collapsable={false}>{meanings.map(children)}</View>
+        </Animated.View>
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  groups: { gap: 12 },
+  // A browser would otherwise scroll to follow a chip that moves up a row, pulling the card from under the pointer
+  groups: { gap: 12, ...(Platform.OS === 'web' ? ({ overflowAnchor: 'none' } as object) : {}) },
   group: { flexDirection: 'row', gap: 12 },
   name: { justifyContent: 'center' },
   type: { fontSize: 13, color: Colors.textSecondary },

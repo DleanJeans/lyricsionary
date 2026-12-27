@@ -1,12 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
 import MarqueeRow from './MarqueeRow';
 import WordTypeGroups from './WordTypeGroups';
+
+/** A meaning's row or chip coming or going (LYR-564). Not the ones there when the word opens */
+const ANIMATE = {
+  entering: FadeIn.duration(220),
+  layout: LinearTransition.duration(220),
+  // Not on web, where the copy that fades out moves the page's scroll
+  ...(Platform.OS === 'web' ? {} : { exiting: FadeOut.duration(160) }),
+};
 
 /** How long a set bar offers Undo */
 const UNDO_MS = 5000;
@@ -58,6 +67,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
   const nameWidth = pillColumnWidth(saved.flatMap((m) => pillWidths[m.key] || []), rowWidth);
   const nameStyle = [styles.name, nameWidth !== undefined && { width: nameWidth }];
   return (
+    <LayoutAnimationConfig skipEntering>
     <View style={styles.section}>
       <View style={styles.header}>
         <Text style={styles.label}>Meanings</Text>
@@ -95,7 +105,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
             </View>
             <View style={styles.value} />
           </View>
-          {saved.map((meaning) => {
+          {saved.map((meaning, row) => {
             const selected = meaning.key === selectedKey;
             const points = bars[meaning.key]?.points ?? unsavedPoints;
             const color = getMasteryLevelColor(scoreLevel(points));
@@ -103,6 +113,8 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
             // Too wide for the column even at its widest: the word rolls inside a pill that fills it
             const rolls = nameWidth !== undefined && pillRoom(pillWidths[meaning.key] ?? 0) > nameWidth;
             return (
+              // Kept by place, so a meaning being typed changes its row's words rather than swapping rows
+              <Animated.View key={row} {...ANIMATE}>
               <View key={meaning.key} style={styles.row}>
                 <View style={nameStyle}>
                   <TouchableOpacity
@@ -166,41 +178,48 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
                   <Text style={[styles.value, styles.valueText]} numberOfLines={1} adjustsFontSizeToFit>{`${points}%`}</Text>
                 )}
               </View>
+              </Animated.View>
             );
           })}
         </View>
       )}
       {suggested.length > 0 && (
         <WordTypeGroups items={suggested} chipHeight={PILL_HEIGHT}>
-          {(meaning) => {
-            const label = <Text style={styles.dashedText}>{meaning.text}</Text>;
-            if (!meaning.unsavedKey) {
-              return (
-                <View key={meaning.key} style={[styles.pill, styles.dashed]} accessibilityLabel={`Wiktionary meaning: ${meaning.text}`}>
-                  {label}
-                </View>
-              );
-            }
-            // An unsaved sentence below uses it: tapping scrolls there and outlines it
-            const selected = meaning.key === selectedKey;
-            return (
-              <TouchableOpacity
-                key={meaning.key}
-                style={[styles.pill, styles.dashed, styles.dashedTappable, selected && styles.dashedSelected]}
-                onPress={() => onSelect(selected ? undefined : meaning.key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`Wiktionary meaning: ${meaning.text}. Show the unsaved sentence that uses it`}
-              >
-                {label}
-                <Ionicons name="arrow-down" size={13} color={Colors.primaryLight} />
-              </TouchableOpacity>
-            );
-          }}
+          {(meaning) => (
+            <Animated.View key={meaning.key} style={styles.chip} {...ANIMATE}>
+              {suggestion(meaning)}
+            </Animated.View>
+          )}
         </WordTypeGroups>
       )}
     </View>
+    </LayoutAnimationConfig>
   );
+
+  function suggestion(meaning: SuggestedMeaning) {
+    const label = <Text style={styles.dashedText}>{meaning.text}</Text>;
+    if (!meaning.unsavedKey) {
+      return (
+        <View style={[styles.pill, styles.dashed]} accessibilityLabel={`Wiktionary meaning: ${meaning.text}`}>
+          {label}
+        </View>
+      );
+    }
+    // An unsaved sentence below uses it: tapping scrolls there and outlines it
+    const selected = meaning.key === selectedKey;
+    return (
+      <TouchableOpacity
+        style={[styles.pill, styles.dashed, styles.dashedTappable, selected && styles.dashedSelected]}
+        onPress={() => onSelect(selected ? undefined : meaning.key)}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={`Wiktionary meaning: ${meaning.text}. Show the unsaved sentence that uses it`}
+      >
+        {label}
+        <Ionicons name="arrow-down" size={13} color={Colors.primaryLight} />
+      </TouchableOpacity>
+    );
+  }
 }
 
 const styles = StyleSheet.create({
@@ -249,6 +268,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   undoValue: { fontSize: 11, color: Colors.text, textAlign: 'center' },
+  chip: { maxWidth: '100%' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -948,6 +948,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   // `at` is where a definition was picked in the line's translation, `partOfSpeech` the type a typed one keeps
   const updateWordSense = (index: number, field: keyof WordSenseData, value: string | number | boolean, at?: number, partOfSpeech?: WordSenseData['partOfSpeech'], highlight?: WordSenseData['highlight'] | null) => {
+    cardAnchor.keep();
     setUndoData(null);
     if (field === 'definition') setNote((current) => withAbbreviationNote(current, String(value)));
     setWordSenses(prev => prev.map((b, i) => {
@@ -988,11 +989,13 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   };
 
   const removeWordSense = (index: number) => {
+    cardAnchor.keep();
     setUndoData({ block: wordSenses[index], index });
     setWordSenses(prev => prev.filter((_, i) => i !== index));
   };
 
   const undoRemoveWordSense = () => {
+    cardAnchor.keep();
     if (undoData) {
       setWordSenses(prev => {
         const newBlocks = [...prev];
@@ -1340,6 +1343,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), shownSuggestions, unsavedContexts),
     [wordSenses, shownSuggestions, unsavedContexts]
   );
+  const hasMeanings = meaningPills.saved.length + meaningPills.suggested.length > 0;
   // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)
   const bars = useMemo(
     () =>
@@ -1998,6 +2002,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         )}
 
         <View style={styles.fieldSection}>
+          {/* Its height moves the cards, which stay put while one is edited (LYR-564) */}
+          <View
+            style={!hasMeanings && styles.noMeanings}
+            onLayout={(e) => cardAnchor.aboveChanged(hasMeanings ? e.nativeEvent.layout.height + FIELD_GAP : 0)}
+          >
           <WordMeanings
             key={lookupKey}
             saved={meaningPills.saved}
@@ -2008,6 +2017,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             unsavedPoints={listedKnown ? 100 : 0}
             onSetMeaning={setMeaning}
           />
+          </View>
 
           <Text style={styles.fieldLabel}>Contexts</Text>
           <WordSenseList
@@ -2276,6 +2286,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   );
 }
 
+const FIELD_GAP = 16;
+
 const styles = StyleSheet.create({
   detailsLoading: { paddingVertical: 48, alignItems: 'center', justifyContent: 'center' },
   lowercaseButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, marginLeft: 16, marginRight: 16, alignSelf: 'flex-start' },
@@ -2365,8 +2377,9 @@ const styles = StyleSheet.create({
   },
   fieldSection: {
     padding: 16,
-    gap: 16,
+    gap: FIELD_GAP,
   },
+  noMeanings: { marginBottom: -FIELD_GAP },
   field: {
     gap: 6,
   },

@@ -35,6 +35,16 @@ export function findAnchorBlock<T extends AnchorableBlock>(blocks: T[], anchor: 
 }
 
 /**
+ * LYR-564: where to scroll so a card being edited stays put after what's above it grew by `growth` (shrank when
+ * negative). Shrinking by more than was scrolled gets blank room on top instead.
+ */
+export function keptScroll(scrollY: number, spacer: number, growth: number, viewportHeight: number) {
+  const raw = Math.round(scrollY - spacer + growth);
+  const next = Math.max(0, raw);
+  return { spacer: Math.max(0, -raw), scrollY: next, minHeight: next + viewportHeight };
+}
+
+/**
  * Where to scroll so a card at `cardY` in the details sits `offset` below the top of the screen again.
  * A page with less above the card than that gets blank room on top (`spacer`), and a short one is made
  * tall enough to scroll that far (`minHeight`).

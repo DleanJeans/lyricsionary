@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from 'react-native';
-import { anchorScroll, findAnchorBlock, isNearTop, START_OFFSET, type CardAnchor } from '../utils/cardAnchor';
+import { anchorScroll, findAnchorBlock, isNearTop, keptScroll, START_OFFSET, type CardAnchor } from '../utils/cardAnchor';
 import type { WordSenseData } from '../components/WordSenseList';
 
 /** How long a new page is kept on its card while what loads above it moves it about */
 const HOLD_MS = 5000;
+
+/** How long after an edit a change above the cards is made up for */
+const KEEP_MS = 1500;
 
 const NO_PAD = { key: '', spacer: 0, minHeight: 0 };
 
@@ -40,6 +43,10 @@ export function useCardAnchor(
   const scrollY = useRef(0);
   const viewportHeight = useRef(0);
   const [pad, setPad] = useState(NO_PAD);
+  // LYR-564: the height of what's above the cards, and where the page was when a card was last edited
+  const above = useRef(0);
+  const kept = useRef<{ key: string; scrollY: number; spacer: number; height: number; until: number } | null>(null);
+  const keptTo = useRef<number | undefined>(undefined);
 
   const anchor = target.current?.key === lookupKey ? target.current.anchor : undefined;
   const block = anchor ? findAnchorBlock(senses, anchor) : undefined;
@@ -87,6 +94,12 @@ export function useCardAnchor(
     if (shown && held && held.key === lookupKey && !held.touched) held.until = Date.now() + HOLD_MS;
   }, [shown, lookupKey]);
 
+  // Scrolling further than the page reached has to wait for its new height
+  useEffect(() => {
+    if (keptTo.current !== undefined) scrollRef.current?.scrollTo({ y: keptTo.current, animated: false });
+    keptTo.current = undefined;
+  }, [spacer, minHeight, scrollRef]);
+
   // Once the room made for it is drawn, and once the new page's cards are
   useEffect(() => {
     hold();
@@ -122,6 +135,23 @@ export function useCardAnchor(
         if (top < scrollY.current) scrollRef.current?.scrollTo({ y: Math.max(0, top - START_OFFSET), animated: true });
       });
     },
+    /** A card is about to be edited: it stays where it is while what's above it changes height */
+    keep() {
+      if (target.current) target.current.touched = true;
+      const { lookupKey: key, spacer: room } = latest.current;
+      kept.current = { key, scrollY: scrollY.current, spacer: room, height: above.current, until: Date.now() + KEEP_MS };
+    },
+    /** What's above the cards is now this tall */
+    aboveChanged(height: number) {
+      above.current = height;
+      const held = kept.current;
+      if (!held || held.key !== latest.current.lookupKey || Date.now() > held.until) return;
+      const next = keptScroll(held.scrollY, held.spacer, height - held.height, viewportHeight.current);
+      setPad({ key: held.key, spacer: next.spacer, minHeight: next.minHeight });
+      scrollY.current = next.scrollY;
+      keptTo.current = next.scrollY;
+      scrollRef.current?.scrollTo({ y: next.scrollY, animated: false });
+    },
     /** The next page to open is to show this card at its old place */
     aim(key: string, next: CardAnchor) {
       target.current = { key, anchor: next, until: Date.now() + HOLD_MS, touched: false };
@@ -137,10 +167,12 @@ export function useCardAnchor(
       },
       onContentSizeChange: hold,
       onTouchStart: () => {
+        kept.current = null;
         if (target.current) target.current.touched = true;
       },
       // A mouse wheel on web scrolls with no touch
       onWheel: () => {
+        kept.current = null;
         if (target.current) target.current.touched = true;
       },
     },

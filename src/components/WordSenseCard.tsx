@@ -7,6 +7,10 @@ import { useNavigation } from '@react-navigation/native';
 import { emojisByCategory } from 'rn-emoji-keyboard';
 import { Colors, Radius, ui } from '../constants/theme';
 import MarqueeRow from './MarqueeRow';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import AnimatedHeight from './AnimatedHeight';
+import { PickGhosts, PICK_MS, usePickFlight } from './SuggestionFlight';
+import { arranged, chipId, NO_SLOTS, suggestionKey, swapped, swapPartner } from '../utils/suggestionSlots';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
 import LowercaseIcon from './LowercaseIcon';
@@ -170,6 +174,24 @@ export default function WordSenseCard({
   const shownType = partOfSpeech ?? findPartOfSpeech(definition, definitionSuggestions ?? []);
   const shown = shownDefinition(definition, shownType);
 
+  const pickFlight = usePickFlight();
+  const { flight } = pickFlight;
+  const [slots, setSlots] = useState(NO_SLOTS);
+  const pickSuggestion = (suggestion: WiktionaryDefinition) => {
+    const old = swapPartner(definitionSuggestions ?? [], definition, suggestion);
+    const key = suggestionKey(suggestion);
+    void pickFlight.pick(
+      chipId(slots, key),
+      shownDefinition(suggestion.text, suggestion.partOfSpeech),
+      shown,
+      !!old,
+      () => {
+        if (old) setSlots((current) => swapped(current, key, suggestionKey(old)));
+        onDefinitionChange(suggestion.text);
+      }
+    );
+  };
+
   // The meaning a pick in the translation replaced, offered back inside the meaning box (LYR-461).
   // Undefined until something is picked
   const [replaced, setReplaced] = useState<{ definition: string; partOfSpeech?: PartOfSpeech }>();
@@ -224,7 +246,7 @@ export default function WordSenseCard({
   ) : null;
 
   // The Wiktionary meanings to pick from, without the one already in the field
-  const otherSuggestions = isRemoved ? [] : (definitionSuggestions ?? []).filter((s) => (s.description ?? s.text) !== definition);
+  const otherSuggestions = isRemoved ? [] : arranged(definitionSuggestions ?? [], slots).filter((s) => (s.description ?? s.text) !== definition);
 
   const open = expanded || isRemoved;
   // The line's note lives on the song, so it shows on every word's card for this line and under it in Learn
@@ -356,7 +378,7 @@ export default function WordSenseCard({
   return (
     <View style={containerStyle}>
       {header}
-      <View style={[styles.body, arrow && !hasActions && styles.bodyOverArrow]}>
+      <View ref={pickFlight.root} collapsable={false} style={[styles.body, arrow && !hasActions && styles.bodyOverArrow]}>
       <View style={styles.field}>
         {fromSong && context ? (
           <View style={styles.contextDisplay}>
@@ -461,7 +483,12 @@ export default function WordSenseCard({
         <View style={styles.contextDefinitionField}>
           {/* Sized to the meaning, so the lowercase button follows it: an invisible copy of the text sets the size
               and the input fills it. A long meaning wraps, so the input is multiline but takes no line breaks */}
-          <View style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill]}>
+          <View
+            ref={pickFlight.box}
+            collapsable={false}
+            onLayout={pickFlight.onBoxLayout}
+            style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill, flight && styles.unseen]}
+          >
             <Text style={styles.meaningMeasure}>{shown || 'Definition'}</Text>
             <TextInput
               {...ENTER_SAVES}
@@ -615,26 +642,40 @@ export default function WordSenseCard({
         </View>
       ) : null}
       {isRemoved && noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
-      {otherSuggestions.length > 0 && (
-        <>
-          <Text style={styles.suggestionsLabel}>Wiktionary</Text>
-          <WordTypeGroups items={otherSuggestions} chipHeight={SUGGESTION_HEIGHT}>
-            {(suggestion) => {
-              const text = shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech);
-              return (
-                <TouchableOpacity
-                  key={`${suggestion.partOfSpeech}-${suggestion.description ?? suggestion.text}`}
-                  style={styles.suggestionButton}
-                  onPress={() => onDefinitionChange(suggestion.text)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Use definition: ${text}`}
-                >
-                  <Text style={styles.suggestionText}>{text}</Text>
-                </TouchableOpacity>
-              );
-            }}
-          </WordTypeGroups>
-        </>
+      {!isRemoved && !!definitionSuggestions?.length && (
+        // Slides to its new height as chips leave or wrap differently
+        <AnimatedHeight>
+          {otherSuggestions.length > 0 && (
+            <View style={styles.suggestions}>
+              <Text style={styles.suggestionsLabel}>Wiktionary</Text>
+              <WordTypeGroups items={otherSuggestions} chipHeight={SUGGESTION_HEIGHT}>
+                {(suggestion) => {
+                  const text = shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech);
+                  const id = chipId(slots, suggestionKey(suggestion));
+                  return (
+                    <Animated.View
+                      key={id}
+                      ref={pickFlight.chipRef(id)}
+                      collapsable={false}
+                      onLayout={pickFlight.onChipLayout(id)}
+                      style={styles.suggestionSlot}
+                      layout={LinearTransition.duration(PICK_MS)}
+                    >
+                      <TouchableOpacity
+                        style={styles.suggestionButton}
+                        onPress={() => pickSuggestion(suggestion)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Use definition: ${text}`}
+                      >
+                        <Text style={[styles.suggestionText, flight?.chip === id && styles.unseen]}>{text}</Text>
+                      </TouchableOpacity>
+                    </Animated.View>
+                  );
+                }}
+              </WordTypeGroups>
+            </View>
+          )}
+        </AnimatedHeight>
       )}
 
       {hasActions ? (
@@ -672,6 +713,7 @@ export default function WordSenseCard({
           <Text style={styles.undoButtonText}>Undo remove</Text>
         </TouchableOpacity>
       )}
+      <PickGhosts flight={flight} />
       </View>
       {arrow}
     </View>
@@ -845,7 +887,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textMuted,
   },
-  suggestionsLabel: { ...ui.sectionLabel, marginTop: 2, marginBottom: -2 },
+  suggestionsLabel: { ...ui.sectionLabel, marginBottom: -2 },
   field: {
   },
   contextDisplay: {
@@ -998,6 +1040,9 @@ const styles = StyleSheet.create({
   emojiSuggested: {
     opacity: 0.4,
   },
+  suggestions: { gap: 8, paddingTop: 2 },
+  unseen: { opacity: 0 },
+  suggestionSlot: { maxWidth: '100%' },
   suggestionButton: {
     minHeight: SUGGESTION_HEIGHT,
     justifyContent: 'center',
@@ -1007,7 +1052,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: Colors.border,
-    maxWidth: '100%',
   },
   suggestionText: {
     color: Colors.text,

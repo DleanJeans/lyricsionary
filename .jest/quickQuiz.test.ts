@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
 import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
-import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
+import { gapLine, QUICK_QUIZ_TYPES, quickQuizHighlight, quickQuizItem, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
 import { dueWords } from '../src/utils/reviewQuiz';
 import { answerChanges, dueTypes } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
@@ -63,6 +63,14 @@ describe('quick quiz', () => {
     // The answered language has no more due words, so Next word already moves on
     expect(nextQuizLanguage(['de'], 'fr', 'de')).toBeUndefined();
     expect(nextQuizLanguage(['de', 'es'], 'fr', 'de')).toBe('es');
+  });
+
+  it('finds the word in the translation, to highlight it (LYR-526)', () => {
+    const [porte] = french;
+    const item = { ...quickQuizItem(french, all, [])!, entry: porte, line: 'Je vois porte', kind: 'lyric' as const, target: undefined, unsaved: undefined };
+    const text = 'I see a door';
+    expect(quickQuizHighlight(item, text)!.map(([a, b]) => text.slice(a, b))).toEqual(['door']);
+    expect(quickQuizHighlight(item, 'nothing alike')).toBeNull();
   });
 
   it('blanks every whole-word copy of the word', () => {

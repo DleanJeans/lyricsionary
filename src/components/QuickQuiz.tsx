@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -10,7 +11,7 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
-import { gapLine, type GivenAnswers, nextQuizLanguage, quickQuizItem, quickQuizTranslation, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, nextQuizLanguage, quickQuizHighlight, quickQuizItem, quickQuizTranslation, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, type ReviewItem } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_NAMES, skillScores, skillType } from '../utils/skills';
@@ -27,10 +28,42 @@ const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
 interface Answer {
   /** The option picked, or null for "I don't remember" */
   picked: number | null;
+  /** The skills' scores before it, for the bars to move from */
+  before: ReturnType<typeof skillScores>;
 }
 
 const NO_ANSWERS: GivenAnswers = new Map();
 const NO_WORDS: WordEntry[] = [];
+
+/** The translation with the word's part of it marked */
+function highlighted(text: string, ranges: Array<[number, number]> | null) {
+  if (!ranges) return text;
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([start, end], i) => {
+    parts.push(text.slice(at, start));
+    // Nested Text resets its font size, so it repeats it
+    parts.push(<Text key={i} style={[styles.hint, styles.hintMatch]}>{text.slice(start, end)}</Text>);
+    at = end;
+  });
+  parts.push(text.slice(at));
+  return parts;
+}
+
+/** A skill's bar, moving from the score it had to what the answer made it (LYR-526) */
+function SkillBar({ from, to }: { from: number; to: number }) {
+  const at = useSharedValue(from);
+  useEffect(() => {
+    // A moment on the old score, so the change is seen
+    at.value = withDelay(300, withTiming(to, { duration: 700, easing: Easing.out(Easing.cubic) }));
+  }, [to]);
+  const width = useAnimatedStyle(() => ({ width: `${at.value}%` }));
+  return (
+    <View style={styles.track}>
+      <Animated.View style={[styles.fill, width]} />
+    </View>
+  );
+}
 
 /** Shown when there's no question: whether only Review can ask what's due, or when the next word is due */
 function NothingAsked({ words, now, isExcluded }: { words: WordEntry[]; now: number; isExcluded: (language: string) => boolean }) {
@@ -133,7 +166,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     const { item } = current;
     const correct = picked === item.quiz.answerIndex;
     const meaning = item.target?.answer;
-    setAsked({ item, answer: { picked } });
+    setAsked({ item, answer: { picked, before: skillScores(entry) } });
     setGiven(withGiven(given, saved, { ...entry, ...answerChanges(entry, item.kind, correct, Date.now(), 1, false, item.typeId, meaning) }));
     saveAfterPaint(() => {
       const { recordQuizAnswer, boostLineMeaning, words: all } = useStore.getState();
@@ -180,7 +213,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             </Text>
           )
         ) : null}
-        {translation ? <Text style={styles.hint}>{translation}</Text> : null}
+        {translation ? <Text style={styles.hint}>{picked ? highlighted(translation, quickQuizHighlight(item, translation)) : translation}</Text> : null}
         <View style={styles.options}>
           {item.quiz.options.map((option, i) => {
             const right = !!picked && i === item.quiz.answerIndex;
@@ -215,9 +248,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
               return (
                 <View key={skill} style={styles.skill} accessible accessibilityLabel={`${SKILL_NAMES[skill]} ${score}%`}>
                   <Text style={styles.skillText}>{SKILL_NAMES[skill]}</Text>
-                  <View style={styles.track}>
-                    <View style={[styles.fill, { width: `${score}%` }]} />
-                  </View>
+                  <SkillBar from={picked.before[skill] ?? 0} to={score} />
                   <Text style={styles.skillText}>{score}%</Text>
                 </View>
               );
@@ -297,6 +328,7 @@ const styles = StyleSheet.create({
   languageTextOn: { color: Colors.text },
   word: { fontSize: 18, fontWeight: '700', color: Colors.text },
   hint: { fontSize: 13, color: Colors.textSecondary },
+  hintMatch: { fontWeight: '700', color: Colors.text },
   // Nested Text resets its font size, so each piece of the line repeats it
   line: { fontSize: 15, color: Colors.text, fontStyle: 'italic' },
   lineWord: { fontWeight: '700', color: Colors.primaryLight },

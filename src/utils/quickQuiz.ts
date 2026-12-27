@@ -3,6 +3,7 @@ import { isIgnoredForLines } from './lineTyping';
 import { askedAlone, canReview, reviewItems, type ReviewItem, type ReviewSong } from './reviewQuiz';
 import { dueTypes } from './wordQuiz';
 import { contextTranslation } from './wordOfTheDay';
+import { findDefinitionHighlight, findPickedHighlight, withWordForms } from './definitionHighlight';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
 export const QUICK_QUIZ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
@@ -87,14 +88,27 @@ export function nextQuizLanguage(languages: string[], asked: string, nextWord: s
   return others.find((l) => l > asked) ?? others[0];
 }
 
+/** The saved context of the question's line; another song's line has none */
+const lineContext = ({ entry, line, unsaved }: ReviewItem) => (unsaved ? undefined : entry.contexts?.find((c) => c.context?.trim() === line));
+
 /** The translation of the question's line, shown once it's answered, as in Review (LYR-526) */
-export function quickQuizTranslation({ entry, line, unsaved }: ReviewItem, songs: ReviewSong[]): string | undefined {
+export function quickQuizTranslation(item: ReviewItem, songs: ReviewSong[]): string | undefined {
+  const { line, unsaved } = item;
   if (!line) return undefined;
-  // Another song's line has no saved context to go by
-  const context = unsaved ? undefined : entry.contexts?.find((c) => c.context?.trim() === line);
+  const context = lineContext(item);
   const songId = unsaved?.songId ?? context?.songId;
   const song = songs.find((s) => s.id === songId) as Song | undefined;
   return unsaved?.translation || contextTranslation(song, line, context?.translation);
+}
+
+/** Where that translation says the word, to highlight it once answered, as in Review */
+export function quickQuizHighlight(item: ReviewItem, translation: string): Array<[number, number]> | null {
+  const context = lineContext(item);
+  // A meaning question's right option is a meaning too; a gap question's is the word itself
+  const option = item.kind === 'meaning' ? item.quiz.options[item.quiz.answerIndex] : undefined;
+  const definitions = [context?.definition, item.target?.answer, item.unsaved?.definition, option].filter((d): d is string => !!d?.trim());
+  if (!definitions.length) return null;
+  return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
 }
 
 /** The line with every whole-word copy of the word blanked out */

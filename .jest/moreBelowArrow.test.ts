@@ -140,10 +140,10 @@ describe('Review done buttons', () => {
   });
 });
 
-// LYR-439: the arrow covered the "3 more words" button on Review done
-describe('the arrow on Review done covers nothing', () => {
-  it('has a row of its own under the scroll', () => {
-    expect(read('ReviewSession.tsx')).toContain('arrowRow={finished && !onDone ? (inline ? 0 : insets.bottom) : undefined}');
-    expect(read('MoreBelowScroll.tsx')).toContain('paddingBottom: ARROW_ROW + arrowRow');
+// The row LYR-439 gave the arrow showed as a solid bar above the nav bar on Review done, cutting off the cards
+describe('the arrow on Review done', () => {
+  it('floats over the scroll, with no row of its own under it', () => {
+    expect(read('MoreBelowScroll.tsx')).not.toMatch(/arrowRow|ARROW_ROW/);
+    expect(read('ReviewSession.tsx')).not.toContain('arrowRow');
   });
 });

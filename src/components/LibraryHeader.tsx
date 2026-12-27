@@ -5,6 +5,7 @@ import { Colors } from '../constants/theme';
 import { useFindShortcut } from '../hooks/useFindShortcut';
 import { useIsWide } from '../hooks/useLayout';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { useLibraryLeaving } from '../navigation/librarySlide';
 import { LIBRARY_FILTER_KEY } from '../store/useLibrary';
 import { isLibraryFilter, LIBRARY_FILTERS, libraryRouteOf, pillsFill, type LibraryFilter } from '../utils/navTabs';
 import AddMenu from './AddMenu';
@@ -33,6 +34,7 @@ export default function LibraryHeader({ filter, actions, search }: Props) {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   const wide = useIsWide();
+  const leaving = useLibraryLeaving(libraryRouteOf(filter));
   const [, setFilter] = usePersistedState<LibraryFilter>(LIBRARY_FILTER_KEY, 'all', isLibraryFilter);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function LibraryHeader({ filter, actions, search }: Props) {
   });
 
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, leaving && styles.leaving]}>
       <View style={styles.row}>
         {search?.open ? (
           <>
@@ -96,6 +98,7 @@ export default function LibraryHeader({ filter, actions, search }: Props) {
 
 const styles = StyleSheet.create({
   header: { gap: 10, marginBottom: 12 },
+  leaving: { opacity: 0 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 44 },
   // Grows, so the buttons sit at the right edge; never shrinks, so the word can't break (LYR-477)
   title: { flexGrow: 1, flexShrink: 0, fontSize: 24, fontWeight: '700', color: Colors.text },

@@ -36,7 +36,8 @@ describe('LYR-161: Songs shows whole song cards right away', () => {
   });
 
   it('is drawn when it is first opened, not out of sight as the app opens (LYR-515)', () => {
-    expect(read('src/navigation/AppNavigator.tsx')).toMatch(/name="Songs" component=\{SongsScreen\} \/>/);
+    expect(read('src/navigation/AppNavigator.tsx')).toMatch(/name="Songs" component=\{SongsScreen\} options=\{libraryOptions\} \/>/);
+    expect(read('src/navigation/AppNavigator.tsx')).not.toContain('lazy: false');
   });
 
   it('counts the songs that fill the screen before its first frame, then the ones on screen and the next few', () => {

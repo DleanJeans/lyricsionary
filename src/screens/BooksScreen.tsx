@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
 import LibraryHeader from '../components/LibraryHeader';
+import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
 import { openBookCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { matchesSearch } from '../utils/search';
@@ -78,6 +79,7 @@ export default function BooksScreen() {
   const navigation = useNavigation<any>();
   // Back on a Library list asks to quit (LYR-214)
   useBackToQuit();
+  const seeThrough = useLibrarySeeThrough('Books');
   const bottomInset = useListBottomInset();
   const wide = useIsWide();
   // Width of the list area, so the columns follow the room beside the sidebar and right panel (LYR-242)
@@ -496,7 +498,7 @@ export default function BooksScreen() {
   );
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader
         filter="books"
         search={{ open: showSearch, query, placeholder: 'Search title or author', onChange: setQuery, onToggle: toggleSearch }}
@@ -528,23 +530,25 @@ export default function BooksScreen() {
           </>
         }
       />
-      <View style={styles.body} onLayout={measure}>
-      {importing && <ActivityIndicator color={Colors.primaryLight} style={styles.importing} accessibilityLabel="Importing" />}
-      {error ? (
-        <NoticeCard failed {...error} onDismiss={() => setError(null)} />
-      ) : driveError ? (
-        <NoticeCard failed {...driveNotice(driveError)} onDismiss={() => useDriveBooks.setState({ error: null })} />
-      ) : null}
-      {imported && imported.length > 0 && (
-        <Pressable style={styles.toast} onPress={() => useDriveBooks.setState({ imported: null })} accessibilityRole="button" accessibilityHint="Hides this line">
-          <Text style={styles.toastText}>{`${imported.length} new ${imported.length === 1 ? 'book' : 'books'} from ${driveSettings.folder?.name ?? 'Drive'}: ${imported.join(', ')}`}</Text>
-        </Pressable>
-      )}
-      {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
-      {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
+      <LibrarySlideBody route="Books">
+        <View style={styles.body} onLayout={measure}>
+        {importing && <ActivityIndicator color={Colors.primaryLight} style={styles.importing} accessibilityLabel="Importing" />}
+        {error ? (
+          <NoticeCard failed {...error} onDismiss={() => setError(null)} />
+        ) : driveError ? (
+          <NoticeCard failed {...driveNotice(driveError)} onDismiss={() => useDriveBooks.setState({ error: null })} />
+        ) : null}
+        {imported && imported.length > 0 && (
+          <Pressable style={styles.toast} onPress={() => useDriveBooks.setState({ imported: null })} accessibilityRole="button" accessibilityHint="Hides this line">
+            <Text style={styles.toastText}>{`${imported.length} new ${imported.length === 1 ? 'book' : 'books'} from ${driveSettings.folder?.name ?? 'Drive'}: ${imported.join(', ')}`}</Text>
+          </Pressable>
+        )}
+        {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
+        {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
 
-      {list}
-      </View>
+        {list}
+        </View>
+      </LibrarySlideBody>
 
       <Dialog
         visible={!!pending}

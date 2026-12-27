@@ -3,6 +3,7 @@ import { FlatList, Pressable, StyleSheet, View, type ViewToken } from 'react-nat
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useListBottomInset } from '../navigation/floatingTabBar';
+import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
 import BookCover from '../components/BookCover';
 import EmptyState from '../components/EmptyState';
 import LibraryHeader from '../components/LibraryHeader';
@@ -102,6 +103,7 @@ export default function LibraryScreen() {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   useBackToQuit();
+  const seeThrough = useLibrarySeeThrough('Library');
   const bottomInset = useListBottomInset();
   const columns = useIsWide() ? 2 : 1;
   const songs = useStoreWhileShown((s) => s.songs);
@@ -187,15 +189,17 @@ export default function LibraryScreen() {
   };
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader filter="all" search={{ open: showSearch, query, placeholder: 'Search title, artist, author or snippet', onChange: setQuery, onToggle: toggleSearch }} />
-      {shown.length > 0 ? (
-        list
-      ) : items.length > 0 ? (
-        <Text style={styles.noMatches}>No matches</Text>
-      ) : booksLoaded && snippetsLoaded ? (
-        <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
-      ) : null}
+      <LibrarySlideBody route="Library">
+        {shown.length > 0 ? (
+          list
+        ) : items.length > 0 ? (
+          <Text style={styles.noMatches}>No matches</Text>
+        ) : booksLoaded && snippetsLoaded ? (
+          <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
+        ) : null}
+      </LibrarySlideBody>
     </ScreenWrapper>
   );
 }

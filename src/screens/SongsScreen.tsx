@@ -21,6 +21,7 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
 import LibraryHeader from '../components/LibraryHeader';
+import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
 import { openSongCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { useIsWide } from '../hooks/useLayout';
@@ -300,6 +301,7 @@ export default function SongsScreen() {
   const isWide = useIsWide();
   const barSpace = useFloatingBarSpace();
   useBackToQuit();
+  const seeThrough = useLibrarySeeThrough('Songs');
   const numColumns = isWide ? 2 : 1;
   const [songToDelete, setSongToDelete] = useState<Song | null>(null);
   const [showSearch, setShowSearch] = useState(false);
@@ -720,108 +722,109 @@ export default function SongsScreen() {
   );
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader
         filter="songs"
         actions={languageTabsToggle}
         search={{ open: showSearch, query: searchQuery, placeholder: 'Search title, artist, lyrics or translation', onChange: setSearchQuery, onToggle: toggleSearch }}
       />
+      <LibrarySlideBody route="Songs">
+        {showLanguageTabs && availableLanguages.length > 0 && (
+          <View style={styles.languageTabsContainer}>
+            <LanguageTabButtons
+              selectedLanguages={selectedLanguages}
+              onLanguagesChange={setSelectedLanguages}
+              availableLanguages={availableLanguages}
+              languageCounts={languageCounts}
+            />
+          </View>
+        )}
 
-      {showLanguageTabs && availableLanguages.length > 0 && (
-        <View style={styles.languageTabsContainer}>
-          <LanguageTabButtons
-            selectedLanguages={selectedLanguages}
-            onLanguagesChange={setSelectedLanguages}
-            availableLanguages={availableLanguages}
-            languageCounts={languageCounts}
+        {/* On web it's in the sidebar (SidebarSpotify) */}
+        {Platform.OS !== 'web' && (
+          <SpotifyNowPlaying
+            onOpen={(song) => handlePressSong(song)}
+            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
           />
+        )}
+
+        <View style={styles.sortRow}>
+          {sortChip}
+          {hasPlaylists && (
+            <TouchableOpacity
+              style={styles.sortChip}
+              onPress={() => setShowPlaylists(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Your Spotify playlists"
+            >
+              <Ionicons name="list" size={14} color={Colors.spotify} />
+              <Text style={styles.sortChipLabel}>Playlists</Text>
+            </TouchableOpacity>
+          )}
+          {archivedCount > 0 && (
+            <TouchableOpacity
+              style={[styles.sortChip, showArchived && styles.sortChipActive]}
+              onPress={() => setShowArchived((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={showArchived ? 'Back to songs' : `Show ${archivedCount} archived songs`}
+            >
+              <Ionicons name={showArchived ? 'archive' : 'archive-outline'} size={14} color={showArchived ? Colors.white : Colors.textSecondary} />
+              <Text style={[styles.sortChipLabel, showArchived && styles.sortChipLabelActive]}>{`Archived ${archivedCount}`}</Text>
+            </TouchableOpacity>
+          )}
         </View>
-      )}
 
-      {/* On web it's in the sidebar (SidebarSpotify) */}
-      {Platform.OS !== 'web' && (
-        <SpotifyNowPlaying
-          onOpen={(song) => handlePressSong(song)}
-          onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
-        />
-      )}
-
-      <View style={styles.sortRow}>
-        {sortChip}
-        {hasPlaylists && (
-          <TouchableOpacity
-            style={styles.sortChip}
-            onPress={() => setShowPlaylists(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Your Spotify playlists"
-          >
-            <Ionicons name="list" size={14} color={Colors.spotify} />
-            <Text style={styles.sortChipLabel}>Playlists</Text>
-          </TouchableOpacity>
-        )}
-        {archivedCount > 0 && (
-          <TouchableOpacity
-            style={[styles.sortChip, showArchived && styles.sortChipActive]}
-            onPress={() => setShowArchived((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel={showArchived ? 'Back to songs' : `Show ${archivedCount} archived songs`}
-          >
-            <Ionicons name={showArchived ? 'archive' : 'archive-outline'} size={14} color={showArchived ? Colors.white : Colors.textSecondary} />
-            <Text style={[styles.sortChipLabel, showArchived && styles.sortChipLabelActive]}>{`Archived ${archivedCount}`}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {filteredSongs.length === 0 ? (
-        songs.length === 0 ? (
-          <EmptyState
-            icon="library-outline"
-            title="Your library is empty"
-            message="Add a song to start practicing lyrics and looking up words."
-            actionLabel="Create New Lyrics"
-            onAction={() => navigation.navigate('Editor')}
-          />
-        ) : sortedSongs.length === 0 ? (
-          <EmptyState
-            icon="archive-outline"
-            title="Every song is archived"
-            message="Archived songs keep their words. Open them to put one back."
-            actionLabel="Show archived"
-            onAction={() => setShowArchived(true)}
-          />
+        {filteredSongs.length === 0 ? (
+          songs.length === 0 ? (
+            <EmptyState
+              icon="library-outline"
+              title="Your library is empty"
+              message="Add a song to start practicing lyrics and looking up words."
+              actionLabel="Create New Lyrics"
+              onAction={() => navigation.navigate('Editor')}
+            />
+          ) : sortedSongs.length === 0 ? (
+            <EmptyState
+              icon="archive-outline"
+              title="Every song is archived"
+              message="Archived songs keep their words. Open them to put one back."
+              actionLabel="Show archived"
+              onAction={() => setShowArchived(true)}
+            />
+          ) : (
+            <EmptyState
+              icon="search-outline"
+              title="No songs found"
+              message="Try a different search or clear the active filters."
+              actionLabel="Clear filters"
+              onAction={() => {
+                setSearchQuery('');
+                        setSelectedLanguages([]);
+              }}
+            />
+          )
+        ) : songsShownRef.current || !heldListRef.current ? (
+          (heldListRef.current = (
+            <FlatList
+              key={numColumns}
+              numColumns={numColumns}
+              data={filteredSongs}
+              extraData={quizLockedSong}
+              keyExtractor={(item) => item.id}
+              renderItem={renderSong}
+              onViewableItemsChanged={onViewableItemsChanged}
+              columnWrapperStyle={isWide ? styles.row : undefined}
+              contentContainerStyle={[styles.list, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
+              showsVerticalScrollIndicator={false}
+              // Cards a few screens around the one shown, not twenty: each one is drawn again when the
+              // counts change
+              windowSize={7}
+            />
+          ))
         ) : (
-          <EmptyState
-            icon="search-outline"
-            title="No songs found"
-            message="Try a different search or clear the active filters."
-            actionLabel="Clear filters"
-            onAction={() => {
-              setSearchQuery('');
-                      setSelectedLanguages([]);
-            }}
-          />
-        )
-      ) : songsShownRef.current || !heldListRef.current ? (
-        (heldListRef.current = (
-          <FlatList
-            key={numColumns}
-            numColumns={numColumns}
-            data={filteredSongs}
-            extraData={quizLockedSong}
-            keyExtractor={(item) => item.id}
-            renderItem={renderSong}
-            onViewableItemsChanged={onViewableItemsChanged}
-            columnWrapperStyle={isWide ? styles.row : undefined}
-            contentContainerStyle={[styles.list, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
-            showsVerticalScrollIndicator={false}
-            // Cards a few screens around the one shown, not twenty: each one is drawn again when the
-            // counts change
-            windowSize={7}
-          />
-        ))
-      ) : (
-        heldListRef.current
-      )}
+          heldListRef.current
+        )}
+      </LibrarySlideBody>
       {showPlaylists && (
         <SpotifyPlaylists
           onClose={() => setShowPlaylists(false)}

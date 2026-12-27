@@ -9,6 +9,7 @@ import { useIsWide } from '../hooks/useLayout';
 import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
 import { BARLESS_ROUTES, FLOWS_UNDER_BAR, floatingBarSpace } from '../utils/floatingTabBar';
 import { launchHidesTabBar, useLaunchPhase } from './launchLoading';
+import { useLibrarySeeThrough } from './librarySlide';
 
 /**
  * Apple's Liquid Glass view (iOS 26), or null. An over-the-air update also reaches apps built before the glass
@@ -58,11 +59,13 @@ function ClearOfBar({ name, children }: { name: string; children: React.ReactNod
   const readingHidden = useReadingFocus((s) => s.hidden);
   const launchPhase = useLaunchPhase();
   const runsUnder = useUnderBar((s) => !!s[name]);
+  const seeThrough = useLibrarySeeThrough(name);
   const barHidden = BARLESS_ROUTES.includes(name) || tabBarHiddenFor(name, readingHidden) || launchHidesTabBar(launchPhase);
   const padding = barHidden || runsUnder || FLOWS_UNDER_BAR.includes(name) ? 0 : space;
-  return <View style={[styles.scene, padding > 0 && { paddingBottom: padding }]}>{children}</View>;
+  return <View style={[styles.scene, padding > 0 && { paddingBottom: padding }, seeThrough && styles.seeThrough]}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
   scene: { flex: 1, backgroundColor: Colors.background },
+  seeThrough: { backgroundColor: 'transparent' },
 });

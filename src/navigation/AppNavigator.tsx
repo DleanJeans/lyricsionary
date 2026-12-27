@@ -19,6 +19,7 @@ import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
 import { TabScene } from './floatingTabBar';
 import { PullUpScene, useRaisedScreens } from './pullUp';
+import { useLibrarySlide } from './librarySlide';
 import { PULL_UP_ROUTE } from '../utils/pullUp';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
@@ -34,7 +35,15 @@ const Drawer = createDrawerNavigator();
 
 const webScreen = <WebScreen />;
 // Read by our bottom-tabs patch, so the navigator's types don't know it
-const raisedScreens: object = { useRaisedScreens };
+const raisedScreens: object = {
+  useRaisedScreens(state: Parameters<typeof useRaisedScreens>[0]) {
+    const pulled = useRaisedScreens(state);
+    const slid = useLibrarySlide(state);
+    return pulled ?? slid;
+  },
+};
+// The Library's lists draw their own background, which makes way for the list sliding under it (LYR-549)
+const libraryOptions = { sceneStyle: { backgroundColor: 'transparent' } };
 
 // Android's hidden tabs keep their layout (the bottom-tabs patch, LYR-524). Not this one: a web page that counts as shown
 // would go on drawing behind the other tabs, where it only has to keep running
@@ -63,10 +72,10 @@ function TabNavigator() {
       {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebTab} />}
       <Tab.Screen name="Learn" component={LearnScreen} />
       {/* The Library (LYR-494): All, Songs, Books and Snippets, under one header */}
-      <Tab.Screen name="Library" component={LibraryScreen} />
-      <Tab.Screen name="Songs" component={SongsScreen} />
-      <Tab.Screen name="Books" component={BooksScreen} />
-      <Tab.Screen name="Snippets" component={SnippetsScreen} />
+      <Tab.Screen name="Library" component={LibraryScreen} options={libraryOptions} />
+      <Tab.Screen name="Songs" component={SongsScreen} options={libraryOptions} />
+      <Tab.Screen name="Books" component={BooksScreen} options={libraryOptions} />
+      <Tab.Screen name="Snippets" component={SnippetsScreen} options={libraryOptions} />
       <Tab.Screen name="Read" component={ReadScreen} initialParams={start.name === 'Read' ? start.params : undefined} />
       <Tab.Screen name="Words" component={WordsScreen} />
       {/* Opened by the sidebar's cog or avatar, not a tab of its own */}

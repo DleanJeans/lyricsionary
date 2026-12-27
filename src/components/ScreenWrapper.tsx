@@ -17,9 +17,11 @@ interface Props {
   row?: boolean;
   /** The sidebar is hidden, so its room is given back (Read screen with the menus hidden, LYR-244) */
   sidebarHidden?: boolean;
+  /** No background, so what's under the screen shows: a Library list sliding (LYR-549) */
+  seeThrough?: boolean;
 }
 
-export default function ScreenWrapper({ children, noPadding, row, sidebarHidden }: Props) {
+export default function ScreenWrapper({ children, noPadding, row, sidebarHidden, seeThrough }: Props) {
   const insets = useSafeAreaInsets();
   const isWide = useIsWide();
   const sidebarWidth = useSidebarWidth(sidebarWidthOf);
@@ -30,6 +32,8 @@ export default function ScreenWrapper({ children, noPadding, row, sidebarHidden 
 
   return (
     <View
+      // Kept in the native tree whether it has a background or not
+      collapsable={false}
       style={[
         styles.outer,
         {
@@ -38,6 +42,7 @@ export default function ScreenWrapper({ children, noPadding, row, sidebarHidden 
           paddingRight: noPadding ? 0 : SCREEN_PADDING,
         },
         transition,
+        seeThrough && styles.seeThrough,
       ]}
     >
       <View style={[styles.inner, row && styles.row]}>{children}</View>
@@ -49,6 +54,9 @@ const styles = StyleSheet.create({
   outer: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  seeThrough: {
+    backgroundColor: 'transparent',
   },
   inner: {
     flex: 1,

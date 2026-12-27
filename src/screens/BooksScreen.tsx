@@ -4,15 +4,15 @@ import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, Scrol
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
-import ModeSwitch from '../components/ModeSwitch';
+import LibraryHeader from '../components/LibraryHeader';
+import { openBookCard } from '../navigation/openText';
+import { useLibrary } from '../store/useLibrary';
+import { matchesSearch } from '../utils/search';
 import BookCover from '../components/BookCover';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
 import { otherBooksView, useBooksView } from '../utils/books/booksView';
-import { useBooksTab } from '../utils/books/booksTab';
-import SnippetsTab from '../components/SnippetsTab';
-import type { SnippetDialogRequest } from '../components/SnippetDialog';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -23,7 +23,7 @@ import { Text, TextInput } from '../components/Text';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { bookProgress, useBooks } from '../store/useBooks';
-import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef } from '../services/bookText';
+import { loadBookFileRef, pickBookFile, saveBookFileRef, type BookFileRef, type PickedBookFile } from '../services/bookText';
 import { forgetBookFile, readSavedBookFile } from '../services/savedBookFile';
 import { alreadyImported, rebuildBook } from '../services/rebuildBook';
 import { adoptOrphanedContexts } from '../services/adoptContexts';
@@ -32,7 +32,7 @@ import { countBookWords, hashBytes, parseEpub, parseEpubInSlices, type ParsedBoo
 import { coverNotice, driveNotice, fileError, linkedNotice, noCoverError, noNewBooksNotice, pickedFileLine, trashFailedNotice, reimportError, reimportNotice, saveError, unlinkedNotice, type BooksNotice } from '../utils/books/notices';
 import { libraryGroups, versionsOf } from '../utils/books/versions';
 import type { Book } from '../types';
-import { checkImportFolder, deleteBookFromDrive, downloadBook, driveAvailable, prepareDrive, saveBooksToDrive, setUploadImports, useDriveBooks } from '../services/driveBooks';
+import { checkImportFolder, deleteBookFromDrive, driveAvailable, prepareDrive, saveBooksToDrive, setUploadImports, useDriveBooks } from '../services/driveBooks';
 import { allowUpload, cancelUpload, queueUpload, trashUploadedFile, useDriveUploads } from '../services/driveUpload';
 import { inFolder } from '../utils/books/driveBooks';
 import CheckRow from '../components/CheckRow';
@@ -69,44 +69,33 @@ const asksInDialog = (book: Book) => inDrive(book) || uploadedByApp(book);
 
 
 /**
- * Books mode's list of books (LYR-187): import an EPUB, open one in the reader, hold one for its menu (cover,
+ * The Library's list of books (LYR-187): open one in the reader, hold one for its menu (cover,
  * linking versions of the same book, LYR-217, and delete). Linked versions share one card with a row each (LYR-241).
  */
 export default function BooksScreen() {
   const navigation = useNavigation<any>();
-  // Back on the Books list asks to quit, as on Songs, instead of falling back to Songs mode (LYR-214)
+  // Back on a Library list asks to quit (LYR-214)
   useBackToQuit();
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   // Width of the list area, so the columns follow the room beside the sidebar and right panel (LYR-242)
-  const [listWidth, setListWidth] = useState(0);
+  const listWidth = useLibrary((s) => s.width);
+  const setListWidth = useLibrary((s) => s.setWidth);
   // List of cards, or a grid of covers (LYR-243), remembered on this device
   const view = useBooksView((s) => s.view);
   const setView = useBooksView((s) => s.setView);
   const grid = view === 'grid';
-  // Books or Snippets (LYR-488)
-  const tab = useBooksTab((s) => s.tab);
-  const setTab = useBooksTab((s) => s.setTab);
-  // A tab's list is built once and then kept, hidden while the other one shows, so switching doesn't build it again
-  // and keeps its place (LYR-493). The other tab's is built a moment after the screen, so the first switch is quick too
-  const opened = useRef({ books: false, snippets: false });
-  opened.current[tab] = true;
-  const [prebuild, setPrebuild] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setPrebuild(true), 800);
-    return () => clearTimeout(timer);
-  }, []);
-  // A hidden list measures 0, which would change its columns and build it again
-  const measure = useCallback((e: LayoutChangeEvent) => {
-    const { width } = e.nativeEvent.layout;
-    if (width > 0) setListWidth(width);
-  }, []);
-  const [snippetRequest, setSnippetRequest] = useState<SnippetDialogRequest | null>(null);
+  const measure = useCallback((e: LayoutChangeEvent) => setListWidth(e.nativeEvent.layout.width), [setListWidth]);
+  const [showSearch, setShowSearch] = useState(false);
+  const [query, setQuery] = useState('');
+  const toggleSearch = () => {
+    setQuery('');
+    setShowSearch((v) => !v);
+  };
   const columns = grid ? gridColumns(listWidth) : bookColumns(listWidth, wide);
   const tileWidth = gridTileWidth(listWidth, columns);
   const books = useBooks((s) => s.books);
   const addBook = useBooks((s) => s.addBook);
-  const openBook = useBooks((s) => s.openBook);
   const deleteBook = useBooks((s) => s.deleteBook);
   const setCover = useBooks((s) => s.setCover);
   const updateBook = useBooks((s) => s.updateBook);
@@ -145,9 +134,6 @@ export default function BooksScreen() {
   useEffect(() => prepareDrive(), []);
   const canCheckFolder = signedIn && !!driveSettings.folder && driveAvailable();
   const folderName = driveSettings.folder?.name ?? 'the Drive folder';
-  // On a phone, Import opens a menu that has the folder check too, so the title keeps its room (LYR-477)
-  const importMenu = !wide && canCheckFolder;
-  const [adding, setAdding] = useState(false);
   // Only a check started by pulling the list down spins there
   const [pulled, setPulled] = useState(false);
   // Every device lists the same books, so a book that's missing here is gone, not another device's (LYR-405)
@@ -159,11 +145,15 @@ export default function BooksScreen() {
   );
   // One card per book, its linked versions together (LYR-241)
   const groups = useMemo(() => libraryGroups(books), [books]);
+  const found = useMemo(
+    () => (query.trim() ? groups.filter((g) => g.some((b) => matchesSearch(b.title, query) || matchesSearch(b.author ?? '', query))) : groups),
+    [groups, query],
+  );
 
-  const startImport = async () => {
+  const startImport = async (picked: Promise<PickedBookFile | null>) => {
     setError(null);
     try {
-      const file = await pickBookFile();
+      const file = await picked;
       if (!file) return;
       setBusy(true);
       // Let the spinner draw before the parse holds the thread
@@ -189,6 +179,22 @@ export default function BooksScreen() {
       setBusy(false);
     }
   };
+
+  // Add's "Import a book" picked a file
+  const picked = useLibrary((s) => s.importing);
+  useEffect(() => {
+    if (!picked) return;
+    useLibrary.setState({ importing: null });
+    void startImport(picked);
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Held in All: its menu opens here
+  const held = useLibrary((s) => s.held);
+  useEffect(() => {
+    if (held?.kind !== 'book') return;
+    useLibrary.setState({ held: null });
+    setMenuBook(books.find((b) => b.id === held.id) ?? null);
+  }, [held, books]);
 
   // Picks an EPUB again and takes only its cover for a book already imported, so nothing is imported twice
   const changeCover = async (book: Book) => {
@@ -257,14 +263,7 @@ export default function BooksScreen() {
     }
   };
 
-  const open = async (book: Book) => {
-    // Its card says it opens once the reimport is done (LYR-468)
-    if (isReimporting(book.id)) return;
-    // A book from another device downloads first, then opens at its synced place
-    if (book.notHere && !(await downloadBook(book.id))) return;
-    openBook(book.id);
-    navigation.navigate('Read', { bookId: book.id });
-  };
+  const open = (book: Book) => openBookCard(book, navigation);
 
   /** The file is this listed book's, and the Drive folder has it: nothing to upload */
   const uploaded = !!pending && books.some((b) => b.fileHash === pending.fileHash && inFolder(b));
@@ -340,7 +339,6 @@ export default function BooksScreen() {
   };
 
   const importing = busy && !pending;
-  const folderBusy = importMenu && checking;
 
   const confirmDelete = (book: Book, everywhere: boolean) => {
     if (!everywhere) {
@@ -370,14 +368,18 @@ export default function BooksScreen() {
       }
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
-      data={groups}
+      data={found}
       keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
       contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
       ListEmptyComponent={
-        <View style={styles.empty}>
-          <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
-          <Text style={styles.emptyText}>No books yet. Import an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
-        </View>
+        query.trim() ? (
+          <Text style={styles.emptyText}>No matches</Text>
+        ) : (
+          <View style={styles.empty}>
+            <Ionicons name="library-outline" size={40} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>No books yet. Add one as an EPUB to read it with colors, IPA and meanings, like a song in Learn.</Text>
+          </View>
+        )
       }
       renderItem={({ item: group }) => {
         const [first] = group;
@@ -486,78 +488,43 @@ export default function BooksScreen() {
       }}
     />
     ),
-    [view, columns, tileWidth, groups, downloading, reimporting, canCheckFolder, pulled, folderName, insets.bottom],
+    [view, columns, tileWidth, found, query, downloading, reimporting, canCheckFolder, pulled, folderName, insets.bottom],
   );
 
   return (
     <ScreenWrapper>
-      <ModeSwitch current="books" />
-      <View style={[styles.titleRow, !wide && styles.titleRowPhone]}>
-        <View style={styles.tabs}>
-          {(['books', 'snippets'] as const).map((key) => (
-            <Pressable key={key} style={[styles.tab, tab === key && styles.tabOn]} onPress={() => setTab(key)} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}>
-              <Text style={[styles.title, !wide && styles.titlePhone, tab !== key && styles.titleOff]}>{key === 'books' ? 'Books' : 'Snippets'}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {tab === 'snippets' && (
-          <TouchableOpacity {...shortcut('P')} style={styles.addButton} onPress={() => setSnippetRequest({})} accessibilityRole="button">
-            <Ionicons name="clipboard-outline" size={18} color={Colors.white} />
-            <Text style={styles.addText}>Paste</Text>
-          </TouchableOpacity>
-        )}
-        {wide && canCheckFolder && tab === 'books' && (
-          <TouchableOpacity
-            {...shortcut('C')}
-            style={styles.checkButton}
-            onPress={() => void checkFolder()}
-            disabled={checking}
-            accessibilityRole="button"
-            accessibilityLabel="Check the Drive folder for new books"
-          >
-            {checking ? <ActivityIndicator size="small" color={Colors.text} /> : <Ionicons name="file-tray-outline" size={18} color={Colors.text} />}
-            <Text style={styles.checkText}>Check folder</Text>
-          </TouchableOpacity>
-        )}
-        {tab === 'books' && wide && (
-          <TouchableOpacity {...shortcut('I')} style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
-            {importing ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
-            <Text style={styles.importText}>Import EPUB</Text>
-          </TouchableOpacity>
-        )}
-        {tab === 'books' && (
-          <TouchableOpacity
-            {...shortcut('V')}
-            style={styles.viewToggle}
-            onPress={() => setView(otherBooksView(view))}
-            accessibilityRole="button"
-            accessibilityLabel={grid ? 'Show books as a list' : 'Show books as a grid'}
-          >
-            <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
-          </TouchableOpacity>
-        )}
-        {tab === 'books' && !wide && (
-          <TouchableOpacity
-            {...shortcut('I')}
-            style={[styles.addButton, styles.importPhone]}
-            onPress={importMenu ? () => setAdding(true) : startImport}
-            disabled={busy}
-            accessibilityRole="button"
-          >
-            {importing || folderBusy ? <ActivityIndicator size="small" color={Colors.white} /> : <Ionicons name="push-outline" size={18} color={Colors.white} />}
-            <Text style={styles.addText}>{folderBusy ? 'Checking' : 'Import'}</Text>
-            {importMenu && !folderBusy && <Ionicons name="chevron-down" size={16} color={Colors.white} />}
-          </TouchableOpacity>
-        )}
-      </View>
+      <LibraryHeader
+        filter="books"
+        search={{ open: showSearch, query, placeholder: 'Search title or author', onChange: setQuery, onToggle: toggleSearch }}
+        actions={
+          <>
+            {canCheckFolder && (
+              <TouchableOpacity
+                {...shortcut('C')}
+                style={[styles.checkButton, !wide && styles.viewToggle]}
+                onPress={() => void checkFolder()}
+                disabled={checking}
+                accessibilityRole="button"
+                accessibilityLabel="Check the Drive folder for new books"
+              >
+                {checking ? <ActivityIndicator size="small" color={Colors.text} /> : <Ionicons name="file-tray-outline" size={18} color={Colors.text} />}
+                {wide && <Text style={styles.checkText}>Check folder</Text>}
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              {...shortcut('V')}
+              style={styles.viewToggle}
+              onPress={() => setView(otherBooksView(view))}
+              accessibilityRole="button"
+              accessibilityLabel={grid ? 'Show books as a list' : 'Show books as a grid'}
+            >
+              <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
+            </TouchableOpacity>
+          </>
+        }
+      />
       <View style={styles.body} onLayout={measure}>
-      {(prebuild || opened.current.snippets) && (
-        <View style={tab === 'snippets' ? styles.body : styles.hidden}>
-          <SnippetsTab active={tab === 'snippets'} width={listWidth} request={snippetRequest} setRequest={setSnippetRequest} />
-        </View>
-      )}
-      {(prebuild || opened.current.books) && (
-        <View style={tab === 'books' ? styles.body : styles.hidden}>
+      {importing && <ActivityIndicator color={Colors.primaryLight} style={styles.importing} accessibilityLabel="Importing" />}
       {error ? (
         <NoticeCard failed {...error} onDismiss={() => setError(null)} />
       ) : driveError ? (
@@ -572,8 +539,6 @@ export default function BooksScreen() {
       {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
 
       {list}
-        </View>
-      )}
       </View>
 
       <Dialog
@@ -636,24 +601,6 @@ export default function BooksScreen() {
         )}
       </Dialog>
 
-      <ActionSheet visible={adding} onClose={() => setAdding(false)} head={<Text style={styles.menuTitle}>Add books</Text>}>
-        <SheetAction
-          icon="document-outline"
-          label="Import an EPUB file"
-          onPress={() => {
-            setAdding(false);
-            void startImport();
-          }}
-        />
-        <SheetAction
-          icon="file-tray-outline"
-          label={`Check the Drive folder “${folderName}” for new books`}
-          onPress={() => {
-            setAdding(false);
-            void checkFolder();
-          }}
-        />
-      </ActionSheet>
 
       <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
         <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
@@ -937,22 +884,7 @@ function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
-  hidden: { display: 'none' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  titleRowPhone: { gap: 8 },
-  // Grows, so the buttons sit at the right edge (LYR-251); never shrinks, so a word can't break (LYR-477)
-  tabs: { flexDirection: 'row', gap: 12, flexGrow: 1, flexShrink: 0 },
-  tab: { borderBottomWidth: 3, borderBottomColor: 'transparent', minHeight: 40, justifyContent: 'center' },
-  tabOn: { borderBottomColor: Colors.primary },
-  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 0 },
-  titlePhone: { fontSize: 20 },
-  titleOff: { color: Colors.textMuted },
-  importPhone: { gap: 4, paddingHorizontal: 10 },
-  addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
-  addText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
-  // An upload icon and text with no fill or outline (LYR-241)
-  importButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 8, minHeight: 40 },
-  importText: { color: Colors.primaryLight, fontWeight: '600', fontSize: 14 },
+  importing: { paddingBottom: 12 },
   checkButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceLight, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
   checkText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   toast: { backgroundColor: Colors.surfaceLight, borderLeftWidth: 3, borderLeftColor: Colors.success, borderRadius: 10, padding: 10, marginBottom: 12 },

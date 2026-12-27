@@ -9,18 +9,18 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
-import { Text, TextInput } from '../components/Text';
-import { useFindShortcut } from '../hooks/useFindShortcut';
+import { Text } from '../components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { autoPlaySong } from '../services/music';
 import { phraseStartsOf } from '../utils/cjkWords';
 import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
-import ModeSwitch from '../components/ModeSwitch';
+import LibraryHeader from '../components/LibraryHeader';
+import { openSongCard } from '../navigation/openText';
+import { useLibrary } from '../store/useLibrary';
 import { useIsWide } from '../hooks/useLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
@@ -127,16 +127,13 @@ export default function SongsScreen() {
   const songs = useStoreWhileShown((s) => s.songs);
   const excludedLanguages = useStoreWhileShown((s) => s.excludedLanguages);
   const quizLockedSong = useQuizLockedSongWhileShown();
-  const setCurrentSongId = useStore((s) => s.setCurrentSongId);
   const deleteSong = useStore((s) => s.deleteSong);
   const updateSong = useStore((s) => s.updateSong);
   const [showArchived, setShowArchived] = useState(false);
   // Only Spotify's playlists can be listed
   const hasPlaylists = useStore((s) => musicReady(s) && MUSIC_SOURCES[s.musicSource].playlists);
   const [showPlaylists, setShowPlaylists] = useState(false);
-  const trackSongOpen = useStore((s) => s.trackSongOpen);
   const setMatchedSongs = useStore((s) => s.setMatchedSongs);
-  const setIsLoadingSong = useStore((s) => s.setIsLoadingSong);
   const isLoadingSong = useStore((s) => s.isLoadingSong);
   const isWide = useIsWide();
   useBackToQuit();
@@ -196,25 +193,20 @@ export default function SongsScreen() {
 
   // fillIn opens the song with its saved words to recall as gaps
   const handlePressSong = (song: Song, fillIn = false) => {
-    // The song of the quiz question being asked stays shut until it's answered
-    if (isQuizSongLocked(song.id)) return;
-    setIsLoadingSong(true);
-    setLoadingSongId(song.id);
-    // Defer expensive operations to next tick to avoid blocking navigation
-    setTimeout(() => {
-      setCurrentSongId(song.id);
-      void trackSongOpen(song.id);
-      void autoPlaySong(song.songName, song.artistName ?? '');
-      // Found by searching the lyrics: opens at the line
-      const match = searchQuery.trim() && !fillIn ? findLyricMatch(song, searchQuery) : null;
-      const focus = match?.original.trim() ? { line: match.original } : undefined;
-      navigation.navigate('Learn', { songId: song.id, fillIn, focus, openKey: Date.now() });
-    }, 0);
+    if (openSongCard(song, navigation, { fillIn, query: searchQuery })) setLoadingSongId(song.id);
   };
 
   const handleDeleteSong = (song: Song) => {
     setSongToDelete(song);
   };
+
+  // Held in All: its menu opens here
+  const held = useLibrary((s) => s.held);
+  useEffect(() => {
+    if (held?.kind !== 'song') return;
+    useLibrary.setState({ held: null });
+    setSongToDelete(songs.find((x) => x.id === held.id) ?? null);
+  }, [held, songs]);
 
   const confirmDelete = () => {
     if (songToDelete) {
@@ -639,34 +631,6 @@ export default function SongsScreen() {
     </TouchableOpacity>
   );
 
-  const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
-  useFindShortcut({
-    isFocused: () => navigation.isFocused(),
-    onFind: () => (showSearch ? searchInputRef.current?.focus() : setShowSearch(true)),
-    searchOpen: showSearch,
-    onClose: toggleSearch,
-  });
-
-  const searchInput = (
-    <TextInput
-      style={styles.searchInput}
-      placeholder={'Search title, artist, lyrics or translation'}
-      placeholderTextColor={Colors.textMuted}
-      value={searchQuery}
-      onChangeText={setSearchQuery}
-      autoFocus={showSearch}
-      ref={searchInputRef}
-    />
-  );
-
-  const closeSearchButton = (
-    <IconButton shortcutKey="Esc" icon="close" label="Close song search" onPress={toggleSearch} />
-  );
-
-  const searchToggleButton = (
-    <IconButton shortcutKey="Find" icon="search" label="Open song search" onPress={toggleSearch} />
-  );
-
   const languageTabsToggle = (
     <IconButton
       shortcutKey="G"
@@ -679,21 +643,11 @@ export default function SongsScreen() {
 
   return (
     <ScreenWrapper>
-      <ModeSwitch current="songs" />
-      <View style={styles.titleRow}>
-        {languageTabsToggle}
-        {showSearch ? (
-          <>
-            {searchInput}
-            {closeSearchButton}
-          </>
-        ) : (
-          <>
-            <Text style={styles.title} numberOfLines={1}>Saved Songs</Text>
-            {searchToggleButton}
-          </>
-        )}
-      </View>
+      <LibraryHeader
+        filter="songs"
+        actions={languageTabsToggle}
+        search={{ open: showSearch, query: searchQuery, placeholder: 'Search title, artist, lyrics or translation', onChange: setSearchQuery, onToggle: toggleSearch }}
+      />
 
       {showLanguageTabs && availableLanguages.length > 0 && (
         <View style={styles.languageTabsContainer}>
@@ -820,19 +774,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 26,
-    fontWeight: '700',
-    color: Colors.text,
-  },
   sortRow: {
     flexDirection: 'row',
     gap: 8,
@@ -843,19 +784,6 @@ const styles = StyleSheet.create({
   sortChipActive: ui.chipOn,
   sortChipLabelActive: ui.chipTextOn,
   sortChipLabel: ui.chipText,
-  searchInput: {
-    flex: 1,
-    // Without it the input keeps its default width on web and pushes the buttons beside it off screen
-    minWidth: 0,
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    color: Colors.text,
-    fontSize: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
   list: {
     paddingBottom: 40,
   },

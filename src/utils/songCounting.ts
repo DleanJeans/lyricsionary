@@ -22,7 +22,7 @@ export function comparePlain(mode: PlainSongSort): (a: Song, b: Song) => number 
  * the cards are whole when Songs is opened. Behind anything else it waits: counting every song's words at the
  * same time made Words' Top list take about twice as long to show right after the app opened (LYR-489)
  */
-export const songsCountBehind = (screen: string | undefined): boolean => screen === 'Songs' || screen === 'Learn';
+export const songsCountBehind = (screen: string | undefined): boolean => screen === 'Songs' || screen === 'Library' || screen === 'Learn';
 
 /**
  * The songs whose progress is counted so far: the first `count` in the order the list shows them, the

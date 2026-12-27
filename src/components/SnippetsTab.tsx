@@ -6,10 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
 import { useIsWide } from '../hooks/useLayout';
+import { useLibrary } from '../store/useLibrary';
 import { useSnippets } from '../store/useSnippets';
 import { BOOK_COLUMN_GAP, bookColumns } from '../utils/books/columns';
 import { TOAST_UNDO_MS } from '../utils/pendingDelete';
-import { snippetBookId, snippetSource, sortSnippets } from '../utils/snippets/snippets';
+import { matchesSearch } from '../utils/search';
+import { openSnippetCard } from '../navigation/openText';
+import { snippetSource, sortSnippets } from '../utils/snippets/snippets';
 import ActionSheet, { SheetAction } from './ActionSheet';
 import Chip from './Chip';
 import LanguageSelect from './LanguageSelect';
@@ -21,16 +24,16 @@ import Toast from './Toast';
 import type { Snippet } from '../types';
 
 interface Props {
-  /** Its tab is the one shown; it stays built while the other one is (LYR-493) */
-  active: boolean;
-  /** Books' measured width, so the columns are right the first time */
+  /** The Library's measured width, so the columns are right the first time */
   width: number;
+  /** Shows the snippets whose text or source has it */
+  query: string;
   request: SnippetDialogRequest | null;
   setRequest: (request: SnippetDialogRequest | null) => void;
 }
 
-/** The Snippets tab of Books (LYR-488). The header's Paste button is the Books screen's: `request` is what it opens */
-function SnippetsTab({ active, width, request, setRequest }: Props) {
+/** The Library's list of snippets (LYR-488). `request` is what its paste dialog opens on */
+function SnippetsTab({ width, query, request, setRequest }: Props) {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -58,12 +61,22 @@ function SnippetsTab({ active, width, request, setRequest }: Props) {
   }, [sorted]);
   // A filter that ran out of snippets shows them all again
   const picked = languages.length > 1 && filter && languages.some((l) => l.language === filter) ? filter : null;
-  const shown = useMemo(() => (picked ? sorted.filter((s) => isSameLanguage(s.language, picked)) : sorted), [sorted, picked]);
+  const shown = useMemo(
+    () => sorted.filter((s) => (!picked || isSameLanguage(s.language, picked)) && (!query.trim() || matchesSearch(s.text, query) || matchesSearch(snippetSource(s), query))),
+    [sorted, picked, query],
+  );
+  // Held in All: its menu opens here
+  const held = useLibrary((s) => s.held);
+  useEffect(() => {
+    if (held?.kind !== 'snippet') return;
+    useLibrary.setState({ held: null });
+    setMenu(snippets.find((s) => s.id === held.id) ?? null);
+  }, [held, snippets]);
 
   // Ctrl+V outside a text field opens the paste dialog on what was pasted
   const open = !!request || !!menu || !!languageFor || !!songFor;
   useEffect(() => {
-    if (Platform.OS !== 'web' || !focused || !active || open || typeof document === 'undefined') return;
+    if (Platform.OS !== 'web' || !focused || open || typeof document === 'undefined') return;
     const onPaste = (event: ClipboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
@@ -74,9 +87,9 @@ function SnippetsTab({ active, width, request, setRequest }: Props) {
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
-  }, [focused, active, open, setRequest]);
+  }, [focused, open, setRequest]);
 
-  const read = (snippet: Snippet) => navigation.navigate('Read', { bookId: snippetBookId(snippet.id) });
+  const read = (snippet: Snippet) => openSnippetCard(snippet.id, navigation);
   const remove = (snippet: Snippet) => {
     setMenu(null);
     useSnippets.getState().removeSnippet(snippet.id);
@@ -96,7 +109,9 @@ function SnippetsTab({ active, width, request, setRequest }: Props) {
       columnWrapperStyle={columns > 1 ? styles.columns : undefined}
       contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
       ListEmptyComponent={
-        loaded ? (
+        loaded && query.trim() ? (
+          <Text style={styles.emptyText}>No matches</Text>
+        ) : loaded ? (
           <View style={styles.empty}>
             <Ionicons name="chatbubble-ellipses-outline" size={40} color={Colors.textMuted} />
             <Text style={styles.emptyText}>
@@ -116,7 +131,7 @@ function SnippetsTab({ active, width, request, setRequest }: Props) {
       )}
     />
     ),
-    [shown, columns, loaded, insets.bottom],
+    [shown, columns, loaded, query, insets.bottom],
   );
 
   return (

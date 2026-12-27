@@ -816,6 +816,13 @@ export default function EditorScreen() {
     )
   ) : null;
 
+  // The Library's "Type or paste lyrics" opens a blank form, unless one holds edits (LYR-494)
+  useEffect(() => {
+    if (!route.params?.blankKey) return;
+    navigation.setParams({ blankKey: undefined });
+    if (!hasUnsavedEditsRef.current) handleClear();
+  }, [route.params?.blankKey]);
+
   // Start the automatic flow from the now playing notification: search Google for lyrics
   useEffect(() => {
     const request = route.params?.autoFetchSong as { songName: string; artistName: string } | undefined;

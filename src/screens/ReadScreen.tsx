@@ -98,7 +98,6 @@ import BookCover from '../components/BookCover';
 import { SnippetEndLink, SnippetPicker } from '../components/SnippetReading';
 import SnippetDialog from '../components/SnippetDialog';
 import { useSnippets } from '../store/useSnippets';
-import { useBooksTab } from '../utils/books/booksTab';
 import { isSnippetBookId, snippetAsBook, snippetBookId, snippetDate, snippetIdOf, snippetNeighbors, snippetSavedTitle, snippetSource, snippetText } from '../utils/snippets/snippets';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { openSong } from '../navigation/navigationRef';
@@ -1697,8 +1696,7 @@ export default function ReadScreen() {
             if (from.name === 'WordLookup') releaseReviewFromLook();
             navigation.navigate(from.name, from.params);
           } else {
-            useBooksTab.getState().setTab('snippets');
-            navigation.navigate('Books');
+            navigation.navigate('Snippets');
           }
         } else navigation.navigate('Books');
         return true;
@@ -1750,8 +1748,7 @@ export default function ReadScreen() {
   );
 
   const showSnippets = () => {
-    useBooksTab.getState().setTab('snippets');
-    navigation.navigate('Books');
+    navigation.navigate('Snippets');
   };
   if (!book && snippetId) {
     return (

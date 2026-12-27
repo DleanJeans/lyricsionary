@@ -1,8 +1,8 @@
-import { useBooks } from '../store/useBooks';
 import { shortcut } from '../utils/webShortcuts';
 import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
-import { SIDEBAR_CHILDREN, tabInMode, tabInSidebar } from '../utils/appMode';
-import { useAllScreensSidebar } from '../hooks/useAllScreensSidebar';
+import { isLibraryFilter, isLibraryRoute, libraryRouteOf, litTab, SIDEBAR_CHILDREN, tabsOf, type LibraryFilter } from '../utils/navTabs';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { LIBRARY_FILTER_KEY } from '../store/useLibrary';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,7 +14,6 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
-import { sidebarRoutes } from './sidebarOrder';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { isSidebarCollapsed, sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -105,43 +104,22 @@ const TAB_META: Record<
     label: 'Learn',
     key: 'L',
   },
-  Songs: {
-    icon: 'musical-notes-outline',
-    iconFocused: 'musical-notes',
-    label: 'Songs',
-    key: 'S',
-  },
   Words: {
     icon: 'book-outline',
     iconFocused: 'book',
     label: 'Words',
     key: 'W',
   },
-  // Books mode (LYR-187): Books in Songs' place
-  Books: {
+  Library: {
     icon: 'library-outline',
     iconFocused: 'library',
-    label: 'Books',
+    label: 'Library',
     key: 'B',
-  },
-  // Learn's Review and Write in Books mode (LYR-267), in the middle of the bar as in Songs mode
-  BookLearn: {
-    icon: 'school-outline',
-    iconFocused: 'school',
-    label: 'Learn',
-    key: 'L',
-  },
-  Read: {
-    icon: 'reader-outline',
-    iconFocused: 'reader',
-    label: 'Read',
-    key: 'R',
   },
 };
 
 export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
-  const appMode = useBooks((s) => s.appMode);
-  const allScreens = useAllScreensSidebar();
+  const [libraryFilter] = usePersistedState<LibraryFilter>(LIBRARY_FILTER_KEY, 'all', isLibraryFilter);
   const readingHidden = useReadingFocus((s) => s.hidden);
   const lookupOnLeft = useReadingFocus((s) => s.lookupOnLeft);
   const { width } = useWindowDimensions();
@@ -163,14 +141,26 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     onEnd: () => useSidebarWidth.getState().save(),
   });
 
-  const handlePress = (routeName: string, routeKey: string, focused: boolean) => {
+  const current = state.routes[state.index].name;
+  const lit = litTab(current, isWide);
+  // The bar's items, each with the route it opens: Library opens the filter picked last (LYR-494)
+  const items = tabsOf(isWide).flatMap((name) => {
+    const route = state.routes.find((r) => r.name === name);
+    if (!route) return [];
+    const target = name === 'Library' ? state.routes.find((r) => r.name === libraryRouteOf(libraryFilter)) ?? route : route;
+    // Already there: any Library route for Library, the reader for Learn
+    const there = name === 'Library' ? isLibraryRoute(current) : name === 'Learn' ? lit === 'Learn' : current === name;
+    return [{ route, target, focused: lit === name, there }];
+  });
+
+  const handlePress = ({ target, there }: (typeof items)[number]) => {
     const event = navigation.emit({
       type: 'tabPress',
-      target: routeKey,
+      target: target.key,
       canPreventDefault: true,
     });
-    if (!focused && !event.defaultPrevented) {
-      navigation.navigate(routeName);
+    if (!there && !event.defaultPrevented) {
+      navigation.navigate(target.name);
     }
   };
 
@@ -219,15 +209,10 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         <View style={styles.divider} />
 
         {/* Nav items */}
-        {sidebarRoutes(state.routes, allScreens).map((route) => {
+        {items.map((item) => {
+          const { route, focused } = item;
           const meta = TAB_META[route.name];
-          if (!meta || !tabInSidebar(route.name, appMode, allScreens)) return null;
-          const current = state.routes[state.index];
-          // The one Learn (LYR-295) stands for Books' Learn too, and opens the one of the mode you're in
-          const bothLearns = allScreens && route.name === 'Learn';
-          const focused = current.key === route.key || (bothLearns && current.name === 'BookLearn');
-          const target = (bothLearns && appMode === 'books' && state.routes.find((r) => r.name === 'BookLearn')) || route;
-          const child = allScreens && SIDEBAR_CHILDREN.includes(route.name);
+          const child = SIDEBAR_CHILDREN.includes(route.name);
           return (
             <Pressable
               key={route.key}
@@ -240,7 +225,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
                 focused && styles.sideItemActive,
                 pressed && styles.itemPressed,
               ]}
-              onPress={() => handlePress(target.name, target.key, focused)}
+              onPress={() => handlePress(item)}
               accessibilityRole="tab"
               accessibilityLabel={meta.label}
               accessibilityHint={`Switch to ${meta.label}`}
@@ -307,10 +292,9 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         },
       ]}
     >
-      {state.routes.map((route, index) => {
+      {items.map((item) => {
+        const { route, focused } = item;
         const meta = TAB_META[route.name];
-        if (!meta || !tabInMode(route.name, appMode)) return null;
-        const focused = index === state.index;
         return (
           <Pressable
             key={route.key}
@@ -320,7 +304,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
               focused && styles.bottomItemActive,
               pressed && styles.itemPressed,
             ]}
-            onPress={() => handlePress(route.name, route.key, focused)}
+            onPress={() => handlePress(item)}
             accessibilityRole="tab"
             accessibilityLabel={meta.label}
             accessibilityHint={`Switch to ${meta.label}`}

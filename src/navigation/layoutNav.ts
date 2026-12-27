@@ -29,8 +29,10 @@ export const linkingConfig = {
         Web: 'web',
         // /learn/<song id>/<artist>-<song name>: the names are only for reading
         Learn: { path: 'learn/:songId?/:slug?', parse: { fillIn: (value: string) => value === 'true' } },
+        Library: 'library',
         Songs: 'songs',
         Books: 'books',
+        Snippets: 'snippets',
         Read: 'read/:bookId?',
         Words: 'words',
         WordLookup: 'word/:word',

@@ -1,0 +1,206 @@
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import BookCover from '../components/BookCover';
+import EmptyState from '../components/EmptyState';
+import LibraryHeader from '../components/LibraryHeader';
+import ProgressRing from '../components/ProgressRing';
+import ScreenWrapper from '../components/ScreenWrapper';
+import { Text } from '../components/Text';
+import { getFlagForLanguage } from '../constants/languages';
+import { Colors } from '../constants/theme';
+import { useBackToQuit } from '../hooks/useBackToQuit';
+import { useIsWide } from '../hooks/useLayout';
+import { useQuizLockedSongWhileShown } from '../hooks/useQuizLockedSongWhileShown';
+import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
+import { useWordProgress } from '../hooks/useWordProgress';
+import { openBookCard, openSnippetCard, openSongCard } from '../navigation/openText';
+import { bookProgress, useBooks } from '../store/useBooks';
+import { useDriveBooks } from '../services/driveBooks';
+import { useLastTexts } from '../store/useLastTexts';
+import { useLibrary } from '../store/useLibrary';
+import { useReimports } from '../store/useReimports';
+import { useSnippets } from '../store/useSnippets';
+import { libraryItems, matchesItem, type LibraryItem } from '../utils/libraryItems';
+import { libraryRouteOf } from '../utils/navTabs';
+import { snippetDate } from '../utils/snippets/snippets';
+
+/** Songs counted at a time before the screen gets to draw */
+const STATS_CHUNK = 6;
+const KINDS = {
+  song: { label: 'Song', icon: 'musical-notes-outline' },
+  book: { label: 'Book', icon: 'library-outline' },
+  snippet: { label: 'Snippet', icon: 'chatbubble-ellipses-outline' },
+} as const;
+
+/** The Library's All list (LYR-494): songs, books and snippets together, newest first */
+export default function LibraryScreen() {
+  const navigation = useNavigation<any>();
+  const focused = useIsFocused();
+  useBackToQuit();
+  const insets = useSafeAreaInsets();
+  const columns = useIsWide() ? 2 : 1;
+  const songs = useStoreWhileShown((s) => s.songs);
+  const books = useBooks((s) => s.books);
+  const snippets = useSnippets((s) => s.snippets);
+  const snippetsLoaded = useSnippets((s) => s.loaded);
+  const booksLoaded = useBooks((s) => s.loaded);
+  const lastTexts = useLastTexts((s) => s.texts);
+  const downloading = useDriveBooks((s) => s.downloading);
+  const reimporting = useReimports((s) => s.parts);
+  const quizLockedSong = useQuizLockedSongWhileShown();
+  const [showSearch, setShowSearch] = useState(false);
+  const [query, setQuery] = useState('');
+  const listQuery = useDeferredValue(query);
+
+  const items = useMemo(() => libraryItems(songs, books, snippets, lastTexts), [songs, books, snippets, lastTexts]);
+  const shown = useMemo(() => (listQuery.trim() ? items.filter((item) => matchesItem(item, listQuery)) : items), [items, listQuery]);
+
+  // Only the songs on screen are counted, a few at a time: every song's words at once took seconds
+  const [onScreen, setOnScreen] = useState<string[]>([]);
+  const [countedIds, setCountedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    setOnScreen(viewableItems.map((v) => v.item as LibraryItem).filter((i) => i.kind === 'song').map((i) => i.id));
+  }).current;
+  useEffect(() => {
+    if (!focused) return;
+    const waiting = onScreen.filter((id) => !countedIds.has(id));
+    if (!waiting.length) return;
+    const timer = setTimeout(() => setCountedIds(new Set([...countedIds, ...waiting.slice(0, STATS_CHUNK)])), 0);
+    return () => clearTimeout(timer);
+  }, [focused, onScreen, countedIds]);
+  const countedSongs = useMemo(() => songs.filter((s) => countedIds.has(s.id)), [songs, countedIds]);
+  const progress = useWordProgress(countedSongs);
+
+  const open = useCallback(
+    (item: LibraryItem) => {
+      if (item.kind === 'song') openSongCard(item.song, navigation);
+      else if (item.kind === 'book') void openBookCard(item.group[0], navigation);
+      else openSnippetCard(item.id, navigation);
+    },
+    [navigation],
+  );
+  // Holding a card goes to its own screen, with that item's menu open
+  const hold = useCallback(
+    (item: LibraryItem) => {
+      useLibrary.setState({ held: { kind: item.kind, id: item.id } });
+      navigation.navigate(libraryRouteOf(`${item.kind}s` as const));
+    },
+    [navigation],
+  );
+
+  const list = useMemo(
+    () => (
+      <FlatList
+        key={columns}
+        data={shown}
+        keyExtractor={(item) => `${item.kind}:${item.id}`}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? styles.columns : undefined}
+        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+        extraData={progress}
+        onViewableItemsChanged={onViewableItemsChanged}
+        windowSize={7}
+        renderItem={({ item }) => {
+          const locked = item.kind === 'song' && quizLockedSong === item.id;
+          const book = item.kind === 'book' ? item.group[0] : undefined;
+          const percent = item.kind === 'song' ? progress.get(item.id) : undefined;
+          const state = !book
+            ? undefined
+            : reimporting[book.id] !== undefined
+              ? `Reimporting… ${Math.round(reimporting[book.id] * 100)}%`
+              : downloading[book.id] !== undefined
+                ? `Downloading… ${Math.round(downloading[book.id] * 100)}%`
+                : book.notHere
+                  ? 'Not on this device'
+                  : undefined;
+          const facts = [item.flags.map(getFlagForLanguage).join(' '), item.by, book?.lastOpenedAt ? `${Math.round(bookProgress(book) * 100)}% read` : '', snippetDate(item.at), state];
+          return (
+            <Pressable
+              style={({ pressed }) => [styles.card, columns > 1 && styles.half, locked && styles.locked, pressed && styles.pressed]}
+              onPress={() => open(item)}
+              onLongPress={() => hold(item)}
+              disabled={locked}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: locked }}
+              accessibilityHint="Opens it. Hold for its menu."
+            >
+              {book ? (
+                <BookCover book={book} width={46} />
+              ) : percent && percent.total > 0 ? (
+                <ProgressRing percent={percent.percent} size={46} />
+              ) : (
+                <View style={styles.icon}>
+                  <Ionicons name={KINDS[item.kind].icon} size={20} color={Colors.textMuted} />
+                </View>
+              )}
+              <View style={styles.cardText}>
+                <Text style={item.kind === 'snippet' ? styles.snippet : styles.title}>{item.title}</Text>
+                <View style={styles.meta}>
+                  <View style={styles.kind}>
+                    <Ionicons name={KINDS[item.kind].icon} size={13} color={Colors.primaryLight} />
+                    <Text style={styles.kindText}>{KINDS[item.kind].label}</Text>
+                  </View>
+                  {facts.filter(Boolean).map((fact, i) => (
+                    <Text key={i} style={styles.metaText}>
+                      {fact}
+                    </Text>
+                  ))}
+                </View>
+                {locked && <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>}
+                {!!book?.lastOpenedAt && (
+                  <View style={styles.bar}>
+                    <View style={[styles.fill, { width: `${Math.round(bookProgress(book) * 100)}%` }]} />
+                  </View>
+                )}
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+    ),
+    [shown, columns, insets.bottom, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
+  );
+
+  const toggleSearch = () => {
+    setQuery('');
+    setShowSearch((v) => !v);
+  };
+
+  return (
+    <ScreenWrapper>
+      <LibraryHeader filter="all" search={{ open: showSearch, query, placeholder: 'Search title, artist, author or snippet', onChange: setQuery, onToggle: toggleSearch }} />
+      {shown.length > 0 ? (
+        list
+      ) : items.length > 0 ? (
+        <Text style={styles.noMatches}>No matches</Text>
+      ) : booksLoaded && snippetsLoaded ? (
+        <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
+      ) : null}
+    </ScreenWrapper>
+  );
+}
+
+const styles = StyleSheet.create({
+  columns: { gap: 10 },
+  list: { gap: 10 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: Colors.border },
+  // Half the row each, so a last card alone doesn't stretch across both
+  half: { flex: 1, maxWidth: '50%' },
+  pressed: { opacity: 0.8 },
+  locked: { opacity: 0.55 },
+  icon: { width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.surfaceLight, alignItems: 'center', justifyContent: 'center' },
+  cardText: { flex: 1, minWidth: 0, gap: 4 },
+  title: { fontSize: 16, fontWeight: '600', color: Colors.text },
+  snippet: { fontSize: 15, lineHeight: 21, color: Colors.text },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2 },
+  kind: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  kindText: { fontSize: 13, color: Colors.primaryLight },
+  metaText: { fontSize: 13, color: Colors.textSecondary },
+  lockedText: { fontSize: 12, fontWeight: '600', color: Colors.warning },
+  bar: { height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
+  fill: { height: 4, backgroundColor: Colors.primary },
+  noMatches: { textAlign: 'center', color: Colors.textSecondary, fontSize: 15, paddingTop: 40 },
+});

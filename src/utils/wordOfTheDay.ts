@@ -78,16 +78,39 @@ export function highlightWord(
   return null;
 }
 
+// Each song's lines by their text and each translation's lines, split once: a review looks up a line's translation
+// for every line a word is in, and splitting the whole song each time took longer than the rest of it (LYR-515).
+// The store makes a new song or translation when its text changes; the text is compared too, to be sure
+const songLineIndexes = new WeakMap<object, { text: string; first: Map<string, number> }>();
+const translationRows = new WeakMap<object, { text: string; rows: string[] }>();
+const foldLine = (line: string) => line.trim().toLowerCase();
+function lineIndexOf(song: Song, line: string): number {
+  let kept = songLineIndexes.get(song);
+  if (kept?.text !== song.originalLyrics) {
+    const first = new Map<string, number>();
+    song.originalLyrics.split('\n').forEach((l, i) => {
+      const key = foldLine(l);
+      if (!first.has(key)) first.set(key, i);
+    });
+    songLineIndexes.set(song, (kept = { text: song.originalLyrics, first }));
+  }
+  return kept!.first.get(foldLine(line)) ?? -1;
+}
+function rowsOf(translation: Song['translations'][number]): string[] {
+  let kept = translationRows.get(translation);
+  if (kept?.text !== translation.lyrics) translationRows.set(translation, (kept = { text: translation.lyrics, rows: translation.lyrics.split('\n') }));
+  return kept!.rows;
+}
+
 /**
  * The song's translation of a line (each line of it, for a saved context over a few lines), from
  * every translation that isn't the Romanized one and says something other than the line itself. The one in
  * the language the song's is learned from (Settings) comes first
  */
 export function lineTranslation(song: Song, line: string): string | null {
-  const originalLines = song.originalLyrics.split('\n').map((l) => l.trim());
   const translations = learnFromFirst(song.translations, song.originalLanguages?.[0], currentLearnFrom())
     .filter((t) => !isRomanized(t.language))
-    .map((t) => t.lyrics.split('\n'));
+    .map(rowsOf);
   if (!translations.length) return null;
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const translated = line
@@ -95,7 +118,7 @@ export function lineTranslation(song: Song, line: string): string | null {
     .map((l) => l.trim())
     .filter(Boolean)
     .map((contextLine) => {
-      const index = originalLines.findIndex((l) => same(l, contextLine));
+      const index = lineIndexOf(song, contextLine);
       if (index < 0) return '';
       return translations
         .map((lines) => lines[index]?.trim() ?? '')

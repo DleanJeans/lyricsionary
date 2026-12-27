@@ -10,13 +10,14 @@ const pickable = (w: WordEntry, now: number) => dueTypes(w, now).some((t) => QUI
 
 /**
  * Which words could be picked, kept for a minute (a changed word is a new object): after an answer only the words it
- * changed are checked again, not every saved one (LYR-513)
+ * changed are checked again, not every saved one (LYR-513). A word that can be asked stays so as time passes, until
+ * it's answered, so only the others are checked again after the minute (LYR-520)
  */
 const KEPT_MS = 60_000;
 const checked = new WeakMap<WordEntry, { at: number; can: boolean }>();
 function canPick(w: WordEntry, now: number): boolean {
   const kept = checked.get(w);
-  if (kept && now >= kept.at && now - kept.at < KEPT_MS) return kept.can;
+  if (kept && now >= kept.at && (kept.can || now - kept.at < KEPT_MS)) return kept.can;
   const can = pickable(w, now);
   checked.set(w, { at: now, can });
   return can;

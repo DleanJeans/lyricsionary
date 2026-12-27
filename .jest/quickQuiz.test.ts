@@ -4,7 +4,7 @@ import type { WordEntry } from '../src/types';
 import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
 import { gapLine, QUICK_QUIZ_TYPES, quickQuizItem, quickQuizWords, withAnswers, withGiven } from '../src/utils/quickQuiz';
 import { dueWords } from '../src/utils/reviewQuiz';
-import { answerChanges } from '../src/utils/wordQuiz';
+import { answerChanges, dueTypes } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
 
 // LYR-480: the sidebar's Quick quiz asks due words, picked from options only
@@ -98,6 +98,35 @@ describe('answers on their way', () => {
     // chat is asked as part of its phrase; checked twice, kept answers give the same
     for (let i = 0; i < 2; i++) expect(quickQuizWords(words, now, none).get('fr')!.map((w) => w.id)).toEqual(['porte', 'chien', 'pomme', 'petit chat']);
     expect(quickQuizWords(words, now, none).get('fr')!.map((w) => w.id)).toEqual(dueWords(words, now, words).filter((w) => w.language === 'fr').map((w) => w.id));
+  });
+
+  it('a word that can be asked stays so until it is answered, so it is not checked again each minute (LYR-520)', () => {
+    const askable = (w: WordEntry, at: number) => dueTypes(w, at).some((t) => QUICK_QUIZ_TYPES.includes(t.id));
+    const types = ['meaning', 'lyric', 'lyric-blind', 'meaning-listen', 'lyric-listen', 'meaning-typed', 'speak'];
+    let asked = 0;
+    for (let i = 0; i < 300; i++) {
+      let w = word(`w${i}`, `m${i}`);
+      let at = now;
+      for (let k = 0; k < i % 14; k++) {
+        at += ((i * 7 + k * 13) % 50) * 3_600_000;
+        w = { ...w, ...answerChanges(w, k % 2 ? 'lyric' : 'meaning', (i + k) % 5 > 0, at, 1, (i * k) % 7 === 1, types[(i + k * 3) % types.length], w.contexts[0].definition) };
+      }
+      let was = false;
+      for (const hours of [0, 0.1, 1, 3, 8, 13, 24, 30, 72, 400, 3000]) {
+        const can = askable(w, at + hours * 3_600_000);
+        if (was) expect(can).toBe(true);
+        if (can && !was) asked++;
+        was = can;
+      }
+    }
+    expect(asked).toBeGreaterThan(100);
+  });
+
+  it('looks for due words again only while the sidebar shows', () => {
+    const source = readFileSync(join(__dirname, '../src/components/QuickQuiz.tsx'), 'utf8');
+    expect(source).toContain('const hidden = useContext(StoreHiddenContext);');
+    expect(source).toMatch(/if \(hidden\) return;/);
+    expect(source).not.toContain('setInterval(() => setNow');
   });
 
   it('saves once, after the result is drawn or sooner when the app is left', async () => {

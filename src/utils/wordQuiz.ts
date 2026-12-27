@@ -1,4 +1,5 @@
 import { languageKey } from '../constants/languages';
+import { cachedText } from './cachedText';
 import { daysBetween } from './days';
 import { editDistance } from './editDistance';
 import { shuffle } from './shuffle';
@@ -109,12 +110,14 @@ export const dueTypes = (entry: WordEntry, now: number, only?: readonly Skill[])
   askableTypes(entry, now, only).filter((t) => now >= skillDueAt(entry.quiz, t.skills[0]));
 
 /** The skills Review could ask the word about now as a skillMask, like askableSkillMask but without the ones cooling down */
-export const dueSkillMask = (entry: WordEntry, now: number): number =>
-  askableSkillMask(entry, now) & ~skillMask(SKILLS.filter((s) => now < skillDueAt(entry.quiz, s)));
+export const dueSkillMask = (entry: WordEntry, now: number): number => {
+  const askable = askableSkillMask(entry, now);
+  return askable && askable & ~skillMask(SKILLS.filter((s) => now < skillDueAt(entry.quiz, s)));
+};
 
 /** Whether Review can ask the word now: one of its skills can count and isn't cooling down (skills.ts, LYR-209) */
 export function isDue(entry: WordEntry, now: number): boolean {
-  return dueTypes(entry, now).length > 0;
+  return dueSkillMask(entry, now) !== 0;
 }
 
 /**
@@ -294,20 +297,8 @@ const FILLER_WORDS = new Set([
 ]);
 
 // A quiz compares its answer with every other saved word's meanings, and a review builds a quiz for
-// every due word, so what's worked out from a meaning is kept, until there are too many to keep
-function cached<T>(compute: (text: string) => T): (text: string) => T {
-  const cache = new Map<string, T>();
-  return (text) => {
-    let value = cache.get(text);
-    if (value === undefined) {
-      if (cache.size > 20000) cache.clear();
-      cache.set(text, (value = compute(text)));
-    }
-    return value;
-  };
-}
-
-const contentWords = cached((text: string) =>
+// every due word, so what's worked out from a meaning is kept (cachedText)
+const contentWords = cachedText((text: string) =>
   text
     .toLowerCase()
     .split(/[^\p{L}\p{N}']+/u)
@@ -340,7 +331,7 @@ export function lookAlikeScore(option: string, answer: string): number {
 }
 
 // What lookAlikeScore compares: the number of words, the first letter and the last two letters
-const lookAlike = cached((text: string) => {
+const lookAlike = cachedText((text: string) => {
   const words = text.trim().split(/\s+/);
   return {
     wordCount: words.length,
@@ -350,16 +341,15 @@ const lookAlike = cached((text: string) => {
 });
 
 // The sounds of an IPA, without slashes, brackets, stress, length marks or syllable dots
-const ipaSounds = (pronunciation: string | undefined) =>
-  [...firstIpa(pronunciation).replace(/[/[\]ˈˌː.\s]/g, '')];
+const ipaSounds = cachedText((pronunciation: string) => [...firstIpa(pronunciation).replace(/[/[\]ˈˌː.\s]/g, '')]);
 
 /**
  * How alike two words sound, from 0 (nothing shared) to 1 (the same IPA): one minus the edit distance
  * between their IPA sounds over the longer one. 0 when either has no IPA.
  */
 export function ipaSimilarity(a: string | undefined, b: string | undefined): number {
-  const x = ipaSounds(a);
-  const y = ipaSounds(b);
+  const x = ipaSounds(a ?? '');
+  const y = ipaSounds(b ?? '');
   if (!x.length || !y.length) return 0;
   return 1 - editDistance(x, y) / Math.max(x.length, y.length);
 }
@@ -394,21 +384,48 @@ export const followsElision = (line: string, word: string) => {
   return new RegExp(`\\p{L}['’‘]${escaped}(?![\\p{L}])`, 'iu').test(line);
 };
 
+/** What tells a contraction: whether the word is written with an apostrophe, and its plain letters without it */
+interface ContractionForm {
+  apostrophe: boolean;
+  letters: string;
+}
+const contractionForm = cachedText((word: string): ContractionForm => ({
+  apostrophe: /['’‘]/.test(word),
+  letters: word.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’‘]/g, ''),
+}));
+
+const isSubsequence = (short: string, long: string) => {
+  let i = 0;
+  for (const ch of long) if (ch === short[i]) i++;
+  return i === short.length;
+};
+const isContractionOf = ({ apostrophe, letters: s }: ContractionForm, { letters: l }: ContractionForm) =>
+  apostrophe && s.length >= 1 && s.length <= l.length && s[0] === l[0] && (l.startsWith(s) || (s.at(-1) === l.at(-1) && isSubsequence(s, l)));
+
+const isContractionPairOf = (a: ContractionForm, b: ContractionForm) => isContractionOf(a, b) || isContractionOf(b, a);
+
 /** Whether one word is just a contraction of the other, e.g. b'soin and besoin, or un' and una, so both can't be options */
-export function isContractionPair(a: string, b: string): boolean {
-  const norm = (w: string) => w.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const isSubsequence = (short: string, long: string) => {
-    let i = 0;
-    for (const ch of long) if (ch === short[i]) i++;
-    return i === short.length;
+export const isContractionPair = (a: string, b: string): boolean => isContractionPairOf(contractionForm(a), contractionForm(b));
+
+/**
+ * The words taken as options so far, to ask whether another is a contraction of one of them (or the other way
+ * round). One of the two always has an apostrophe, so a word without one is only compared with those that do:
+ * comparing every saved word with every other took most of a quiz's building time (LYR-515)
+ */
+function contractionsTaken() {
+  const all: ContractionForm[] = [];
+  const withApostrophe: ContractionForm[] = [];
+  return {
+    has: (word: string) => {
+      const form = contractionForm(word);
+      return (form.apostrophe ? all : withApostrophe).some((other) => isContractionPairOf(form, other));
+    },
+    add: (word: string) => {
+      const form = contractionForm(word);
+      all.push(form);
+      if (form.apostrophe) withApostrophe.push(form);
+    },
   };
-  const check = (short: string, long: string) => {
-    if (!/['’‘]/.test(short)) return false;
-    const s = norm(short).replace(/['’‘]/g, '');
-    const l = norm(long).replace(/['’‘]/g, '');
-    return s.length >= 1 && s.length <= l.length && s[0] === l[0] && (l.startsWith(s) || (s.at(-1) === l.at(-1) && isSubsequence(s, l)));
-  };
-  return check(a, b) || check(b, a);
 }
 
 const startsWithVowel = (word: string) => /^[aeiouyh]/.test(word.trim().toLowerCase().normalize('NFD'));
@@ -514,13 +531,15 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   const answer = target.entry.word;
   const german = isGermanLanguage([target.entry.language]);
   const seen = new Set<string>([spellingKey(answer, german)]);
+  const taken = contractionsTaken();
   const candidates: { item: string; score: number }[] = [];
   for (const word of otherWords(target, words)) {
     if (seen.has(spellingKey(word.word, german))) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
     // A contraction of the answer (or of another option) would be right too
-    if (isContractionPair(word.word, answer) || candidates.some((c) => isContractionPair(word.word, c.item))) continue;
+    if (isContractionPair(word.word, answer) || taken.has(word.word)) continue;
     seen.add(spellingKey(word.word, german));
+    taken.add(word.word);
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);
     candidates.push({
       item: word.word,

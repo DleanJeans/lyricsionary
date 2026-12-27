@@ -1,4 +1,5 @@
 import type { Song } from '../types';
+import { cachedText } from './cachedText';
 
 /**
  * Whether a saved meaning shows up in a line's English translation, e.g. kiffes "smoke hashish" isn't
@@ -118,14 +119,14 @@ for (const group of [
     IRREGULAR[form] = base;
 }
 
-const stem = (word: string): string => {
+const stem = cachedText((word: string): string => {
   const w = IRREGULAR[word] ?? word;
   return w
     .replace(/ies$|ied$|ier$|iest$/, 'y')
     .replace(/(ing|ed|es|s|er|est|ly)$/, '')
     .replace(/(.)\1$/, '$1') // running -> runn -> run
     .replace(/[ey]$/, '');
-};
+});
 
 const wordsOf = (text: string) =>
   text

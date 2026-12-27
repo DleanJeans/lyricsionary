@@ -1,4 +1,5 @@
 import { canHear } from './voiceAvailable';
+import { cachedText } from './cachedText';
 import { shuffle } from './shuffle';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isSameLanguage, languageKey } from '../constants/languages';
@@ -79,6 +80,9 @@ export type ReviewSong = Pick<Song, 'id'> &
 /** The line's words, also split at apostrophes, e.g. amour in l'amour */
 export const lineWords = (line: string) =>
   line.split(/[\s'’]+/).map(removeSpecialChars).filter(Boolean);
+
+/** A line by its words alone, to tell the same line from another however it's punctuated */
+const lineKey = cachedText((line: string) => lineWords(line).join(' ').toLowerCase());
 
 const isLetter = (char: string | undefined) => !!char && /[\p{L}\p{N}]/u.test(char);
 
@@ -163,16 +167,15 @@ export function otherSongLines(entry: WordEntry, songs: ReviewSong[], words?: Wo
   const savedSongs = new Set((entry.contexts ?? []).map((c) => c.songId).filter(Boolean));
   // A line is compared by its words alone, so a saved "Alles gut, so wie es ist" (or one saved from
   // another copy of the song) isn't asked again as an unsaved line with another line's meaning (LYR-128)
-  const key = (line: string) => lineWords(line).join(' ').toLowerCase();
   const savedLines = new Set(
     (entry.contexts ?? [])
       .flatMap((c) => (c.context ?? '').split('\n'))
-      .map(key)
+      .map(lineKey)
       .filter(Boolean)
   );
   const found: IndexedLine[] = [];
   for (const spot of lineIndex(songs).get(languageKey(entry.language))?.get(first) ?? []) {
-    const lower = key(spot.line);
+    const lower = lineKey(spot.line);
     if (savedSongs.has(spot.song.id) || savedLines.has(lower) || !findWordInLine(spot.line, entry.word)) continue;
     if (!isLineInLanguage(spot.song, spot.line, entry.language, words, entry.word)) continue;
     savedLines.add(lower);
@@ -194,10 +197,9 @@ export interface WordSentence {
 
 /** The distinct sentences the word is in (see wordFrequency), each with the songs it's in */
 export function wordSentences(entry: Pick<WordEntry, 'word' | 'language' | 'contexts'>, songs: ReviewSong[], words?: WordEntry[]): WordSentence[] {
-  const key = (line: string) => lineWords(line).join(' ').toLowerCase();
   const found = new Map<string, WordSentence>();
   const add = (line: string, id: string, name: string, song?: ReviewSong, artist?: string, saved?: string) => {
-    const k = key(line);
+    const k = lineKey(line);
     let sentence = found.get(k);
     if (!sentence) found.set(k, (sentence = { line, songs: [] }));
     if (id && sentence.songs.some((x) => x.id === id)) return;
@@ -760,9 +762,10 @@ export function* reviewItems(
     };
     // The first plan the word can be asked: its way is one it has, with the line it needs
     let plan = plans.find((p) => {
-      const { ways } = prepared(p.kind);
+      // No line to ask it from: its options aren't worked out just to find that out (LYR-520)
+      if (p.needsLine && !wordAt) return false;
       // Typed from the meaning alone, which every word here has
-      return (p.way === 'word' || ways.includes(p.way)) && (!p.needsLine || !!wordAt);
+      return p.way === 'word' || prepared(p.kind).ways.includes(p.way);
     });
     // With one or two saved words there are too few others to pick from, so the word is typed (LYR-420)
     if (!plan && !force && !types && !prepared('meaning').built && !prepared('lyric').built) plan = typedPlan();

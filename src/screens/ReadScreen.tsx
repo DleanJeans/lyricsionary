@@ -1607,8 +1607,8 @@ export default function ReadScreen() {
     }
   };
   const closeSettings = () => (isWide ? setSettingsOpen(false) : setSettingsClosing(true));
-  // The voice reads the page, so a footnote's word has nothing to listen from
-  const listenHere = noteSelected ? undefined : listenFromWord;
+  // Offered only while Listen is on (LYR-501). The voice reads the page, so a footnote's word has nothing to listen from
+  const listenHere = noteSelected || !listening.on ? undefined : listenFromWord;
   const closeFootnote = () => {
     if (noteSelected) {
       setSelected(null);

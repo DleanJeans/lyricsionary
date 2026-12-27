@@ -30,6 +30,11 @@ describe('the page while the voice reads it (LYR-419)', () => {
     expect(picks.isSaid(2, 4)).toBe(false);
   });
 
+  it('offers Listen from here only while Listen is on', () => {
+    const source = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
+    expect(source).toMatch(/const listenHere = [^;]*!listening\.on \? undefined : listenFromWord;/);
+  });
+
   it('closes its settings first on Back', () => {
     expect(readerBackStep({ listenOpen: true, settingsOpen: false, settingsClosing: false, selected: true, markMode: false, searchOpen: false })).toBe('listen');
   });

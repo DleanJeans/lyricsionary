@@ -72,6 +72,19 @@ def big_words(book_id, count=6000):
     return json.dumps([_word(i, {'bookId': book_id, 'bookTitle': BOOK_TITLE, 'bookAt': {'chapter': i % 50, 'paragraph': i % 200}}) for i in range(count)])
 
 
+# Inflected words whose Wiktionary pages only say what they are forms of (LYR-500)
+FORMS = {'fragt': 'German', 'gegangen': 'German', 'Kinder': 'German', 'veux': 'French', 'amies': 'French'}
+UNSAVED_FORMS = [('sagt', 'German'), ('mangeons', 'French')]
+
+
+def form_storage():
+    """The forms saved without a base form, and the Word Editor on its Word tab."""
+    now = int(time.time() * 1000)
+    words = [{'id': f'form-{i}', 'word': word, 'language': language, 'pronunciation': '', 'savedAt': now - i, 'lastLookedUp': now - i, 'contexts': []}
+             for i, (word, language) in enumerate(FORMS.items())]
+    return {'@lyricsionary_words': json.dumps(words), '@lyricsionary_word_tab': json.dumps('word')}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

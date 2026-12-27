@@ -270,6 +270,54 @@ def test_tabs():
     device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets')})
 
 
+def base_form_after(seconds):
+    """How long until "Form of" shows on the open Word tab, or None."""
+    started = time.time()
+    while time.time() - started < seconds:
+        if find(r'Form of'):
+            return time.time() - started
+    return None
+
+
+def test_base():
+    """LYR-500: how soon the Word Editor shows a word's base form, with the real Wiktionary and its browser left down,
+    and only then with the browser up. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.form_storage())
+    device.launch('lyricsionary://words')
+    late = []
+    for word in fixtures.FORMS:
+        device.launch('lyricsionary://words')
+        tap(rf'(?s).*\b{word}\b.*', 60)
+        opened = time.time()
+        shown = base_form_after(40)
+        device.screenshot(f'20-base-{word}')
+        if shown is None:
+            tap(r'Wiktionary')
+            time.sleep(10)
+            device.screenshot(f'20-base-{word}-browser')
+            device.back()
+            after = base_form_after(20)
+            late.append(word)
+            note(f'{word} (saved): no base form after 40 s; with the browser opened: {"none" if after is None else f"{time.time() - opened:.0f} s after opening"}')
+        else:
+            note(f'{word} (saved): base form after {shown:.1f} s')
+        device.back()
+    for word, language in fixtures.UNSAVED_FORMS:
+        device.launch(f'lyricsionary://word/{word}?lang={language}')
+        shown = base_form_after(40)
+        device.screenshot(f'21-base-{word}')
+        note(f'{word} (not saved): ' + ('no base form after 40 s' if shown is None else f'base form after {shown:.1f} s'))
+        if shown is None:
+            late.append(word)
+        device.back()
+    alive('the base forms')
+    device.stop()
+    device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_words',)})
+    assert not late, f'no base form on opening: {", ".join(late)}'
+
+
 def book_state():
     rows = device.read_storage()
     book = json.loads(rows['@lyricsionary_books'])[0]
@@ -420,13 +468,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'load') and name not in only:
+        if name in ('tabs', 'load', 'base') and name not in only:
             continue
         notes.clear()
         started = time.time()

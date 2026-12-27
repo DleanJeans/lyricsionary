@@ -11,11 +11,11 @@ export const PRE_A1 = 'A0';
 /** Level colors, borrowed from the Recupero ranks (F, E, D, C, A, S, SSS+) darkened, with A1 orange and C2 red */
 export const CEFR_COLORS: Record<string, string> = {
   A0: '#8a8a94',
-  A1: '#e07a1f',
+  A1: '#d9ab26',
   A2: '#3f7fd9',
   B1: '#2fb866',
   B2: '#9061e0',
-  C1: '#d9498a',
+  C1: '#e07a1f',
   C2: '#e5484d',
 };
 export const cefrColor = (level: string) => CEFR_COLORS[level] ?? CEFR_COLORS.A0;

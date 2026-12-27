@@ -30,4 +30,9 @@ describe('level pill colors', () => {
   it('uses hex colors that take an alpha suffix for the pill background', () => {
     for (const level of ['A0', ...CEFR_LEVELS]) expect(cefrColor(level)).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
+
+  it('shows A1 in gold and C1 in orange (LYR-533)', () => {
+    expect(cefrColor('A1')).toBe('#d9ab26');
+    expect(cefrColor('C1')).toBe('#e07a1f');
+  });
 });

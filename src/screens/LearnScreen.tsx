@@ -855,6 +855,9 @@ export default function LearnScreen() {
   // A song the person opened is the text opened last (LYR-494), never one a review put here
   useEffect(() => {
     if (openKey) reviewDrivenSong.current = undefined;
+    // Learn brought up for a review or for Write shows no song the person opened
+    const review = getHostedReview();
+    if ((review && !review.behind) || route.params?.write) return;
     if (!navigation.isFocused() || !song || song.id === placeholderSong || route.params?.byReview || song.id === reviewDrivenSong.current) return;
     useLastTexts.getState().record('song', song.id);
   }, [song?.id, openKey, focus]);

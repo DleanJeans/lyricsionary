@@ -42,13 +42,14 @@ describe('phone chapter row (LYR-494)', () => {
   const book = { width: 328, versions: true, quick: true };
 
   it('fits the pills beside the chapter, narrower ones when the name needs the room', () => {
-    expect(phoneReaderPills({ width: 366, versions: true, quick: true })).toEqual({ beside: true, pill: 44 });
-    expect(phoneReaderPills(book)).toEqual({ beside: true, pill: 36 });
+    expect(phoneReaderPills({ width: 398, versions: true, quick: true })).toEqual({ beside: true, pill: 44 });
+    expect(phoneReaderPills({ ...book, width: 358 })).toEqual({ beside: true, pill: 36 });
     expect(phoneReaderPills({ width: 328, versions: false, quick: false })).toEqual({ beside: true, pill: 44 });
   });
 
-  it('gives the pills their own line when large text leaves the name too little', () => {
-    expect(phoneReaderPills({ ...book, fontScale: 1.3 })).toEqual({ beside: false, pill: 44 });
+  it('gives the pills their own line when the name would be squeezed', () => {
+    expect(phoneReaderPills(book)).toEqual({ beside: false, pill: 44 });
+    expect(phoneReaderPills({ ...book, width: 358, fontScale: 1.3 })).toEqual({ beside: false, pill: 44 });
   });
 
   it('has the switch, listen, search and settings on top, and the timer beside the title', () => {

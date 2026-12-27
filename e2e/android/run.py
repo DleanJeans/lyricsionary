@@ -317,8 +317,14 @@ def guess_shots(where, name, answer):
 
 def test_panel():
     """LYR-537: the word card pulled all the way up to guess covers the header, to look at. A right and a wrong answer."""
-    guess_shots('book', '30-panel-book', 'dog')
-    guess_shots('song', '31-panel-song', 'cat')
+    # The log is written as it comes, so it is still here if the emulator dies
+    with open(os.path.join(device.OUT, 'panel-logcat.txt'), 'wb') as out:
+        log = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=out)
+        try:
+            guess_shots('song', '31-panel-song', 'cat')
+            guess_shots('book', '30-panel-book', 'dog')
+        finally:
+            log.kill()
 
 
 def test_tabs():

@@ -168,7 +168,7 @@ export default function SettingsScreen() {
           </Section>
         </Pane>
         <Pane shown={tab === 'dev'}>
-          {Platform.OS === 'android' && (
+          {Platform.OS !== 'web' && (
             <Section title="Keyboard test">
               <KeyboardTestPanel />
             </Section>

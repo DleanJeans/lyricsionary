@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Colors } from '../constants/theme';
 import SwitchRow from './SwitchRow';
 import { Text } from './Text';
 
 /**
- * Temporary (LYR-574): boxes set up in different ways, to see on the phone which one hides Gboard's
+ * Temporary (LYR-574): boxes set up in different ways, to see on the phone which one hides the keyboard's
  * suggestions without hurting typing. Delete this file, its line in SettingsScreen and its test once picked.
  */
-export const KEYBOARD_TESTS: { name: string; hint: string; props: TextInputProps }[] = [
+type KeyboardTest = { name: string; hint: string; props: TextInputProps; only?: 'android' | 'ios' };
+
+export const KEYBOARD_TESTS: KeyboardTest[] = [
   { name: 'A. As the quiz is now', hint: 'Autocorrect off, which also asks for no suggestions', props: { autoCorrect: false } },
   {
     name: 'B. Every hint off',
@@ -19,8 +21,21 @@ export const KEYBOARD_TESTS: { name: string; hint: string; props: TextInputProps
     name: 'C. Visible password',
     hint: 'Tells the keyboard this is a password that shows',
     props: { autoCorrect: false, keyboardType: 'visible-password' },
+    only: 'android',
   },
   { name: 'D. Email address', hint: 'Tells the keyboard this is an email', props: { autoCorrect: false, keyboardType: 'email-address' } },
+  {
+    name: 'E. Plain Latin keyboard',
+    hint: 'Asks for a keyboard of unaccented Latin letters',
+    props: { autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' },
+    only: 'ios',
+  },
+  {
+    name: 'F. One-time code',
+    hint: 'Tells the keyboard this is a code from a message',
+    props: { autoCorrect: false, spellCheck: false, textContentType: 'oneTimeCode' },
+    only: 'ios',
+  },
 ];
 
 export default function KeyboardTestPanel() {
@@ -37,7 +52,7 @@ export default function KeyboardTestPanel() {
         value={multiline}
         onValueChange={setMultiline}
       />
-      {KEYBOARD_TESTS.map((test) => (
+      {KEYBOARD_TESTS.filter((test) => !test.only || test.only === Platform.OS).map((test) => (
         <View key={test.name} style={styles.test}>
           <Text style={styles.label}>{test.name}</Text>
           <Text style={styles.hint}>{test.hint}</Text>

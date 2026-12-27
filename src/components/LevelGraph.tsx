@@ -4,6 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import { Colors } from '../constants/theme';
 import { cefrColor, cefrScale, CEFR_LEVELS } from '../utils/cefr';
 import { dayLabel, graphScale } from '../utils/levelHistory';
+import { Piece } from './Celebration';
 import { Text } from './Text';
 
 const TOP = 10;
@@ -77,10 +78,12 @@ export interface LevelGraphProps {
   /** The last day is today */
   live: boolean;
   label: string;
+  /** The level the words just got to (LYR-580): `at` is where its name stands, and its line lights up while `lit` */
+  reached?: { level: string; at: React.RefObject<View | null>; lit: boolean };
 }
 
 /** A language's words by day, on an axis fitted to the days in view; touching or hovering it reads a day */
-export default function LevelGraph({ language, days, points, height, marks = 2, level, gained, live, label }: LevelGraphProps) {
+export default function LevelGraph({ language, days, points, height, marks = 2, level, gained, live, label, reached: levelUp }: LevelGraphProps) {
   const [width, setWidth] = useState(0);
   const [reading, setReading] = useState<number | null>(null);
   const last = points.length - 1;
@@ -131,6 +134,15 @@ export default function LevelGraph({ language, days, points, height, marks = 2, 
             <React.Fragment key={l.level}>
               <View style={[styles.grid, { left, top: y(l.words), backgroundColor: cefrColor(l.level) }]} />
               <Text style={[styles.level, { left: left + 4, top: y(l.words) - 16, color: cefrColor(l.level) }]}>{l.level}</Text>
+              {levelUp?.level === l.level ? (
+                <>
+                  <View ref={levelUp.at} collapsable={false} style={[styles.levelSpot, { left: left + 4, top: y(l.words) - 16 }]} />
+                  {/* Lights up from what the review added, back to where the line starts */}
+                  {levelUp.lit ? (
+                    <Piece total={2600} style={[styles.lit, { left, top: y(l.words) - 1.5, width: width - left, backgroundColor: cefrColor(l.level) }] as any} moves={[[0, { x: (width - left) / 2, sx: 0.02, o: 0 }], [20, { x: (width - left) / 2, sx: 0.02, o: 1 }], [380, { x: 0, sx: 1, o: 1 }], [2140, { x: 0, sx: 1, o: 1 }], [2540, { x: 0, sx: 1, o: 0 }]]} />
+                  ) : null}
+                </>
+              ) : null}
             </React.Fragment>
           ))}
           <Text style={[styles.day, { left }]}>{dayLabel(days[0])}</Text>
@@ -174,6 +186,8 @@ const styles = StyleSheet.create({
   grid: { position: 'absolute', right: 0, height: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
   tick: { position: 'absolute', left: 0, fontSize: 11, lineHeight: 16, textAlign: 'right', color: Colors.textSecondary },
   level: { position: 'absolute', fontSize: 11, lineHeight: 16, fontWeight: '700' },
+  levelSpot: { position: 'absolute', width: 16, height: 16 },
+  lit: { position: 'absolute', height: 4, borderRadius: 2 },
   day: { position: 'absolute', bottom: 0, fontSize: 11, lineHeight: 14, color: Colors.textSecondary },
   beforeDay: { width: 46, textAlign: 'center' },
   dot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },

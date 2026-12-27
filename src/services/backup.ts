@@ -40,6 +40,8 @@ const DEVICE_ONLY_KEYS = [
   '@lyricsionary_drive_covers_shrunk',
   // Song covers found by themselves are looked up again on each device (LYR-550); picked ones are on the song
   '@lyricsionary_song_covers',
+  // A new level reached from a notification on this device, shown as it's opened (LYR-580)
+  '@lyricsionary_level_ups_waiting',
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
 const BOOKS_KEY = '@lyricsionary_books';

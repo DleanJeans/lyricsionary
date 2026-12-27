@@ -1,6 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { loadedAudio } from '../utils/audioPreload';
 import { warnIfQuiet } from '../utils/volumeWarning';
 
 export interface AudioPlayerHandle {
@@ -26,11 +27,11 @@ const PLAYER_HTML = `<!DOCTYPE html><html><body><script>
   }
   audio.onended = function () { finish(false); };
   audio.onerror = function () { finish(true); };
-  window.playAudio = function (url) {
+  window.playAudio = function (url, source) {
     audio.pause();
     current = url;
     reported = false;
-    audio.src = url;
+    audio.src = source || url;
     // play() of a recording cut off by the next one rejects too: only this one's own failure counts
     audio.play().catch(function (e) { if (current === url && !(e && e.name === 'AbortError')) finish(true); });
   };
@@ -42,7 +43,7 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
   const loadedRef = useRef(false);
   const pendingRef = useRef<string | null>(null);
   const inject = (url: string) =>
-    webViewRef.current?.injectJavaScript(`window.playAudio && window.playAudio(${JSON.stringify(url)}); true;`);
+    webViewRef.current?.injectJavaScript(`window.playAudio && window.playAudio(${JSON.stringify(url)}, ${JSON.stringify(loadedAudio(url) ?? null)}); true;`);
 
   useImperativeHandle(ref, () => ({
     play: (url) => {

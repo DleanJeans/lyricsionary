@@ -191,7 +191,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   const compact = compactProp || iconOnly || (big && audio.length > 0);
   const row = (
     <View style={[styles.row, compact && styles.rowCompact, big && styles.rowBig, iconOnly && styles.rowIconOnly]}>
-      {(fixing || starring ? recordings : iconOnly || (collapsed && !expanded) ? audio.slice(0, 1) : audio).map((item, index) => {
+      {(fixing || starring ? recordings : iconOnly || (collapsed && !expanded) ? audio.slice(0, big && iconOnly ? 0 : 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         const isMain = item.url === mainUrl;
         const voice = isSpeechUrl(item.url);

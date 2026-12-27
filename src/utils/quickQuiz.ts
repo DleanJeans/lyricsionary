@@ -6,7 +6,17 @@ import { contextTranslation } from './wordOfTheDay';
 import { findDefinitionHighlight, findPickedHighlight, withWordForms } from './definitionHighlight';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
-export const QUICK_QUIZ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
+export const QUICK_READ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
+/** And the ones picked by ear (LYR-555): Meaning from audio comes up twice as often as Hear the word */
+export const QUICK_LISTEN_TYPES = ['meaning-listen', 'lyric-listen'];
+export const QUICK_QUIZ_TYPES = [...QUICK_READ_TYPES, ...QUICK_LISTEN_TYPES];
+
+/** How often the question shown has an audio one lined up to follow it */
+export const LISTEN_SHARE = 0.3;
+/** Of the others, how often Fill in the blank is looked for, over whatever the first word is asked next */
+export const BLANK_SHARE = 2 / 7;
+/** How long "Can't listen now" keeps audio questions away */
+export const NO_LISTEN_MS = 15 * 60_000;
 
 const pickable = (w: WordEntry, now: number) => dueTypes(w, now).some((t) => QUICK_QUIZ_TYPES.includes(t.id)) && canReview(w);
 
@@ -71,12 +81,24 @@ export function withAnswers(byLanguage: Map<string, WordEntry[]>, given: GivenAn
 }
 
 /** The next question for one language's words, in Review's order, or null when none can be built */
-export function quickQuizItem(list: WordEntry[], words: WordEntry[], songs: ReviewSong[], now = Date.now(), random = Math.random): ReviewItem | null {
-  for (const item of reviewItems(list, words, random, new Map(), songs, undefined, { lines: false, types: QUICK_QUIZ_TYPES })) {
+export function quickQuizItem(list: WordEntry[], words: WordEntry[], songs: ReviewSong[], now = Date.now(), random = Math.random, types: readonly string[] = QUICK_READ_TYPES): ReviewItem | null {
+  for (const item of reviewItems(list, words, random, new Map(), songs, undefined, { lines: false, types })) {
     // A type still cooling down would add no points
     if (!item.typed && item.quiz.options.length > 1 && dueTypes(item.entry, now).some((t) => t.id === item.typeId)) return item;
   }
   return null;
+}
+
+/** A question to read: now and then a Fill in the blank is looked for first, for more of them */
+export function quickReadItem(list: WordEntry[], words: WordEntry[], songs: ReviewSong[], now = Date.now(), random = Math.random): ReviewItem | null {
+  const blank = random() < BLANK_SHARE ? quickQuizItem(list, words, songs, now, random, ['lyric', 'lyric-blind']) : null;
+  return blank ?? quickQuizItem(list, words, songs, now, random);
+}
+
+/** A question answered by ear, of either kind when the other can't be asked */
+export function quickListenItem(list: WordEntry[], words: WordEntry[], songs: ReviewSong[], now = Date.now(), random = Math.random): ReviewItem | null {
+  const first = QUICK_LISTEN_TYPES[random() < 2 / 3 ? 0 : 1];
+  return quickQuizItem(list, words, songs, now, random, [first]) ?? quickQuizItem(list, words, songs, now, random, QUICK_LISTEN_TYPES);
 }
 
 /**

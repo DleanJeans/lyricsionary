@@ -25,6 +25,7 @@ import { reviewAsksSetup, setupOnly, stillDueIn } from '../utils/dueReviewSetup'
 import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
+import { audioState, moveReadyFirst, preloadAudio } from '../utils/audioPreload';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, moreWordsLabel, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
@@ -863,8 +864,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
   // A quiz dropped (its line set to another language, or a voice quiz the mic can't answer): another word
   // of the same language takes its place, so the review's total and each language's count stay the same
-  const skipQuiz = () => {
-    const language = listed?.entry.language ?? '';
+  const skipQuiz = () => swapQuiz(index);
+  const swapQuiz = (at: number) => {
+    const language = items[at]?.entry.language ?? '';
     const extras = function* () {
       const st = useStore.getState();
       const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id), ...remaining.map((d) => d.entry.id)]);
@@ -874,8 +876,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     const swap = pickSwapItem(language, remaining, extras);
     setSession((prev) => {
       const next = [...(prev ?? [])];
-      if (swap) next[index] = swap;
-      else next.splice(index, 1);
+      if (swap) next[at] = swap;
+      else next.splice(at, 1);
       return next;
     });
   };
@@ -1090,9 +1092,29 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     if (shownBelowAt.current !== index && below.current?.toBottomIfMore()) shownBelowAt.current = index;
     else {
       shownBelowAt.current = -1;
+      lineUpNext(index + 1);
       setIndex(index + 1);
     }
   };
+  // A listening quiz never keeps Next waiting for its sound (LYR-555): one not here yet goes after the next
+  // quiz that can be shown, and one that won't come is swapped out. With only listening quizzes left it shows
+  // and loads there
+  const soundOf = (it: ReviewItem) => (it.listen ? audioState(useStore.getState().words.find((w) => w.id === it.entry.id) ?? it.entry) : 'ready');
+  const lineUpNext = (at: number) => {
+    const next = at < firstTries.length ? firstTries[at] : undefined;
+    if (!next) return;
+    const sound = soundOf(next);
+    if (sound === 'ready') return;
+    if (sound === 'failed') return swapQuiz(at);
+    setSession((prev) => (prev ? moveReadyFirst(prev, at, (it) => soundOf(it) === 'ready') : prev));
+  };
+  // The sound of the next two listening quizzes loads while this one is up
+  const soundsAhead = items.slice(index + 1, index + 3).filter((it) => it.listen);
+  useEffect(() => {
+    const saved = useStore.getState().words;
+    for (const it of soundsAhead) void preloadAudio(saved.find((w) => w.id === it.entry.id) ?? it.entry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundsAhead.map((it) => it.entry.id).join()]);
   // The next quiz starts at its top: the scroll carries over from the result before it, so a shorter quiz
   // opened at its end, with the line it asks about scrolled away (LYR-427)
   const shownQuiz = `${index} ${item?.entry.id} ${finished}`;

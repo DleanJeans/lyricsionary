@@ -13,18 +13,22 @@ import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
 import { useLoadTimer } from '../utils/loadTimer';
-import { gapLine, type GivenAnswers, nextQuizLanguage, quickQuizHighlight, quickQuizItem, quickQuizTranslation, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
+import { audioState, preloadAudio } from '../utils/audioPreload';
 import { useReviewingWords } from '../utils/reviewingWords';
-import { dueWords, lineBoostIds, type ReviewItem } from '../utils/reviewQuiz';
+import { dueWords, lineBoostIds, rebuildReviewQuiz, type ReviewItem } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_NAMES, skillScores, skillType } from '../utils/skills';
 import { wordsOfTheDay } from '../utils/wordOfTheDay';
 import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
 import Bone from './Bone';
 import DueLabel from './DueLabel';
 import { Text } from './Text';
+import { ListenAudio } from './WordQuiz';
 
 const LANGUAGE_KEY = '@lyricsionary_quick_quiz_language';
 const FOLDED_KEY = '@lyricsionary_quick_quiz_collapsed';
+const NO_LISTEN_KEY = '@lyricsionary_quick_quiz_no_listening_until';
+const isNumber = (v: unknown): v is number => typeof v === 'number';
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
 
@@ -88,7 +92,7 @@ function SkillBar({ from, to }: { from: number; to: number }) {
 }
 
 /** Shown when there's no question: whether only Review can ask what's due, or when the next word is due */
-function NothingAsked({ words, now, isExcluded }: { words: WordEntry[]; now: number; isExcluded: (language: string) => boolean }) {
+function NothingAsked({ words, now, isExcluded, quiet }: { words: WordEntry[]; now: number; isExcluded: (language: string) => boolean; quiet: boolean }) {
   const { due, next } = useMemo(() => {
     if (dueWords(words, now, words).some((w) => !isExcluded(w.language))) return { due: true, next: null };
     const next = words.reduce<number | null>((first, w) => {
@@ -100,7 +104,7 @@ function NothingAsked({ words, now, isExcluded }: { words: WordEntry[]; now: num
   return (
     <View style={styles.none}>
       <Text style={styles.noneTitle}>{due ? 'Nothing to pick from' : 'All caught up'}</Text>
-      {due ? <Text style={styles.hint}>Review has the words due for typing or speaking.</Text> : null}
+      {due ? <Text style={styles.hint}>{quiet ? 'Audio questions are off for a while.' : 'Review has the words due for typing or speaking.'}</Text> : null}
       {next !== null ? <Text style={styles.hint}>{dueLabel(next, now)}</Text> : null}
     </View>
   );
@@ -123,6 +127,8 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const reviewing = useReviewingWords();
   const [chosen, setChosen] = usePersistedState<string>(LANGUAGE_KEY, '', isText);
   const [folded, setFolded] = usePersistedState<boolean>(FOLDED_KEY, false, isBoolean);
+  // "Can't listen now" (LYR-555): no audio questions until then
+  const [quietUntil, setQuietUntil] = usePersistedState<number>(NO_LISTEN_KEY, 0, isNumber);
   const [asked, setAsked] = useState<{ item: ReviewItem; answer?: Answer } | null>(null);
   const [given, setGiven] = useState(NO_ANSWERS);
   // The words no question could be made from
@@ -160,10 +166,35 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const entry = saved && (given.get(saved) ?? saved);
 
   const prepared = useRef<{ list: WordEntry[]; item: ReviewItem | null } | null>(null);
+  // An audio question whose sound is loading or loaded, to follow the one shown
+  const queued = useRef<ReviewItem | null>(null);
+  const quiet = () => Date.now() < quietUntil;
+  // The queued word's question isn't asked to be read meanwhile, unless it's the only one left
+  const readList = () => {
+    const rest = nextList.filter((w) => w.id !== queued.current?.entry.id);
+    return rest.length ? rest : nextList;
+  };
+  const readItem = () => quickReadItem(readList(), words, songs) ?? quickReadItem(nextList, words, songs);
+  // The next question: the audio one once its sound is here, else one to read. Never waited for, unless
+  // the words left can only be asked by ear
+  const nextItem = (): ReviewItem | null => {
+    const waiting = queued.current && !quiet() && nextList.some((w) => w.id === queued.current!.entry.id) ? queued.current : null;
+    const state = waiting ? audioState(words.find((w) => w.id === waiting.entry.id) ?? waiting.entry) : undefined;
+    if (waiting && state === 'ready') {
+      queued.current = null;
+      return { ...waiting, quiz: rebuildReviewQuiz(waiting, words) };
+    }
+    if (state === 'failed') queued.current = null;
+    const read = prepared.current?.list === nextList && prepared.current.item?.entry.id !== queued.current?.entry.id ? prepared.current.item : readItem();
+    if (read || quiet() || state === 'failed') return read;
+    const listen = waiting ?? quickListenItem(nextList, words, songs);
+    queued.current = null;
+    return listen;
+  };
   // Before the paint, so "All caught up" doesn't flash between questions
   useLayoutEffect(() => {
     if (!ready || folded || (current && entry)) return;
-    const item = prepared.current?.list === nextList ? prepared.current.item : quickQuizItem(nextList, words, songs);
+    const item = nextItem();
     prepared.current = null;
     if (item || asked) setAsked(item ? { item } : null);
     if (!item) setNothingIn(nextList);
@@ -175,12 +206,36 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     if (folded || !answered || !settled || !nextList.length) return;
     let live = true;
     void afterPaint(() => {
-      if (live) prepared.current = { list: nextList, item: quickQuizItem(nextList, words, songs) };
+      if (live) prepared.current = { list: nextList, item: readItem() };
     });
     return () => {
       live = false;
     };
   }, [folded, answered, settled, nextList]);
+
+  // While a question is up, the audio one to follow it is picked and its sound loaded (LYR-555)
+  const shownId = current?.item.entry.id;
+  useEffect(() => {
+    if (hidden || folded || !shownId || quiet()) return;
+    if (queued.current && queued.current.entry.language === nextLanguage && queued.current.entry.id !== shownId) return;
+    queued.current = null;
+    if (Math.random() >= LISTEN_SHARE) return;
+    let live = true;
+    void afterPaint(() => {
+      if (!live) return;
+      const item = quickListenItem(nextList.filter((w) => w.id !== shownId), words, songs);
+      queued.current = item;
+      if (item) void preloadAudio(item.entry);
+    });
+    return () => {
+      live = false;
+    };
+    // Once for each question, not for each change to the words
+  }, [hidden, folded, shownId]);
+  // Shown before its sound was here (only audio questions were left): it's loaded now
+  useEffect(() => {
+    if (!hidden && !folded && current?.item.listen && entry) void preloadAudio(entry);
+  }, [hidden, folded, shownId]);
 
   if (!words.length) return null;
 
@@ -206,6 +261,13 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     });
   };
 
+  const cantListen = () => {
+    setQuietUntil(Date.now() + NO_LISTEN_MS);
+    queued.current = null;
+    prepared.current = null;
+    setAsked(null);
+  };
+
   const openEditor = () => {
     if (!entry) return;
     openWordDetails({ word: entry.word, wordId: entry.id }, { beforeScreen: onLeave });
@@ -213,16 +275,23 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
 
   const body = () => {
     // Just before the paint, the next question or that there's none
-    if (!current || !entry) return nothingIn === nextList ? <NothingAsked words={words} now={now} isExcluded={isExcluded} /> : null;
+    if (!current || !entry) return nothingIn === nextList ? <NothingAsked words={words} now={now} isExcluded={isExcluded} quiet={quiet()} /> : null;
     const { item, answer: picked } = current;
-    const gap = item.kind === 'lyric';
+    const listen = !!item.listen;
+    const gap = item.kind === 'lyric' && !listen;
     const correct = picked?.picked === item.quiz.answerIndex;
     // Once answered, the line's translation whatever was asked; before that only a gap quiz's hint
     const other = picked ? nextQuizLanguage(languages, language, nextLanguage) : undefined;
     const translation = (picked && item.wordAt ? quickQuizTranslation(item, songs) : undefined) ?? (gap && !item.noTranslation ? item.hint : undefined);
     return (
       <>
-        {gap ? (
+        {listen ? (
+          <View style={styles.listen}>
+            {picked ? <Text style={styles.word}>{entry.word}</Text> : null}
+            <ListenAudio key={entry.id} entry={entry} big iconOnly />
+            <Text style={styles.hint}>{item.kind === 'lyric' ? 'Which word did you hear?' : 'What does it mean?'}</Text>
+          </View>
+        ) : gap ? (
           <Text style={styles.hint}>Which word is missing?</Text>
         ) : (
           <View>
@@ -230,7 +299,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             <Text style={styles.hint}>{item.line ? 'What does it mean here?' : 'What does it mean?'}</Text>
           </View>
         )}
-        {item.line && item.wordAt ? (
+        {item.line && item.wordAt && (!listen || picked) ? (
           gap && !picked ? (
             <Text style={styles.line}>{gapLine(item.line, item.wordAt)}</Text>
           ) : (
@@ -261,9 +330,16 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           })}
         </View>
         {!picked ? (
-          <TouchableOpacity style={styles.link} onPress={() => answer(null)} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.linkText}>I don't remember</Text>
-          </TouchableOpacity>
+          <View style={styles.links}>
+            <TouchableOpacity style={styles.link} onPress={() => answer(null)} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.linkText}>I don't remember</Text>
+            </TouchableOpacity>
+            {listen ? (
+              <TouchableOpacity style={styles.link} onPress={cantListen} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.linkText}>Can't listen now</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         ) : (
           <>
             <View style={styles.verdict}>
@@ -378,6 +454,8 @@ const styles = StyleSheet.create({
   nextLanguage: { paddingHorizontal: 6, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.primary },
   nextText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   link: { alignSelf: 'center', paddingVertical: 2 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 4 },
+  listen: { alignItems: 'center', gap: 4 },
   linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },
   languageBone: { width: 76, height: 26, borderRadius: 9 },
   wordBone: { width: '40%', height: 22, borderRadius: 6 },

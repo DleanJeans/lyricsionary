@@ -38,7 +38,8 @@ export function backoffDelay(retryAfterMs: number | undefined, strikes: number):
 // Wikimedia asks apps to name themselves with a way to reach them, and limits anonymous clients far more;
 // browsers send their own User-Agent and can't override it
 const APP_USER_AGENT = 'Lyricsionary/1.0 (https://lyricsionary.expo.app)';
-function requestInit(): RequestInit | undefined {
+/** Also for the recordings loaded ahead (audioPreload) */
+export function appRequestInit(): RequestInit | undefined {
   if (typeof document !== 'undefined') return undefined;
   return { headers: { 'User-Agent': APP_USER_AGENT } };
 }
@@ -98,7 +99,7 @@ function pump(): void {
 
 async function run(job: Job): Promise<void> {
   try {
-    const response = await fetch(job.url, requestInit());
+    const response = await fetch(job.url, appRequestInit());
     if (response.status === 429 || response.status === 503) {
       strikes++;
       const delay = backoffDelay(parseRetryAfter(response.headers?.get?.('Retry-After'), Date.now()), strikes);

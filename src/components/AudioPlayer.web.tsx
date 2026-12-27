@@ -1,5 +1,6 @@
 // Web: play with an audio element directly
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { loadedAudio } from '../utils/audioPreload';
 
 export interface AudioPlayerHandle {
   play: (url: string) => void;
@@ -17,7 +18,7 @@ const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(({ onFinished }, ref) =
   useImperativeHandle(ref, () => ({
     play: (url) => {
       audioRef.current?.pause();
-      const audio = new Audio(url);
+      const audio = new Audio(loadedAudio(url) ?? url);
       audioRef.current = audio;
       // A failed load fires onerror and rejects play(): report it once
       let reported = false;

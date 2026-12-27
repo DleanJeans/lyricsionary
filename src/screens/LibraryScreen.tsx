@@ -25,15 +25,11 @@ import { useReimports } from '../store/useReimports';
 import { useSnippets } from '../store/useSnippets';
 import { libraryItems, matchesItem, type LibraryItem } from '../utils/libraryItems';
 import { libraryRouteOf } from '../utils/navTabs';
+import { TEXT_KIND_ICONS, TEXT_KIND_LABELS } from '../utils/textKinds';
 import { snippetDate } from '../utils/snippets/snippets';
 
 /** Songs counted at a time before the screen gets to draw */
 const STATS_CHUNK = 6;
-const KINDS = {
-  song: { label: 'Song', icon: 'musical-notes-outline' },
-  book: { label: 'Book', icon: 'library-outline' },
-  snippet: { label: 'Snippet', icon: 'chatbubble-ellipses-outline' },
-} as const;
 
 /** The Library's All list (LYR-494): songs, books and snippets together, newest first */
 export default function LibraryScreen() {
@@ -133,15 +129,15 @@ export default function LibraryScreen() {
                 <ProgressRing percent={percent.percent} size={46} />
               ) : (
                 <View style={styles.icon}>
-                  <Ionicons name={KINDS[item.kind].icon} size={20} color={Colors.textMuted} />
+                  <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={20} color={Colors.textMuted} />
                 </View>
               )}
               <View style={styles.cardText}>
                 <Text style={item.kind === 'snippet' ? styles.snippet : styles.title}>{item.title}</Text>
                 <View style={styles.meta}>
                   <View style={styles.kind}>
-                    <Ionicons name={KINDS[item.kind].icon} size={13} color={Colors.primaryLight} />
-                    <Text style={styles.kindText}>{KINDS[item.kind].label}</Text>
+                    <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={13} color={Colors.primaryLight} />
+                    <Text style={styles.kindText}>{TEXT_KIND_LABELS[item.kind]}</Text>
                   </View>
                   {facts.filter(Boolean).map((fact, i) => (
                     <Text key={i} style={styles.metaText}>

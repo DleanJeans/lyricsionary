@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
 import { isIdle } from '../src/utils/usageTime';
-import { HEADER_PILL, readerHeaderLayout } from '../src/utils/books/readerHeader';
+import { HEADER_PILL, phoneReaderPills, readerHeaderLayout } from '../src/utils/books/readerHeader';
 
 const book = { title: 'La maison aux fenêtres bleues', icons: 6, quick: true, mini: false };
 
@@ -35,5 +35,28 @@ describe('Reading timer icon (LYR-443)', () => {
     expect(isIdle(30_000, 0, 'books', false)).toBe(false);
     expect(isIdle(30_001, 0, 'books', false)).toBe(true);
     expect(isIdle(90_000, 0, 'books', true)).toBe(false);
+  });
+});
+
+describe('phone chapter row (LYR-494)', () => {
+  const book = { width: 328, versions: true, quick: true };
+
+  it('fits the pills beside the chapter, narrower ones when the name needs the room', () => {
+    expect(phoneReaderPills({ width: 366, versions: true, quick: true })).toEqual({ beside: true, pill: 44 });
+    expect(phoneReaderPills(book)).toEqual({ beside: true, pill: 36 });
+    expect(phoneReaderPills({ width: 328, versions: false, quick: false })).toEqual({ beside: true, pill: 44 });
+  });
+
+  it('gives the pills their own line when large text leaves the name too little', () => {
+    expect(phoneReaderPills({ ...book, fontScale: 1.3 })).toEqual({ beside: false, pill: 44 });
+  });
+
+  it('has the switch, listen, search and settings on top, and the timer beside the title', () => {
+    const src = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
+    const top = src.slice(src.indexOf('const switchRow ='), src.indexOf('const listenSettings ='));
+    expect(top).toContain('<LearnModeSwitch mode="song" reading={readKind}');
+    expect(top.indexOf('{listenPill}')).toBeLessThan(top.indexOf('{searchPill}'));
+    expect(top.indexOf('{searchPill}')).toBeLessThan(top.indexOf('{settingsPill}'));
+    expect(src).toContain('{isWide ? headerParts.beside && headerParts.timer === \'pills\' && pills : timerButton}');
   });
 });

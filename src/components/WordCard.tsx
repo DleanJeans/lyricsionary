@@ -43,6 +43,7 @@ import LowercaseIcon from './LowercaseIcon';
 import { hasSenses, meaningScores, scoreLevel, wordScore } from '../utils/skills';
 import { hasCapitals } from '../utils/wordForms';
 import { wordsLineContext } from '../utils/textSource';
+import { BOOK_LINE_LIMIT, charsForWidth, clipAroundWord } from '../utils/clipAroundWord';
 import { useWordsSource } from '../hooks/useWordsSource';
 import { usesSwipeDelete, wordsTableColumns, SKILLS_WIDTH, type TableSkills } from '../utils/wordsTable';
 import type { BookRef } from '../types';
@@ -546,6 +547,23 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
   return { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due: shortDue(item, Date.now()) };
 }
 
+/** A book's sentence on Words: three lines at most, around the word (LYR-532) */
+function BookSentence({ text, word, style }: { text: string; word: string; style?: object }) {
+  const [width, setWidth] = useState(0);
+  return (
+    <View style={style} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <HighlightedText
+        // Before the width is known, as much as a narrow column takes
+        text={clipAroundWord(text, word, width ? charsForWidth(width) : 90)}
+        query={word}
+        style={styles.wordsLineText}
+        highlightStyle={styles.wordsLineWord}
+        numberOfLines={BOOK_LINE_LIMIT}
+      />
+    </View>
+  );
+}
+
 /** Words on wide web: one row across the width, with word + IPA, score, skills, meaning, lyric line, song and next quiz in columns */
 function WordsRowContent({ item, flag, context, artistName, sourceName, searchQuery, showLyricLine, skills, onDelete, rowUndo }: WordsCardContentProps & { skills: TableSkills | null; onDelete?: () => void; rowUndo?: RowUndo }) {
   const { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due } = wordsDetails(item, context);
@@ -596,12 +614,16 @@ function WordsRowContent({ item, flag, context, artistName, sourceName, searchQu
       {cols.line && (
         <View style={[styles.rowCell, width(cols.line), cols.song === 'under' && styles.rowStacked]}>
           {!!line && (
-            <HighlightedText
-              text={line}
-              query={lineWord ?? ''}
-              style={[styles.wordsLineText, cols.song !== 'under' && styles.rowText]}
-              highlightStyle={styles.wordsLineWord}
-            />
+            sourceIcon === 'book' ? (
+              <BookSentence text={line} word={lineWord ?? ''} style={cols.song === 'under' ? styles.sentenceStacked : styles.sentenceRow} />
+            ) : (
+              <HighlightedText
+                text={line}
+                query={lineWord ?? ''}
+                style={[styles.wordsLineText, cols.song !== 'under' && styles.rowText]}
+                highlightStyle={styles.wordsLineWord}
+              />
+            )
           )}
           {cols.song === 'under' && song}
         </View>
@@ -664,13 +686,17 @@ function WordsCardContent({ item, flag, context, artistName, sourceName, searchQ
       </View>
       {showLyricLine && !!line && (
         <View style={styles.wordsLine}>
-          <HighlightedText
-            text={line}
-            query={lineWord ?? ''}
-            style={styles.wordsLineText}
-            highlightStyle={styles.wordsLineWord}
-            numberOfLines={2}
-          />
+          {sourceIcon === 'book' ? (
+            <BookSentence text={line} word={lineWord ?? ''} />
+          ) : (
+            <HighlightedText
+              text={line}
+              query={lineWord ?? ''}
+              style={styles.wordsLineText}
+              highlightStyle={styles.wordsLineWord}
+              numberOfLines={2}
+            />
+          )}
           {!!sourceName && (
             <View style={styles.wordsSongRow}>
               <Ionicons name={sourceIcon} size={11} color={Colors.textMuted} />
@@ -731,6 +757,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rowText: { flexShrink: 1 },
+  sentenceRow: { flex: 1, minWidth: 0 },
+  sentenceStacked: { alignSelf: 'stretch' },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   rowSong: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   rowFlex: {

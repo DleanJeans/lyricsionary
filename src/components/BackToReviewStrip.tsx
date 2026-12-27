@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
+import { useFloatingBarSpace } from '../navigation/floatingTabBar';
 import { backToReviewText, dismissBackToReview, goBackToReview, useBackToReview } from '../navigation/backToReview';
 import { useIsReviewHosted } from '../navigation/reviewHost';
 import { Text } from './Text';
@@ -19,6 +20,7 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
   const fromReview = useBackToReview((s) => s.fromReview);
   const place = useBackToReview((s) => s.place);
   const reviewHosted = useIsReviewHosted();
+  const barSpace = useFloatingBarSpace();
   const shown = fromReview && reviewHosted && !!place;
   const text = place ? backToReviewText(place) : null;
   const fraction = useSharedValue(text?.progress ?? 0);
@@ -28,7 +30,7 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
   const fill = useAnimatedStyle(() => ({ width: `${fraction.value * 100}%` }));
   if (!shown || !text) return null;
   return (
-    <View style={[styles.strip, inline && styles.inline]}>
+    <View style={[styles.strip, !inline && barSpace > 0 && { bottom: 12 + barSpace }, inline && styles.inline]}>
       <View style={styles.info}>
         <Text style={[styles.title, { fontSize: 14 }]}>{text.title}</Text>
         <View style={styles.subRow}>

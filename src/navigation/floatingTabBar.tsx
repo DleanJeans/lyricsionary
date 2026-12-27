@@ -1,0 +1,51 @@
+import { requireOptionalNativeModule } from 'expo';
+import type { GlassView } from 'expo-glass-effect';
+import React from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../constants/theme';
+import { useIsWide } from '../hooks/useLayout';
+import { tabBarHiddenFor, useReadingFocus } from '../store/useReadingFocus';
+import { BARLESS_ROUTES, FLOWS_UNDER_BAR, floatingBarSpace } from '../utils/floatingTabBar';
+import { launchHidesTabBar, useLaunchPhase } from './launchLoading';
+
+/**
+ * Apple's Liquid Glass view (iOS 26), or null. An over-the-air update also reaches apps built before the glass
+ * module was added, so the package is only loaded once the app is known to have it
+ */
+export const Glass: typeof GlassView | null = (() => {
+  if (Platform.OS !== 'ios' || !requireOptionalNativeModule('ExpoGlassEffect')) return null;
+  const glass = require('expo-glass-effect') as typeof import('expo-glass-effect');
+  return glass.isGlassEffectAPIAvailable() && glass.isLiquidGlassAvailable() ? glass.GlassView : null;
+})();
+
+/** The room a list leaves at its end: over the floating bar, or over the home indicator where there's no such bar */
+export function useListBottomInset() {
+  const insets = useSafeAreaInsets();
+  const isWide = useIsWide();
+  return floatingBarSpace(Platform.OS, isWide, insets.bottom) || insets.bottom;
+}
+
+/** How much the floating bar covers, for things pinned to the bottom of a screen it lies over */
+export function useFloatingBarSpace() {
+  const insets = useSafeAreaInsets();
+  return floatingBarSpace(Platform.OS, useIsWide(), insets.bottom);
+}
+
+/** One tab's screen: ends above the floating bar, unless its list runs behind it or the bar isn't shown */
+export function TabScene({ name, children }: { name: string; children: React.ReactNode }) {
+  return Platform.OS === 'ios' ? <ClearOfBar name={name}>{children}</ClearOfBar> : <>{children}</>;
+}
+
+function ClearOfBar({ name, children }: { name: string; children: React.ReactNode }) {
+  const space = useFloatingBarSpace();
+  const readingHidden = useReadingFocus((s) => s.hidden);
+  const launchPhase = useLaunchPhase();
+  const barHidden = BARLESS_ROUTES.includes(name) || tabBarHiddenFor(name, readingHidden) || launchHidesTabBar(launchPhase);
+  const padding = barHidden || FLOWS_UNDER_BAR.includes(name) ? 0 : space;
+  return <View style={[styles.scene, padding > 0 && { paddingBottom: padding }]}>{children}</View>;
+}
+
+const styles = StyleSheet.create({
+  scene: { flex: 1, backgroundColor: Colors.background },
+});

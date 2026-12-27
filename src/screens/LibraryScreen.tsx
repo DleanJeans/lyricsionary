@@ -2,7 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import { FlatList, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useListBottomInset } from '../navigation/floatingTabBar';
 import BookCover from '../components/BookCover';
 import EmptyState from '../components/EmptyState';
 import LibraryHeader from '../components/LibraryHeader';
@@ -102,7 +102,7 @@ export default function LibraryScreen() {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   useBackToQuit();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useListBottomInset();
   const columns = useIsWide() ? 2 : 1;
   const songs = useStoreWhileShown((s) => s.songs);
   const books = useBooks((s) => s.books);
@@ -161,7 +161,7 @@ export default function LibraryScreen() {
         keyExtractor={(item) => `${item.kind}:${item.id}`}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.columns : undefined}
-        contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+        contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
         extraData={progress}
         onViewableItemsChanged={onViewableItemsChanged}
         windowSize={7}
@@ -178,7 +178,7 @@ export default function LibraryScreen() {
         )}
       />
     ),
-    [shown, columns, insets.bottom, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
+    [shown, columns, bottomInset, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
   );
 
   const toggleSearch = () => {

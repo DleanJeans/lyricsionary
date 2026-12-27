@@ -1,3 +1,4 @@
+import { BARLESS_ROUTES } from '../src/utils/floatingTabBar';
 // @ts-nocheck
 import fs from 'fs';
 import path from 'path';
@@ -50,7 +51,8 @@ describe('sidebar', () => {
   });
 
   it('the bottom bar hides on Settings, which has its own back', () => {
-    expect(tabBar).toMatch(/\['WordLookup', 'Settings', 'ReviewHistory'\]\.includes/);
+    expect(tabBar).toContain('BARLESS_ROUTES.includes(');
+    expect(BARLESS_ROUTES).toContain('Settings');
   });
 });
 

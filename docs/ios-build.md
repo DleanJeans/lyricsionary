@@ -63,6 +63,8 @@ library, plugins, icons) or make the 7 days longer: run `pnpm iphone` for those.
 updates too, so it needs its own channel first.
 
 ## Different on iPhone
+- The tab bar floats over the screens, in Liquid Glass on iOS 26 or later. An app built before `expo-glass-effect` was added
+  shows the same bar solid until it's built again (`pnpm iphone`).
 - Now Playing (reading the song from Spotify's notification): not possible on iOS, so its button and notification don't show.
 - The one-word quiz notification: its buttons answer in the background only on Android. With the app closed, an answer may
   wait until the app is opened.

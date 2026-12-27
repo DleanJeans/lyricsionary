@@ -6,7 +6,7 @@ import { LIBRARY_FILTER_KEY } from '../store/useLibrary';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
@@ -14,6 +14,8 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
+import { Glass } from './floatingTabBar';
+import { BARLESS_ROUTES, FLOATING_BAR_HEIGHT, FLOATING_BAR_SIDE, floatingBarBottom, hasFloatingTabBar } from '../utils/floatingTabBar';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget, type LearnRoute } from '../utils/lastTexts';
 import { Colors, Radius, Tint } from '../constants/theme';
@@ -288,19 +290,12 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 
   /* ─── Narrow: bottom bar ─────────────────────────────────────── */
   // Word detail has its own back and Save, and the bar would cover its bottom sections; Settings has its own back
-  if (['WordLookup', 'Settings', 'ReviewHistory'].includes(state.routes[state.index].name)) return null;
+  if (BARLESS_ROUTES.includes(state.routes[state.index].name)) return null;
 
-  return (
-    <View
-      style={[
-        styles.bottomBar,
-        {
-          // Extra space under the tabs as padding, since a margin shows the window behind the bar
-          paddingBottom: Math.max(insets.bottom, 8) + 8,
-        },
-      ]}
-    >
-      {items.map((item) => {
+  // iPhone (LYR-527): a pill floating over the screens, in Liquid Glass where the phone has it
+  const floating = hasFloatingTabBar(Platform.OS, isWide);
+  const glass = floating && !!Glass;
+  const tabButtons = items.map((item) => {
         const { route, focused } = item;
         const meta = TAB_META[route.name];
         return (
@@ -309,7 +304,8 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
             {...(meta.key && shortcut(meta.key))}
             style={({ pressed }) => [
               styles.bottomItem,
-              focused && styles.bottomItemActive,
+              floating && styles.floatingItem,
+              focused && (glass ? styles.glassItemActive : styles.bottomItemActive),
               pressed && styles.itemPressed,
             ]}
             onPress={() => handlePress(item)}
@@ -326,23 +322,51 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
               <Ionicons
                 name={focused ? meta.iconFocused : meta.icon}
                 size={22}
-                color={focused ? Colors.primary : Colors.textMuted}
+                color={focused ? (glass ? Colors.primaryLight : Colors.primary) : glass ? GLASS_ICON : Colors.textMuted}
               />
             )}
             <Text
               style={[
                 styles.bottomLabel,
+                glass && styles.glassLabel,
                 focused && styles.bottomLabelActive,
+                focused && glass && styles.glassLabelActive,
               ]}
             >
               {meta.label}
             </Text>
           </Pressable>
         );
-      })}
+      });
+
+  if (floating) {
+    const place = [styles.floatingBar, { bottom: floatingBarBottom(insets.bottom) }];
+    return Glass ? (
+      <Glass style={place} colorScheme="dark" glassEffectStyle="regular">
+        {tabButtons}
+      </Glass>
+    ) : (
+      <View style={[place, styles.floatingSolid]}>{tabButtons}</View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.bottomBar,
+        {
+          // Extra space under the tabs as padding, since a margin shows the window behind the bar
+          paddingBottom: Math.max(insets.bottom, 8) + 8,
+        },
+      ]}
+    >
+      {tabButtons}
     </View>
   );
 }
+
+// Brighter than the muted grey, which is hard to read over glass
+const GLASS_ICON = '#D4D4E4';
 
 const styles = StyleSheet.create({
   /* Sidebar */
@@ -486,6 +510,41 @@ const styles = StyleSheet.create({
   },
   bottomItemActive: {
     backgroundColor: `${Colors.primary}22`,
+  },
+  floatingBar: {
+    position: 'absolute',
+    left: FLOATING_BAR_SIDE,
+    right: FLOATING_BAR_SIDE,
+    height: FLOATING_BAR_HEIGHT,
+    flexDirection: 'row',
+    padding: 4,
+    gap: 4,
+    borderRadius: FLOATING_BAR_HEIGHT / 2,
+  },
+  // Before iOS 26, or before a build that has the glass
+  floatingSolid: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 13,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  floatingItem: {
+    minHeight: 0,
+    borderRadius: FLOATING_BAR_HEIGHT / 2,
+    gap: 2,
+  },
+  glassItemActive: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  glassLabel: {
+    color: GLASS_ICON,
+  },
+  glassLabelActive: {
+    color: Colors.primaryLight,
   },
   itemPressed: {
     opacity: 0.72,

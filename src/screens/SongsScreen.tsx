@@ -1,4 +1,5 @@
 import { usePerfRender } from '../utils/perfLog';
+import { useFloatingBarSpace } from '../navigation/floatingTabBar';
 import React, { useState, useEffect, useMemo, useDeferredValue, useReducer, useRef } from 'react';
 import {
   View,
@@ -297,6 +298,7 @@ export default function SongsScreen() {
   const setMatchedSongs = useStore((s) => s.setMatchedSongs);
   const isLoadingSong = useStore((s) => s.isLoadingSong);
   const isWide = useIsWide();
+  const barSpace = useFloatingBarSpace();
   useBackToQuit();
   const numColumns = isWide ? 2 : 1;
   const [songToDelete, setSongToDelete] = useState<Song | null>(null);
@@ -810,7 +812,7 @@ export default function SongsScreen() {
             renderItem={renderSong}
             onViewableItemsChanged={onViewableItemsChanged}
             columnWrapperStyle={isWide ? styles.row : undefined}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
             showsVerticalScrollIndicator={false}
             // Cards a few screens around the one shown, not twenty: each one is drawn again when the
             // counts change

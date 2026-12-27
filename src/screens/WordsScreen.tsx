@@ -2,7 +2,7 @@ import { perfMark, perfMarkPainted, usePerfRender } from '../utils/perfLog';
 import { useLoadTimer } from '../utils/loadTimer';
 import { afterPaint } from '../utils/afterPaint';
 import { TabSwitch } from '../components/TabSwitch';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFloatingBarSpace, useListBottomInset } from '../navigation/floatingTabBar';
 import React, { useState, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -415,7 +415,8 @@ function DockedTools({ dock }: { dock: Dock }) {
 export default function WordsScreen() {
   usePerfRender('Words screen');
   const navigation = useNavigation<any>();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useListBottomInset();
+  const barSpace = useFloatingBarSpace();
   const [cefrExpanded, setCefrExpanded] = useState(false);
   const [cefrWraps, setCefrWraps] = useState(false);
   const [cefrRowH, setCefrRowH] = useState(0);
@@ -1276,12 +1277,12 @@ export default function WordsScreen() {
         renderItem={unsaved
           ? (info) => renderFrequencyItem(info, !inColumn && unsavedTable, true, inColumn)
           : (info) => renderFrequencyItem(info, false, false, topColumns)}
-        contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table, { paddingBottom: 40 + insets.bottom }]}
+        contentContainerStyle={[styles.list, unsaved && !inColumn && unsavedTable && styles.table, { paddingBottom: 40 + bottomInset }]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={unsaved && !inColumn && unsavedTable ? 24 : 14}
       />
     );
-  const frequencyDeps = [source, counting, seenFrequencies, heldKey, pendingKnown, isListedKnown, savedWordIndex, ipaCacheLoaded, insets.bottom, showIpaBrackets, preloadedVersion, highlight];
+  const frequencyDeps = [source, counting, seenFrequencies, heldKey, pendingKnown, isListedKnown, savedWordIndex, ipaCacheLoaded, bottomInset, showIpaBrackets, preloadedVersion, highlight];
   // Scrolls a Top list to the word the pill asked for, once the list has it
   // The highlight whose word was scrolled to and is done with: once you scroll the list yourself, the
   // jumps still on their way don't pull it back to the word (LYR-152)
@@ -1350,7 +1351,7 @@ export default function WordsScreen() {
       data={commonShown}
       keyExtractor={(item) => String(item.rank)}
       renderItem={renderCommonItem}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
       showsVerticalScrollIndicator={false}
       // From the pill: its word is drawn in the first draw, so the jump to it lands at once
       initialNumToRender={commonStart ? COMMON_ROWS_ABOVE + 15 : 14}
@@ -1375,7 +1376,7 @@ export default function WordsScreen() {
       data={missedItems}
       keyExtractor={(item) => item.id}
       renderItem={renderMissedItem}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
       showsVerticalScrollIndicator={false}
       initialNumToRender={14}
     />
@@ -1513,12 +1514,12 @@ export default function WordsScreen() {
           </View>
         );
       }}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
       showsVerticalScrollIndicator={false}
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [savedKey, stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [savedKey, stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos, barSpace]);
 
   const savedStats = sourceWords.length > 0 && (
     <>
@@ -1754,7 +1755,7 @@ export default function WordsScreen() {
         }}
       />
       {!isWide && <BackToReviewStrip />}
-      <View style={[styles.toastStack, backToReviewShown && !isWide && { bottom: BACK_TO_REVIEW_STRIP_SPACE + 8 }]} pointerEvents="box-none">
+      <View style={[styles.toastStack, { bottom: (backToReviewShown && !isWide ? BACK_TO_REVIEW_STRIP_SPACE + 8 : 50) + barSpace }]} pointerEvents="box-none">
         {justIgnored.map((item) => (
           <Toast
             key={`ignored-${item.language}-${item.word}`}

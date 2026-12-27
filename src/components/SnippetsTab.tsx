@@ -2,7 +2,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFloatingBarSpace, useListBottomInset } from '../navigation/floatingTabBar';
 import { Colors, ui } from '../constants/theme';
 import { getFlagForLanguage, isSameLanguage } from '../constants/languages';
 import { useIsWide } from '../hooks/useLayout';
@@ -36,7 +36,8 @@ interface Props {
 function SnippetsTab({ width, query, request, setRequest }: Props) {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useListBottomInset();
+  const barSpace = useFloatingBarSpace();
   const wide = useIsWide();
   const columns = bookColumns(width, wide);
   const snippets = useSnippets((s) => s.snippets);
@@ -107,7 +108,7 @@ function SnippetsTab({ width, query, request, setRequest }: Props) {
       keyExtractor={(s) => s.id}
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? styles.columns : undefined}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
       ListEmptyComponent={
         loaded && query.trim() ? (
           <Text style={styles.emptyText}>No matches</Text>
@@ -131,7 +132,7 @@ function SnippetsTab({ width, query, request, setRequest }: Props) {
       )}
     />
     ),
-    [shown, columns, loaded, query, insets.bottom],
+    [shown, columns, loaded, query, bottomInset],
   );
 
   return (
@@ -146,7 +147,7 @@ function SnippetsTab({ width, query, request, setRequest }: Props) {
       )}
       {list}
       {!!deleted && (
-        <View style={[styles.toast, { bottom: 12 }]}>
+        <View style={[styles.toast, { bottom: 12 + barSpace }]}>
           <Toast
             message="Snippet deleted"
             onUndo={() => {

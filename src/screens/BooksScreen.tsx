@@ -9,7 +9,7 @@ import { openBookCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { matchesSearch } from '../utils/search';
 import BookCover from '../components/BookCover';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useListBottomInset } from '../navigation/floatingTabBar';
 import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
 import { otherBooksView, useBooksView } from '../utils/books/booksView';
@@ -76,7 +76,7 @@ export default function BooksScreen() {
   const navigation = useNavigation<any>();
   // Back on a Library list asks to quit (LYR-214)
   useBackToQuit();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useListBottomInset();
   const wide = useIsWide();
   // Width of the list area, so the columns follow the room beside the sidebar and right panel (LYR-242)
   const listWidth = useLibrary((s) => s.width);
@@ -370,7 +370,7 @@ export default function BooksScreen() {
       columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
       data={found}
       keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + insets.bottom }]}
+      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
       ListEmptyComponent={
         query.trim() ? (
           <Text style={styles.emptyText}>No matches</Text>
@@ -488,7 +488,7 @@ export default function BooksScreen() {
       }}
     />
     ),
-    [view, columns, tileWidth, found, query, downloading, reimporting, canCheckFolder, pulled, folderName, insets.bottom],
+    [view, columns, tileWidth, found, query, downloading, reimporting, canCheckFolder, pulled, folderName, bottomInset],
   );
 
   return (

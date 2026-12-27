@@ -17,6 +17,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
 import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
+import { TabScene } from './floatingTabBar';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
 import DrawerContent from './DrawerContent';
@@ -48,6 +49,7 @@ function TabNavigator() {
       screenOptions={{ headerShown: false }}
       // Tabs stay attached behind the one shown, so DeepL's page in Web keeps running while Learn is open
       detachInactiveScreens={false}
+      screenLayout={({ children, route }) => <TabScene name={route.name}>{children}</TabScene>}
     >
       <Tab.Screen name="Editor" component={EditorScreen} />
       {HAS_WEB_TAB && <Tab.Screen name="Web" component={WebTab} />}

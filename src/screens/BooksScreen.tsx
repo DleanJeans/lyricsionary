@@ -9,6 +9,7 @@ import { openBookCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { matchesSearch } from '../utils/search';
 import BookCover from '../components/BookCover';
+import TypedTitle from '../components/TypedTitle';
 import { useListBottomInset } from '../navigation/floatingTabBar';
 import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
@@ -803,40 +804,44 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
         )}
       </Pressable>
       <View style={styles.tileUnder}>
-        <View style={styles.cardText}>
-          <Animated.View style={[styles.tileText, { opacity: fade }]}>
-            {reimporting[book.id] !== undefined && <ReimportBar part={reimporting[book.id]} />}
-            <Text style={styles.tileTitle}>
-              {book.title}
-              {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
-            </Text>
-            {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
-            <BookRating book={book} />
-          </Animated.View>
-          {group.map((v) => (
-            <UploadStatus key={v.id} bookId={v.id} />
-          ))}
-          {group.length > 1 && (
-            <View style={styles.tilePills}>
-              {group.map((v) => (
-                <TouchableOpacity
-                  key={v.id}
-                  style={[styles.tilePill, v.id === book.id && styles.tilePillOn]}
-                  onPress={() => setPicked(v.id)}
-                  onLongPress={() => onMenu(v)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: v.id === book.id }}
-                  accessibilityLabel={`Show ${v.title}`}
-                >
-                  <Text style={styles.tilePillText}>{`${flagsOf(v)} ${reimporting[v.id] !== undefined ? 'Reimporting' : v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
+        {reimporting[book.id] !== undefined && <ReimportBar part={reimporting[book.id]} />}
+        {/* The menu sits by the title only: the level, its bar and the pills have the tile's whole width */}
+        <View style={styles.tileTitleRow}>
+          <View style={styles.cardText}>
+            <TypedTitle
+              title={book.title}
+              style={styles.tileTitle}
+              after={book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
+            />
+          </View>
+          <TouchableOpacity style={styles.tileMenu} onPress={() => onMenu(book)} accessibilityRole="button" accessibilityLabel={`Menu for ${book.title}`}>
+            <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.tileMenu} onPress={() => onMenu(book)} accessibilityRole="button" accessibilityLabel={`Menu for ${book.title}`}>
-          <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        <Animated.View style={[styles.tileText, { opacity: fade }]}>
+          {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
+          <BookRating book={book} />
+        </Animated.View>
+        {group.map((v) => (
+          <UploadStatus key={v.id} bookId={v.id} />
+        ))}
+        {group.length > 1 && (
+          <View style={styles.tilePills}>
+            {group.map((v) => (
+              <TouchableOpacity
+                key={v.id}
+                style={[styles.tilePill, v.id === book.id && styles.tilePillOn]}
+                onPress={() => setPicked(v.id)}
+                onLongPress={() => onMenu(v)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: v.id === book.id }}
+                accessibilityLabel={`Show ${v.title}`}
+              >
+                <Text style={styles.tilePillText}>{`${flagsOf(v)} ${reimporting[v.id] !== undefined ? 'Reimporting' : v.lastOpenedAt ? `${Math.round(bookProgress(v) * 100)}%` : 'New'}`}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -965,9 +970,11 @@ const styles = StyleSheet.create({
   tileBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.55)' },
   tileBarFill: { height: 4 },
   tileDownload: { position: 'absolute', left: 8, right: 8, bottom: 10, minHeight: 36, borderRadius: 8, backgroundColor: 'rgba(15,15,26,0.85)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
-  tileUnder: { flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
+  tileUnder: { gap: 4 },
+  tileTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
   tileTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },
-  tileMenu: { width: 36, height: 36, marginRight: -8, marginTop: -6, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  // Takes a one-line title's height in the row, so no gap is left under a short title
+  tileMenu: { width: 36, height: 36, marginRight: -8, marginTop: -6, marginBottom: -12, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
   tilePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   tilePill: { minHeight: 30, minWidth: 44, paddingHorizontal: 9, borderRadius: 15, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   tilePillOn: { borderColor: Colors.primaryLight },

@@ -75,7 +75,7 @@ describe('linked versions on a grid tile', () => {
 
   it('switches on a pill tap and opens nothing', () => {
     const screen = readFileSync('src/screens/BooksScreen.tsx', 'utf8');
-    const pills = screen.slice(screen.indexOf('styles.tilePills'), screen.indexOf('styles.tileMenu'));
+    const pills = screen.slice(screen.indexOf('styles.tilePills'), screen.indexOf('const SWITCH_MS'));
     expect(pills).toContain('onPress={() => setPicked(v.id)}');
     expect(pills).not.toContain('onOpen(');
   });

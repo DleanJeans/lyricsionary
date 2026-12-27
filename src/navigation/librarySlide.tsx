@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { create } from 'zustand';
+import { SCREEN_PADDING } from '../utils/sheetInset';
 import { TAB_SLIDE_MS } from '../hooks/useTabSlide';
 import { librarySeeThrough, librarySlideBetween, libraryPlace, type LibrarySlide } from '../utils/librarySlide';
 import type { LibraryRoute } from '../utils/navTabs';
@@ -70,7 +71,8 @@ export function LibrarySlideBody({ route, children }: { route: LibraryRoute; chi
 }
 
 const styles = StyleSheet.create({
-  // Cuts off what slides past the sides, e.g. over the sidebar
+  // Cuts off what slides past the sides, e.g. over the sidebar. LibraryBody makes it as wide as the screen, so the padding is
+  // the lists' own (LYR-553)
   body: { flex: 1, overflow: 'hidden' },
-  fill: { flex: 1 },
+  fill: { flex: 1, paddingHorizontal: SCREEN_PADDING },
 });

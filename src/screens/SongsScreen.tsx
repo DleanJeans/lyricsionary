@@ -20,8 +20,12 @@ import { getFlagForLanguage } from '../constants/languages';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { CoverArt, MasteryLevel, Song, RootTabParamList, WordEntry } from '../types';
 import ScreenWrapper from '../components/ScreenWrapper';
+import HidingList from '../components/HidingList';
+import LibraryBody, { LibraryRows } from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
-import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
+import { SCREEN_PADDING } from '../utils/sheetInset';
+import { useHidingRows } from '../hooks/useHidingRows';
+import { useLibrarySeeThrough } from '../navigation/librarySlide';
 import { openSongCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { useIsWide } from '../hooks/useLayout';
@@ -310,6 +314,7 @@ export default function SongsScreen() {
   const isWide = useIsWide();
   const barSpace = useFloatingBarSpace();
   useBackToQuit();
+  const hiding = useHidingRows('Songs');
   const seeThrough = useLibrarySeeThrough('Songs');
   const numColumns = isWide ? 2 : 1;
   const [songToDelete, setSongToDelete] = useState<Song | null>(null);
@@ -750,7 +755,8 @@ export default function SongsScreen() {
         actions={languageTabsToggle}
         search={{ open: showSearch, query: searchQuery, placeholder: 'Search title, artist, lyrics or translation', onChange: setSearchQuery, onToggle: toggleSearch }}
       />
-      <LibrarySlideBody route="Songs">
+      <LibraryBody filter="songs" hiding={hiding}>
+        <LibraryRows hiding={hiding}>
         {showLanguageTabs && availableLanguages.length > 0 && (
           <View style={styles.languageTabsContainer}>
             <LanguageTabButtons
@@ -795,9 +801,11 @@ export default function SongsScreen() {
             </TouchableOpacity>
           )}
         </View>
+        </LibraryRows>
 
         {filteredSongs.length === 0 ? (
-          songs.length === 0 ? (
+          <View style={[styles.none, { paddingTop: hiding.top }]} onLayout={hiding.reset}>
+          {songs.length === 0 ? (
             <EmptyState
               icon="library-outline"
               title="Your library is empty"
@@ -824,10 +832,12 @@ export default function SongsScreen() {
                         setSelectedLanguages([]);
               }}
             />
-          )
+          )}
+          </View>
         ) : songsShownRef.current || !heldListRef.current ? (
           (heldListRef.current = (
-            <FlatList
+            <HidingList
+              {...hiding.listProps}
               key={numColumns}
               numColumns={numColumns}
               data={filteredSongs}
@@ -836,7 +846,7 @@ export default function SongsScreen() {
               renderItem={renderSong}
               onViewableItemsChanged={onViewableItemsChanged}
               columnWrapperStyle={isWide ? styles.row : undefined}
-              contentContainerStyle={[styles.list, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
+              contentContainerStyle={[styles.list, { paddingTop: hiding.top }, barSpace > 0 && { paddingBottom: 40 + barSpace }]}
               showsVerticalScrollIndicator={false}
               // Cards a few screens around the one shown, not twenty: each one is drawn again when the
               // counts change
@@ -846,7 +856,7 @@ export default function SongsScreen() {
         ) : (
           heldListRef.current
         )}
-      </LibrarySlideBody>
+      </LibraryBody>
       {showPlaylists && (
         <SpotifyPlaylists
           onClose={() => setShowPlaylists(false)}
@@ -1031,7 +1041,10 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontStyle: 'italic',
   },
+  // Out to the screen's edges, so the chips scroll off them rather than the padding (LYR-553). The row's own
+  // padding is the gap under it
   languageTabsContainer: {
-    marginBottom: 12,
+    marginHorizontal: -SCREEN_PADDING,
   },
+  none: { flex: 1 },
 });

@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import LibraryBody from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
+import { useHidingRows } from '../hooks/useHidingRows';
 import ScreenWrapper from '../components/ScreenWrapper';
 import SnippetsTab from '../components/SnippetsTab';
 import type { SnippetDialogRequest } from '../components/SnippetDialog';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useLibrary } from '../store/useLibrary';
-import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
+import { useLibrarySeeThrough } from '../navigation/librarySlide';
 
 /** The Library's Snippets (LYR-494) */
 export default function SnippetsScreen() {
   useBackToQuit();
+  const hiding = useHidingRows('Snippets');
   const seeThrough = useLibrarySeeThrough('Snippets');
   const width = useLibrary((s) => s.width);
   const setWidth = useLibrary((s) => s.setWidth);
@@ -24,11 +27,11 @@ export default function SnippetsScreen() {
   return (
     <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader filter="snippets" search={{ open: showSearch, query, placeholder: 'Search text or who wrote it', onChange: setQuery, onToggle: toggleSearch }} />
-      <LibrarySlideBody route="Snippets">
+      <LibraryBody filter="snippets" hiding={hiding}>
         <View style={styles.body} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          <SnippetsTab width={width} query={query} request={request} setRequest={setRequest} />
+          <SnippetsTab width={width} query={query} request={request} setRequest={setRequest} hiding={hiding} />
         </View>
-      </LibrarySlideBody>
+      </LibraryBody>
     </ScreenWrapper>
   );
 }

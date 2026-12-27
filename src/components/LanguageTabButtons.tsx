@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { ui } from '../constants/theme';
 import { LANGUAGES } from '../constants/languages';
+import { SCREEN_PADDING } from '../utils/sheetInset';
 
 interface LanguageTabButtonsProps {
   selectedLanguages: string[];
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
     maxHeight: 60,
   },
   contentContainer: {
-    paddingHorizontal: 4,
+    paddingHorizontal: SCREEN_PADDING,
     paddingVertical: 8,
     gap: 8,
   },

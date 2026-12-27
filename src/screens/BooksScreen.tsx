@@ -4,8 +4,11 @@ import { Animated, ActivityIndicator, FlatList, Platform, Pressable, RefreshCont
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import ScreenWrapper from '../components/ScreenWrapper';
+import HidingList from '../components/HidingList';
+import LibraryBody, { LibraryRows } from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
-import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
+import { useHidingRows } from '../hooks/useHidingRows';
+import { useLibrarySeeThrough } from '../navigation/librarySlide';
 import { openBookCard } from '../navigation/openText';
 import { useLibrary } from '../store/useLibrary';
 import { matchesSearch } from '../utils/search';
@@ -80,6 +83,7 @@ export default function BooksScreen() {
   const navigation = useNavigation<any>();
   // Back on a Library list asks to quit (LYR-214)
   useBackToQuit();
+  const hiding = useHidingRows('Books');
   const seeThrough = useLibrarySeeThrough('Books');
   const bottomInset = useListBottomInset();
   const wide = useIsWide();
@@ -366,19 +370,20 @@ export default function BooksScreen() {
   // The same element until something on a card changes, so a tab switch doesn't redraw the cards (LYR-493)
   const list = useMemo(
     () => (
-    <FlatList
+    <HidingList
+      {...hiding.listProps}
       key={`${view}-${columns}`}
       refreshControl={
         // A browser has no pull gesture, so there the check is in the Import menu only
         canCheckFolder && Platform.OS !== 'web' ? (
-          <RefreshControl refreshing={pulled} onRefresh={pullToCheck} colors={[Colors.primaryLight]} tintColor={Colors.primaryLight} progressBackgroundColor={Colors.surface} />
+          <RefreshControl progressViewOffset={hiding.top} refreshing={pulled} onRefresh={pullToCheck} colors={[Colors.primaryLight]} tintColor={Colors.primaryLight} progressBackgroundColor={Colors.surface} />
         ) : undefined
       }
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? { gap: grid ? GRID_GAP : BOOK_COLUMN_GAP } : undefined}
       data={found}
       keyExtractor={(g) => g[0].versionGroup ?? g[0].id}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
+      contentContainerStyle={[styles.list, { paddingTop: hiding.top, paddingBottom: 40 + bottomInset }]}
       ListEmptyComponent={
         query.trim() ? (
           <Text style={styles.emptyText}>No matches</Text>
@@ -498,7 +503,7 @@ export default function BooksScreen() {
       }}
     />
     ),
-    [view, columns, tileWidth, found, query, downloading, reimporting, canCheckFolder, pulled, folderName, bottomInset],
+    [view, columns, tileWidth, found, query, downloading, reimporting, canCheckFolder, pulled, folderName, bottomInset, hiding.top, hiding.listProps],
   );
 
   return (
@@ -534,8 +539,9 @@ export default function BooksScreen() {
           </>
         }
       />
-      <LibrarySlideBody route="Books">
+      <LibraryBody filter="books" hiding={hiding}>
         <View style={styles.body} onLayout={measure}>
+        <LibraryRows hiding={hiding}>
         {importing && <ActivityIndicator color={Colors.primaryLight} style={styles.importing} accessibilityLabel="Importing" />}
         {error ? (
           <NoticeCard failed {...error} onDismiss={() => setError(null)} />
@@ -549,10 +555,11 @@ export default function BooksScreen() {
         )}
         {notice && <NoticeCard {...notice} onDismiss={() => setNotice(null)} />}
         {uploadNotice && <NoticeCard {...uploadNotice} onDismiss={() => useDriveUploads.setState({ notice: null })} />}
+        </LibraryRows>
 
         {list}
         </View>
-      </LibrarySlideBody>
+      </LibraryBody>
 
       <Dialog
         visible={!!pending}

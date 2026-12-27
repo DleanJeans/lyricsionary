@@ -315,6 +315,33 @@ def test_tabs():
     device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets')})
 
 
+def test_library():
+    """LYR-553: the Library's pills and filter rows slide away down a list and back on the way up. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.list_storage())
+    open_library()
+    device.launch('lyricsionary://songs')
+    wait(r'Listenlied 0', 120)
+    time.sleep(3)
+    device.screenshot('17-songs-top')
+    width, height = device.size()
+    for _ in range(3):
+        device.swipe(width // 2, height * 3 // 4, width // 2, height // 4, 300)
+    time.sleep(3)
+    device.screenshot('18-songs-scrolled')
+    device.swipe(width // 2, height // 2, width // 2, height * 7 // 10, 600)
+    time.sleep(3)
+    device.screenshot('19-songs-scrolled-back')
+    # Back over the list, the rows take taps again
+    tap(r'(?s)French language filter', 20)
+    time.sleep(2)
+    device.screenshot('20-songs-french')
+    alive('the scrolled Library')
+    device.stop()
+    device.write_storage({'@lyricsionary_songs': kept.get('@lyricsionary_songs', '[]')})
+
+
 def base_form_after(seconds):
     """How long until "Form of" shows on the open Word tab, or None."""
     started = time.time()
@@ -527,13 +554,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'load', 'base') and name not in only:
+        if name in ('tabs', 'library', 'load', 'base') and name not in only:
             continue
         notes.clear()
         started = time.time()

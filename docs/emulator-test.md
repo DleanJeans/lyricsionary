@@ -22,6 +22,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | drag | A drag across justified words to a line's end and past it, to look at their frames (LYR-498) |
 | panel | The word card asking to guess, in a book and a song, keyboard down and up, to look at (LYR-537) |
 | tabs | Only when named: films switching between Books and Snippets (`tabs-1.mp4`, `tabs-2.mp4`), to time it (LYR-493) |
+| library | Only when named: the Library's pills and filter rows sliding away and back as Songs scrolls (LYR-553) |
 | base | Only when named: how soon the Word Editor shows a base form, from the real Wiktionary (LYR-500) |
 | load | Only when named: loading times with 2,300 saved words, 116 songs and a 110,000-word book (made up): opening the book and Settings' Books tab, from the app's loading timer |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |

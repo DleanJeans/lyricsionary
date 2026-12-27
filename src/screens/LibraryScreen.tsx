@@ -1,11 +1,13 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useListBottomInset } from '../navigation/floatingTabBar';
-import { LibrarySlideBody, useLibrarySeeThrough } from '../navigation/librarySlide';
+import { useLibrarySeeThrough } from '../navigation/librarySlide';
 import BookCover from '../components/BookCover';
 import EmptyState from '../components/EmptyState';
+import HidingList from '../components/HidingList';
+import LibraryBody from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
 import ProgressRing from '../components/ProgressRing';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -13,6 +15,7 @@ import { Text } from '../components/Text';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useBackToQuit } from '../hooks/useBackToQuit';
+import { useHidingRows } from '../hooks/useHidingRows';
 import { useIsWide } from '../hooks/useLayout';
 import { useQuizLockedSongWhileShown } from '../hooks/useQuizLockedSongWhileShown';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
@@ -105,6 +108,7 @@ export default function LibraryScreen() {
   useBackToQuit();
   const seeThrough = useLibrarySeeThrough('Library');
   const bottomInset = useListBottomInset();
+  const hiding = useHidingRows('Library');
   const columns = useIsWide() ? 2 : 1;
   const songs = useStoreWhileShown((s) => s.songs);
   const books = useBooks((s) => s.books);
@@ -157,13 +161,14 @@ export default function LibraryScreen() {
 
   const list = useMemo(
     () => (
-      <FlatList
+      <HidingList
+        {...hiding.listProps}
         key={columns}
         data={shown}
         keyExtractor={(item) => `${item.kind}:${item.id}`}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.columns : undefined}
-        contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
+        contentContainerStyle={[styles.list, { paddingTop: hiding.top, paddingBottom: 40 + bottomInset }]}
         extraData={progress}
         onViewableItemsChanged={onViewableItemsChanged}
         windowSize={7}
@@ -180,7 +185,7 @@ export default function LibraryScreen() {
         )}
       />
     ),
-    [shown, columns, bottomInset, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
+    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
   );
 
   const toggleSearch = () => {
@@ -191,21 +196,26 @@ export default function LibraryScreen() {
   return (
     <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader filter="all" search={{ open: showSearch, query, placeholder: 'Search title, artist, author or snippet', onChange: setQuery, onToggle: toggleSearch }} />
-      <LibrarySlideBody route="Library">
+      <LibraryBody filter="all" hiding={hiding}>
         {shown.length > 0 ? (
           list
-        ) : items.length > 0 ? (
-          <Text style={styles.noMatches}>No matches</Text>
-        ) : booksLoaded && snippetsLoaded ? (
-          <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
-        ) : null}
-      </LibrarySlideBody>
+        ) : (
+          <View style={[styles.none, { paddingTop: hiding.top }]} onLayout={hiding.reset}>
+            {items.length > 0 ? (
+              <Text style={styles.noMatches}>No matches</Text>
+            ) : booksLoaded && snippetsLoaded ? (
+              <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
+            ) : null}
+          </View>
+        )}
+      </LibraryBody>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
   columns: { gap: 10 },
+  none: { flex: 1 },
   list: { gap: 10 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: Colors.border },
   // Half the row each, so a last card alone doesn't stretch across both

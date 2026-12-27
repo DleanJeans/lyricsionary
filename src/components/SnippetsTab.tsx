@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useFloatingBarSpace, useListBottomInset } from '../navigation/floatingTabBar';
@@ -15,6 +15,9 @@ import { openSnippetCard } from '../navigation/openText';
 import { snippetSource, sortSnippets } from '../utils/snippets/snippets';
 import ActionSheet, { SheetAction } from './ActionSheet';
 import Chip from './Chip';
+import HidingList from './HidingList';
+import { LibraryRows } from './LibraryBody';
+import type { HidingRows } from '../hooks/useHidingRows';
 import LanguageSelect from './LanguageSelect';
 import SnippetCard from './SnippetCard';
 import SnippetDialog, { type SnippetDialogRequest } from './SnippetDialog';
@@ -30,10 +33,11 @@ interface Props {
   query: string;
   request: SnippetDialogRequest | null;
   setRequest: (request: SnippetDialogRequest | null) => void;
+  hiding: HidingRows;
 }
 
 /** The Library's list of snippets (LYR-488). `request` is what its paste dialog opens on */
-function SnippetsTab({ width, query, request, setRequest }: Props) {
+function SnippetsTab({ width, query, request, setRequest, hiding }: Props) {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
   const bottomInset = useListBottomInset();
@@ -102,13 +106,14 @@ function SnippetsTab({ width, query, request, setRequest }: Props) {
   // The same element until the snippets or columns change, so a tab switch doesn't redraw the cards (LYR-493)
   const list = useMemo(
     () => (
-    <FlatList
+    <HidingList
+      {...hiding.listProps}
       key={columns}
       data={shown}
       keyExtractor={(s) => s.id}
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? styles.columns : undefined}
-      contentContainerStyle={[styles.list, { paddingBottom: 40 + bottomInset }]}
+      contentContainerStyle={[styles.list, { paddingTop: hiding.top, paddingBottom: 40 + bottomInset }]}
       ListEmptyComponent={
         loaded && query.trim() ? (
           <Text style={styles.emptyText}>No matches</Text>
@@ -132,20 +137,22 @@ function SnippetsTab({ width, query, request, setRequest }: Props) {
       )}
     />
     ),
-    [shown, columns, loaded, query, bottomInset],
+    [shown, columns, loaded, query, bottomInset, hiding.top, hiding.listProps],
   );
 
   return (
     <View style={styles.tab}>
-      {languages.length > 1 && (
-        <View style={styles.chips}>
-          <Chip label={`All ${sorted.length}`} on={!picked} onPress={() => setFilter(null)} />
-          {languages.map((l) => (
-            <Chip key={l.language} label={`${getFlagForLanguage(l.language)} ${l.language} ${l.count}`} on={picked === l.language} onPress={() => setFilter(l.language)} />
-          ))}
-        </View>
-      )}
       {list}
+      <LibraryRows hiding={hiding}>
+        {languages.length > 1 && (
+          <View style={styles.chips}>
+            <Chip label={`All ${sorted.length}`} on={!picked} onPress={() => setFilter(null)} />
+            {languages.map((l) => (
+              <Chip key={l.language} label={`${getFlagForLanguage(l.language)} ${l.language} ${l.count}`} on={picked === l.language} onPress={() => setFilter(l.language)} />
+            ))}
+          </View>
+        )}
+      </LibraryRows>
       {!!deleted && (
         <View style={[styles.toast, { bottom: 12 + barSpace }]}>
           <Toast

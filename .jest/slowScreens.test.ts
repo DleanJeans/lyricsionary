@@ -256,7 +256,7 @@ describe('Words shows at once, then draws a view or Top list the first time it o
 describe('Songs out of sight keeps its cards while it counts the songs', () => {
   const src = read('src/screens/SongsScreen.tsx');
   it('draws the list again only while Songs shows (each few songs counted drew every card again)', () => {
-    expect(src).toMatch(/songsShownRef\.current \|\| !heldListRef\.current \? \(\s*\(heldListRef\.current = \(\s*<FlatList/);
+    expect(src).toMatch(/songsShownRef\.current \|\| !heldListRef\.current \? \(\s*\(heldListRef\.current = \(\s*<HidingList/);
     expect(src).toMatch(/\) : \(\s*heldListRef\.current\s*\)\}/);
     expect(src).toContain("navigation.addListener('focus'");
   });

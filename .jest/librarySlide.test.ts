@@ -36,9 +36,11 @@ describe('switching Library lists', () => {
   it('slides the part under the header on all four', () => {
     for (const [screen, route] of [['LibraryScreen', 'Library'], ['SongsScreen', 'Songs'], ['BooksScreen', 'Books'], ['SnippetsScreen', 'Snippets']]) {
       const source = read(`screens/${screen}.tsx`);
-      expect(source).toContain(`<LibrarySlideBody route="${route}">`);
+      expect(source).toContain(`<LibraryBody filter="${route === 'Library' ? 'all' : route.toLowerCase()}"`);
       expect(source).toContain(`useLibrarySeeThrough('${route}')`);
       expect(source).toContain('<ScreenWrapper seeThrough={seeThrough}>');
     }
+    // LibraryBody slides what it holds (LYR-553)
+    expect(read('components/LibraryBody.tsx')).toContain('<LibrarySlideBody route={route}>');
   });
 });

@@ -6,7 +6,7 @@ The patterns the app uses again and again, with the names designers and develope
 
 | Pattern | What it does | In the app | Learn more |
 |---|---|---|---|
-| **Hide on scroll** (quick return, "enter always") | Bars slide away as you scroll down a list and come back as soon as you scroll up. | The Library's bars are getting it (LYR-553). | [Android app bars](https://developer.android.com/develop/ui/compose/components/app-bars) |
+| **Hide on scroll** (quick return, "enter always") | Bars slide away as you scroll down a list and come back as soon as you scroll up. | The Library's pills and filter rows: `components/LibraryBody.tsx`, `hooks/useHidingRows.ts`. | [Android app bars](https://developer.android.com/develop/ui/compose/components/app-bars) |
 | **Collapsing header** (fold away) | Part of the top of a screen folds under the rest to give the content more room, by a swipe or a button. | Learn's action bar and Word Editor's Save row: `components/FoldAway.tsx`. Bars that give up their space: `components/PullDown.tsx`. | [Android app bars](https://developer.android.com/develop/ui/compose/components/app-bars) |
 | **Immersive mode** (focus mode) | Menus and bars hide so only the page is left. | The Read screen with its menus hidden: `screens/ReadScreen.tsx`, `store/useReadingFocus.ts`. | [Android immersive content](https://developer.android.com/design/ui/mobile/guides/layout-and-content/immersive-content) |
 

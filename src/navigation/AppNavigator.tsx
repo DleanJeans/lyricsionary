@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
@@ -16,25 +16,25 @@ import SettingsScreen from '../screens/SettingsScreen';
 import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
 import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
+import { currentLastText } from '../hooks/useLiveTexts';
+import { learnTarget } from '../utils/lastTexts';
 import DrawerContent from './DrawerContent';
 import { RootTabParamList } from '../types';
 import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
 import { HAS_WEB_TAB } from '../utils/webTab';
-import { useBooks } from '../store/useBooks';
-import { counterpartTab, modeOfTab, webAddressKeepsTab } from '../utils/appMode';
-import { navigationRef } from './navigationRef';
-import { getHostedReview, useIsReviewHosted } from './reviewHost';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Drawer = createDrawerNavigator();
 
 function TabNavigator() {
+  // The app opens on the text opened last: Learn for a song (where the launch review runs too, so Songs never
+  // flashes first), the reader for a book or snippet (LYR-494)
+  const [start] = useState(() => learnTarget(null, currentLastText()));
   return (
     <Tab.Navigator
       tabBar={(props) => <CustomTabBar {...props} />}
-      // The app opens on Learn (where the launch review runs too), so Songs never flashes first
-      initialRouteName="Learn"
+      initialRouteName={start.name}
       screenOptions={{ headerShown: false }}
       // Tabs stay attached behind the one shown, so DeepL's page in Web keeps running while Learn is open
       detachInactiveScreens={false}
@@ -49,7 +49,7 @@ function TabNavigator() {
       <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
       <Tab.Screen name="Books" component={BooksScreen} />
       <Tab.Screen name="Snippets" component={SnippetsScreen} />
-      <Tab.Screen name="Read" component={ReadScreen} />
+      <Tab.Screen name="Read" component={ReadScreen} initialParams={start.name === 'Read' ? start.params : undefined} />
       <Tab.Screen name="Words" component={WordsScreen} />
       <Tab.Screen
         name="WordLookup"
@@ -66,53 +66,9 @@ function TabNavigator() {
   );
 }
 
-/**
- * Books mode (LYR-187): the mode follows the tab shown, so opening Books, the reader, or a song from a word's
- * context switches to its mode. Only as the app opens does it go the other way: Learn gives way to the reader
- * when the app was left in Books mode (not while a review is hosted, whose dialog lives in the tab it opened in).
- */
-function useModeFollowsTab() {
-  const loaded = useBooks((s) => s.loaded);
-  const reviewHosted = useIsReviewHosted();
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!loaded) return;
-    const check = () => {
-      if (!navigationRef.isReady()) return;
-      const name = navigationRef.getCurrentRoute()?.name;
-      if (!name) return;
-      const { appMode, setAppMode } = useBooks.getState();
-      const tabMode = modeOfTab(name);
-      // A review hosted as the app opens holds Learn in place; on any other tab the mode follows it
-      if (!opened.current && getHostedReview()) {
-        if (name === 'Learn') return;
-        opened.current = true;
-      }
-      if (!opened.current) {
-        opened.current = true;
-        // A web reload at /read or /books stays there, and the mode follows the page (LYR-222)
-        const target = webAddressKeepsTab(typeof window !== 'undefined' ? window.location?.pathname : undefined) ? undefined : counterpartTab(name, appMode);
-        if (target) (navigationRef as any).navigate('Tabs', { screen: target });
-        else if (tabMode && tabMode !== appMode) setAppMode(tabMode);
-        return;
-      }
-      if (tabMode && tabMode !== appMode) setAppMode(tabMode);
-    };
-    check();
-    // The first check can come before the navigation is ready, with no state change after it
-    const retry = setInterval(() => (opened.current ? clearInterval(retry) : check()), 300);
-    const unsubscribe = navigationRef.addListener('state', check);
-    return () => {
-      clearInterval(retry);
-      unsubscribe();
-    };
-  }, [loaded, reviewHosted]);
-}
-
 // The drawer's one screen: the tabs. On wide layouts the drawer stays closed and the tab bar's sidebar
 // counts as open (its storage bar measures when shown)
 function TabsScreen() {
-  useModeFollowsTab();
   const navigation = useNavigation<DrawerNavigationProp<Record<string, undefined>>>();
   const isWide = useIsWide();
   const status = useContext(DrawerStatusContext);

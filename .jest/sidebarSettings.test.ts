@@ -68,18 +68,13 @@ describe('Settings screen', () => {
   });
 
   it('goes back to the tab it was opened from, else Learn', () => {
-    expect(settingsBackTarget('Words')).toBe('Words');
-    expect(settingsBackTarget('Editor')).toBe('Editor');
-    expect(settingsBackTarget('WordLookup')).toBe('Learn');
-    expect(settingsBackTarget('Settings')).toBe('Learn');
-    expect(settingsBackTarget(undefined)).toBe('Learn');
-  });
-
-  it('stays in Books mode: back to the reader or Books, never to Learn', () => {
-    expect(settingsBackTarget('Read', 'books')).toBe('Read');
-    expect(settingsBackTarget('Books', 'books')).toBe('Books');
-    expect(settingsBackTarget('WordLookup', 'books')).toBe('Read');
-    expect(settingsBackTarget(undefined, 'books')).toBe('Read');
+    const back = (from?: string) => settingsBackTarget(from, { name: 'Learn' }).name;
+    expect(back('Words')).toBe('Words');
+    expect(back('Editor')).toBe('Editor');
+    expect(back('Books')).toBe('Books');
+    expect(back('WordLookup')).toBe('Learn');
+    expect(back('Settings')).toBe('Learn');
+    expect(back(undefined)).toBe('Learn');
   });
 });
 

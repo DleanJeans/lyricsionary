@@ -7,7 +7,7 @@ import { followOpenedLanguage } from '../utils/openedLanguage';
 import { deleteBookFileRef, deleteBookText, loadBookText, saveBookText } from '../services/bookText';
 import { deleteBookCover, saveBookCover } from '../services/bookCover';
 import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
-import type { AppMode, Book, BookPlace } from '../types';
+import type { Book, BookPlace } from '../types';
 import { chapterList, hasNewerText, placeRemapper, sharedText, textFields } from '../utils/books/remap';
 import { PARSER_VERSION } from '../utils/books/epub';
 import { isSnippetBookId } from '../utils/snippets/ids';
@@ -15,21 +15,18 @@ import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
 /**
- * Books mode (LYR-187): the books and which half of the app shows. Kept apart from useStore so the songs and
+ * The books (LYR-187). Kept apart from useStore so the songs and
  * words, read by nearly every screen, aren't drawn again when a book's reading position moves. A book's text is
  * stored apart again (services/bookText), loaded only when the book is opened.
  */
 
 export const BOOKS_KEY = '@lyricsionary_books';
-export const APP_MODE_KEY = '@lyricsionary_app_mode';
 
 interface BooksState {
   books: Book[];
-  appMode: AppMode;
   currentBookId: string | null;
   loaded: boolean;
   loadBooks: () => Promise<void>;
-  setAppMode: (mode: AppMode) => void;
   /** Saves an imported book and its text, and returns the new book */
   addBook: (parsed: ParsedBook, details: { title: string; author?: string; languages: string[]; fileHash: string; driveFileId?: string }) => Promise<Book>;
   /**
@@ -65,14 +62,13 @@ const saveBooks = (books: Book[]) => persist(BOOKS_KEY, () => JSON.stringify(boo
 
 export const useBooks = create<BooksState>((set, get) => ({
   books: [],
-  appMode: 'songs',
   currentBookId: null,
   loaded: false,
 
   // Once: cloud sync can ask before the app's start does, and a second read could drop books a sync just added.
   // A read that fails is tried again the next time
   loadBooks: () => (loading ??= (async () => {
-    const [booksJson, mode] = await Promise.all([AsyncStorage.getItem(BOOKS_KEY), AsyncStorage.getItem(APP_MODE_KEY)]);
+    const booksJson = await AsyncStorage.getItem(BOOKS_KEY);
     if (booksJson === null) await forgetSynced('book');
     let books: Book[] = [];
     try {
@@ -83,18 +79,12 @@ export const useBooks = create<BooksState>((set, get) => ({
       noteLoadFailed(BOOKS_KEY);
     }
     const latest = [...books].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0];
-    set({ books, appMode: mode === 'books' ? 'books' : 'songs', currentBookId: latest?.id ?? null, loaded: true });
+    set({ books, currentBookId: latest?.id ?? null, loaded: true });
   })().catch((e) => {
     loading = null;
     noteLoadFailed(BOOKS_KEY);
     throw e;
   })),
-
-  setAppMode: (mode) => {
-    if (get().appMode === mode) return;
-    set({ appMode: mode });
-    persist(APP_MODE_KEY, mode).catch(() => {});
-  },
 
   addBook: async (parsed, details) => {
     const id = uuidv4();

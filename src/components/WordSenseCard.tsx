@@ -174,6 +174,10 @@ export default function WordSenseCard({
   // Undefined until something is picked
   const [replaced, setReplaced] = useState<{ definition: string; partOfSpeech?: PartOfSpeech }>();
   const picked = pickedParts({ definition, definitionAt, highlight });
+  // The meaning box's width, and what it would take to hold the meaning and the offered one on one
+  // line. Too little room, and the offered one is just its arrow (LYR-547)
+  const [meaningRoom, setMeaningRoom] = useState(0);
+  const [meaningNeeds, setMeaningNeeds] = useState(0);
   // The picked words aren't the meaning itself
   const ownHighlight = !!picked && wordsOfPick(picked).toLowerCase() !== definition.toLowerCase();
   const offered = picked && replaced?.definition && replaced.definition.toLowerCase() !== definition.toLowerCase() ? replaced : undefined;
@@ -419,69 +423,78 @@ export default function WordSenseCard({
         ) : null}
       </View>
       {pickNotes}
-      <View style={styles.contextRow}>
-        {/* The emoji and meaning are one item, as wide as the meaning on one line: what's offered back
-            goes under them when it doesn't fit beside that, instead of squeezing the meaning */}
-        <View style={styles.meaningRow}>
-          {suggestedEmoji ? (
+      <View style={styles.contextRow} onLayout={(e) => setMeaningRoom(e.nativeEvent.layout.width)}>
+        {/* Unseen, on a line as long as it likes: the box's contents, to see if they fit */}
+        {offered ? (
+          <View style={styles.meaningProbe} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <View style={styles.meaningProbeLine} onLayout={(e) => setMeaningNeeds(e.nativeEvent.layout.width)}>
+              <Text style={styles.meaningProbeText}>{shown || 'Definition'}</Text>
+              {canLowercase ? <View style={styles.meaningProbeLowercase} /> : null}
+              <View style={styles.takeBack}>
+                <Ionicons name="arrow-undo" size={12} color={Colors.primaryLight} />
+                <Text style={styles.takeBackText}>{offered.definition}</Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+        {suggestedEmoji ? (
+          <TouchableOpacity
+            style={styles.emojiButton}
+            onPress={() => onEmojiChange?.(suggestedEmoji)}
+            onLongPress={onEmojiPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Use suggested emoji ${suggestedEmoji}`}
+            accessibilityHint="Long press to choose another emoji"
+          >
+            <Text style={[styles.emojiButtonText, styles.emojiSuggested]}>{suggestedEmoji}</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={styles.emojiButton} onPress={onEmojiPress} accessibilityRole="button" accessibilityLabel="Choose emoji">
+            {emoji ? (
+              <Text style={styles.emojiButtonText}>{emoji}</Text>
+            ) : (
+              <Ionicons name="happy-outline" size={20} color={Colors.textMuted} />
+            )}
+          </TouchableOpacity>
+        )}
+        <View style={styles.contextDefinitionField}>
+          {/* Sized to the meaning, so the lowercase button follows it: an invisible copy of the text sets the size
+              and the input fills it. A long meaning wraps, so the input is multiline but takes no line breaks */}
+          <View style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill]}>
+            <Text style={styles.meaningMeasure}>{shown || 'Definition'}</Text>
+            <TextInput
+              {...ENTER_SAVES}
+              style={styles.meaningInput}
+              value={shown}
+              onChangeText={(text) => {
+                const next = typedOver(text.replace(/\s*\n\s*/g, ' '), definition, shownType, definitionSuggestions);
+                setReplaced(undefined);
+                onDefinitionChange(next.definition, undefined, next.partOfSpeech);
+              }}
+              placeholder="Definition"
+              placeholderTextColor={Colors.textMuted}
+              onKeyPress={(e) => { if (e.nativeEvent.key === 'Enter') (e as any).preventDefault?.(); }}
+              multiline
+              blurOnSubmit
+              scrollEnabled={false}
+            />
+          </View>
+          {canLowercase && (
             <TouchableOpacity
-              style={styles.emojiButton}
-              onPress={() => onEmojiChange?.(suggestedEmoji)}
-              onLongPress={onEmojiPress}
+              style={styles.lowercaseButton}
+              onPress={() => onDefinitionChange(definition.toLowerCase())}
+              hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Use suggested emoji ${suggestedEmoji}`}
-              accessibilityHint="Long press to choose another emoji"
+              accessibilityLabel="Make definition lowercase"
             >
-              <Text style={[styles.emojiButtonText, styles.emojiSuggested]}>{suggestedEmoji}</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity style={styles.emojiButton} onPress={onEmojiPress} accessibilityRole="button" accessibilityLabel="Choose emoji">
-              {emoji ? (
-                <Text style={styles.emojiButtonText}>{emoji}</Text>
-              ) : (
-                <Ionicons name="happy-outline" size={20} color={Colors.textMuted} />
-              )}
+              <LowercaseIcon size={18} color={Colors.primaryLight} />
             </TouchableOpacity>
           )}
-          <View style={styles.contextDefinitionField}>
-            {/* Sized to the meaning, so the lowercase button follows it: an invisible copy of the text sets the size
-                and the input fills it. A long meaning wraps, so the input is multiline but takes no line breaks */}
-            <View style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill]}>
-              <Text style={styles.meaningMeasure}>{shown || 'Definition'}</Text>
-              <TextInput
-                {...ENTER_SAVES}
-                style={styles.meaningInput}
-                value={shown}
-                onChangeText={(text) => {
-                  const next = typedOver(text.replace(/\s*\n\s*/g, ' '), definition, shownType, definitionSuggestions);
-                  setReplaced(undefined);
-                  onDefinitionChange(next.definition, undefined, next.partOfSpeech);
-                }}
-                placeholder="Definition"
-                placeholderTextColor={Colors.textMuted}
-                onKeyPress={(e) => { if (e.nativeEvent.key === 'Enter') (e as any).preventDefault?.(); }}
-                multiline
-                blurOnSubmit
-                scrollEnabled={false}
-              />
-            </View>
-            {canLowercase && (
-              <TouchableOpacity
-                style={styles.lowercaseButton}
-                onPress={() => onDefinitionChange(definition.toLowerCase())}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Make definition lowercase"
-              >
-                <LowercaseIcon size={18} color={Colors.primaryLight} />
-              </TouchableOpacity>
-            )}
-          </View>
         </View>
         {offered ? (
           <TouchableOpacity style={styles.takeBack} onPress={takeBack} accessibilityRole="button" accessibilityLabel={`Keep "${offered.definition}" and only highlight the picked words`}>
             <Ionicons name="arrow-undo" size={12} color={Colors.primaryLight} />
-            <Text style={styles.takeBackText}>{offered.definition}</Text>
+            {meaningNeeds > 0 && meaningNeeds <= meaningRoom ? <Text style={styles.takeBackText}>{offered.definition}</Text> : null}
           </TouchableOpacity>
         ) : null}
       </View>
@@ -856,8 +869,6 @@ const styles = StyleSheet.create({
   // The emoji button and the definition share one box
   contextRow: {
     flexDirection: 'row',
-    // The meaning offered back wraps to its own row rather than crowding or being cut
-    flexWrap: 'wrap',
     minHeight: ROW_HEIGHT,
     backgroundColor: Colors.background,
     borderRadius: 10,
@@ -881,15 +892,8 @@ const styles = StyleSheet.create({
   ipaChipTextDefault: {
     color: Colors.textMuted,
   },
-  // Sized by its content (no `flex`, which would size it from nothing), then shrinking to wrap a long meaning
-  meaningRow: {
-    flexDirection: 'row',
-    flexGrow: 1,
-    flexShrink: 1,
-  },
   contextDefinitionField: {
-    flexGrow: 1,
-    flexShrink: 1,
+    flex: 1,
     minHeight: ROW_HEIGHT - 2,
     flexDirection: 'row',
     // The button stays by the last line of a wrapped meaning
@@ -926,7 +930,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'center',
     gap: 4,
-    flexShrink: 1,
+    minHeight: LOWERCASE_HEIGHT,
+    justifyContent: 'center',
     marginLeft: 'auto',
     marginRight: 6,
     marginVertical: 5,
@@ -939,10 +944,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceLight,
   },
   takeBackText: {
-    flexShrink: 1,
     fontSize: 13,
     color: Colors.primaryLight,
   },
+  meaningProbe: { position: 'absolute', top: 0, left: 0, width: 2000, height: 0, overflow: 'hidden', opacity: 0, alignItems: 'flex-start' },
+  // As wide as the box's border, the emoji and the meaning field around them
+  meaningProbeLine: { flexDirection: 'row', paddingLeft: 1 + ROW_HEIGHT + 12, paddingRight: 1 },
+  meaningProbeText: { ...MEANING_TEXT, marginRight: 2 + 8 },
+  meaningProbeLowercase: { width: 8 + 30 },
   pickHint: {
     fontSize: 12,
     color: Colors.textMuted,

@@ -387,6 +387,8 @@ export type RootTabParamList = {
     // Set once a word in a context's line replaced the page's word: where Word Details was first opened from,
     // which is where closing it goes
     openedFrom?: { source?: 'Learn' | 'Words'; songId?: string; bookId?: string };
+    // The screen Word Details was pulled up over, which Back returns to (LYR-572); set by openWordDetails
+    openedOn?: string;
   } | undefined;
   /** from: the tab Settings was opened from, to go back to */
   Settings: { from?: string } | undefined;

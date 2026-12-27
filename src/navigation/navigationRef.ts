@@ -15,7 +15,7 @@ function showWordLookupScreen(params: NonNullable<RootTabParamList['WordLookup']
   if (navigationRef.getRootState()?.routeNames.includes('Tabs')) nav.navigate('Tabs', { screen: 'WordLookup', params });
   else nav.navigate('WordLookup', params);
 }
-setWordLookupScreen(showWordLookupScreen);
+setWordLookupScreen(showWordLookupScreen, () => (navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined));
 
 /** Opens a song in Learn at one of its lines, from anywhere */
 export function openSongAtLine(songId: string, focus: { word?: string; line: string; occurrence?: number }) {

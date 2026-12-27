@@ -102,7 +102,7 @@ import AnswerHistory from '../components/AnswerHistory';
 import ReviewSession from '../components/ReviewSession';
 import WordSkills from '../components/WordSkills';
 import { sidebarWidthOf, useIsWide, useSidebarTransition, useSidebarWidth } from '../hooks/useLayout';
-import { useEmbeddedLookup, openWordDetails, type LookupParams } from '../navigation/embeddedLookup';
+import { useEmbeddedLookup, openWordDetails, lookupReturnTo, type LookupParams } from '../navigation/embeddedLookup';
 import { buildPreviewItem, type ReviewItem } from '../utils/reviewQuiz';
 import { addIpa, splitIpas } from '../utils/ipaList';
 import { focusWiktionaryJS, wiktionaryFlagJS, wiktionaryNightJS } from '../utils/wiktionaryPageJS';
@@ -1131,7 +1131,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   const handleCancel = () => {
     const opened = route.params?.openedFrom ?? { source, songId, bookId };
-    if (opened.source === 'Words') {
+    const openedOn = lookupReturnTo(route.params);
+    if (openedOn) {
+      // Merged, so the screen keeps what it showed
+      navigation.navigate({ name: openedOn, merge: true });
+    } else if (opened.source === 'Words') {
       navigation.navigate('Words');
     } else if (opened.source === 'Learn' && opened.bookId && closesIntoPeek(navigation.getState?.(), opened.bookId, route.params)) {
       // Opened during a look from a saved context: back to that page, not the reading place

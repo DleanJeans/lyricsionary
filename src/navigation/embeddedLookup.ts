@@ -56,8 +56,28 @@ export function onLookupDismissed(letGo: () => void): () => void {
 // Shows Look Up as a full screen; navigationRef.ts sets it when it loads (importing that here would pull
 // React Navigation into every test of this store)
 let showScreen: (params: LookupParams) => void = () => {};
-export function setWordLookupScreen(show: (params: LookupParams) => void) {
+type ShownRoute = { name: string; params?: object } | undefined;
+let shownRoute: () => ShownRoute = () => undefined;
+export function setWordLookupScreen(show: (params: LookupParams) => void, shown: () => ShownRoute = () => undefined) {
   showScreen = show;
+  shownRoute = shown;
+}
+
+/** `params` naming the screen Back returns to. A word opened from Word Details itself keeps the one it had */
+function withOpenedOn(params: LookupParams): LookupParams {
+  const route = shownRoute();
+  const openedOn = route?.name === 'WordLookup' ? (route.params as LookupParams | undefined)?.openedOn : route?.name;
+  return openedOn ? { ...params, openedOn } : params;
+}
+
+/**
+ * The screen Back from Word Details has to go to when its source wouldn't lead there, e.g. opened by the sidebar's
+ * Quick quiz over Songs: that one names no source, and going back in the tabs goes to the Editor (LYR-572)
+ */
+export function lookupReturnTo(params: Partial<LookupParams> | undefined): string | undefined {
+  const { source, songId, bookId } = params?.openedFrom ?? params ?? {};
+  const bySource = source === 'Words' ? 'Words' : source === 'Learn' && bookId ? 'Read' : source === 'Learn' && songId ? 'Learn' : undefined;
+  return params?.openedOn === bySource ? undefined : params?.openedOn;
 }
 
 /**
@@ -78,8 +98,9 @@ export function openWordDetails(
     open(params);
     return 'panel';
   }
+  const screenParams = withOpenedOn(params);
   options.beforeScreen?.();
-  if (options.navigation) options.navigation.navigate('WordLookup', params);
-  else showScreen(params);
+  if (options.navigation) options.navigation.navigate('WordLookup', screenParams);
+  else showScreen(screenParams);
   return 'screen';
 }

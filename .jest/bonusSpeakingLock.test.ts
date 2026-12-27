@@ -36,6 +36,11 @@ describe('Bonus Speaking lock', () => {
     expect(row).toMatch(/Bonus Speaking skipped/);
   });
 
+  it('scrolls the say-it row into view when something locked is tapped', () => {
+    expect(review).toMatch(/onLockedTap=\{\(\) => below\.current\?\.toBottomIfMore\(\)\}/);
+    expect(review).toMatch(/setLockedTaps\(\(n\) => n \+ 1\);\s+onLockedTap\?\.\(\);/);
+  });
+
   it('shakes the row sideways only, never stretching it', () => {
     expect(row).toMatch(/translateX: shift\.value/);
     expect(row).not.toMatch(/scale/);

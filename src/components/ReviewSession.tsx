@@ -1538,6 +1538,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 questionState={questionState}
                 onQuizStateChange={onQuizStateChange}
                 onCloseReview={stepAside}
+                onLockedTap={() => below.current?.toBottomIfMore()}
                 onTypeTag={setTypeTag}
                 onShownEntry={onShownEntry}
                 onWrongLanguage={skipQuiz}
@@ -1663,6 +1664,7 @@ function ReviewQuestion({
   onQuizStateChange,
   onLookUp,
   onCloseReview,
+  onLockedTap,
   onTypeTag,
   onShownEntry,
   onWrongLanguage,
@@ -1686,6 +1688,8 @@ function ReviewQuestion({
   onLookUp: (entry: ReviewItem['entry'], line?: string | null, songId?: string, songName?: string) => void;
   /** Steps the review aside, before a word's page or ('song') the line's song opens */
   onCloseReview: (reason?: ReviewAside) => void;
+  /** Something locked by Bonus Speaking was tapped: brings its say-it row into view (LYR-576) */
+  onLockedTap?: () => void;
   item: ReviewItem;
   answered: boolean;
   onAnswered: (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => void;
@@ -1874,6 +1878,7 @@ function ReviewQuestion({
     if (!sayItOpen) return open();
     heldOpen.current = open;
     setLockedTaps((n) => n + 1);
+    onLockedTap?.();
   };
   const skipBonus = () => {
     setSayIt((was) => (was ? { ...was, skipped: true } : was));

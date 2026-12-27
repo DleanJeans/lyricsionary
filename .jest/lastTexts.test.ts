@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAST_TEXTS_KEY, seedLastTexts, useLastTexts, withOpened } from '../src/store/useLastTexts';
-import { liveTexts, readerId } from '../src/utils/lastTexts';
+import { learnTarget, liveTexts, readerId } from '../src/utils/lastTexts';
+import { snippetBookId } from '../src/utils/snippets/ids';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
   default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
@@ -52,5 +53,19 @@ describe('the last texts list', () => {
     expect(JSON.parse((await AsyncStorage.getItem(LAST_TEXTS_KEY))!)).toHaveLength(4);
     useLastTexts.getState().record('song', 's2');
     expect(ids(useLastTexts.getState().texts)).toEqual(['s2', 'b1', 's1', 'b2']);
+  });
+});
+
+describe('the Learn tab (LYR-494)', () => {
+  it('goes back to whichever of Learn and the reader showed last', () => {
+    expect(learnTarget('Read', { kind: 'song', id: 's' })).toEqual({ name: 'Read' });
+    expect(learnTarget('Learn', { kind: 'book', id: 'b' })).toEqual({ name: 'Learn' });
+  });
+
+  it('else opens the text opened last', () => {
+    expect(learnTarget(null, { kind: 'song', id: 's' })).toEqual({ name: 'Learn', params: { songId: 's' } });
+    expect(learnTarget(null, { kind: 'book', id: 'b' })).toEqual({ name: 'Read', params: { bookId: 'b' } });
+    expect(learnTarget(null, { kind: 'snippet', id: 'n' })).toEqual({ name: 'Read', params: { bookId: snippetBookId('n') } });
+    expect(learnTarget(null, undefined)).toEqual({ name: 'Learn' });
   });
 });

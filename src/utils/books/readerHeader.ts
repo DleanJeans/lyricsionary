@@ -79,3 +79,21 @@ export function readerHeaderLayout(o: { width: number; title: string; icons: num
   const narrowest = o.icons * HEADER_PILL.minWidth + (o.icons - 1) * PILL_GAP + quick;
   return { beside: false, timer: narrowest + timer <= o.width ? 'pills' : 'chapter' };
 }
+
+/** An icon pill on a phone's chapter row when full width pills leave the chapter's name too little room */
+export const PHONE_NARROW_PILL = 36;
+/** The chapter's arrows, and the least room for its name at font scale 1 */
+const ARROWS_WIDTH = 56;
+const NAME_ROOM = 72;
+
+/**
+ * A phone's third Read header row (LYR-494): the chapter, then versions, the quick pill, pick words and hide menus.
+ * `beside`: they share the row, the pills `pill` wide; else the pills go on their own line under the chapter.
+ */
+export function phoneReaderPills(o: { width: number; versions: boolean; quick: boolean; fontScale?: number }): { beside: boolean; pill: number } {
+  const icons = o.versions ? 3 : 2;
+  const room = (pill: number) => o.width - (icons * pill + (icons - 1) * PILL_GAP + (o.quick ? QUICK_WIDTH + PILL_GAP : 0)) - PILL_GAP;
+  const needed = ARROWS_WIDTH + NAME_ROOM * (o.fontScale ?? 1);
+  for (const pill of [HEADER_PILL.width, PHONE_NARROW_PILL]) if (room(pill) >= needed) return { beside: true, pill };
+  return { beside: false, pill: HEADER_PILL.width };
+}

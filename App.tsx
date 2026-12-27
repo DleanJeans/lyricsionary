@@ -35,6 +35,7 @@ import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
 import { useSnippets } from './src/store/useSnippets';
+import { useLastTexts } from './src/store/useLastTexts';
 import { keepBookCountsFresh } from './src/services/bookCounts';
 import { startsInBooksMode } from './src/utils/appMode';
 import CrashGuard from './src/components/CrashGuard';
@@ -342,6 +343,8 @@ function AppContent() {
         track('snippets', () => useSnippets.getState().loadSnippets()),
         track('Read view', () => useReadingFocus.getState().load()),
       ]);
+      // Seeded from the songs and books, so after them
+      await track('last texts', () => useLastTexts.getState().load(useStore.getState().songs, useBooks.getState().books));
       if (!mounted) return;
       if (!safeStart) {
         markStartupStep('known words move');

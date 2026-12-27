@@ -21,6 +21,8 @@ export interface TabSwitchOption<K extends string> {
   accessibilityLabel?: string;
   /** Web: Alt and this key pick the tab (LYR-474) */
   shortcut?: string;
+  /** On a pill: a control right after this tab, e.g. Learn's "Opened lately" chevron (LYR-494) */
+  trailing?: React.ReactNode;
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
@@ -81,7 +83,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
       {options.map((o) => {
         const on = o.key === selected && !o.disabled;
         const iconOnly = short && o.key !== selected && !!o.icon;
-        return (
+        const tab = (
           <TouchableOpacity
             key={o.key}
             {...(keyOf(o) && shortcut(keyOf(o)!))}
@@ -102,6 +104,14 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
               </View>
             ) : null}
           </TouchableOpacity>
+        );
+        return o.trailing ? (
+          <React.Fragment key={o.key}>
+            {tab}
+            {o.trailing}
+          </React.Fragment>
+        ) : (
+          tab
         );
       })}
     </View>

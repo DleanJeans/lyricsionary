@@ -14,6 +14,8 @@ import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
 import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
+import { currentLastText } from '../hooks/useLiveTexts';
+import { learnTarget, type LearnRoute } from '../utils/lastTexts';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { isSidebarCollapsed, sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
@@ -142,6 +144,9 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   });
 
   const current = state.routes[state.index].name;
+  // Which of Learn and the reader showed last this session: the Learn tab goes back to it
+  const learnShown = useRef<LearnRoute | null>(null);
+  if (current === 'Learn' || current === 'Read') learnShown.current = current;
   const lit = litTab(current, isWide);
   // The bar's items, each with the route it opens: Library opens the filter picked last (LYR-494)
   const items = tabsOf(isWide).flatMap((name) => {
@@ -153,15 +158,17 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
     return [{ route, target, focused: lit === name, there }];
   });
 
-  const handlePress = ({ target, there }: (typeof items)[number]) => {
+  const handlePress = ({ route, target, there }: (typeof items)[number]) => {
     const event = navigation.emit({
       type: 'tabPress',
       target: target.key,
       canPreventDefault: true,
     });
-    if (!there && !event.defaultPrevented) {
-      navigation.navigate(target.name);
-    }
+    if (there || event.defaultPrevented) return;
+    if (route.name === 'Learn') {
+      const to = learnTarget(learnShown.current, currentLastText());
+      navigation.navigate(to.name, to.params);
+    } else navigation.navigate(target.name);
   };
 
   // While the app starts (LYR-158): the loading screen stands alone, without the tab bar

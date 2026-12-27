@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { WordEntry } from '../src/types';
 import { useStore } from '../src/store/useStore';
-import { guessMatches, guessSense, matchedMeaning, meaningPrefill, takesGuessedMeaning } from '../src/utils/meaningGuess';
+import { guessMatches, guessSense, matchedMeaning, meaningPrefill, takesGuessedMeaning, withoutTones } from '../src/utils/meaningGuess';
 import { guessedPoints, wordScore } from '../src/utils/skills';
 import { meaningKey } from '../src/utils/wordMeanings';
 import { selectionChangedLines, type LineSelection } from '../src/utils/lineLookups';
@@ -138,6 +138,17 @@ describe('meaningPrefill (LYR-503)', () => {
   it('the box starts selected, so Backspace or typing clears it and an arrow key or tap keeps it', () => {
     const src = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
     expect(src).toContain('useState(() => meaningPrefill(entry))');
-    expect(src).toContain('selectTextOnFocus={!!meaningPrefill(entry)}');
+    // Backspace deletes a letter; the box's buttons clear it or drop its accents (LYR-537)
+    expect(src).not.toContain('selectTextOnFocus');
+    expect(src).toContain('accessibilityLabel="Clear"');
+    expect(src).toContain('accessibilityLabel="Remove tones"');
+  });
+});
+
+describe('withoutTones (LYR-537)', () => {
+  it('drops accents and tones only', () => {
+    expect(withoutTones('aliénée')).toBe('alienee');
+    expect(withoutTones('Đỏ rực')).toBe('Do ruc');
+    expect(withoutTones('plain, 한')).toBe('plain, 한');
   });
 });

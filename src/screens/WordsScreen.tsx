@@ -76,6 +76,7 @@ import { useIsReviewHosted } from '../navigation/reviewHost';
 import { formatEventDay } from '../utils/wordHistory';
 import { makeKnownListChecker } from '../utils/knownList';
 import RollingText from '../components/RollingText';
+import { WordLevelPill } from '../features/cefrlex';
 
 interface PendingDeletion {
   id: string;
@@ -189,6 +190,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
             {/* Rolls when it doesn't fit instead of "…" (LYR-178) */}
             <RollingText fadeColor={Colors.background}>
               <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+              <WordLevelPill word={item.word} language={item.language} />
               {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
             </RollingText>
           </View>
@@ -208,6 +210,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
         <View style={countOnTop ? styles.frequencyTopLine : undefined}>
           <View style={[styles.frequencyWordLine, countOnTop && { flex: 1 }]}>
             <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+            <WordLevelPill word={item.word} language={item.language} />
             {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
           </View>
           {countOnTop && trailing}
@@ -321,6 +324,7 @@ const CommonRow = React.memo(function CommonRow({
       <View style={styles.frequencyWordColumn}>
         <View style={styles.frequencyWordLine}>
           <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
+          <WordLevelPill word={item.word} language={item.language} />
           {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
         </View>
         {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}

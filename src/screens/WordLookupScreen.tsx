@@ -103,6 +103,7 @@ import { lookupKeyOf } from '../utils/lookupOpen';
 import { useCardAnchor } from '../hooks/useCardAnchor';
 import type { CardAnchor } from '../utils/cardAnchor';
 import RollingText from '../components/RollingText';
+import { WordLevelPill } from '../features/cefrlex';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
@@ -1547,14 +1548,18 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const closeSay = useCallback(() => setSayFor(undefined), []);
 
   const scorePill = (
-    <TouchableOpacity
-      onPress={showSkills}
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel={`${existingWord ? `Score ${wordScore(existingWord)}%` : listedKnown ? 'Score 100%' : 'New word'}. Go to Skills`}
-    >
-      <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
-    </TouchableOpacity>
+    <>
+      <TouchableOpacity
+        onPress={showSkills}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={`${existingWord ? `Score ${wordScore(existingWord)}%` : listedKnown ? 'Score 100%' : 'New word'}. Go to Skills`}
+      >
+        <MasteryLevelBadge level={existingWord?.masteryLevel ?? (listedKnown ? 'Known' : undefined)} score={existingWord ? wordScore(existingWord) : listedKnown ? 100 : undefined} isNew={!existingWord && !listedKnown} />
+      </TouchableOpacity>
+      {/* The word's own level beside your score (LYR-490) */}
+      {!!displayWord && <WordLevelPill word={displayWord} language={language} forms={savedWord?.forms} detail />}
+    </>
   );
   const detailsLoading = (
     <View style={styles.detailsLoading} accessibilityLabel="Loading the Word Editor">

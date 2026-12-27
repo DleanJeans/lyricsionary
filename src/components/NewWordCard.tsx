@@ -23,6 +23,7 @@ import { wordScore, type Skill, type SkillSetting } from '../utils/skills';
 import { unsavedSkillEntry } from '../utils/unsavedSkillEntry';
 import { isSplitPhrase, splitPhraseParts } from '../utils/splitPhrases';
 import { findSavedWord } from '../utils/wordForms';
+import { WordLevelPill } from '../features/cefrlex';
 
 interface NewWordCardProps {
   word: string;
@@ -156,6 +157,7 @@ export default function NewWordCard({
             {word}
             {wiktionary.ipa.length > 0 && <RNText style={styles.ipaInline}>{`  ${wiktionary.ipa.join(', ')}`}</RNText>}
           </Text>
+          <WordLevelPill word={word} language={language} detail />
           <LanguagePill language={language} languages={originalLanguages} />
           {wiktionary.derivedFrom && (
             <Text style={styles.derivedText} accessibilityLabel={`IPA guessed from ${wiktionary.derivedFrom.join(' and ')}`}>

@@ -89,6 +89,8 @@ export interface LyricLineInput {
   ignoredLine?: boolean;
   /** The words picked in pick mode and dragged over, which light up without the line being drawn again (LYR-330) */
   picks?: WordPicks<any>;
+  /** Drawn under each word, e.g. its CEFR level (LYR-490); '' for the spaces between */
+  under?: (word: string, language: string | undefined) => ReactNode;
   /** A word was tapped: the token (or phrase, or elided start) and which time it is in the line */
   onWordPress?: (word: string, occurrence: number, single?: { word: string; occurrence: number }) => void;
   onLongPress?: () => void;
@@ -283,7 +285,18 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
   return input.wrap ? input.wrap(line, { textWords, occurrenceMap, tokenEnds }) : line;
   function drawWord(word: string, i: number): ReactElement<{ style?: any }> {
     const tail = tails.get(i);
-    return withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i);
+    return withUnder(withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i), i);
+  }
+  // Every token gets a place under it, so the words stay on one baseline. It takes over the word's layout report
+  function withUnder(drawn: ReactElement<{ style?: unknown }>, i: number): ReactElement<{ style?: unknown }> {
+    if (!input.under) return drawn;
+    const word = textWords[i].trim() ? cleanLyricWord(textWords[i]) : '';
+    return (
+      <View key={i} onLayout={onWordLayout?.(i)} style={{ alignItems: 'center' }}>
+        {React.cloneElement(drawn as ReactElement<{ onLayout?: unknown }>, { onLayout: undefined })}
+        {input.under(word, word ? (wordLanguagesOf(text, word) ?? lineLanguages)?.[0] : undefined)}
+      </View>
+    );
   }
   // The band behind a word of the sentence being said: under its text only, so it's one even strip whatever sits above the words
   function withBand(drawn: ReactElement<{ style?: any; children?: ReactNode }>, i: number): ReactElement<{ style?: any }> {

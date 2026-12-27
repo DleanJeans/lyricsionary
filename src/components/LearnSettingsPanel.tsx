@@ -8,6 +8,7 @@ import Chip from './Chip';
 import { chipIconColor, SettingsHeader, settingsStyles, Tile } from './SettingsControls';
 import { Text } from './Text';
 import type { TranslationName } from '../utils/translationNames';
+import { LyricLevelsSwitch } from '../features/cefrlex';
 
 interface LearnSettingsPanelProps {
   /** Shown above the settings */
@@ -336,6 +337,7 @@ export default function LearnSettingsPanel({
                 onPress={onToggleShowMasteryLevelColors}
               />
             </View>
+            <LyricLevelsSwitch />
 
             <TouchableOpacity style={styles.editButton} onPress={() => { onEdit(); onClose(); }}>
               <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />

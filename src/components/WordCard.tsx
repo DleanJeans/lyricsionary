@@ -45,6 +45,7 @@ import { usesSwipeDelete, wordsTableColumns, SKILLS_WIDTH, type TableSkills } fr
 import type { BookRef } from '../types';
 import RowUndoButton from './RowUndoButton';
 import { perfMark } from '../utils/perfLog';
+import { WordLevelPill } from '../features/cefrlex';
 
 interface WordCardProps {
   item: WordEntry;
@@ -330,6 +331,7 @@ function WordCard({
                   {item.word}
                   {ipa ? <RNText style={styles.ipaInline}>{`  ${ipa}`}</RNText> : null}
                 </Text>
+                <WordLevelPill word={item.word} language={item.language} forms={item.forms} detail />
                 <LanguagePill language={item.language} languages={originalLanguages} />
                 {inSheet && hasAudio && <PronunciationAudio audio={wiktionary.audio} wordId={item.id} tools={false} compact short autoPlay={autoPlayAudio} speechText={voiceText} speechLanguage={item.language} />}
                 {justSaved && <SavedPill />}
@@ -493,6 +495,7 @@ function WordAndIpa({ item, ipa, ipas, searchQuery, dragRef, struck }: { item: W
           <Text style={styles.moreChipText}>+{ipas.length - 1}</Text>
         </View>
       )}
+      <WordLevelPill word={item.word} language={item.language} forms={item.forms} />
     </RollingText>
   );
 }

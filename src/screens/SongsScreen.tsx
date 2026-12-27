@@ -49,6 +49,7 @@ import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGa
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
 import { comparePlain, songsCountBehind, songsToCount, type PlainSongSort } from '../utils/songCounting';
+import { SongRating } from '../features/cefrlex';
 
 const NO_SONGS: Song[] = [];
 /** Songs counted at a time before the screen gets to draw */
@@ -579,6 +580,7 @@ export default function SongsScreen() {
             </View>
           </View>
         </View>
+        <SongRating song={item} />
         {/* The level bar, with small Review and Fill in chips at its end, centered on one another */}
         {(!!songLevels.get(item.id) || !!songDue.get(item.id)?.length || !!songGaps.get(item.id)) && (
           <View style={styles.barRow}>

@@ -37,6 +37,7 @@ import UploadStatus from '../components/UploadStatus';
 import { pickFileOf } from '../components/UploadBooksDialog';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { formatBytes } from '../utils/storageUsage';
+import { BookRating } from '../features/cefrlex';
 
 interface PendingImport {
   fileName: string;
@@ -458,6 +459,7 @@ export default function BooksScreen() {
                       <BookProgress book={item} part={part} progress={progress} away={!!away} onOpen={() => void open(item)} />
                     </>
                   )}
+                  <BookRating book={item} />
                   <UploadStatus bookId={item.id} />
                 </View>
               </Pressable>
@@ -507,6 +509,7 @@ export default function BooksScreen() {
                           <>
                             <Text style={styles.versionPlace}>{placeText(v, progress, false)}</Text>
                             <BookProgress book={v} part={part} progress={progress} away={!!away} onOpen={() => void open(v)} thin />
+                            <BookRating book={v} />
                           </>
                         )}
                         <UploadStatus bookId={v.id} />
@@ -800,6 +803,7 @@ function GridTile({ group, width, part, reimporting, onOpen, onMenu }: { group: 
             {book.driveAt && !book.notHere ? <Text style={styles.saved} accessibilityLabel="saved to Drive">{' ☁'}</Text> : null}
           </Text>
           {!!book.author && <Text style={styles.meta}>{book.author}</Text>}
+          <BookRating book={book} />
           {group.map((v) => (
             <UploadStatus key={v.id} bookId={v.id} />
           ))}

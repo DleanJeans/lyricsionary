@@ -145,6 +145,7 @@ import { getFreshPreloadedWord, hasPreloadedIpa, loadPreloadedIpa, preloadedIpaK
 import { isSplitPhrase, joinLineWords, phraseOccurrenceAt, splitPhraseParts } from '../utils/splitPhrases';
 import { isSelectedPhrase, phraseWordAt, toggleWord, TRIM_WORDS, trimPhrase, type TrimPhrase } from '../utils/phraseTrim';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
+import { SongRating, useLyricLevels } from '../features/cefrlex';
 
 const PREVIEW_MAX_WORDS = 8;
 // Words looked up together while preloading, and the delay before the next one starts, so each one's spinner pops up in turn and Wiktionary isn't hammered
@@ -1426,11 +1427,12 @@ export default function LearnScreen() {
   // Its meaning and emoji stay off the lines until then, and while it's first looked up
   const guessHidden = selectedWord && ((isWide ? guess.step === 'loading' : !selectedWordSaved && !quizGivenAway) || guess.pending) ? selectedWord : null;
 
+  const lyricLevels = useLyricLevels();
   const { drawn: drawnLookupsFor, changePicked } = usePickedChange(picks, lookupsFor);
   changePickedRef.current = changePicked;
   // Anything else the lines show from: a change to it redraws every line. The tapped word and the words being
   // looked up redraw only the lines they show on (lineSelection, under lineVersions), a pick or a drag only its words
-  const drawAllLines = useMemo(() => ({}), [song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, lines, ignoredLineSet]);
+  const drawAllLines = useMemo(() => ({}), [lyricLevels, song?.originalLanguages, song?.lineLanguages, song?.id, showIpa, showIpaBrackets, showEmoji, showLineFlags, showMeaning, fontSize, showMasteryLevelColors, findWordContext, wideWordSpacing, annotationGap, highlightNewWords, quietKnownWords, lines, ignoredLineSet]);
   const lineSelection = useMemo((): LineSelection => ({
     word: selectedWord,
     lineIndex: selectedLineIndex,
@@ -1473,6 +1475,7 @@ export default function LearnScreen() {
       selectedLineIndex,
       selectedOccurrence,
       hideMeaningOf: guessHidden,
+      under: lyricLevels,
       ignoredLine: ignoredLineSet.has(lineIgnoreKey(text)),
       picks,
       onWordPress: (word, occurrence, single) => handleWordPress(word, text, lineIndex, occurrence, single),
@@ -2489,7 +2492,10 @@ export default function LearnScreen() {
   );
   // Stays at every collapse level: the song's words by level, with the words not saved yet left empty
   const levelBar = wordProgress && !namesHidden ? (
-    <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
+    <>
+      <SongLevelBar counts={songLevelCounts} rest={wordProgress.newWords} full style={styles.levelBar} barStyle={styles.levelBarTrack} />
+      <SongRating song={song} style={styles.songRating} />
+    </>
   ) : null;
 
   // The song's video, kept out of a quiz unless Song mode plays it there
@@ -3222,6 +3228,7 @@ const styles = StyleSheet.create({
   reviewStripWrap: { zIndex: 0 },
   // Names folded up beside the buttons: keep room above the colored bar
   headerCompactPad: { paddingBottom: 12 },
+  songRating: { marginHorizontal: 16, marginTop: 6 },
   levelBar: {
     marginTop: 0,
   },

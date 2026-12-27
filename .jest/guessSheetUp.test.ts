@@ -43,3 +43,11 @@ describe('Skip beside Pick from 4 (LYR-537)', () => {
     expect(quiz).toContain('{skipQuiz && (picking || !canPick) && <SkipButton onPress={skipQuiz} />}');
   });
 });
+
+describe('the guess turning into its result (LYR-537)', () => {
+  it('glides: the phone sheet, the result and the reader popover', () => {
+    expect(src('components/WordSheet.tsx')).toContain('natural.value = shown.current ? withTiming(naturalRef.current');
+    expect(src('components/MeaningGuess.tsx')).toContain('entering={FadeIn.duration(250)}');
+    expect(src('components/WordDetailsPopover.tsx')).toContain('resizing && styles.resizing');
+  });
+});

@@ -190,7 +190,8 @@ export default function WordSheet({
   }, []);
   const onContentLayout = (e: LayoutChangeEvent) => {
     naturalRef.current = e.nativeEvent.layout.height + CHROME;
-    natural.value = naturalRef.current;
+    // Once up, it glides to what its content needs now, e.g. a guess turning into its result (LYR-537)
+    natural.value = shown.current ? withTiming(naturalRef.current, { duration: SETTLE_MS, easing }) : naturalRef.current;
     if (!shown.current && !closing) {
       shown.current = true;
       slidIn.value = withTiming(1, { duration: SLIDE_MS, easing });

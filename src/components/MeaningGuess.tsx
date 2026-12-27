@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Platform, TextInput as RNTextInput, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text, TextInput } from './Text';
 import { Colors, Radius } from '../constants/theme';
 import Bone from './Bone';
@@ -147,26 +148,29 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
     const named = result.other ?? { text: sense.answer, partOfSpeech: sense.partOfSpeech };
     return (
       <View style={styles.container} ref={rootRef}>
-        <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
-          <Text style={styles.verdictText}>
-            {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
-            <Text style={[styles.verdictText, styles.bold]}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
-            {named.partOfSpeech ? <Text style={styles.type}>{`  ${named.partOfSpeech}`}</Text> : null}
-          </Text>
-        </View>
-        {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}
-        <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} />
-        {!right && !!result.given && (
-          <TouchableOpacity style={styles.link} onPress={() => onAnswer(100, result.given)} hitSlop={8} accessibilityRole="button" accessibilityLabel="My answer was right">
-            <Text style={styles.overrideText}>My answer was right</Text>
-          </TouchableOpacity>
-        )}
-        {onOpenEditor && (
-          <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={openMeanings} accessibilityRole="button">
-            <Text style={styles.checkText}>Look up</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.white} />
-          </TouchableOpacity>
-        )}
+        {/* The question fades into its result (LYR-537) */}
+        <Animated.View entering={FadeIn.duration(250)} style={styles.result}>
+          <View style={[styles.verdict, right ? styles.right : styles.wrong]}>
+            <Text style={styles.verdictText}>
+              {right ? 'Right! ' : result.given ? "Not quite. It's " : "It's "}
+              <Text style={[styles.verdictText, styles.bold]}>{shownGuess({ answer: named.text, partOfSpeech: named.partOfSpeech })}</Text>
+              {named.partOfSpeech ? <Text style={styles.type}>{`  ${named.partOfSpeech}`}</Text> : null}
+            </Text>
+          </View>
+          {!right && !!result.given && <Text style={styles.struck}>{result.given}</Text>}
+          <LevelTrack from={result.before} entry={current} tested={{ type: 'meaning', correct: right }} celebrate={right} />
+          {!right && !!result.given && (
+            <TouchableOpacity style={styles.link} onPress={() => onAnswer(100, result.given)} hitSlop={8} accessibilityRole="button" accessibilityLabel="My answer was right">
+              <Text style={styles.overrideText}>My answer was right</Text>
+            </TouchableOpacity>
+          )}
+          {onOpenEditor && (
+            <TouchableOpacity style={[styles.check, styles.checkFull, styles.next]} onPress={openMeanings} accessibilityRole="button">
+              <Text style={styles.checkText}>Look up</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.white} />
+            </TouchableOpacity>
+          )}
+        </Animated.View>
       </View>
     );
   }
@@ -358,6 +362,7 @@ const styles = StyleSheet.create({
   beside: { flex: 1, minWidth: 0 },
   skipText: { color: Colors.text, fontWeight: '600', fontSize: 14 },
   container: { marginTop: 12, gap: 8 },
+  result: { gap: 8 },
   inputBone: { flex: 1, minWidth: 0, borderRadius: Radius.tile },
   inputSizer: { fontSize: 16 },
   checkBone: { borderRadius: Radius.tile, alignSelf: 'stretch' },

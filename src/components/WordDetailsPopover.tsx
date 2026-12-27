@@ -46,6 +46,17 @@ export default function WordDetailsPopover({
   const [draft, setDraft] = useState<PopoverSize | null>(null);
   const dragged = draft ?? savedSize;
   const size = useMemo(() => (fitHeight ? { ...dragged, height: fitHeight } : dragged), [dragged, fitHeight]);
+  // Glides to the quiz's new height, e.g. its result (LYR-537). Only just then, or it would lag behind the scrolled word
+  const [resizing, setResizing] = useState(false);
+  useEffect(() => {
+    if (!fitHeight) return;
+    setResizing(true);
+    const timer = setTimeout(() => setResizing(false), RESIZE_MS + 50);
+    return () => {
+      clearTimeout(timer);
+      setResizing(false);
+    };
+  }, [fitHeight]);
   // Set by a drag, so the edge opposite the dragged one stays where it was
   const keptLeft = useRef<number | undefined>(undefined);
   const areaBox = () => (area.current as unknown as DomBox | null)?.getBoundingClientRect();
@@ -117,6 +128,7 @@ export default function WordDetailsPopover({
           height: place.height,
           width: place.width,
         },
+        resizing && styles.resizing,
       ]}
       accessibilityRole="none"
     >
@@ -188,6 +200,7 @@ function ResizeHandle({
 }
 
 const HANDLE = 10;
+const RESIZE_MS = 250;
 
 const styles = StyleSheet.create({
   handle: {
@@ -197,6 +210,7 @@ const styles = StyleSheet.create({
   corner: {
     zIndex: 3,
   },
+  resizing: { transitionProperty: 'height, top', transitionDuration: `${RESIZE_MS}ms` } as object,
   popover: {
     position: 'absolute',
     zIndex: 20,

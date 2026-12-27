@@ -11,12 +11,14 @@ import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
+import { useLoadTimer } from '../utils/loadTimer';
 import { gapLine, type GivenAnswers, nextQuizLanguage, quickQuizHighlight, quickQuizItem, quickQuizTranslation, quickQuizWords, withAnswers, withGiven } from '../utils/quickQuiz';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, type ReviewItem } from '../utils/reviewQuiz';
 import { LINE_BOOST_TYPES, SKILL_NAMES, skillScores, skillType } from '../utils/skills';
 import { wordsOfTheDay } from '../utils/wordOfTheDay';
 import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
+import Bone from './Bone';
 import DueLabel from './DueLabel';
 import { Text } from './Text';
 
@@ -34,6 +36,7 @@ interface Answer {
 
 const NO_ANSWERS: GivenAnswers = new Map();
 const NO_WORDS: WordEntry[] = [];
+const NONE_DUE: Map<string, WordEntry[]> = new Map();
 
 /** The translation with the word's part of it marked */
 function highlighted(text: string, ranges: Array<[number, number]> | null) {
@@ -48,6 +51,23 @@ function highlighted(text: string, ranges: Array<[number, number]> | null) {
   });
   parts.push(text.slice(at));
   return parts;
+}
+
+/** The card's shape while the first question is made */
+function QuizSkeleton() {
+  useLoadTimer('Quick quiz');
+  return (
+    <>
+      <Bone raised style={styles.languageBone} />
+      <Bone raised style={styles.wordBone} />
+      <Bone raised style={styles.lineBone} />
+      <View style={styles.options}>
+        {[0, 1, 2, 3].map((i) => (
+          <Bone key={i} raised style={styles.optionBone} />
+        ))}
+      </View>
+    </>
+  );
 }
 
 /** A skill's bar, moving from the score it had to what the answer made it (LYR-526) */
@@ -90,6 +110,9 @@ function NothingAsked({ words, now, isExcluded }: { words: WordEntry[]; now: num
  *
  * An answer shows its result at once (LYR-513): the word as the answer makes it is worked out here, it's saved after
  * that is on screen, and counting the due words again and making the next question come after both.
+ *
+ * The first question goes through every saved word, so the card starts as a skeleton and the rest of the sidebar
+ * isn't kept waiting for it (LYR-534).
  */
 export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const words = useWordsLater();
@@ -102,6 +125,17 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const [given, setGiven] = useState(NO_ANSWERS);
   // The words no question could be made from
   const [nothingIn, setNothingIn] = useState<WordEntry[] | null>(null);
+  // False until the skeleton and the cards around it are on screen
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void afterPaint(() => {
+      if (live) setReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   // Words come due with time, not only with answers
   const [now, setNow] = useState(() => Date.now());
   // Not while the sidebar is closed: every saved word was gone through again each minute behind the other screens (LYR-520)
@@ -115,10 +149,11 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
 
   const isExcluded = useCallback((language: string) => isLanguageExcluded(excluded, language), [excluded]);
   const counted = useMemo(() => {
+    if (!ready) return NONE_DUE;
     // Today's words of the day show their meaning just below
     const shown = wordsOfTheDay(words, localDay(Date.now()), isExcluded).map((p) => p.pick.entry.id);
     return quickQuizWords(words, Math.max(now, Date.now()), isExcluded, new Set([...shown, ...reviewing]));
-  }, [words, isExcluded, reviewing, now]);
+  }, [ready, words, isExcluded, reviewing, now]);
   const byLanguage = useMemo(() => withAnswers(counted, given, Date.now()), [counted, given]);
   const languages = [...byLanguage.keys()].sort();
   const answered = !!asked?.answer;
@@ -134,12 +169,12 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const prepared = useRef<{ list: WordEntry[]; item: ReviewItem | null } | null>(null);
   // Before the paint, so "All caught up" doesn't flash between questions
   useLayoutEffect(() => {
-    if (folded || (current && entry)) return;
+    if (!ready || folded || (current && entry)) return;
     const item = prepared.current?.list === nextList ? prepared.current.item : quickQuizItem(nextList, words, songs);
     prepared.current = null;
     if (item || asked) setAsked(item ? { item } : null);
     if (!item) setNothingIn(nextList);
-  }, [folded, current, entry, nextList]);
+  }, [ready, folded, current, entry, nextList]);
 
   // While a result is read, the next question is made, once the due words have its answer
   const settled = byLanguage === counted;
@@ -310,7 +345,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
               ))}
             </View>
           )}
-          {body()}
+          {ready ? body() : <QuizSkeleton />}
         </>
       )}
     </View>
@@ -351,6 +386,10 @@ const styles = StyleSheet.create({
   nextText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   link: { alignSelf: 'center', paddingVertical: 2 },
   linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },
+  languageBone: { width: 76, height: 26, borderRadius: 9 },
+  wordBone: { width: '40%', height: 22, borderRadius: 6 },
+  lineBone: { width: '80%', height: 18, borderRadius: 6 },
+  optionBone: { flexBasis: '45%', flexGrow: 1, height: 40, borderRadius: Radius.tile },
   none: { gap: 2 },
   noneTitle: { fontSize: 14, fontWeight: '700', color: Colors.text },
 });

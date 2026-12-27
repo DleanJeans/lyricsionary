@@ -181,3 +181,18 @@ describe('answers on their way', () => {
     expect(read('navigation/AppNavigator.tsx')).toContain("useDeferredValue(!isWide && status === 'open')");
   });
 });
+
+describe('the sidebar shows before the first question is made (LYR-534)', () => {
+  const source = readFileSync(join(__dirname, '../src/components/QuickQuiz.tsx'), 'utf8');
+
+  it('counts no words and makes no question until its skeleton is on screen', () => {
+    expect(source).toContain('if (!ready) return NONE_DUE;');
+    expect(source).toContain('if (!ready || folded || (current && entry)) return;');
+    expect(source).toContain('void afterPaint(() => {\n      if (live) setReady(true);');
+  });
+
+  it('shows a timed skeleton meanwhile', () => {
+    expect(source).toContain('ready ? body() : <QuizSkeleton />');
+    expect(source).toContain("useLoadTimer('Quick quiz')");
+  });
+});

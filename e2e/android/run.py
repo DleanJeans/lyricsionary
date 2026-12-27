@@ -440,6 +440,9 @@ def test_load():
     # Settings has no link of its own on the phone: the sidebar's cog opens it
     width, height = device.size()
     device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    # Leaving before the Quick quiz has its question would cut its loading times short
+    wait(r"I don't remember", 120)
+    device.screenshot('19-load-sidebar')
     tap(r'Settings', 30)
     wait(r'(?i)account', 90)
     time.sleep(10)
@@ -448,7 +451,7 @@ def test_load():
         # The app's own tab bar can say Books too: Settings' tabs are higher up
         device.tap_at(*min(find(tab), key=lambda n: n.center[1]).center)
         time.sleep(6)
-    device.screenshot('19-load-settings-books')
+    device.screenshot('20-load-settings-books')
     alive('the loading times')
     note_load_log()
 

@@ -27,6 +27,7 @@ import { isSettingsTab, SETTINGS_TAB_KEY, SETTINGS_TABS, settingsTabsAsPills, ty
 import { settingsBackTarget } from '../utils/settingsNav';
 import { useBooks } from '../store/useBooks';
 import { useSettingsTabAsk } from '../store/useSettingsTabAsk';
+import { startLoad } from '../utils/loadTimer';
 
 /** One group of settings in a card, with its title when the part inside doesn't have one */
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -106,13 +107,21 @@ export default function SettingsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
 
+  // The loading timer times a switch of tabs too, until the tab's cards are drawn
+  const selectTab = (next: SettingsTab) => {
+    if (next === tab) return;
+    const end = startLoad(`Settings, ${SETTINGS_TABS.find((t) => t.key === next)?.label} tab`);
+    setTab(next);
+    end();
+  };
+
   const version = Constants.expoConfig?.version;
   return (
     // Storage in Your data reads itself only while its sidebar is open; here, while Settings and its tab are shown
     <ShownStatus>
       <ScreenWrapper>
         <BackHeader title="Settings" onBack={back} />
-        <SettingsTabs selected={tab} onSelect={setTab} />
+        <SettingsTabs selected={tab} onSelect={selectTab} />
         <Pane shown={tab === 'general'}>
           <Section title="Account">
             <AccountCard />

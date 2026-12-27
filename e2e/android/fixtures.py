@@ -10,7 +10,7 @@ SONG_TITLE = 'Lied vom Testgarten'
 NEW_MARKER = 'Dies ist die zweite Fassung.'
 
 
-def make_epub(path, second=False, chapters=120, paragraphs=300):
+def make_epub(path, second=False, chapters=120, paragraphs=300, title=BOOK_TITLE):
     """A big German book. `second` is the same book with a paragraph more in each chapter, for a reimport."""
     names = [f'c{i}' for i in range(chapters)]
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -18,14 +18,14 @@ def make_epub(path, second=False, chapters=120, paragraphs=300):
         z.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         items = ''.join(f'<item id="{n}" href="{n}.xhtml" media-type="application/xhtml+xml"/>' for n in names)
         spine = ''.join(f'<itemref idref="{n}"/>' for n in names)
-        z.writestr('content.opf', f'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{BOOK_TITLE}</dc:title><dc:creator>Test Autor</dc:creator><dc:language>de</dc:language></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>')
+        z.writestr('content.opf', f'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Test Autor</dc:creator><dc:language>de</dc:language></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>')
         for i, name in enumerate(names):
-            title = FIRST_CHAPTER if i == 0 else f'Kapitel {i + 1}'
+            heading = FIRST_CHAPTER if i == 0 else f'Kapitel {i + 1}'
             body = [f'<p>{FIRST_SENTENCE}</p>'] if i == 0 else []
             body += [f'<p>Am Morgen {i} {p} liest die Frau ein Buch. Der Junge spielt mit dem Ball im Hof. Alle warten auf den Sommer.</p>' for p in range(paragraphs)]
             if second:
                 body.append(f'<p>{NEW_MARKER}</p>')
-            z.writestr(f'{name}.xhtml', f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1>{"".join(body)}</body></html>')
+            z.writestr(f'{name}.xhtml', f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{heading}</title></head><body><h1>{heading}</h1>{"".join(body)}</body></html>')
 
 
 def _word(index, context):
@@ -46,6 +46,24 @@ def song_storage():
         '@lyricsionary_words': json.dumps([_word(i, {'songId': 'song-1', 'songName': SONG_TITLE}) for i in range(20)]),
         # Books mode starts without the launch review, which would cover the screens
         '@lyricsionary_app_mode': 'books',
+    }
+
+
+# About the size of a real user's library, for the loading times
+LOAD_TITLE = 'Emulator Lastbuch'
+
+
+def load_storage():
+    """2,300 saved words and 116 songs, with the loading timer on and its list emptied."""
+    now = int(time.time() * 1000)
+    lines = [' '.join(f'wort{(line * 7 + i) % 900}' for i in range(7)) for line in range(40)]
+    songs = [{'id': f'song-{n}', 'songName': f'Testlied {n}', 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines[n % 10:] + lines[:n % 10]),
+              'originalLanguages': ['German'], 'translations': [], 'createdAt': now, 'updatedAt': now} for n in range(116)]
+    return {
+        '@lyricsionary_songs': json.dumps(songs),
+        '@lyricsionary_words': json.dumps([_word(i, {'songId': f'song-{i % 116}', 'songName': f'Testlied {i % 116}'}) for i in range(2300)]),
+        '@lyricsionary_load_timer': '1',
+        '@lyricsionary_load_log': '[]',
     }
 
 

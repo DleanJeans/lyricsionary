@@ -312,6 +312,47 @@ def test_reimport():
     alive('the Words screen with many saved words')
 
 
+def test_load():
+    """Loading times with a library of a real one's size, read from the app's own loading timer (Settings > Dev)."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'testbuch-last.epub')
+        fixtures.make_epub(path, chapters=22, paragraphs=225, title=fixtures.LOAD_TITLE)
+        device.adb('push', path, '/sdcard/Download/testbuch-last.epub')
+    shell('content call --uri content://media --method scan_volume --arg external_primary', check=False)
+    device.stop()
+    device.launch('lyricsionary://books')
+    tap(r'Import( EPUB)?')
+    pick_file('testbuch-last.epub')
+    tap(r'Import and open', 120)
+    wait(r'Chapters', 180)
+    time.sleep(5)
+    device.stop()
+    device.write_storage(fixtures.load_storage())
+    for _ in range(3):
+        device.stop()
+        device.launch('lyricsionary://books')
+        card = wait(rf'.*{fixtures.LOAD_TITLE}, Test Autor.*', 90)
+        time.sleep(15)
+        device.tap_at(*card.center)
+        wait(r'Chapters', 120)
+        time.sleep(8)
+    device.screenshot('18-load-book')
+    device.launch('lyricsionary://settings')
+    wait(r'(?i)account', 90)
+    time.sleep(10)
+    for tab in ('Books', 'General', 'Books'):
+        # The app's own tab bar can say Books too: Settings' tabs are higher up
+        device.tap_at(*min(wait(tab) and find(tab), key=lambda n: n.center[1]).center)
+        time.sleep(6)
+    device.screenshot('19-load-settings-books')
+    alive('the loading times')
+    device.stop()
+    log = json.loads(device.read_storage().get('@lyricsionary_load_log', '[]'))
+    assert log, 'the loading timer recorded nothing'
+    for entry in reversed(log):
+        note(f"{entry['label']}: {entry['ms'] / 1000:.1f} s")
+
+
 def crashes(log):
     """Lines of a native or JS crash of the app, or of it not responding."""
     found = []
@@ -332,13 +373,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport), ('load', test_load)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name == 'tabs' and name not in only:
+        if name in ('tabs', 'load') and name not in only:
             continue
         notes.clear()
         started = time.time()

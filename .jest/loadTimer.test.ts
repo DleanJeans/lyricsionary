@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@react-native-async-storage/async-storage', () => {
@@ -84,4 +85,10 @@ describe('loading timer (LYR-491)', () => {
     expect(loadWhen(at, at)).toBe('Today 1:05 PM');
     expect(loadWhen(at, new Date(2026, 11, 28).getTime())).toBe('27 Dec 1:05 PM');
   });
+});
+
+it('times a switch of Settings tabs', () => {
+  const screen = readFileSync('src/screens/SettingsScreen.tsx', 'utf8');
+  expect(screen).toContain('startLoad(`Settings, ${SETTINGS_TABS.find');
+  expect(screen).toContain('<SettingsTabs selected={tab} onSelect={selectTab} />');
 });

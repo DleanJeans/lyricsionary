@@ -337,7 +337,7 @@ def test_skills():
     for chip in find(r'All')[:1]:
         device.tap_at(*chip.center)
         time.sleep(3)
-    tap(r'Review all \d+', 60)
+    tap(r'Review 5', 60)
     time.sleep(5)
     progress = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
     answer = progress['options'][progress['answerIndex']]

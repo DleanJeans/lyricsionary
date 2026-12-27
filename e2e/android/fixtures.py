@@ -149,7 +149,6 @@ def synonym_storage():
 
 
 LEVEL_SONG = 'Chanson du test'
-# Not look-alikes: the guess is then filled in with the word itself
 LEVEL_WORD, LEVEL_MEANING = 'marteau', 'hammer'
 
 
@@ -164,8 +163,9 @@ def _skilled(word, meaning, points, line=None):
             'contexts': [{'context': line or f'voici {word} encore', 'definition': meaning, 'fromSong': bool(line), **song}]}
 
 
-def level_storage(average=False, points=0):
-    """One French word from A1, 500 words, in Meaning, and in the average too when asked: listed words, and one to answer (LYR-580)."""
+def level_storage(average=False, review=False):
+    """One French word from A1, 500 words, in Meaning, and in the average too when asked: listed words, and one to answer.
+    Only that one is due for a review; for a guess they all are, so the review asks how many and leaves the song open (LYR-580)."""
     now = int(time.time() * 1000)
     lines = ['le marteau tombe dans la nuit', 'le vent chante sur la colline', 'nous marchons vers la mer', 'et le jour revient']
     song = {'id': 'song-level', 'songName': LEVEL_SONG, 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines), 'originalLanguages': ['French'],
@@ -177,8 +177,9 @@ def level_storage(average=False, points=0):
     if average:
         # Listening stays at 0 without recordings, so Writing and Speaking make up for it: 499 + 749 + 749 of the 1,998 it takes
         rows += [_skilled(made_up(i), f'made-up meaning {i}', {'meaning': 100 if i < 499 - len(others) else 0, 'writing': 100, 'speaking': 100}) for i in range(748 - len(others))]
-    asked = _skilled(LEVEL_WORD, LEVEL_MEANING, {'meaning': points, **({'writing': 100, 'speaking': 100} if average else {})}, lines[0])
-    del asked['quiz']
+    asked = _skilled(LEVEL_WORD, LEVEL_MEANING, {'meaning': 25 if review else 0, **({'writing': 100, 'speaking': 100} if average else {})}, lines[0])
+    for word in [asked] if review else [asked, *rows]:
+        del word['quiz']
     listed = [] if average else [made_up(i) for i in range(499 - len(others))]
     return {
         '@lyricsionary_songs': json.dumps([song]),

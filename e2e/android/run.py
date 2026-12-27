@@ -404,6 +404,8 @@ def test_level():
         device.tap_at(*locate(fixtures.LEVEL_WORD))
         time.sleep(8)
         press('input', r'Your answer', 4)
+        # It starts with the word itself, for look-alikes
+        shell('input keyevent KEYCODE_MOVE_END ' + 'KEYCODE_DEL ' * (len(fixtures.LEVEL_WORD) + 2))
         shell(f'input text {fixtures.LEVEL_MEANING}')
         time.sleep(3)
         device.screenshot(f'{name}-typed')
@@ -422,7 +424,7 @@ def test_level():
 
     def review(name, count):
         device.stop()
-        device.write_storage(fixtures.level_storage(points=25))
+        device.write_storage(fixtures.level_storage(review=True))
         device.launch()
         time.sleep(20)
         press('review', r'Review mode.*', 12)
@@ -433,6 +435,10 @@ def test_level():
         at = low(answer.split()[0])
         assert at, f'"{answer}" not read off the screen'
         device.tap_at(*at)
+        time.sleep(3)
+        check = low('Check')
+        assert check, 'no Check to press'
+        device.tap_at(*check)
         time.sleep(5)
         device.screenshot(f'{name}-answered')
         for _ in range(3):

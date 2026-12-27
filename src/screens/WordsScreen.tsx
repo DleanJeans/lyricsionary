@@ -340,14 +340,74 @@ const openWord: typeof openWordDetails = (params, options) => {
   return openWordDetails(params, options);
 };
 
-// Saved's list: the level bar and the level card scroll away with the words, and only the filter row stays
-// docked (LYR-492). The row is the list's first item, held at the top. Both read their content from context,
-// so a filter change redraws them without redrawing the list
+// Saved's list: the level bar, the level card and the filter row all scroll away with the words (LYR-492).
+// The first two come back at the top of the list; the filter row slides back as soon as you scroll up, as a
+// second copy drawn over the list. Not a sticky header: on Android that one still measures and takes touches
+// where it was before it stuck, so its menus opened off screen. Both read their content from context, so a
+// filter change redraws them without redrawing the list
 const SavedHeaderContext = React.createContext<{ stats: React.ReactNode; tools: React.ReactNode }>({ stats: null, tools: null });
-const SavedStats = () => <>{React.useContext(SavedHeaderContext).stats}</>;
-const SavedTools = () => <>{React.useContext(SavedHeaderContext).tools}</>;
-const TOOLS_ROW = { id: 'words-tools-row' } as const;
-const STICKY_TOOLS = [1];
+
+/** The copy of the filter row: not drawn while the row in the list is in place, else slid out of sight or in */
+type Docked = 'off' | 'hidden' | 'shown';
+/** How far the list is scrolled, how tall it is, and where the current scroll direction was last measured from */
+interface Dock { y: number; mark: number; stats: number; content: number; list: number; show: (docked: Docked | ((was: Docked) => Docked)) => void }
+/** Scrolling this far one way hides or shows the row, so a finger's wobble doesn't */
+const DOCK_TURN = 8;
+const updateDock = (dock: Dock) => {
+  // A list that got shorter doesn't always report that it moved back, and a bounce past the end isn't a turn
+  const y = Math.min(dock.y, Math.max(0, dock.content - dock.list));
+  const turned = Math.abs(y - dock.mark) > DOCK_TURN ? (y < dock.mark ? 'shown' : 'hidden') : null;
+  if (turned) dock.mark = y;
+  if (!(dock.stats > 0 && y > dock.stats)) dock.show('off');
+  else dock.show((was) => turned ?? (was === 'off' ? 'hidden' : was));
+};
+
+function SavedHeader({ dock }: { dock: Dock }) {
+  const { stats, tools } = React.useContext(SavedHeaderContext);
+  return (
+    <>
+      <View
+        onLayout={(e) => {
+          const { height } = e.nativeEvent.layout;
+          if (height > 0) dock.stats = height;
+          updateDock(dock);
+        }}
+      >
+        {stats}
+      </View>
+      {tools}
+    </>
+  );
+}
+
+/** The copy of the filter row over the list. It keeps its own state, so docking doesn't redraw the screen */
+function DockedTools({ dock }: { dock: Dock }) {
+  const { tools } = React.useContext(SavedHeaderContext);
+  const [docked, setDocked] = useState<Docked>('off');
+  const [height, setHeight] = useState(0);
+  const slide = useRef(new Animated.Value(0)).current;
+  React.useLayoutEffect(() => {
+    dock.show = setDocked;
+    updateDock(dock);
+    return () => { dock.show = () => {}; };
+  }, [dock]);
+  React.useEffect(() => {
+    if (docked === 'off') return slide.setValue(0);
+    // Not the native driver: with it, Android measures the row where it was, and menus open off screen
+    Animated.timing(slide, { toValue: docked === 'shown' ? 1 : 0, duration: 180, useNativeDriver: false }).start();
+  }, [docked, slide]);
+  if (docked === 'off') return null;
+  return (
+    <Animated.View
+      style={[styles.dockedTools, { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [-(height || 400), 0] }) }] }]}
+      pointerEvents={docked === 'shown' ? 'auto' : 'none'}
+      aria-hidden={docked !== 'shown'}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
+      {tools}
+    </Animated.View>
+  );
+}
 
 export default function WordsScreen() {
   usePerfRender('Words screen');
@@ -1341,7 +1401,7 @@ export default function WordsScreen() {
     return map;
   }, [rowUndoOn, pendingDeletions, undoPausedId, foldingIds, handleUndo, handleUndoHover]);
   const oneLanguage = selectedLanguages.length === 1;
-  const savedRows = React.useMemo(() => [TOOLS_ROW, ...stableSearchedWords], [stableSearchedWords]);
+  const dock = useRef<Dock>({ y: 0, mark: 0, stats: 0, content: 0, list: 0, show: () => {} }).current;
   const noMatches = (
       <EmptyState
         icon="search-outline"
@@ -1378,18 +1438,30 @@ export default function WordsScreen() {
     )
   ) : sourceWords.length === 0 ? noMatches : (
     <FlatList
-      data={savedRows}
+      data={stableSearchedWords}
       keyExtractor={(item) => item.id}
       extraData={[selecting ? selectedIds : showLyricLines, rowUndos, oneLanguage]}
-      // The level bar and card scroll away; the filter row (the first item) stays at the top
-      ListHeaderComponent={SavedStats}
-      stickyHeaderIndices={STICKY_TOOLS}
+      // The level bar, card and filter row scroll away; DockedTools brings the row back on the way up
+      ListHeaderComponent={<SavedHeader dock={dock} />}
+      onScroll={(e) => {
+        dock.y = e.nativeEvent.contentOffset.y;
+        updateDock(dock);
+      }}
+      scrollEventThrottle={16}
+      onContentSizeChange={(_, height) => {
+        dock.content = height;
+        updateDock(dock);
+      }}
+      onLayout={(e) => {
+        const { height } = e.nativeEvent.layout;
+        if (height > 0) dock.list = height;
+        updateDock(dock);
+      }}
       ListFooterComponent={stableSearchedWords.length === 0 ? noMatches : null}
       renderItem={({ item, index }) => {
-        if (!('word' in item)) return <SavedTools />;
         // A table's box is drawn row by row, so it starts under the docked row rather than around the whole list
         const boxed = (row: React.ReactElement) => savedAsTable
-          ? <View style={[styles.tableBox, index === 1 && tableSkills !== 'columns' && styles.tableBoxFirst, index === savedRows.length - 1 && styles.tableBoxLast]}>{row}</View>
+          ? <View style={[styles.tableBox, index === 0 && tableSkills !== 'columns' && styles.tableBoxFirst, index === stableSearchedWords.length - 1 && styles.tableBoxLast]}>{row}</View>
           : row;
         const card = (
           <WordCard
@@ -1444,7 +1516,7 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [savedRows, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
+  ), [stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos]);
 
   const savedStats = sourceWords.length > 0 && (
     <>
@@ -1618,7 +1690,7 @@ export default function WordsScreen() {
         </View>}
         </>
       ) : null}
-      {openedViews.has('saved') && <View style={[styles.viewPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}><SavedHeaderContext.Provider value={{ stats: savedStats, tools: savedTools }}>{savedList}</SavedHeaderContext.Provider></View>}
+      {openedViews.has('saved') && <View style={[styles.viewPane, styles.savedPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}><SavedHeaderContext.Provider value={{ stats: savedStats, tools: savedTools }}>{savedList}{sourceWords.length > 0 && <DockedTools dock={dock} />}</SavedHeaderContext.Provider></View>}
       {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
@@ -1762,8 +1834,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // Opaque, so the words pass under it
+  savedPane: { overflow: 'hidden' },
+  // Opaque, so the words pass under the docked copy
   savedTools: { backgroundColor: Colors.background },
+  dockedTools: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   levelFilterDot: { width: 8, height: 8, borderRadius: 4 },
   filterRow: {
     flexDirection: 'row',

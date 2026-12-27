@@ -108,15 +108,23 @@ def test_screens():
         wait(shows, 60)
         device.screenshot(name)
         alive(name)
-    # LYR-492: the level bar and card scroll away, and the docked filter row still shows and still opens its menu
+    # LYR-492: the filter row scrolls away on the way down and comes back on the way up, and still opens its menus
     width, height = device.size()
     device.swipe(width // 2, height * 3 // 4, width // 2, height // 4, 300)
     time.sleep(3)
     device.screenshot('03-words-scrolled')
-    tap(r'(?s).*Filters.*')
-    wait(r'(?is).*(show only|recently saved).*', 30)
-    device.screenshot('03-words-filters')
-    device.back()
+    device.swipe(width // 2, height // 2, width // 2, height * 6 // 10, 600)
+    time.sleep(3)
+    device.screenshot('03-words-scrolled-back')
+    # Tapped as a finger does, moving a little: a button that measures itself in the wrong place drops such a tap
+    for button, shows, name in ((r'(?s).*Filters.*', r'(?is).*show only.*', '03-words-filters'),
+                                (r'(?s).*(All songs|Filter by song).*', r'(?is).*words from a song.*', '03-words-songs')):
+        x, y = wait(button, 30).center
+        device.swipe(x, y, x + 8, y + 8, 90)
+        wait(shows, 30)
+        device.screenshot(name)
+        device.back()
+        time.sleep(2)
     alive('the scrolled Words list')
     device.launch('lyricsionary://songs')
     tap(rf'.*{fixtures.SONG_TITLE}.*')

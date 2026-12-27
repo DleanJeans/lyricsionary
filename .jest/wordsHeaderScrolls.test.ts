@@ -8,8 +8,10 @@ describe('Words Saved list header', () => {
   const screen = read('screens/WordsScreen.tsx');
 
   it('scrolls the level bar away and docks the filter row', () => {
-    expect(screen).toContain('ListHeaderComponent={SavedStats}');
-    expect(screen).toContain('stickyHeaderIndices={STICKY_TOOLS}');
+    expect(screen).toContain('ListHeaderComponent={<SavedHeader dock={dock} />}');
+    expect(screen).toContain('<DockedTools dock={dock} />');
+    // A sticky header on Android measures where it was before it stuck, so menus opened off screen
+    expect(screen).not.toContain('stickyHeaderIndices=');
     expect(screen.slice(screen.indexOf('const savedStats ='), screen.indexOf('const savedTools ='))).toContain('<LevelBar');
     expect(screen.slice(screen.indexOf('const savedTools ='))).toContain('styles.filterRow');
   });

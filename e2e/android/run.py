@@ -269,8 +269,6 @@ def guess_shots(where, name, answer):
     shell(f'input text {answer}')
     time.sleep(3)
     device.screenshot(f'{name}-guess-keyboard')
-    # The other tests run without animations; this film is to show the guess moving into its result
-    shell('settings put global animator_duration_scale 1')
     film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', f'/sdcard/{name}.mp4'])
     time.sleep(3)
     tap(r'Check answer')
@@ -279,7 +277,6 @@ def guess_shots(where, name, answer):
     film.wait(timeout=60)
     time.sleep(2)
     device.adb('pull', f'/sdcard/{name}.mp4', os.path.join(device.OUT, f'{name}.mp4'))
-    shell('settings put global animator_duration_scale 0')
     device.screenshot(f'{name}-result')
     wait(r'(?s).*Look up.*', 30)
     alive(f'the guess in a {where}')
@@ -292,6 +289,13 @@ def test_panel():
         words = json.loads(device.read_storage()['@lyricsionary_words'])
         device.write_storage({'@lyricsionary_words': json.dumps([w for w in words if w['word'] != 'Hund'] + [fixtures.guess_word()])})
 
+    def animations(scale):
+        for setting in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
+            shell(f'settings put global {setting} {scale}')
+
+    # The other tests run without animations. This one films the guess moving into its result, and the app
+    # reads reduced motion as it starts, so they go on before it launches
+    animations(1)
     fresh_guess()
     device.launch('lyricsionary://books')
     open_book()
@@ -302,6 +306,7 @@ def test_panel():
     time.sleep(5)
     guess_shots('song', '31-panel-song', 'cat')
     device.stop()
+    animations(0)
 
 
 def test_tabs():

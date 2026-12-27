@@ -38,6 +38,6 @@ describe('Explain in Google query and tab', () => {
 describe('Open in new tab on web', () => {
   it('labels the action and opens a browser tab on web', () => {
     expect(screen).toContain("isWebApp ? 'Open in new tab' : 'Open in Web tab'");
-    expect(screen).toMatch(/window\.open\(currentUrl\.replace\('igu=1&', ''\), '_blank', 'noopener'\)/);
+    expect(screen).toMatch(/window\.open\(shownUrl\.replace\('igu=1&', ''\), '_blank', 'noopener'\)/);
   });
 });

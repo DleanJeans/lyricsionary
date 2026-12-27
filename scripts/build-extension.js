@@ -192,6 +192,18 @@ function manifestFor(browser, version) {
         ],
         run_at: 'document_idle',
       },
+      // Tells the app where its Word Editor's frame is, for "Open in new tab"
+      {
+        matches: [
+          'https://*.wiktionary.org/*',
+          'https://www.google.com/*',
+        ],
+        js: [
+          'frame-url.js',
+        ],
+        all_frames: true,
+        run_at: 'document_start',
+      },
     ],
   };
   if (browser === 'firefox') {

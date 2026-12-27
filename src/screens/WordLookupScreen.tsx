@@ -1474,6 +1474,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
                 }
               }
             }}
+            {...(isWebApp && {
+              onFrameUrl: (page: { url: string; title: string }) => {
+                setPageUrl(page.url);
+                setPageTitle(page.title);
+              },
+            })}
             onLoadStart={() => {
               setLoading(true);
               setScrapedIpaResults([]);
@@ -1522,12 +1528,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
   const openInWebTab = () => {
     setMenuOpen(false);
-    if (!currentUrl) return;
+    if (!shownUrl) return;
     if (isWebApp && typeof window !== 'undefined') {
-      window.open(currentUrl.replace('igu=1&', ''), '_blank', 'noopener');
+      window.open(shownUrl.replace('igu=1&', ''), '_blank', 'noopener');
       return;
     }
-    setWebUrl(currentUrl);
+    setWebUrl(shownUrl);
     navigation.navigate('Web');
   };
 

@@ -17,6 +17,8 @@ A toolbar button that sends the lyrics on the page you're viewing to the Lyricsi
   Without the extension (or with a version before 0.3.0) the Editor falls back to opening DeepL in a tab to copy from.
   Write mode on the web is locked until the extension answers and its bridge can reach `background.js` (0.3.1+ says so;
   after the extension is updated or reloaded, the app's tab must be reloaded to connect again).
+- **Word Editor's Open in new tab**: the web app can't read where its Wiktionary or Google frame has got to, so `frame-url.js`
+  tells it, and the page on screen opens rather than the word's entry. Without the extension (before 0.8.0) the entry opens.
 - `app-bridge.js` runs only on the app's site (and localhost) and hands the song to the page with `postMessage`;
   the app takes it in `src/hooks/useExtensionImport.ts`. Nothing leaves your browser.
 

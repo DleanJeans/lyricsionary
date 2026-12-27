@@ -65,6 +65,14 @@ function record(label: string, ms: number) {
   finished.notify(entry);
 }
 
+/** Times one part of a longer wait, which gets its own line in the list only if it took long enough */
+export async function timeLoadPart<T>(label: string, work: Promise<T>): Promise<T> {
+  const since = now();
+  const result = await work;
+  record(label, now() - since);
+  return result;
+}
+
 /**
  * Starts timing `label`; the returned call ends it. `drop` ends it without a time, for a wait left for
  * another one before it was over. Timed whether the timer is on or not, since the setting is still being

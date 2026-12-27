@@ -70,6 +70,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const FOCUS_HINT_KEY = '@lyricsionary_read_focus_hint';
 import { makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { loadBookText } from '../services/bookText';
+import { timeLoadPart } from '../utils/loadTimer';
 import { downloadBook, useDriveBooks } from '../services/driveBooks';
 import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { ctxForWords } from '../utils/lineLanguage';
@@ -339,7 +340,8 @@ export default function ReadScreen() {
     }
     // Read once the reimport is done, and opened at the place it moved to
     if (reimporting) return;
-    loadBookText(bookId)
+    // Its own line in the loading timer, so a slow open shows how much was reading and how much drawing
+    timeLoadPart('Opening a book, reading its text', loadBookText(bookId))
       .then((loaded) => {
         if (cancelled) return;
         if (!loaded) setLoadError("This book's text isn't on this device.");

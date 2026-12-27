@@ -5,7 +5,7 @@ vi.mock('@react-native-async-storage/async-storage', () => {
   return { default: { getItem: vi.fn(async (k: string) => kept.get(k) ?? null), setItem: vi.fn(async (k: string, v: string) => void kept.set(k, v)) } };
 });
 
-import { clearLoadLog, LOAD_LOG_MAX, loadLog, loadReport, loadSeconds, loadWhen, onLoadFinished, setLoadTimerOn, startLoad } from '../src/utils/loadTimer';
+import { clearLoadLog, LOAD_LOG_MAX, loadLog, loadReport, loadSeconds, loadWhen, onLoadFinished, setLoadTimerOn, startLoad, timeLoadPart } from '../src/utils/loadTimer';
 
 describe('loading timer (LYR-491)', () => {
   beforeEach(() => {
@@ -31,6 +31,14 @@ describe('loading timer (LYR-491)', () => {
     expect(seen).toEqual(['Opening a book 2.0 s']);
     expect(loadLog().map((e) => e.label)).toEqual(['Opening a book']);
     expect(loadReport('Loading times')).toContain('Opening a book · 2.0 s');
+  });
+
+  it('times one part of a longer wait, leaving out a flicker', async () => {
+    await timeLoadPart('quick', Promise.resolve(1));
+    const read = timeLoadPart('Opening a book, reading its text', new Promise((r) => setTimeout(() => r('text'), 700)));
+    wait(700);
+    expect(await read).toBe('text');
+    expect(loadLog().map((e) => `${e.label} ${loadSeconds(e.ms)}`)).toEqual(['Opening a book, reading its text 0.7 s']);
   });
 
   it('counts two spinners for one thing as one wait', () => {

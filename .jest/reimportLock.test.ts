@@ -29,7 +29,7 @@ describe("A book doesn't open while it's being reimported (LYR-468)", () => {
   it('shows no page in the reader, for every other way into it', () => {
     const reader = read('src/screens/ReadScreen.tsx');
     expect(reader).toContain('if (!reimporting && !route.params?.peek');
-    expect(reader).toMatch(/if \(reimporting\) return;\s*loadBookText\(bookId\)/);
+    expect(reader).toMatch(/if \(reimporting\) return;[^;]*?loadBookText\(bookId\)/);
     expect(reader).toContain('if (reimporting) {');
   });
 });

@@ -37,8 +37,13 @@ const ETC_BREAK = new RegExp(
   'u',
 );
 
-/** A sentence cut after each "etc." a capital follows; books imported before this kept the two as one */
-export const splitAfterEtc = (sentence: string): string[] => sentence.split(ETC_BREAK);
+/**
+ * A sentence cut after each "etc." a capital follows; books imported before this kept the two as one. A sentence
+ * without any of the abbreviations is left alone before the pattern runs: it looks behind every character, which
+ * made up much of reading a long book's text on the phone
+ */
+export const splitAfterEtc = (sentence: string): string[] =>
+  sentence.includes('tc.') || sentence.includes('sw.') || sentence.includes('cc.') ? sentence.split(ETC_BREAK) : [sentence];
 
 /** A stored book's text with those run-on sentences cut apart, as today's import would have them */
 export function resplitBookText(text: BookText): BookText {

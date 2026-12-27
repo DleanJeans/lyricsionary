@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { resplitBookText, splitSentences, trimRunOnContext } from '../src/utils/books/sentences';
+import { resplitBookText, splitAfterEtc, splitSentences, trimRunOnContext } from '../src/utils/books/sentences';
 import { countBookWords, EpubError, hashBytes, parseEpub, resolvePath, xhtmlParagraphs } from '../src/utils/books/epub';
 import { counterpartTab, modeOfTab, tabInMode } from '../src/utils/appMode';
 import { wordsToPreload } from '../src/hooks/useBookPreload';
@@ -226,5 +226,14 @@ describe('the books store', () => {
     expect(useBooks.getState().books).toHaveLength(1);
     await useBooks.getState().deleteBook('book-1');
     expect(savedCovers.has('book-1')).toBe(false);
+  });
+});
+
+describe('cutting a stored sentence after "etc."', () => {
+  it('cuts after each of the abbreviations and leaves other sentences whole', () => {
+    expect(splitAfterEtc('Äpfel usw. Dann gehen wir.')).toEqual(['Äpfel usw.', 'Dann gehen wir.']);
+    expect(splitAfterEtc('Mele ecc. Poi andiamo.')).toEqual(['Mele ecc.', 'Poi andiamo.']);
+    expect(splitAfterEtc('Etc. Puis on part.')).toEqual(['Etc.', 'Puis on part.']);
+    expect(splitAfterEtc('Il part. Elle reste.')).toEqual(['Il part. Elle reste.']);
   });
 });

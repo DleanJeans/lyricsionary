@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FRAME_PADDING_DEFAULT } from '../utils/framePadding';
 import { perfMark } from '../utils/perfLog';
+import { pointsEarned } from '../utils/earnedPoints';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { GOOGLE_SEARCH_URL } from '../constants/urls';
@@ -836,6 +837,7 @@ export const useStore = create<AppState>((set, get) => ({
     perfMark('answer saved');
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds);
     const answered = withWordEvent(before, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
+    pointsEarned({ before: [before] });
     await get().updateWordEntry(id, { ...after, ...answered });
     const saved = get().words.find((w) => w.id === id);
     void logReviewAnswer({ ...logItem(before, now, correct, quizType, hinted), points: saved ? pointsMoved(before, saved) : undefined });
@@ -851,6 +853,7 @@ export const useStore = create<AppState>((set, get) => ({
     const kept = replaces === undefined ? before.history : before.history?.filter((e) => e.at !== replaces);
     const answered = withWordEvent({ ...before, history: kept }, answerEvent({ at: now, kind: 'meaning', correct: points > 0, type: points === 50 ? 'meaning' : undefined, meaningKey: meaning }));
     const words = get().words.map((w) => (w.id === id ? withScoreLevel({ ...w, ...(points ? skillsForGuess(w, points, now, meaning) : {}), ...answered }) : w));
+    pointsEarned({ before: [before] });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     if (replaces === undefined) await get().recordActivity({ answers: 1 });
@@ -863,6 +866,7 @@ export const useStore = create<AppState>((set, get) => ({
     const now = Date.now();
     const type = sayItType(before, now);
     const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type, hinted: hints > 0, hints, meaningKey: askedMeaningKey(before, type) }));
+    pointsEarned({ before: [before] });
     await get().updateWordEntry(id, { ...sayItChanges(before, hints, now), ...answered });
   },
 
@@ -872,6 +876,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before || sayLineEarn(before, now).earn !== 'points') return;
     const { changes, type } = wordSaidChanges(before, now);
     const answered = withWordEvent(before, answerEvent({ at: now, kind: 'meaning', correct: true, type, meaningKey: askedMeaningKey(before, type) }));
+    pointsEarned({ before: [before] });
     await get().updateWordEntry(id, { ...changes, ...answered });
     void logReviewAnswer({ ...logItem(before, now, true, type), points: pointsMoved(before, { ...before, ...changes }) });
     await get().recordActivity({ answers: 1 });
@@ -888,6 +893,7 @@ export const useStore = create<AppState>((set, get) => ({
       return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), ...answered });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
+    pointsEarned({ before: get().words.filter((w) => byId.has(w.id)) });
     set({ words });
     for (const w of words) {
       const was = before.get(w.id);
@@ -921,6 +927,7 @@ export const useStore = create<AppState>((set, get) => ({
       return withScoreLevel({ ...w, ...skills, ...withWordEvent(w, { at: now, boost }) });
     });
     if (!before.length) return [];
+    pointsEarned({ before });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
     return before;
@@ -939,6 +946,7 @@ export const useStore = create<AppState>((set, get) => ({
       return withScoreLevel({ ...w, ...skills, ...withWordEvent(w, { at: now, boost }) });
     });
     if (!changed) return;
+    pointsEarned({ before: get().words.filter((w) => wanted.has(w.id)) });
     set({ words });
     await persist(WORDS_KEY, () => JSON.stringify(words));
   },

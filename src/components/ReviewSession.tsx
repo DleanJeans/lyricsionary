@@ -5,7 +5,7 @@ import SliderTrack from './SliderTrack';
 import ReviewSkillsStrip from './ReviewSkillsStrip';
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, unduckQuizSong } from '../services/music';
 import { songModeOn, songModeOnNow } from '../services/spotify';
 import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
@@ -77,7 +77,8 @@ import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, QUIZ_GAP, type AnsweredVerdict, type PickCheck } from './WordQuiz';
 import { type AnswerDetails, type Song, type WordEntry } from '../types';
-import { QuizResumedContext } from '../hooks/useAnswerTimer';
+import { QuizAwayContext, QuizResumedContext } from '../hooks/useAnswerTimer';
+import { holdLevelsForReview } from '../utils/earnedPoints';
 import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
@@ -1197,6 +1198,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   }, [preview, finished, onClose]);
   // Each round's first tries are saved as one past review (Review history); a new round, once this one is done, starts another
   const roundRunning = !!session && !preview && !finished;
+  // A new level reached half way is celebrated on Review done (LYR-580); a warm-up has none, so its levels show at once
+  const away = useRef(false);
+  away.current = useContext(QuizAwayContext);
+  const askedLanguages = [...new Set(items.map((it) => languageKey(it.entry.language)))].sort().join('|');
+  const levelsWait = roundRunning && !onDone;
+  useEffect(() => {
+    if (!levelsWait) return;
+    return holdLevelsForReview({ languages: new Set(askedLanguages.split('|')), shown: () => !away.current && (!inline || currentScreenName() === 'Learn') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [levelsWait, askedLanguages]);
   useEffect(() => {
     if (!roundRunning) return;
     beginReviewLog();

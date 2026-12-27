@@ -35,6 +35,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | streaks | Only when named: the Streak calendar's language buttons, tapped there and back (LYR-577) |
 | linemenu | Only when named: a held translation opens the line menu clear of the line and the system's buttons, and the lyrics come back where they were (LYR-585) |
 | press | Only when named, and nightly (with streaks): every button Android can list on the main screens, up to 40 minutes (LYR-578) |
+| level | Only when named: a new CEFR level after a guess in a song, at Review done, and of the average, without and with motion, to look at (LYR-580) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

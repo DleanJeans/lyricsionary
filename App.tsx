@@ -1,6 +1,7 @@
 import { loadPerfOn, perfMark, perfTime, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
 import { initLoadTimer } from './src/utils/loadTimer';
+import LevelUpHost from './src/components/LevelUpHost';
 import LoadTimerPopup from './src/components/LoadTimerPopup';
 void initLoadTimer();
 import React, { useEffect, useRef, useState } from 'react';
@@ -570,6 +571,7 @@ function AppContent() {
         </NavigationContainer>
         <BackToQuizPill />
         <LoadTimerPopup />
+        <LevelUpHost />
         </View>
         <CoverShrinker />
       </SafeAreaProvider>

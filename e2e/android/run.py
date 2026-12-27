@@ -422,6 +422,113 @@ def test_linemenu():
     device.write_storage({'@lyricsionary_songs': kept['@lyricsionary_songs']})
 
 
+def test_level():
+    """LYR-580: a new CEFR level after a guess (a banner), at Review done, and of the average (a staircase), to look at. Only runs when named."""
+    keys = ('@lyricsionary_songs', '@lyricsionary_words', '@lyricsionary_known_lists', '@lyricsionary_levels_reached')
+    device.stop()
+    kept = device.read_storage()
+    spots = {}
+
+    def press(key, pattern, pause):
+        # With motion on, Android can't read the screen, so the second pass taps where the first one did
+        if key not in spots:
+            spots[key] = wait(pattern, 60).center
+        device.tap_at(*spots[key])
+        time.sleep(pause)
+
+    def shoot(name, count):
+        started = time.time()
+        for i in range(count):
+            device.screenshot(f'{name}-{i:02d}')
+        note(f'{name}: {count} pictures in {time.time() - started:.1f} s')
+
+    def reached():
+        device.stop()
+        return json.loads(device.read_storage().get('@lyricsionary_levels_reached', '{}'))
+
+    def guess(name, count, average):
+        device.stop()
+        device.write_storage(fixtures.level_storage(average))
+        device.launch()
+        time.sleep(20)
+        device.launch('lyricsionary://songs')
+        time.sleep(8)
+        press('song', rf'.*{fixtures.LEVEL_SONG}.*', 10)
+        device.tap_at(*locate(fixtures.LEVEL_WORD))
+        time.sleep(8)
+        press('input', r'Your answer', 4)
+        # It starts with the word itself, for look-alikes
+        shell('input keyevent KEYCODE_MOVE_END ' + 'KEYCODE_DEL ' * (len(fixtures.LEVEL_WORD) + 2))
+        shell(f'input text {fixtures.LEVEL_MEANING}')
+        time.sleep(3)
+        device.screenshot(f'{name}-typed')
+        press('check', r'Check answer', 0)
+        shoot(name, count)
+        alive(name)
+        levels = reached()
+        note(f'{name}: {levels}')
+        assert levels.get('french|meaning') == 1, f'no new level after the guess: {levels}'
+        assert ('french|average' in levels) == average, f'the average: {levels}'
+
+    def low(word):
+        """The lowest place the word is drawn, or None: an option, not the line above it."""
+        places = [(x, y) for text, x, y in device.words_on_screen() if word.lower() in text.lower()]
+        return max(places, key=lambda p: p[1]) if places else None
+
+    def review(name, count):
+        device.stop()
+        device.write_storage(fixtures.level_storage(review=True))
+        device.launch()
+        time.sleep(20)
+        press('review', r'Review mode.*', 12)
+        device.screenshot(f'{name}-quiz')
+        quiz = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
+        answer = quiz['options'][quiz['answerIndex']]
+        note(f'{name}: asked for "{answer}"')
+        at = low(answer.split()[0])
+        assert at, f'"{answer}" not read off the screen'
+        device.tap_at(*at)
+        time.sleep(3)
+        press('pick', r'Check.*', 5)
+        device.screenshot(f'{name}-answered')
+        # Finish may first scroll to what's further down, so the second pass presses it as often as the first
+        if 'finishes' not in spots:
+            spots['finishes'] = 0
+            while find(r'See results') and spots['finishes'] < 4:
+                press('finish', r'See results', 0)
+                shoot(f'{name}-{spots["finishes"]}', count)
+                time.sleep(3)
+                spots['finishes'] += 1
+        else:
+            for i in range(spots['finishes']):
+                press('finish', '', 0)
+                shoot(f'{name}-{i}', count)
+        alive(name)
+        levels = reached()
+        note(f'{name}: {levels}')
+        assert levels.get('french|meaning') == 1, f'no new level at Review done: {levels}'
+
+    try:
+        for motion in (0, 1):
+            # The app reads reduced motion from this setting as it starts
+            shell(f'settings put global transition_animation_scale {motion}')
+            kind = 'moving' if motion else 'still'
+            for run, check in ((f'60-guess-{kind}', lambda n: guess(n, 14 if motion else 5, False)),
+                               (f'61-average-{kind}', lambda n: guess(n, 18 if motion else 5, True)),
+                               (f'62-review-{kind}', lambda n: review(n, 14 if motion else 3))):
+                try:
+                    check(run)
+                except Exception as error:
+                    device.screenshot(f'{run}-failed')
+                    note(f'❌ {run}: {error}')
+                    spots.setdefault('failed', []).append(run)
+        assert 'failed' not in spots, f'{spots.get("failed")}'
+    finally:
+        shell('settings put global transition_animation_scale 0')
+        device.stop()
+        device.write_storage({key: kept.get(key, '[]' if key.endswith(('songs', 'words')) else '{}') for key in keys})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -918,13 +1025,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level') and name not in only:
             continue
         notes.clear()
         started = time.time()

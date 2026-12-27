@@ -11,6 +11,7 @@ import { openWordDetails } from '../navigation/embeddedLookup';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
+import { pointsEarned } from '../utils/earnedPoints';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
 import { useLoadTimer } from '../utils/loadTimer';
 import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
@@ -250,7 +251,10 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     const correct = picked === item.quiz.answerIndex;
     const meaning = item.target?.answer;
     setAsked({ item, answer: { picked, before: skillScores(entry) } });
-    setGiven(withGiven(given, saved, { ...entry, ...answerChanges(entry, item.kind, correct, Date.now(), 1, false, item.typeId, meaning) }));
+    const after = { ...entry, ...answerChanges(entry, item.kind, correct, Date.now(), 1, false, item.typeId, meaning) };
+    setGiven(withGiven(given, saved, after));
+    // A new level shows with the answer, even with a review open beside the sidebar (LYR-580)
+    pointsEarned({ before: [saved], after: [after], apart: true });
     saveAfterPaint(() => {
       const { recordQuizAnswer, boostLineMeaning, words: all } = useStore.getState();
       // A line's other saved words get their share for filling its gap, as in Review

@@ -258,31 +258,49 @@ def test_drag():
     device.back()
 
 
-def guess_shots(where, name):
-    """Taps the saved word and films its card's guess, then with the keyboard up."""
+def guess_shots(where, name, answer):
+    """Taps the saved word and films its card's guess, with the keyboard up, then the answer moving into its result."""
     device.tap_at(*locate('Hund'))
     wait(r'(?s).*Skip.*', 60)
     time.sleep(3)
     device.screenshot(f'{name}-guess')
     tap(r'Your answer')
     time.sleep(4)
+    shell(f'input text {answer}')
+    time.sleep(3)
     device.screenshot(f'{name}-guess-keyboard')
+    # The other tests run without animations; this film is to show the guess moving into its result
+    shell('settings put global animator_duration_scale 1')
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', f'/sdcard/{name}.mp4'])
+    time.sleep(3)
+    tap(r'Check answer')
+    time.sleep(5)
+    shell('pkill -INT screenrecord', check=False)
+    film.wait(timeout=60)
+    time.sleep(2)
+    device.adb('pull', f'/sdcard/{name}.mp4', os.path.join(device.OUT, f'{name}.mp4'))
+    shell('settings put global animator_duration_scale 0')
+    device.screenshot(f'{name}-result')
+    wait(r'(?s).*Look up.*', 30)
     alive(f'the guess in a {where}')
 
 
 def test_panel():
-    """LYR-537: the word card pulled all the way up to guess covers the header, to look at."""
-    device.stop()
-    words = json.loads(device.read_storage()['@lyricsionary_words'])
-    device.write_storage({'@lyricsionary_words': json.dumps([w for w in words if w['word'] != 'Hund'] + [fixtures.guess_word()])})
+    """LYR-537: the word card pulled all the way up to guess covers the header, to look at. A right and a wrong answer."""
+    def fresh_guess():
+        device.stop()
+        words = json.loads(device.read_storage()['@lyricsionary_words'])
+        device.write_storage({'@lyricsionary_words': json.dumps([w for w in words if w['word'] != 'Hund'] + [fixtures.guess_word()])})
+
+    fresh_guess()
     device.launch('lyricsionary://books')
     open_book()
-    guess_shots('book', '30-panel-book')
-    device.stop()
+    guess_shots('book', '30-panel-book', 'dog')
+    fresh_guess()
     device.launch('lyricsionary://songs')
     tap(rf'.*{fixtures.SONG_TITLE}.*')
     time.sleep(5)
-    guess_shots('song', '31-panel-song')
+    guess_shots('song', '31-panel-song', 'cat')
     device.stop()
 
 

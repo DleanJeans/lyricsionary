@@ -20,7 +20,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | phrase | A phrase dragged across loses a word when it's held, and gets it back (LYR-471) |
 | frame | A word at the page margin is tapped, to look at its frame (LYR-463) |
 | drag | A drag across justified words to a line's end and past it, to look at their frames (LYR-498) |
-| panel | The word card asking to guess, in a book and a song, keyboard down and up, to look at (LYR-537) |
+| panel | The word card asking to guess, in a book and a song, keyboard down and up, then a right and a wrong answer moving into the result, filmed (LYR-537) |
 | tabs | Only when named: films switching between Books and Snippets (`tabs-1.mp4`, `tabs-2.mp4`), to time it (LYR-493) |
 | library | Only when named: the Library's pills and filter rows sliding away and back as Songs scrolls (LYR-553) |
 | base | Only when named: how soon the Word Editor shows a base form, from the real Wiktionary (LYR-500) |

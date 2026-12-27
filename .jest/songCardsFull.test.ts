@@ -2,7 +2,7 @@ declare const require: (path: string) => any;
 declare const __dirname: string;
 const fs = require('fs');
 const path = require('path');
-import { comparePlain, songsToCount, songsCountBehind } from '../src/utils/songCounting';
+import { comparePlain, songsToCount } from '../src/utils/songCounting';
 import type { Song } from '../src/types';
 
 const read = (file: string) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -35,24 +35,23 @@ describe('LYR-161: Songs shows whole song cards right away', () => {
     expect(songsToCount(songs, 0, comparePlain('lastOpened'))).toEqual([]);
   });
 
-  it('mounts Songs with the app (not lazily on the first tap), so its cards are counted behind Learn', () => {
-    expect(read('src/navigation/AppNavigator.tsx')).toMatch(/name="Songs" component=\{SongsScreen\} options=\{\{ lazy: false \}\}/);
+  it('is drawn when it is first opened, not out of sight as the app opens (LYR-515)', () => {
+    expect(read('src/navigation/AppNavigator.tsx')).toMatch(/name="Songs" component=\{SongsScreen\} \/>/);
   });
 
-  it('counts behind Learn and waits behind other screens, so Words is not slowed (LYR-489)', () => {
-    expect(songsCountBehind('Songs')).toBe(true);
-    expect(songsCountBehind('Learn')).toBe(true);
-    for (const screen of ['Words', 'Books', 'Read', 'Editor', undefined]) expect(songsCountBehind(screen)).toBe(false);
+  it('counts the songs that fill the screen before its first frame, then the ones on screen and the next few', () => {
     const src = read('src/screens/SongsScreen.tsx');
-    expect(src).toContain('songsCountBehind(tabs.routes[tabs.index]?.name)');
-    expect(src).toContain('setStatsCount((count) => Math.max(count, FIRST_COUNTED))');
-  });
-
-  it('counts the songs that fill the screen before its first frame when it is opened', () => {
-    const src = read('src/screens/SongsScreen.tsx');
-    expect(src).toMatch(/useState\(\(\) => \(navigation\.isFocused\(\) \? FIRST_COUNTED : 0\)\)/);
-    expect(src).toMatch(/songsToCount\(songs, statsCount, comparePlain\(/);
+    expect(src).toContain('const firstCount = songsShownRef.current ? FIRST_COUNTED : countedBehind;');
+    expect(src).toMatch(/songsToCount\(songs, firstCount, comparePlain\(/);
+    expect(src).toMatch(/filteredSongs\.slice\(from, from \+ onScreen\.length \+ COUNT_AHEAD\)/);
+    // Out of sight, only the first ones are counted, two at a time
+    expect(src).toMatch(/if \(songsShownRef\.current\) setCountedIds\(/);
     // A card still to be counted keeps the ring's place, so the text doesn't shift when it fills in
-    expect(src).toMatch(/counting && !wordProgress\.has\(item\.id\) \?/);
+    expect(src).toContain('counting={counting && !wordProgress.has(item.id)}');
+  });
+
+  it('draws a card again only when something it shows changes', () => {
+    expect(read('src/screens/SongsScreen.tsx')).toContain('const SongCard = React.memo(');
+    expect(read('src/screens/LibraryScreen.tsx')).toContain('const LibraryCard = React.memo(');
   });
 });

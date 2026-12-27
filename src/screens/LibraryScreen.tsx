@@ -15,9 +15,10 @@ import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
 import { useQuizLockedSongWhileShown } from '../hooks/useQuizLockedSongWhileShown';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { useWordProgress } from '../hooks/useWordProgress';
+import { useWordProgress, type WordProgress } from '../hooks/useWordProgress';
 import { openBookCard, openSnippetCard, openSongCard } from '../navigation/openText';
 import { bookProgress, useBooks } from '../store/useBooks';
+import type { Book } from '../types';
 import { useDriveBooks } from '../services/driveBooks';
 import { useLastTexts } from '../store/useLastTexts';
 import { useLibrary } from '../store/useLibrary';
@@ -30,6 +31,71 @@ import { snippetDate } from '../utils/snippets/snippets';
 
 /** Songs counted at a time before the screen gets to draw */
 const STATS_CHUNK = 6;
+
+/** What a book is up to, e.g. "Downloading… 40%" */
+const bookState = (book: Book, reimporting: Record<string, number>, downloading: Record<string, number>): string | undefined =>
+  reimporting[book.id] !== undefined
+    ? `Reimporting… ${Math.round(reimporting[book.id] * 100)}%`
+    : downloading[book.id] !== undefined
+      ? `Downloading… ${Math.round(downloading[book.id] * 100)}%`
+      : book.notHere
+        ? 'Not on this device'
+        : undefined;
+
+/** A card of the list, drawn again only when something it shows changes: every few songs counted drew them all again (LYR-515) */
+const LibraryCard = React.memo(function LibraryCard({ item, half, locked, progress, state, onOpen, onHold }: {
+  item: LibraryItem;
+  half: boolean;
+  locked: boolean;
+  progress?: WordProgress;
+  state?: string;
+  onOpen: (item: LibraryItem) => void;
+  onHold: (item: LibraryItem) => void;
+}) {
+  const book = item.kind === 'book' ? item.group[0] : undefined;
+  const facts = [item.flags.map(getFlagForLanguage).join(' '), item.by, book?.lastOpenedAt ? `${Math.round(bookProgress(book) * 100)}% read` : '', snippetDate(item.at), state];
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.card, half && styles.half, locked && styles.locked, pressed && styles.pressed]}
+      onPress={() => onOpen(item)}
+      onLongPress={() => onHold(item)}
+      disabled={locked}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: locked }}
+      accessibilityHint="Opens it. Hold for its menu."
+    >
+      {book ? (
+        <BookCover book={book} width={46} />
+      ) : progress && progress.total > 0 ? (
+        <ProgressRing percent={progress.percent} size={46} />
+      ) : (
+        <View style={styles.icon}>
+          <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={20} color={Colors.textMuted} />
+        </View>
+      )}
+      <View style={styles.cardText}>
+        <Text style={item.kind === 'snippet' ? styles.snippet : styles.title}>{item.title}</Text>
+        <View style={styles.meta}>
+          <View style={styles.kind}>
+            <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={13} color={Colors.primaryLight} />
+            <Text style={styles.kindText}>{TEXT_KIND_LABELS[item.kind]}</Text>
+          </View>
+          {facts.filter(Boolean).map((fact, i) => (
+            <Text key={i} style={styles.metaText}>
+              {fact}
+            </Text>
+          ))}
+        </View>
+        {locked && <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>}
+        {!!book?.lastOpenedAt && (
+          <View style={styles.bar}>
+            <View style={[styles.fill, { width: `${Math.round(bookProgress(book) * 100)}%` }]} />
+          </View>
+        )}
+      </View>
+    </Pressable>
+  );
+});
 
 /** The Library's All list (LYR-494): songs, books and snippets together, newest first */
 export default function LibraryScreen() {
@@ -99,62 +165,17 @@ export default function LibraryScreen() {
         extraData={progress}
         onViewableItemsChanged={onViewableItemsChanged}
         windowSize={7}
-        renderItem={({ item }) => {
-          const locked = item.kind === 'song' && quizLockedSong === item.id;
-          const book = item.kind === 'book' ? item.group[0] : undefined;
-          const percent = item.kind === 'song' ? progress.get(item.id) : undefined;
-          const state = !book
-            ? undefined
-            : reimporting[book.id] !== undefined
-              ? `Reimporting… ${Math.round(reimporting[book.id] * 100)}%`
-              : downloading[book.id] !== undefined
-                ? `Downloading… ${Math.round(downloading[book.id] * 100)}%`
-                : book.notHere
-                  ? 'Not on this device'
-                  : undefined;
-          const facts = [item.flags.map(getFlagForLanguage).join(' '), item.by, book?.lastOpenedAt ? `${Math.round(bookProgress(book) * 100)}% read` : '', snippetDate(item.at), state];
-          return (
-            <Pressable
-              style={({ pressed }) => [styles.card, columns > 1 && styles.half, locked && styles.locked, pressed && styles.pressed]}
-              onPress={() => open(item)}
-              onLongPress={() => hold(item)}
-              disabled={locked}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: locked }}
-              accessibilityHint="Opens it. Hold for its menu."
-            >
-              {book ? (
-                <BookCover book={book} width={46} />
-              ) : percent && percent.total > 0 ? (
-                <ProgressRing percent={percent.percent} size={46} />
-              ) : (
-                <View style={styles.icon}>
-                  <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={20} color={Colors.textMuted} />
-                </View>
-              )}
-              <View style={styles.cardText}>
-                <Text style={item.kind === 'snippet' ? styles.snippet : styles.title}>{item.title}</Text>
-                <View style={styles.meta}>
-                  <View style={styles.kind}>
-                    <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={13} color={Colors.primaryLight} />
-                    <Text style={styles.kindText}>{TEXT_KIND_LABELS[item.kind]}</Text>
-                  </View>
-                  {facts.filter(Boolean).map((fact, i) => (
-                    <Text key={i} style={styles.metaText}>
-                      {fact}
-                    </Text>
-                  ))}
-                </View>
-                {locked && <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>}
-                {!!book?.lastOpenedAt && (
-                  <View style={styles.bar}>
-                    <View style={[styles.fill, { width: `${Math.round(bookProgress(book) * 100)}%` }]} />
-                  </View>
-                )}
-              </View>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <LibraryCard
+            item={item}
+            half={columns > 1}
+            locked={item.kind === 'song' && quizLockedSong === item.id}
+            progress={item.kind === 'song' ? progress.get(item.id) : undefined}
+            state={item.kind === 'book' ? bookState(item.group[0], reimporting, downloading) : undefined}
+            onOpen={open}
+            onHold={hold}
+          />
+        )}
       />
     ),
     [shown, columns, insets.bottom, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],

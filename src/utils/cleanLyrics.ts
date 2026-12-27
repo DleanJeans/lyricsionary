@@ -1,3 +1,5 @@
+import { cachedText } from './cachedText';
+
 /**
  * Cleans lyrics scraped from Genius by removing unwanted formatting elements
  *
@@ -75,9 +77,10 @@ export const removeStutter = (word: string) => {
 // A curly or other apostrophe between letters counts as the plain one, e.g. J’ai -> J'ai
 // A footnote number stuck to a word isn't part of it, e.g. foutu[10] -> foutu (LYR-467)
 const FOOTNOTE_MARK = /(?<=[^\s[])\[\d{1,4}\]/g;
-export const removeSpecialChars = (word: string) => {
+// Asked for each word of every lyric line, over and over, so each spelling is cleaned once and kept (LYR-515)
+export const removeSpecialChars = cachedText((word: string) => {
   return removeStutter(word.replace(FOOTNOTE_MARK, '').replace(/(?<=\p{L})[\u2019\u2018\u02BC\u2032`´](?=\p{L})/gu, "'").replace(/[^\p{L}\p{N}\u0E31\u0E34-\u0E3A\u0E47-\u0E4E'-]/gu, ''));
-}
+});
 // A real hyphenated word rarely has more parts than this, e.g. state-of-the-art and je-ne-sais-quoi have 4
 const MIN_SENTENCE_PARTS = 5;
 
@@ -87,6 +90,7 @@ const MIN_SENTENCE_PARTS = 5;
  * and stutters (la-la-la-la-la) stay whole.
  */
 export const splitHyphenSentence = (token: string): string[] => {
+  if (!token.includes('-') && !token.includes('\u2010') && !token.includes('\u2011')) return [token];
   const pieces = token.split(/([-‐‑])/);
   const parts = pieces.filter((_, i) => i % 2 === 0);
   if (parts.length < MIN_SENTENCE_PARTS || !parts.every((part) => /\p{L}/u.test(part))) return [token];
@@ -135,9 +139,9 @@ export const splitEdgePunctuation = (token: string) => {
   return { leading, core: token.slice(leading.length, token.length - trailing.length), trailing };
 };
 // A lyric token without punctuation; a word of several, like Vietnamese "yêu thương,", keeps one space between them
-export const cleanLyricWord = (token: string) => token.split(/\s+/).map(removeSpecialChars).filter(Boolean).join(' ');
+export const cleanLyricWord = cachedText((token: string) => token.split(/\s+/).map(removeSpecialChars).filter(Boolean).join(' '));
 // Whether a cleaned lyric token is a word to learn: it has a letter and isn't a repeat marker like "x2" in "(x2)"
-export const isLyricWord = (cleaned: string) => /\p{L}/u.test(cleaned) && !/^(x\d+|\d+x)$/i.test(cleaned);
+export const isLyricWord = cachedText((cleaned: string) => /\p{L}/u.test(cleaned) && !/^(x\d+|\d+x)$/i.test(cleaned));
 
 // Whether a cleaned lyric token can be tapped in Learn: a word, or a number like 42 or 2024 to note down how it's written out
 export const isTappableLyric = (cleaned: string) => isLyricWord(cleaned) || (/\p{N}/u.test(cleaned) && !/^(x\d+|\d+x)$/i.test(cleaned));

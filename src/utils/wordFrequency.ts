@@ -1,3 +1,4 @@
+import { cachedText } from './cachedText';
 import { lyricsToLearn } from './ignoredLines';
 import { getLanguageNameFromCode } from '../constants/languages';
 import { cjkCharacterCount, groupCjkTokens, groupSpacedWords, isCjkWord } from './cjkWords';
@@ -43,6 +44,15 @@ function withoutTrailingApostrophes(word: string): string {
  * "haben" for "hab'n"; null for other words and languages
  */
 function getFullWord(word: string, languages: string[] | undefined): string | null {
+  const key = languages?.join() ?? '';
+  let ofLanguage = fullWords.get(key);
+  if (!ofLanguage) fullWords.set(key, (ofLanguage = cachedText((asked) => findFullWord(asked, languages))));
+  return ofLanguage(word);
+}
+// Asked for each word of every song, so each is worked out once
+const fullWords = new Map<string, (word: string) => string | null>();
+
+function findFullWord(word: string, languages: string[] | undefined): string | null {
   if (isGermanLanguage(languages)) return getGermanExpandedForm(word, 'German');
   // A Korean word without its particles, e.g. 너 for 너를
   if (isKoreanLanguage(languages)) return getKoreanStem(word);
@@ -275,12 +285,15 @@ export function rankInSeenList(
   return forms.length ? Math.min(...forms) : null;
 }
 
+// A song's tokens, split once: its words, known ones and progress are each counted from them
+const lyricsTokens = cachedText(splitLyricTokens, 500);
+
 /**
  * The words in `lyrics` without punctuation, skipping tokens like "—", "...", "2" or the "x2" in "(x2)";
  * each Chinese, Japanese or Korean character is one, as Learn lets each be tapped
  */
 function lyricWords(lyrics: string): string[] {
-  return splitLyricTokens(lyrics).map(cleanToken).filter(isLyricWord);
+  return lyricsTokens(lyrics).map(cleanToken).filter(isLyricWord);
 }
 
 /** The number of words in `lyrics`; dashes, ellipses, numbers and repeat markers aren't words to learn */
@@ -305,7 +318,7 @@ export function countKnownWords(
 ): number {
   let count = 0;
   // Chinese and Japanese characters in a saved word like 二人 are each known
-  const tokens = groupCjkTokens(splitLyricTokens(lyrics), isKnown);
+  const tokens = groupCjkTokens(lyricsTokens(lyrics), isKnown);
   // Each word of a saved phrase like "tout à fait" or Vietnamese yêu thương is known
   for (const token of groupSpacedWords(tokens, isKnown, phraseStarts)) {
     if (/\s/.test(token.trim())) {

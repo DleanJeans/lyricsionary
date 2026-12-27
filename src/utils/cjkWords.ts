@@ -1,3 +1,4 @@
+import { cachedText } from './cachedText';
 import { cleanLyricWord, splitLyricTokens } from './cleanLyrics';
 
 // Chinese, Japanese and Thai don't put spaces between words, so Learn lays their lyrics out one
@@ -14,7 +15,7 @@ const MAX_WORD_LENGTH = 8;
 const THAI_WORD = /^[\u0E01-\u0E4E]+$/u;
 
 /** Whether a token is Chinese, Japanese or Thai, written without spaces between words */
-export const isCjkWord = (token: string): boolean => CJK_WORD.test(token) || THAI_WORD.test(token);
+export const isCjkWord = cachedText((token: string): boolean => CJK_WORD.test(token) || THAI_WORD.test(token));
 
 /**
  * Joins runs of single Chinese, Japanese or Thai character tokens into the longest words `isWord` accepts,

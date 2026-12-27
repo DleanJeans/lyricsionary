@@ -8,6 +8,7 @@ import {
   Image,
   ActivityIndicator,
   Platform,
+  type ViewToken,
 } from 'react-native';
 import { Text } from '../components/Text';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +32,7 @@ import HighlightedText from '../components/HighlightedText';
 import LanguageTabButtons from '../components/LanguageTabButtons';
 import { findLyricMatch, matchesSearch } from '../utils/search';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { useKnownWords, useWordProgress } from '../hooks/useWordProgress';
+import { useKnownWords, useWordProgress, type WordProgress } from '../hooks/useWordProgress';
 import SongLevelBar from '../components/SongLevelBar';
 import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
@@ -48,16 +49,20 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { canFillGaps, countGaps, gapWord, songWordIndex } from '../utils/lyricGaps';
 import { useStoreWhileShown, useWordsLater } from '../hooks/useStoreWhileShown';
 import { changedEntries, SongWordCache } from '../utils/songWordCache';
-import { comparePlain, songsCountBehind, songsToCount, type PlainSongSort } from '../utils/songCounting';
+import { comparePlain, songsToCount, type PlainSongSort } from '../utils/songCounting';
 import { SongRating } from '../features/cefrlex';
 
-const NO_SONGS: Song[] = [];
 /** Songs counted at a time before the screen gets to draw */
-const STATS_CHUNK = 6;
+const STATS_CHUNK = 4;
+/** Songs below the ones on screen that are counted too, so their cards are whole once scrolled to */
+const COUNT_AHEAD = 10;
 /** Songs counted before the screen's first frame when it's opened: about the cards that fill it */
 const FIRST_COUNTED = 10;
 const SORT_MODES = ['lastOpened', 'openCount', 'progress', 'nextToLearn', 'aZ', 'zA'] as const;
 type SortMode = (typeof SORT_MODES)[number];
+type LevelCounts = Partial<Record<MasteryLevel, number>>;
+const sameCounts = (a: LevelCounts, b: LevelCounts) =>
+  Object.keys(a).length === Object.keys(b).length && (Object.keys(a) as MasteryLevel[]).every((level) => a[level] === b[level]);
 const newWordsLabel = (count: number) => (count === 0 ? 'Every word known' : `${count} new ${count === 1 ? 'word' : 'words'} to go`);
 const isSortMode = (value: unknown): value is SortMode => SORT_MODES.includes(value as SortMode);
 
@@ -119,6 +124,162 @@ function fewWordsChanged(before: WordEntry[], after: WordEntry[], languageOf: (w
   }
   return false;
 }
+
+// The line found by the search in the lyrics or a translation, when the title and artist don't have it
+const findMatch = (song: Song, query: string) =>
+  matchesSearch(song.songName, query) || matchesSearch(song.artistName, query) ? null : findLyricMatch(song, query);
+
+interface SongCardActions {
+  /** fillIn opens the song with its saved words to recall as gaps */
+  press: (song: Song, fillIn?: boolean) => void;
+  hold: (song: Song) => void;
+  review: (song: Song) => void;
+}
+
+/** A song's card, drawn again only when something it shows changes: every few songs counted, and each word tapped in a song, drew them all again (LYR-515) */
+const SongCard = React.memo(function SongCard({ song, query, wide, loading, anyLoading, quizLocked, progress, counting, levels, due, gaps, showNewWords, actions }: {
+  song: Song;
+  query: string;
+  wide: boolean;
+  loading: boolean;
+  anyLoading: boolean;
+  quizLocked: boolean;
+  progress?: WordProgress;
+  /** Its progress is still to be counted */
+  counting: boolean;
+  levels?: LevelCounts;
+  due: number;
+  gaps: number;
+  /** Sorted by the fewest new words, so the card says how many */
+  showNewWords: boolean;
+  actions: React.RefObject<SongCardActions>;
+}) {
+  const matchedLine = query.trim() ? (findMatch(song, query)?.line ?? null) : null;
+  return (
+    <TouchableOpacity
+      style={[styles.card, wide && styles.cardWide, quizLocked && styles.cardLocked]}
+      onPress={() => actions.current.press(song)}
+      onLongPress={() => actions.current.hold(song)}
+      activeOpacity={0.7}
+      disabled={anyLoading || quizLocked}
+      accessibilityState={{ disabled: quizLocked }}
+    >
+      <View style={styles.cardTop}>
+        {loading ? (
+          <View style={styles.ringSlot}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+          </View>
+        ) : progress && progress.total > 0 ? (
+          <View>
+            <ProgressRing percent={progress.percent} />
+            {(() => {
+              // Every word saved (or ignored): complete; and every saved word at Known: mastered
+              if (progress.newWords > 0) return null;
+              const mastered = Object.entries(levels ?? {}).every(([level, count]) => level === 'Known' || !count);
+              return (
+                <View style={styles.completeBadge} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
+                  <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={mastered ? 14 : 18} color={mastered ? Colors.warning : Colors.success} />
+                </View>
+              );
+            })()}
+          </View>
+        ) : counting ? (
+          // Keeps the ring's place while the song's progress is still to be counted
+          <View style={styles.ringSlot} />
+        ) : null}
+        <View style={styles.cardInfo}>
+          {/* Title and artist get the whole width, so long names show (more of) themselves */}
+          <HighlightedText
+            text={song.songName}
+            query={query}
+            style={styles.songName}
+            numberOfLines={2}
+          />
+          <HighlightedText
+            text={song.artistName || 'Unknown Artist'}
+            query={query}
+            style={styles.artistName}
+            numberOfLines={2}
+          />
+          {quizLocked && (
+            <View style={styles.lockedRow}>
+              <Ionicons name="lock-closed" size={12} color={Colors.warning} />
+              <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>
+            </View>
+          )}
+          <View style={styles.meta}>
+            {getFaviconUrl(song.sourceUrl ?? '') && (
+              <Image source={{ uri: getFaviconUrl(song.sourceUrl ?? '')! }} style={styles.sourceFavicon} />
+            )}
+            <View style={styles.languages}>
+              {(song.originalLanguages ?? []).map((lang) => (
+                <Text key={`orig-${lang}`} style={styles.flag}>
+                  {getFlagForLanguage(lang)}
+                </Text>
+              ))}
+              {song.translations.length > 0 && <Text style={styles.flagArrow}>→</Text>}
+              {[...new Set(song.translations.map((t) => t.language))].map((language) => (
+                <Text key={language} style={styles.flag}>
+                  {getFlagForLanguage(language)}
+                </Text>
+              ))}
+            </View>
+            <Text style={styles.metaText} numberOfLines={1}>
+              {(() => {
+                const saved = levels ? Object.values(levels).reduce((sum, n) => sum + (n ?? 0), 0) : 0;
+                const recalled = levels ? (levels.Recalled ?? 0) + (levels.Known ?? 0) : 0;
+                const words = !progress
+                  ? ''
+                  : showNewWords
+                    ? newWordsLabel(progress.newWords)
+                    : `${progress.known}/${progress.total} words`;
+                return [words, saved > 0 ? `${recalled}/${saved} recalled` : ''].filter(Boolean).join(' · ');
+              })()}
+            </Text>
+          </View>
+        </View>
+      </View>
+      <SongRating song={song} />
+      {/* The level bar, with small Review and Fill in chips at its end, centered on one another */}
+      {(!!levels || !!due || !!gaps) && (
+        <View style={styles.barRow}>
+          <View style={styles.barSlot}>
+            {levels && <SongLevelBar counts={levels} full style={styles.inlineBar} />}
+          </View>
+          {!!due && (
+            <TouchableOpacity
+              style={styles.actionChip}
+              onPress={() => actions.current.review(song)}
+              disabled={anyLoading}
+              accessibilityRole="button"
+              accessibilityLabel={`Review ${due} due words from this song`}
+            >
+              <Ionicons name="flash-outline" size={14} color={Colors.primaryLight} />
+              <Text style={styles.actionText}>{due}</Text>
+            </TouchableOpacity>
+          )}
+          {!!gaps && (
+            <TouchableOpacity
+              style={styles.actionChip}
+              onPress={() => actions.current.press(song, true)}
+              disabled={anyLoading}
+              accessibilityRole="button"
+              accessibilityLabel={`Fill in the lyrics, ${gaps} words`}
+            >
+              <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
+              <Text style={styles.actionText}>{gaps}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      {matchedLine && (
+        <View style={styles.matchedLineContainer}>
+          <HighlightedText text={matchedLine} query={query} style={styles.matchedLine} numberOfLines={1} />
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+});
 
 export default function SongsScreen() {
   usePerfRender('Songs screen');
@@ -187,10 +348,6 @@ export default function SongsScreen() {
     };
   }, [songs, showArchived]);
 
-  // The line found by the search in the lyrics or a translation, when the title and artist don't have it
-  const findMatch = (song: Song, query: string) =>
-    matchesSearch(song.songName, query) || matchesSearch(song.artistName, query) ? null : findLyricMatch(song, query);
-
   // fillIn opens the song with its saved words to recall as gaps
   const handlePressSong = (song: Song, fillIn = false) => {
     if (openSongCard(song, navigation, { fillIn, query: searchQuery })) setLoadingSongId(song.id);
@@ -227,25 +384,24 @@ export default function SongsScreen() {
     setSongToDelete(null);
   };
 
-  // Each song's progress, saved words, gaps and due words are counted from every song's lyrics, which
-  // takes a moment with many songs, so they're counted a few songs at a time, in the order the list shows
-  // them. The screen is drawn out of sight as the app opens (AppNavigator mounts it with Learn), so a few
-  // songs at a time keeps the launch review answering quickly meanwhile, and every card is whole by the
-  // time Songs is opened. While a screen other than Learn shows, the counting waits. Opened before that (or drawn first when opened), the songs that fill the
-  // screen are counted before its first frame, so its cards never show cut down first. Sorting by
-  // progress waits for them all, so the list doesn't jump.
-  const [statsCount, setStatsCount] = useState(() => (navigation.isFocused() ? FIRST_COUNTED : 0));
-  // Whether Songs shows, from focus events. Out of sight, the list keeps the cards it drew last: each few
-  // songs counted made a new list, which drew every card again (about half a second each time on a
-  // phone, twenty times over while the launch review was up). It catches up once Songs shows.
+  // Each song's progress, saved words, gaps and due words are counted from its lyrics, which takes a moment, so
+  // only the songs on screen and the next few are counted, as in the Library's All (LYR-515): counting them all
+  // behind Learn kept an older phone busy for seconds each time the app opened. The songs that fill the screen are
+  // counted before its first frame, so its cards never show cut down first. Sorting by progress waits for them
+  // all, so the list doesn't jump.
+  const [countedIds, setCountedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [onScreen, setOnScreen] = useState<readonly string[]>([]);
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    setOnScreen(viewableItems.map((v) => (v.item as Song).id));
+  }).current;
+  // Whether Songs shows, from focus events. Out of sight, the list keeps the cards it drew last, and catches up
+  // once Songs shows
   const songsShownRef = useRef<boolean>(navigation.isFocused());
-  const [, redrawShown] = useReducer((n: number) => n + 1, 0);
+  const [timesShown, redrawShown] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     songsShownRef.current = navigation.isFocused();
     const offFocus = navigation.addListener('focus', () => {
       songsShownRef.current = true;
-      // Opened while the counting waited: the songs that fill the screen are counted at once
-      setStatsCount((count) => Math.max(count, FIRST_COUNTED));
       redrawShown();
     });
     const offBlur = navigation.addListener('blur', () => {
@@ -257,28 +413,29 @@ export default function SongsScreen() {
     };
   }, [navigation]);
   const heldListRef = useRef<React.ReactElement | null>(null);
-  useEffect(() => {
-    if (statsCount >= songs.length) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const step = () => {
-      const tabs = navigation.getState();
-      // Another screen is busy with its own work: ask again in a moment (LYR-489)
-      if (!songsCountBehind(tabs.routes[tabs.index]?.name)) timer = setTimeout(step, 500);
-      else setStatsCount((count) => count + STATS_CHUNK);
-    };
-    timer = setTimeout(step, 0);
-    return () => clearTimeout(timer);
-  }, [statsCount, songs.length, navigation]);
   const needsStats = sortMode === 'progress' || sortMode === 'nextToLearn';
+  // The Library builds Songs out of sight a moment after it opens: its first songs are then counted two at a time, so a tap
+  // in the Library is still answered. Once it shows, all of them are
+  const [countedBehind, setCountedBehind] = useState(0);
+  const firstCount = songsShownRef.current ? FIRST_COUNTED : countedBehind;
+  useEffect(() => {
+    if (firstCount >= FIRST_COUNTED) return;
+    const timer = setTimeout(() => setCountedBehind((count) => count + 2), 50);
+    return () => clearTimeout(timer);
+  }, [firstCount]);
+  // The songs once among the first, which stay counted when another is opened and takes their place
+  const firstCounted = useRef(new Set<string>());
   const statsSongs = useMemo(() => {
-    if (needsStats || statsCount >= songs.length) return songs;
-    if (!statsCount) return NO_SONGS;
+    if (needsStats || countedIds.size >= songs.length) return songs;
     const archivedShown = showArchived && songs.some((song) => song.archivedAt);
     const isListed = (song: Song) =>
       !!song.archivedAt === archivedShown &&
       (!selectedLanguages.length || (song.originalLanguages ?? []).some((lang) => selectedLanguages.includes(lang)));
-    return songsToCount(songs, statsCount, comparePlain(sortMode as PlainSongSort), isListed);
-  }, [songs, statsCount, needsStats, sortMode, showArchived, selectedLanguages]);
+    const first = new Set(songsToCount(songs, firstCount, comparePlain(sortMode as PlainSongSort), isListed));
+    const counted = songs.filter((song) => first.has(song) || countedIds.has(song.id) || firstCounted.current.has(song.id));
+    for (const song of first) firstCounted.current.add(song.id);
+    return counted;
+  }, [songs, countedIds, firstCount, needsStats, sortMode, showArchived, selectedLanguages]);
   const counting = statsSongs.length < songs.length;
   const wordProgress = useWordProgress(statsSongs);
   // A render behind the store, so a change to a word, e.g. a merge, shows before every song is counted again
@@ -312,6 +469,19 @@ export default function SongsScreen() {
   // word in it is saved or removed, so opening a song, which updates just its open count, or answering a
   // quiz, which updates just a word's level, doesn't read every song again.
   const songWordIdsCache = useSongWordCache<string[]>(knownWords);
+  // The words saved from each song, gone through once and not again for every song
+  const savedFrom = useMemo(() => {
+    const bySong = new Map<string, string[]>();
+    for (const word of knownWords) {
+      for (const songId of new Set(word.contexts?.map((c) => c.songId))) {
+        if (!songId) continue;
+        const ids = bySong.get(songId);
+        if (ids) ids.push(word.id);
+        else bySong.set(songId, [word.id]);
+      }
+    }
+    return bySong;
+  }, [knownWords]);
   const songWords = useMemo(() => {
     const byId = new Map(words.map((word) => [word.id, word]));
     const bySong = new Map<string, WordEntry[]>();
@@ -326,13 +496,13 @@ export default function SongsScreen() {
           if (entry) found.add(entry.id);
           return !!entry;
         }, song.originalLanguages, undefined, knownIndexFor.phraseStarts(index));
-        for (const word of knownWords) if (word.contexts?.some((c) => c.songId === song.id)) found.add(word.id);
+        for (const id of savedFrom.get(song.id) ?? []) found.add(id);
         return [...found];
       });
       bySong.set(song.id, ids.map((id) => byId.get(id)).filter((entry): entry is WordEntry => !!entry));
     }
     return bySong;
-  }, [statsSongs, words, knownWords, knownIndexFor, songWordIdsCache]);
+  }, [statsSongs, words, savedFrom, knownIndexFor, songWordIdsCache]);
 
   // Each song's words on the known list (known at 100% without being saved), counted only when the list changes
   const knownLists = useStore((s) => s.knownLists);
@@ -365,18 +535,22 @@ export default function SongsScreen() {
   }, [statsSongs, knownLists]);
 
   // Each song's saved words by level, with its known-list words as Known
+  const levelsBefore = useRef(new Map<string, LevelCounts>());
   const songLevels = useMemo(() => {
-    const levels = new Map<string, Partial<Record<MasteryLevel, number>>>();
+    const levels = new Map<string, LevelCounts>();
     for (const [songId, entries] of songWords) {
-      const counts: Partial<Record<MasteryLevel, number>> = {};
+      const counts: LevelCounts = {};
       for (const entry of entries) {
         const level = entry.masteryLevel ?? 'Seen';
         counts[level] = (counts[level] ?? 0) + 1;
       }
       const listed = songListed.get(songId);
       if (listed) counts.Known = (counts.Known ?? 0) + listed;
-      levels.set(songId, counts);
+      // The same object while the counts are the same, so the card isn't drawn again
+      const before = levelsBefore.current.get(songId);
+      levels.set(songId, before && sameCounts(before, counts) ? before : counts);
     }
+    levelsBefore.current = levels;
     return levels;
   }, [songWords, songListed]);
 
@@ -429,6 +603,19 @@ export default function SongsScreen() {
       )
     : languageFilteredSongs, [languageFilteredSongs, listQuery]);
 
+  // The songs on screen and the next few, a few at a time, once the ones before them are drawn
+  useEffect(() => {
+    if (!counting || !onScreen.length) return;
+    const from = filteredSongs.findIndex((song) => song.id === onScreen[0]);
+    if (from < 0) return;
+    const waiting = filteredSongs.slice(from, from + onScreen.length + COUNT_AHEAD).map((song) => song.id).filter((id) => !wordProgress.has(id));
+    if (!waiting.length) return;
+    const timer = setTimeout(() => {
+      if (songsShownRef.current) setCountedIds((ids) => new Set([...ids, ...waiting.slice(0, STATS_CHUNK)]));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [counting, onScreen, filteredSongs, wordProgress, timesShown]);
+
   const toggleSearch = () => {
     if (showSearch) {
       setSearchQuery('');
@@ -478,145 +665,34 @@ export default function SongsScreen() {
     }
   };
 
-  const renderSong = ({ item }: { item: Song }) => {
-    const matchedLine = listQuery.trim() ? (findMatch(item, listQuery)?.line ?? null) : null;
-    const isLoadingThisSong = loadingSongId === item.id;
-    const isAnySongLoading = loadingSongId !== null;
-    const quizLocked = quizLockedSong === item.id;
-
-    return (
-      <TouchableOpacity
-        style={[styles.card, isWide && styles.cardWide, quizLocked && styles.cardLocked]}
-        onPress={() => handlePressSong(item)}
-        onLongPress={() => handleDeleteSong(item)}
-        activeOpacity={0.7}
-        disabled={isAnySongLoading || quizLocked}
-        accessibilityState={{ disabled: quizLocked }}
-      >
-        <View style={styles.cardTop}>
-          {isLoadingThisSong ? (
-            <View style={styles.ringSlot}>
-              <ActivityIndicator size="small" color={Colors.primary} />
-            </View>
-          ) : wordProgress.get(item.id) && wordProgress.get(item.id)!.total > 0 ? (
-            <View>
-              <ProgressRing percent={wordProgress.get(item.id)!.percent} />
-              {(() => {
-                // Every word saved (or ignored): complete; and every saved word at Known: mastered
-                const progress = wordProgress.get(item.id)!;
-                if (progress.newWords > 0) return null;
-                const levels = songLevels.get(item.id) ?? {};
-                const mastered = Object.entries(levels).every(([level, count]) => level === 'Known' || !count);
-                return (
-                  <View style={styles.completeBadge} accessibilityLabel={mastered ? 'Mastered' : 'Complete'}>
-                    <Ionicons name={mastered ? 'trophy' : 'checkmark-circle'} size={mastered ? 14 : 18} color={mastered ? Colors.warning : Colors.success} />
-                  </View>
-                );
-              })()}
-            </View>
-          ) : counting && !wordProgress.has(item.id) ? (
-            // Keeps the ring's place while the song's progress is still to be counted
-            <View style={styles.ringSlot} />
-          ) : null}
-          <View style={styles.cardInfo}>
-            {/* Title and artist get the whole width, so long names show (more of) themselves */}
-            <HighlightedText
-              text={item.songName}
-              query={listQuery}
-              style={styles.songName}
-              numberOfLines={2}
-            />
-            <HighlightedText
-              text={item.artistName || 'Unknown Artist'}
-              query={listQuery}
-              style={styles.artistName}
-              numberOfLines={2}
-            />
-            {quizLocked && (
-              <View style={styles.lockedRow}>
-                <Ionicons name="lock-closed" size={12} color={Colors.warning} />
-                <Text style={styles.lockedText}>In the quiz right now. Answer it to open</Text>
-              </View>
-            )}
-            <View style={styles.meta}>
-              {getFaviconUrl(item.sourceUrl ?? '') && (
-                <Image source={{ uri: getFaviconUrl(item.sourceUrl ?? '')! }} style={styles.sourceFavicon} />
-              )}
-              <View style={styles.languages}>
-                {(item.originalLanguages ?? []).map((lang) => (
-                  <Text key={`orig-${lang}`} style={styles.flag}>
-                    {getFlagForLanguage(lang)}
-                  </Text>
-                ))}
-                {item.translations.length > 0 && <Text style={styles.flagArrow}>→</Text>}
-                {[...new Set(item.translations.map((t) => t.language))].map((language) => (
-                  <Text key={language} style={styles.flag}>
-                    {getFlagForLanguage(language)}
-                  </Text>
-                ))}
-              </View>
-              <Text style={styles.metaText} numberOfLines={1}>
-                {(() => {
-                  const progress = wordProgress.get(item.id);
-                  const levels = songLevels.get(item.id);
-                  const saved = levels ? Object.values(levels).reduce((sum, n) => sum + (n ?? 0), 0) : 0;
-                  const recalled = levels ? (levels.Recalled ?? 0) + (levels.Known ?? 0) : 0;
-                  const words = !progress
-                    ? ''
-                    : sortMode === 'nextToLearn'
-                      ? newWordsLabel(progress.newWords)
-                      : `${progress.known}/${progress.total} words`;
-                  return [words, saved > 0 ? `${recalled}/${saved} recalled` : ''].filter(Boolean).join(' · ');
-                })()}
-              </Text>
-            </View>
-          </View>
-        </View>
-        <SongRating song={item} />
-        {/* The level bar, with small Review and Fill in chips at its end, centered on one another */}
-        {(!!songLevels.get(item.id) || !!songDue.get(item.id)?.length || !!songGaps.get(item.id)) && (
-          <View style={styles.barRow}>
-            <View style={styles.barSlot}>
-              {songLevels.get(item.id) && <SongLevelBar counts={songLevels.get(item.id)!} full style={styles.inlineBar} />}
-            </View>
-            {!!songDue.get(item.id)?.length && (
-              <TouchableOpacity
-                style={styles.actionChip}
-                onPress={() => {
-                  if (resumeReview() || resumeHostedReview('songs')) return;
-                  const items = buildReviewItems(songDue.get(item.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
-                  if (items.length) startReview({ dueItems: items, source: 'songs' });
-                }}
-                disabled={isAnySongLoading}
-                accessibilityRole="button"
-                accessibilityLabel={`Review ${songDue.get(item.id)!.length} due words from this song`}
-              >
-                <Ionicons name="flash-outline" size={14} color={Colors.primaryLight} />
-                <Text style={styles.actionText}>{songDue.get(item.id)!.length}</Text>
-              </TouchableOpacity>
-            )}
-            {!!songGaps.get(item.id) && (
-              <TouchableOpacity
-                style={styles.actionChip}
-                onPress={() => handlePressSong(item, true)}
-                disabled={isAnySongLoading}
-                accessibilityRole="button"
-                accessibilityLabel={`Fill in the lyrics, ${songGaps.get(item.id)} words`}
-              >
-                <Ionicons name="create-outline" size={14} color={Colors.primaryLight} />
-                <Text style={styles.actionText}>{songGaps.get(item.id)}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-        {matchedLine && (
-          <View style={styles.matchedLineContainer}>
-            <HighlightedText text={matchedLine} query={listQuery} style={styles.matchedLine} numberOfLines={1} />
-          </View>
-        )}
-      </TouchableOpacity>
-    );
+  // The cards call the latest of these, so a card isn't drawn again for a new function
+  const cardActions = useRef<SongCardActions>(null!);
+  cardActions.current = {
+    press: handlePressSong,
+    hold: handleDeleteSong,
+    review: (song) => {
+      if (resumeReview() || resumeHostedReview('songs')) return;
+      const items = buildReviewItems(songDue.get(song.id)!, useStore.getState().words, undefined, undefined, useStore.getState().songs);
+      if (items.length) startReview({ dueItems: items, source: 'songs' });
+    },
   };
+  const renderSong = ({ item }: { item: Song }) => (
+    <SongCard
+      song={item}
+      query={listQuery}
+      wide={isWide}
+      loading={loadingSongId === item.id}
+      anyLoading={loadingSongId !== null}
+      quizLocked={quizLockedSong === item.id}
+      progress={wordProgress.get(item.id)}
+      counting={counting && !wordProgress.has(item.id)}
+      levels={songLevels.get(item.id)}
+      due={songDue.get(item.id)?.length ?? 0}
+      gaps={songGaps.get(item.id) ?? 0}
+      showNewWords={sortMode === 'nextToLearn'}
+      actions={cardActions}
+    />
+  );
 
   const sortLabel = getSortLabel();
   const sortChip = (
@@ -732,6 +808,7 @@ export default function SongsScreen() {
             extraData={quizLockedSong}
             keyExtractor={(item) => item.id}
             renderItem={renderSong}
+            onViewableItemsChanged={onViewableItemsChanged}
             columnWrapperStyle={isWide ? styles.row : undefined}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}

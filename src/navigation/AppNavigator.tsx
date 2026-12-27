@@ -45,9 +45,7 @@ function TabNavigator() {
       <Tab.Screen name="Learn" component={LearnScreen} />
       {/* The Library (LYR-494): All, Songs, Books and Snippets, under one header */}
       <Tab.Screen name="Library" component={LibraryScreen} />
-      {/* Drawn out of sight as the app opens, not on the first tap (tabs are lazy by default), so its
-          song cards are counted behind Learn and show whole the first time Songs is opened */}
-      <Tab.Screen name="Songs" component={SongsScreen} options={{ lazy: false }} />
+      <Tab.Screen name="Songs" component={SongsScreen} />
       <Tab.Screen name="Books" component={BooksScreen} />
       <Tab.Screen name="Snippets" component={SnippetsScreen} />
       <Tab.Screen name="Read" component={ReadScreen} initialParams={start.name === 'Read' ? start.params : undefined} />

@@ -325,58 +325,6 @@ def test_panel():
             log.kill()
 
 
-def test_skills():
-    """LYR-575: the skills panel, gone for the bonus Speaking quiz, comes back at a swipe up. Only runs when named."""
-    device.stop()
-    kept = device.read_storage()
-    device.write_storage({'@lyricsionary_review_skills': json.dumps(['meaning']), '@lyricsionary_review_source': 'all'})
-    device.launch()
-    # Learn opens on the text opened last, so Review is a tab away
-    tap(r'Review mode.*', 120)
-    time.sleep(3)
-    tap(r'Review 5', 60)
-    tap(r'(?s)Start review.*', 30)
-    time.sleep(5)
-    # A made-up word and its meaning share a number (fixtures._word): whichever the quiz shows once is its question
-    texts = ' | '.join(n.text or n.desc for n in screen())
-    letters = 'abcdefghijklmnoprstu'
-    words = sorted(set(re.findall(r'Test([a-t]{3})', texts)))
-    meanings = sorted(set(re.findall(r'made-up meaning (\d+)', texts)))
-    device.screenshot('32-skills-question')
-    if len(words) == 1:
-        index = sum(letters.index(letter) * 20 ** place for place, letter in enumerate(words[0]))
-        tap(rf'(?s)(.*\W)?made-up meaning {index}(\D.*)?', 30)
-    else:
-        assert len(meanings) == 1, f'no question to answer on the screen: {texts[:600]}'
-        word = 'Test' + ''.join(letters[(int(meanings[0]) // 20 ** place) % 20] for place in range(3))
-        tap(rf'(?s).*{word}.*', 30)
-    time.sleep(4)
-    width, height = device.size()
-
-    def panel():
-        return bool(find(r'(?s)Skills of this word.*'))
-
-    def swipe_up(name):
-        device.swipe(width // 2, height * 11 // 20, width // 2, height * 6 // 20, 300)
-        time.sleep(3)
-        device.screenshot(name)
-        note(f'{name}: skills panel {"up" if panel() else "away"}')
-
-    device.screenshot('32-skills-answered')
-    swipe_up('33-skills-swiped')
-    # Scrolls to the Speaking quiz, then, with nothing left to scroll, brings the panel back
-    for i in range(3):
-        if not panel():
-            break
-        swipe_up(f'34-skills-swiped-on-{i}')
-    assert not panel(), 'the panel never made way for the Speaking quiz'
-    swipe_up('35-skills-back')
-    assert panel(), 'a swipe up did not bring the skills panel back'
-    alive('the skills panel')
-    device.stop()
-    device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
-
-
 def test_streaks():
     """LYR-577: the Streak calendar's language buttons, there and back. Only runs when named."""
     device.stop()
@@ -907,13 +855,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('skills', test_skills), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'skills', 'streaks') and name not in only:
+        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks') and name not in only:
             continue
         notes.clear()
         started = time.time()

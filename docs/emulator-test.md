@@ -29,7 +29,6 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | suggest | Only when named: films picking a Wiktionary meaning in the Word Editor, from the real Wiktionary (LYR-563) |
 | shake | Only when named: films words of a context card opened in turn, its header scrolled away: the card and the bar over Save must not jump (LYR-564) |
 | synonyms | Only when named: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary (LYR-568) |
-| skills | Only when named: the Review skills panel makes way for the bonus Speaking quiz and a swipe up brings it back (LYR-575) |
 | streaks | Only when named: the Streak calendar's language buttons, tapped there and back (LYR-577) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 

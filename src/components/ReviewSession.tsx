@@ -1519,7 +1519,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           {(checkShown || nextShown) && (
             // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
             // while Look up slides in from off the left edge, instead of the row popping in
-            <View ref={actionsRef} style={[styles.actions, !skillsDocked && bottomPad]}>
+            // Kept as a native view: flattened away, Next's layout transition also animated the row's moves up and down
+            // and trailed behind Look up (LYR-516). Now it only animates Check narrowing into Next.
+            <View ref={actionsRef} collapsable={false} style={[styles.actions, !skillsDocked && bottomPad]}>
               {nextShown && (
                 // A sliding view keeps the spot it started in, so when the skills panel grew and the row moved up,
                 // Look up stayed low, under the panel (LYR-392): it slides inside a plain view that moves with the row

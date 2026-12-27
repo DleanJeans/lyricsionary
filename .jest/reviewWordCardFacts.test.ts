@@ -6,7 +6,7 @@ describe('Review word card facts pill', () => {
   const standing = readFileSync('src/components/WordStanding.tsx', 'utf8');
 
   it('draws the facts inside the word card, before Don\'t count, and not under the answer', () => {
-    expect(review).toMatch(/facts=\{<WordFacts entry=\{current\} onLookUpWord=\{onCloseReview\} segmented \/>\}/);
+    expect(review).toMatch(/facts=\{<WordFacts entry=\{current\} onLookUpWord=\{onCloseReview\} guardOpen=\{guardPeek\} segmented \/>\}/);
     expect(review).toMatch(/\{facts \? <View style=\{styles\.factsBox\}>\{facts\}<\/View> : null\}\s*\{wrong \|\| verdict\?\.side \?/);
     expect(review).toMatch(/\n\s*hideFacts\n/);
     const quiz = readFileSync('src/components/WordQuiz.tsx', 'utf8');
@@ -17,7 +17,7 @@ describe('Review word card facts pill', () => {
     expect(standing).toMatch(/<View style=\{\[styles\.pill, styles\.segmented/);
     expect(standing).toMatch(/parts\.flatMap\(\(part, i\) => \(i \? \[<View key=\{`line-\$\{i\}`\} style=\{styles\.segmentLine\} \/>, part\] : \[part\]\)\)/);
     // The songs segment drops its own border
-    expect(standing).toMatch(/<WordFrequencyPill entry=\{entry\} onLookUpWord=\{onLookUpWord\} pill segment=\{segmented\} \/>/);
+    expect(standing).toMatch(/<WordFrequencyPill entry=\{entry\} onLookUpWord=\{onLookUpWord\} guardOpen=\{guardOpen\} pill segment=\{segmented\} \/>/);
     expect(readFileSync('src/components/WordFrequency.tsx', 'utf8')).toMatch(/pill && segment && styles\.segment/);
   });
 

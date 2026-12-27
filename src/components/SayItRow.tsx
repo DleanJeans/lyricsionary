@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import React, { useEffect } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Colors, Radius } from '../constants/theme';
 import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
@@ -24,8 +24,25 @@ const HINTS: { hint: SayItHint; icon: string; label: string }[] = [
  * that quiz needn't be asked on its own later. The same mic as the Say the word quizzes (SpeakWord.tsx), small, in
  * one row. The word's IPA and recording stay hidden until it's said; a hint shows one for 5 points.
  */
-export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry: WordEntry; ipa?: string; state: SayItState; onHint: (hint: SayItHint) => void; onSaid: () => void }) {
-  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: state.said, onRight: onSaid });
+export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, onHint, onSaid }: {
+  entry: WordEntry;
+  ipa?: string;
+  state: SayItState;
+  /** How often the word, its line, Look up or its songs were tapped while locked: each shakes the row (LYR-576) */
+  lockedTaps?: number;
+  /** Skip the bonus and open what was tapped */
+  onSkip?: () => void;
+  onHint: (hint: SayItHint) => void;
+  onSaid: () => void;
+}) {
+  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: state.said || !!state.skipped, onRight: onSaid });
+  const shift = useSharedValue(0);
+  const still = useReducedMotion();
+  useEffect(() => {
+    // Sideways only, so nothing stretches
+    if (lockedTaps && !still) shift.value = withSequence(...[-6, 6, -5, 5, 0].map((x) => withTiming(x, { duration: 60 })));
+  }, [lockedTaps, shift, still]);
+  const shaking = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
   const now = Date.now();
   const points = sayItGain(entry, state.hints.length, now);
   // Below the fold, the arrow over Look up and Next names this and its points (LYR-400)
@@ -44,10 +61,20 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
       </Animated.View>
     );
   }
+  if (state.skipped) {
+    return (
+      <View style={styles.skipped} accessible accessibilityLabel="Bonus Speaking skipped">
+        <BelowMark />
+        <Ionicons name="play-skip-forward-outline" size={16} color={Colors.textMuted} />
+        <Text style={styles.skippedText}>Bonus Speaking skipped</Text>
+      </View>
+    );
+  }
   if (speech.off) return null;
   const clean = sayItGain(entry, 0, now);
   const shownIpa = state.hints.includes('ipa') && ipa ? formatIpa(ipa, true) : null;
   return (
+    <Animated.View style={shaking}>
     <View {...below} style={styles.box}>
       <View style={styles.row}>
         {speech.mode !== 'dictation' && <MicButton speech={speech} small />}
@@ -77,7 +104,17 @@ export default function SayItRow({ entry, ipa, state, onHint, onSaid }: { entry:
           <AnswerAudio entry={entry} autoPlay />
         </View>
       ) : null}
+      {lockedTaps && onSkip ? (
+        <Animated.View entering={FadeIn.duration(200)} style={styles.locked}>
+          <Ionicons name="lock-closed-outline" size={14} color={Colors.warning} />
+          <Text style={styles.lockedText}>Say it first to open.</Text>
+          <TouchableOpacity style={styles.skip} onPress={onSkip} hitSlop={6} accessibilityRole="button" accessibilityLabel="Skip Bonus Speaking and open">
+            <Text style={styles.skipText}>Skip bonus and open</Text>
+          </TouchableOpacity>
+        </Animated.View>
+      ) : null}
     </View>
+    </Animated.View>
   );
 }
 
@@ -94,6 +131,12 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through', color: Colors.textMuted },
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   audio: { alignItems: 'flex-start' },
+  locked: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  lockedText: { fontSize: 12, color: Colors.warning },
+  skip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: Colors.surfaceLight },
+  skipText: { fontSize: 12, color: Colors.primaryLight },
+  skipped: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.border },
+  skippedText: { fontSize: 14, color: Colors.textMuted },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   done: { alignSelf: 'stretch', paddingVertical: 9, paddingHorizontal: 12, borderRadius: Radius.group, borderWidth: 1, borderColor: Colors.success, backgroundColor: Colors.surface },
   doneText: { fontSize: 14, fontWeight: '600', color: Colors.success },

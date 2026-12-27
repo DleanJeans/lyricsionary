@@ -54,6 +54,8 @@ export type SayItHint = 'ipa' | 'audio';
 export interface SayItState {
   hints: SayItHint[];
   said: boolean;
+  /** Skipped to open the word, its line or its songs, which show the IPA (LYR-576) */
+  skipped?: boolean;
   /** The Speaking points saying it added */
   earned?: number;
   /** The line's other saved words said on their own after it (LYR-374) */

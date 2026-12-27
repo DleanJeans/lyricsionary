@@ -21,7 +21,7 @@ type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts' | 'definitions'>;
  * How many songs and distinct sentences the word or phrase is in (a repeated sentence, like a chorus,
  * counts once). Tapping it lists them with their translations, in Learn's colors, each word opening its page.
  */
-export default function WordFrequency({ entry, onLookUpWord, pill = false, segment = false }: { entry: Entry; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean; /** With pill: drawn as one segment of a shared pill, without its own border (LYR-163) */ segment?: boolean }) {
+export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = false, segment = false }: { entry: Entry; /** Runs the opening of the list, or holds it back, e.g. while Bonus Speaking hides the IPA (LYR-576) */ guardOpen?: (open: () => void) => void; /** Called before a page or song opens, with 'song' for a song */ onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** A bordered pill, e.g. in a review's answer */ pill?: boolean; /** With pill: drawn as one segment of a shared pill, without its own border (LYR-163) */ segment?: boolean }) {
   // Kept while the screen it's on is hidden: the sentences are worked out from every song again
   const songs = useStoreWhileShown((s) => s.songs);
   const words = useStoreWhileShown((s) => s.words);
@@ -36,7 +36,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false, segme
 
   return (
     <>
-      <TouchableOpacity style={[styles.row, pill && styles.pill, pill && segment && styles.segment, pill && { flexShrink: 1 }]} onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
+      <TouchableOpacity style={[styles.row, pill && styles.pill, pill && segment && styles.segment, pill && { flexShrink: 1 }]} onPress={() => (guardOpen ? guardOpen(() => setOpen(true)) : setOpen(true))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${label}, show them`}>
         <Ionicons name="stats-chart-outline" size={14} color={Colors.primary} />
         <Text style={styles.text} numberOfLines={pill ? 1 : undefined}>{label}</Text>
         {/* No chevron on the pill (under a review answer): the border already says it's tappable */}

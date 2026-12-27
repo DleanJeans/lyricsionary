@@ -110,6 +110,8 @@ interface WordQuizProps {
   audio?: boolean;
   /** Called before a word in the songs-and-sentences list opens its page, e.g. to close the dialog the quiz is in */
   onLookUpWord?: (reason?: 'lookup' | 'song') => void;
+  /** Runs a hold-to-look-up of an option, or holds it back, e.g. while Bonus Speaking hides the IPA (LYR-576) */
+  guardOpen?: (open: () => void) => void;
   /**
    * Once answered, shows a one-line verdict in place of the prompt, answer and result, then what this
    * returns (e.g. the word and line cards), then the songs-and-sentences pill and the level track
@@ -235,7 +237,7 @@ const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(()
 export const QUIZ_GAP = 8;
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, guardOpen, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
   const recordQuizAnswer = useStore((s) => s.recordQuizAnswer);
@@ -460,7 +462,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const optionLabels: Record<number, string> = Object.fromEntries(JSON.parse(shownOptions));
 
   // Holding an option opens its Look Up page (the saved word spelled like it, else a new one in the quiz word's language)
-  const lookUpOption = (word: string, index: number) => {
+  const lookUpOption = (word: string, index: number) => (guardOpen ? guardOpen(() => openOption(word, index)) : openOption(word, index));
+  const openOption = (word: string, index: number) => {
     const saved = useStore.getState().words.find((w) => w.word === word && isSameLanguage(w.language, entry.language));
     flushPendingQuizSaves();
     // A word option reads as the saved word after an edit there; a meaning option stays the meaning

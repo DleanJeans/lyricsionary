@@ -1787,7 +1787,7 @@ function ReviewQuestion({
   const [savedLine, setSavedLine] = useState(false);
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list
   const speakIpa = speak && kind === 'meaning' && !item.forced ? reviewIpa(entry, context) : undefined;
-  lookUpRef.current = () => onLookUp(entry, line, songId, songName);
+  lookUpRef.current = () => guardPeek(() => onLookUp(entry, line, songId, songName));
   // The word card's IPA and meaning once answered
   const savedIpa = ipa ?? reviewIpa(entry, context);
   const answerIpa = useAnswerIpa(entry.word, entry.language, savedIpa);
@@ -1865,7 +1865,22 @@ function ReviewQuestion({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sayIt]);
   // Until it's said, the word's IPA and recording stay hidden: the card, the options and the line's playback
-  const sayItOpen = !!sayIt && !sayIt.said;
+  const sayItOpen = !!sayIt && !sayIt.said && !sayIt.skipped;
+  // While it's open, the word, its line, Look up and the songs list are locked, as each shows the IPA (LYR-576):
+  // a tap shakes the say-it row, which offers to skip the bonus and open what was tapped
+  const [lockedTaps, setLockedTaps] = useState(0);
+  const heldOpen = useRef<(() => void) | null>(null);
+  const guardPeek = (open: () => void) => {
+    if (!sayItOpen) return open();
+    heldOpen.current = open;
+    setLockedTaps((n) => n + 1);
+  };
+  const skipBonus = () => {
+    setSayIt((was) => (was ? { ...was, skipped: true } : was));
+    const open = heldOpen.current;
+    heldOpen.current = null;
+    open?.();
+  };
   const answeredRight = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
     if (correct && offersSay) {
       const offered: SayItState = { hints: [], said: false };
@@ -2261,6 +2276,7 @@ function ReviewQuestion({
         audio={!listen}
         listenQuiz={!!listen}
         onLookUpWord={onCloseReview}
+        guardOpen={guardPeek}
         missedNote="Again at the end"
         // A pick quiz's options stay put once answered and grow into their meanings and IPA (LYR-163)
         keepOptions
@@ -2271,22 +2287,25 @@ function ReviewQuestion({
           top: (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={meaningType} autoPlay={correct} hideAudio={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => onLookUp(entry, line, songId, songName)} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
+              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={meaningType} autoPlay={correct} hideAudio={sayItOpen} locked={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => guardPeek(() => onLookUp(entry, line, songId, songName))} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} guardOpen={guardPeek} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
               <TouchableOpacity
                 activeOpacity={songId ? 0.7 : 1}
                 disabled={!songId}
-                onPress={() => {
-                  onCloseReview('song');
-                  openSongAtLine(songId!, { word: entry.word, line, occurrence: context?.occurrence });
-                }}
+                onPress={() =>
+                  guardPeek(() => {
+                    onCloseReview('song');
+                    openSongAtLine(songId!, { word: entry.word, line, occurrence: context?.occurrence });
+                  })
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${songName ?? 'the song'} at this line`}
                 style={styles.lineCard}
               >
                 <BelowMark />
+                {sayItOpen && songId ? <Ionicons name="lock-closed-outline" size={14} color={Colors.textMuted} style={styles.lineLock} accessibilityLabel="Locked until you say the word" /> : null}
                 <Text style={styles.cardLine}>
                   {lineWord && wordAt ? (
                     <>
@@ -2323,10 +2342,12 @@ function ReviewQuestion({
                     <BusyTouchable spinnerColor={Colors.primaryLight}
                       hitSlop={6}
                       style={styles.iconButton}
-                      onPress={() => {
-                        onCloseReview('song');
-                        openSongAtLine(songId, { word: entry.word, line, occurrence: context?.occurrence });
-                      }}
+                      onPress={() =>
+                        guardPeek(() => {
+                          onCloseReview('song');
+                          openSongAtLine(songId, { word: entry.word, line, occurrence: context?.occurrence });
+                        })
+                      }
                       accessibilityRole="button"
                       accessibilityLabel={`Open ${songName} at this line`}
                     >
@@ -2343,7 +2364,7 @@ function ReviewQuestion({
           // Say it for Speaking, under the kept options (LYR-205)
           bottom: correct && sayIt ? (
             <FollowedCards style={styles.sayCards}>
-              {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
+              {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} lockedTaps={lockedTaps} onSkip={skipBonus} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
               {/* Once the word is said, the rest of its line can be too (LYR-374) */}
               {sayIt.said && line ? (
                 <SayMore
@@ -2452,7 +2473,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, correct, verdict, onLookUp, facts, wrong, note }: { /** When the word's next quiz counts and what it was asked earlier today, at the bottom (LYR-209) */ note?: React.ReactNode; /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, locked = false, correct, verdict, onLookUp, facts, wrong, note }: { /** Tapping the word won't open it until it's said for Bonus Speaking (LYR-576) */ locked?: boolean; /** When the word's next quiz counts and what it was asked earlier today, at the bottom (LYR-209) */ note?: React.ReactNode; /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
@@ -2489,7 +2510,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           </View>
         )}
         <View style={{ marginLeft: 'auto' }}>
-          {hideAudio ? null : <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />}
+          {hideAudio ? (locked ? <Ionicons name="lock-closed-outline" size={14} color={Colors.textMuted} accessibilityLabel="Locked until you say the word" /> : null) : <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />}
         </View>
       </View>
       <View style={styles.wordRow}>
@@ -2585,6 +2606,7 @@ const styles = StyleSheet.create({
   givenWord: { color: Colors.danger, fontWeight: '600' },
   missedMeaning: { color: Colors.danger, textDecorationLine: 'line-through' },
   rightMeaning: { color: Colors.success, fontWeight: '700' },
+  lineLock: { position: 'absolute', top: 10, right: 10 },
   lineCard: { backgroundColor: Colors.background, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 6 },
   cardLine: { fontSize: 16, color: Colors.text, lineHeight: 22 },
   cardTranslation: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },

@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
  * The songs-and-sentences pill, the Top #n pill and the wrong answers in one row: below an answered
  * quiz in Review and in Learn, and on a word's page. Keep these places the same.
  */
-export function WordFacts({ entry, onLookUpWord, segmented = false }: { entry: WordEntry; onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** As one pill split by lines, e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
+export function WordFacts({ entry, onLookUpWord, guardOpen, segmented = false }: { entry: WordEntry; onLookUpWord?: (reason?: 'lookup' | 'song') => void; /** Holds back opening the songs list, e.g. while Bonus Speaking hides the IPA (LYR-576) */ guardOpen?: (open: () => void) => void; /** As one pill split by lines, e.g. in Review's word card (LYR-163) */ segmented?: boolean }) {
   const ready = useFactsReady();
   const songs = useStore((s) => s.songs);
   const words = useStore((s) => s.words);
@@ -290,5 +290,5 @@ export function WordFacts({ entry, onLookUpWord, segmented = false }: { entry: W
   const hasSentences = useMemo(() => !segmented || !ready || wordSentences(entry, songs, words).length > 0, [segmented, ready, entry, songs, words]);
   // Until every song is counted, the pills are drawn empty at their size, so nothing moves when they fill
   if (!ready) return <WordStanding entry={entry} placeholder segmented={segmented} />;
-  return <WordStanding entry={entry} segmented={segmented} before={hasSentences ? <WordFrequencyPill entry={entry} onLookUpWord={onLookUpWord} pill segment={segmented} /> : null} />;
+  return <WordStanding entry={entry} segmented={segmented} before={hasSentences ? <WordFrequencyPill entry={entry} onLookUpWord={onLookUpWord} guardOpen={guardOpen} pill segment={segmented} /> : null} />;
 }
